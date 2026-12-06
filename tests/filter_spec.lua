@@ -41,6 +41,62 @@ check("level too low", not JustLevelFilter.InLevelWindow(7, 10, 2, 1))
 check("level too high", not JustLevelFilter.InLevelWindow(12, 10, 2, 1))
 check("missing level is out", not JustLevelFilter.InLevelWindow(nil, 10, 2, 1))
 
+local function accept(facts, ctx)
+    local base = {
+        playerLevel = 20,
+        raceMask = 1,
+        classMask = 1,
+        done = function(id) return id == 100 end,
+        active = function(id) return id == 50 end,
+        rep = function() return 3000 end,
+    }
+    if ctx then
+        for key, value in pairs(ctx) do
+            base[key] = value
+        end
+    end
+    return JustLevelFilter.QuestAcceptable(facts, base)
+end
+
+check("open quest in range is acceptable", accept({ requiredLevel = 18, races = 1, classes = 1 }))
+check("required level blocks a pickup", not accept({ requiredLevel = 25 }))
+check("max level blocks a pickup", not accept({ requiredMaxLevel = 15 }))
+check("other faction races are blocked", not accept({ races = 2 }))
+check("an unknown race still honors the faction mask", not accept({ races = 178 }, { raceMask = 0, factionMask = 77 }))
+check("a faction mask allows its own races", accept({ races = 77 }, { raceMask = 0, factionMask = 77 }))
+check("a zero race mask is every race", accept({ races = 0, classes = 0 }))
+check("other classes are blocked", not accept({ classes = 8 }))
+check("an unknown class mask does not hide class quests", accept({ classes = 8 }, { classMask = 0 }))
+check("a grouped prerequisite must be finished", not accept({ preGroup = { 100, 101 } }))
+check("one finished single prerequisite is enough", accept({ preSingle = { 100, 101 } }))
+check("an unfinished single prerequisite blocks", not accept({ preSingle = { 101 } }))
+check("an exclusive quest in the log blocks", not accept({ exclusive = { 50 } }))
+check("a parent quest must be in the log", not accept({ parent = 77 }))
+check("an active parent allows the child", accept({ parent = 50 }))
+check("the next quest in the chain blocks this one", not accept({ nextChain = 100 }))
+check("a finished breadcrumb target blocks the breadcrumb", not accept({ breadcrumb = 100 }))
+check("a quest that must stay unfinished is blocked once done", not accept({ untilDone = 100 }))
+check("a disabled-by quest in the log blocks", not accept({ disabledBy = 50 }))
+check("raid, tracking, and unavailable flags are skipped",
+    not accept({ flags = 64 }) and not accept({ flags = 1024 }) and not accept({ flags = 16384 }))
+check("a profession skill requirement is skipped", not accept({ skill = true }))
+check("reputation below the minimum blocks", not accept({ minRep = { 1, 4000 } }))
+check("unknown reputation does not block", accept({ minRep = { 1, 9000 } }, { rep = function() return nil end }))
+
+local function hopAlong(from, to)
+    if not from or not to or not from.x or not to.x then
+        return 2400
+    end
+    return math.abs(from.x - to.x) * 1000
+end
+local origin = { map = 1, x = 0, y = 0 }
+local near = { questId = 2, map = 1, x = 0.1, y = 0 }
+local far = { questId = 9, map = 1, x = 0.8, y = 0 }
+local mid = { questId = 4, map = 1, x = 0.4, y = 0 }
+local closest = JustLevelFilter.ClosestSteps({ far, mid, near }, origin, hopAlong, 2)
+check("closest quest is the first step", closest[1] == near and closest[2] == mid)
+check("the closest list keeps the limit", #closest == 2)
+
 check("escort tag", JustLevelFilter.IsEscort({ tagId = 84 }))
 check("escort name", JustLevelFilter.IsEscort({ name = "The Escort" }))
 check("escort objective", JustLevelFilter.IsEscort({ texts = { "Escort Miran to the excavation site" } }))

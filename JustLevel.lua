@@ -1,5 +1,5 @@
 -- JustLevel: one leveling path for WoW Forever.
--- Dynamic scoring uses Questie for the quests and Shortest Path for the travel.
+-- Dynamic scoring uses QuestieDB for the quests and Shortest Path for the travel.
 
 local ADDON = "JustLevel"
 local OWNER = "JustLevel"
@@ -649,7 +649,7 @@ frame:SetScript("OnEvent", function(_, event, arg1)
                     JustLevel.Refresh()
                 end,
             })
-        elseif arg1 == "Questie" then
+        elseif arg1 == "Questie" or arg1 == "QuestieDB" then
             hookQuestie()
             JustLevel.Refresh()
         end

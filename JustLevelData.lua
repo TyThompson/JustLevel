@@ -1,5 +1,6 @@
--- Turns Questie and the quest log into steps the path planner can score.
--- Quest facts come from QuestieDB. Availability comes from Questie's available set.
+-- Turns QuestieDB and the quest log into steps the path planner can score.
+-- Quest facts come from QuestieDB. When Questie has finished its own scan, its
+-- available set is used. Until then the database picks the closest quest in range.
 -- Travel seconds come from Shortest Path when it can answer.
 
 JustLevelData = JustLevelData or {}
@@ -67,7 +68,8 @@ local function QuestXP()
 end
 
 function JustLevelData.Ready()
-    return Questie and Questie.API and Questie.API.isReady and dbQuest() and true or false
+    local quest = dbQuest()
+    return type(quest) == "table" and (type(quest.questLevel) == "function" or type(quest.name) == "function")
 end
 
 local function playerOrigin()
@@ -321,23 +323,34 @@ local function idsOf(givers, slot)
     return ids
 end
 
+local giverCache = {}
 local function giverPlaces(questId, role)
+    local key = tostring(questId) .. ":" .. role
+    local cached = giverCache[key]
+    if cached then
+        return cached[1], cached[2]
+    end
     local quest = dbQuest()
     local givers = call((role == "turnin") and quest.finishedBy or quest.startedBy, questId)
     local npcIds = idsOf(givers, 1)
     local objectIds = idsOf(givers, 2)
+    local places, targets
     if #npcIds > 0 then
-        return npcPlaces(npcIds), targetsFrom(npcIds)
-    end
-    local object = dbObject()
-    local places = {}
-    for i = 1, #objectIds do
-        local found = placesFromSpawns(object and call(object.spawns, objectIds[i]))
-        for j = 1, #found do
-            places[#places + 1] = found[j]
+        places = npcPlaces(npcIds)
+        targets = targetsFrom(npcIds)
+    else
+        local object = dbObject()
+        places = {}
+        targets = {}
+        for i = 1, #objectIds do
+            local found = placesFromSpawns(object and call(object.spawns, objectIds[i]))
+            for j = 1, #found do
+                places[#places + 1] = found[j]
+            end
         end
     end
-    return places, {}
+    giverCache[key] = { places, targets }
+    return places, targets
 end
 
 local nameCache = {}
@@ -839,6 +852,228 @@ local function canAccept(questId, playerLevel)
     return true
 end
 
+-- Questie's scan is optional. A ready API means its available set is safe to trust.
+local function questieReady()
+    return Questie and Questie.API and Questie.API.isReady and true or false
+end
+
+-- Nil when Questie has not published availability yet. An empty table is real:
+-- Questie finished and found nothing to pick up.
+local function questieAvailable()
+    if not questieReady() or not (QuestieLoader and QuestieLoader.ImportModule) then
+        return nil
+    end
+    local ok, available = pcall(function()
+        return QuestieLoader:ImportModule("AvailableQuests")
+    end)
+    local set = ok and available and available.__availableQuests
+    if type(set) ~= "table" then
+        return nil
+    end
+    return set
+end
+
+local RACE_MASK = {
+    Human = 1,
+    Orc = 2,
+    Dwarf = 4,
+    NightElf = 8,
+    Scourge = 16,
+    Undead = 16,
+    Tauren = 32,
+    Gnome = 64,
+    Troll = 128,
+    Goblin = 256,
+    BloodElf = 512,
+    Draenei = 1024,
+}
+
+local CLASS_MASK = {
+    WARRIOR = 1,
+    PALADIN = 2,
+    HUNTER = 4,
+    ROGUE = 8,
+    PRIEST = 16,
+    DEATHKNIGHT = 32,
+    SHAMAN = 64,
+    MAGE = 128,
+    WARLOCK = 256,
+    DRUID = 1024,
+}
+
+local function playerMasks()
+    local raceMask, classMask, factionMask = 0, 0, 0
+    local enum = LibQuestieDB and LibQuestieDB.Enum
+    if UnitRace then
+        local _, token, raceId = UnitRace("player")
+        if type(raceId) == "number" and enum and type(enum.raceMaskById) == "table" then
+            raceMask = tonumber(enum.raceMaskById[raceId]) or 0
+        end
+        if raceMask == 0 then
+            raceMask = RACE_MASK[token] or 0
+        end
+    end
+    if enum and type(enum.factionRaceMasks) == "table" and UnitFactionGroup then
+        local faction = UnitFactionGroup("player")
+        if faction then
+            factionMask = tonumber(enum.factionRaceMasks[faction]) or 0
+        end
+    end
+    if UnitClass then
+        local _, token = UnitClass("player")
+        if enum and type(enum.classKeys) == "table" and token then
+            classMask = tonumber(enum.classKeys[token]) or 0
+        end
+        if classMask == 0 then
+            classMask = CLASS_MASK[token] or 0
+        end
+    end
+    return raceMask, classMask, factionMask
+end
+
+local function reputationBar(factionId)
+    if type(factionId) ~= "number" or factionId <= 0 then
+        return nil
+    end
+    if GetFactionInfoByID then
+        local ok, _, _, _, _, _, barValue = pcall(GetFactionInfoByID, factionId)
+        if ok and type(barValue) == "number" then
+            return barValue
+        end
+    end
+    if C_Reputation and C_Reputation.GetFactionDataByID then
+        local ok, data = pcall(C_Reputation.GetFactionDataByID, factionId)
+        if ok and type(data) == "table" and type(data.currentStanding) == "number" then
+            return data.currentStanding
+        end
+    end
+    return nil
+end
+
+local function idList(value)
+    local list = {}
+    if type(value) ~= "table" then
+        return list
+    end
+    for _, id in ipairs(value) do
+        if type(id) == "number" and id > 0 then
+            list[#list + 1] = id
+        end
+    end
+    return list
+end
+
+local function numberField(quest, questId, field)
+    local value = call(quest[field], questId)
+    if type(value) ~= "number" then
+        return 0
+    end
+    return value
+end
+
+local factCache = {}
+local function acceptFacts(questId)
+    local cached = factCache[questId]
+    if cached then
+        return cached
+    end
+    local quest = dbQuest()
+    local skill = call(quest.requiredSkill, questId)
+    local minRep = call(quest.requiredMinRep, questId)
+    local maxRep = call(quest.requiredMaxRep, questId)
+    local facts = {
+        requiredLevel = numberField(quest, questId, "requiredLevel"),
+        requiredMaxLevel = numberField(quest, questId, "requiredMaxLevel"),
+        races = numberField(quest, questId, "requiredRaces"),
+        classes = numberField(quest, questId, "requiredClasses"),
+        flags = numberField(quest, questId, "questFlags"),
+        parent = numberField(quest, questId, "parentQuest"),
+        nextChain = numberField(quest, questId, "nextQuestInChain"),
+        untilDone = numberField(quest, questId, "availableUntilCompleted"),
+        startingWith = numberField(quest, questId, "availableStartingWith"),
+        disabledBy = numberField(quest, questId, "disabledByQuest"),
+        breadcrumb = numberField(quest, questId, "breadcrumbForQuestId"),
+        preGroup = idList(call(quest.preQuestGroup, questId)),
+        preSingle = idList(call(quest.preQuestSingle, questId)),
+        exclusive = idList(call(quest.exclusiveTo, questId)),
+        skill = type(skill) == "table" and type(skill[1]) == "number" and skill[1] > 0 or false,
+        minRep = type(minRep) == "table" and minRep or nil,
+        maxRep = type(maxRep) == "table" and maxRep or nil,
+    }
+    factCache[questId] = facts
+    return facts
+end
+
+-- One pass over QuestieDB, cached for the session. Level and zone are enough
+-- to throw out quests before the heavier acceptance reads.
+local questRows
+local function questIndex()
+    if questRows then
+        return questRows
+    end
+    local quest = dbQuest()
+    if not quest or type(quest.GetAllIds) ~= "function" then
+        return nil
+    end
+    local ok, ids = pcall(quest.GetAllIds)
+    if not ok or type(ids) ~= "table" then
+        return nil
+    end
+    local rows = {}
+    for i = 1, #ids do
+        local id = ids[i]
+        if type(id) == "number" and id > 0 then
+            local level = call(quest.questLevel, id)
+            local zone = call(quest.zoneOrSort, id)
+            rows[#rows + 1] = {
+                id = id,
+                level = (type(level) == "number") and level or 0,
+                zone = (type(zone) == "number") and zone or 0,
+            }
+        end
+    end
+    if #rows == 0 then
+        return rows
+    end
+    questRows = rows
+    return rows
+end
+
+local function acceptContext(playerLevel, inLog)
+    local raceMask, classMask, factionMask = playerMasks()
+    return {
+        playerLevel = playerLevel,
+        raceMask = raceMask,
+        classMask = classMask,
+        factionMask = factionMask,
+        done = isCompleted,
+        active = function(id)
+            return inLog[id] and true or false
+        end,
+        rep = reputationBar,
+    }
+end
+
+-- Quest level, or the required level when the quest scales. Zero means skip.
+-- The resolved level is stored on the row so later refreshes do not re-read it.
+local function catalogLevel(row)
+    if row.resolved then
+        return row.resolved
+    end
+    local level = row.level
+    if type(level) ~= "number" or level <= 0 then
+        local quest = dbQuest()
+        local req = quest and call(quest.requiredLevel, row.id)
+        if type(req) == "number" and req > 0 then
+            level = req
+        else
+            level = 0
+        end
+    end
+    row.resolved = level
+    return level
+end
+
 local function questZone(questId)
     local quest = dbQuest()
     return call(quest.zoneOrSort, questId)
@@ -897,28 +1132,40 @@ local function buildDungeonGuide(dungeon, settings, origin, travel, playerLevel)
         inLog[questId] = true
     end)
     local picks = {}
-    if QuestieLoader and QuestieLoader.ImportModule then
-        local ok, available = pcall(function()
-            return QuestieLoader:ImportModule("AvailableQuests")
-        end)
-        local set = ok and available and available.__availableQuests
-        if type(set) == "table" then
-            for questId in pairs(set) do
-                if type(questId) == "number" and not inLog[questId] and not isCompleted(questId) then
-                    local zone = questZone(questId)
-                    if JustLevelGuides.Owns(dungeon, zone, parentZone(zone)) and canAccept(questId, playerLevel) then
-                        local name = questName(questId)
-                        if not isEscortQuest(settings, questId, name) then
-                            local level = questLevelOf(questId)
-                            local step = giverStep(questId, name, level, "pickup", origin)
-                            if step and step.map and not step.insideDungeon then
-                                step.dungeonPickup = true
-                                step.key = questId .. ":dungeon"
-                                step.xp = questXp(questId, level, playerLevel)
-                                picks[#picks + 1] = step
-                            end
-                        end
-                    end
+    local function addPick(questId)
+        if type(questId) ~= "number" or inLog[questId] or isCompleted(questId) then
+            return
+        end
+        local name = questName(questId)
+        if isEscortQuest(settings, questId, name) then
+            return
+        end
+        local level = questLevelOf(questId)
+        local step = giverStep(questId, name, level, "pickup", origin)
+        if step and step.map and not step.insideDungeon then
+            step.dungeonPickup = true
+            step.key = questId .. ":dungeon"
+            step.xp = questXp(questId, level, playerLevel)
+            picks[#picks + 1] = step
+        end
+    end
+    local set = questieAvailable()
+    if set then
+        for questId in pairs(set) do
+            local zone = questZone(questId)
+            if JustLevelGuides.Owns(dungeon, zone, parentZone(zone)) and canAccept(questId, playerLevel) then
+                addPick(questId)
+            end
+        end
+    else
+        local rows = questIndex()
+        local ctx = acceptContext(playerLevel, inLog)
+        if rows then
+            for i = 1, #rows do
+                local row = rows[i]
+                if JustLevelGuides.Owns(dungeon, row.zone, parentZone(row.zone))
+                    and JustLevelFilter.QuestAcceptable(acceptFacts(row.id), ctx) then
+                    addPick(row.id)
                 end
             end
         end
@@ -1179,7 +1426,7 @@ function JustLevelData.Build(settings)
         return {}, {
             guide = guide,
             title = JustLevelGuides.ById(guide).name,
-            blurb = "Waiting for Questie",
+            blurb = "Waiting for QuestieDB",
             waiting = true,
             playerLevel = playerLevel,
             missingPath = pathApi() == nil,
@@ -1226,21 +1473,37 @@ function JustLevelData.Build(settings)
         consider(step, settings, world, dungeons)
     end)
 
-    if QuestieLoader and QuestieLoader.ImportModule then
-        local ok, available = pcall(function()
-            return QuestieLoader:ImportModule("AvailableQuests")
-        end)
-        local set = ok and available and available.__availableQuests
-        if type(set) == "table" then
-            for questId in pairs(set) do
-                if type(questId) == "number" and not inLog[questId] and not isCompleted(questId) then
-                    local name = questName(questId)
-                    if not isEscortQuest(settings, questId, name) then
-                        local level = questLevelOf(questId)
-                        if passesLevel(questId, level, playerLevel, settings, true) then
-                            local step = giverStep(questId, name, level, "pickup", origin)
-                            consider(step, settings, world, dungeons)
-                        end
+    local fromQuestie = false
+    local set = questieAvailable()
+    if set then
+        fromQuestie = true
+        for questId in pairs(set) do
+            if type(questId) == "number" and not inLog[questId] and not isCompleted(questId) then
+                local name = questName(questId)
+                if not isEscortQuest(settings, questId, name) then
+                    local level = questLevelOf(questId)
+                    if passesLevel(questId, level, playerLevel, settings, true) then
+                        local step = giverStep(questId, name, level, "pickup", origin)
+                        consider(step, settings, world, dungeons)
+                    end
+                end
+            end
+        end
+    else
+        local rows = questIndex()
+        local ctx = acceptContext(playerLevel, inLog)
+        if rows then
+            for i = 1, #rows do
+                local row = rows[i]
+                local level = catalogLevel(row)
+                if not inLog[row.id]
+                    and JustLevelFilter.InLevelWindow(level, playerLevel, settings.levelsBelow, settings.levelsAbove)
+                    and not isCompleted(row.id)
+                    and JustLevelFilter.QuestAcceptable(acceptFacts(row.id), ctx) then
+                    local name = questName(row.id)
+                    if not isEscortQuest(settings, row.id, name) then
+                        local step = giverStep(row.id, name, level, "pickup", origin)
+                        consider(step, settings, world, dungeons)
                     end
                 end
             end
@@ -1253,7 +1516,7 @@ function JustLevelData.Build(settings)
         if #steps == 0 then
             note = "No dungeon quests to pick up in this level range."
         end
-    else
+    elseif fromQuestie then
         local path, perHour = JustLevelFilter.GreedyPath(shortlist(world, origin, 30), origin, travel, 6)
         rate = perHour
         if settings.dungeonPickups then
@@ -1263,6 +1526,19 @@ function JustLevelData.Build(settings)
         steps = trim(path, 8)
         if #steps == 0 then
             note = "No quests in this level range."
+        end
+    else
+        local pool = world
+        if settings.dungeonPickups then
+            for i = 1, #dungeons do
+                pool[#pool + 1] = dungeons[i]
+            end
+        end
+        steps = JustLevelFilter.ClosestSteps(pool, origin, travel, 8)
+        if #steps == 0 then
+            note = "No quests in this level range."
+        else
+            note = "Closest quest in your level range."
         end
     end
     return steps, metaFor(guide, rate, note, playerLevel)
