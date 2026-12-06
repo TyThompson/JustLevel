@@ -270,6 +270,39 @@ function JustLevel.Slash(text)
         setGuide(JustLevelGuides.SLEEPING_BAG)
         return
     end
+    if command == "class" then
+        local player = JustLevelGuides.Player()
+        local done = {}
+        if JustLevelGuides.CLASS then
+            for i = 1, #JustLevelGuides.CLASS do
+                local chain = JustLevelGuides.CLASS[i]
+                local quests = JustLevelGuides.Matches(chain, player) and chain.quests
+                if quests then
+                    for q = 1, #quests do
+                        local ids = quests[q].ids or { quests[q].id }
+                        for n = 1, #ids do
+                            local questId = ids[n]
+                            if C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted then
+                                local ok, result = pcall(C_QuestLog.IsQuestFlaggedCompleted, questId)
+                                if ok and result then
+                                    done[questId] = true
+                                end
+                            elseif IsQuestFlaggedCompleted and IsQuestFlaggedCompleted(questId) then
+                                done[questId] = true
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        local id = JustLevelGuides.NextClass(player, done)
+        if not id then
+            say("No class quests left for this character.")
+            return
+        end
+        setGuide(id)
+        return
+    end
     if command == "below" or command == "above" then
         local value = tonumber(rest)
         if not value then
@@ -302,7 +335,7 @@ function JustLevel.Slash(text)
         return
     end
     say("/jl toggles the pane. /jl options opens the filters.")
-    say("/jl dynamic, /jl dungeon, and /jl bag switch guides.")
+    say("/jl dynamic, /jl dungeon, /jl bag, and /jl class switch guides.")
     say("/jl below N and /jl above N set the level window. /jl escort toggles escorts.")
 end
 

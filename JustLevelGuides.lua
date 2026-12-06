@@ -96,6 +96,14 @@ function JustLevelGuides.ById(id)
             return JustLevelGuides.LIST[i]
         end
     end
+    local classGuides = JustLevelGuides.CLASS
+    if classGuides then
+        for i = 1, #classGuides do
+            if classGuides[i].id == id then
+                return classGuides[i]
+            end
+        end
+    end
     return JustLevelGuides.LIST[1]
 end
 
@@ -145,27 +153,71 @@ local function contains(haystack, needle)
     return string.find(string.lower(haystack), needle, 1, true) ~= nil
 end
 
+-- The class a chain is written for. Nil race or faction means every one of that class.
+function JustLevelGuides.Matches(guide, player)
+    if not guide or not guide.class then
+        return true
+    end
+    if type(player) ~= "table" or player.class ~= guide.class then
+        return false
+    end
+    if guide.faction and player.faction ~= guide.faction then
+        return false
+    end
+    if guide.races then
+        local race = player.race
+        if race == "Undead" then
+            race = "Scourge"
+        end
+        local ok = false
+        for i = 1, #guide.races do
+            if guide.races[i] == race then
+                ok = true
+                break
+            end
+        end
+        if not ok then
+            return false
+        end
+    end
+    return true
+end
+
+local function considerGuide(guide, needle, seen, order, buckets, player)
+    if guide.class and not JustLevelGuides.Matches(guide, player) then
+        return
+    end
+    local group = guide.group or "Guides"
+    local matched = contains(guide.name or "", needle)
+        or contains(guide.blurb or "", needle)
+        or contains(guide.search or "", needle)
+        or contains(group, needle)
+    if matched then
+        if not seen[group] then
+            seen[group] = true
+            order[#order + 1] = group
+            buckets[group] = {}
+        end
+        local bucket = buckets[group]
+        bucket[#bucket + 1] = guide
+    end
+end
+
 -- Rows for the guide window. Headers follow the order groups first appear.
-function JustLevelGuides.Query(text)
+-- player limits class chains to that character. Without one, class chains stay hidden.
+function JustLevelGuides.Query(text, player)
     local needle = string.lower(text or "")
     local rows = {}
     local seen = {}
     local order = {}
     local buckets = {}
     for i = 1, #JustLevelGuides.LIST do
-        local guide = JustLevelGuides.LIST[i]
-        local group = guide.group or "Guides"
-        local matched = contains(guide.name or "", needle)
-            or contains(guide.blurb or "", needle)
-            or contains(group, needle)
-        if matched then
-            if not seen[group] then
-                seen[group] = true
-                order[#order + 1] = group
-                buckets[group] = {}
-            end
-            local bucket = buckets[group]
-            bucket[#bucket + 1] = guide
+        considerGuide(JustLevelGuides.LIST[i], needle, seen, order, buckets, player)
+    end
+    local classGuides = JustLevelGuides.CLASS
+    if classGuides and type(player) == "table" then
+        for i = 1, #classGuides do
+            considerGuide(classGuides[i], needle, seen, order, buckets, player)
         end
     end
     for i = 1, #order do
@@ -247,4 +299,245 @@ function JustLevelGuides.SleepingBag(faction, done, logged)
     end
 
     return steps
+end
+
+-- Capitals and starter zones, so a breadcrumb picks the trainer for this race.
+local CLASS_HOME = {
+    Human = { [1453] = 1, [1429] = 2 },
+    Dwarf = { [1455] = 1, [1426] = 2 },
+    Gnome = { [1455] = 1, [1426] = 2 },
+    NightElf = { [1457] = 1, [1438] = 2 },
+    Orc = { [1454] = 1, [1411] = 2 },
+    Troll = { [1454] = 1, [1411] = 2 },
+    Tauren = { [1456] = 1, [1412] = 2 },
+    Scourge = { [1458] = 1, [1420] = 2 },
+    Undead = { [1458] = 1, [1420] = 2 },
+}
+
+function JustLevelGuides.Player()
+    local class, race, faction
+    if UnitClass then
+        local _, token = UnitClass("player")
+        class = token
+    end
+    if UnitRace then
+        local _, token = UnitRace("player")
+        race = token
+    end
+    if UnitFactionGroup then
+        faction = UnitFactionGroup("player")
+    end
+    return { class = class, race = race, faction = faction }
+end
+
+local function placeList(value)
+    if type(value) ~= "table" then
+        return {}
+    end
+    if value.map then
+        return { value }
+    end
+    return value
+end
+
+function JustLevelGuides.PickPlace(places, faction, race)
+    local list = placeList(places)
+    if race == "Undead" then
+        race = "Scourge"
+    end
+    local pool = {}
+    for i = 1, #list do
+        local place = list[i]
+        local fac = place.fac
+        local ok = place.map and true or false
+        if faction == "Alliance" and fac == "H" then
+            ok = false
+        end
+        if faction == "Horde" and fac == "A" then
+            ok = false
+        end
+        if ok then
+            pool[#pool + 1] = place
+        end
+    end
+    if #pool == 0 then
+        for i = 1, #list do
+            if list[i].map then
+                pool[#pool + 1] = list[i]
+            end
+        end
+    end
+    if #pool == 0 then
+        return nil
+    end
+    local homes = race and CLASS_HOME[race]
+    local best, bestRank, bestId
+    for i = 1, #pool do
+        local place = pool[i]
+        local rank = (homes and homes[place.map]) or 9
+        local id = place.npcId or 0
+        if not best or rank < bestRank or (rank == bestRank and id < bestId) then
+            best, bestRank, bestId = place, rank, id
+        end
+    end
+    return best
+end
+
+local function chainIds(quest)
+    if type(quest.ids) == "table" and quest.ids[1] then
+        return quest.ids
+    end
+    return { quest.id }
+end
+
+local function flagged(set, ids)
+    if type(set) ~= "table" then
+        return nil
+    end
+    for i = 1, #ids do
+        if set[ids[i]] then
+            return ids[i]
+        end
+    end
+    return nil
+end
+
+local function sameGiver(a, b)
+    if not a or not b or not a.map or not b.map or a.map ~= b.map then
+        return false
+    end
+    if a.npcId and b.npcId then
+        return a.npcId == b.npcId
+    end
+    local dx = (a.x or 0) - (b.x or 0)
+    local dy = (a.y or 0) - (b.y or 0)
+    if dx < 0 then dx = -dx end
+    if dy < 0 then dy = -dy end
+    return dx < 0.002 and dy < 0.002
+end
+
+local function classStep(guide, quest, questId, key, title, detail, kind, place)
+    local step = {
+        key = guide.id .. ":" .. key,
+        questId = questId,
+        title = title,
+        detail = detail,
+        kind = kind,
+        questLevel = quest.questLevel or quest.level,
+        xp = 0,
+        guide = guide.id,
+    }
+    if place and place.map then
+        step.map = place.map
+        step.x = place.x
+        step.y = place.y
+    end
+    if place and place.npcId then
+        step.npcId = place.npcId
+        step.targets = { { npcId = place.npcId, name = place.where } }
+    end
+    step.workSeconds = JustLevelFilter.WorkSeconds(kind, 1)
+    if kind == "kill" or kind == "item" or kind == "use" or kind == "explore" or kind == "object" then
+        step.hold = true
+        step.radius = (kind == "object") and 8 or 45
+        step.stopKind = "objective"
+    elseif kind == "pickup" then
+        step.hold = false
+        step.stopKind = "pickup"
+    else
+        step.hold = false
+        step.stopKind = "turnin"
+        step.handins = { questId }
+    end
+    return step
+end
+
+-- Remaining steps for one class chain.
+-- done[questId] is turned in. logged[questId] is in the log.
+-- ready[questId] is in the log and complete.
+function JustLevelGuides.ClassChain(id, player, done, logged, ready)
+    local guide = JustLevelGuides.ById(id)
+    if not guide or guide.id ~= id or not guide.quests then
+        return {}
+    end
+    player = player or {}
+    done = done or {}
+    logged = logged or {}
+    ready = ready or {}
+    local steps = {}
+    for q = 1, #guide.quests do
+        local quest = guide.quests[q]
+        local ids = chainIds(quest)
+        if not flagged(done, ids) then
+            local inLog = flagged(logged, ids)
+            local isReady = flagged(ready, ids)
+            local questId = inLog or ids[1]
+            local startPlace = JustLevelGuides.PickPlace(quest.starts, player.faction, player.race)
+            local endPlace = JustLevelGuides.PickPlace(quest.ends, player.faction, player.race)
+            local objectives = quest.objectives or {}
+            if #objectives == 0 and sameGiver(startPlace, endPlace) then
+                local place = endPlace or startPlace
+                local who = (place and place.where) or "the quest giver"
+                local detail = quest.note or ("Talk to " .. who)
+                local kind = (inLog or isReady) and "turnin" or "talk"
+                steps[#steps + 1] = classStep(guide, quest, questId, quest.id .. ":talk", quest.name, detail, kind, place)
+            else
+                if not inLog and startPlace then
+                    local who = startPlace.where or "the quest giver"
+                    steps[#steps + 1] = classStep(guide, quest, questId, quest.id .. ":pickup", quest.name,
+                        "Accept it from " .. who, "pickup", startPlace)
+                end
+                if not isReady then
+                    local fallback = endPlace or startPlace
+                    for o = 1, #objectives do
+                        local obj = objectives[o]
+                        local place = {
+                            map = obj.map,
+                            x = obj.x,
+                            y = obj.y,
+                            where = obj.where,
+                            npcId = obj.npcId,
+                        }
+                        if not place.map and fallback then
+                            place.map = fallback.map
+                            place.x = fallback.x
+                            place.y = fallback.y
+                        end
+                        local detail = obj.detail or obj.where or "Do the objective"
+                        steps[#steps + 1] = classStep(guide, quest, questId, quest.id .. ":obj:" .. o, quest.name,
+                            detail, obj.kind or "kill", place)
+                    end
+                end
+                if endPlace and (inLog or isReady or #objectives > 0 or not sameGiver(startPlace, endPlace)) then
+                    local who = endPlace.where or "the quest giver"
+                    local detail = (#objectives == 0 and quest.note) or ("Turn it in to " .. who)
+                    steps[#steps + 1] = classStep(guide, quest, questId, quest.id .. ":turnin", quest.name,
+                        detail, "turnin", endPlace)
+                end
+            end
+        end
+    end
+    return steps
+end
+
+-- Lowest-level chain this character has not finished.
+function JustLevelGuides.NextClass(player, done)
+    local rows = JustLevelGuides.Query("", player)
+    local best
+    for i = 1, #rows do
+        local guide = rows[i].guide
+        if guide and guide.class and guide.quests then
+            local finished = true
+            for q = 1, #guide.quests do
+                if not flagged(done, chainIds(guide.quests[q])) then
+                    finished = false
+                    break
+                end
+            end
+            if not finished and (not best or guide.level < best.level) then
+                best = guide
+            end
+        end
+    end
+    return best and best.id
 end

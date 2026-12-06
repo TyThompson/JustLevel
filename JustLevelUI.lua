@@ -545,7 +545,7 @@ refreshPicker = function()
         pickerQuery = query
     end
 
-    local specs = JustLevelGuides.Query(query)
+    local specs = JustLevelGuides.Query(query, JustLevelGuides.Player())
     local width = pickerScroll:GetWidth() or 0
     if width < 20 then
         width = 300

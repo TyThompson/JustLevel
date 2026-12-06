@@ -2,6 +2,7 @@
 
 dofile("JustLevelFilter.lua")
 dofile("JustLevelGuides.lua")
+dofile("JustLevelClass.lua")
 
 local fails = 0
 
@@ -146,6 +147,65 @@ check("search finds the sleeping bag", #bagRows == 2 and bagRows[2].guide.id == 
 
 local noneRows = JustLevelGuides.Query("zzzz")
 check("search can miss", #noneRows == 0)
+
+local function classGuides(player, text)
+    local rows = JustLevelGuides.Query(text, player)
+    local list = {}
+    for i = 1, #rows do
+        if rows[i].kind == "guide" and rows[i].guide.class then
+            list[#list + 1] = rows[i].guide
+        end
+    end
+    return list
+end
+
+local hidden = classGuides(nil, "")
+check("class chains stay hidden until a character is known", #hidden == 0)
+
+local human = { class = "WARRIOR", race = "Human", faction = "Alliance" }
+local orc = { class = "WARRIOR", race = "Orc", faction = "Horde" }
+local warriorGuides = classGuides(human, "")
+local foreign = false
+for i = 1, #warriorGuides do
+    if warriorGuides[i].class ~= "WARRIOR" then
+        foreign = true
+    end
+end
+check("a human warrior gets warrior chains", #warriorGuides > 0 and not foreign)
+check("a mage does not get warrior chains", #classGuides({ class = "MAGE", race = "Human", faction = "Alliance" }, "bartleby") == 0)
+
+local bart = classGuides(human, "bartleby")
+check("bartleby is the human defensive chain", #bart == 1 and bart[1].id == "class-1667-all")
+check("horde warriors do not get bartleby", #classGuides(orc, "bartleby") == 0)
+
+local defense = JustLevelGuides.ClassChain(bart[1].id, human, {}, {}, {})
+check("defensive chain starts with Harry", defense[1].map == 1453 and defense[1].kind == "pickup" and defense[1].questId == 1639)
+check("defensive chain ends on Dead-tooth Jack", defense[#defense].questId == 1667)
+
+local accepted = JustLevelGuides.ClassChain(bart[1].id, human, {}, { [1639] = true }, {})
+check("an accepted bartleby quest skips the accept", accepted[1].questId == 1639 and accepted[1].kind == "turnin")
+
+local defenseDone = { [1639] = true, [1640] = true, [1665] = true, [1666] = true, [1667] = true }
+check("a finished defensive chain is empty", #JustLevelGuides.ClassChain(bart[1].id, human, defenseDone, {}, {}) == 0)
+
+local affray = classGuides(orc, "the affray")
+check("the affray is a warrior chain", #affray >= 1 and affray[1].class == "WARRIOR")
+local orcAffray = JustLevelGuides.ClassChain(affray[1].id, orc, {}, {}, {})
+check("an orc starts the affray in Orgrimmar", orcAffray[1].map == 1454 and orcAffray[1].kind == "pickup")
+local humanAffray = JustLevelGuides.ClassChain(affray[1].id, human, {}, {}, {})
+check("a human starts the affray in Stormwind", humanAffray[1].map == 1453 and humanAffray[1].kind == "pickup")
+
+local warlock = { class = "WARLOCK", race = "Orc", faction = "Horde" }
+local fel = classGuides({ class = "WARLOCK", race = "Human", faction = "Alliance" }, "felsteed")
+check("felsteed is one warlock chain", #fel == 1)
+local allianceFel = JustLevelGuides.ClassChain(fel[1].id, { class = "WARLOCK", race = "Human", faction = "Alliance" }, {}, {}, {})
+check("alliance felsteed starts in Stormwind", allianceFel[1].map == 1453)
+local hordeFel = JustLevelGuides.ClassChain(fel[1].id, warlock, {}, {}, {})
+check("horde felsteed starts in Orgrimmar", hordeFel[1].map == 1454)
+
+local nextId = JustLevelGuides.NextClass(human, {})
+local nextGuide = JustLevelGuides.ById(nextId)
+check("the next class chain is the lowest level one", nextGuide.class == "WARRIOR" and nextGuide.level == 1)
 
 if fails > 0 then
     io.write(string.format("%d failed\n", fails))
