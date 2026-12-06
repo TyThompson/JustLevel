@@ -1149,6 +1149,37 @@ IsQuestFlaggedCompleted = nil
 local skipped = JustLevelGuides.ById(JustLevelGuides.NextClass(human, letter))
 check("the next class chain skips a finished one", skipped.class == "WARRIOR" and skipped.id ~= "class-3100-1")
 
+check("a short range is yards", JustLevelFilter.FormatRange(83.6) == "84 yd")
+check("a long range is thousands of yards", JustLevelFilter.FormatRange(1400) == "1.4k yd")
+check("a missing range is blank", JustLevelFilter.FormatRange(nil) == nil)
+
+logOrigin = { map = 1, x = 0, y = 0 }
+logSteps = JustLevelFilter.OrderLog({
+    { questId = 3, kind = "kill", map = 1, x = 0.2, y = 0 },
+    { questId = 1, kind = "turnin", map = 1, x = 0.5, y = 0 },
+    { questId = 2, kind = "turnin", map = 1, x = 0.1, y = 0 },
+    { questId = 4, kind = "item", map = 2, x = 0.1, y = 0 },
+}, logOrigin)
+check("turn-ins come before other goals", logSteps[1].kind == "turnin" and logSteps[2].kind == "turnin" and logSteps[3].kind == "kill")
+check("the nearer turn-in is first", logSteps[1].questId == 2 and logSteps[2].questId == 1)
+check("a goal on this map comes before one on another", logSteps[3].questId == 3 and logSteps[4].questId == 4)
+
+skipBag = { ["a:kill"] = true }
+keptSteps = JustLevelFilter.WithSkipped({
+    { key = "a:kill", kind = "kill" },
+    { key = "b:turnin", kind = "turnin" },
+}, skipBag)
+check("a skipped quest stays, after the ones still to do", #keptSteps == 2 and keptSteps[1].key == "b:turnin" and keptSteps[2].skipped)
+check("clearing skip drops the flag", not JustLevelFilter.WithSkipped(keptSteps, nil)[2].skipped)
+
+parkedKill = { key = "parked", kind = "kill", skipped = true }
+openTalk = { key = "open", kind = "talk" }
+liveKill = { key = "live", kind = "kill" }
+pulledKill = JustLevelFilter.PreferKillArea({ openTalk, parkedKill, liveKill }, function(step)
+    return step.kind == "kill"
+end)
+check("the camp kill comes first and a skipped kill stays back", pulledKill[1] == liveKill and pulledKill[2] == openTalk and pulledKill[3] == parkedKill)
+
 if fails > 0 then
     io.write(string.format("%d failed\n", fails))
     os.exit(1)
