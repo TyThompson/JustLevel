@@ -226,7 +226,47 @@ local function considerGuide(guide, needle, seen, order, buckets, player)
     end
 end
 
--- Rows for the guide window. Headers follow the order groups first appear.
+-- Leveling first, then the dungeon-quest guide, then each dungeon band,
+-- then chains, professions, and class. Equal ranks keep first-seen order.
+local function groupRank(name)
+    if name == "Leveling" then
+        return 0
+    end
+    if name == "Dungeons" then
+        return 1
+    end
+    local band = string.match(name or "", "^Dungeons (%d+)%-")
+    if band then
+        return tonumber(band)
+    end
+    if name == "Chains" then
+        return 80
+    end
+    if name == "Professions" then
+        return 81
+    end
+    return 100
+end
+
+local function orderedGroups(order)
+    local ranked = {}
+    for i = 1, #order do
+        ranked[i] = { name = order[i], rank = groupRank(order[i]), index = i }
+    end
+    table.sort(ranked, function(a, b)
+        if a.rank ~= b.rank then
+            return a.rank < b.rank
+        end
+        return a.index < b.index
+    end)
+    local names = {}
+    for i = 1, #ranked do
+        names[i] = ranked[i].name
+    end
+    return names
+end
+
+-- Rows for the guide window.
 -- player limits class chains to that character. Without one, class chains stay hidden.
 function JustLevelGuides.Query(text, player)
     local needle = string.lower(text or "")
@@ -243,8 +283,9 @@ function JustLevelGuides.Query(text, player)
             considerGuide(classGuides[i], needle, seen, order, buckets, player)
         end
     end
-    for i = 1, #order do
-        local group = order[i]
+    local groups = orderedGroups(order)
+    for i = 1, #groups do
+        local group = groups[i]
         rows[#rows + 1] = { kind = "header", text = group }
         local bucket = buckets[group]
         for j = 1, #bucket do
@@ -313,6 +354,29 @@ local function levelBlurb(def)
     return "Levels " .. range
 end
 
+-- Guide-window band for a dungeon, from the level you can enter.
+-- 1-9, then decades through 40-49, and 50-60 for the endgame instances.
+function JustLevelGuides.LevelBracket(minLevel)
+    local level = minLevel
+    if type(level) ~= "number" then
+        level = 1
+    end
+    level = math.floor(level)
+    if level < 1 then
+        level = 1
+    elseif level > 60 then
+        level = 60
+    end
+    if level < 10 then
+        return "1-9"
+    end
+    if level >= 50 then
+        return "50-60"
+    end
+    local start = math.floor(level / 10) * 10
+    return start .. "-" .. (start + 9)
+end
+
 -- Register one dungeon guide. Called from the files in Dungeons/.
 -- entrances are uiMapID and 0-1 coordinates. areas are zone ids whose quests
 -- belong to this instance, including Questie's alternate dungeon areas.
@@ -352,7 +416,7 @@ function JustLevelGuides.DefineDungeon(def)
         id = def.id,
         name = def.name,
         blurb = levelBlurb(def),
-        group = "Dungeons",
+        group = "Dungeons " .. JustLevelGuides.LevelBracket(def.minLevel),
         aliases = def.aliases,
         dungeon = true,
     }

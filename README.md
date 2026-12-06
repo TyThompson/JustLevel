@@ -6,7 +6,7 @@ The leveling pane opens on a **dynamic** path: the next quests ordered for the m
 
 - **Dynamic** is the experience-per-hour path.
 - **Dungeon quests** picks up every dungeon quest in your level range, nearest first.
-- Each dungeon has its own guide. It picks up that dungeon's quests, nearest first, and the last step is the entrance. `/jl rfc` or `/jl deadmines` opens one.
+- Each dungeon has its own guide, filed under the level you can enter: 10-19, 20-29, 30-39, 40-49, and 50-60. It picks up that dungeon's quests, nearest first, and the last step is the entrance. `/jl rfc` or `/jl deadmines` opens one.
 - **Cozy Sleeping Bag** follows that chain from the burned remains to the bag.
 - **Class** chains are the quests restricted to your class. A warrior sees the warrior chains, a warlock the demon and mount chains, and the other classes stay out of the list. Each chain is one guide, from the breadcrumb through the turn-in. `/jl class` opens the lowest-level chain you have not finished.
 - **Professions** points at the nearest trainer or book for the next skill rank. One row per profession that can train now, closest first. Cooking, Fishing, and First Aid buy a book for 150-225, then talk to the Artisan quest giver for 225-300. The other professions train each rank. `/jl prof` opens it.
