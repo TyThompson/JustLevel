@@ -2,9 +2,9 @@
 
 Minimalist WoW Forever leveling addon. Questie supplies the quests. Shortest Path Forever walks the route.
 
-The leveling pane opens on a **dynamic** path: every quest in your log, nearest first, with turn-ins ahead of the other goals. A few quests you can still pick up follow those. The distance to each one sits on the right of its row. Open guides sit in tabs along the top of the pane, and you switch them the way you switch browser tabs. **+** opens the guide window. Each section is a folder: `-` is open, `+` is closed, and a click toggles it.
+The leveling pane opens on a **dynamic** path: every quest in your log, ordered so you run as little as you can and still finish it. A quest is its start, its objectives, and its turn-in, and that order stays fixed. A few quests you can still pick up are woven in where they add the least walking. The distance to each one sits on the right of its row. Open guides sit in tabs along the top of the pane, and you switch them the way you switch browser tabs. **+** opens the guide window. Each section is a folder: `-` is open, `+` is closed, and a click toggles it.
 
-- **Dynamic** lists every quest you have, nearest first, then a few pickups.
+- **Dynamic** lists every quest you have, on the route you picked, then a few pickups.
 - **Dungeons** holds a guide for each instance, in the bracket for the level you can enter: 1-19, 20-29, 30-39, 40-49, and 50-60. A dungeon guide gathers that instance's quests, nearest first, then walks you to the entrance so you can go in and finish them. `/jl rfc` or `/jl deadmines` opens one.
 - **Extra** holds toys and the quest chains for bags of 14 slots or more.
   - **Cozy Sleeping Bag** is the toy, from the burned remains to the bag.
@@ -22,6 +22,7 @@ The leveling pane opens on a **dynamic** path: every quest in your log, nearest 
 
 Options live under Options → AddOns → JustLevel, or `/jl options`.
 
+- Route. **Least running** tries the other routes and keeps the shortest one that still finishes every objective. **Finish the area** does the objectives where you are before a turn-in that would send you back. **One return** finishes the objectives for a turn-in, then hands them all in together. **On the way** takes the closest stop the quest is ready for. **Turn in first** hands in what's ready before the other goals. `/jl route` cycles them. `/jl route least` sets one.
 - Levels below you, and levels above you. Quests you have not picked up are left out when they sit outside that window. Quests already in your log stay, so a kill goal still shows its target row while you are in the area.
 - Filter out escort quests.
 - Pick up every dungeon quest in range. Givers in your level window are added to the dynamic route. A dungeon guide still gathers that instance's quests, then walks you to the entrance.
@@ -35,6 +36,7 @@ The window opens at a third of the screen. Drag the triangle in the bottom right
 - `/jl options`
 - `/jl dynamic`, `/jl prof`, `/jl alchemy`, `/jl class`, `/jl onyxia`, `/jl mc`, `/jl rfc`, `/jl deadmines`, and the other dungeon and profession names
 - `/jl below N` and `/jl above N` (0–20)
+- `/jl route` cycles the route. `/jl route least` sets one.
 - `/jl escort` toggles escorts. `/jl dungeon` toggles picking up every dungeon quest in range.
 
 Requires Questie (and QuestieDB) plus Shortest Path Forever. The pane still lists steps if Shortest Path is missing; it just does not draw the route.

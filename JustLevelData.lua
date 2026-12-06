@@ -701,44 +701,11 @@ local function attachItem(step, logIndex, questId)
     end
 end
 
-local function objectiveStep(questId, name, level, origin)
-    local objectives = clientObjectives(questId)
-    local buckets = bucketsFor(questId)
-    local cursors = {}
-    local chosen
-    if objectives then
-        for i = 1, #objectives do
-            local obj = objectives[i]
-            if type(obj) ~= "table" or not obj.finished then
-                chosen = obj
-                break
-            end
-            local kind = normType(obj.type)
-            if not speakName(obj.text) then
-                if kind == "monster" then
-                    take(buckets, cursors, "monster")
-                elseif kind == "item" then
-                    take(buckets, cursors, "item")
-                elseif kind == "object" then
-                    take(buckets, cursors, "object")
-                elseif kind == "spell" or kind == "event" then
-                    take(buckets, cursors, "spell")
-                end
-            end
-        end
-    end
-    if type(chosen) ~= "table" then
-        local places = triggerPlaces(questId)
-        local step = newStep(questId, name, level, "explore", "Go to the objective")
-        local place, inside = choosePlace(places, origin)
-        applyPlace(step, place, inside)
-        return finishStep(step, 1)
-    end
-
-    local text = chosen.text or "Objective"
+local function stepFromClientObj(questId, name, level, origin, obj, buckets, cursors)
+    local text = obj.text or "Objective"
     local speak = speakName(text)
-    local count = tonumber(chosen.numRequired) or 1
-    local kind = normType(chosen.type)
+    local count = tonumber(obj.numRequired) or 1
+    local kind = normType(obj.type)
     local step
 
     if speak then
@@ -762,7 +729,7 @@ local function objectiveStep(questId, name, level, origin)
         if #step.targets == 0 and slain then
             step.targets = { { name = slain } }
         end
-        step.progress = JustLevelFilter.ObjectiveProgress(chosen.numFulfilled, count, text)
+        step.progress = JustLevelFilter.ObjectiveProgress(obj.numFulfilled, count, text)
         local place, inside = choosePlace(npcPlaces(ids), origin)
         applyPlace(step, place, inside)
         return finishStep(step, count)
@@ -777,7 +744,7 @@ local function objectiveStep(questId, name, level, origin)
         end
         step = newStep(questId, name, level, "item", text)
         step.targets = targets or {}
-        step.progress = JustLevelFilter.ObjectiveProgress(chosen.numFulfilled, count, text)
+        step.progress = JustLevelFilter.ObjectiveProgress(obj.numFulfilled, count, text)
         local place, inside = choosePlace(places, origin)
         applyPlace(step, place, inside)
         return finishStep(step, count)
@@ -803,6 +770,128 @@ local function objectiveStep(questId, name, level, origin)
     return finishStep(step, 1)
 end
 
+local function consumeFinished(obj, buckets, cursors)
+    if type(obj) ~= "table" or not obj.finished or speakName(obj.text) then
+        return
+    end
+    local kind = normType(obj.type)
+    if kind == "monster" then
+        take(buckets, cursors, "monster")
+    elseif kind == "item" then
+        take(buckets, cursors, "item")
+    elseif kind == "object" then
+        take(buckets, cursors, "object")
+    elseif kind == "spell" or kind == "event" then
+        take(buckets, cursors, "spell")
+    end
+end
+
+-- One step per unfinished objective, in log order, so a later route can
+-- visit each of them before the turn-in.
+local function objectiveSteps(questId, name, level, origin, logIndex)
+    local objectives = clientObjectives(questId)
+    local steps = {}
+    if type(objectives) == "table" and #objectives > 0 then
+        local buckets = bucketsFor(questId)
+        local cursors = {}
+        for i = 1, #objectives do
+            local obj = objectives[i]
+            if type(obj) == "table" and obj.finished then
+                consumeFinished(obj, buckets, cursors)
+            elseif type(obj) == "table" then
+                local step = stepFromClientObj(questId, name, level, origin, obj, buckets, cursors)
+                if step then
+                    attachItem(step, logIndex, questId)
+                    steps[#steps + 1] = step
+                end
+            end
+        end
+    else
+        local quest = dbQuest()
+        local texts = call(quest.objectivesText, questId)
+        if type(texts) ~= "table" then
+            texts = {}
+        end
+        local buckets = bucketsFor(questId)
+        local cursor = 0
+        local function nextText()
+            cursor = cursor + 1
+            local text = texts[cursor]
+            if type(text) ~= "string" or text == "" then
+                return "Objective"
+            end
+            return text
+        end
+        local function push(kind, text, places, targets, count, item)
+            local step = newStep(questId, name, level, kind, text)
+            step.targets = targets or {}
+            if item then
+                step.item = item
+            end
+            local place, inside = choosePlace(places or {}, origin)
+            applyPlace(step, place, inside)
+            steps[#steps + 1] = finishStep(step, count or 1)
+        end
+        for i = 1, #buckets.monster do
+            local row = buckets.monster[i]
+            local text = nextText()
+            local speak = speakName(text)
+            if speak then
+                local ids = npcIdsByName(speak)
+                push("talk", "Talk to " .. speak, npcPlaces(ids),
+                    (#ids > 0) and targetsFrom(ids) or { { name = speak } }, 1)
+            else
+                local ids = row.ids or {}
+                local targets = targetsFrom(ids)
+                local slain = JustLevelFilter.KillTargetName(text)
+                if #targets == 0 and slain then
+                    targets = { { name = slain } }
+                end
+                push("kill", text, npcPlaces(ids), targets, 1)
+            end
+        end
+        for i = 1, #buckets.item do
+            local row = buckets.item[i]
+            local itemId = row.ids and row.ids[1]
+            local places, targets = {}, {}
+            if itemId then
+                places, targets = itemSource(itemId)
+            end
+            push("item", nextText(), places, targets, 1)
+        end
+        for i = 1, #buckets.object do
+            local row = buckets.object[i]
+            push("object", nextText(), objectPlaces(row.ids or {}), {}, 1)
+        end
+        for i = 1, #buckets.spell do
+            local row = buckets.spell[i]
+            local item
+            if row.extra then
+                local itemDb = dbItem()
+                item = { id = row.extra, name = itemDb and call(itemDb.name, row.extra) or "Quest item" }
+            end
+            push(row.extra and "use" or "explore", nextText(), triggerPlaces(questId), {}, 1, item)
+        end
+        if #steps == 0 then
+            local places = triggerPlaces(questId)
+            if #places > 0 then
+                push("explore", nextText(), places, {}, 1)
+            end
+        end
+        for i = 1, #steps do
+            attachItem(steps[i], logIndex, questId)
+        end
+    end
+    if #steps == 1 then
+        steps[1].key = questId .. ":" .. steps[1].kind
+    elseif #steps > 1 then
+        for i = 1, #steps do
+            steps[i].key = questId .. ":" .. steps[i].kind .. ":" .. i
+        end
+    end
+    return steps
+end
+
 local function giverStep(questId, name, level, role, origin)
     local places, targets = giverPlaces(questId, role)
     local who = targets[1] and targets[1].name
@@ -821,6 +910,90 @@ local function giverStep(questId, name, level, role, origin)
         step.key = questId .. ":dungeon"
     end
     return finishStep(step, 1)
+end
+
+local function stampXp(plan, xp)
+    local reward = plan.turnin
+    if not reward then
+        local objectives = plan.objectives
+        reward = objectives and objectives[#objectives]
+    end
+    if not reward then
+        reward = plan.start
+    end
+    if reward then
+        reward.xp = xp
+    end
+end
+
+local function eachPlanStep(plan, fn)
+    if plan.start then
+        fn(plan.start)
+    end
+    local objectives = plan.objectives
+    if type(objectives) == "table" then
+        for i = 1, #objectives do
+            fn(objectives[i])
+        end
+    end
+    if plan.turnin then
+        fn(plan.turnin)
+    end
+end
+
+-- A pickup needs a spot on the map. A logged quest stays even when its spot is unknown.
+local function pickupUsable(step, origin)
+    if not step or not step.map then
+        return false
+    end
+    if step.insideDungeon and not (origin and origin.map and step.map == origin.map) then
+        return false
+    end
+    return true
+end
+
+local function rankHop(origin, step)
+    if step and step.map and origin and origin.map and step.map == origin.map and step.x and origin.x then
+        local dx = origin.x - step.x
+        local dy = (origin.y or 0) - (step.y or 0)
+        return math.sqrt(dx * dx + dy * dy)
+    end
+    return 10
+end
+
+-- Start, each objective we can place, and the turn-in. Indoor objectives stay
+-- off this route; the dungeon guide walks those once the quest is in the log.
+local function fleshPickup(stub, origin, xp)
+    local plan = {
+        questId = stub.questId,
+        inLog = false,
+        start = stub.start,
+    }
+    if not stub.dungeon then
+        local objectives = objectiveSteps(stub.questId, stub.name, stub.level, origin)
+        local indoor = false
+        for i = 1, #objectives do
+            if objectives[i].insideDungeon then
+                indoor = true
+                break
+            end
+        end
+        if not indoor then
+            local placed = {}
+            for i = 1, #objectives do
+                if objectives[i].map and objectives[i].x then
+                    placed[#placed + 1] = objectives[i]
+                end
+            end
+            plan.objectives = placed
+            local turnin = giverStep(stub.questId, stub.name, stub.level, "turnin", origin)
+            if turnin and turnin.map and turnin.x and not turnin.insideDungeon then
+                plan.turnin = turnin
+            end
+        end
+    end
+    stampXp(plan, xp)
+    return plan
 end
 
 local function passesLevel(questId, level, playerLevel, settings, forPickup)
@@ -1212,63 +1385,6 @@ local function buildDungeonGuide(dungeon, settings, origin, travel, playerLevel)
     return steps, metaFor(dungeon.id, nil, note, playerLevel)
 end
 
-local function hasKillName(step)
-    local target = step and step.targets and step.targets[1]
-    return step and step.kind == "kill" and target and type(target.name) == "string" and target.name ~= ""
-end
-
-local function consider(step, settings, world, dungeons, origin)
-    if not step then
-        return
-    end
-    if settings.skip and step.key and settings.skip[step.key] then
-        step.skipped = true
-    end
-    -- A quest in the log stays even when its spot is unknown. A pickup still needs one.
-    if not step.inLog and not step.map and not hasKillName(step) then
-        return
-    end
-    step.xp = questXp(step.questId, step.questLevel, settings.playerLevel)
-    if step.dungeonPickup then
-        dungeons[#dungeons + 1] = step
-        return
-    end
-    if step.insideDungeon and not step.inLog and not (origin and origin.map and step.map == origin.map) then
-        return
-    end
-    world[#world + 1] = step
-end
-
-local function cheapRate(origin, step)
-    local hop = 1500
-    if step.map and origin.map and step.map == origin.map and step.x and origin.x then
-        local dx = origin.x - step.x
-        local dy = (origin.y or 0) - (step.y or 0)
-        hop = math.sqrt(dx * dx + dy * dy) * 600
-    end
-    local seconds = hop + (step.workSeconds or 60)
-    return (step.xp or 0) / seconds
-end
-
-local function shortlist(list, origin, limit)
-    table.sort(list, function(a, b)
-        return cheapRate(origin, a) > cheapRate(origin, b)
-    end)
-    local out = {}
-    for i = 1, math.min(limit, #list) do
-        out[i] = list[i]
-    end
-    return out
-end
-
-local function trim(path, limit)
-    local out = {}
-    for i = 1, math.min(limit, #path) do
-        out[i] = path[i]
-    end
-    return out
-end
-
 function metaFor(guideId, rate, note, playerLevel)
     local guide = JustLevelGuides.ById(guideId)
     return {
@@ -1482,8 +1598,77 @@ function JustLevelData.Build(settings)
     if dungeon then
         return buildDungeonGuide(dungeon, settings, origin, travel, playerLevel)
     end
-    local world, dungeons = {}, {}
+    local mandatory, stubs, held = {}, {}, {}
     local inLog = {}
+
+    local function holdSkipped(plan)
+        if type(plan) ~= "table" then
+            return nil
+        end
+        local skip = settings.skip
+        local function keep(step)
+            if type(step) ~= "table" then
+                return nil
+            end
+            if skip and step.key and skip[step.key] then
+                step.skipped = true
+                held[#held + 1] = step
+                return nil
+            end
+            step.skipped = nil
+            return step
+        end
+        plan.start = keep(plan.start)
+        if type(plan.objectives) == "table" then
+            local left = {}
+            for i = 1, #plan.objectives do
+                local step = keep(plan.objectives[i])
+                if step then
+                    left[#left + 1] = step
+                end
+            end
+            plan.objectives = left
+        end
+        plan.turnin = keep(plan.turnin)
+        if plan.start or plan.turnin or (plan.objectives and plan.objectives[1]) then
+            return plan
+        end
+        return nil
+    end
+
+    local function logPlan(questId, name, level, ready, logIndex)
+        local plan = {
+            questId = questId,
+            inLog = true,
+            ready = ready and true or false,
+        }
+        if ready then
+            plan.turnin = giverStep(questId, name, level, "turnin", origin)
+        else
+            plan.objectives = objectiveSteps(questId, name, level, origin, logIndex)
+            plan.turnin = giverStep(questId, name, level, "turnin", origin)
+        end
+        eachPlanStep(plan, function(step)
+            step.inLog = true
+        end)
+        stampXp(plan, questXp(questId, level, playerLevel))
+        return holdSkipped(plan)
+    end
+
+    local function addPickup(questId, name, level)
+        local step = giverStep(questId, name, level, "pickup", origin)
+        if not pickupUsable(step, origin) then
+            return
+        end
+        stubs[#stubs + 1] = {
+            questId = questId,
+            name = name,
+            level = level,
+            start = step,
+            dungeon = step.dungeonPickup and true or false,
+            hop = rankHop(origin, step),
+        }
+    end
 
     eachLog(function(questId, info, index)
         inLog[questId] = true
@@ -1498,31 +1683,21 @@ function JustLevelData.Build(settings)
         if not passesLevel(questId, level, playerLevel, settings, false) then
             return
         end
-        local step
-        if isReady(info, questId) then
-            step = giverStep(questId, name, level, "turnin", origin)
-        else
-            step = objectiveStep(questId, name, level, origin)
-            attachItem(step, index, questId)
+        local plan = logPlan(questId, name, level, isReady(info, questId), index)
+        if plan then
+            mandatory[#mandatory + 1] = plan
         end
-        if step then
-            step.inLog = true
-        end
-        consider(step, settings, world, dungeons, origin)
     end)
 
-    local fromQuestie = false
     local set = questieAvailable()
     if set then
-        fromQuestie = true
         for questId in pairs(set) do
             if type(questId) == "number" and not inLog[questId] and not isCompleted(questId) then
                 local name = questName(questId)
                 if not isEscortQuest(settings, questId, name) then
                     local level = questLevelOf(questId)
                     if passesLevel(questId, level, playerLevel, settings, true) then
-                        local step = giverStep(questId, name, level, "pickup", origin)
-                        consider(step, settings, world, dungeons, origin)
+                        addPickup(questId, name, level)
                     end
                 end
             end
@@ -1540,71 +1715,66 @@ function JustLevelData.Build(settings)
                     and JustLevelFilter.QuestAcceptable(acceptFacts(row.id), ctx) then
                     local name = questName(row.id)
                     if not isEscortQuest(settings, row.id, name) then
-                        local step = giverStep(row.id, name, level, "pickup", origin)
-                        consider(step, settings, world, dungeons, origin)
+                        addPickup(row.id, name, level)
                     end
                 end
             end
         end
     end
 
-    local logged, pickups, skipped = {}, {}, {}
-    for i = 1, #world do
-        local step = world[i]
-        if step.skipped then
-            skipped[#skipped + 1] = step
-        elseif step.inLog then
-            logged[#logged + 1] = step
-        else
-            pickups[#pickups + 1] = step
-        end
-    end
-    local dungeonActive = {}
-    if settings.dungeonPickups then
-        for i = 1, #dungeons do
-            if dungeons[i].skipped then
-                skipped[#skipped + 1] = dungeons[i]
-            else
-                dungeonActive[#dungeonActive + 1] = dungeons[i]
+    local worldStubs, dungeonStubs = {}, {}
+    for i = 1, #stubs do
+        local stub = stubs[i]
+        if stub.dungeon then
+            if settings.dungeonPickups then
+                dungeonStubs[#dungeonStubs + 1] = stub
             end
+        else
+            worldStubs[#worldStubs + 1] = stub
         end
     end
-    logged = JustLevelFilter.OrderLog(logged, origin)
+    table.sort(worldStubs, function(a, b)
+        if a.hop == b.hop then
+            return (a.questId or 0) < (b.questId or 0)
+        end
+        return a.hop < b.hop
+    end)
+    local optional = {}
+    for i = 1, #dungeonStubs do
+        local stub = dungeonStubs[i]
+        local plan = holdSkipped(fleshPickup(stub, origin, questXp(stub.questId, stub.level, playerLevel)))
+        if plan then
+            optional[#optional + 1] = plan
+        end
+    end
+    for i = 1, math.min(16, #worldStubs) do
+        local stub = worldStubs[i]
+        local plan = holdSkipped(fleshPickup(stub, origin, questXp(stub.questId, stub.level, playerLevel)))
+        if plan then
+            optional[#optional + 1] = plan
+        end
+    end
 
-    local steps, rate, note
-    local path = {}
-    if fromQuestie then
-        local perHour
-        path, perHour = JustLevelFilter.GreedyPath(shortlist(pickups, origin, 30), origin, travel, 4)
-        rate = perHour
-        if #dungeonActive > 0 then
-            path = JustLevelFilter.SpliceDetours(path, dungeonActive, origin, travel, math.huge)
-        end
-        path = trim(path, 4)
-    else
-        local pool = pickups
-        for i = 1, #dungeonActive do
-            pool[#pool + 1] = dungeonActive[i]
-        end
-        path = JustLevelFilter.ClosestSteps(pool, origin, travel, 4)
+    local asked = JustLevelFilter.NormalizeRoute(settings.route)
+    local ordered, _, chosen = JustLevelFilter.PlanRoute(mandatory, origin, travel, asked)
+    ordered = JustLevelFilter.SpliceQuestChains(ordered, optional, origin, travel, 4)
+    local steps = {}
+    for i = 1, #ordered do
+        steps[#steps + 1] = ordered[i]
     end
-    steps = {}
-    for i = 1, #logged do
-        steps[#steps + 1] = logged[i]
-    end
-    for i = 1, #path do
-        steps[#steps + 1] = path[i]
-    end
-    for i = 1, #skipped do
-        steps[#steps + 1] = skipped[i]
+    for i = 1, #held do
+        steps[#steps + 1] = held[i]
     end
     steps = JustLevelFilter.WithSkipped(steps, settings.skip)
-    if #logged > 0 then
-        note = "Your quests, nearest first."
-    elseif #path == 0 and #skipped == 0 then
+    local note
+    if #mandatory == 0 and #ordered == 0 and #held == 0 then
         note = "No quests in this level range."
+    elseif #mandatory == 0 then
+        note = "Closest quests you can still pick up."
+    elseif asked == "least" then
+        note = "Least running. " .. JustLevelFilter.RouteNote(chosen)
     else
-        note = "Closest quest in your level range."
+        note = JustLevelFilter.RouteNote(asked)
     end
-    return steps, metaFor(guide, rate, note, playerLevel)
+    return steps, metaFor(guide, nil, note, playerLevel)
 end

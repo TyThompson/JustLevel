@@ -1881,7 +1881,7 @@ local function buildTabBar()
     pane.gear:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText("Options", 1, 0.82, 0)
-        GameTooltip:AddLine("Levels, escorts, dungeon pickups, and transparency.", 1, 1, 1, true)
+        GameTooltip:AddLine("Levels, route, escorts, dungeon pickups, and transparency.", 1, 1, 1, true)
         GameTooltip:Show()
     end)
     pane.gear:SetScript("OnLeave", function()
@@ -2603,7 +2603,7 @@ function JustLevelUI.BuildOptions()
     intro:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
     intro:SetWidth(420)
     intro:SetJustifyH("LEFT")
-    intro:SetText("Dynamic lists every quest in your log, with turn-ins first. Pickups outside this level window are left out. Quests already in your log stay.")
+    intro:SetText("Pickups outside this level window are left out. Quests already in your log stay.")
 
     addSlider(panel, "Levels below you", "levelsBelow", -84)
     addSlider(panel, "Levels above you", "levelsAbove", -130)
@@ -2614,6 +2614,44 @@ function JustLevelUI.BuildOptions()
     hint:SetWidth(400)
     hint:SetJustifyH("LEFT")
     hint:SetText("Givers in your level window are added to the dynamic route. A dungeon guide gathers that instance's quests, then walks you to the entrance.")
+
+    local routeLabel = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    routeLabel:SetPoint("TOPLEFT", hint, "BOTTOMLEFT", -28, -18)
+    routeLabel:SetText("Route")
+    local routeChecks = {}
+    local routeOptions = JustLevelFilter.RouteOptions()
+    local function paintRoute()
+        local current = JustLevelFilter.NormalizeRoute(db.route)
+        for i = 1, #routeChecks do
+            routeChecks[i]:SetChecked(routeChecks[i].routeId == current)
+        end
+    end
+    for i = 1, #routeOptions do
+        local opt = routeOptions[i]
+        local check = CreateFrame("CheckButton", "JustLevelRoute" .. opt.id, panel, "InterfaceOptionsCheckButtonTemplate")
+        check.routeId = opt.id
+        check:SetPoint("TOPLEFT", routeLabel, "BOTTOMLEFT", 0, -4 - (i - 1) * 26)
+        local text = _G[check:GetName() .. "Text"]
+        if text then
+            text:SetText(opt.label)
+        end
+        check:SetScript("OnClick", function(self)
+            db.route = self.routeId
+            paintRoute()
+            playCheck(true)
+            if onChanged then
+                onChanged()
+            end
+        end)
+        routeChecks[i] = check
+    end
+    paintRoute()
+    JustLevelUI.syncRoute = paintRoute
+    local routeHint = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+    routeHint:SetPoint("TOPLEFT", routeChecks[#routeChecks], "BOTTOMLEFT", 28, -4)
+    routeHint:SetWidth(400)
+    routeHint:SetJustifyH("LEFT")
+    routeHint:SetText("Least running tries each route and keeps the shortest one that still finishes every objective. A quest goes start, then objectives, then turn-in.")
 
     local fade = addSlider(panel, "Quest log transparency", "transparency", -280, {
         min = 0,
@@ -2626,7 +2664,8 @@ function JustLevelUI.BuildOptions()
         end,
     })
     fade:ClearAllPoints()
-    fade:SetPoint("TOPLEFT", hint, "BOTTOMLEFT", -20, -28)
+    fade:SetPoint("TOPLEFT", routeHint, "BOTTOMLEFT", -20, -20)
+    panel:SetHeight(600)
 
     local register = InterfaceOptions_AddCategory
     if not register and Settings then
@@ -2644,6 +2683,9 @@ end
 
 function JustLevelUI.OpenOptions()
     JustLevelUI.BuildOptions()
+    if JustLevelUI.syncRoute then
+        JustLevelUI.syncRoute()
+    end
     local panel = JustLevelUI.optionsPanel
     if Settings and Settings.OpenToCategory and JustLevelUI.optionsCategory then
         local id = JustLevelUI.optionsCategory.GetID and JustLevelUI.optionsCategory:GetID()
