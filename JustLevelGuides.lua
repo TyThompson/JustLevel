@@ -50,7 +50,6 @@ JustLevelGuides.LIST = {
         anchor = { 79008, 79007 },
         doneNote = "Sleeping Bag chain is finished.",
         early = levelNote(14),
-        aliases = { "bag", "sleep", "toy" },
     },
     {
         id = "knapsack",
@@ -61,7 +60,6 @@ JustLevelGuides.LIST = {
         anchor = { 624 },
         doneNote = "Explorer's Knapsack chain is finished.",
         early = levelNote(35),
-        aliases = { "cortello", "explorer" },
     },
     {
         id = "discs",
@@ -72,7 +70,6 @@ JustLevelGuides.LIST = {
         anchor = { 2278 },
         doneNote = "Thawpelt Sack chain is finished.",
         early = levelNote(40),
-        aliases = { "platinum", "thawpelt" },
     },
     {
         id = "demon",
@@ -88,7 +85,6 @@ JustLevelGuides.LIST = {
                 return "The chain starts at level " .. need .. "."
             end
         end,
-        aliases = { "rakhlik", "sack" },
     },
     {
         id = "redbag",
@@ -99,7 +95,6 @@ JustLevelGuides.LIST = {
         anchor = { 84135 },
         doneNote = "Red Bag chain is finished.",
         early = levelNote(55),
-        aliases = { "red" },
     },
     {
         id = "post",
@@ -110,7 +105,6 @@ JustLevelGuides.LIST = {
         anchor = { 93197 },
         doneNote = "Hyjal Postal Satchel chain is finished.",
         early = levelNote(56),
-        aliases = { "hyjal", "satchel" },
     },
     {
         id = "professions",
@@ -374,6 +368,7 @@ local function normName(text)
 end
 
 -- Exact guide for a slash word: id, name, or alias. "the" is optional.
+-- One-off chains, the ones in QUESTS, open from the guide window only.
 function JustLevelGuides.Find(text)
     local needle = normName(text)
     if needle == "" then
@@ -381,14 +376,16 @@ function JustLevelGuides.Find(text)
     end
     for i = 1, #JustLevelGuides.LIST do
         local guide = JustLevelGuides.LIST[i]
-        if normName(guide.id) == needle or normName(guide.name) == needle then
-            return guide
-        end
-        local aliases = guide.aliases
-        if type(aliases) == "table" then
-            for j = 1, #aliases do
-                if normName(aliases[j]) == needle then
-                    return guide
+        if not JustLevelGuides.QUESTS[guide.id] then
+            if normName(guide.id) == needle or normName(guide.name) == needle then
+                return guide
+            end
+            local aliases = guide.aliases
+            if type(aliases) == "table" then
+                for j = 1, #aliases do
+                    if normName(aliases[j]) == needle then
+                        return guide
+                    end
                 end
             end
         end

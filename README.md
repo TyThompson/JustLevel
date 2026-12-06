@@ -31,8 +31,7 @@ The first row is the current step. **Skip** drops it until you reload. A talk or
 
 - `/jl` shows or hides the pane
 - `/jl options`
-- `/jl dynamic`, `/jl dungeon`, `/jl bag`, `/jl prof`, `/jl class`, `/jl rfc`, `/jl deadmines`, and the other dungeon names
-- `/jl knapsack`, `/jl discs`, `/jl demon`, `/jl redbag`, `/jl post`
+- `/jl dynamic`, `/jl dungeon`, `/jl prof`, `/jl class`, `/jl rfc`, `/jl deadmines`, and the other dungeon names
 - `/jl below N` and `/jl above N` (0–20)
 - `/jl escort` and `/jl dungeonpickups`
 

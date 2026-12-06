@@ -467,6 +467,11 @@ local rfc = JustLevelGuides.DungeonById("rfc")
 check("ragefire is horde", rfc.faction == "Horde" and rfc.areaSet[2437])
 check("slash finds ragefire", JustLevelGuides.Find("rfc").id == "rfc")
 check("slash finds the deadmines", JustLevelGuides.Find("the deadmines").id == "deadmines")
+check("one-off chains have no slash command",
+    JustLevelGuides.Find("knapsack") == nil
+    and JustLevelGuides.Find("bag") == nil
+    and JustLevelGuides.Find("cozy sleeping bag") == nil
+    and JustLevelGuides.Find("red bag") == nil)
 check("search finds an alias", JustLevelGuides.Query("lbrs")[2].guide.id == "brs")
 
 local function hop(from, to)

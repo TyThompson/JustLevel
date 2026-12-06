@@ -222,24 +222,6 @@ local GUIDE_ALIAS = {
     dynamic = JustLevelGuides.DYNAMIC,
     dungeon = JustLevelGuides.DUNGEON,
     dungeons = JustLevelGuides.DUNGEON,
-    bag = JustLevelGuides.SLEEPING_BAG,
-    sleepingbag = JustLevelGuides.SLEEPING_BAG,
-    sleep = JustLevelGuides.SLEEPING_BAG,
-    toy = JustLevelGuides.SLEEPING_BAG,
-    knapsack = JustLevelGuides.KNAPSACK,
-    cortello = JustLevelGuides.KNAPSACK,
-    explorer = JustLevelGuides.KNAPSACK,
-    discs = JustLevelGuides.DISCS,
-    platinum = JustLevelGuides.DISCS,
-    thawpelt = JustLevelGuides.DISCS,
-    demon = JustLevelGuides.DEMON,
-    rakhlik = JustLevelGuides.DEMON,
-    sack = JustLevelGuides.DEMON,
-    redbag = JustLevelGuides.RED_BAG,
-    red = JustLevelGuides.RED_BAG,
-    post = JustLevelGuides.POST,
-    hyjal = JustLevelGuides.POST,
-    satchel = JustLevelGuides.POST,
 }
 
 local function setGuide(id)
@@ -360,8 +342,7 @@ function JustLevel.Slash(text)
         return
     end
     say("/jl toggles the pane. /jl options opens the filters.")
-    say("/jl dynamic, /jl dungeon, /jl bag, /jl prof, and /jl class switch guides. /jl <dungeon> opens that dungeon.")
-    say("/jl knapsack, /jl discs, /jl demon, /jl redbag, and /jl post are the Extra bag chains.")
+    say("/jl dynamic, /jl dungeon, /jl prof, and /jl class switch guides. /jl <dungeon> opens that dungeon.")
     say("/jl below N and /jl above N set the level window. /jl escort toggles escorts.")
 end
 
