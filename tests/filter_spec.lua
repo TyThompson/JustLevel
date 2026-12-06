@@ -458,11 +458,64 @@ for i = 1, #JustLevelGuides.DUNGEON_LIST do
         levelOrder = false
     end
     local guide = JustLevelGuides.ById(dungeon.id)
-    if guide.id ~= dungeon.id or guide.group ~= "Dungeons" then
+    local bracket = "Dungeons " .. JustLevelGuides.LevelBracket(dungeon.minLevel)
+    if guide.id ~= dungeon.id or guide.group ~= bracket then
         levelOrder = false
     end
 end
 check("dungeon guides are unique, leveled, and have an entrance", levelOrder)
+
+check("a dungeon enters its decade", JustLevelGuides.LevelBracket(19) == "10-19" and JustLevelGuides.LevelBracket(20) == "20-29")
+check("endgame dungeons share 50-60", JustLevelGuides.LevelBracket(50) == "50-60" and JustLevelGuides.LevelBracket(60) == "50-60")
+
+local function headerTexts(rows)
+    local list = {}
+    for i = 1, #rows do
+        if rows[i].kind == "header" then
+            list[#list + 1] = rows[i].text
+        end
+    end
+    return list
+end
+
+local function guideIds(rows)
+    local list = {}
+    for i = 1, #rows do
+        if rows[i].kind == "guide" then
+            list[#list + 1] = rows[i].guide.id
+        end
+    end
+    return list
+end
+
+check("dungeon brackets follow the dungeon quests guide", sameList(headerTexts(JustLevelGuides.Query("")), {
+    "Leveling",
+    "Dungeons",
+    "Dungeons 10-19",
+    "Dungeons 20-29",
+    "Dungeons 30-39",
+    "Dungeons 40-49",
+    "Dungeons 50-60",
+    "Extra",
+    "Professions",
+    "Attune",
+}))
+
+check("the 10-19 bracket is the early dungeons", sameList(guideIds(JustLevelGuides.Query("Dungeons 10-19")), {
+    "hall-of-thanes",
+    "rfc",
+    "ruins-of-lordaeron",
+    "wc",
+    "deadmines",
+}))
+
+check("the 30-39 bracket is the mid dungeons", sameList(guideIds(JustLevelGuides.Query("Dungeons 30-39")), {
+    "drowned-city",
+    "rfd",
+}))
+
+local warriorHeaders = headerTexts(JustLevelGuides.Query("", human))
+check("class chains follow the dungeon brackets", warriorHeaders[#warriorHeaders] == "Warrior" and warriorHeaders[8] == "Extra")
 
 local rfc = JustLevelGuides.DungeonById("rfc")
 check("ragefire is horde", rfc.faction == "Horde" and rfc.areaSet[2437])
@@ -740,7 +793,8 @@ local function everyQuest()
 end
 check("dynamic stays in Leveling", hasId(sectionIds(human, everyQuest, "Leveling"), "dynamic"))
 check("professions stay put", hasId(sectionIds(human, everyQuest, "Professions"), "professions"))
-check("a dungeon guide stays in Dungeons", hasId(sectionIds(human, everyQuest, "Dungeons"), "rfc"))
+check("a dungeon guide stays in its bracket", hasId(sectionIds(human, everyQuest, "Dungeons 10-19"), "rfc")
+    and not hasId(sectionIds(human, everyQuest, "Completed"), "rfc"))
 check("a fully finished extra list drops the section", #sectionIds(human, everyQuest, "Extra") == 0)
 check("finished chains leave Attune", #sectionIds(human, everyQuest, "Attune") == 0)
 check("finished class quests leave Warrior", #sectionIds(human, everyQuest, "Warrior") == 0)
