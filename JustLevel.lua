@@ -9,6 +9,7 @@ local DEFAULTS = {
     levelsAbove = 2,
     hideEscorts = false,
     dungeonPickups = false,
+    transparency = 0,
     guide = JustLevelGuides.DYNAMIC,
     enabled = true,
 }
@@ -32,6 +33,8 @@ local function copyDefaults()
     local above = tonumber(JustLevelDB.levelsAbove) or DEFAULTS.levelsAbove
     JustLevelDB.levelsBelow = math.max(0, math.min(20, math.floor(below)))
     JustLevelDB.levelsAbove = math.max(0, math.min(20, math.floor(above)))
+    local transparency = tonumber(JustLevelDB.transparency) or DEFAULTS.transparency
+    JustLevelDB.transparency = math.max(0, math.min(100, math.floor(transparency + 0.5)))
     local tabs, active = JustLevelGuides.NormalizeTabs(JustLevelDB.tabs, JustLevelDB.guide)
     JustLevelDB.tabs = tabs
     JustLevelDB.guide = active
