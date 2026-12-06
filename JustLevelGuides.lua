@@ -302,6 +302,11 @@ function JustLevelGuides.QuestCompleted(questId)
     return false
 end
 
+-- The level band under Dungeons, such as "1-19". Nil for every other group.
+local function dungeonBand(name)
+    return string.match(name or "", "^Dungeons (%d+%-%d+)$")
+end
+
 -- Leveling, the dungeon-quest guide, then each dungeon band. Everything else
 -- keeps the order it first appears. Completed is always last.
 local function groupRank(name)
@@ -311,9 +316,9 @@ local function groupRank(name)
     if name == "Dungeons" then
         return 1
     end
-    local band = string.match(name or "", "^Dungeons (%d+)%-")
+    local band = dungeonBand(name)
     if band then
-        return tonumber(band) + 1
+        return tonumber(band:match("^(%d+)")) + 1
     end
     if name == "Extra" then
         return 80
@@ -369,6 +374,35 @@ local function addGuides(rows, bucket, depth)
     end
 end
 
+-- Dungeon quests, then each level bracket. A closed Dungeons folder hides both.
+local function addDungeonFolders(rows, buckets, order, folders, searching)
+    local bands = {}
+    for i = 1, #order do
+        local group = order[i]
+        if dungeonBand(group) and buckets[group] then
+            bands[#bands + 1] = group
+        end
+    end
+    local quests = buckets["Dungeons"]
+    if not quests and #bands == 0 then
+        return false
+    end
+    if not addFolder(rows, "Dungeons", 0, "Dungeons", folders, searching) then
+        return true
+    end
+    if quests then
+        addGuides(rows, quests, 1)
+    end
+    for i = 1, #bands do
+        local group = bands[i]
+        local label = dungeonBand(group)
+        if addFolder(rows, label, 1, "Dungeons/" .. label, folders, searching) then
+            addGuides(rows, buckets[group], 2)
+        end
+    end
+    return true
+end
+
 -- Rows for the guide window. Headers are folders, in the order groups first appear.
 -- player limits class chains to that character. Without one, class chains stay hidden.
 -- done is a questId set or a function. Omit it to ask the quest log.
@@ -391,11 +425,17 @@ function JustLevelGuides.Query(text, player, done, folders)
         end
     end
     local groups = orderedGroups(order)
+    local dungeonsDrawn = false
     for i = 1, #groups do
         local group = groups[i]
         local bucket = buckets[group]
         if group == "Completed" then
             -- Rendered last, after every open section.
+        elseif group == "Dungeons" or dungeonBand(group) then
+            if not dungeonsDrawn then
+                addDungeonFolders(rows, buckets, groups, folders, searching)
+                dungeonsDrawn = true
+            end
         elseif group == "Professions" then
             local active, inactive = {}, {}
             for j = 1, #bucket do

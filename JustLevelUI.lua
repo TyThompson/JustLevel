@@ -1424,7 +1424,7 @@ local function buildTabBar()
     pane.plus:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText("Open a guide", 1, 0.82, 0)
-        GameTooltip:AddLine("Pick a guide from the list. Folders open and close. Professions lists the ones you have, and Inactive holds the rest. Each guide you open stays as a tab.", 1, 1, 1, true)
+        GameTooltip:AddLine("Pick a guide from the list. Folders open and close. Dungeon brackets sit under Dungeons. Professions lists the ones you have, and Inactive holds the rest. Each guide you open stays as a tab.", 1, 1, 1, true)
         GameTooltip:Show()
     end)
     pane.plus:SetScript("OnLeave", function()
@@ -1770,7 +1770,7 @@ function JustLevelUI.BuildOptions()
     hint:SetPoint("TOPLEFT", dungeon, "BOTTOMLEFT", 28, -2)
     hint:SetWidth(400)
     hint:SetJustifyH("LEFT")
-    hint:SetText("Givers in your level range are added when the detour is under 8 minutes. The Dungeon quests guide lists all of them. A dungeon guide picks up that instance, then walks you to the entrance.")
+    hint:SetText("Givers in your level range are added when the detour is under 8 minutes. The Dungeon quests guide lists all of them. A dungeon guide gathers that instance's quests, then walks you to the entrance.")
 
     local register = InterfaceOptions_AddCategory
     if not register and Settings then
