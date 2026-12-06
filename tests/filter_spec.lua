@@ -662,15 +662,46 @@ end
 check("dungeon brackets follow the dungeon quests guide", sameList(headerTexts(JustLevelGuides.Query("")), {
     "Leveling",
     "Dungeons",
-    "Dungeons 1-19",
-    "Dungeons 20-29",
-    "Dungeons 30-39",
-    "Dungeons 40-49",
-    "Dungeons 50-60",
+    "1-19",
+    "20-29",
+    "30-39",
+    "40-49",
+    "50-60",
     "Extra",
     "Professions",
     "Attune",
 }))
+
+local function rowFor(rows, text, id)
+    for i = 1, #rows do
+        local row = rows[i]
+        if text and row.kind == "header" and row.text == text then
+            return row
+        end
+        if id and row.guide and row.guide.id == id then
+            return row
+        end
+    end
+end
+
+local openTree = JustLevelGuides.Query("")
+local dungeonsHeader = rowFor(openTree, "Dungeons")
+local earlyHeader = rowFor(openTree, "1-19")
+local rfcRow = rowFor(openTree, nil, "rfc")
+check("dungeon brackets sit under Dungeons",
+    dungeonsHeader and dungeonsHeader.depth == 0 and dungeonsHeader.path == "Dungeons" and dungeonsHeader.open
+    and earlyHeader and earlyHeader.depth == 1 and earlyHeader.path == "Dungeons/1-19"
+    and rfcRow and rfcRow.depth == 2)
+
+local shutBands = JustLevelGuides.Query("", nil, nil, { Dungeons = false })
+check("a closed Dungeons folder hides the brackets", not rowFor(shutBands, "1-19") and not rowFor(shutBands, nil, "dungeon"))
+
+local shutEarly = JustLevelGuides.Query("", nil, nil, { ["Dungeons/1-19"] = false })
+check("a closed bracket hides its dungeons",
+    rowFor(shutEarly, "1-19") and not rowFor(shutEarly, "1-19").open
+    and not rowFor(shutEarly, nil, "rfc")
+    and rowFor(shutEarly, nil, "dungeon")
+    and rowFor(shutEarly, nil, "sfk"))
 
 check("the 1-19 bracket is the early dungeons", sameList(guideIds(JustLevelGuides.Query("Dungeons 1-19")), {
     "hall-of-thanes",
@@ -697,7 +728,11 @@ check("one-off chains have no slash command",
     and JustLevelGuides.Find("bag") == nil
     and JustLevelGuides.Find("cozy sleeping bag") == nil
     and JustLevelGuides.Find("red bag") == nil)
-check("search finds an alias", JustLevelGuides.Query("lbrs")[2].guide.id == "brs")
+local lbrsRows = JustLevelGuides.Query("lbrs")
+check("search finds an alias",
+    lbrsRows[1].text == "Dungeons" and lbrsRows[1].depth == 0
+    and lbrsRows[2].text == "50-60" and lbrsRows[2].depth == 1
+    and lbrsRows[3].guide.id == "brs" and lbrsRows[3].depth == 2)
 
 local function hop(from, to)
     if not from or not to or not from.map or not to.map or from.map ~= to.map then
@@ -966,7 +1001,7 @@ local function everyQuest()
 end
 check("dynamic stays in Leveling", hasId(sectionIds(human, everyQuest, "Leveling"), "dynamic"))
 check("professions stay put", hasId(sectionIds(human, everyQuest, "Professions"), "prof-alchemy"))
-check("a dungeon guide stays in its bracket", hasId(sectionIds(human, everyQuest, "Dungeons 1-19"), "rfc")
+check("a dungeon guide stays in its bracket", hasId(sectionIds(human, everyQuest, "1-19"), "rfc")
     and not hasId(sectionIds(human, everyQuest, "Completed"), "rfc"))
 check("a fully finished extra list drops the section", #sectionIds(human, everyQuest, "Extra") == 0)
 check("finished chains leave Attune", #sectionIds(human, everyQuest, "Attune") == 0)

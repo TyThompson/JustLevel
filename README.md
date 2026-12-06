@@ -5,8 +5,7 @@ Minimalist WoW Forever leveling addon. Questie supplies the quests. Shortest Pat
 The leveling pane opens on a **dynamic** path: the next quests ordered for the most experience per hour, using quest XP and travel time. Open guides sit in tabs along the top of the pane, and you switch them the way you switch browser tabs. **+** opens the guide window. Each section is a folder: `-` is open, `+` is closed, and a click toggles it.
 
 - **Dynamic** is the experience-per-hour path.
-- **Dungeon quests** picks up every dungeon quest in your level range, nearest first.
-- Each dungeon has its own guide, filed under the level you can enter: 1-19, 20-29, 30-39, 40-49, and 50-60. It picks up that dungeon's quests, nearest first, and the last step is the entrance. `/jl rfc` or `/jl deadmines` opens one.
+- **Dungeons** holds the dungeon guides. **Dungeon quests** picks up every dungeon quest in your level range, nearest first. Each instance sits in the bracket for the level you can enter: 1-19, 20-29, 30-39, 40-49, and 50-60. A dungeon guide gathers that instance's quests, nearest first, then walks you to the entrance so you can go in and finish them. `/jl rfc` or `/jl deadmines` opens one.
 - **Extra** holds toys and the quest chains for bags of 14 slots or more.
   - **Cozy Sleeping Bag** is the toy, from the burned remains to the bag.
   - **Explorer's Knapsack** (14) is Cortello's Riddle.
