@@ -2,6 +2,7 @@
 
 dofile("JustLevelFilter.lua")
 dofile("JustLevelGuides.lua")
+dofile("JustLevelUI.lua")
 
 local fails = 0
 
@@ -146,6 +147,45 @@ check("search finds the sleeping bag", #bagRows == 2 and bagRows[2].guide.id == 
 
 local noneRows = JustLevelGuides.Query("zzzz")
 check("search can miss", #noneRows == 0)
+
+local function listed(list, value)
+    for i = 1, #list do
+        if list[i] == value then
+            return true
+        end
+    end
+    return false
+end
+
+local fit = JustLevelUI.TabOverflow({ 80, 80 }, 4, 0, 300, 20)
+check("tabs that fit show no arrows", not fit.showLeft and not fit.showRight and fit.scroll == 0)
+
+local none = JustLevelUI.TabOverflow({}, 3, 10, 200, 20)
+check("no tabs means no arrows", not none.showLeft and not none.showRight and none.scroll == 0)
+
+local right = JustLevelUI.TabOverflow({ 100, 100, 100 }, 0, 0, 250, 20)
+check("the right arrow lists the clipped tab", sameList(right.right, { 3 }) and right.showRight and not right.showLeft)
+check("the first tab is not listed when it is fully visible", not listed(right.left, 1))
+
+local grown = JustLevelUI.TabOverflow({ 100, 100, 100 }, 0, 0, 250, 60)
+check("arrow space can clip the next tab", sameList(grown.right, { 2, 3 }) and grown.showRight)
+
+local both = JustLevelUI.TabOverflow({ 100, 100, 100, 100 }, 0, 50, 250, 20)
+check("each arrow lists only its clipped side", sameList(both.left, { 1 }) and sameList(both.right, { 3, 4 }))
+check("a fully visible tab is on neither list", not listed(both.left, 2) and not listed(both.right, 2))
+check("both arrows show when both sides are clipped", both.showLeft and both.showRight)
+
+local ended = JustLevelUI.TabOverflow({ 100, 100, 100 }, 0, 1000, 250, 20)
+check("the end of the row keeps the tail visible", ended.showLeft and not ended.showRight and ended.scroll == 70)
+check("the end of the row lists the clipped left tab", sameList(ended.left, { 1 }))
+
+local header = JustLevelUI.TabOverflow({ 120, 144, 78 }, 3, 1000, 282, 20)
+check("a full header pins the current guide and lists the left", header.showLeft and not header.showRight and #header.left >= 1)
+check("the guide at the right edge is not on the right list", not listed(header.right, 3))
+
+check("reveal pulls a right-hand tab into view", JustLevelUI.ScrollToReveal({ 100, 100, 100 }, 0, 0, 180, 3) == 120)
+check("reveal pulls a left-hand tab into view", JustLevelUI.ScrollToReveal({ 100, 100, 100 }, 0, 150, 150, 1) == 0)
+check("reveal leaves a visible tab in place", JustLevelUI.ScrollToReveal({ 100, 100, 100 }, 0, 20, 250, 2) == 20)
 
 if fails > 0 then
     io.write(string.format("%d failed\n", fails))
