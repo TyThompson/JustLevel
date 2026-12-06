@@ -77,17 +77,18 @@ function JustLevelFilter.KillTargetName(text)
 end
 
 -- The kill you are already among becomes the current step, so its target row shows.
+-- A skipped quest stays where it was put, at the bottom of the list.
 function JustLevelFilter.PreferKillArea(steps, inArea)
     if type(steps) ~= "table" or type(inArea) ~= "function" then
         return steps or {}
     end
     local first = steps[1]
-    if first and first.kind == "kill" and inArea(first) then
+    if first and not first.skipped and first.kind == "kill" and inArea(first) then
         return steps
     end
     for i = 1, #steps do
         local step = steps[i]
-        if step and step.kind == "kill" and inArea(step) then
+        if step and not step.skipped and step.kind == "kill" and inArea(step) then
             if i ~= 1 then
                 table.remove(steps, i)
                 table.insert(steps, 1, step)
@@ -96,6 +97,79 @@ function JustLevelFilter.PreferKillArea(steps, inArea)
         end
     end
     return steps
+end
+
+function JustLevelFilter.FormatRange(yards)
+    yards = tonumber(yards)
+    if not yards or yards < 0 then
+        return nil
+    end
+    if yards >= 1000 then
+        return string.format("%.1fk yd", yards / 1000)
+    end
+    return string.format("%d yd", math.floor(yards + 0.5))
+end
+
+-- Same-map distance, or nil when the step has no spot on this map.
+function JustLevelFilter.LogDistance(origin, step)
+    if type(origin) ~= "table" or type(step) ~= "table" then
+        return nil
+    end
+    if type(step.x) ~= "number" or type(origin.x) ~= "number" or not step.map or step.map ~= origin.map then
+        return nil
+    end
+    local dx = origin.x - step.x
+    local dy = (origin.y or 0) - (step.y or 0)
+    return math.sqrt(dx * dx + dy * dy)
+end
+
+-- Turn-ins first, then the other goals, nearest on this map before the rest.
+function JustLevelFilter.OrderLog(steps, origin)
+    local list = {}
+    for i = 1, #(steps or {}) do
+        list[i] = steps[i]
+    end
+    table.sort(list, function(a, b)
+        local aTurn = (a.kind == "turnin") and 0 or 1
+        local bTurn = (b.kind == "turnin") and 0 or 1
+        if aTurn ~= bTurn then
+            return aTurn < bTurn
+        end
+        local da = JustLevelFilter.LogDistance(origin, a)
+        local db = JustLevelFilter.LogDistance(origin, b)
+        if da and db and da ~= db then
+            return da < db
+        end
+        if da and not db then
+            return true
+        end
+        if db and not da then
+            return false
+        end
+        return (tonumber(a.questId) or 0) < (tonumber(b.questId) or 0)
+    end)
+    return list
+end
+
+-- Skipped steps stay on the list, after the ones still to do, with skipped set.
+function JustLevelFilter.WithSkipped(steps, skip)
+    local active, held = {}, {}
+    for i = 1, #(steps or {}) do
+        local step = steps[i]
+        if type(step) == "table" and skip and step.key and skip[step.key] then
+            step.skipped = true
+            held[#held + 1] = step
+        else
+            if type(step) == "table" then
+                step.skipped = nil
+            end
+            active[#active + 1] = step
+        end
+    end
+    for i = 1, #held do
+        active[#active + 1] = held[i]
+    end
+    return active
 end
 
 -- Quest flags that never belong on a leveling route.

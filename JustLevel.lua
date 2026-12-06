@@ -52,13 +52,29 @@ local function pathApi()
     return api
 end
 
+local function routeSteps(steps)
+    local chosen = {}
+    if type(steps) ~= "table" then
+        return chosen
+    end
+    for i = 1, #steps do
+        local step = steps[i]
+        if step and not step.skipped and step.map and step.x and step.y then
+            chosen[#chosen + 1] = step
+            if #chosen >= 8 then
+                break
+            end
+        end
+    end
+    return chosen
+end
+
 local function stepRouteKey(steps)
     local parts = {}
-    for i = 1, math.min(#steps, 8) do
-        local step = steps[i]
-        if step.map and step.x and step.y then
-            parts[#parts + 1] = string.format("%s@%d:%.3f:%.3f", step.key or i, step.map, step.x, step.y)
-        end
+    local chosen = routeSteps(steps)
+    for i = 1, #chosen do
+        local step = chosen[i]
+        parts[#parts + 1] = string.format("%s@%d:%.3f:%.3f", step.key or i, step.map, step.x, step.y)
     end
     return table.concat(parts, "|")
 end
@@ -89,8 +105,9 @@ local function submitRoute(steps)
         return
     end
     local stops = {}
-    for i = 1, math.min(#steps, 8) do
-        local step = steps[i]
+    local chosen = routeSteps(steps)
+    for i = 1, #chosen do
+        local step = chosen[i]
         if step.map and step.x and step.y then
             stops[#stops + 1] = {
                 map = step.map,
@@ -191,7 +208,7 @@ end
 
 local function currentTargets()
     local step = JustLevel.steps and JustLevel.steps[1]
-    if not step or not step.targets then
+    if not step or step.skipped or not step.targets then
         return nil
     end
     return step.targets
@@ -291,6 +308,14 @@ local function objectiveRange(step)
     end
     local dx, dy = x - step.x, y - step.y
     return true, math.sqrt(dx * dx + dy * dy), KILL_AREA_MAP
+end
+
+function JustLevel.StepYards(step)
+    local known, yards, limit = objectiveRange(step)
+    if not known or type(yards) ~= "number" or limit ~= KILL_AREA_YARDS then
+        return nil
+    end
+    return yards
 end
 
 local function plateUnit(plate)
@@ -648,7 +673,11 @@ frame:SetScript("OnEvent", function(_, event, arg1)
                 onGuide = setGuide,
                 onSkip = function(step)
                     if step and step.key then
-                        JustLevel.skip[step.key] = true
+                        if JustLevel.skip[step.key] then
+                            JustLevel.skip[step.key] = nil
+                        else
+                            JustLevel.skip[step.key] = true
+                        end
                         routeKey = nil
                         JustLevel.Refresh()
                     end

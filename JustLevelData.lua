@@ -775,12 +775,9 @@ local function objectiveStep(questId, name, level, origin)
         if itemId then
             places, targets = itemSource(itemId)
         end
-        local stepKind = (#targets > 0) and "kill" or "item"
-        step = newStep(questId, name, level, stepKind, text)
+        step = newStep(questId, name, level, "item", text)
         step.targets = targets or {}
-        if stepKind == "kill" then
-            step.progress = JustLevelFilter.ObjectiveProgress(chosen.numFulfilled, count, text)
-        end
+        step.progress = JustLevelFilter.ObjectiveProgress(chosen.numFulfilled, count, text)
         local place, inside = choosePlace(places, origin)
         applyPlace(step, place, inside)
         return finishStep(step, count)
@@ -1181,10 +1178,27 @@ local function buildDungeonGuide(dungeon, settings, origin, travel, playerLevel)
     end
     local inside = playerInsideDungeon(dungeon)
     local steps = JustLevelGuides.DungeonRoute(dungeon, picks, origin, travel, settings.skip, inside)
+    if settings.skip then
+        for i = 1, #picks do
+            if settings.skip[picks[i].key] then
+                steps[#steps + 1] = picks[i]
+            end
+        end
+        if not inside then
+            local entrance = JustLevelGuides.ClosestEntrance(dungeon, origin, travel)
+            if entrance then
+                local step = JustLevelGuides.EntranceStep(dungeon, entrance)
+                if step and step.key and settings.skip[step.key] then
+                    steps[#steps + 1] = step
+                end
+            end
+        end
+        steps = JustLevelFilter.WithSkipped(steps, settings.skip)
+    end
     local note
     local pickups = 0
     for i = 1, #steps do
-        if steps[i].kind == "pickup" then
+        if steps[i].kind == "pickup" and not steps[i].skipped then
             pickups = pickups + 1
         end
     end
@@ -1207,10 +1221,11 @@ local function consider(step, settings, world, dungeons, origin)
     if not step then
         return
     end
-    if settings.skip and settings.skip[step.key] then
-        return
+    if settings.skip and step.key and settings.skip[step.key] then
+        step.skipped = true
     end
-    if not step.map and not hasKillName(step) then
+    -- A quest in the log stays even when its spot is unknown. A pickup still needs one.
+    if not step.inLog and not step.map and not hasKillName(step) then
         return
     end
     step.xp = questXp(step.questId, step.questLevel, settings.playerLevel)
@@ -1218,7 +1233,7 @@ local function consider(step, settings, world, dungeons, origin)
         dungeons[#dungeons + 1] = step
         return
     end
-    if step.insideDungeon and not (origin and origin.map and step.map == origin.map) then
+    if step.insideDungeon and not step.inLog and not (origin and origin.map and step.map == origin.map) then
         return
     end
     world[#world + 1] = step
@@ -1267,6 +1282,36 @@ function metaFor(guideId, rate, note, playerLevel)
     }
 end
 
+-- Active steps, capped, then any skipped steps so they can be restored.
+local function presentSteps(steps, skip, playerLevel, limit)
+    local shown = {}
+    local active = 0
+    for i = 1, #steps do
+        local step = steps[i]
+        if step then
+            local xp = questXp(step.questId, step.questLevel, playerLevel)
+            if xp > 0 then
+                step.xp = xp
+            end
+            if not (skip and step.key and skip[step.key]) then
+                active = active + 1
+                if not limit or active <= limit then
+                    shown[#shown + 1] = step
+                end
+            end
+        end
+    end
+    if skip then
+        for i = 1, #steps do
+            local step = steps[i]
+            if step and step.key and skip[step.key] then
+                shown[#shown + 1] = step
+            end
+        end
+    end
+    return JustLevelFilter.WithSkipped(shown, skip), active
+end
+
 local function chainGuide(guideId, faction, playerLevel, skip)
     local done, logged, logIndex = {}, {}, {}
     eachLog(function(questId, _, index)
@@ -1280,25 +1325,15 @@ local function chainGuide(guideId, faction, playerLevel, skip)
         end
     end
     local steps = JustLevelGuides.Steps(guideId, faction, done, logged)
-    local kept = {}
-    for i = 1, #steps do
-        if not (skip and skip[steps[i].key]) then
-            local step = steps[i]
-            local xp = questXp(step.questId, step.questLevel, playerLevel)
-            if xp > 0 then
-                step.xp = xp
-            end
-            kept[#kept + 1] = step
-        end
-    end
-    local shown = {}
-    for i = 1, math.min(8, #kept) do
-        shown[i] = kept[i]
-    end
-    if shown[1] then
+    local shown, active = presentSteps(steps, skip, playerLevel, 8)
+    if shown[1] and not shown[1].skipped then
         attachItem(shown[1], logIndex[shown[1].questId], shown[1].questId)
     end
-    local note = JustLevelGuides.Note(guideId, faction, playerLevel, done, logged, #kept)
+    local remaining = active
+    if remaining == 0 and #shown > 0 then
+        remaining = #shown
+    end
+    local note = JustLevelGuides.Note(guideId, faction, playerLevel, done, logged, remaining)
     return shown, metaFor(guideId, nil, note, playerLevel)
 end
 
@@ -1344,17 +1379,7 @@ local function classGuideSteps(guide, player, playerLevel, skip)
         end
     end
     local steps = JustLevelGuides.ClassChain(guide.id, player, done, logged, ready)
-    local kept = {}
-    for i = 1, #steps do
-        if not (skip and skip[steps[i].key]) then
-            local step = steps[i]
-            local xp = questXp(step.questId, step.questLevel, playerLevel)
-            if xp > 0 then
-                step.xp = xp
-            end
-            kept[#kept + 1] = step
-        end
-    end
+    local kept, active = presentSteps(steps, skip, playerLevel, 8)
     local note
     local started = false
     for q = 1, #guide.quests do
@@ -1369,24 +1394,19 @@ local function classGuideSteps(guide, player, playerLevel, skip)
             break
         end
     end
-    if #kept == 0 then
+    if active == 0 and #kept == 0 then
         note = guide.name .. " is finished."
     elseif playerLevel < (guide.level or 1) and not started then
         note = "Starts at level " .. guide.level .. "."
-    elseif #kept > 8 then
-        local extra = #kept - 8
-        local trimmed = {}
-        for i = 1, 8 do
-            trimmed[i] = kept[i]
-        end
-        kept = trimmed
+    elseif active > 8 then
+        local extra = active - 8
         if extra == 1 then
             note = "1 more step follows these."
         else
             note = extra .. " more steps follow these."
         end
     end
-    if kept[1] then
+    if kept[1] and not kept[1].skipped then
         attachItem(kept[1], logIndex[kept[1].questId], kept[1].questId)
     end
     return kept, metaFor(guide.id, nil, note, playerLevel)
@@ -1427,12 +1447,7 @@ function JustLevelData.Build(settings)
             end
         end
         local steps, note = JustLevelProfessions.Guide(selected.profession, skill, faction, playerLevel, origin, travel)
-        local kept = {}
-        for i = 1, #steps do
-            if not (settings.skip and settings.skip[steps[i].key]) then
-                kept[#kept + 1] = steps[i]
-            end
-        end
+        local kept = JustLevelFilter.WithSkipped(steps, settings.skip)
         local meta = metaFor(selected.id, nil, note, playerLevel)
         if skill and (tonumber(skill.maxRank) or 0) > 0 then
             meta.blurb = (tonumber(skill.rank) or 0) .. " / " .. (tonumber(skill.maxRank) or 0)
@@ -1490,6 +1505,9 @@ function JustLevelData.Build(settings)
             step = objectiveStep(questId, name, level, origin)
             attachItem(step, index, questId)
         end
+        if step then
+            step.inLog = true
+        end
         consider(step, settings, world, dungeons, origin)
     end)
 
@@ -1530,30 +1548,63 @@ function JustLevelData.Build(settings)
         end
     end
 
-    local steps, rate, note
-    if fromQuestie then
-        local path, perHour = JustLevelFilter.GreedyPath(shortlist(world, origin, 30), origin, travel, 6)
-        rate = perHour
-        if settings.dungeonPickups then
-            path = JustLevelFilter.SpliceDetours(path, dungeons, origin, travel, math.huge)
+    local logged, pickups, skipped = {}, {}, {}
+    for i = 1, #world do
+        local step = world[i]
+        if step.skipped then
+            skipped[#skipped + 1] = step
+        elseif step.inLog then
+            logged[#logged + 1] = step
+        else
+            pickups[#pickups + 1] = step
         end
-        steps = trim(path, 8)
-        if #steps == 0 then
-            note = "No quests in this level range."
-        end
-    else
-        local pool = world
-        if settings.dungeonPickups then
-            for i = 1, #dungeons do
-                pool[#pool + 1] = dungeons[i]
+    end
+    local dungeonActive = {}
+    if settings.dungeonPickups then
+        for i = 1, #dungeons do
+            if dungeons[i].skipped then
+                skipped[#skipped + 1] = dungeons[i]
+            else
+                dungeonActive[#dungeonActive + 1] = dungeons[i]
             end
         end
-        steps = JustLevelFilter.ClosestSteps(pool, origin, travel, 8)
-        if #steps == 0 then
-            note = "No quests in this level range."
-        else
-            note = "Closest quest in your level range."
+    end
+    logged = JustLevelFilter.OrderLog(logged, origin)
+
+    local steps, rate, note
+    local path = {}
+    if fromQuestie then
+        local perHour
+        path, perHour = JustLevelFilter.GreedyPath(shortlist(pickups, origin, 30), origin, travel, 4)
+        rate = perHour
+        if #dungeonActive > 0 then
+            path = JustLevelFilter.SpliceDetours(path, dungeonActive, origin, travel, math.huge)
         end
+        path = trim(path, 4)
+    else
+        local pool = pickups
+        for i = 1, #dungeonActive do
+            pool[#pool + 1] = dungeonActive[i]
+        end
+        path = JustLevelFilter.ClosestSteps(pool, origin, travel, 4)
+    end
+    steps = {}
+    for i = 1, #logged do
+        steps[#steps + 1] = logged[i]
+    end
+    for i = 1, #path do
+        steps[#steps + 1] = path[i]
+    end
+    for i = 1, #skipped do
+        steps[#steps + 1] = skipped[i]
+    end
+    steps = JustLevelFilter.WithSkipped(steps, settings.skip)
+    if #logged > 0 then
+        note = "Your quests, nearest first."
+    elseif #path == 0 and #skipped == 0 then
+        note = "No quests in this level range."
+    else
+        note = "Closest quest in your level range."
     end
     return steps, metaFor(guide, rate, note, playerLevel)
 end

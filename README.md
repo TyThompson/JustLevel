@@ -2,9 +2,9 @@
 
 Minimalist WoW Forever leveling addon. Questie supplies the quests. Shortest Path Forever walks the route.
 
-The leveling pane opens on a **dynamic** path: the next quests ordered for the most experience per hour, using quest XP and travel time. Open guides sit in tabs along the top of the pane, and you switch them the way you switch browser tabs. **+** opens the guide window. Each section is a folder: `-` is open, `+` is closed, and a click toggles it.
+The leveling pane opens on a **dynamic** path: every quest in your log, nearest first, with turn-ins ahead of the other goals. A few quests you can still pick up follow those. The distance to each one sits on the right of its row. Open guides sit in tabs along the top of the pane, and you switch them the way you switch browser tabs. **+** opens the guide window. Each section is a folder: `-` is open, `+` is closed, and a click toggles it.
 
-- **Dynamic** is the experience-per-hour path.
+- **Dynamic** lists every quest you have, nearest first, then a few pickups.
 - **Dungeons** holds a guide for each instance, in the bracket for the level you can enter: 1-19, 20-29, 30-39, 40-49, and 50-60. A dungeon guide gathers that instance's quests, nearest first, then walks you to the entrance so you can go in and finish them. `/jl rfc` or `/jl deadmines` opens one.
 - **Extra** holds toys and the quest chains for bags of 14 slots or more.
   - **Cozy Sleeping Bag** is the toy, from the burned remains to the bag.
@@ -26,7 +26,7 @@ Options live under Options → AddOns → JustLevel, or `/jl options`.
 - Filter out escort quests.
 - Pick up every dungeon quest in range. Givers in your level window are added to the dynamic route. A dungeon guide still gathers that instance's quests, then walks you to the entrance.
 
-The first row is the current step. **Skip** drops it until you reload. A talk step shows a target button. On a kill step, once you are in the objective area, that goal moves to the front and a target row shows the mob and how far the quest is (2/10). Click it to target the nearest untapped one and mark it with a skull. Click again to take the next. A quest item you have to use shows beside the pane.
+The first row is the current step. **Skip** shrinks that quest to one line until you click **unskip** or reload. A talk step shows a target button. On a kill step, once you are in the objective area, that goal moves to the front and a target row shows the mob and how far the quest is (2/10). Click it to target the nearest untapped one and mark it with a skull. Click again to take the next. A quest item you have to use shows beside the pane.
 
 ## Commands
 

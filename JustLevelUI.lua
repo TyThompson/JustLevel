@@ -833,6 +833,9 @@ local function applySecure()
         return
     end
     local step = shown[1]
+    if step and step.skipped then
+        step = nil
+    end
     local killState
     if step and step.kind == "kill" and JustLevel and JustLevel.KillTargetState then
         killState = JustLevel.KillTargetState(step)
@@ -948,7 +951,7 @@ end
 
 function JustLevelUI.SetTargetIcon(name, texture)
     local step = shown[1]
-    if not step or not step.targets or not texture then
+    if not step or step.skipped or not step.targets or not texture then
         return
     end
     for i = 1, #step.targets do
@@ -967,12 +970,35 @@ function JustLevelUI.RefreshTargetState()
     end
 end
 
+local function rangeLabel(step)
+    if not step or step.skipped or not JustLevel or not JustLevel.StepYards then
+        return nil
+    end
+    return JustLevelFilter.FormatRange(JustLevel.StepYards(step))
+end
+
+function JustLevelUI.RefreshRanges()
+    if not pane or not db or not db.enabled or not pane:IsShown() then
+        return
+    end
+    for i = 1, #shown do
+        local step = shown[i]
+        local row = rows[i]
+        if step and row and row:IsShown() and not step.skipped then
+            local text = rangeLabel(step)
+            if text then
+                row.xp:SetText(text)
+            end
+        end
+    end
+end
+
 function JustLevelUI.RefreshKillWindow()
     if not pane or not db or not db.enabled or not pane:IsShown() then
         return
     end
     local step = shown[1]
-    if not step or step.kind ~= "kill" or not JustLevel or not JustLevel.KillTargetState then
+    if not step or step.skipped or step.kind ~= "kill" or not JustLevel or not JustLevel.KillTargetState then
         return
     end
     local state = JustLevel.KillTargetState(step)
@@ -1033,6 +1059,37 @@ local function ensureRows(count)
         end)
         rows[index] = row
     end
+end
+
+local function placeRowText(row, skipped)
+    row.title:ClearAllPoints()
+    row.detail:ClearAllPoints()
+    row.kind:ClearAllPoints()
+    row.xp:ClearAllPoints()
+    row.skip:ClearAllPoints()
+    if skipped then
+        row:SetHeight(18)
+        row.skip:SetSize(46, 14)
+        row.skip:SetPoint("RIGHT", -6, 0)
+        row.title:SetPoint("LEFT", 8, 0)
+        row.title:SetPoint("RIGHT", row.skip, "LEFT", -6, 0)
+        row.detail:Hide()
+        row.kind:Hide()
+        row.xp:Hide()
+        return
+    end
+    row:SetHeight(36)
+    row.skip:SetSize(28, 14)
+    row.skip:SetPoint("TOPRIGHT", -4, -2)
+    row.title:SetPoint("TOPLEFT", 8, -4)
+    row.title:SetPoint("RIGHT", row, "RIGHT", -88, 0)
+    row.detail:SetPoint("BOTTOMLEFT", 8, 4)
+    row.detail:SetPoint("RIGHT", row, "RIGHT", -88, 0)
+    row.detail:Show()
+    row.kind:SetPoint("RIGHT", -36, 6)
+    row.kind:Show()
+    row.xp:SetPoint("RIGHT", -36, -8)
+    row.xp:Show()
 end
 
 local function toggleFolder(path)
@@ -1687,6 +1744,7 @@ function JustLevelUI.Init(saved, callbacks)
         end
         elapsed = 0
         JustLevelUI.RefreshKillWindow()
+        JustLevelUI.RefreshRanges()
     end)
     JustLevelUI.BuildOptions()
 end
@@ -1730,6 +1788,7 @@ function JustLevelUI.Show(steps, meta)
             rows[1].title:SetText("Nothing to do")
             rows[1].detail:SetText(shownMeta.note or shownMeta.blurb or "Change the level range, or pick another guide.")
         end
+        placeRowText(rows[1], false)
         rows[1].title:SetTextColor(0.7, 0.7, 0.7)
         rows[1].kind:SetText("")
         rows[1].xp:SetText("")
@@ -1747,29 +1806,52 @@ function JustLevelUI.Show(steps, meta)
                 row:Hide()
             else
                 row:Show()
-                local r, g, b = levelColor(step.questLevel, shownMeta.playerLevel)
+                placeRowText(row, step.skipped)
                 row.title:SetText(i .. "  " .. (step.title or "Quest"))
-                row.title:SetTextColor(r, g, b)
-                row.detail:SetText(step.detail or "")
-                row.kind:SetText(JustLevelFilter.KindLabel(step.kind, step.dungeonPickup))
-                if step.dungeonPickup or step.kind == "enter" then
-                    row.kind:SetTextColor(0.55, 0.75, 1)
+                if step.skipped then
+                    row.title:SetTextColor(0.45, 0.45, 0.45)
+                    row.skip.text:SetText("unskip")
+                    row.skip.text:SetTextColor(1, 0.82, 0)
+                    paint(row, 0.08, 0.08, 0.09, 0.75)
                 else
-                    row.kind:SetTextColor(1, 0.82, 0)
-                end
-                if step.xp and step.xp > 0 then
-                    row.xp:SetText(tostring(step.xp) .. " XP")
-                else
-                    row.xp:SetText("")
+                    local r, g, b = levelColor(step.questLevel, shownMeta.playerLevel)
+                    row.title:SetTextColor(r, g, b)
+                    row.detail:SetText(step.detail or "")
+                    row.kind:SetText(JustLevelFilter.KindLabel(step.kind, step.dungeonPickup))
+                    if step.dungeonPickup or step.kind == "enter" then
+                        row.kind:SetTextColor(0.55, 0.75, 1)
+                    else
+                        row.kind:SetTextColor(1, 0.82, 0)
+                    end
+                    local yards = rangeLabel(step)
+                    if yards then
+                        row.xp:SetText(yards)
+                    elseif step.xp and step.xp > 0 then
+                        row.xp:SetText(tostring(step.xp) .. " XP")
+                    else
+                        row.xp:SetText("")
+                    end
+                    row.skip.text:SetText("skip")
+                    row.skip.text:SetTextColor(0.5, 0.5, 0.5)
+                    if i == 1 then
+                        paint(row, 0.18, 0.14, 0.07, 0.96)
+                    else
+                        paint(row, 0.1, 0.1, 0.11, 0.9)
+                    end
                 end
                 row.tipTitle = step.title
                 row.tip = step.detail
-                if i == 1 then
+                if step.xp and step.xp > 0 then
+                    if row.tip and row.tip ~= "" then
+                        row.tip = row.tip .. "\n" .. tostring(step.xp) .. " XP"
+                    else
+                        row.tip = tostring(step.xp) .. " XP"
+                    end
+                end
+                if step.key then
                     row.skip:Show()
-                    paint(row, 0.18, 0.14, 0.07, 0.96)
                 else
                     row.skip:Hide()
-                    paint(row, 0.1, 0.1, 0.11, 0.9)
                 end
             end
         end
@@ -1861,7 +1943,7 @@ function JustLevelUI.BuildOptions()
     intro:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
     intro:SetWidth(420)
     intro:SetJustifyH("LEFT")
-    intro:SetText("The dynamic path picks the next quests by experience per hour. Pickups outside this level window are left out. Quests already in your log stay.")
+    intro:SetText("Dynamic lists every quest in your log, with turn-ins first. Pickups outside this level window are left out. Quests already in your log stay.")
 
     addSlider(panel, "Levels below you", "levelsBelow", -84)
     addSlider(panel, "Levels above you", "levelsAbove", -130)
