@@ -60,6 +60,8 @@ Dungeons/50-60/ShapersTerrace.lua
 Dungeons/50-60/Scholomance.lua
 Dungeons/50-60/Stratholme.lua
 JustLevelAttune.lua
+Attune/Onyxia.lua
+Attune/MoltenCore.lua
 JustLevelData.lua
 JustLevelUI.lua
 JustLevel.lua

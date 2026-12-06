@@ -21,6 +21,7 @@ end
 
 local professionFiles = loadTocFolder("Professions")
 local extraFiles = loadTocFolder("Extra")
+loadTocFolder("Attune")
 JustLevelProfessions.Audit()
 
 local fails = 0
@@ -386,31 +387,39 @@ local function checkOneProfession()
     local learn = JustLevelProfessions.Guide("Alchemy", nil, "Alliance", 20, stormwind, hop)
     check("an unlearned profession points at the nearest trainer", learn[1].npcName == "Lilyssia Nightbreeze" and learn[1].guide == "prof-alchemy")
     check("the learn sentence names the profession", learn[1].detail == "Train with Lilyssia Nightbreeze here in Stormwind to learn Alchemy")
+    check("an unlearned profession lists every rank", #learn == 4 and learn[4].title == "Alchemy 225 - 300" and learn[4].npcName == "Kylanna Windwhisper")
+    check("the ranks after learning say when they open", learn[2].detail:find("Opens at 50", 1, true) ~= nil and learn[3].npcName == "Ainethil")
 
     local one, oneNote = JustLevelProfessions.Guide("Alchemy", skill("Alchemy", 60, 75), "Alliance", 20, stormwind, hop)
     check("one profession trains on its own", one[1].npcName == "Lilyssia Nightbreeze" and one[1].guide == "prof-alchemy" and oneNote == nil)
+    check("alchemy lists the ranks through 300", #one == 3 and one[1].detail:find("Opens at", 1, true) == nil)
+    check("alchemy expert is Ainethil", one[2].npcName == "Ainethil" and one[2].detail:find("Opens at 125", 1, true) ~= nil)
+    check("alchemy artisan is Kylanna and needs level 35", one[3].npcName == "Kylanna Windwhisper" and one[3].detail:find("Opens at 200. Requires level 35", 1, true) ~= nil)
 
     local waitingOne, waitingText = JustLevelProfessions.Guide("First Aid", skill("First Aid", 80, 150), "Horde", 20, { map = 1454, x = 0.34, y = 0.84 }, hop)
     check("one profession says when the next rank opens", waitingText == "First Aid is 80 / 150. The next rank opens at 125.")
     check("a closed rank still shows the book", waitingOne[1].npcName == "Balai Lok'Wein" and waitingOne[1].kind == "buy")
-    check("the closed rank names the next bracket", waitingOne[1].detail:find("Buy Expert First Aid - Under Wraps from Balai Lok'Wein here in Brackenwall Village to go from 150 - 225 First Aid", 1, true) == 1)
+    check("the closed rank names the next bracket", waitingOne[1].detail:find("Buy Expert First Aid - Under Wraps from Balai Lok'Wein here in Brackenwall Village to go from 150 - 225 First Aid. Opens at 125", 1, true) == 1)
+    check("first aid continues to the artisan quest", #waitingOne == 2 and waitingOne[2].npcName == "Doctor Gregory Victor" and waitingOne[2].detail:find("Opens at 225. Requires level 35", 1, true) ~= nil)
 
     local earlyEnchant, enchantText = JustLevelProfessions.Guide("Enchanting", skill("Enchanting", 189, 225), "Alliance", 40, stormwind, hop)
     check("enchanting names the skill the next rank needs", enchantText == "Enchanting is 189 / 225. The next rank opens at 200.")
-    check("enchanting previews Annora before 200", earlyEnchant[1].npcName == "Annora" and earlyEnchant[1].map == 1418)
-    check("the preview says Annora is inside Uldaman", earlyEnchant[1].detail:find("Train with Annora inside Uldaman to go from 225 - 300 Enchanting", 1, true) == 1)
+    check("enchanting previews Annora before 200", #earlyEnchant == 1 and earlyEnchant[1].npcName == "Annora" and earlyEnchant[1].map == 1418)
+    check("the preview says Annora is inside Uldaman", earlyEnchant[1].detail:find("Train with Annora inside Uldaman to go from 225 - 300 Enchanting. Opens at 200", 1, true) == 1)
 
     local earlyCookGuide, cookText = JustLevelProfessions.Guide("Cooking", skill("Cooking", 100, 150), "Alliance", 20, goldshire, hop)
     check("cooking says the book opens at 125", cookText == "Cooking is 100 / 150. The next rank opens at 125.")
     check("cooking previews the Ashenvale book", earlyCookGuide[1].npcName == "Shandrina" and earlyCookGuide[1].kind == "buy")
+    check("cooking continues to Dirge", #earlyCookGuide == 2 and earlyCookGuide[2].npcName == "Dirge Quikcleave" and earlyCookGuide[2].detail:find("Opens at 225. Requires level 35", 1, true) ~= nil)
 
     local earlySmith, smithText = JustLevelProfessions.Guide("Blacksmithing", skill("Blacksmithing", 180, 225), "Alliance", 20, ironforge, hop)
     check("blacksmithing keeps the level on the skill line", smithText == "Blacksmithing is 180 / 225. The next rank opens at 200. Requires level 35.")
-    check("blacksmithing previews Brikk before 200", earlySmith[1].npcName == "Brikk Keencraft" and earlySmith[1].detail:find("Requires level 35", 1, true) ~= nil)
+    check("blacksmithing previews Brikk before 200", #earlySmith == 1 and earlySmith[1].npcName == "Brikk Keencraft" and earlySmith[1].detail:find("Opens at 200. Requires level 35", 1, true) ~= nil)
 
     local earlyHerb, herbText = JustLevelProfessions.Guide("Herbalism", skill("Herbalism", 40, 75), "Alliance", 20, stormwind, hop)
     check("herbalism says journeyman opens at 50", herbText == "Herbalism is 40 / 75. The next rank opens at 50.")
     check("herbalism previews the nearest trainer", earlyHerb[1].npcName == "Tannysa" and earlyHerb[1].kind == "train")
+    check("herbalism lists the same trainer through 300", #earlyHerb == 3 and earlyHerb[2].npcName == "Tannysa" and earlyHerb[3].npcName == "Tannysa" and earlyHerb[3].title == "Herbalism 225 - 300")
 
     local capped, cappedText = JustLevelProfessions.Guide("Mining", skill("Mining", 300, 300), "Alliance", 60, stormwind, hop)
     check("one finished profession is at 300", #capped == 0 and cappedText == "Mining is already at 300.")
@@ -568,6 +577,32 @@ local function checkProfessionFolders()
         end
     end
     check("twelve professions and no active label", profCount == 12)
+
+    local iconCount = 0
+    local iconsOk = true
+    local seenIcon = {}
+    for i = 1, #JustLevelGuides.LIST do
+        local guide = JustLevelGuides.LIST[i]
+        if guide.profession then
+            local icon = JustLevelProfessions.Icon(guide.profession)
+            if guide.icon ~= icon or type(icon) ~= "string" or seenIcon[icon] then
+                iconsOk = false
+            else
+                iconCount = iconCount + 1
+                seenIcon[icon] = true
+            end
+        elseif guide.icon then
+            iconsOk = false
+        end
+    end
+    check("each profession guide carries its own icon", iconsOk and iconCount == 12)
+    check("profession icons are the spellbook textures",
+        JustLevelGuides.ById("prof-alchemy").icon == "Interface\\Icons\\Trade_Alchemy"
+        and JustLevelGuides.ById("prof-first-aid").icon == "Interface\\Icons\\Spell_Holy_SealOfSacrifice"
+        and JustLevelGuides.ById("prof-herbalism").icon == "Interface\\Icons\\Spell_Nature_NatureTouchGrow"
+        and JustLevelGuides.ById("prof-skinning").icon == "Interface\\Icons\\INV_Misc_Pelt_Wolf_01"
+        and JustLevelProfessions.Icon("Basket Weaving") == nil
+        and JustLevelGuides.ById("dynamic").icon == nil)
     check("skill scan is empty outside the game", #JustLevelProfessions.Scan() == 0)
 end
 checkProfessionFolders()
@@ -639,6 +674,11 @@ local function hasIndex(list, value)
     end
     return false
 end
+
+check("a short tab stays at the floor", JustLevelUI.TabWidth("Dynamic") == 78)
+check("a profession tab keeps room beside its icon", JustLevelUI.TabWidth("Leatherworking", "Interface\\Icons\\Trade_LeatherWorking") == JustLevelUI.TabWidth("Leatherworking") + 18)
+check("an empty icon does not widen the tab", JustLevelUI.TabWidth("Alchemy", "") == JustLevelUI.TabWidth("Alchemy"))
+check("a long tab grows by the icon and still caps", JustLevelUI.TabWidth(string.rep("W", 30), "icon") == JustLevelUI.TabWidth(string.rep("W", 30)) + 18)
 
 local fit = JustLevelUI.TabOverflow({ 80, 80 }, 4, 0, 300, 20)
 check("tabs that fit show no arrows", not fit.showLeft and not fit.showRight and fit.scroll == 0)
@@ -904,7 +944,36 @@ for i = 1, #attuneRows do
     end
 end
 check("attune is a guide section", attuneHeader)
-check("toc loads the attune chains", toc:find("JustLevelAttune.lua", 1, true) ~= nil)
+
+do
+    local attuneByFile = {
+        Onyxia = { "onyxia-alliance", "onyxia-horde" },
+        MoltenCore = { "moltencore" },
+    }
+    local names = {}
+    for name in toc:gmatch("Attune/([%w_]+%.lua)") do
+        names[#names + 1] = name
+    end
+    local apiAt = toc:find("JustLevelAttune.lua", 1, true)
+    local onyxiaAt = toc:find("Attune/Onyxia.lua", 1, true)
+    local coreAt = toc:find("Attune/MoltenCore.lua", 1, true)
+    local attuneFilesOk = #names == 2 and apiAt and onyxiaAt and coreAt and apiAt < onyxiaAt and onyxiaAt < coreAt
+    for i = 1, #names do
+        local base = names[i]:match("^([%w_]+)%.lua$")
+        local ids = attuneByFile[base]
+        if not ids then
+            attuneFilesOk = false
+        else
+            for j = 1, #ids do
+                local guide = JustLevelGuides.ById(ids[j])
+                if guide.id ~= ids[j] or guide.group ~= "Attune" or not guide.attune then
+                    attuneFilesOk = false
+                end
+            end
+        end
+    end
+    check("toc loads Onyxia and Molten Core", attuneFilesOk)
+end
 
 local both = guideIds(nil, "onyxia")
 check("both onyxia chains show until a character is known", hasId(both, "onyxia-alliance") and hasId(both, "onyxia-horde"))
@@ -1203,6 +1272,12 @@ check("an unknown share check hides share", JustLevelFilter.CanShareQuest(nil, t
 check("nothing about the log hides share", JustLevelFilter.CanShareQuest(nil, nil) == false)
 check("share stays hidden when you are not in a group", JustLevelFilter.CanShareQuest(true, false) == false)
 check("a missing group check does not hide a share the log allows", JustLevelFilter.CanShareQuest(true, nil) == true)
+check("a solid quest log keeps its background", JustLevelUI.BackdropAlpha(0.94, 0) == 0.94)
+check("halfway transparency halves the background", JustLevelUI.BackdropAlpha(1, 50) == 0.5)
+check("a clear quest log drops the background", JustLevelUI.BackdropAlpha(0.94, 100) == 0)
+check("transparency below zero stays solid", JustLevelUI.BackdropAlpha(0.8, -10) == 0.8)
+check("transparency above 100 is clear", JustLevelUI.BackdropAlpha(0.8, 140) == 0)
+check("a missing transparency is solid", JustLevelUI.BackdropAlpha(0.95) == 0.95)
 check("scroll stays inside the list", JustLevelFilter.ScrollBy(10, 1, 100, 36) == 0)
 check("scroll moves down the list", JustLevelFilter.ScrollBy(0, -1, 100, 36) == 36)
 check("scroll stops at the end", JustLevelFilter.ScrollBy(90, -1, 100, 36) == 100)

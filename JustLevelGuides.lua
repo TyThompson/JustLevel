@@ -1,6 +1,6 @@
 -- Named guides the leveling pane can switch to.
 -- Places are uiMapID and 0-1 coordinates, the same shape Shortest Path expects.
--- Extra guides live in Extra/. Profession guides live in Professions/.
+-- Extra guides live in Extra/. Profession guides live in Professions/. Attune guides live in Attune/.
 -- Extra holds toys and the quest chains that award a bag of 14 slots or more.
 -- Professions lists the ones this character has. The rest sit in Inactive.
 
@@ -40,6 +40,7 @@ function JustLevelGuides.DefineProfession(name)
         blurb = "Nearest trainer or book",
         group = "Professions",
         profession = name,
+        icon = JustLevelProfessions.Icon(name),
     }
 end
 

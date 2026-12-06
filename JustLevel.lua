@@ -10,6 +10,7 @@ local DEFAULTS = {
     hideEscorts = false,
     dungeonPickups = false,
     route = "least",
+    transparency = 0,
     guide = JustLevelGuides.DYNAMIC,
     enabled = true,
 }
@@ -34,6 +35,8 @@ local function copyDefaults()
     JustLevelDB.levelsBelow = math.max(0, math.min(20, math.floor(below)))
     JustLevelDB.levelsAbove = math.max(0, math.min(20, math.floor(above)))
     JustLevelDB.route = JustLevelFilter.NormalizeRoute(JustLevelDB.route)
+    local transparency = tonumber(JustLevelDB.transparency) or DEFAULTS.transparency
+    JustLevelDB.transparency = math.max(0, math.min(100, math.floor(transparency + 0.5)))
     local tabs, active = JustLevelGuides.NormalizeTabs(JustLevelDB.tabs, JustLevelDB.guide)
     JustLevelDB.tabs = tabs
     JustLevelDB.guide = active
@@ -59,11 +62,17 @@ local function routeSteps(steps)
     if type(steps) ~= "table" then
         return chosen
     end
+    -- A profession guide lists every rank through 300. The arrow stays on the next one.
+    local limit = 8
+    local first = steps[1]
+    if first and type(first.guide) == "string" and string.sub(first.guide, 1, 5) == "prof-" then
+        limit = 1
+    end
     for i = 1, #steps do
         local step = steps[i]
         if step and not step.skipped and step.map and step.x and step.y then
             chosen[#chosen + 1] = step
-            if #chosen >= 8 then
+            if #chosen >= limit then
                 break
             end
         end
