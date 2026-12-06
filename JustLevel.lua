@@ -301,8 +301,13 @@ function JustLevel.Slash(text)
         say(JustLevelDB.dungeonPickups and "Dungeon pickups are in the dynamic route." or "Dungeon pickups are out of the dynamic route.")
         return
     end
+    local named = JustLevelGuides.Find(text) or JustLevelGuides.Find(command)
+    if named then
+        setGuide(named.id)
+        return
+    end
     say("/jl toggles the pane. /jl options opens the filters.")
-    say("/jl dynamic, /jl dungeon, and /jl bag switch guides.")
+    say("/jl dynamic, /jl dungeon, and /jl bag switch guides. /jl <dungeon> opens that dungeon.")
     say("/jl below N and /jl above N set the level window. /jl escort toggles escorts.")
 end
 

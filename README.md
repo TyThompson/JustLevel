@@ -6,6 +6,7 @@ The leveling pane opens on a **dynamic** path: the next quests ordered for the m
 
 - **Dynamic** is the experience-per-hour path.
 - **Dungeon quests** picks up every dungeon quest in your level range, nearest first.
+- Each dungeon has its own guide. It picks up that dungeon's quests, nearest first, and the last step is the entrance. `/jl rfc` or `/jl deadmines` opens one.
 - **Cozy Sleeping Bag** follows that chain from the burned remains to the bag.
 
 ## Filters
@@ -22,7 +23,7 @@ The first row is the current step. **Skip** drops it until you reload. A talk or
 
 - `/jl` shows or hides the pane
 - `/jl options`
-- `/jl dynamic`, `/jl dungeon`, `/jl bag`
+- `/jl dynamic`, `/jl dungeon`, `/jl bag`, `/jl rfc`, `/jl deadmines`, and the other dungeon names
 - `/jl below N` and `/jl above N` (0–20)
 - `/jl escort` and `/jl dungeonpickups`
 

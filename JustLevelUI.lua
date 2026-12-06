@@ -1364,7 +1364,7 @@ function JustLevelUI.Show(steps, meta)
                 row.title:SetTextColor(r, g, b)
                 row.detail:SetText(step.detail or "")
                 row.kind:SetText(JustLevelFilter.KindLabel(step.kind, step.dungeonPickup))
-                if step.dungeonPickup then
+                if step.dungeonPickup or step.kind == "enter" then
                     row.kind:SetTextColor(0.55, 0.75, 1)
                 else
                     row.kind:SetTextColor(1, 0.82, 0)
@@ -1483,7 +1483,7 @@ function JustLevelUI.BuildOptions()
     hint:SetPoint("TOPLEFT", dungeon, "BOTTOMLEFT", 28, -2)
     hint:SetWidth(400)
     hint:SetJustifyH("LEFT")
-    hint:SetText("Givers in your level range are added when the detour is under 8 minutes. The Dungeon quests guide lists all of them.")
+    hint:SetText("Givers in your level range are added when the detour is under 8 minutes. The Dungeon quests guide lists all of them. A dungeon guide picks up that instance, then walks you to the entrance.")
 
     local register = InterfaceOptions_AddCategory
     if not register and Settings then
