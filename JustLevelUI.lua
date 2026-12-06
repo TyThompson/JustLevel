@@ -1025,12 +1025,28 @@ local function ensureRows(count)
     end
 end
 
+local function toggleFolder(path)
+    if not db or not path then
+        return
+    end
+    if type(db.guideFolders) ~= "table" then
+        db.guideFolders = {}
+    end
+    local open = JustLevelGuides.FolderOpen(path, db.guideFolders, false)
+    db.guideFolders[path] = not open
+    refreshPicker()
+end
+
 local function ensurePickerRow(index)
     local row = pickerRows[index]
     if row then
         return row
     end
     row = CreateFrame("Button", nil, pickerContent, "BackdropTemplate")
+    row.folderHit = row:CreateTexture(nil, "BACKGROUND")
+    row.folderHit:SetAllPoints()
+    row.folderHit:SetTexture("Interface\\ChatFrame\\ChatFrameBackground")
+    row.folderHit:Hide()
     row.label = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     row.label:SetPoint("TOPLEFT", 8, -3)
     row.label:SetPoint("RIGHT", -8, 0)
@@ -1047,6 +1063,10 @@ local function ensurePickerRow(index)
     row.section:SetTextColor(1, 0.82, 0)
     row.section:Hide()
     row:SetScript("OnClick", function(self)
+        if self.folderPath then
+            toggleFolder(self.folderPath)
+            return
+        end
         if self.guideId and onGuide then
             onGuide(self.guideId)
         end
@@ -1104,7 +1124,7 @@ refreshPicker = function()
         pickerQuery = query
     end
 
-    local specs = JustLevelGuides.Query(query, JustLevelGuides.Player())
+    local specs = JustLevelGuides.Query(query, JustLevelGuides.Player(), nil, db and db.guideFolders)
     local width = pickerScroll:GetWidth() or 0
     if width < 20 then
         width = 300
@@ -1116,22 +1136,28 @@ refreshPicker = function()
         local spec = specs[i]
         local row = ensurePickerRow(i)
         row:Show()
+        local depth = spec.depth or 0
         row:ClearAllPoints()
-        row:SetPoint("TOPLEFT", pickerContent, "TOPLEFT", 0, y)
+        row:SetPoint("TOPLEFT", pickerContent, "TOPLEFT", depth * 16, y)
         row:SetPoint("TOPRIGHT", pickerContent, "TOPRIGHT", 0, y)
         row.label:ClearAllPoints()
         row.blurb:ClearAllPoints()
         row.section:ClearAllPoints()
         if spec.kind == "header" then
             row.guideId = nil
-            row:EnableMouse(false)
-            row:SetHeight(18)
+            row.folderPath = spec.path
+            row:EnableMouse(true)
+            row:SetHeight(20)
             if row.SetBackdrop then
                 row:SetBackdrop(nil)
             end
-            row.label:SetPoint("LEFT", 2, 0)
-            row.label:SetPoint("RIGHT", -2, 0)
-            row.label:SetText(spec.text)
+            if row.folderHit then
+                row.folderHit:SetVertexColor(0.45, 0.36, 0.16, 0.28)
+                row.folderHit:Show()
+            end
+            row.label:SetPoint("LEFT", 6, 0)
+            row.label:SetPoint("RIGHT", -6, 0)
+            row.label:SetText((spec.open and "-  " or "+  ") .. spec.text)
             row.label:SetTextColor(1, 0.82, 0)
             row.blurb:SetText("")
             row.blurb:Hide()
@@ -1141,8 +1167,12 @@ refreshPicker = function()
             local guide = spec.guide
             guides = guides + 1
             row.guideId = guide.id
+            row.folderPath = nil
             row:EnableMouse(true)
             row:SetHeight(38)
+            if row.folderHit then
+                row.folderHit:Hide()
+            end
             row.blurb:Show()
             local section = JustLevelUI.GuideSection(guide)
             row.section:SetText(section)
@@ -1171,7 +1201,7 @@ refreshPicker = function()
                 paint(row, 0.1, 0.1, 0.11, 0.94)
                 row.label:SetTextColor(1, 1, 1)
             end
-            local blurb = guide.blurb or ""
+            local blurb = spec.blurb or guide.blurb or ""
             if open and not active then
                 blurb = blurb .. "  ·  open"
             elseif active then
@@ -1232,6 +1262,17 @@ local function savePickerPoint(frame)
     end
 end
 
+local function showPicker()
+    if not picker then
+        return
+    end
+    if pickerSearch then
+        pickerSearch:SetText("")
+    end
+    refreshPicker()
+    picker:Show()
+end
+
 local function togglePicker()
     if not picker then
         return
@@ -1240,11 +1281,11 @@ local function togglePicker()
         picker:Hide()
         return
     end
-    if pickerSearch then
-        pickerSearch:SetText("")
-    end
-    refreshPicker()
-    picker:Show()
+    showPicker()
+end
+
+function JustLevelUI.OpenGuides()
+    showPicker()
 end
 
 local function buildPicker()
@@ -1414,7 +1455,7 @@ local function buildTabBar()
     pane.plus:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText("Open a guide", 1, 0.82, 0)
-        GameTooltip:AddLine("Pick a guide from the list. Extra holds toys and bags of 14 slots or more. Each one you open stays as a tab.", 1, 1, 1, true)
+        GameTooltip:AddLine("Pick a guide from the list. Folders open and close. Dungeon brackets sit under Dungeons. Professions lists the ones you have, and Inactive holds the rest. Each guide you open stays as a tab.", 1, 1, 1, true)
         GameTooltip:Show()
     end)
     pane.plus:SetScript("OnLeave", function()
@@ -1760,7 +1801,7 @@ function JustLevelUI.BuildOptions()
     hint:SetPoint("TOPLEFT", dungeon, "BOTTOMLEFT", 28, -2)
     hint:SetWidth(400)
     hint:SetJustifyH("LEFT")
-    hint:SetText("Givers in your level range are added when the detour is under 8 minutes. The Dungeon quests guide lists all of them. A dungeon guide picks up that instance, then walks you to the entrance.")
+    hint:SetText("Givers in your level range are added when the detour is under 8 minutes. The Dungeon quests guide lists all of them. A dungeon guide gathers that instance's quests, then walks you to the entrance.")
 
     local register = InterfaceOptions_AddCategory
     if not register and Settings then

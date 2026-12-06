@@ -2,11 +2,10 @@
 
 Minimalist WoW Forever leveling addon. Questie supplies the quests. Shortest Path Forever walks the route.
 
-The leveling pane opens on a **dynamic** path: the next quests ordered for the most experience per hour, using quest XP and travel time. Open guides sit in tabs along the top of the pane, and you switch them the way you switch browser tabs. **+** opens the guide window:
+The leveling pane opens on a **dynamic** path: the next quests ordered for the most experience per hour, using quest XP and travel time. Open guides sit in tabs along the top of the pane, and you switch them the way you switch browser tabs. **+** opens the guide window. Each section is a folder: `-` is open, `+` is closed, and a click toggles it.
 
 - **Dynamic** is the experience-per-hour path.
-- **Dungeon quests** picks up every dungeon quest in your level range, nearest first.
-- Each dungeon has its own guide, filed under the level you can enter: 1-19, 20-29, 30-39, 40-49, and 50-60. It picks up that dungeon's quests, nearest first, and the last step is the entrance. `/jl rfc` or `/jl deadmines` opens one.
+- **Dungeons** holds the dungeon guides. **Dungeon quests** picks up every dungeon quest in your level range, nearest first. Each instance sits in the bracket for the level you can enter: 1-19, 20-29, 30-39, 40-49, and 50-60. A dungeon guide gathers that instance's quests, nearest first, then walks you to the entrance so you can go in and finish them. `/jl rfc` or `/jl deadmines` opens one.
 - **Extra** holds toys and the quest chains for bags of 14 slots or more.
   - **Cozy Sleeping Bag** is the toy, from the burned remains to the bag.
   - **Explorer's Knapsack** (14) is Cortello's Riddle.
@@ -16,7 +15,7 @@ The leveling pane opens on a **dynamic** path: the next quests ordered for the m
   - **Hyjal Postal Satchel** (18) is Top of the Post.
 - **Class** chains are the quests restricted to your class. A warrior sees the warrior chains, a warlock the demon and mount chains, and the other classes stay out of the list. Each chain is one guide, from the breadcrumb through the turn-in. `/jl class` opens the lowest-level chain you have not finished.
 - **Attune** is the key quests. Onyxia runs through the Drakefire Amulet for your faction, and Molten Core is Attunement to the Core. `/jl onyxia` and `/jl mc` open them.
-- **Professions** points at the nearest trainer or book for the next skill rank. One row per profession that can train now, closest first. Cooking, Fishing, and First Aid buy a book for 150-225, then talk to the Artisan quest giver for 225-300. The other professions train each rank. `/jl prof` opens it.
+- **Professions** lists each profession this character has, by name, with the current skill under it. **Inactive** sits inside that folder, starts closed, and holds every other profession. A learned profession the game has turned off is in there too, with its skill. One that was never learned says "Learn it" and points at the nearest trainer. Cooking, Fishing, and First Aid buy a book for 150-225, then talk to the Artisan quest giver for 225-300. The other professions train each rank. `/jl alchemy` opens that profession. `/jl prof` opens the list.
 - **Completed** lists a chain once its quests are turned in. That chain leaves Extra, its class, and Attune. Every guide card names its section on the right, so a finished chain still shows where it came from.
 
 ## Filters
@@ -33,7 +32,7 @@ The first row is the current step. **Skip** drops it until you reload. A talk st
 
 - `/jl` shows or hides the pane
 - `/jl options`
-- `/jl dynamic`, `/jl dungeon`, `/jl prof`, `/jl class`, `/jl onyxia`, `/jl mc`, `/jl rfc`, `/jl deadmines`, and the other dungeon names
+- `/jl dynamic`, `/jl dungeon`, `/jl prof`, `/jl alchemy`, `/jl class`, `/jl onyxia`, `/jl mc`, `/jl rfc`, `/jl deadmines`, and the other dungeon and profession names
 - `/jl below N` and `/jl above N` (0–20)
 - `/jl escort` and `/jl dungeonpickups`
 

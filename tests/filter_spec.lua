@@ -7,6 +7,22 @@ dofile("JustLevelProfessions.lua")
 dofile("JustLevelClass.lua")
 dofile("JustLevelUI.lua")
 
+local function loadTocFolder(folder)
+    local file = io.open("JustLevel.toc", "r")
+    local text = file:read("*a")
+    file:close()
+    local loaded = {}
+    for name in text:gmatch(folder .. "/([%w_]+%.lua)") do
+        loaded[#loaded + 1] = name
+        dofile(folder .. "/" .. name)
+    end
+    return loaded
+end
+
+local professionFiles = loadTocFolder("Professions")
+local extraFiles = loadTocFolder("Extra")
+JustLevelProfessions.Audit()
+
 local fails = 0
 
 local function check(name, cond)
@@ -110,6 +126,25 @@ local bagLeft = {
 local tail = JustLevelGuides.SleepingBag("Alliance", bagLeft, {})
 check("last stop is the satchel", #tail == 1 and tail[1].map == 1417)
 
+local skippedFire = {
+    [79008] = true, [79192] = true, [79980] = true, [79974] = true,
+    [79975] = true, [79976] = true,
+}
+check("the satchel finishes the chain without rekindle", #JustLevelGuides.SleepingBag("Alliance", skippedFire, {}) == 0)
+check("the bag quest alone finishes the chain", #JustLevelGuides.SleepingBag("Horde", { [79976] = true }, {}) == 0)
+
+local coldCamp = {
+    [79008] = true, [79192] = true, [79980] = true, [79974] = true, [79975] = true,
+}
+local cold = JustLevelGuides.SleepingBag("Alliance", coldCamp, {})
+local function hasQuest(list, id)
+    for i = 1, #list do
+        if list[i].questId == id then return true end
+    end
+    return false
+end
+check("rekindle stays on the route until the bag is taken", hasQuest(cold, 80001) and hasQuest(cold, 79976))
+
 local function guideById(id)
     for i = 1, #JustLevelGuides.LIST do
         if JustLevelGuides.LIST[i].id == id then
@@ -182,11 +217,11 @@ check("alliance demon opens at 50", JustLevelGuides.Note("demon", "Alliance", 47
 check("started chain skips the level note", JustLevelGuides.Note("sleepingbag", "Alliance", 10, { [79008] = true }, {}, 2) == nil)
 check("empty chain says it is finished", JustLevelGuides.Note("knapsack", "Alliance", 10, {}, {}, 0) == "Explorer's Knapsack chain is finished.")
 check("unknown guide falls back to dynamic", JustLevelGuides.ById("nope").id == "dynamic")
-check("professions guide is kept", JustLevelGuides.ById("professions").id == "professions")
+check("alchemy is its own guide", JustLevelGuides.ById("prof-alchemy").name == "Alchemy" and JustLevelGuides.ById("prof-alchemy").group == "Professions")
 check("train and buy labels", JustLevelFilter.KindLabel("train") == "Train" and JustLevelFilter.KindLabel("buy") == "Buy")
 
-local profTabs, profActive = JustLevelGuides.NormalizeTabs(nil, "professions")
-check("professions opens as its own tab", #profTabs == 1 and profTabs[1] == "professions" and profActive == "professions")
+local profTabs, profActive = JustLevelGuides.NormalizeTabs(nil, "prof-alchemy")
+check("a profession opens as its own tab", #profTabs == 1 and profTabs[1] == "prof-alchemy" and profActive == "prof-alchemy")
 
 local function hop(from, to)
     if not from or not to or not from.map or not to.map or not from.x or not to.x then
@@ -280,6 +315,22 @@ check("horde first aid book is Balai", aid[1].npcName == "Balai Lok'Wein" and ai
 local aidArtisan = JustLevelProfessions.Steps({ skill("First Aid", 225, 225) }, "Alliance", 36, stormwind, hop)
 check("alliance triage is the Theramore doctor", aidArtisan[1].npcName == "Doctor Gustaf VanHowzen")
 
+local function checkOneProfession()
+    local learn = JustLevelProfessions.Guide("Alchemy", nil, "Alliance", 20, stormwind, hop)
+    check("an unlearned profession points at the nearest trainer", learn[1].npcName == "Lilyssia Nightbreeze" and learn[1].guide == "prof-alchemy")
+    check("the learn sentence names the profession", learn[1].detail == "Train with Lilyssia Nightbreeze here in Stormwind to learn Alchemy")
+
+    local one = JustLevelProfessions.Guide("Alchemy", skill("Alchemy", 60, 75), "Alliance", 20, stormwind, hop)
+    check("one profession trains on its own", one[1].npcName == "Lilyssia Nightbreeze" and one[1].guide == "prof-alchemy")
+
+    local waitingOne, waitingText = JustLevelProfessions.Guide("First Aid", skill("First Aid", 80, 150), "Horde", 20, { map = 1454, x = 0.34, y = 0.84 }, hop)
+    check("one profession says when the next rank opens", #waitingOne == 0 and waitingText == "First Aid is 80 / 150. The next rank opens at 125.")
+
+    local capped, cappedText = JustLevelProfessions.Guide("Mining", skill("Mining", 300, 300), "Alliance", 60, stormwind, hop)
+    check("one finished profession is at 300", #capped == 0 and cappedText == "Mining is already at 300.")
+end
+checkOneProfession()
+
 local function sameList(a, b)
     if #a ~= #b then
         return false
@@ -330,6 +381,95 @@ check("search finds the sleeping bag in Extra", foundSleeping and bagRows[1].kin
 
 local noneRows = JustLevelGuides.Query("zzzz")
 check("search can miss", #noneRows == 0)
+
+local function checkProfessionFolders()
+    local function guidesUntilHeader(rows, header)
+        local names = {}
+        local started
+        for i = 1, #rows do
+            local row = rows[i]
+            if not started then
+                if row.kind == "header" and row.text == header then
+                    started = row
+                end
+            elseif row.kind == "header" then
+                break
+            elseif row.kind == "guide" then
+                names[#names + 1] = row.guide.name
+            end
+        end
+        return names, started
+    end
+
+    local function hasName(list, name)
+        for i = 1, #list do
+            if list[i] == name then
+                return true
+            end
+        end
+        return false
+    end
+
+    local learned = {
+        professions = {
+            Alchemy = { name = "Alchemy", rank = 60, maxRank = 75, active = true },
+            Cooking = { name = "Cooking", rank = 20, maxRank = 75, active = true },
+            Mining = { name = "Mining", rank = 40, maxRank = 75, active = false },
+        },
+    }
+    local tree = JustLevelGuides.Query("", learned)
+    local activeNames, profHeader = guidesUntilHeader(tree, "Professions")
+    local inactiveNames, inactiveHeader = guidesUntilHeader(tree, "Inactive")
+    check("learned professions are listed by name", profHeader and profHeader.open and activeNames[1] == "Alchemy" and activeNames[2] == "Cooking" and #activeNames == 2)
+    check("inactive starts closed", inactiveHeader and not inactiveHeader.open and inactiveHeader.depth == 1 and #inactiveNames == 0)
+
+    local opened = JustLevelGuides.Query("", learned, nil, { ["Professions/Inactive"] = true })
+    local openedInactive = guidesUntilHeader(opened, "Inactive")
+    check("inactive holds the other professions", openedInactive[1] == "Blacksmithing" and hasName(openedInactive, "Mining") and hasName(openedInactive, "First Aid") and not hasName(openedInactive, "Alchemy") and not hasName(openedInactive, "Cooking") and #openedInactive == 10)
+
+    local alchemyRow, miningRow, smithRow
+    for i = 1, #opened do
+        local row = opened[i]
+        if row.guide and row.guide.name == "Alchemy" then
+            alchemyRow = row
+        elseif row.guide and row.guide.name == "Mining" then
+            miningRow = row
+        elseif row.guide and row.guide.name == "Blacksmithing" then
+            smithRow = row
+        end
+    end
+    check("profession rows use the profession name and rank", alchemyRow.guide.name == "Alchemy" and alchemyRow.depth == 1 and alchemyRow.blurb == "60 / 75" and miningRow.depth == 2 and miningRow.blurb == "40 / 75" and smithRow.blurb == "Learn it")
+
+    local searched = JustLevelGuides.Query("inact", learned)
+    local searchedNames, searchedHeader = guidesUntilHeader(searched, "Inactive")
+    check("searching inactive opens that folder", searchedHeader and searchedHeader.open and hasName(searchedNames, "Blacksmithing") and not hasName(guidesUntilHeader(searched, "Professions"), "Alchemy"))
+
+    local shut = JustLevelGuides.Query("", nil, nil, { Dungeons = false })
+    local sawDungeonGuide, sawDungeonFolder = false, false
+    for i = 1, #shut do
+        if shut[i].kind == "header" and shut[i].text == "Dungeons" and shut[i].open == false then
+            sawDungeonFolder = true
+        end
+        if shut[i].guide and shut[i].guide.id == "dungeon" then
+            sawDungeonGuide = true
+        end
+    end
+    check("a closed folder hides its guides", sawDungeonFolder and not sawDungeonGuide)
+
+    local profCount = 0
+    for i = 1, #JustLevelGuides.LIST do
+        local guide = JustLevelGuides.LIST[i]
+        if guide.profession then
+            profCount = profCount + 1
+            if guide.name ~= guide.profession or guide.name:find("Active", 1, true) or guide.name:find("Inactive", 1, true) then
+                profCount = -100
+            end
+        end
+    end
+    check("twelve professions and no active label", profCount == 12)
+    check("skill scan is empty outside the game", #JustLevelProfessions.Scan() == 0)
+end
+checkProfessionFolders()
 
 local function classGuides(player, text)
     local rows = JustLevelGuides.Query(text, player)
@@ -469,6 +609,36 @@ check("dungeon guides are unique, leveled, and have an entrance", levelOrder)
 check("a dungeon enters its decade", JustLevelGuides.LevelBracket(1) == "1-19" and JustLevelGuides.LevelBracket(19) == "1-19" and JustLevelGuides.LevelBracket(20) == "20-29")
 check("endgame dungeons share 50-60", JustLevelGuides.LevelBracket(50) == "50-60" and JustLevelGuides.LevelBracket(60) == "50-60")
 
+local profFilesOk = #professionFiles == 12
+for i = 1, #professionFiles do
+    local base = professionFiles[i]:match("^([%w_]+)%.lua$")
+    local name = (base == "FirstAid") and "First Aid" or base
+    local guide = name and JustLevelGuides.ById(JustLevelGuides.ProfessionId(name))
+    if not guide or guide.group ~= "Professions" or guide.profession ~= name or not JustLevelProfessions.Known(name) then
+        profFilesOk = false
+    end
+end
+check("toc loads a file for each profession", profFilesOk)
+
+local extraIds = {
+    CozySleepingBag = "sleepingbag",
+    ExplorersKnapsack = "knapsack",
+    ThawpeltSack = "discs",
+    DemonHideSack = "demon",
+    RedBag = "redbag",
+    HyjalPostalSatchel = "post",
+}
+local extraFilesOk = #extraFiles == 6
+for i = 1, #extraFiles do
+    local base = extraFiles[i]:match("^([%w_]+)%.lua$")
+    local id = extraIds[base]
+    local guide = id and JustLevelGuides.ById(id)
+    if not guide or guide.group ~= "Extra" or not JustLevelGuides.QUESTS[guide.id] then
+        extraFilesOk = false
+    end
+end
+check("toc loads a file for each extra guide", extraFilesOk)
+
 local function headerTexts(rows)
     local list = {}
     for i = 1, #rows do
@@ -492,15 +662,46 @@ end
 check("dungeon brackets follow the dungeon quests guide", sameList(headerTexts(JustLevelGuides.Query("")), {
     "Leveling",
     "Dungeons",
-    "Dungeons 1-19",
-    "Dungeons 20-29",
-    "Dungeons 30-39",
-    "Dungeons 40-49",
-    "Dungeons 50-60",
+    "1-19",
+    "20-29",
+    "30-39",
+    "40-49",
+    "50-60",
     "Extra",
     "Professions",
     "Attune",
 }))
+
+local function rowFor(rows, text, id)
+    for i = 1, #rows do
+        local row = rows[i]
+        if text and row.kind == "header" and row.text == text then
+            return row
+        end
+        if id and row.guide and row.guide.id == id then
+            return row
+        end
+    end
+end
+
+local openTree = JustLevelGuides.Query("")
+local dungeonsHeader = rowFor(openTree, "Dungeons")
+local earlyHeader = rowFor(openTree, "1-19")
+local rfcRow = rowFor(openTree, nil, "rfc")
+check("dungeon brackets sit under Dungeons",
+    dungeonsHeader and dungeonsHeader.depth == 0 and dungeonsHeader.path == "Dungeons" and dungeonsHeader.open
+    and earlyHeader and earlyHeader.depth == 1 and earlyHeader.path == "Dungeons/1-19"
+    and rfcRow and rfcRow.depth == 2)
+
+local shutBands = JustLevelGuides.Query("", nil, nil, { Dungeons = false })
+check("a closed Dungeons folder hides the brackets", not rowFor(shutBands, "1-19") and not rowFor(shutBands, nil, "dungeon"))
+
+local shutEarly = JustLevelGuides.Query("", nil, nil, { ["Dungeons/1-19"] = false })
+check("a closed bracket hides its dungeons",
+    rowFor(shutEarly, "1-19") and not rowFor(shutEarly, "1-19").open
+    and not rowFor(shutEarly, nil, "rfc")
+    and rowFor(shutEarly, nil, "dungeon")
+    and rowFor(shutEarly, nil, "sfk"))
 
 check("the 1-19 bracket is the early dungeons", sameList(guideIds(JustLevelGuides.Query("Dungeons 1-19")), {
     "hall-of-thanes",
@@ -527,7 +728,11 @@ check("one-off chains have no slash command",
     and JustLevelGuides.Find("bag") == nil
     and JustLevelGuides.Find("cozy sleeping bag") == nil
     and JustLevelGuides.Find("red bag") == nil)
-check("search finds an alias", JustLevelGuides.Query("lbrs")[2].guide.id == "brs")
+local lbrsRows = JustLevelGuides.Query("lbrs")
+check("search finds an alias",
+    lbrsRows[1].text == "Dungeons" and lbrsRows[1].depth == 0
+    and lbrsRows[2].text == "50-60" and lbrsRows[2].depth == 1
+    and lbrsRows[3].guide.id == "brs" and lbrsRows[3].depth == 2)
 
 local function hop(from, to)
     if not from or not to or not from.map or not to.map or from.map ~= to.map then
@@ -776,9 +981,11 @@ local bagDone = {
 }
 check("a finished sleeping bag leaves Extra", not hasId(sectionIds(human, bagDone, "Extra"), "sleepingbag"))
 check("a finished sleeping bag is under Completed", hasId(sectionIds(human, bagDone, "Completed"), "sleepingbag"))
-check("the alliance note does not finish the horde bag", hasId(sectionIds(orc, bagDone, "Extra"), "sleepingbag"))
+check("the alliance note does not finish the horde bag", hasId(sectionIds(orc, { [79008] = true }, "Extra"), "sleepingbag"))
+check("the bag quest finishes the horde chain", hasId(sectionIds(orc, { [79976] = true }, "Completed"), "sleepingbag"))
 bagDone[80001] = nil
-check("the bag stays in Extra until the fire is rekindled", hasId(sectionIds(human, bagDone, "Extra"), "sleepingbag"))
+check("skipping rekindle still completes the bag", hasId(sectionIds(human, bagDone, "Completed"), "sleepingbag"))
+check("skipping rekindle leaves Extra", not hasId(sectionIds(human, bagDone, "Extra"), "sleepingbag"))
 
 local coreDone = { [7487] = true }
 check("either core quest finishes Molten Core", hasId(sectionIds(human, coreDone, "Completed"), "moltencore"))
@@ -799,8 +1006,8 @@ local function everyQuest()
     return true
 end
 check("dynamic stays in Leveling", hasId(sectionIds(human, everyQuest, "Leveling"), "dynamic"))
-check("professions stay put", hasId(sectionIds(human, everyQuest, "Professions"), "professions"))
-check("a dungeon guide stays in its bracket", hasId(sectionIds(human, everyQuest, "Dungeons 1-19"), "rfc")
+check("professions stay put", hasId(sectionIds(human, everyQuest, "Professions"), "prof-alchemy"))
+check("a dungeon guide stays in its bracket", hasId(sectionIds(human, everyQuest, "1-19"), "rfc")
     and not hasId(sectionIds(human, everyQuest, "Completed"), "rfc"))
 check("a fully finished extra list drops the section", #sectionIds(human, everyQuest, "Extra") == 0)
 check("finished chains leave Attune", #sectionIds(human, everyQuest, "Attune") == 0)
