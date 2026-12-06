@@ -22,6 +22,7 @@ local refreshWaiting = false
 
 local function copyDefaults()
     JustLevelDB = JustLevelDB or {}
+    JustLevelGuides.MigrateSaved(JustLevelDB)
     for key, value in pairs(DEFAULTS) do
         if JustLevelDB[key] == nil then
             JustLevelDB[key] = value
@@ -475,8 +476,6 @@ end
 
 local GUIDE_ALIAS = {
     dynamic = JustLevelGuides.DYNAMIC,
-    dungeon = JustLevelGuides.DUNGEON,
-    dungeons = JustLevelGuides.DUNGEON,
 }
 
 local function setGuide(id)
@@ -596,11 +595,11 @@ function JustLevel.Slash(text)
         say(JustLevelDB.hideEscorts and "Escort quests are hidden." or "Escort quests are included.")
         return
     end
-    if command == "dungeonpickups" then
+    if command == "dungeon" or command == "dungeons" or command == "dungeonpickups" then
         JustLevelDB.dungeonPickups = not JustLevelDB.dungeonPickups
         routeKey = nil
         JustLevel.Refresh()
-        say(JustLevelDB.dungeonPickups and "Dungeon pickups are in the dynamic route." or "Dungeon pickups are out of the dynamic route.")
+        say(JustLevelDB.dungeonPickups and "Every dungeon quest in range is picked up on the dynamic route." or "Dungeon quests stay off the dynamic route.")
         return
     end
     local named = JustLevelGuides.Find(text) or JustLevelGuides.Find(command)
@@ -609,7 +608,8 @@ function JustLevel.Slash(text)
         return
     end
     say("/jl toggles the pane. /jl options opens the filters.")
-    say("/jl dynamic, /jl dungeon, and /jl class switch guides. /jl <dungeon> opens that dungeon.")
+    say("/jl dynamic and /jl class switch guides. /jl rfc opens that dungeon.")
+    say("/jl dungeon toggles picking up every dungeon quest in range.")
     say("/jl prof opens the profession list. /jl <profession> opens that profession.")
     say("/jl onyxia and /jl mc open the attunement chains.")
     say("/jl below N and /jl above N set the level window. /jl escort toggles escorts.")

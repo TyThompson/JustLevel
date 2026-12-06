@@ -158,6 +158,9 @@ check("short dungeon detour is inserted", hasKey(spliced, "d-close"))
 check("long dungeon detour stays out", not hasKey(spliced, "d-far"))
 check("world steps remain", hasKey(spliced, "w1") and hasKey(spliced, "w2"))
 
+local every = JustLevelFilter.SpliceDetours(world, { farPickup, closePickup }, origin, alongX, math.huge)
+check("every dungeon pickup is inserted", hasKey(every, "d-close") and hasKey(every, "d-far") and hasKey(every, "w1"))
+
 local fresh = JustLevelGuides.SleepingBag("Alliance", {}, {})
 check("alliance starts in Westfall", fresh[1].map == 1436 and fresh[1].kind == "pickup")
 check("alliance second stop is the Barrens", fresh[2].map == 1413)
@@ -212,7 +215,6 @@ local function guideById(id)
 end
 
 check("dynamic stays a main guide", guideById("dynamic").group == "Leveling")
-check("dungeon stays a main guide", guideById("dungeon").group == "Dungeons")
 check("sleeping bag is a toy in Extra", guideById("sleepingbag").group == "Extra" and guideById("sleepingbag").blurb:find("Toy", 1, true) == 1)
 check("known guide", JustLevelGuides.ById("knapsack").id == "knapsack")
 
@@ -427,10 +429,25 @@ local keptTabs, keptActive = JustLevelGuides.NormalizeTabs(nil, "sleepingbag")
 check("saved guide becomes the first tab", sameList(keptTabs, { "sleepingbag" }) and keptActive == "sleepingbag")
 
 local cleaned, cleanedActive = JustLevelGuides.NormalizeTabs(
-    { "dungeon", "nope", "dungeon", "sleepingbag" },
+    { "knapsack", "nope", "knapsack", "sleepingbag" },
     "missing"
 )
-check("tabs drop unknown ids and duplicates", sameList(cleaned, { "dungeon", "sleepingbag" }) and cleanedActive == "dungeon")
+check("tabs drop unknown ids and duplicates", sameList(cleaned, { "knapsack", "sleepingbag" }) and cleanedActive == "knapsack")
+
+local sweep = { guide = "dungeon", tabs = { "dungeon", "sleepingbag" }, dungeonPickups = false }
+JustLevelGuides.MigrateSaved(sweep)
+check("a saved dungeon quests guide becomes the pickup setting",
+    sweep.dungeonPickups == true and sweep.guide == "dynamic" and sameList(sweep.tabs, { "dynamic", "sleepingbag" }))
+
+local beside = { guide = "rfc", tabs = { "rfc", "dungeon" }, dungeonPickups = false }
+JustLevelGuides.MigrateSaved(beside)
+check("a dungeon quests tab turns pickups on",
+    beside.dungeonPickups == true and beside.guide == "rfc" and sameList(beside.tabs, { "rfc", "dynamic" }))
+
+local untouched = { guide = "dynamic", tabs = { "dynamic" }, dungeonPickups = false }
+JustLevelGuides.MigrateSaved(untouched)
+check("a dynamic route keeps its pickup setting",
+    untouched.dungeonPickups == false and untouched.guide == "dynamic" and sameList(untouched.tabs, { "dynamic" }))
 
 local bagTabs, bagActive = JustLevelGuides.NormalizeTabs({ "knapsack", "nope" }, "knapsack")
 check("a bag chain stays open as a tab", sameList(bagTabs, { "knapsack" }) and bagActive == "knapsack")
@@ -521,17 +538,17 @@ local function checkProfessionFolders()
     local searchedNames, searchedHeader = guidesUntilHeader(searched, "Inactive")
     check("searching inactive opens that folder", searchedHeader and searchedHeader.open and hasName(searchedNames, "Blacksmithing") and not hasName(guidesUntilHeader(searched, "Professions"), "Alchemy"))
 
-    local shut = JustLevelGuides.Query("", nil, nil, { Dungeons = false })
-    local sawDungeonGuide, sawDungeonFolder = false, false
+    local shut = JustLevelGuides.Query("", nil, nil, { Extra = false })
+    local sawBag, sawExtra = false, false
     for i = 1, #shut do
-        if shut[i].kind == "header" and shut[i].text == "Dungeons" and shut[i].open == false then
-            sawDungeonFolder = true
+        if shut[i].kind == "header" and shut[i].text == "Extra" and shut[i].open == false then
+            sawExtra = true
         end
-        if shut[i].guide and shut[i].guide.id == "dungeon" then
-            sawDungeonGuide = true
+        if shut[i].guide and shut[i].guide.id == "sleepingbag" then
+            sawBag = true
         end
     end
-    check("a closed folder hides its guides", sawDungeonFolder and not sawDungeonGuide)
+    check("a closed folder hides its guides", sawExtra and not sawBag)
 
     local profCount = 0
     for i = 1, #JustLevelGuides.LIST do
@@ -736,7 +753,7 @@ local function guideIds(rows)
     return list
 end
 
-check("dungeon brackets follow the dungeon quests guide", sameList(headerTexts(JustLevelGuides.Query("")), {
+check("dungeon brackets follow Leveling", sameList(headerTexts(JustLevelGuides.Query("")), {
     "Leveling",
     "Dungeons",
     "1-19",
@@ -768,16 +785,16 @@ local rfcRow = rowFor(openTree, nil, "rfc")
 check("dungeon brackets sit under Dungeons",
     dungeonsHeader and dungeonsHeader.depth == 0 and dungeonsHeader.path == "Dungeons" and dungeonsHeader.open
     and earlyHeader and earlyHeader.depth == 1 and earlyHeader.path == "Dungeons/1-19"
-    and rfcRow and rfcRow.depth == 2)
+    and rfcRow and rfcRow.depth == 2
+    and rowFor(openTree, nil, "dungeon") == nil)
 
 local shutBands = JustLevelGuides.Query("", nil, nil, { Dungeons = false })
-check("a closed Dungeons folder hides the brackets", not rowFor(shutBands, "1-19") and not rowFor(shutBands, nil, "dungeon"))
+check("a closed Dungeons folder hides the brackets", not rowFor(shutBands, "1-19") and not rowFor(shutBands, nil, "rfc"))
 
 local shutEarly = JustLevelGuides.Query("", nil, nil, { ["Dungeons/1-19"] = false })
 check("a closed bracket hides its dungeons",
     rowFor(shutEarly, "1-19") and not rowFor(shutEarly, "1-19").open
     and not rowFor(shutEarly, nil, "rfc")
-    and rowFor(shutEarly, nil, "dungeon")
     and rowFor(shutEarly, nil, "sfk"))
 
 check("the 1-19 bracket is the early dungeons", sameList(guideIds(JustLevelGuides.Query("Dungeons 1-19")), {
@@ -799,6 +816,7 @@ check("class chains follow the dungeon brackets", warriorHeaders[#warriorHeaders
 local rfc = JustLevelGuides.DungeonById("rfc")
 check("ragefire is horde", rfc.faction == "Horde" and rfc.areaSet[2437])
 check("slash finds ragefire", JustLevelGuides.Find("rfc").id == "rfc")
+check("dungeon quests is not a guide name", JustLevelGuides.Find("dungeon") == nil and JustLevelGuides.Find("dungeon quests") == nil)
 check("slash finds the deadmines", JustLevelGuides.Find("the deadmines").id == "deadmines")
 check("one-off chains have no slash command",
     JustLevelGuides.Find("knapsack") == nil

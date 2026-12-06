@@ -1866,12 +1866,12 @@ function JustLevelUI.BuildOptions()
     addSlider(panel, "Levels below you", "levelsBelow", -84)
     addSlider(panel, "Levels above you", "levelsAbove", -130)
     addCheck(panel, "Filter out escort quests", "hideEscorts", -176)
-    local dungeon = addCheck(panel, "Add dungeon quest pickups to the dynamic route", "dungeonPickups", -208)
+    local dungeon = addCheck(panel, "Pick up every dungeon quest in range", "dungeonPickups", -208)
     local hint = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
     hint:SetPoint("TOPLEFT", dungeon, "BOTTOMLEFT", 28, -2)
     hint:SetWidth(400)
     hint:SetJustifyH("LEFT")
-    hint:SetText("Givers in your level range are added when the detour is under 8 minutes. The Dungeon quests guide lists all of them. A dungeon guide gathers that instance's quests, then walks you to the entrance.")
+    hint:SetText("Givers in your level window are added to the dynamic route. A dungeon guide gathers that instance's quests, then walks you to the entrance.")
 
     local register = InterfaceOptions_AddCategory
     if not register and Settings then
