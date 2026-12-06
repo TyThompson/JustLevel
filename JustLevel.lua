@@ -321,6 +321,9 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         return
     end
     if event == "PLAYER_REGEN_ENABLED" then
+        if JustLevelUI.PaneVisibilityPending() then
+            JustLevelUI.ApplyPaneVisibility()
+        end
         if JustLevelUI.SecurePending() then
             JustLevelUI.ApplySecure()
         end

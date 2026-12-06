@@ -10,6 +10,7 @@ local targetButtons = {}
 local shown = {}
 local shownMeta = {}
 local secureDirty = false
+local paneVisibilityDirty = false
 
 local BACKDROP = {
     bgFile = "Interface/ChatFrame/ChatFrameBackground",
@@ -57,6 +58,35 @@ local function hideMenu()
     end
 end
 
+local function combatLocked()
+    return InCombatLockdown and InCombatLockdown()
+end
+
+-- Target buttons use SecureActionButtonTemplate and are parented to the pane,
+-- so pane:Show and pane:Hide are protected while in combat.
+local function applyPaneVisibility()
+    if not pane or not db then
+        return
+    end
+    local wantShown = db.enabled and true or false
+    if not wantShown then
+        hideMenu()
+    end
+    if combatLocked() then
+        paneVisibilityDirty = pane:IsShown() ~= wantShown
+        return
+    end
+    paneVisibilityDirty = false
+    if wantShown then
+        pane:Show()
+    else
+        pane:Hide()
+        if itemButton then
+            itemButton:Hide()
+        end
+    end
+end
+
 local function layout()
     if not pane then
         return
@@ -91,11 +121,20 @@ local function layout()
 end
 
 local function applySecure()
-    if InCombatLockdown and InCombatLockdown() then
+    if combatLocked() then
         secureDirty = true
         return
     end
     secureDirty = false
+    if not db or not db.enabled then
+        for i = 1, #targetButtons do
+            targetButtons[i]:Hide()
+        end
+        if itemButton then
+            itemButton:Hide()
+        end
+        return
+    end
     local step = shown[1]
     local wants = step and step.targets and (
         step.kind == "kill" or step.kind == "talk" or step.kind == "pickup" or step.kind == "turnin"
@@ -151,6 +190,14 @@ end
 
 function JustLevelUI.SecurePending()
     return secureDirty
+end
+
+function JustLevelUI.ApplyPaneVisibility()
+    applyPaneVisibility()
+end
+
+function JustLevelUI.PaneVisibilityPending()
+    return paneVisibilityDirty
 end
 
 function JustLevelUI.SetTargetIcon(name, texture)
@@ -403,15 +450,12 @@ end
 
 function JustLevelUI.Show(steps, meta)
     if not pane or not db or not db.enabled then
-        if pane then pane:Hide() end
-        if itemButton and not (InCombatLockdown and InCombatLockdown()) then
-            itemButton:Hide()
-        end
+        applyPaneVisibility()
         return
     end
     shown = steps or {}
     shownMeta = meta or {}
-    pane:Show()
+    applyPaneVisibility()
     refreshMenuChecks()
 
     local guideName = shownMeta.title or "Dynamic"
@@ -489,15 +533,7 @@ function JustLevelUI.Toggle()
         return
     end
     db.enabled = not db.enabled
-    if db.enabled then
-        pane:Show()
-    else
-        hideMenu()
-        pane:Hide()
-        if itemButton and not (InCombatLockdown and InCombatLockdown()) then
-            itemButton:Hide()
-        end
-    end
+    applyPaneVisibility()
     if onChanged then
         onChanged()
     end
