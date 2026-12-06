@@ -40,6 +40,7 @@ function JustLevelGuides.DefineProfession(name)
         blurb = "Nearest trainer or book",
         group = "Professions",
         profession = name,
+        icon = JustLevelProfessions.Icon(name),
     }
 end
 

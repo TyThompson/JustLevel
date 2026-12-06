@@ -80,6 +80,29 @@ local DEFAULT_GATE = {
 
 local PROF_GATE = {}
 
+-- Spellbook icons. The guide list and the open tab draw these on the left of the name.
+local PROFESSION_ICON = {
+    Alchemy = "Interface\\Icons\\Trade_Alchemy",
+    Blacksmithing = "Interface\\Icons\\Trade_BlackSmithing",
+    Enchanting = "Interface\\Icons\\Trade_Engraving",
+    Engineering = "Interface\\Icons\\Trade_Engineering",
+    Herbalism = "Interface\\Icons\\Spell_Nature_NatureTouchGrow",
+    Leatherworking = "Interface\\Icons\\Trade_LeatherWorking",
+    Mining = "Interface\\Icons\\Trade_Mining",
+    Skinning = "Interface\\Icons\\INV_Misc_Pelt_Wolf_01",
+    Tailoring = "Interface\\Icons\\Trade_Tailoring",
+    Cooking = "Interface\\Icons\\INV_Misc_Food_15",
+    Fishing = "Interface\\Icons\\Trade_Fishing",
+    ["First Aid"] = "Interface\\Icons\\Spell_Holy_SealOfSacrifice",
+}
+
+function JustLevelProfessions.Icon(name)
+    if type(name) ~= "string" then
+        return nil
+    end
+    return PROFESSION_ICON[name]
+end
+
 -- sources is the trainer list. gates replaces the default rank gates for that profession.
 function JustLevelProfessions.Define(name, sources, gates)
     if type(name) ~= "string" or name == "" then
@@ -537,11 +560,20 @@ function JustLevelProfessions.Audit()
             if not SOURCES[guide.profession] then
                 error("JustLevel is missing trainers for " .. guide.profession)
             end
+            local icon = PROFESSION_ICON[guide.profession]
+            if type(icon) ~= "string" or guide.icon ~= icon then
+                error("JustLevel is missing an icon for " .. guide.profession)
+            end
         end
     end
     for name in pairs(SOURCES) do
         if not listed[name] then
             error("JustLevel is missing a profession folder entry for " .. name)
+        end
+    end
+    for name in pairs(PROFESSION_ICON) do
+        if not SOURCES[name] then
+            error("JustLevel has an icon for an unknown profession " .. name)
         end
     end
 end

@@ -577,6 +577,32 @@ local function checkProfessionFolders()
         end
     end
     check("twelve professions and no active label", profCount == 12)
+
+    local iconCount = 0
+    local iconsOk = true
+    local seenIcon = {}
+    for i = 1, #JustLevelGuides.LIST do
+        local guide = JustLevelGuides.LIST[i]
+        if guide.profession then
+            local icon = JustLevelProfessions.Icon(guide.profession)
+            if guide.icon ~= icon or type(icon) ~= "string" or seenIcon[icon] then
+                iconsOk = false
+            else
+                iconCount = iconCount + 1
+                seenIcon[icon] = true
+            end
+        elseif guide.icon then
+            iconsOk = false
+        end
+    end
+    check("each profession guide carries its own icon", iconsOk and iconCount == 12)
+    check("profession icons are the spellbook textures",
+        JustLevelGuides.ById("prof-alchemy").icon == "Interface\\Icons\\Trade_Alchemy"
+        and JustLevelGuides.ById("prof-first-aid").icon == "Interface\\Icons\\Spell_Holy_SealOfSacrifice"
+        and JustLevelGuides.ById("prof-herbalism").icon == "Interface\\Icons\\Spell_Nature_NatureTouchGrow"
+        and JustLevelGuides.ById("prof-skinning").icon == "Interface\\Icons\\INV_Misc_Pelt_Wolf_01"
+        and JustLevelProfessions.Icon("Basket Weaving") == nil
+        and JustLevelGuides.ById("dynamic").icon == nil)
     check("skill scan is empty outside the game", #JustLevelProfessions.Scan() == 0)
 end
 checkProfessionFolders()
@@ -648,6 +674,11 @@ local function hasIndex(list, value)
     end
     return false
 end
+
+check("a short tab stays at the floor", JustLevelUI.TabWidth("Dynamic") == 78)
+check("a profession tab keeps room beside its icon", JustLevelUI.TabWidth("Leatherworking", "Interface\\Icons\\Trade_LeatherWorking") == JustLevelUI.TabWidth("Leatherworking") + 18)
+check("an empty icon does not widen the tab", JustLevelUI.TabWidth("Alchemy", "") == JustLevelUI.TabWidth("Alchemy"))
+check("a long tab grows by the icon and still caps", JustLevelUI.TabWidth(string.rep("W", 30), "icon") == JustLevelUI.TabWidth(string.rep("W", 30)) + 18)
 
 local fit = JustLevelUI.TabOverflow({ 80, 80 }, 4, 0, 300, 20)
 check("tabs that fit show no arrows", not fit.showLeft and not fit.showRight and fit.scroll == 0)
