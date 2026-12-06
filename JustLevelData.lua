@@ -469,6 +469,10 @@ local function clientObjectives(questId)
     return nil
 end
 
+local function objectivesDone(questId)
+    return JustLevelFilter.ObjectivesComplete(clientObjectives(questId))
+end
+
 local function triggerPlaces(questId)
     local quest = dbQuest()
     local trigger = call(quest.triggerEnd, questId)
@@ -1683,7 +1687,7 @@ function JustLevelData.Build(settings)
         if not passesLevel(questId, level, playerLevel, settings, false) then
             return
         end
-        local plan = logPlan(questId, name, level, isReady(info, questId), index)
+        local plan = logPlan(questId, name, level, isReady(info, questId) or objectivesDone(questId), index)
         if plan then
             mandatory[#mandatory + 1] = plan
         end

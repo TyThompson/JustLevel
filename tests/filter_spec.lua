@@ -237,6 +237,7 @@ local knapsack = JustLevelGuides.Knapsack("Alliance", {}, {})
 check("riddle starts in Stranglethorn", knapsack[1].map == 1434 and knapsack[1].kind == "object")
 local holdingRiddle = JustLevelGuides.Knapsack("Alliance", {}, { [624] = true })
 check("accepted riddle goes to the soggy scroll", holdingRiddle[1].map == 1435 and holdingRiddle[1].kind == "turnin")
+check("a scroll turn-in is not an NPC target", not holdingRiddle[1].targets)
 local mustyLeft = JustLevelGuides.Knapsack("Alliance", { [624] = true, [625] = true }, {})
 check("musty scroll is still the pickup", mustyLeft[1].map == 1445)
 local treasure = JustLevelGuides.Knapsack("Alliance", { [624] = true, [625] = true }, { [626] = true })
@@ -248,6 +249,7 @@ check("finished knapsack is empty", #JustLevelGuides.Knapsack("Alliance", {
 local discs = JustLevelGuides.Discs("Alliance", {}, {})
 check("discs start at Uldaman's back door", discs[1].map == 1418)
 check("alliance discs go to Ironforge", discs[2].map == 1455 and discs[3].map == 1455)
+check("the discs turn-in targets Magellas", discs[2].targets and discs[2].targets[1].name == "High Explorer Magellas")
 local hordeDiscs = JustLevelGuides.Discs("Horde", {}, {})
 check("horde discs go to Thunder Bluff", hordeDiscs[2].map == 1456 and hordeDiscs[3].map == 1456)
 check("alliance sack turn-in finishes the discs", #JustLevelGuides.Discs("Alliance", { [2439] = true }, {}) == 0)
@@ -258,6 +260,7 @@ local demon = JustLevelGuides.Demon("Alliance", {}, {})
 check("alliance demon chain starts at Nethergarde", demon[1].map == 1419 and demon[1].questId == 2783)
 local hordeDemon = JustLevelGuides.Demon("Horde", {}, {})
 check("horde demon chain starts at the Fallen Hero", hordeDemon[1].map == 1435 and hordeDemon[1].questId == 2784)
+check("the Fallen Hero is a target", hordeDemon[1].targets and hordeDemon[1].targets[1].name == "Fallen Hero of the Horde")
 check("finished demon chain is empty", #JustLevelGuides.Demon("Alliance", { [3628] = true }, {}) == 0)
 check("horde chain has no Petty Squabbles", (function()
     for i = 1, #hordeDemon do
@@ -1301,6 +1304,18 @@ pulledKill = JustLevelFilter.PreferKillArea({ openTalk, parkedKill, liveKill }, 
     return step.kind == "kill"
 end)
 check("the camp kill comes first and a skipped kill stays back", pulledKill[1] == liveKill and pulledKill[2] == openTalk and pulledKill[3] == parkedKill)
+check("finished objectives are ready to turn in", JustLevelFilter.ObjectivesComplete({
+    { finished = true },
+    { numFulfilled = 8, numRequired = 8 },
+}))
+check("an open objective is not ready to turn in", not JustLevelFilter.ObjectivesComplete({
+    { finished = true },
+    { text = "Riverpaw Gnoll slain: 2/8", numRequired = 8 },
+}))
+check("no objectives yet is not a turn-in", not JustLevelFilter.ObjectivesComplete({}))
+check("turn-in macro targets the npc", JustLevelFilter.NpcTargetMacro("Marshal McBride") == "/targetexact Marshal McBride")
+local injected = JustLevelFilter.NpcTargetMacro('McBride; /quit')
+check("a turn-in name cannot add a macro line", injected == "/targetexact McBride quit" and not injected:find("/quit", 1, true))
 
 paneW, paneH = JustLevelFilter.DefaultPaneSize(1920, 1080)
 check("the window starts at a third of the screen", paneW == 640 and paneH == 360)
