@@ -196,6 +196,9 @@ function JustLevelGuides.Matches(guide, player)
 end
 
 local function considerGuide(guide, needle, seen, order, buckets, player)
+    if guide.attune and guide.faction and type(player) == "table" and player.faction and player.faction ~= guide.faction then
+        return
+    end
     if guide.class and not JustLevelGuides.Matches(guide, player) then
         return
     end
@@ -623,10 +626,15 @@ local function classStep(guide, quest, questId, key, title, detail, kind, place)
     end
     if place and place.npcId then
         step.npcId = place.npcId
+    end
+    if place and place.where then
         step.targets = { { npcId = place.npcId, name = place.where } }
     end
+    if quest.item and (kind == "pickup" or kind == "use") then
+        step.item = { id = quest.item.id, name = quest.item.name }
+    end
     step.workSeconds = JustLevelFilter.WorkSeconds(kind, 1)
-    if kind == "kill" or kind == "item" or kind == "use" or kind == "explore" or kind == "object" then
+    if kind == "kill" or kind == "item" or kind == "use" or kind == "explore" or kind == "object" or kind == "escort" then
         step.hold = true
         step.radius = (kind == "object") and 8 or 45
         step.stopKind = "objective"
