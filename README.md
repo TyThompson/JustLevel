@@ -22,11 +22,11 @@ The leveling pane opens on a **dynamic** path: the next quests ordered for the m
 
 Options live under Options → AddOns → JustLevel, or `/jl options`.
 
-- Levels below you, and levels above you. Quests outside that window are left out.
+- Levels below you, and levels above you. Quests you have not picked up are left out when they sit outside that window. Quests already in your log stay, so a kill goal still shows its target row while you are in the area.
 - Filter out escort quests.
 - Pick up every dungeon quest in range. Givers in your level window are added to the dynamic route. A dungeon guide still gathers that instance's quests, then walks you to the entrance.
 
-The first row is the current step. **Skip** drops it until you reload. A talk step shows a target button. On a kill step, once you are in the objective area, a target row shows the mob and how far the quest is (2/10). Click it to target the nearest untapped one and mark it with a skull. Click again to take the next. A quest item you have to use shows beside the pane.
+The first row is the current step. **Skip** drops it until you reload. A talk step shows a target button. On a kill step, once you are in the objective area, that goal moves to the front and a target row shows the mob and how far the quest is (2/10). Click it to target the nearest untapped one and mark it with a skull. Click again to take the next. A quest item you have to use shows beside the pane.
 
 ## Commands
 
