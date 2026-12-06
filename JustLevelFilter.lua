@@ -29,6 +29,181 @@ function JustLevelFilter.InLevelWindow(questLevel, playerLevel, below, above)
     return questLevel >= (playerLevel - below) and questLevel <= (playerLevel + above)
 end
 
+-- Quest flags that never belong on a leveling route.
+-- 64 raid, 1024 hidden tracking, 16384 unavailable.
+local SKIP_FLAGS = { 64, 1024, 16384 }
+
+local function flagSet(mask, flag)
+    if type(mask) ~= "number" or type(flag) ~= "number" or flag <= 0 or mask <= 0 then
+        return false
+    end
+    return math.floor(mask / flag) % 2 == 1
+end
+
+-- A required mask of 0 means every race or class. An unknown player mask
+-- does not hide the quest: the caller could not read the character.
+local function maskAllows(required, player)
+    required = tonumber(required) or 0
+    if required == 0 then
+        return true
+    end
+    player = tonumber(player) or 0
+    if player == 0 then
+        return true
+    end
+    return flagSet(required, player)
+end
+
+-- True when two masks share a bit. Used when the race id is unknown and only
+-- the faction's combined mask is available. Masks can sit above 32 bits.
+local function masksOverlap(required, faction)
+    required = tonumber(required) or 0
+    faction = tonumber(faction) or 0
+    if required == 0 or faction == 0 then
+        return true
+    end
+    local bit = 1
+    for _ = 0, 52 do
+        if flagSet(required, bit) and flagSet(faction, bit) then
+            return true
+        end
+        if bit >= required and bit >= faction then
+            break
+        end
+        bit = bit * 2
+    end
+    return false
+end
+
+local function raceAllows(required, raceMask, factionMask)
+    required = tonumber(required) or 0
+    if required == 0 then
+        return true
+    end
+    raceMask = tonumber(raceMask) or 0
+    if raceMask ~= 0 then
+        return flagSet(required, raceMask)
+    end
+    return masksOverlap(required, factionMask)
+end
+
+local function listed(value)
+    return type(value) == "table" and value or {}
+end
+
+-- Whether a quest can be picked up. `facts` is plain quest data. `ctx` holds
+-- the player and two predicates: done(id) and active(id). `rep(factionId)`
+-- is optional and returns the reputation bar, or nil when it is unknown.
+function JustLevelFilter.QuestAcceptable(facts, ctx)
+    if type(facts) ~= "table" or type(ctx) ~= "table" then
+        return false
+    end
+    local playerLevel = tonumber(ctx.playerLevel) or 1
+    local req = tonumber(facts.requiredLevel) or 0
+    if req > playerLevel then
+        return false
+    end
+    local maxLevel = tonumber(facts.requiredMaxLevel) or 0
+    if maxLevel > 0 and playerLevel > maxLevel then
+        return false
+    end
+    if not raceAllows(facts.races, ctx.raceMask, ctx.factionMask) then
+        return false
+    end
+    if not maskAllows(facts.classes, ctx.classMask) then
+        return false
+    end
+    local flags = tonumber(facts.flags) or 0
+    for i = 1, #SKIP_FLAGS do
+        if flagSet(flags, SKIP_FLAGS[i]) then
+            return false
+        end
+    end
+    if facts.skill then
+        return false
+    end
+    local done = ctx.done or function()
+        return false
+    end
+    local active = ctx.active or function()
+        return false
+    end
+    local function finished(id)
+        id = tonumber(id) or 0
+        if id <= 0 then
+            return false
+        end
+        return done(id) and true or false
+    end
+    local function taken(id)
+        if finished(id) then
+            return true
+        end
+        return active(id) and true or false
+    end
+    local group = listed(facts.preGroup)
+    for i = 1, #group do
+        if not finished(group[i]) then
+            return false
+        end
+    end
+    local single = listed(facts.preSingle)
+    if #single > 0 then
+        local any = false
+        for i = 1, #single do
+            if finished(single[i]) then
+                any = true
+                break
+            end
+        end
+        if not any then
+            return false
+        end
+    end
+    local exclusive = listed(facts.exclusive)
+    for i = 1, #exclusive do
+        if taken(exclusive[i]) then
+            return false
+        end
+    end
+    local parent = tonumber(facts.parent) or 0
+    if parent > 0 and not active(parent) then
+        return false
+    end
+    local starting = tonumber(facts.startingWith) or 0
+    if starting > 0 and not taken(starting) then
+        return false
+    end
+    if taken(facts.nextChain) or taken(facts.breadcrumb) then
+        return false
+    end
+    if finished(facts.untilDone) then
+        return false
+    end
+    local disabled = tonumber(facts.disabledBy) or 0
+    if disabled > 0 and active(disabled) then
+        return false
+    end
+    local function reputationFails(pair, tooLow)
+        if type(pair) ~= "table" or type(ctx.rep) ~= "function" then
+            return false
+        end
+        local have = ctx.rep(pair[1])
+        local need = tonumber(pair[2])
+        if type(have) ~= "number" or not need then
+            return false
+        end
+        if tooLow then
+            return have < need
+        end
+        return have > need
+    end
+    if reputationFails(facts.minRep, true) or reputationFails(facts.maxRep, false) then
+        return false
+    end
+    return true
+end
+
 -- info.tagId 84 and the name "Escort" are the client quest tag.
 -- Objective lines such as "Escort Miran to ..." cover quests the tag misses.
 function JustLevelFilter.IsEscort(info)
@@ -300,6 +475,38 @@ function JustLevelFilter.NearestPath(candidates, origin, travel, limit)
         cursor = chosen
     end
     return path
+end
+
+-- The steps nearest to `origin`, then walked in nearest-neighbor order.
+-- The first step is the closest quest. `limit` caps how many are kept.
+function JustLevelFilter.ClosestSteps(candidates, origin, travel, limit)
+    if type(candidates) ~= "table" then
+        return {}
+    end
+    limit = tonumber(limit) or #candidates
+    if limit < 1 then
+        return {}
+    end
+    local scored = {}
+    for i = 1, #candidates do
+        local step = candidates[i]
+        scored[#scored + 1] = {
+            step = step,
+            hop = hopSeconds(travel, origin, step),
+            questId = tonumber(step and step.questId) or 0,
+        }
+    end
+    table.sort(scored, function(a, b)
+        if a.hop == b.hop then
+            return a.questId < b.questId
+        end
+        return a.hop < b.hop
+    end)
+    local pool = {}
+    for i = 1, math.min(limit, #scored) do
+        pool[i] = scored[i].step
+    end
+    return JustLevelFilter.NearestPath(pool, origin, travel, #pool)
 end
 
 local function placeAt(path, origin, index)
