@@ -319,24 +319,63 @@ local function considerGuide(guide, needle, seen, order, buckets, player, done)
     end
 end
 
+-- Quest-log reads are remembered until the log changes or the API function is
+-- replaced. Opening the guide list asks about every chain, and switching guides
+-- used to ask again on every click.
+local completedCache
+local completedFn
+local completedGlobal
+local questCacheStamp = 0
+
+function JustLevelGuides.ForgetQuestCache()
+    completedCache = nil
+    completedFn = nil
+    completedGlobal = nil
+    questCacheStamp = questCacheStamp + 1
+end
+
+function JustLevelGuides.QuestCacheStamp()
+    return questCacheStamp
+end
+
+local function askCompleted(fn, questId)
+    if type(fn) ~= "function" then
+        return nil
+    end
+    local ok, result = pcall(fn, questId)
+    if not ok then
+        return nil
+    end
+    return result and true or false
+end
+
 -- True when the quest log has this quest turned in.
 function JustLevelGuides.QuestCompleted(questId)
     if type(questId) ~= "number" then
         return false
     end
-    if C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted then
-        local ok, result = pcall(C_QuestLog.IsQuestFlaggedCompleted, questId)
-        if ok then
-            return result and true or false
-        end
+    local fn = C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted or nil
+    local globalFn = IsQuestFlaggedCompleted
+    if completedFn ~= fn or completedGlobal ~= globalFn then
+        completedCache = nil
+        completedFn = fn
+        completedGlobal = globalFn
     end
-    if IsQuestFlaggedCompleted then
-        local ok, result = pcall(IsQuestFlaggedCompleted, questId)
-        if ok then
-            return result and true or false
-        end
+    if completedCache and completedCache[questId] ~= nil then
+        return completedCache[questId]
     end
-    return false
+    local result = askCompleted(fn, questId)
+    if result == nil then
+        result = askCompleted(globalFn, questId)
+    end
+    if result == nil then
+        return false
+    end
+    if not completedCache then
+        completedCache = {}
+    end
+    completedCache[questId] = result
+    return result
 end
 
 -- The level band under Dungeons, such as "1-19". Nil for every other group.
@@ -540,6 +579,76 @@ end
 
 function JustLevelGuides.DungeonById(id)
     return JustLevelGuides.BY_DUNGEON[id]
+end
+
+-- zone id -> dungeon ids that claim it. Rebuilt when a dungeon file registers.
+local zoneOwners
+local zoneOwnerCount = -1
+
+local function zoneOwnerMap()
+    local list = JustLevelGuides.DUNGEON_LIST or {}
+    if zoneOwners and zoneOwnerCount == #list then
+        return zoneOwners
+    end
+    local owners = {}
+    for i = 1, #list do
+        local dungeon = list[i]
+        local areas = dungeon.areas or {}
+        for a = 1, #areas do
+            local zoneId = areas[a]
+            local bucket = owners[zoneId]
+            if not bucket then
+                bucket = {}
+                owners[zoneId] = bucket
+            end
+            bucket[#bucket + 1] = dungeon.id
+        end
+    end
+    zoneOwners = owners
+    zoneOwnerCount = #list
+    return owners
+end
+
+-- Group quest ids by the dungeon whose areas contain the zone or its parent.
+-- Each quest is listed once per dungeon. entries are { id, zone, parent }.
+function JustLevelGuides.QuestsByDungeon(entries)
+    local owners = zoneOwnerMap()
+    local grouped = {}
+    local seen = {}
+    local list = JustLevelGuides.DUNGEON_LIST or {}
+    for i = 1, #list do
+        grouped[list[i].id] = {}
+    end
+    local function claim(zoneId, questId)
+        local bucket = zoneId and owners[zoneId]
+        if not bucket then
+            return
+        end
+        for i = 1, #bucket do
+            local dungeonId = bucket[i]
+            local bag = seen[dungeonId]
+            if not bag then
+                bag = {}
+                seen[dungeonId] = bag
+            end
+            if not bag[questId] then
+                bag[questId] = true
+                local quests = grouped[dungeonId]
+                quests[#quests + 1] = questId
+            end
+        end
+    end
+    for i = 1, #(entries or {}) do
+        local entry = entries[i]
+        local questId = entry and entry.id
+        if type(questId) == "number" then
+            claim(entry.zone, questId)
+            if entry.parent and entry.parent ~= entry.zone then
+                claim(entry.parent, questId)
+            end
+        end
+    end
+    return grouped
 end
 
 -- A quest belongs to the dungeon when its zone is one of the dungeon's areas,

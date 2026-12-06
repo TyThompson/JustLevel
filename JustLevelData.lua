@@ -5,6 +5,28 @@
 
 JustLevelData = JustLevelData or {}
 
+-- Built guides are kept until a quest, zone, level, skill, or bag change.
+-- Switching guides reuses the list instead of scanning Questie again.
+local guideGeneration = 0
+local guideCache = {}
+local guideCacheCount = 0
+local availableGrouped
+local availableGroupedSet
+local availableGroupedGeneration = -1
+local rowGrouped
+local rowGroupedSource
+local parentCache = {}
+
+function JustLevelData.Invalidate()
+    guideGeneration = guideGeneration + 1
+    guideCache = {}
+    guideCacheCount = 0
+    availableGrouped = nil
+    availableGroupedSet = nil
+    availableGroupedGeneration = -1
+    parentCache = {}
+end
+
 
 local function dbQuest()
     return QuestDB or (LibQuestieDB and LibQuestieDB.Quest)
@@ -1086,17 +1108,25 @@ local function questZone(questId)
 end
 
 local function parentZone(zoneId)
-    local zone = Zone()
-    if not zone or not zoneId or not zone.GetParentZoneId then
+    if not zoneId then
         return nil
+    end
+    local zone = Zone()
+    if not zone or not zone.GetParentZoneId then
+        return nil
+    end
+    local cached = parentCache[zoneId]
+    if cached ~= nil then
+        return cached or nil
     end
     local ok, parent = pcall(function()
         return zone:GetParentZoneId(zoneId)
     end)
-    if ok then
-        return parent
+    if not ok then
+        return nil
     end
-    return nil
+    parentCache[zoneId] = parent or false
+    return parent
 end
 
 local function normInstance(name)
@@ -1129,6 +1159,49 @@ local function playerInsideDungeon(dungeon)
         or string.find(want, inst, 1, true) ~= nil
 end
 
+-- One pass over every available quest, then each dungeon guide reads its own ids.
+-- The available set is edited in place, so a quest-log change drops this index.
+local function entriesFromSet(set)
+    local entries = {}
+    for questId in pairs(set) do
+        if type(questId) == "number" then
+            local zone = questZone(questId)
+            entries[#entries + 1] = { id = questId, zone = zone, parent = parentZone(zone) }
+        end
+    end
+    return entries
+end
+
+local function availableByDungeon(set)
+    if availableGrouped and availableGroupedSet == set and availableGroupedGeneration == guideGeneration and Zone() then
+        return availableGrouped
+    end
+    local grouped = JustLevelGuides.QuestsByDungeon(entriesFromSet(set))
+    if Zone() then
+        availableGrouped = grouped
+        availableGroupedSet = set
+        availableGroupedGeneration = guideGeneration
+    end
+    return grouped
+end
+
+local function rowsByDungeon(rows)
+    if rowGrouped and rowGroupedSource == rows and Zone() then
+        return rowGrouped
+    end
+    local entries = {}
+    for i = 1, #rows do
+        local row = rows[i]
+        entries[i] = { id = row.id, zone = row.zone, parent = parentZone(row.zone) }
+    end
+    local grouped = JustLevelGuides.QuestsByDungeon(entries)
+    if Zone() then
+        rowGrouped = grouped
+        rowGroupedSource = rows
+    end
+    return grouped
+end
+
 -- Outdoor pickups for one dungeon, nearest first, then the closest entrance.
 -- Givers who only stand inside the instance are left out: you meet them after you enter.
 local metaFor
@@ -1157,21 +1230,20 @@ local function buildDungeonGuide(dungeon, settings, origin, travel, playerLevel)
     end
     local set = questieAvailable()
     if set then
-        for questId in pairs(set) do
-            local zone = questZone(questId)
-            if JustLevelGuides.Owns(dungeon, zone, parentZone(zone)) and canAccept(questId, playerLevel) then
-                addPick(questId)
+        local ids = availableByDungeon(set)[dungeon.id] or {}
+        for i = 1, #ids do
+            if canAccept(ids[i], playerLevel) then
+                addPick(ids[i])
             end
         end
     else
         local rows = questIndex()
-        local ctx = acceptContext(playerLevel, inLog)
         if rows then
-            for i = 1, #rows do
-                local row = rows[i]
-                if JustLevelGuides.Owns(dungeon, row.zone, parentZone(row.zone))
-                    and JustLevelFilter.QuestAcceptable(acceptFacts(row.id), ctx) then
-                    addPick(row.id)
+            local ids = rowsByDungeon(rows)[dungeon.id] or {}
+            local ctx = acceptContext(playerLevel, inLog)
+            for i = 1, #ids do
+                if JustLevelFilter.QuestAcceptable(acceptFacts(ids[i]), ctx) then
+                    addPick(ids[i])
                 end
             end
         end
@@ -1412,6 +1484,64 @@ local function classGuideSteps(guide, player, playerLevel, skip)
     return kept, metaFor(guide.id, nil, note, playerLevel)
 end
 
+local function copySteps(steps)
+    local copy = {}
+    for i = 1, #(steps or {}) do
+        copy[i] = steps[i]
+    end
+    return copy
+end
+
+local function guideCacheKey(settings, guide, origin, faction, skillStamp)
+    local skipped = {}
+    if type(settings.skip) == "table" then
+        for key, on in pairs(settings.skip) do
+            if on then
+                skipped[#skipped + 1] = tostring(key)
+            end
+        end
+        table.sort(skipped)
+    end
+    local x = math.floor((((origin and origin.x) or 0) * 50) + 0.5)
+    local y = math.floor((((origin and origin.y) or 0) * 50) + 0.5)
+    return table.concat({
+        tostring(guide),
+        tostring(settings.levelsBelow),
+        tostring(settings.levelsAbove),
+        settings.hideEscorts and "1" or "0",
+        settings.dungeonPickups and "1" or "0",
+        tostring(settings.playerLevel),
+        tostring(faction),
+        tostring((origin and origin.map) or 0),
+        tostring(x),
+        tostring(y),
+        skillStamp or "",
+        table.concat(skipped, ","),
+    }, "|")
+end
+
+local function loadGuide(key)
+    local row = guideCache[key]
+    if not row or row.generation ~= guideGeneration then
+        return nil
+    end
+    return copySteps(row.steps), row.meta
+end
+
+local function finishGuide(key, steps, meta)
+    if key and not (meta and meta.waiting) then
+        if not guideCache[key] then
+            guideCacheCount = guideCacheCount + 1
+            if guideCacheCount > 16 then
+                guideCache = {}
+                guideCacheCount = 1
+            end
+        end
+        guideCache[key] = { steps = copySteps(steps), meta = meta, generation = guideGeneration }
+    end
+    return steps, meta
+end
+
 function JustLevelData.Build(settings)
     settings = settings or {}
     local playerLevel = 1
@@ -1435,6 +1565,25 @@ function JustLevelData.Build(settings)
         questGuide = nil
     end
 
+    local spot = playerOrigin()
+    local skillStamp = ""
+    if selected.profession and JustLevelProfessions and JustLevelProfessions.Scan then
+        local skills = JustLevelProfessions.Scan()
+        for i = 1, #skills do
+            if skills[i].name == selected.profession then
+                local rank = tonumber(skills[i].rank) or 0
+                local maxRank = tonumber(skills[i].maxRank) or 0
+                skillStamp = rank .. "/" .. maxRank
+                break
+            end
+        end
+    end
+    local cacheKey = guideCacheKey(settings, guide, spot, faction, skillStamp)
+    local cachedSteps, cachedMeta = loadGuide(cacheKey)
+    if cachedSteps then
+        return cachedSteps, cachedMeta
+    end
+
     if selected.profession then
         local origin = playerOrigin()
         local travel = makeTravel(origin)
@@ -1454,33 +1603,33 @@ function JustLevelData.Build(settings)
         else
             meta.blurb = "Not learned"
         end
-        return kept, meta
+        return finishGuide(cacheKey, kept, meta)
     end
 
     if not JustLevelData.Ready() then
-        return {}, {
+        return finishGuide(cacheKey, {}, {
             guide = guide,
             title = JustLevelGuides.ById(guide).name,
             blurb = "Waiting for QuestieDB",
             waiting = true,
             playerLevel = playerLevel,
             missingPath = pathApi() == nil,
-        }
+        })
     end
 
     if JustLevelGuides.QUESTS[guide] then
-        return chainGuide(guide, faction, playerLevel, settings.skip)
+        return finishGuide(cacheKey, chainGuide(guide, faction, playerLevel, settings.skip))
     end
 
     if questGuide then
-        return classGuideSteps(questGuide, player, playerLevel, settings.skip)
+        return finishGuide(cacheKey, classGuideSteps(questGuide, player, playerLevel, settings.skip))
     end
 
     local origin = playerOrigin()
     local travel = makeTravel(origin)
     local dungeon = JustLevelGuides.DungeonById(guide)
     if dungeon then
-        return buildDungeonGuide(dungeon, settings, origin, travel, playerLevel)
+        return finishGuide(cacheKey, buildDungeonGuide(dungeon, settings, origin, travel, playerLevel))
     end
     local world, dungeons = {}, {}
     local inLog = {}
@@ -1606,5 +1755,5 @@ function JustLevelData.Build(settings)
     else
         note = "Closest quest in your level range."
     end
-    return steps, metaFor(guide, rate, note, playerLevel)
+    return finishGuide(cacheKey, steps, metaFor(guide, rate, note, playerLevel))
 end

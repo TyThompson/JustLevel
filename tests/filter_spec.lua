@@ -568,7 +568,11 @@ local function checkProfessionFolders()
         end
     end
     check("twelve professions and no active label", profCount == 12)
-    check("skill scan is empty outside the game", #JustLevelProfessions.Scan() == 0)
+    local scanned = JustLevelProfessions.Scan()
+    check("skill scan is empty outside the game", #scanned == 0)
+    check("a skill scan is reused until skills change", JustLevelProfessions.Scan() == scanned)
+    JustLevelProfessions.Invalidate()
+    check("dropping the skill cache reads them again", JustLevelProfessions.Scan() ~= scanned)
 end
 checkProfessionFolders()
 
@@ -822,6 +826,15 @@ check("class chains follow the dungeon brackets", warriorHeaders[#warriorHeaders
 
 local rfc = JustLevelGuides.DungeonById("rfc")
 check("ragefire is horde", rfc.faction == "Horde" and rfc.areaSet[2437])
+local grouped = JustLevelGuides.QuestsByDungeon({
+    { id = 10, zone = 2437 },
+    { id = 11, zone = 1, parent = 1581 },
+    { id = 11, zone = 1581 },
+    { id = 12, zone = 99999 },
+})
+check("a zone quest is grouped under its dungeon", #grouped.rfc == 1 and grouped.rfc[1] == 10)
+check("a quest matched by zone and parent is kept once", #grouped.deadmines == 1 and grouped.deadmines[1] == 11)
+check("an unrelated quest is not grouped", #grouped.rfc == 1 and #grouped.deadmines == 1)
 check("slash finds ragefire", JustLevelGuides.Find("rfc").id == "rfc")
 check("dungeon quests is not a guide name", JustLevelGuides.Find("dungeon") == nil and JustLevelGuides.Find("dungeon quests") == nil)
 check("slash finds the deadmines", JustLevelGuides.Find("the deadmines").id == "deadmines")
@@ -1201,6 +1214,17 @@ check("the quest log has to allow the share", JustLevelFilter.CanShareQuest(true
 check("the quest log refusing a share hides it", JustLevelFilter.CanShareQuest(false, true) == false)
 check("an unknown share check hides share", JustLevelFilter.CanShareQuest(nil, true) == false)
 check("nothing about the log hides share", JustLevelFilter.CanShareQuest(nil, nil) == false)
+local reads = 0
+C_QuestLog = { IsQuestFlaggedCompleted = function(id)
+    reads = reads + 1
+    return id == 1
+end }
+check("the first completion read asks the log", JustLevelGuides.QuestCompleted(1) == true and reads == 1)
+check("a repeated completion read is remembered", JustLevelGuides.QuestCompleted(1) == true and reads == 1)
+JustLevelGuides.ForgetQuestCache()
+check("forgetting the completion cache asks again", JustLevelGuides.QuestCompleted(1) == true and reads == 2)
+C_QuestLog = nil
+
 check("share stays hidden when you are not in a group", JustLevelFilter.CanShareQuest(true, false) == false)
 check("a missing group check does not hide a share the log allows", JustLevelFilter.CanShareQuest(true, nil) == true)
 check("scroll stays inside the list", JustLevelFilter.ScrollBy(10, 1, 100, 36) == 0)

@@ -18,7 +18,9 @@ JustLevel.skip = {}
 
 local routeKey
 local questieHooked = false
-local refreshWaiting = false
+local refreshSerial = 0
+local refreshArmed = false
+local refreshFirst = 0
 
 local function copyDefaults()
     JustLevelDB = JustLevelDB or {}
@@ -175,19 +177,41 @@ function JustLevel.Rebuild()
     submitRoute(steps)
 end
 
+-- A click updates the tab immediately. The route waits until the clicks pause,
+-- and a stream of updates still rebuilds within half a second.
 function JustLevel.Refresh()
-    if refreshWaiting then
-        return
+    refreshSerial = refreshSerial + 1
+    local serial = refreshSerial
+    local now = (GetTime and GetTime()) or 0
+    if not refreshArmed then
+        refreshArmed = true
+        refreshFirst = now
     end
-    refreshWaiting = true
+    local delay = 0.2
+    if now - refreshFirst >= 0.4 then
+        delay = 0
+    end
     local function run()
-        refreshWaiting = false
+        if serial ~= refreshSerial then
+            return
+        end
+        refreshArmed = false
         JustLevel.Rebuild()
     end
     if C_Timer and C_Timer.After then
-        C_Timer.After(0.2, run)
+        C_Timer.After(delay, run)
     else
+        refreshArmed = false
         run()
+    end
+end
+
+local function invalidateGuideData()
+    if JustLevelGuides.ForgetQuestCache then
+        JustLevelGuides.ForgetQuestCache()
+    end
+    if JustLevelData.Invalidate then
+        JustLevelData.Invalidate()
     end
 end
 
@@ -197,10 +221,12 @@ local function hookQuestie()
     end
     questieHooked = true
     Questie.API.RegisterOnReady(function()
+        invalidateGuideData()
         JustLevel.Refresh()
     end)
     if Questie.API.RegisterForQuestUpdates then
         Questie.API.RegisterForQuestUpdates(function()
+            invalidateGuideData()
             JustLevel.Refresh()
         end)
     end
@@ -696,6 +722,10 @@ frame:SetScript("OnEvent", function(_, event, arg1)
     if event == "PLAYER_LOGIN" or event == "PLAYER_ENTERING_WORLD" then
         copyDefaults()
         hookQuestie()
+        if JustLevelProfessions.Invalidate then
+            JustLevelProfessions.Invalidate()
+        end
+        invalidateGuideData()
         JustLevel.Refresh()
         return
     end
@@ -732,6 +762,15 @@ frame:SetScript("OnEvent", function(_, event, arg1)
     if event == "ZONE_CHANGED_NEW_AREA" or event == "PLAYER_LEVEL_UP" then
         routeKey = nil
     end
+    if event == "SKILL_LINES_CHANGED" then
+        if JustLevelProfessions.Scanning and JustLevelProfessions.Scanning() then
+            return
+        end
+        if JustLevelProfessions.Invalidate then
+            JustLevelProfessions.Invalidate()
+        end
+    end
+    invalidateGuideData()
     JustLevel.Refresh()
 end)
 
