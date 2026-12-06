@@ -249,15 +249,18 @@ function JustLevelFilter.CanShareQuest(pushable, inGroup)
 end
 
 -- Share only when the quest can be pushed. Abandon is every quest in the log.
-function JustLevelFilter.QuestMenu(inLog, pushable)
-    if not inLog then
-        return {}
-    end
+-- Skip is any step that can be set aside. A step already set aside says Unskip.
+function JustLevelFilter.QuestMenu(inLog, pushable, canSkip, skipped)
     local options = {}
-    if pushable then
-        options[#options + 1] = "Share"
+    if inLog then
+        if pushable then
+            options[#options + 1] = "Share"
+        end
+        options[#options + 1] = "Abandon"
     end
-    options[#options + 1] = "Abandon"
+    if canSkip then
+        options[#options + 1] = skipped and "Unskip" or "Skip"
+    end
     return options
 end
 
