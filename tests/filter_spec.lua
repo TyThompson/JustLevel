@@ -433,7 +433,7 @@ local tocFile = io.open("JustLevel.toc", "r")
 local toc = tocFile:read("*a")
 tocFile:close()
 local listed = {}
-for name in toc:gmatch("Dungeons/([%w_]+%.lua)") do
+for name in toc:gmatch("Dungeons/(%d+%-%d+/[%w_]+%.lua)") do
     listed[#listed + 1] = name
     dofile("Dungeons/" .. name)
 end
@@ -458,14 +458,15 @@ for i = 1, #JustLevelGuides.DUNGEON_LIST do
         levelOrder = false
     end
     local guide = JustLevelGuides.ById(dungeon.id)
-    local bracket = "Dungeons " .. JustLevelGuides.LevelBracket(dungeon.minLevel)
-    if guide.id ~= dungeon.id or guide.group ~= bracket then
+    local band = JustLevelGuides.LevelBracket(dungeon.minLevel)
+    local folder = listed[i]:match("^(%d+%-%d+)/")
+    if guide.id ~= dungeon.id or guide.group ~= "Dungeons " .. band or folder ~= band then
         levelOrder = false
     end
 end
 check("dungeon guides are unique, leveled, and have an entrance", levelOrder)
 
-check("a dungeon enters its decade", JustLevelGuides.LevelBracket(19) == "10-19" and JustLevelGuides.LevelBracket(20) == "20-29")
+check("a dungeon enters its decade", JustLevelGuides.LevelBracket(1) == "1-19" and JustLevelGuides.LevelBracket(19) == "1-19" and JustLevelGuides.LevelBracket(20) == "20-29")
 check("endgame dungeons share 50-60", JustLevelGuides.LevelBracket(50) == "50-60" and JustLevelGuides.LevelBracket(60) == "50-60")
 
 local function headerTexts(rows)
@@ -491,7 +492,7 @@ end
 check("dungeon brackets follow the dungeon quests guide", sameList(headerTexts(JustLevelGuides.Query("")), {
     "Leveling",
     "Dungeons",
-    "Dungeons 10-19",
+    "Dungeons 1-19",
     "Dungeons 20-29",
     "Dungeons 30-39",
     "Dungeons 40-49",
@@ -501,7 +502,7 @@ check("dungeon brackets follow the dungeon quests guide", sameList(headerTexts(J
     "Attune",
 }))
 
-check("the 10-19 bracket is the early dungeons", sameList(guideIds(JustLevelGuides.Query("Dungeons 10-19")), {
+check("the 1-19 bracket is the early dungeons", sameList(guideIds(JustLevelGuides.Query("Dungeons 1-19")), {
     "hall-of-thanes",
     "rfc",
     "ruins-of-lordaeron",
@@ -793,7 +794,7 @@ local function everyQuest()
 end
 check("dynamic stays in Leveling", hasId(sectionIds(human, everyQuest, "Leveling"), "dynamic"))
 check("professions stay put", hasId(sectionIds(human, everyQuest, "Professions"), "professions"))
-check("a dungeon guide stays in its bracket", hasId(sectionIds(human, everyQuest, "Dungeons 10-19"), "rfc")
+check("a dungeon guide stays in its bracket", hasId(sectionIds(human, everyQuest, "Dungeons 1-19"), "rfc")
     and not hasId(sectionIds(human, everyQuest, "Completed"), "rfc"))
 check("a fully finished extra list drops the section", #sectionIds(human, everyQuest, "Extra") == 0)
 check("finished chains leave Attune", #sectionIds(human, everyQuest, "Attune") == 0)
