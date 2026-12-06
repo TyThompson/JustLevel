@@ -1441,6 +1441,62 @@ check("a long detour is left out", #kept == #mandatory and indexOf(kept, 7, "pic
 end
 routeStrategyChecks()
 
+function checkRouteStops()
+    local heldStop = JustLevelFilter.RouteStop({
+        map = 1429, x = 0.5, y = 0.4,
+        title = "Wolves", stopKind = "objective",
+        hold = true, radius = 45, questId = 33,
+    })
+    check("a held objective keeps its pin and radius", heldStop.hold == true and heldStop.radius == 45 and heldStop.kind == "objective" and heldStop.title == "Wolves")
+    check("a held objective does not name the quest area", heldStop.questID == nil)
+
+    local turninStop = JustLevelFilter.RouteStop({
+        map = 1429, x = 50, y = 40,
+        title = "Turn in", routeTitle = "Marshal",
+        stopKind = "turnin", hold = false,
+        questId = 33, handins = { 33, "nope" }, npcId = 197,
+    })
+    check("a turn-in uses the route title and the quest", turninStop.title == "Marshal" and turninStop.questID == 33 and turninStop.kind == "turnin")
+    check("a turn-in is not a held stop", turninStop.hold == nil)
+    check("percent coordinates become map fractions", turninStop.x == 0.5 and turninStop.y == 0.4)
+    check("a turn-in keeps the hand-in and the npc", turninStop.handins[1] == 33 and #turninStop.handins == 1 and turninStop.npc == 197)
+
+    local clamped = JustLevelFilter.RouteStop({ map = 1429, x = 101, y = 0, stopKind = "pickup" })
+    check("a coordinate just past the map is kept", clamped and clamped.x == 1 and clamped.y == 0)
+    check("the corner of a map is a real place", JustLevelFilter.RouteStop({ map = 1429, x = 0, y = 0 }).x == 0)
+
+    local sent = JustLevelFilter.RouteStops({
+        { map = 0, x = 0.2, y = 0.2, title = "nope" },
+        { map = 1429, x = 0.2, y = 0.2, title = "yes", stopKind = "pickup", questId = 8 },
+        { skipped = true, map = 1429, x = 0.3, y = 0.3, title = "skip" },
+        { map = 1429, x = 250, y = 0.3, title = "off the map" },
+    }, 8)
+    check("one bad place does not drop the route", #sent == 1 and sent[1].title == "yes" and sent[1].questID == 8)
+
+    local manyStops = {}
+    for i = 1, 9 do
+        manyStops[i] = { map = 1429, x = i / 100, y = 0.1, title = "s" .. i }
+    end
+    local firstEight = JustLevelFilter.RouteStops(manyStops)
+    check("the route keeps the first eight places", #firstEight == 8 and firstEight[8].title == "s8")
+
+    local dirty = JustLevelFilter.RouteStop({
+        map = 1453, x = 0.2, y = 0.2,
+        hold = true, radius = 45,
+        npcId = 0, handins = {},
+        questId = 9, stopKind = "objective",
+    })
+    check("a held place drops fields that would refuse the route", dirty.npc == nil and dirty.handins == nil and dirty.questID == nil and dirty.hold == true)
+
+    local ranks = {
+        { guide = "prof-alchemy", map = 1453, x = 0.2, y = 0.2, title = "next" },
+        { guide = "prof-alchemy", map = 1453, x = 0.3, y = 0.3, title = "later" },
+    }
+    local nextRank = JustLevelFilter.RouteStops(ranks)
+    check("a profession guide points at the next rank only", #nextRank == 1 and nextRank[1].title == "next")
+end
+checkRouteStops()
+
 if fails > 0 then
     io.write(string.format("%d failed\n", fails))
     os.exit(1)

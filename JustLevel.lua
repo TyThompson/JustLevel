@@ -19,8 +19,19 @@ JustLevel = JustLevel or {}
 JustLevel.skip = {}
 
 local routeKey
+local clearedKey
+local blockedKey
+local triedKey
+local retryCount = 0
+local retryArmed = false
+local submitBurst = 0
+local submitting = false
+local pathWatch
 local questieHooked = false
 local refreshWaiting = false
+
+local RETRY_LIMIT = 6
+local SUBMIT_BURST = 4
 
 local function copyDefaults()
     JustLevelDB = JustLevelDB or {}
@@ -57,96 +68,203 @@ local function pathApi()
     return api
 end
 
-local function routeSteps(steps)
-    local chosen = {}
-    if type(steps) ~= "table" then
-        return chosen
-    end
-    -- A profession guide lists every rank through 300. The arrow stays on the next one.
-    local limit = 8
-    local first = steps[1]
-    if first and type(first.guide) == "string" and string.sub(first.guide, 1, 5) == "prof-" then
-        limit = 1
-    end
-    for i = 1, #steps do
-        local step = steps[i]
-        if step and not step.skipped and step.map and step.x and step.y then
-            chosen[#chosen + 1] = step
-            if #chosen >= limit then
-                break
-            end
-        end
-    end
-    return chosen
-end
-
-local function stepRouteKey(steps)
+local function routeSignature(stops)
     local parts = {}
-    local chosen = routeSteps(steps)
-    for i = 1, #chosen do
-        local step = chosen[i]
-        parts[#parts + 1] = string.format("%s@%d:%.3f:%.3f", step.key or i, step.map, step.x, step.y)
+    for i = 1, #stops do
+        local stop = stops[i]
+        local handins = stop.handins and table.concat(stop.handins, ",") or ""
+        parts[#parts + 1] = string.format(
+            "%d:%.4f:%.4f:%s:%s:%s:%s:%s:%s:%s",
+            stop.map,
+            stop.x,
+            stop.y,
+            stop.title or "",
+            stop.kind or "",
+            stop.hold and "1" or "0",
+            tostring(stop.radius or ""),
+            tostring(stop.questID or ""),
+            tostring(stop.npc or ""),
+            handins
+        )
     end
     return table.concat(parts, "|")
 end
 
-local function submitRoute(steps)
+local function ownsRoute(api)
+    if not api or type(api.CurrentStop) ~= "function" then
+        return false
+    end
+    local ok, index = pcall(api.CurrentStop, OWNER)
+    return ok and type(index) == "number"
+end
+
+local function pathLoading(api)
+    if not api or type(api.CurrentStop) ~= "function" then
+        return false
+    end
+    local ok, index, reason = pcall(api.CurrentStop, OWNER)
+    return ok and index == nil and reason == "loading"
+end
+
+local function journeysDisabled(api)
+    if not api or type(api.Guidance) ~= "function" then
+        return false
+    end
+    local ok, point, reason = pcall(api.Guidance)
+    return ok and point == nil and reason == "disabled"
+end
+
+local function cancelRoute(api)
+    if ownsRoute(api) and type(api.Cancel) == "function" then
+        pcall(api.Cancel, OWNER)
+    end
+end
+
+local submitRoute
+
+local function scheduleRouteRetry()
+    if retryArmed or retryCount >= RETRY_LIMIT or not (C_Timer and C_Timer.After) then
+        return
+    end
+    retryArmed = true
+    retryCount = retryCount + 1
+    C_Timer.After(1, function()
+        retryArmed = false
+        if JustLevel.routePending then
+            submitRoute(JustLevel.steps or {})
+        end
+    end)
+end
+
+local function watchPath(api)
+    if pathWatch or type(api.Subscribe) ~= "function" then
+        return
+    end
+    local ok, unsub = pcall(api.Subscribe, function(changes)
+        if submitting or not JustLevelDB or not JustLevelDB.enabled then
+            return
+        end
+        if changes and not (changes.ended or changes.stop or changes.changed or changes.started) then
+            return
+        end
+        if ownsRoute(api) or pathLoading(api) then
+            return
+        end
+        local endedOk, why = pcall(api.Ended, OWNER)
+        if endedOk and why == "loading" then
+            return
+        end
+        if endedOk and why == "cleared" then
+            clearedKey = triedKey or routeKey
+            return
+        end
+        routeKey = nil
+        JustLevel.routePending = true
+        submitRoute(JustLevel.steps or {})
+    end)
+    if ok then
+        pathWatch = unsub or true
+    end
+end
+
+-- The arrow is Shortest Path Forever's. A held objective used to carry its
+-- quest id, and the quest blob then counted as arrival, so the arrow never
+-- drew while you were still in that area. RouteStop leaves the quest id off.
+submitRoute = function(steps, resetBurst)
     local api = pathApi()
     if not api or (InCombatLockdown and InCombatLockdown()) then
         JustLevel.routePending = true
+        if not api then
+            scheduleRouteRetry()
+        end
         return
     end
-    JustLevel.routePending = false
+    watchPath(api)
     if not JustLevelDB.enabled then
         routeKey = ""
-        if api.Cancel and api.CurrentStop and api.CurrentStop(OWNER) then
-            api.Cancel(OWNER)
+        clearedKey = nil
+        blockedKey = nil
+        JustLevel.routePending = false
+        cancelRoute(api)
+        return
+    end
+    local stops = JustLevelFilter.RouteStops(steps)
+    local key = routeSignature(stops)
+    if key ~= triedKey then
+        triedKey = key
+        retryCount = 0
+    end
+    if resetBurst then
+        submitBurst = 0
+    end
+    if key == clearedKey then
+        JustLevel.routePending = false
+        return
+    end
+    -- The full list was refused and the current step is already guiding.
+    -- Sending the list again would restart that arrow on every refresh.
+    if key == blockedKey and routeKey and (ownsRoute(api) or pathLoading(api)) then
+        JustLevel.routePending = false
+        return
+    end
+    if key == routeKey and (ownsRoute(api) or pathLoading(api)) then
+        if ownsRoute(api) then
+            retryCount = 0
+            submitBurst = 0
         end
+        JustLevel.routePending = false
         return
     end
-    local key = stepRouteKey(steps)
-    if key == routeKey then
-        return
-    end
-    routeKey = key
     if key == "" then
-        if api.Cancel and api.CurrentStop and api.CurrentStop(OWNER) then
-            api.Cancel(OWNER)
-        end
+        routeKey = ""
+        JustLevel.routePending = false
+        cancelRoute(api)
         return
     end
-    local stops = {}
-    local chosen = routeSteps(steps)
-    for i = 1, #chosen do
-        local step = chosen[i]
-        if step.map and step.x and step.y then
-            stops[#stops + 1] = {
-                map = step.map,
-                x = step.x,
-                y = step.y,
-                title = step.routeTitle or step.title,
-                kind = step.stopKind,
-                questID = step.questId,
-                hold = step.hold,
-                radius = step.radius,
-                npc = step.npcId,
-                handins = step.handins,
-            }
-        end
-    end
-    if #stops == 0 then
-        return
-    end
-    local accepted
-    if api.NavigateRoute then
-        accepted = api.NavigateRoute(OWNER, stops)
-    elseif api.Navigate then
-        local stop = stops[1]
-        accepted = api.Navigate(OWNER, stop.map, stop.x, stop.y, stop.title, stop.kind)
-    end
-    if accepted == false then
-        routeKey = nil
+    if submitBurst >= SUBMIT_BURST then
         JustLevel.routePending = true
+        return
+    end
+    submitBurst = submitBurst + 1
+    submitting = true
+    local accepted = false
+    if type(api.NavigateRoute) == "function" then
+        local ok, result = pcall(api.NavigateRoute, OWNER, stops)
+        accepted = ok and result == true
+        -- One stop the client cannot place refuses the whole list. The
+        -- current step is the arrow, so try it on its own.
+        if not accepted and #stops > 1 and not journeysDisabled(api) then
+            ok, result = pcall(api.NavigateRoute, OWNER, { stops[1] })
+            if ok and result == true then
+                accepted = true
+                blockedKey = triedKey
+                stops = { stops[1] }
+                key = routeSignature(stops)
+            end
+        end
+    elseif type(api.Navigate) == "function" then
+        local stop = stops[1]
+        local ok, result = pcall(api.Navigate, OWNER, stop.map, stop.x, stop.y, stop.title, stop.kind)
+        accepted = ok and result == true
+    end
+    submitting = false
+    if accepted then
+        routeKey = key
+        clearedKey = nil
+        if key == triedKey then
+            blockedKey = nil
+        end
+        JustLevel.routePending = false
+        if ownsRoute(api) then
+            retryCount = 0
+            submitBurst = 0
+        end
+        return
+    end
+    routeKey = nil
+    JustLevel.routePending = true
+    if not journeysDisabled(api) then
+        scheduleRouteRetry()
     end
 end
 
@@ -184,7 +302,7 @@ function JustLevel.Rebuild()
     JustLevel.steps = steps
     JustLevel.meta = meta
     JustLevelUI.Show(steps, meta)
-    submitRoute(steps)
+    submitRoute(steps, true)
 end
 
 function JustLevel.Refresh()
@@ -737,6 +855,27 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         copyDefaults()
         hookQuestie()
         JustLevel.Refresh()
+        if event == "PLAYER_ENTERING_WORLD" and C_Timer and C_Timer.After then
+            -- Shortest Path resumes a kept journey two seconds after the
+            -- loading screen. Send again after that, unless the arrow is
+            -- already on this route or the player cleared it.
+            C_Timer.After(3, function()
+                if not JustLevelDB or not JustLevelDB.enabled then
+                    return
+                end
+                local api = pathApi()
+                if api and ownsRoute(api) then
+                    return
+                end
+                local key = routeSignature(JustLevelFilter.RouteStops(JustLevel.steps or {}))
+                if key == clearedKey then
+                    return
+                end
+                retryCount = 0
+                routeKey = nil
+                submitRoute(JustLevel.steps or {}, true)
+            end)
+        end
         return
     end
     if event == "PLAYER_REGEN_ENABLED" then
@@ -750,8 +889,9 @@ frame:SetScript("OnEvent", function(_, event, arg1)
             JustLevelUI.OpenOptions()
         end
         if JustLevel.routePending then
+            retryCount = 0
             routeKey = nil
-            submitRoute(JustLevel.steps or {})
+            submitRoute(JustLevel.steps or {}, true)
         end
         return
     end
