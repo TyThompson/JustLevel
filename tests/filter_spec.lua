@@ -3,6 +3,7 @@
 dofile("JustLevelFilter.lua")
 dofile("JustLevelGuides.lua")
 dofile("JustLevelClass.lua")
+dofile("JustLevelUI.lua")
 
 local fails = 0
 
@@ -29,6 +30,7 @@ check("kill is not an escort", not JustLevelFilter.IsEscort({ name = "Riverpaw G
 
 check("dungeon label", JustLevelFilter.KindLabel("pickup", true) == "Dungeon")
 check("kill label", JustLevelFilter.KindLabel("kill", false) == "Kill")
+check("enter label", JustLevelFilter.KindLabel("enter", false) == "Enter")
 
 local function alongX(from, to)
     if not from or not to or not from.x or not to.x then
@@ -206,6 +208,122 @@ check("horde felsteed starts in Orgrimmar", hordeFel[1].map == 1454)
 local nextId = JustLevelGuides.NextClass(human, {})
 local nextGuide = JustLevelGuides.ById(nextId)
 check("the next class chain is the lowest level one", nextGuide.class == "WARRIOR" and nextGuide.level == 1)
+
+local function hasIndex(list, value)
+    for i = 1, #list do
+        if list[i] == value then
+            return true
+        end
+    end
+    return false
+end
+
+local fit = JustLevelUI.TabOverflow({ 80, 80 }, 4, 0, 300, 20)
+check("tabs that fit show no arrows", not fit.showLeft and not fit.showRight and fit.scroll == 0)
+
+local none = JustLevelUI.TabOverflow({}, 3, 10, 200, 20)
+check("no tabs means no arrows", not none.showLeft and not none.showRight and none.scroll == 0)
+
+local right = JustLevelUI.TabOverflow({ 100, 100, 100 }, 0, 0, 250, 20)
+check("the right arrow lists the clipped tab", sameList(right.right, { 3 }) and right.showRight and not right.showLeft)
+check("the first tab is not listed when it is fully visible", not hasIndex(right.left, 1))
+
+local grown = JustLevelUI.TabOverflow({ 100, 100, 100 }, 0, 0, 250, 60)
+check("arrow space can clip the next tab", sameList(grown.right, { 2, 3 }) and grown.showRight)
+
+local both = JustLevelUI.TabOverflow({ 100, 100, 100, 100 }, 0, 50, 250, 20)
+check("each arrow lists only its clipped side", sameList(both.left, { 1 }) and sameList(both.right, { 3, 4 }))
+check("a fully visible tab is on neither list", not hasIndex(both.left, 2) and not hasIndex(both.right, 2))
+check("both arrows show when both sides are clipped", both.showLeft and both.showRight)
+
+local ended = JustLevelUI.TabOverflow({ 100, 100, 100 }, 0, 1000, 250, 20)
+check("the end of the row keeps the tail visible", ended.showLeft and not ended.showRight and ended.scroll == 70)
+check("the end of the row lists the clipped left tab", sameList(ended.left, { 1 }))
+
+local header = JustLevelUI.TabOverflow({ 120, 144, 78 }, 3, 1000, 282, 20)
+check("a full header pins the current guide and lists the left", header.showLeft and not header.showRight and #header.left >= 1)
+check("the guide at the right edge is not on the right list", not hasIndex(header.right, 3))
+
+check("reveal pulls a right-hand tab into view", JustLevelUI.ScrollToReveal({ 100, 100, 100 }, 0, 0, 180, 3) == 120)
+check("reveal pulls a left-hand tab into view", JustLevelUI.ScrollToReveal({ 100, 100, 100 }, 0, 150, 150, 1) == 0)
+check("reveal leaves a visible tab in place", JustLevelUI.ScrollToReveal({ 100, 100, 100 }, 0, 20, 250, 2) == 20)
+
+local tocFile = io.open("JustLevel.toc", "r")
+local toc = tocFile:read("*a")
+tocFile:close()
+local listed = {}
+for name in toc:gmatch("Dungeons/([%w_]+%.lua)") do
+    listed[#listed + 1] = name
+    dofile("Dungeons/" .. name)
+end
+check("toc loads a guide for each dungeon file", #listed == #JustLevelGuides.DUNGEON_LIST and #listed >= 28)
+
+local seenId = {}
+local levelOrder = true
+local previousLevel = 0
+for i = 1, #JustLevelGuides.DUNGEON_LIST do
+    local dungeon = JustLevelGuides.DUNGEON_LIST[i]
+    if seenId[dungeon.id] or type(dungeon.id) ~= "string" then
+        levelOrder = false
+    end
+    seenId[dungeon.id] = true
+    if dungeon.minLevel < previousLevel then
+        levelOrder = false
+    end
+    previousLevel = dungeon.minLevel
+    local door = dungeon.entrances and dungeon.entrances[1]
+    local doorOk = door and type(door.map) == "number" and door.x > 0 and door.x < 1 and door.y > 0 and door.y < 1
+    if not doorOk or not dungeon.areaSet[dungeon.areas[1]] then
+        levelOrder = false
+    end
+    local guide = JustLevelGuides.ById(dungeon.id)
+    if guide.id ~= dungeon.id or guide.group ~= "Dungeons" then
+        levelOrder = false
+    end
+end
+check("dungeon guides are unique, leveled, and have an entrance", levelOrder)
+
+local rfc = JustLevelGuides.DungeonById("rfc")
+check("ragefire is horde", rfc.faction == "Horde" and rfc.areaSet[2437])
+check("slash finds ragefire", JustLevelGuides.Find("rfc").id == "rfc")
+check("slash finds the deadmines", JustLevelGuides.Find("the deadmines").id == "deadmines")
+check("search finds an alias", JustLevelGuides.Query("lbrs")[2].guide.id == "brs")
+
+local function hop(from, to)
+    if not from or not to or not from.map or not to.map or from.map ~= to.map then
+        return 5000
+    end
+    local dx = (from.x or 0) - (to.x or 0)
+    local dy = (from.y or 0) - (to.y or 0)
+    if dx < 0 then dx = -dx end
+    if dy < 0 then dy = -dy end
+    return (dx + dy) * 1000
+end
+
+local origin = { map = 1454, x = 0.1, y = 0.5 }
+local route = JustLevelGuides.DungeonRoute(rfc, {
+    { key = "far", map = 1454, x = 0.9, y = 0.5, kind = "pickup" },
+    { key = "near", map = 1454, x = 0.2, y = 0.5, kind = "pickup" },
+}, origin, hop, nil)
+check("dungeon pickups are nearest first", route[1].key == "near" and route[2].key == "far")
+check("entrance follows the pickups", route[3].kind == "enter" and route[3].key == "enter:rfc" and route[3].map == 1454)
+
+local already = JustLevelGuides.DungeonRoute(rfc, {}, origin, hop, nil, true)
+check("being inside drops the entrance", #already == 0)
+
+local skipped = JustLevelGuides.DungeonRoute(rfc, {
+    { key = "near", map = 1454, x = 0.2, y = 0.5, kind = "pickup" },
+}, origin, hop, { ["enter:rfc"] = true, near = true })
+check("skip drops the pickup and the entrance", #skipped == 0)
+
+local brd = JustLevelGuides.DungeonById("brd")
+local gorge = JustLevelGuides.DungeonRoute(brd, {}, { map = 1427, x = 0.3, y = 0.8 }, hop, nil)
+local steppes = JustLevelGuides.DungeonRoute(brd, {}, { map = 1428, x = 0.3, y = 0.4 }, hop, nil)
+check("blackrock uses the nearer mountain door", gorge[1].map == 1427 and steppes[1].map == 1428)
+
+check("a quest zone can belong to the dungeon", JustLevelGuides.Owns(rfc, 2437, nil))
+check("another zone does not", not JustLevelGuides.Owns(rfc, 40, nil))
+check("a parent zone counts", JustLevelGuides.Owns(rfc, 99999, 2437))
 
 if fails > 0 then
     io.write(string.format("%d failed\n", fails))

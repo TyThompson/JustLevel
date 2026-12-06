@@ -832,6 +832,122 @@ local function passesLevel(questId, level, playerLevel, settings, forPickup)
     return JustLevelFilter.InLevelWindow(level, playerLevel, settings.levelsBelow, settings.levelsAbove)
 end
 
+local function canAccept(questId, playerLevel)
+    local quest = dbQuest()
+    local req = call(quest.requiredLevel, questId) or 0
+    if type(req) == "number" and req > playerLevel then
+        return false
+    end
+    local maxLevel = call(quest.requiredMaxLevel, questId) or 0
+    if type(maxLevel) == "number" and maxLevel > 0 and playerLevel > maxLevel then
+        return false
+    end
+    return true
+end
+
+local function questZone(questId)
+    local quest = dbQuest()
+    return call(quest.zoneOrSort, questId)
+end
+
+local function parentZone(zoneId)
+    local zone = Zone()
+    if not zone or not zoneId or not zone.GetParentZoneId then
+        return nil
+    end
+    local ok, parent = pcall(function()
+        return zone:GetParentZoneId(zoneId)
+    end)
+    if ok then
+        return parent
+    end
+    return nil
+end
+
+local function normInstance(name)
+    local value = string.lower(name or "")
+    value = value:gsub("^%s+", ""):gsub("%s+$", "")
+    value = value:gsub("^the ", "")
+    return value
+end
+
+-- True when the player is already in this instance, so the entrance step is done.
+local function playerInsideDungeon(dungeon)
+    if not IsInInstance or not GetInstanceInfo then
+        return false
+    end
+    local okIn, inside = pcall(IsInInstance)
+    if not okIn or not inside then
+        return false
+    end
+    local okName, name = pcall(GetInstanceInfo)
+    if not okName or type(name) ~= "string" then
+        return false
+    end
+    local inst = normInstance(name)
+    local want = normInstance(dungeon.name)
+    if inst == "" or want == "" then
+        return false
+    end
+    return inst == want
+        or string.find(inst, want, 1, true) ~= nil
+        or string.find(want, inst, 1, true) ~= nil
+end
+
+-- Outdoor pickups for one dungeon, nearest first, then the closest entrance.
+-- Givers who only stand inside the instance are left out: you meet them after you enter.
+local metaFor
+local function buildDungeonGuide(dungeon, settings, origin, travel, playerLevel)
+    local inLog = {}
+    eachLog(function(questId)
+        inLog[questId] = true
+    end)
+    local picks = {}
+    if QuestieLoader and QuestieLoader.ImportModule then
+        local ok, available = pcall(function()
+            return QuestieLoader:ImportModule("AvailableQuests")
+        end)
+        local set = ok and available and available.__availableQuests
+        if type(set) == "table" then
+            for questId in pairs(set) do
+                if type(questId) == "number" and not inLog[questId] and not isCompleted(questId) then
+                    local zone = questZone(questId)
+                    if JustLevelGuides.Owns(dungeon, zone, parentZone(zone)) and canAccept(questId, playerLevel) then
+                        local name = questName(questId)
+                        if not isEscortQuest(settings, questId, name) then
+                            local level = questLevelOf(questId)
+                            local step = giverStep(questId, name, level, "pickup", origin)
+                            if step and step.map and not step.insideDungeon then
+                                step.dungeonPickup = true
+                                step.key = questId .. ":dungeon"
+                                step.xp = questXp(questId, level, playerLevel)
+                                picks[#picks + 1] = step
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    local inside = playerInsideDungeon(dungeon)
+    local steps = JustLevelGuides.DungeonRoute(dungeon, picks, origin, travel, settings.skip, inside)
+    local note
+    local pickups = 0
+    for i = 1, #steps do
+        if steps[i].kind == "pickup" then
+            pickups = pickups + 1
+        end
+    end
+    if pickups == 0 then
+        if inside then
+            note = "You are inside."
+        else
+            note = "No quests to pick up. Go to the entrance."
+        end
+    end
+    return steps, metaFor(dungeon.id, nil, note, playerLevel)
+end
+
 local function consider(step, settings, world, dungeons)
     if not step or not step.map then
         return
@@ -877,7 +993,7 @@ local function trim(path, limit)
     return out
 end
 
-local function metaFor(guideId, rate, note, playerLevel)
+function metaFor(guideId, rate, note, playerLevel)
     local guide = JustLevelGuides.ById(guideId)
     return {
         guide = guide.id,
@@ -1033,8 +1149,9 @@ function JustLevelData.Build(settings)
     local guide = settings.guide or JustLevelGuides.DYNAMIC
     local selected = JustLevelGuides.ById(guide)
     local classGuide = (selected.class and selected.id == guide) and selected or nil
-    if not classGuide and guide ~= JustLevelGuides.DUNGEON and guide ~= JustLevelGuides.SLEEPING_BAG then
+    if type(settings.guide) ~= "string" or selected.id ~= settings.guide then
         guide = JustLevelGuides.DYNAMIC
+        classGuide = nil
     end
 
     if not JustLevelData.Ready() then
@@ -1058,6 +1175,10 @@ function JustLevelData.Build(settings)
 
     local origin = playerOrigin()
     local travel = makeTravel(origin)
+    local dungeon = JustLevelGuides.DungeonById(guide)
+    if dungeon then
+        return buildDungeonGuide(dungeon, settings, origin, travel, playerLevel)
+    end
     local world, dungeons = {}, {}
     local inLog = {}
 

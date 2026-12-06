@@ -12,6 +12,7 @@ local KIND_LABELS = {
     object = "Click",
     use = "Use",
     explore = "Explore",
+    enter = "Enter",
 }
 
 function JustLevelFilter.InLevelWindow(questLevel, playerLevel, below, above)

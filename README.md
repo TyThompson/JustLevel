@@ -6,6 +6,7 @@ The leveling pane opens on a **dynamic** path: the next quests ordered for the m
 
 - **Dynamic** is the experience-per-hour path.
 - **Dungeon quests** picks up every dungeon quest in your level range, nearest first.
+- Each dungeon has its own guide. It picks up that dungeon's quests, nearest first, and the last step is the entrance. `/jl rfc` or `/jl deadmines` opens one.
 - **Cozy Sleeping Bag** follows that chain from the burned remains to the bag.
 - **Class** chains are the quests restricted to your class. A warrior sees the warrior chains, a warlock the demon and mount chains, and the other classes stay out of the list. Each chain is one guide, from the breadcrumb through the turn-in. `/jl class` opens the lowest-level chain you have not finished.
 
@@ -23,7 +24,7 @@ The first row is the current step. **Skip** drops it until you reload. A talk or
 
 - `/jl` shows or hides the pane
 - `/jl options`
-- `/jl dynamic`, `/jl dungeon`, `/jl bag`, `/jl class`
+- `/jl dynamic`, `/jl dungeon`, `/jl bag`, `/jl class`, `/jl rfc`, `/jl deadmines`, and the other dungeon names
 - `/jl below N` and `/jl above N` (0–20)
 - `/jl escort` and `/jl dungeonpickups`
 
