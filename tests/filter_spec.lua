@@ -110,6 +110,25 @@ local bagLeft = {
 local tail = JustLevelGuides.SleepingBag("Alliance", bagLeft, {})
 check("last stop is the satchel", #tail == 1 and tail[1].map == 1417)
 
+local skippedFire = {
+    [79008] = true, [79192] = true, [79980] = true, [79974] = true,
+    [79975] = true, [79976] = true,
+}
+check("the satchel finishes the chain without rekindle", #JustLevelGuides.SleepingBag("Alliance", skippedFire, {}) == 0)
+check("the bag quest alone finishes the chain", #JustLevelGuides.SleepingBag("Horde", { [79976] = true }, {}) == 0)
+
+local coldCamp = {
+    [79008] = true, [79192] = true, [79980] = true, [79974] = true, [79975] = true,
+}
+local cold = JustLevelGuides.SleepingBag("Alliance", coldCamp, {})
+local function hasQuest(list, id)
+    for i = 1, #list do
+        if list[i].questId == id then return true end
+    end
+    return false
+end
+check("rekindle stays on the route until the bag is taken", hasQuest(cold, 80001) and hasQuest(cold, 79976))
+
 local function guideById(id)
     for i = 1, #JustLevelGuides.LIST do
         if JustLevelGuides.LIST[i].id == id then
@@ -770,9 +789,11 @@ local bagDone = {
 }
 check("a finished sleeping bag leaves Extra", not hasId(sectionIds(human, bagDone, "Extra"), "sleepingbag"))
 check("a finished sleeping bag is under Completed", hasId(sectionIds(human, bagDone, "Completed"), "sleepingbag"))
-check("the alliance note does not finish the horde bag", hasId(sectionIds(orc, bagDone, "Extra"), "sleepingbag"))
+check("the alliance note does not finish the horde bag", hasId(sectionIds(orc, { [79008] = true }, "Extra"), "sleepingbag"))
+check("the bag quest finishes the horde chain", hasId(sectionIds(orc, { [79976] = true }, "Completed"), "sleepingbag"))
 bagDone[80001] = nil
-check("the bag stays in Extra until the fire is rekindled", hasId(sectionIds(human, bagDone, "Extra"), "sleepingbag"))
+check("skipping rekindle still completes the bag", hasId(sectionIds(human, bagDone, "Completed"), "sleepingbag"))
+check("skipping rekindle leaves Extra", not hasId(sectionIds(human, bagDone, "Extra"), "sleepingbag"))
 
 local coreDone = { [7487] = true }
 check("either core quest finishes Molten Core", hasId(sectionIds(human, coreDone, "Completed"), "moltencore"))
