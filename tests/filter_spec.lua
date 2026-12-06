@@ -21,6 +21,7 @@ end
 
 local professionFiles = loadTocFolder("Professions")
 local extraFiles = loadTocFolder("Extra")
+loadTocFolder("Attune")
 JustLevelProfessions.Audit()
 
 local fails = 0
@@ -904,7 +905,36 @@ for i = 1, #attuneRows do
     end
 end
 check("attune is a guide section", attuneHeader)
-check("toc loads the attune chains", toc:find("JustLevelAttune.lua", 1, true) ~= nil)
+
+do
+    local attuneByFile = {
+        Onyxia = { "onyxia-alliance", "onyxia-horde" },
+        MoltenCore = { "moltencore" },
+    }
+    local names = {}
+    for name in toc:gmatch("Attune/([%w_]+%.lua)") do
+        names[#names + 1] = name
+    end
+    local apiAt = toc:find("JustLevelAttune.lua", 1, true)
+    local onyxiaAt = toc:find("Attune/Onyxia.lua", 1, true)
+    local coreAt = toc:find("Attune/MoltenCore.lua", 1, true)
+    local attuneFilesOk = #names == 2 and apiAt and onyxiaAt and coreAt and apiAt < onyxiaAt and onyxiaAt < coreAt
+    for i = 1, #names do
+        local base = names[i]:match("^([%w_]+)%.lua$")
+        local ids = attuneByFile[base]
+        if not ids then
+            attuneFilesOk = false
+        else
+            for j = 1, #ids do
+                local guide = JustLevelGuides.ById(ids[j])
+                if guide.id ~= ids[j] or guide.group ~= "Attune" or not guide.attune then
+                    attuneFilesOk = false
+                end
+            end
+        end
+    end
+    check("toc loads Onyxia and Molten Core", attuneFilesOk)
+end
 
 local both = guideIds(nil, "onyxia")
 check("both onyxia chains show until a character is known", hasId(both, "onyxia-alliance") and hasId(both, "onyxia-horde"))
