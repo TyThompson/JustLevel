@@ -2681,22 +2681,77 @@ function JustLevelUI.BuildOptions()
     JustLevelUI.optionsPanel = panel
 end
 
+local optionsAfterCombat = false
+local optionsCombatTold = false
+
+local function optionsCategoryID()
+    local category = JustLevelUI.optionsCategory
+    if type(category) ~= "table" or type(category.GetID) ~= "function" then
+        return nil
+    end
+    local id = category:GetID()
+    if type(id) == "number" then
+        return id
+    end
+    return nil
+end
+
+-- How to open the filters. The gear button and /jl options run as addon code,
+-- so they call C_SettingsUtil.OpenSettingsPanel through securecallfunction.
+-- Settings.OpenToCategory is that same C function called directly, which the
+-- client blocks with ADDON_ACTION_BLOCKED. pcall still shows the message.
+-- The call is refused in combat, so that request waits until combat ends.
+function JustLevelUI.OptionsOpenPlan(api)
+    api = type(api) == "table" and api or {}
+    if api.inCombat then
+        return "defer"
+    end
+    if api.securecall and api.clientOpen then
+        return "secure"
+    end
+    if api.legacyOpen then
+        return "legacy"
+    end
+    return nil
+end
+
+function JustLevelUI.OptionsPending()
+    return optionsAfterCombat
+end
+
+local function tellOptionsAfterCombat()
+    if optionsCombatTold or not DEFAULT_CHAT_FRAME then
+        return
+    end
+    optionsCombatTold = true
+    DEFAULT_CHAT_FRAME:AddMessage("|cffd4b44aJustLevel|r  Options will open when combat ends.")
+end
+
 function JustLevelUI.OpenOptions()
     JustLevelUI.BuildOptions()
     if JustLevelUI.syncRoute then
         JustLevelUI.syncRoute()
     end
-    local panel = JustLevelUI.optionsPanel
-    if Settings and Settings.OpenToCategory and JustLevelUI.optionsCategory then
-        local id = JustLevelUI.optionsCategory.GetID and JustLevelUI.optionsCategory:GetID()
-        if id and pcall(Settings.OpenToCategory, id) then
-            return
-        end
-    end
-    if Settings and Settings.OpenToCategory and panel and pcall(Settings.OpenToCategory, panel.name) then
+    local clientOpen = C_SettingsUtil and C_SettingsUtil.OpenSettingsPanel
+    local plan = JustLevelUI.OptionsOpenPlan({
+        inCombat = combatLocked(),
+        securecall = type(securecallfunction) == "function",
+        clientOpen = type(clientOpen) == "function",
+        legacyOpen = type(InterfaceOptionsFrame_OpenToCategory) == "function",
+    })
+    if plan == "defer" then
+        optionsAfterCombat = true
+        tellOptionsAfterCombat()
         return
     end
-    if InterfaceOptionsFrame_OpenToCategory and panel then
+    optionsAfterCombat = false
+    optionsCombatTold = false
+    if plan == "secure" then
+        securecallfunction(clientOpen, optionsCategoryID())
+        return
+    end
+    local panel = JustLevelUI.optionsPanel
+    if plan == "legacy" and panel then
         InterfaceOptionsFrame_OpenToCategory(panel)
         InterfaceOptionsFrame_OpenToCategory(panel)
     end
