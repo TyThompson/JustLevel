@@ -4,7 +4,6 @@
 
 JustLevelData = JustLevelData or {}
 
-local BAG_IDS = { 79008, 79007, 79192, 79980, 79974, 79975, 79976, 80001 }
 
 local function dbQuest()
     return QuestDB or (LibQuestieDB and LibQuestieDB.Quest)
@@ -145,16 +144,7 @@ local function questTag(questId)
 end
 
 local function isCompleted(questId)
-    if C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted then
-        local ok, result = pcall(C_QuestLog.IsQuestFlaggedCompleted, questId)
-        if ok then
-            return result and true or false
-        end
-    end
-    if IsQuestFlaggedCompleted then
-        return IsQuestFlaggedCompleted(questId) and true or false
-    end
-    return false
+    return JustLevelGuides.QuestCompleted(questId)
 end
 
 local function eachLog(fn)
@@ -754,6 +744,7 @@ local function objectiveStep(questId, name, level, origin)
         local ids = row and row.ids or {}
         step = newStep(questId, name, level, "kill", text)
         step.targets = targetsFrom(ids)
+        step.progress = JustLevelFilter.ObjectiveProgress(chosen.numFulfilled, count, text)
         local place, inside = choosePlace(npcPlaces(ids), origin)
         applyPlace(step, place, inside)
         return finishStep(step, count)
@@ -769,6 +760,9 @@ local function objectiveStep(questId, name, level, origin)
         local stepKind = (#targets > 0) and "kill" or "item"
         step = newStep(questId, name, level, stepKind, text)
         step.targets = targets or {}
+        if stepKind == "kill" then
+            step.progress = JustLevelFilter.ObjectiveProgress(chosen.numFulfilled, count, text)
+        end
         local place, inside = choosePlace(places, origin)
         applyPlace(step, place, inside)
         return finishStep(step, count)
@@ -1006,19 +1000,19 @@ function metaFor(guideId, rate, note, playerLevel)
     }
 end
 
-local function sleepingBag(faction, playerLevel, skip)
-    local done, logged = {}, {}
-    local logIndex = {}
+local function chainGuide(guideId, faction, playerLevel, skip)
+    local done, logged, logIndex = {}, {}, {}
     eachLog(function(questId, _, index)
         logged[questId] = true
         logIndex[questId] = index
     end)
-    for i = 1, #BAG_IDS do
-        if isCompleted(BAG_IDS[i]) then
-            done[BAG_IDS[i]] = true
+    local ids = JustLevelGuides.QUESTS[guideId] or {}
+    for i = 1, #ids do
+        if isCompleted(ids[i]) then
+            done[ids[i]] = true
         end
     end
-    local steps = JustLevelGuides.SleepingBag(faction, done, logged)
+    local steps = JustLevelGuides.Steps(guideId, faction, done, logged)
     local kept = {}
     for i = 1, #steps do
         if not (skip and skip[steps[i].key]) then
@@ -1030,18 +1024,15 @@ local function sleepingBag(faction, playerLevel, skip)
             kept[#kept + 1] = step
         end
     end
-    if kept[1] then
-        attachItem(kept[1], logIndex[kept[1].questId], kept[1].questId)
+    local shown = {}
+    for i = 1, math.min(8, #kept) do
+        shown[i] = kept[i]
     end
-    local note
-    local started = done[79008] or done[79007] or logged[79008] or logged[79007]
-    if playerLevel < 14 and not started then
-        note = "The chain starts at level 14."
+    if shown[1] then
+        attachItem(shown[1], logIndex[shown[1].questId], shown[1].questId)
     end
-    if #kept == 0 then
-        note = "Sleeping Bag chain is finished."
-    end
-    return kept, metaFor(JustLevelGuides.SLEEPING_BAG, nil, note, playerLevel)
+    local note = JustLevelGuides.Note(guideId, faction, playerLevel, done, logged, #kept)
+    return shown, metaFor(guideId, nil, note, playerLevel)
 end
 
 local function addProfession(found, name, rank, maxRank)
@@ -1107,6 +1098,9 @@ local function classWho(guide)
 end
 
 local function classGuideSteps(guide, player, playerLevel, skip)
+    if guide.attune and guide.faction and type(player) == "table" and player.faction and player.faction ~= guide.faction then
+        return {}, metaFor(guide.id, nil, "This chain is for the " .. guide.faction .. ".", playerLevel)
+    end
     if not JustLevelGuides.Matches(guide, player) then
         local note = "This chain is for " .. classWho(guide) .. "."
         return {}, metaFor(guide.id, nil, note, playerLevel)
@@ -1194,10 +1188,10 @@ function JustLevelData.Build(settings)
     end
     local guide = settings.guide or JustLevelGuides.DYNAMIC
     local selected = JustLevelGuides.ById(guide)
-    local classGuide = (selected.class and selected.id == guide) and selected or nil
+    local questGuide = (selected.quests and selected.id == guide) and selected or nil
     if type(settings.guide) ~= "string" or selected.id ~= settings.guide then
         guide = JustLevelGuides.DYNAMIC
-        classGuide = nil
+        questGuide = nil
     end
 
     if guide == JustLevelGuides.PROFESSIONS then
@@ -1224,12 +1218,12 @@ function JustLevelData.Build(settings)
         }
     end
 
-    if guide == JustLevelGuides.SLEEPING_BAG then
-        return sleepingBag(faction, playerLevel, settings.skip)
+    if JustLevelGuides.QUESTS[guide] then
+        return chainGuide(guide, faction, playerLevel, settings.skip)
     end
 
-    if classGuide then
-        return classGuideSteps(classGuide, player, playerLevel, settings.skip)
+    if questGuide then
+        return classGuideSteps(questGuide, player, playerLevel, settings.skip)
     end
 
     local origin = playerOrigin()
