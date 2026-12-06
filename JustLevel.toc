@@ -2,7 +2,7 @@
 # WoW Forever only. Do not add retail/classic Interface values; BigWigs Packager
 # uploads every Interface value as a supported CurseForge / Wago game version.
 ## Title: JustLevel
-## Notes: Leveling path for WoW Forever. Dynamic XP per hour, a guide per dungeon, class quests, toys and 14-slot bag chains, attunement keys, and the next profession rank.
+## Notes: Leveling path for WoW Forever. Dynamic XP per hour, a guide per dungeon, class quests, toys and 14-slot bag chains, attunement keys, and a guide per profession.
 ## Author: Ty
 ## Version: @project-version@
 ## SavedVariables: JustLevelDB
@@ -12,6 +12,24 @@
 JustLevelFilter.lua
 JustLevelGuides.lua
 JustLevelProfessions.lua
+Professions/Alchemy.lua
+Professions/Blacksmithing.lua
+Professions/Enchanting.lua
+Professions/Engineering.lua
+Professions/Herbalism.lua
+Professions/Leatherworking.lua
+Professions/Mining.lua
+Professions/Skinning.lua
+Professions/Tailoring.lua
+Professions/Cooking.lua
+Professions/Fishing.lua
+Professions/FirstAid.lua
+Extra/CozySleepingBag.lua
+Extra/ExplorersKnapsack.lua
+Extra/ThawpeltSack.lua
+Extra/DemonHideSack.lua
+Extra/RedBag.lua
+Extra/HyjalPostalSatchel.lua
 JustLevelClass.lua
 Dungeons/1-19/HallOfThanes.lua
 Dungeons/1-19/RagefireChasm.lua
