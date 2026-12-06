@@ -235,16 +235,17 @@ function JustLevelFilter.QuestSharable(flags)
     return math.floor(flags / 8) % 2 == 1
 end
 
--- A quest that is not flagged sharable never offers Share. The quest log's
--- own pushable check can also refuse it. Either one saying no is enough.
-function JustLevelFilter.CanShareQuest(flagSharable, pushable)
-    if flagSharable == false or pushable == false then
+-- Share follows the quest log. The log has to report the quest pushable, and
+-- a sharable flag from the database cannot turn Share on by itself. When the
+-- player is known to be out of a group, the log leaves Share disabled.
+function JustLevelFilter.CanShareQuest(pushable, inGroup)
+    if pushable ~= true then
         return false
     end
-    if flagSharable == true or pushable == true then
-        return true
+    if inGroup == false then
+        return false
     end
-    return false
+    return true
 end
 
 -- Share only when the quest can be pushed. Abandon is every quest in the log.
