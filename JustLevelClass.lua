@@ -1,6 +1,8 @@
 -- Class quest chains for the guide window.
 -- Each chain is the classic quests restricted to one class. The window
 -- shows the chains for the character's class, faction, and race.
+-- Each chain carries that class's icon. The guide list and the tab draw it
+-- on the left of the name, the same place a profession icon sits.
 
 JustLevelGuides = JustLevelGuides or {}
 
@@ -12624,3 +12626,39 @@ JustLevelGuides.CLASS = {
         },
     },
 }
+
+-- Spellbook class crests. Same slot as a profession icon: left of the name.
+local CLASS_ICON = {
+    WARRIOR = "Interface\\Icons\\ClassIcon_Warrior",
+    PALADIN = "Interface\\Icons\\ClassIcon_Paladin",
+    HUNTER = "Interface\\Icons\\ClassIcon_Hunter",
+    ROGUE = "Interface\\Icons\\ClassIcon_Rogue",
+    PRIEST = "Interface\\Icons\\ClassIcon_Priest",
+    SHAMAN = "Interface\\Icons\\ClassIcon_Shaman",
+    MAGE = "Interface\\Icons\\ClassIcon_Mage",
+    WARLOCK = "Interface\\Icons\\ClassIcon_Warlock",
+    DRUID = "Interface\\Icons\\ClassIcon_Druid",
+}
+
+function JustLevelGuides.ClassIcon(class)
+    if type(class) ~= "string" then
+        return nil
+    end
+    return CLASS_ICON[class]
+end
+
+local seenClass = {}
+for i = 1, #JustLevelGuides.CLASS do
+    local guide = JustLevelGuides.CLASS[i]
+    local icon = JustLevelGuides.ClassIcon(guide.class)
+    if type(icon) ~= "string" then
+        error("JustLevel class chain " .. tostring(guide.id) .. " has no class icon")
+    end
+    guide.icon = icon
+    seenClass[guide.class] = true
+end
+for class in pairs(CLASS_ICON) do
+    if not seenClass[class] then
+        error("JustLevel has an icon for an unused class " .. class)
+    end
+end

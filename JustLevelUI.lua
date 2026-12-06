@@ -39,7 +39,8 @@ local questMenu, questCatcher
 local questMenuButtons = {}
 local openQuestMenu
 local TARGET_ICON = "Interface\\Icons\\Ability_Hunter_SniperShot"
--- Profession icons sit on the left of a guide card and of its tab.
+-- A guide icon sits on the left of a guide card and of its tab.
+-- Professions use the spellbook icon. Class chains use the class icon.
 -- The tab grows by the icon plus the gap so the name keeps its room.
 local GUIDE_ICON_ROW = 16
 local GUIDE_ICON_TAB = 14
