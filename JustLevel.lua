@@ -702,3 +702,5 @@ SLASH_JUSTLEVEL2 = "/justlevel"
 SlashCmdList.JUSTLEVEL = function(text)
     JustLevel.Slash(text)
 end
+
+JustLevelProfessions.Audit()

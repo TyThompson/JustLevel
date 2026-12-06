@@ -7,6 +7,22 @@ dofile("JustLevelProfessions.lua")
 dofile("JustLevelClass.lua")
 dofile("JustLevelUI.lua")
 
+local function loadTocFolder(folder)
+    local file = io.open("JustLevel.toc", "r")
+    local text = file:read("*a")
+    file:close()
+    local loaded = {}
+    for name in text:gmatch(folder .. "/([%w_]+%.lua)") do
+        loaded[#loaded + 1] = name
+        dofile(folder .. "/" .. name)
+    end
+    return loaded
+end
+
+local professionFiles = loadTocFolder("Professions")
+local extraFiles = loadTocFolder("Extra")
+JustLevelProfessions.Audit()
+
 local fails = 0
 
 local function check(name, cond)
@@ -573,6 +589,36 @@ check("dungeon guides are unique, leveled, and have an entrance", levelOrder)
 
 check("a dungeon enters its decade", JustLevelGuides.LevelBracket(1) == "1-19" and JustLevelGuides.LevelBracket(19) == "1-19" and JustLevelGuides.LevelBracket(20) == "20-29")
 check("endgame dungeons share 50-60", JustLevelGuides.LevelBracket(50) == "50-60" and JustLevelGuides.LevelBracket(60) == "50-60")
+
+local profFilesOk = #professionFiles == 12
+for i = 1, #professionFiles do
+    local base = professionFiles[i]:match("^([%w_]+)%.lua$")
+    local name = (base == "FirstAid") and "First Aid" or base
+    local guide = name and JustLevelGuides.ById(JustLevelGuides.ProfessionId(name))
+    if not guide or guide.group ~= "Professions" or guide.profession ~= name or not JustLevelProfessions.Known(name) then
+        profFilesOk = false
+    end
+end
+check("toc loads a file for each profession", profFilesOk)
+
+local extraIds = {
+    CozySleepingBag = "sleepingbag",
+    ExplorersKnapsack = "knapsack",
+    ThawpeltSack = "discs",
+    DemonHideSack = "demon",
+    RedBag = "redbag",
+    HyjalPostalSatchel = "post",
+}
+local extraFilesOk = #extraFiles == 6
+for i = 1, #extraFiles do
+    local base = extraFiles[i]:match("^([%w_]+)%.lua$")
+    local id = extraIds[base]
+    local guide = id and JustLevelGuides.ById(id)
+    if not guide or guide.group ~= "Extra" or not JustLevelGuides.QUESTS[guide.id] then
+        extraFilesOk = false
+    end
+end
+check("toc loads a file for each extra guide", extraFilesOk)
 
 local function headerTexts(rows)
     local list = {}
