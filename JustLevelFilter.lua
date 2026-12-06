@@ -1,4 +1,4 @@
--- Pure leveling rules: level window, escort checks, and XP-per-hour paths.
+-- Pure leveling rules: level window, escort checks, XP-per-hour paths, and route order.
 -- No WoW calls. The game files pass in travel times and quest facts.
 
 JustLevelFilter = JustLevelFilter or {}
@@ -810,5 +810,571 @@ function JustLevelFilter.SpliceDetours(path, detours, origin, travel, capSeconds
         end
         table.insert(result, bestPos, table.remove(pending, bestIndex))
     end
+    return result
+end
+
+-- A short jog. Turn-ins this close share one return, and a stop this close to
+-- the line you are already walking is taken on the way.
+JustLevelFilter.SAME_PLACE_SECONDS = 45
+JustLevelFilter.ON_THE_WAY_SECONDS = 45
+
+-- Least running tries the others and keeps the shortest route that still
+-- finishes every objective. A quest is its start, then its objectives, then
+-- its turn-in, and none of the routes reorder that.
+local ROUTE_OPTIONS = {
+    {
+        id = "least",
+        label = "Least running",
+        note = "The shortest of these routes that still finishes every objective.",
+    },
+    {
+        id = "stay",
+        label = "Finish the area",
+        note = "Finish the objectives in this area, then turn them in.",
+    },
+    {
+        id = "hub",
+        label = "One return",
+        note = "Do the objectives for each turn-in, then hand them all in together.",
+    },
+    {
+        id = "way",
+        label = "On the way",
+        note = "The closest stop you can do, once the quest is ready for it.",
+    },
+    {
+        id = "handin",
+        label = "Turn in first",
+        note = "Turn in what's ready, then the other goals.",
+    },
+}
+
+function JustLevelFilter.RouteOptions()
+    local copy = {}
+    for i = 1, #ROUTE_OPTIONS do
+        copy[i] = ROUTE_OPTIONS[i]
+    end
+    return copy
+end
+
+function JustLevelFilter.RouteById(id)
+    if type(id) ~= "string" then
+        return nil
+    end
+    local key = id:lower()
+    for i = 1, #ROUTE_OPTIONS do
+        local opt = ROUTE_OPTIONS[i]
+        if opt.id == key or opt.label:lower() == key then
+            return opt
+        end
+    end
+    return nil
+end
+
+function JustLevelFilter.NormalizeRoute(id)
+    local opt = JustLevelFilter.RouteById(id)
+    return opt and opt.id or "least"
+end
+
+function JustLevelFilter.RouteLabel(id)
+    local opt = JustLevelFilter.RouteById(id) or ROUTE_OPTIONS[1]
+    return opt.label
+end
+
+function JustLevelFilter.RouteNote(id)
+    local opt = JustLevelFilter.RouteById(id) or ROUTE_OPTIONS[1]
+    return opt.note
+end
+
+function JustLevelFilter.SamePlace(a, b, travel)
+    if type(a) ~= "table" or type(b) ~= "table" then
+        return false
+    end
+    if not a.map or a.map ~= b.map or type(a.x) ~= "number" or type(b.x) ~= "number" then
+        return false
+    end
+    return hopSeconds(travel, a, b) <= JustLevelFilter.SAME_PLACE_SECONDS
+end
+
+local function isTurnin(step)
+    return type(step) == "table" and step.kind == "turnin"
+end
+
+-- Remaining stops in the only order that can finish the quest.
+-- inLog means the start is already done. ready means only the turn-in is left.
+local function stopsOf(quest)
+    local stops = {}
+    local function add(step)
+        if type(step) == "table" then
+            stops[#stops + 1] = step
+        end
+    end
+    if type(quest) ~= "table" then
+        return stops
+    end
+    if not quest.inLog and not quest.ready then
+        add(quest.start)
+    end
+    if not quest.ready then
+        local objectives = quest.objectives
+        if type(objectives) == "table" then
+            for i = 1, #objectives do
+                add(objectives[i])
+            end
+        end
+    end
+    add(quest.turnin)
+    return stops
+end
+
+local function chainsOf(quests)
+    local list = {}
+    for i = 1, #(quests or {}) do
+        local quest = quests[i]
+        local stops = stopsOf(quest)
+        if #stops > 0 then
+            list[#list + 1] = {
+                quest = quest,
+                stops = stops,
+                at = 1,
+            }
+        end
+    end
+    return list
+end
+
+local function questIdOf(chain)
+    local quest = chain and chain.quest
+    return tonumber(quest and quest.questId) or 0
+end
+
+local function takeNearest(chains, cursor, travel, allow)
+    local best, bestHop, bestId
+    for i = 1, #chains do
+        local chain = chains[i]
+        local step = chain.stops[chain.at]
+        if step and (not allow or allow(step)) then
+            local hop = hopSeconds(travel, cursor, step)
+            local id = questIdOf(chain)
+            local better = not best
+                or hop < bestHop - 1e-9
+                or (math.abs(hop - bestHop) <= 1e-9 and id < bestId)
+            if better then
+                best, bestHop, bestId = chain, hop, id
+            end
+        end
+    end
+    return best, bestHop
+end
+
+local function appendTake(path, chain)
+    local step = chain.stops[chain.at]
+    path[#path + 1] = step
+    chain.at = chain.at + 1
+    return step
+end
+
+local function drain(path, chains, cursor, travel, wantTurnin)
+    local guard = 0
+    for i = 1, #chains do
+        guard = guard + #chains[i].stops
+    end
+    while guard > 0 do
+        guard = guard - 1
+        local chain = takeNearest(chains, cursor, travel, function(step)
+            return isTurnin(step) == wantTurnin
+        end)
+        if not chain then
+            return cursor
+        end
+        cursor = appendTake(path, chain)
+    end
+    return cursor
+end
+
+-- A turn-in that barely lengthens the walk to the next objective.
+local function onTheWay(chains, cursor, travel, work, workHop)
+    local best, bestExtra, bestHop, bestId
+    for i = 1, #chains do
+        local chain = chains[i]
+        local step = chain.stops[chain.at]
+        if isTurnin(step) then
+            local toHand = hopSeconds(travel, cursor, step)
+            local extra = toHand + hopSeconds(travel, step, work) - workHop
+            if extra < 0 then
+                extra = 0
+            end
+            if extra <= JustLevelFilter.ON_THE_WAY_SECONDS then
+                local id = questIdOf(chain)
+                local better = not best
+                    or extra < bestExtra - 1e-9
+                    or (math.abs(extra - bestExtra) <= 1e-9 and (toHand < bestHop - 1e-9
+                        or (math.abs(toHand - bestHop) <= 1e-9 and id < bestId)))
+                if better then
+                    best, bestExtra, bestHop, bestId = chain, extra, toHand, id
+                end
+            end
+        end
+    end
+    return best
+end
+
+-- Objectives in this area come before a turn-in that would send you back.
+local function planStay(quests, origin, travel)
+    local chains = chainsOf(quests)
+    local path = {}
+    local cursor = origin
+    local guard = 0
+    for i = 1, #chains do
+        guard = guard + #chains[i].stops
+    end
+    while guard > 0 do
+        guard = guard - 1
+        local workChain, workHop = takeNearest(chains, cursor, travel, function(step)
+            return not isTurnin(step)
+        end)
+        if workChain then
+            local work = workChain.stops[workChain.at]
+            local hand = onTheWay(chains, cursor, travel, work, workHop)
+            if hand then
+                cursor = appendTake(path, hand)
+            else
+                cursor = appendTake(path, workChain)
+            end
+        else
+            local hand = takeNearest(chains, cursor, travel, isTurnin)
+            if not hand then
+                break
+            end
+            cursor = appendTake(path, hand)
+        end
+    end
+    return path
+end
+
+local function turninAnchor(chain)
+    for i = 1, #chain.stops do
+        if isTurnin(chain.stops[i]) then
+            return chain.stops[i]
+        end
+    end
+    return nil
+end
+
+local function groupChains(chains, travel)
+    local groups = {}
+    for i = 1, #chains do
+        local chain = chains[i]
+        local anchor = turninAnchor(chain)
+        local placed = false
+        if anchor then
+            for g = 1, #groups do
+                if JustLevelFilter.SamePlace(groups[g].anchor, anchor, travel) then
+                    local list = groups[g].chains
+                    list[#list + 1] = chain
+                    placed = true
+                    break
+                end
+            end
+        end
+        if not placed then
+            groups[#groups + 1] = { anchor = anchor, chains = { chain } }
+        end
+    end
+    return groups
+end
+
+local function groupDistance(group, cursor, travel)
+    local best
+    for i = 1, #group.chains do
+        local chain = group.chains[i]
+        for s = chain.at, #chain.stops do
+            local step = chain.stops[s]
+            if not isTurnin(step) then
+                local hop = hopSeconds(travel, cursor, step)
+                if not best or hop < best then
+                    best = hop
+                end
+            end
+        end
+    end
+    if best then
+        return best
+    end
+    if group.anchor then
+        return hopSeconds(travel, cursor, group.anchor)
+    end
+    return 2400
+end
+
+-- Finish every objective that hands in at one camp, then walk there once.
+local function planHub(quests, origin, travel)
+    local groups = groupChains(chainsOf(quests), travel)
+    local path = {}
+    local cursor = origin
+    while #groups > 0 do
+        local bestAt, bestHop, bestId
+        for i = 1, #groups do
+            local hop = groupDistance(groups[i], cursor, travel)
+            local id = questIdOf(groups[i].chains[1])
+            local better = not bestAt
+                or hop < bestHop - 1e-9
+                or (math.abs(hop - bestHop) <= 1e-9 and id < bestId)
+            if better then
+                bestAt, bestHop, bestId = i, hop, id
+            end
+        end
+        local group = table.remove(groups, bestAt)
+        cursor = drain(path, group.chains, cursor, travel, false)
+        cursor = drain(path, group.chains, cursor, travel, true)
+    end
+    return path
+end
+
+-- The closest stop whose start and objectives are already behind you.
+local function planWay(quests, origin, travel)
+    local chains = chainsOf(quests)
+    local path = {}
+    local cursor = origin
+    local guard = 0
+    for i = 1, #chains do
+        guard = guard + #chains[i].stops
+    end
+    while guard > 0 do
+        guard = guard - 1
+        local chain = takeNearest(chains, cursor, travel)
+        if not chain then
+            break
+        end
+        cursor = appendTake(path, chain)
+    end
+    return path
+end
+
+-- Ready turn-ins, then every objective, then the turn-ins those objectives open.
+local function planHandin(quests, origin, travel)
+    local chains = chainsOf(quests)
+    local path = {}
+    local cursor = origin
+    cursor = drain(path, chains, cursor, travel, true)
+    cursor = drain(path, chains, cursor, travel, false)
+    cursor = drain(path, chains, cursor, travel, true)
+    return path
+end
+
+local PLANNERS = {
+    stay = planStay,
+    hub = planHub,
+    way = planWay,
+    handin = planHandin,
+}
+
+local function stampHops(path, origin, travel)
+    local total, cursor = 0, origin
+    for i = 1, #path do
+        local hop = hopSeconds(travel, cursor, path[i])
+        path[i].hopSeconds = hop
+        total = total + hop
+        cursor = path[i]
+    end
+    return total
+end
+
+-- strategy is least, stay, hub, way, or handin.
+-- Returns the ordered stops, the travel seconds, and which route was used.
+function JustLevelFilter.PlanRoute(quests, origin, travel, strategy)
+    if type(quests) ~= "table" then
+        quests = {}
+    end
+    if type(travel) ~= "function" then
+        travel = function()
+            return 2400
+        end
+    end
+    local asked = JustLevelFilter.NormalizeRoute(strategy)
+    local function run(id)
+        local path = PLANNERS[id](quests, origin, travel)
+        return path, stampHops(path, origin, travel)
+    end
+    if asked ~= "least" then
+        local path, seconds = run(asked)
+        return path, seconds, asked
+    end
+    local bestPath, bestSeconds, bestId
+    for i = 2, #ROUTE_OPTIONS do
+        local id = ROUTE_OPTIONS[i].id
+        local path, seconds = run(id)
+        if not bestSeconds or seconds < bestSeconds - 1e-6 then
+            bestPath, bestSeconds, bestId = path, seconds, id
+        end
+    end
+    if bestPath then
+        bestSeconds = stampHops(bestPath, origin, travel)
+    end
+    return bestPath or {}, bestSeconds or 0, bestId or "stay"
+end
+
+local SEARCH_STOPS = 3
+local SEARCH_STEPS = 12
+local PICKUP_POOL = 16
+
+local function travelOf(nodes, origin, travel)
+    local total, cursor = 0, origin
+    for i = 1, #nodes do
+        total = total + hopSeconds(travel, cursor, nodes[i])
+        cursor = nodes[i]
+    end
+    return total
+end
+
+local function mergeChain(path, head, slots, tail)
+    local headLen = math.min(#path, SEARCH_STEPS)
+    local bySlot = {}
+    for i = 1, #head do
+        local slot = slots[i]
+        local list = bySlot[slot]
+        if not list then
+            list = {}
+            bySlot[slot] = list
+        end
+        list[#list + 1] = head[i]
+    end
+    local merged = {}
+    local function put(slot)
+        local list = bySlot[slot]
+        if not list then
+            return
+        end
+        for i = 1, #list do
+            merged[#merged + 1] = list[i]
+        end
+    end
+    for slot = 1, headLen do
+        put(slot)
+        merged[#merged + 1] = path[slot]
+    end
+    put(headLen + 1)
+    for i = headLen + 1, #path do
+        merged[#merged + 1] = path[i]
+    end
+    if #tail == 0 then
+        return merged
+    end
+    local last = head[#head]
+    local withTail = {}
+    for i = 1, #merged do
+        withTail[#withTail + 1] = merged[i]
+        if merged[i] == last then
+            for t = 1, #tail do
+                withTail[#withTail + 1] = tail[t]
+            end
+        end
+    end
+    return withTail
+end
+
+local function bestMerge(path, origin, stops, travel)
+    local headLen = math.min(#path, SEARCH_STEPS)
+    local slotMax = headLen + 1
+    local limit = math.min(#stops, SEARCH_STOPS)
+    local head, tail = {}, {}
+    for i = 1, limit do
+        head[i] = stops[i]
+    end
+    for i = limit + 1, #stops do
+        tail[#tail + 1] = stops[i]
+    end
+    local base = travelOf(path, origin, travel)
+    local bestExtra, bestPath = math.huge, nil
+    local slots = {}
+    local function walk(idx, minSlot)
+        if idx > #head then
+            local merged = mergeChain(path, head, slots, tail)
+            local extra = travelOf(merged, origin, travel) - base
+            if extra < 0 then
+                extra = 0
+            end
+            if extra < bestExtra then
+                bestExtra, bestPath = extra, merged
+            end
+            return
+        end
+        for slot = minSlot, slotMax do
+            slots[idx] = slot
+            walk(idx + 1, slot)
+        end
+    end
+    walk(1, 1)
+    return bestExtra, bestPath
+end
+
+-- Weave pickup quests into a route where the extra walk is smallest.
+-- Each pickup keeps start, then objectives, then turn-in.
+-- `limit` is how many quests to add. `capSeconds` drops a detour that is longer.
+function JustLevelFilter.SpliceQuestChains(path, quests, origin, travel, limit, capSeconds)
+    local result = {}
+    for i = 1, #(path or {}) do
+        result[i] = path[i]
+    end
+    if type(quests) ~= "table" or type(travel) ~= "function" then
+        return result
+    end
+    limit = tonumber(limit) or 4
+    if limit < 1 then
+        return result
+    end
+    capSeconds = tonumber(capSeconds) or math.huge
+    local used = {}
+    for i = 1, #result do
+        local id = result[i].questId
+        if id then
+            used[id] = true
+        end
+    end
+    local ranked = {}
+    for i = 1, #quests do
+        local quest = quests[i]
+        local stops = stopsOf(quest)
+        local id = tonumber(quest and quest.questId) or 0
+        if #stops > 0 and not used[id] then
+            ranked[#ranked + 1] = {
+                quest = quest,
+                hop = hopSeconds(travel, origin, stops[1]),
+                id = id,
+            }
+        end
+    end
+    table.sort(ranked, function(a, b)
+        if a.hop == b.hop then
+            return a.id < b.id
+        end
+        return a.hop < b.hop
+    end)
+    local pending = {}
+    for i = 1, math.min(PICKUP_POOL, #ranked) do
+        pending[i] = ranked[i].quest
+    end
+    local added = 0
+    while added < limit and #pending > 0 do
+        local bestAt, bestExtra, bestPath, bestId
+        for i = 1, #pending do
+            local quest = pending[i]
+            local stops = stopsOf(quest)
+            local cap = tonumber(quest.capSeconds) or capSeconds
+            local extra, merged = bestMerge(result, origin, stops, travel)
+            local id = tonumber(quest.questId) or 0
+            if extra and extra <= cap and (not bestExtra or extra < bestExtra - 1e-9
+                or (math.abs(extra - bestExtra) <= 1e-9 and id < bestId)) then
+                bestAt, bestExtra, bestPath, bestId = i, extra, merged, id
+            end
+        end
+        if not bestAt then
+            break
+        end
+        result = bestPath
+        table.remove(pending, bestAt)
+        added = added + 1
+    end
+    stampHops(result, origin, travel)
     return result
 end
