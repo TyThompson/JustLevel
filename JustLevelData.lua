@@ -1,0 +1,1030 @@
+-- Turns Questie and the quest log into steps the path planner can score.
+-- Quest facts come from QuestieDB. Availability comes from Questie's available set.
+-- Travel seconds come from Shortest Path when it can answer.
+
+JustLevelData = JustLevelData or {}
+
+local BAG_IDS = { 79008, 79007, 79192, 79980, 79974, 79975, 79976, 80001 }
+
+local function dbQuest()
+    return QuestDB or (LibQuestieDB and LibQuestieDB.Quest)
+end
+
+local function dbNpc()
+    return NpcDB or (LibQuestieDB and LibQuestieDB.Npc)
+end
+
+local function dbItem()
+    return ItemDB or (LibQuestieDB and LibQuestieDB.Item)
+end
+
+local function dbObject()
+    return ObjectDB or (LibQuestieDB and LibQuestieDB.Object)
+end
+
+local function call(fn, id)
+    if type(fn) ~= "function" or id == nil then
+        return nil
+    end
+    local ok, value = pcall(fn, id)
+    if ok then
+        return value
+    end
+    return nil
+end
+
+local zoneDB
+local function Zone()
+    if zoneDB ~= nil then
+        return zoneDB or nil
+    end
+    zoneDB = false
+    if QuestieLoader and QuestieLoader.ImportModule then
+        local ok, mod = pcall(function()
+            return QuestieLoader:ImportModule("ZoneDB")
+        end)
+        if ok and mod then
+            zoneDB = mod
+        end
+    end
+    return zoneDB or nil
+end
+
+local questXP
+local function QuestXP()
+    if questXP ~= nil then
+        return questXP or nil
+    end
+    questXP = false
+    if QuestieLoader and QuestieLoader.ImportModule then
+        local ok, mod = pcall(function()
+            return QuestieLoader:ImportModule("QuestXP")
+        end)
+        if ok and mod then
+            questXP = mod
+        end
+    end
+    return questXP or nil
+end
+
+function JustLevelData.Ready()
+    return Questie and Questie.API and Questie.API.isReady and dbQuest() and true or false
+end
+
+local function playerOrigin()
+    local map, x, y
+    if C_Map and C_Map.GetBestMapForUnit then
+        map = C_Map.GetBestMapForUnit("player")
+    end
+    if map and C_Map.GetPlayerMapPosition then
+        local pos = C_Map.GetPlayerMapPosition(map, "player")
+        if pos then
+            if pos.GetXY then
+                x, y = pos:GetXY()
+            else
+                x, y = pos.x, pos.y
+            end
+        end
+    end
+    return { map = map, x = x or 0, y = y or 0 }
+end
+
+local function pathApi()
+    local api = ShortestPathForever and ShortestPathForever.API
+    if type(api) ~= "table" then
+        return nil
+    end
+    if type(api.version) ~= "number" or api.version < 1 or api.version > 2 then
+        return nil
+    end
+    return api
+end
+
+local function makeTravel()
+    local api = pathApi()
+    local inCombat = InCombatLockdown and InCombatLockdown()
+    return function(from, to)
+        if not from or not to or not from.map or not to.map or not from.x or not to.x then
+            return 2400
+        end
+        if api and api.Estimate and not inCombat then
+            local ok, seconds = pcall(api.Estimate, from.map, from.x, from.y, to.map, to.x, to.y)
+            if ok and type(seconds) == "number" and seconds >= 0 then
+                return seconds
+            end
+        end
+        if from.map == to.map then
+            local dx = from.x - to.x
+            local dy = (from.y or 0) - (to.y or 0)
+            return math.sqrt(dx * dx + dy * dy) * 600
+        end
+        return 1500
+    end
+end
+
+local tagCache = {}
+local function questTag(questId)
+    local cached = tagCache[questId]
+    if cached then
+        return cached[1], cached[2]
+    end
+    local tagId, tagName
+    if C_QuestLog and C_QuestLog.GetQuestTagInfo then
+        local ok, a, b = pcall(C_QuestLog.GetQuestTagInfo, questId)
+        if ok then
+            if type(a) == "table" then
+                tagId = a.tagID or a.tagId
+                tagName = a.tagName
+            else
+                tagId, tagName = a, b
+            end
+        end
+    end
+    tagCache[questId] = { tagId, tagName }
+    return tagId, tagName
+end
+
+local function isCompleted(questId)
+    if C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted then
+        local ok, result = pcall(C_QuestLog.IsQuestFlaggedCompleted, questId)
+        if ok then
+            return result and true or false
+        end
+    end
+    if IsQuestFlaggedCompleted then
+        return IsQuestFlaggedCompleted(questId) and true or false
+    end
+    return false
+end
+
+local function eachLog(fn)
+    if C_QuestLog and C_QuestLog.GetNumQuestLogEntries and C_QuestLog.GetInfo then
+        local count = C_QuestLog.GetNumQuestLogEntries()
+        for i = 1, count do
+            local info = C_QuestLog.GetInfo(i)
+            if type(info) == "table" and not info.isHeader and info.questID and info.questID > 0 then
+                fn(info.questID, info, i)
+            end
+        end
+        return
+    end
+    if not GetNumQuestLogEntries or not GetQuestLogTitle then
+        return
+    end
+    for i = 1, GetNumQuestLogEntries() do
+        local title, level, _, _, isHeader, _, isComplete, _, questID = GetQuestLogTitle(i)
+        if not isHeader and questID and questID > 0 then
+            fn(questID, { title = title, level = level, isComplete = isComplete }, i)
+        end
+    end
+end
+
+local function isFailed(info)
+    return info and info.isComplete == -1
+end
+
+local function isReady(info, questId)
+    local state = info and info.isComplete
+    if state == -1 then
+        return false
+    end
+    if state == true or state == 1 then
+        return true
+    end
+    if C_QuestLog and C_QuestLog.IsComplete then
+        local ok, result = pcall(C_QuestLog.IsComplete, questId)
+        if ok and result then
+            return true
+        end
+    end
+    return false
+end
+
+local function normalizeXY(x, y)
+    if type(x) ~= "number" or type(y) ~= "number" then
+        return nil
+    end
+    if x > 1 then x = x / 100 end
+    if y > 1 then y = y / 100 end
+    if x < 0 or y < 0 or x > 1.02 or y > 1.02 then
+        return nil
+    end
+    return x, y
+end
+
+local function placesFromSpawns(spawns)
+    local list = {}
+    if type(spawns) ~= "table" then
+        return list
+    end
+    local zone = Zone()
+    for areaId, coords in pairs(spawns) do
+        local id = tonumber(areaId) or areaId
+        local uiMap
+        if zone and zone.GetUiMapIdByAreaId then
+            local ok, mapped = pcall(function()
+                return zone:GetUiMapIdByAreaId(id)
+            end)
+            if ok then
+                uiMap = mapped
+            end
+        end
+        if uiMap and type(coords) == "table" then
+            for _, coord in ipairs(coords) do
+                if type(coord) == "table" then
+                    local x, y = normalizeXY(coord[1], coord[2])
+                    if x then
+                        list[#list + 1] = { map = uiMap, x = x, y = y, areaId = id }
+                    end
+                end
+            end
+        end
+    end
+    return list
+end
+
+local function areaIsDungeon(areaId)
+    local zone = Zone()
+    if not areaId or not zone or not zone.IsDungeonZone then
+        return false
+    end
+    local ok, result = pcall(zone.IsDungeonZone, areaId)
+    return ok and result and true or false
+end
+
+local function closestPlace(list, origin)
+    local best, bestScore
+    for i = 1, #list do
+        local place = list[i]
+        local score
+        if origin.map and place.map == origin.map and origin.x then
+            local dx = place.x - origin.x
+            local dy = place.y - (origin.y or 0)
+            score = dx * dx + dy * dy
+        else
+            score = 10 + i * 0.0001
+        end
+        if not best or score < bestScore then
+            best, bestScore = place, score
+        end
+    end
+    return best
+end
+
+local function choosePlace(places, origin)
+    local outdoor = {}
+    for i = 1, #places do
+        if not areaIsDungeon(places[i].areaId) then
+            outdoor[#outdoor + 1] = places[i]
+        end
+    end
+    local pool = (#outdoor > 0) and outdoor or places
+    local place = closestPlace(pool, origin)
+    local inside = place and #outdoor == 0 and areaIsDungeon(place.areaId) or false
+    return place, inside
+end
+
+local function npcName(id)
+    local npc = dbNpc()
+    local name = npc and call(npc.name, id)
+    if type(name) == "string" and name ~= "" then
+        return name
+    end
+    return "NPC " .. tostring(id)
+end
+
+local function targetsFrom(ids)
+    local list = {}
+    for i = 1, #ids do
+        if #list >= 4 then
+            break
+        end
+        list[#list + 1] = { npcId = ids[i], name = npcName(ids[i]) }
+    end
+    return list
+end
+
+local function npcPlaces(ids)
+    local npc = dbNpc()
+    local places = {}
+    for i = 1, #ids do
+        local found = placesFromSpawns(npc and call(npc.spawns, ids[i]))
+        for j = 1, #found do
+            found[j].npcId = ids[i]
+            places[#places + 1] = found[j]
+        end
+    end
+    return places
+end
+
+local function idsOf(givers, slot)
+    local list = type(givers) == "table" and givers[slot] or nil
+    local ids = {}
+    if type(list) ~= "table" then
+        return ids
+    end
+    for _, id in ipairs(list) do
+        if type(id) == "number" and id > 0 then
+            ids[#ids + 1] = id
+        end
+    end
+    return ids
+end
+
+local function giverPlaces(questId, role)
+    local quest = dbQuest()
+    local givers = call((role == "turnin") and quest.finishedBy or quest.startedBy, questId)
+    local npcIds = idsOf(givers, 1)
+    local objectIds = idsOf(givers, 2)
+    if #npcIds > 0 then
+        return npcPlaces(npcIds), targetsFrom(npcIds)
+    end
+    local object = dbObject()
+    local places = {}
+    for i = 1, #objectIds do
+        local found = placesFromSpawns(object and call(object.spawns, objectIds[i]))
+        for j = 1, #found do
+            places[#places + 1] = found[j]
+        end
+    end
+    return places, {}
+end
+
+local nameCache = {}
+local function npcIdsByName(name)
+    if nameCache[name] then
+        return nameCache[name]
+    end
+    local ids = {}
+    local npc = dbNpc()
+    local found = npc and call(npc.IdsByName, name)
+    if type(found) == "table" then
+        for i = 1, #found do
+            if type(found[i]) == "number" and found[i] > 0 then
+                ids[#ids + 1] = found[i]
+            end
+            if #ids >= 3 then
+                break
+            end
+        end
+    end
+    nameCache[name] = ids
+    return ids
+end
+
+local function rowsOf(group)
+    local list = {}
+    if type(group) ~= "table" then
+        return list
+    end
+    for _, row in ipairs(group) do
+        if type(row) == "table" then
+            local ids = {}
+            local first = row[1]
+            if type(first) == "number" and first > 0 then
+                ids[1] = first
+            elseif type(first) == "table" then
+                for _, id in ipairs(first) do
+                    if type(id) == "number" and id > 0 then
+                        ids[#ids + 1] = id
+                    end
+                end
+            end
+            if #ids > 0 then
+                local extra = row[3]
+                if type(extra) ~= "number" or extra <= 0 then
+                    extra = nil
+                end
+                list[#list + 1] = { ids = ids, extra = extra }
+            end
+        end
+    end
+    return list
+end
+
+local function bucketsFor(questId)
+    local quest = dbQuest()
+    local objectives = call(quest.objectives, questId) or {}
+    local monster = rowsOf(objectives[1])
+    local credit = rowsOf(objectives[5])
+    for i = 1, #credit do
+        monster[#monster + 1] = credit[i]
+    end
+    return {
+        monster = monster,
+        object = rowsOf(objectives[2]),
+        item = rowsOf(objectives[3]),
+        spell = rowsOf(objectives[6]),
+    }
+end
+
+local function take(bucket, cursors, key)
+    local rows = bucket[key]
+    if not rows then
+        return nil
+    end
+    cursors[key] = (cursors[key] or 0) + 1
+    return rows[cursors[key]]
+end
+
+local function normType(kind)
+    if kind == "kill" or kind == "monster" then
+        return "monster"
+    end
+    return kind or "event"
+end
+
+local function speakName(text)
+    if type(text) ~= "string" then
+        return nil
+    end
+    local name = text:match("^[Ss]peak with ([^%.%:]+)")
+        or text:match("^[Tt]alk to ([^%.%:]+)")
+        or text:match("^[Ss]peak to ([^%.%:]+)")
+    if not name then
+        return nil
+    end
+    name = name:gsub("%s+$", "")
+    if name == "" then
+        return nil
+    end
+    return name
+end
+
+local function clientObjectives(questId)
+    if C_QuestLog and C_QuestLog.GetQuestObjectives then
+        local ok, list = pcall(C_QuestLog.GetQuestObjectives, questId)
+        if ok and type(list) == "table" then
+            return list
+        end
+    end
+    return nil
+end
+
+local function triggerPlaces(questId)
+    local quest = dbQuest()
+    local trigger = call(quest.triggerEnd, questId)
+    if type(trigger) ~= "table" then
+        return {}
+    end
+    return placesFromSpawns(trigger[2])
+end
+
+local function itemSource(itemId)
+    local item = dbItem()
+    local drops = item and call(item.npcDrops, itemId)
+    local ids = {}
+    if type(drops) == "table" then
+        for _, id in ipairs(drops) do
+            if type(id) == "number" and id > 0 then
+                ids[#ids + 1] = id
+            end
+            if #ids >= 6 then
+                break
+            end
+        end
+    end
+    if #ids > 0 then
+        return npcPlaces(ids), targetsFrom(ids)
+    end
+    local objects = item and call(item.objectDrops, itemId)
+    local places = {}
+    local object = dbObject()
+    if type(objects) == "table" then
+        for _, id in ipairs(objects) do
+            if type(id) == "number" and id > 0 then
+                local found = placesFromSpawns(object and call(object.spawns, id))
+                for j = 1, #found do
+                    places[#places + 1] = found[j]
+                end
+            end
+        end
+    end
+    return places, {}
+end
+
+local function objectPlaces(ids)
+    local object = dbObject()
+    local places = {}
+    for i = 1, #ids do
+        local found = placesFromSpawns(object and call(object.spawns, ids[i]))
+        for j = 1, #found do
+            places[#places + 1] = found[j]
+        end
+    end
+    return places
+end
+
+local function fallbackXp(questLevel, playerLevel)
+    local level = questLevel
+    if type(level) ~= "number" or level <= 0 then
+        level = playerLevel
+    end
+    if level < 1 then level = 1 end
+    if level > 60 then level = 60 end
+    local atLevel = math.floor(40 * level * (1 + level / 25))
+    local function mult(q, p)
+        local m = 2 * (q - p) + 20
+        if m < 5 then m = 5 end
+        if m > 10 then m = 10 end
+        return m
+    end
+    return math.floor(atLevel * mult(level, playerLevel) / mult(level, level) + 0.5)
+end
+
+local function questXp(questId, questLevel, playerLevel)
+    local xpMod = QuestXP()
+    if xpMod and xpMod.GetQuestLogRewardXP then
+        local ok, xp = pcall(function()
+            return xpMod:GetQuestLogRewardXP(questId)
+        end)
+        if ok and type(xp) == "number" and xp > 0 then
+            return xp
+        end
+    end
+    return fallbackXp(questLevel, playerLevel)
+end
+
+local function questLevelOf(questId, logLevel)
+    local quest = dbQuest()
+    local level = call(quest.questLevel, questId)
+    if type(level) ~= "number" or level <= 0 then
+        level = call(quest.requiredLevel, questId)
+    end
+    if type(level) ~= "number" or level <= 0 then
+        level = logLevel or 0
+    end
+    return level or 0
+end
+
+local function questName(questId, fallback)
+    local quest = dbQuest()
+    local name = call(quest.name, questId)
+    if type(name) == "string" and name ~= "" then
+        return name
+    end
+    if type(fallback) == "string" and fallback ~= "" then
+        return fallback
+    end
+    return "Quest " .. tostring(questId)
+end
+
+local function questIsDungeon(questId)
+    local tagId, tagName = questTag(questId)
+    if tagId == 62 or tagName == "Raid" then
+        return false
+    end
+    if tagId == 81 or tagName == "Dungeon" then
+        return true
+    end
+    local quest = dbQuest()
+    local zone = call(quest.zoneOrSort, questId)
+    if type(zone) == "number" and zone > 0 and areaIsDungeon(zone) then
+        return true
+    end
+    return false
+end
+
+local function isEscortQuest(settings, questId, name)
+    if not settings or not settings.hideEscorts then
+        return false
+    end
+    local tagId, tagName = questTag(questId)
+    local quest = dbQuest()
+    local texts = call(quest.objectivesText, questId)
+    return JustLevelFilter.IsEscort({
+        tagId = tagId,
+        tagName = tagName,
+        name = name,
+        texts = texts,
+    })
+end
+
+local function applyPlace(step, place, inside)
+    if not place then
+        return
+    end
+    step.map = place.map
+    step.x = place.x
+    step.y = place.y
+    step.insideDungeon = inside and true or false
+    if place.npcId then
+        step.npcId = place.npcId
+    end
+end
+
+local function finishStep(step, count)
+    step.workSeconds = JustLevelFilter.WorkSeconds(step.kind, count)
+    if step.kind == "kill" or step.kind == "item" or step.kind == "use" or step.kind == "explore" then
+        step.hold = true
+        step.radius = 45
+        step.stopKind = "objective"
+    elseif step.kind == "pickup" then
+        step.hold = false
+        step.stopKind = "pickup"
+    elseif step.kind == "turnin" then
+        step.hold = false
+        step.stopKind = "turnin"
+        step.handins = { step.questId }
+    else
+        step.hold = false
+        step.stopKind = "objective"
+    end
+    return step
+end
+
+local function newStep(questId, name, level, kind, detail)
+    return {
+        key = questId .. ":" .. kind,
+        questId = questId,
+        title = name,
+        questLevel = level,
+        kind = kind,
+        detail = detail,
+        targets = {},
+    }
+end
+
+local function specialItem(logIndex)
+    if not logIndex then
+        return nil
+    end
+    local link
+    if C_QuestLog and C_QuestLog.GetQuestLogSpecialItemInfo then
+        local ok, a = pcall(C_QuestLog.GetQuestLogSpecialItemInfo, logIndex)
+        if ok and type(a) == "string" then
+            link = a
+        end
+    end
+    if not link and GetQuestLogSpecialItemInfo then
+        local a = GetQuestLogSpecialItemInfo(logIndex)
+        if type(a) == "string" then
+            link = a
+        end
+    end
+    if not link then
+        return nil
+    end
+    local id = tonumber(link:match("item:(%d+)"))
+    if not id then
+        return nil
+    end
+    local item = dbItem()
+    local name = item and call(item.name, id)
+    if type(name) ~= "string" or name == "" then
+        name = link:match("%[(.-)%]") or "Quest item"
+    end
+    return { id = id, name = name, link = link }
+end
+
+local function attachItem(step, logIndex, questId)
+    local item = specialItem(logIndex)
+    if not item then
+        local quest = dbQuest()
+        local source = call(quest.sourceItemId, questId)
+        if type(source) == "number" and source > 0 and GetItemCount and GetItemCount(source) > 0 then
+            if step.kind == "use" or step.kind == "explore" then
+                local itemDb = dbItem()
+                local name = itemDb and call(itemDb.name, source) or "Quest item"
+                item = { id = source, name = name }
+            end
+        end
+    end
+    if not item then
+        return
+    end
+    step.item = item
+    if step.kind == "explore" then
+        step.kind = "use"
+        step.key = questId .. ":use"
+    end
+end
+
+local function objectiveStep(questId, name, level, origin)
+    local objectives = clientObjectives(questId)
+    local buckets = bucketsFor(questId)
+    local cursors = {}
+    local chosen
+    if objectives then
+        for i = 1, #objectives do
+            local obj = objectives[i]
+            if type(obj) ~= "table" or not obj.finished then
+                chosen = obj
+                break
+            end
+            local kind = normType(obj.type)
+            if not speakName(obj.text) then
+                if kind == "monster" then
+                    take(buckets, cursors, "monster")
+                elseif kind == "item" then
+                    take(buckets, cursors, "item")
+                elseif kind == "object" then
+                    take(buckets, cursors, "object")
+                elseif kind == "spell" or kind == "event" then
+                    take(buckets, cursors, "spell")
+                end
+            end
+        end
+    end
+    if type(chosen) ~= "table" then
+        local places = triggerPlaces(questId)
+        local step = newStep(questId, name, level, "explore", "Go to the objective")
+        local place, inside = choosePlace(places, origin)
+        applyPlace(step, place, inside)
+        return finishStep(step, 1)
+    end
+
+    local text = chosen.text or "Objective"
+    local speak = speakName(text)
+    local count = tonumber(chosen.numRequired) or 1
+    local kind = normType(chosen.type)
+    local step
+
+    if speak then
+        local ids = npcIdsByName(speak)
+        step = newStep(questId, name, level, "talk", "Talk to " .. speak)
+        step.targets = (#ids > 0) and targetsFrom(ids) or { { name = speak } }
+        local place, inside = choosePlace(npcPlaces(ids), origin)
+        applyPlace(step, place, inside)
+        return finishStep(step, 1)
+    end
+
+    if kind == "monster" then
+        local row = take(buckets, cursors, "monster")
+        local ids = row and row.ids or {}
+        step = newStep(questId, name, level, "kill", text)
+        step.targets = targetsFrom(ids)
+        local place, inside = choosePlace(npcPlaces(ids), origin)
+        applyPlace(step, place, inside)
+        return finishStep(step, count)
+    end
+
+    if kind == "item" then
+        local row = take(buckets, cursors, "item")
+        local itemId = row and row.ids[1]
+        local places, targets = {}, {}
+        if itemId then
+            places, targets = itemSource(itemId)
+        end
+        local stepKind = (#targets > 0) and "kill" or "item"
+        step = newStep(questId, name, level, stepKind, text)
+        step.targets = targets or {}
+        local place, inside = choosePlace(places, origin)
+        applyPlace(step, place, inside)
+        return finishStep(step, count)
+    end
+
+    if kind == "object" then
+        local row = take(buckets, cursors, "object")
+        step = newStep(questId, name, level, "object", text)
+        local place, inside = choosePlace(objectPlaces(row and row.ids or {}), origin)
+        applyPlace(step, place, inside)
+        return finishStep(step, count)
+    end
+
+    local row = take(buckets, cursors, "spell")
+    step = newStep(questId, name, level, (row and row.extra) and "use" or "explore", text)
+    if row and row.extra then
+        local item = dbItem()
+        local itemName = item and call(item.name, row.extra) or "Quest item"
+        step.item = { id = row.extra, name = itemName }
+    end
+    local place, inside = choosePlace(triggerPlaces(questId), origin)
+    applyPlace(step, place, inside)
+    return finishStep(step, 1)
+end
+
+local function giverStep(questId, name, level, role, origin)
+    local places, targets = giverPlaces(questId, role)
+    local who = targets[1] and targets[1].name
+    local detail
+    if role == "turnin" then
+        detail = who and ("Turn in to " .. who) or "Turn the quest in"
+    else
+        detail = who and ("Talk to " .. who) or "Pick up the quest"
+    end
+    local step = newStep(questId, name, level, role, detail)
+    step.targets = targets or {}
+    local place, inside = choosePlace(places, origin)
+    applyPlace(step, place, inside)
+    if role == "pickup" and questIsDungeon(questId) then
+        step.dungeonPickup = true
+        step.key = questId .. ":dungeon"
+    end
+    return finishStep(step, 1)
+end
+
+local function passesLevel(questId, level, playerLevel, settings, forPickup)
+    if forPickup then
+        local quest = dbQuest()
+        local req = call(quest.requiredLevel, questId) or 0
+        if type(req) == "number" and req > playerLevel then
+            return false
+        end
+        local maxLevel = call(quest.requiredMaxLevel, questId) or 0
+        if type(maxLevel) == "number" and maxLevel > 0 and playerLevel > maxLevel then
+            return false
+        end
+    end
+    if type(level) ~= "number" or level <= 0 then
+        level = playerLevel
+    end
+    return JustLevelFilter.InLevelWindow(level, playerLevel, settings.levelsBelow, settings.levelsAbove)
+end
+
+local function consider(step, settings, world, dungeons)
+    if not step or not step.map then
+        return
+    end
+    if settings.skip and settings.skip[step.key] then
+        return
+    end
+    step.xp = questXp(step.questId, step.questLevel, settings.playerLevel)
+    if step.dungeonPickup then
+        dungeons[#dungeons + 1] = step
+    elseif not step.insideDungeon then
+        world[#world + 1] = step
+    end
+end
+
+local function cheapRate(origin, step)
+    local hop = 1500
+    if step.map and origin.map and step.map == origin.map and step.x and origin.x then
+        local dx = origin.x - step.x
+        local dy = (origin.y or 0) - (step.y or 0)
+        hop = math.sqrt(dx * dx + dy * dy) * 600
+    end
+    local seconds = hop + (step.workSeconds or 60)
+    return (step.xp or 0) / seconds
+end
+
+local function shortlist(list, origin, limit)
+    table.sort(list, function(a, b)
+        return cheapRate(origin, a) > cheapRate(origin, b)
+    end)
+    local out = {}
+    for i = 1, math.min(limit, #list) do
+        out[i] = list[i]
+    end
+    return out
+end
+
+local function trim(path, limit)
+    local out = {}
+    for i = 1, math.min(limit, #path) do
+        out[i] = path[i]
+    end
+    return out
+end
+
+local function metaFor(guideId, rate, note, playerLevel)
+    local guide = JustLevelGuides.ById(guideId)
+    return {
+        guide = guide.id,
+        title = guide.name,
+        blurb = guide.blurb,
+        rate = rate,
+        note = note,
+        playerLevel = playerLevel,
+        missingPath = pathApi() == nil,
+    }
+end
+
+local function sleepingBag(faction, playerLevel, skip)
+    local done, logged = {}, {}
+    local logIndex = {}
+    eachLog(function(questId, _, index)
+        logged[questId] = true
+        logIndex[questId] = index
+    end)
+    for i = 1, #BAG_IDS do
+        if isCompleted(BAG_IDS[i]) then
+            done[BAG_IDS[i]] = true
+        end
+    end
+    local steps = JustLevelGuides.SleepingBag(faction, done, logged)
+    local kept = {}
+    for i = 1, #steps do
+        if not (skip and skip[steps[i].key]) then
+            local step = steps[i]
+            local xp = questXp(step.questId, step.questLevel, playerLevel)
+            if xp > 0 then
+                step.xp = xp
+            end
+            kept[#kept + 1] = step
+        end
+    end
+    if kept[1] then
+        attachItem(kept[1], logIndex[kept[1].questId], kept[1].questId)
+    end
+    local note
+    local started = done[79008] or done[79007] or logged[79008] or logged[79007]
+    if playerLevel < 14 and not started then
+        note = "The chain starts at level 14."
+    end
+    if #kept == 0 then
+        note = "Sleeping Bag chain is finished."
+    end
+    return kept, metaFor(JustLevelGuides.SLEEPING_BAG, nil, note, playerLevel)
+end
+
+function JustLevelData.Build(settings)
+    settings = settings or {}
+    local playerLevel = 1
+    if UnitLevel then
+        local ok, level = pcall(UnitLevel, "player")
+        if ok and type(level) == "number" and level > 0 then
+            playerLevel = level
+        end
+    end
+    settings.playerLevel = playerLevel
+    local faction = UnitFactionGroup and UnitFactionGroup("player") or "Alliance"
+    local guide = settings.guide or JustLevelGuides.DYNAMIC
+    if guide ~= JustLevelGuides.DUNGEON and guide ~= JustLevelGuides.SLEEPING_BAG then
+        guide = JustLevelGuides.DYNAMIC
+    end
+
+    if not JustLevelData.Ready() then
+        return {}, {
+            guide = guide,
+            title = JustLevelGuides.ById(guide).name,
+            blurb = "Waiting for Questie",
+            waiting = true,
+            playerLevel = playerLevel,
+            missingPath = pathApi() == nil,
+        }
+    end
+
+    if guide == JustLevelGuides.SLEEPING_BAG then
+        return sleepingBag(faction, playerLevel, settings.skip)
+    end
+
+    local origin = playerOrigin()
+    local travel = makeTravel(origin)
+    local world, dungeons = {}, {}
+    local inLog = {}
+
+    eachLog(function(questId, info, index)
+        inLog[questId] = true
+        if isFailed(info) then
+            return
+        end
+        local name = questName(questId, info.title)
+        if isEscortQuest(settings, questId, name) then
+            return
+        end
+        local level = questLevelOf(questId, info.level)
+        if not passesLevel(questId, level, playerLevel, settings, false) then
+            return
+        end
+        local step
+        if isReady(info, questId) then
+            step = giverStep(questId, name, level, "turnin", origin)
+        else
+            step = objectiveStep(questId, name, level, origin)
+            attachItem(step, index, questId)
+        end
+        consider(step, settings, world, dungeons)
+    end)
+
+    if QuestieLoader and QuestieLoader.ImportModule then
+        local ok, available = pcall(function()
+            return QuestieLoader:ImportModule("AvailableQuests")
+        end)
+        local set = ok and available and available.__availableQuests
+        if type(set) == "table" then
+            for questId in pairs(set) do
+                if type(questId) == "number" and not inLog[questId] and not isCompleted(questId) then
+                    local name = questName(questId)
+                    if not isEscortQuest(settings, questId, name) then
+                        local level = questLevelOf(questId)
+                        if passesLevel(questId, level, playerLevel, settings, true) then
+                            local step = giverStep(questId, name, level, "pickup", origin)
+                            consider(step, settings, world, dungeons)
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    local steps, rate, note
+    if guide == JustLevelGuides.DUNGEON then
+        steps = JustLevelFilter.NearestPath(dungeons, origin, travel, 8)
+        if #steps == 0 then
+            note = "No dungeon quests to pick up in this level range."
+        end
+    else
+        local path, perHour = JustLevelFilter.GreedyPath(shortlist(world, origin, 30), origin, travel, 6)
+        rate = perHour
+        if settings.dungeonPickups then
+            local picks = shortlist(dungeons, origin, 12)
+            path = JustLevelFilter.SpliceDetours(path, picks, origin, travel, JustLevelGuides.DETOUR_CAP_SECONDS)
+        end
+        steps = trim(path, 8)
+        if #steps == 0 then
+            note = "No quests in this level range."
+        end
+    end
+    return steps, metaFor(guide, rate, note, playerLevel)
+end
