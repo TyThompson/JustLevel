@@ -17,7 +17,11 @@ local overflowButtons = {}
 local overflowSide
 local overflowToken
 local TAB_LEFT = 6
-local TAB_RIGHT = 32
+local HEADER_BTN = 22
+local HEADER_GAP = 2
+local HEADER_EDGE = 6
+-- +, gear, and close. The extra 4 is the gap between those buttons and the tabs.
+local TAB_RIGHT = HEADER_EDGE + 3 * HEADER_BTN + 2 * HEADER_GAP + 4
 local ARROW_W = 18
 local ARROW_GAP = 2
 local ARROW_SPACE = ARROW_W + ARROW_GAP
@@ -638,6 +642,12 @@ end
 
 local function combatLocked()
     return InCombatLockdown and InCombatLockdown()
+end
+
+local function sayReopen()
+    if DEFAULT_CHAT_FRAME then
+        DEFAULT_CHAT_FRAME:AddMessage("|cffd4b44aJustLevel|r  Type |cffd4b44a/jl|r to open the window again.")
+    end
 end
 
 -- Target buttons use SecureActionButtonTemplate and are parented to the pane,
@@ -1425,10 +1435,36 @@ local function buildPicker()
     end)
 end
 
+local function headerSlot(fromRight)
+    return -(HEADER_EDGE + (fromRight - 1) * (HEADER_BTN + HEADER_GAP))
+end
+
+local function finishHeaderButton(button, fromRight)
+    button:SetSize(HEADER_BTN, HEADER_BTN)
+    button:SetPoint("TOPRIGHT", headerSlot(fromRight), -6)
+    paint(button, 0.14, 0.12, 0.08, 0.95)
+    button:SetFrameLevel((pane:GetFrameLevel() or 0) + 6)
+end
+
+local function closePane()
+    if not db or not db.enabled then
+        return
+    end
+    db.enabled = false
+    if GameTooltip then
+        GameTooltip:Hide()
+    end
+    applyPaneVisibility()
+    if onChanged then
+        onChanged()
+    end
+    sayReopen()
+end
+
 local function buildTabBar()
     tabClip = CreateFrame("Frame", nil, pane)
     tabClip:SetPoint("TOPLEFT", 6, -4)
-    tabClip:SetPoint("TOPRIGHT", pane, "TOPRIGHT", -32, -4)
+    tabClip:SetPoint("TOPRIGHT", pane, "TOPRIGHT", -TAB_RIGHT, -4)
     tabClip:SetHeight(26)
     if tabClip.SetClipsChildren then
         tabClip:SetClipsChildren(true)
@@ -1445,9 +1481,7 @@ local function buildTabBar()
     bindArrow(rightArrow, "right", ">")
 
     pane.plus = CreateFrame("Button", nil, pane, "BackdropTemplate")
-    pane.plus:SetSize(22, 22)
-    pane.plus:SetPoint("TOPRIGHT", -6, -6)
-    paint(pane.plus, 0.14, 0.12, 0.08, 0.95)
+    finishHeaderButton(pane.plus, 3)
     pane.plus.text = pane.plus:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     pane.plus.text:SetPoint("CENTER", 0, 1)
     pane.plus.text:SetText("+")
@@ -1459,6 +1493,42 @@ local function buildTabBar()
         GameTooltip:Show()
     end)
     pane.plus:SetScript("OnLeave", function()
+        GameTooltip:Hide()
+    end)
+
+    pane.gear = CreateFrame("Button", nil, pane, "BackdropTemplate")
+    finishHeaderButton(pane.gear, 2)
+    pane.gear.icon = pane.gear:CreateTexture(nil, "ARTWORK")
+    pane.gear.icon:SetTexture("Interface\\AddOns\\JustLevel\\JustLevelGear")
+    pane.gear.icon:SetSize(16, 16)
+    pane.gear.icon:SetPoint("CENTER")
+    pane.gear.icon:SetVertexColor(1, 0.82, 0)
+    pane.gear:SetScript("OnClick", function()
+        JustLevelUI.OpenOptions()
+    end)
+    pane.gear:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Options", 1, 0.82, 0)
+        GameTooltip:AddLine("Levels, escorts, and dungeon pickups.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    pane.gear:SetScript("OnLeave", function()
+        GameTooltip:Hide()
+    end)
+
+    pane.dismiss = CreateFrame("Button", nil, pane, "BackdropTemplate")
+    finishHeaderButton(pane.dismiss, 1)
+    pane.dismiss.text = pane.dismiss:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    pane.dismiss.text:SetPoint("CENTER", 0, 1)
+    pane.dismiss.text:SetText("X")
+    pane.dismiss:SetScript("OnClick", closePane)
+    pane.dismiss:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Close", 1, 0.82, 0)
+        GameTooltip:AddLine("/jl opens the window again.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    pane.dismiss:SetScript("OnLeave", function()
         GameTooltip:Hide()
     end)
 end
