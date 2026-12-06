@@ -739,6 +739,12 @@ check("a finished chain is under Completed", hasId(sectionIds(human, fullBart, "
 
 local namedDone = JustLevelGuides.Query("simple letter", human, letter)
 check("search finds a finished quest under Completed", namedDone[1].text == "Completed" and namedDone[2].guide.id == "class-3100-1")
+check("a guide card names its section", JustLevelUI.GuideSection(JustLevelGuides.ById("class-3100-1")) == "Warrior")
+check("a finished card keeps the section it came from", JustLevelUI.GuideSection(namedDone[2].guide) == "Warrior")
+check("a dungeon card names its bracket", JustLevelUI.GuideSection(JustLevelGuides.ById("rfc")) == "Dungeons 1-19")
+check("an extra card names Extra", JustLevelUI.GuideSection(JustLevelGuides.ById("knapsack")) == "Extra")
+check("an attune card names Attune", JustLevelUI.GuideSection(JustLevelGuides.ById("moltencore")) == "Attune")
+check("a missing guide has no section", JustLevelUI.GuideSection(nil) == "" and JustLevelUI.GuideSection({}) == "Guides")
 check("searching the old section hides the finished quest",
     not hasId(sectionIds(human, letter, "Warrior", "warrior"), "class-3100-1")
     and not hasId(sectionIds(human, letter, "Completed", "warrior"), "class-3100-1"))

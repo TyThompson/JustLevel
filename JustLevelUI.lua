@@ -193,6 +193,19 @@ function JustLevelUI.ScrollToReveal(widths, gap, scroll, available, index)
     return scroll
 end
 
+-- Right-hand label on a guide card: the section that guide belongs to.
+-- A finished chain is listed under Completed, and this stays the section it came from.
+function JustLevelUI.GuideSection(guide)
+    if type(guide) ~= "table" then
+        return ""
+    end
+    local group = guide.group
+    if type(group) ~= "string" or group == "" then
+        return "Guides"
+    end
+    return group
+end
+
 local refreshTabs
 local refreshPicker
 
@@ -1028,6 +1041,11 @@ local function ensurePickerRow(index)
     row.blurb:SetPoint("RIGHT", -8, 0)
     row.blurb:SetJustifyH("LEFT")
     row.blurb:SetWordWrap(false)
+    row.section = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    row.section:SetJustifyH("RIGHT")
+    row.section:SetWordWrap(false)
+    row.section:SetTextColor(1, 0.82, 0)
+    row.section:Hide()
     row:SetScript("OnClick", function(self)
         if self.guideId and onGuide then
             onGuide(self.guideId)
@@ -1103,6 +1121,7 @@ refreshPicker = function()
         row:SetPoint("TOPRIGHT", pickerContent, "TOPRIGHT", 0, y)
         row.label:ClearAllPoints()
         row.blurb:ClearAllPoints()
+        row.section:ClearAllPoints()
         if spec.kind == "header" then
             row.guideId = nil
             row:EnableMouse(false)
@@ -1116,6 +1135,8 @@ refreshPicker = function()
             row.label:SetTextColor(1, 0.82, 0)
             row.blurb:SetText("")
             row.blurb:Hide()
+            row.section:SetText("")
+            row.section:Hide()
         else
             local guide = spec.guide
             guides = guides + 1
@@ -1123,10 +1144,20 @@ refreshPicker = function()
             row:EnableMouse(true)
             row:SetHeight(38)
             row.blurb:Show()
+            local section = JustLevelUI.GuideSection(guide)
+            row.section:SetText(section)
+            row.section:Show()
+            row.section:SetPoint("RIGHT", -8, 0)
+            local sectionWidth = row.section.GetStringWidth and row.section:GetStringWidth() or 0
+            local minWidth = 8 * #section
+            if sectionWidth < minWidth then
+                sectionWidth = minWidth
+            end
+            local inset = -(8 + sectionWidth + 10)
             row.label:SetPoint("TOPLEFT", 8, -3)
-            row.label:SetPoint("RIGHT", -8, 0)
+            row.label:SetPoint("TOPRIGHT", inset, -3)
             row.blurb:SetPoint("BOTTOMLEFT", 8, 4)
-            row.blurb:SetPoint("RIGHT", -8, 0)
+            row.blurb:SetPoint("BOTTOMRIGHT", inset, 4)
             row.label:SetText(guide.name)
             local open = tabIsOpen(guide.id)
             local active = db and db.guide == guide.id
