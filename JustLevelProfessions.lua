@@ -1,5 +1,6 @@
 -- Where to raise a profession's skill cap on WoW Forever.
 -- One stop per profession: the nearest trainer, book vendor, or rank quest.
+-- Each profession is its own guide. Learned ones sit in Professions. The rest sit in Inactive.
 -- Coordinates are uiMapID and 0-1, the same shape Shortest Path expects.
 -- Trainer ranks and pins follow the Warcraft Tavern Forever trainer list.
 -- Expert Cooking, Fishing, and First Aid are books. Artisan for those three is a quest.
@@ -447,7 +448,7 @@ local function makeStep(profession, source, floor, cap, playerLevel, needLevel, 
         targets = { { name = source.name } },
         stopKind = "talk",
         hold = true,
-        guide = "professions",
+        guide = JustLevelGuides.ProfessionId(profession),
         workSeconds = 20,
         xp = 0,
         hopSeconds = hop,
@@ -522,4 +523,207 @@ function JustLevelProfessions.Steps(skills, faction, playerLevel, origin, travel
         end
     end
     return steps, note
+end
+
+local function headerInactive(name)
+    if type(name) ~= "string" then
+        return false
+    end
+    return string.find(string.lower(name), "inactive", 1, true) ~= nil
+end
+
+local function rememberSkill(found, name, rank, maxRank, active)
+    if type(name) ~= "string" or not SOURCES[name] then
+        return
+    end
+    rank = tonumber(rank) or 0
+    maxRank = tonumber(maxRank) or 0
+    if maxRank <= 0 and rank <= 0 then
+        return
+    end
+    if maxRank <= 0 then
+        maxRank = rank
+    end
+    local current = found[name]
+    if not current or maxRank > current.maxRank or (maxRank == current.maxRank and rank > current.rank) then
+        found[name] = {
+            name = name,
+            rank = rank,
+            maxRank = maxRank,
+            active = active ~= false,
+        }
+        return
+    end
+    if active ~= false then
+        current.active = true
+    end
+end
+
+-- A collapsed header hides its skills from GetSkillLineInfo, including an Inactive header.
+local function expandSkillHeaders()
+    if not (ExpandSkillHeader and GetNumSkillLines and GetSkillLineInfo) then
+        return
+    end
+    local guard = 0
+    local index = 1
+    while index <= GetNumSkillLines() and guard < 80 do
+        guard = guard + 1
+        local _, isHeader, isExpanded = GetSkillLineInfo(index)
+        if isHeader and not isExpanded then
+            ExpandSkillHeader(index)
+        else
+            index = index + 1
+        end
+    end
+end
+
+function JustLevelProfessions.Scan()
+    local found = {}
+    expandSkillHeaders()
+    if GetNumSkillLines and GetSkillLineInfo then
+        local inactive = false
+        for i = 1, GetNumSkillLines() do
+            local name, isHeader, _, rank, _, _, maxRank = GetSkillLineInfo(i)
+            local info
+            if C_SkillInfo and C_SkillInfo.GetSkillLineInfo then
+                info = C_SkillInfo.GetSkillLineInfo(i)
+            end
+            if type(info) == "table" and info.isHeader then
+                inactive = headerInactive(info.name)
+            elseif isHeader then
+                inactive = headerInactive(name)
+            else
+                local active = not inactive
+                if type(info) == "table" and info.isActive == false then
+                    active = false
+                end
+                local skillName, skillRank, skillMax = name, rank, maxRank
+                if type(info) == "table" and info.name then
+                    skillName = info.name
+                    skillRank = info.rank or rank
+                    skillMax = info.maxRank or maxRank
+                end
+                rememberSkill(found, skillName, skillRank, skillMax, active)
+            end
+        end
+    end
+    if GetProfessions and GetProfessionInfo then
+        local first, second, archaeology, fishing, cooking = GetProfessions()
+        local indexes = { first, second, archaeology, fishing, cooking }
+        for i = 1, #indexes do
+            local index = indexes[i]
+            if index then
+                local name, _, rank, maxRank = GetProfessionInfo(index)
+                rememberSkill(found, name, rank, maxRank, true)
+            end
+        end
+    end
+    local skills = {}
+    for _, skill in pairs(found) do
+        skills[#skills + 1] = skill
+    end
+    table.sort(skills, function(a, b)
+        return a.name < b.name
+    end)
+    return skills
+end
+
+function JustLevelProfessions.Index(skills)
+    local map = {}
+    for i = 1, #(skills or {}) do
+        local skill = skills[i]
+        if skill and skill.name then
+            map[skill.name] = skill
+        end
+    end
+    return map
+end
+
+local function learnSentence(source, profession)
+    local where
+    if source.inside then
+        where = "inside " .. source.place
+    else
+        where = "here in " .. source.place
+    end
+    return string.format("Train with %s %s to learn %s", source.name, where, profession)
+end
+
+local function learnSteps(name, faction, playerLevel, origin, travel)
+    faction = (faction == "Horde") and "Horde" or "Alliance"
+    travel = travel or defaultTravel
+    origin = origin or {}
+    local best, bestHop
+    local list = SOURCES[name]
+    for s = 1, #list do
+        local source = list[s]
+        if serves(source, faction) and teaches(source, 75) and source.map then
+            local hop = hopSeconds(travel, origin, source)
+            if nearer(hop, source.name, bestHop, best and best.name) then
+                best, bestHop = source, hop
+            end
+        end
+    end
+    if not best then
+        return {}, "No trainer found for " .. name .. "."
+    end
+    local step = makeStep(name, best, 1, 75, playerLevel, nil, bestHop)
+    step.title = name
+    step.detail = learnSentence(best, name)
+    step.key = "prof-" .. name .. "-learn"
+    return { step }, nil
+end
+
+-- One profession's next stop. A missing skill is the trainer who teaches it.
+-- skill is { name, rank, maxRank } or nil when the character does not have it.
+function JustLevelProfessions.Guide(name, skill, faction, playerLevel, origin, travel)
+    if not SOURCES[name] then
+        return {}, nil
+    end
+    local rank = skill and tonumber(skill.rank) or 0
+    local maxRank = skill and tonumber(skill.maxRank) or 0
+    if maxRank <= 0 then
+        return learnSteps(name, faction, playerLevel, origin, travel)
+    end
+    local steps, _ = JustLevelProfessions.Steps({
+        { name = name, rank = rank, maxRank = maxRank },
+    }, faction, playerLevel, origin, travel)
+    if #steps > 0 then
+        return steps, nil
+    end
+    if maxRank >= 300 then
+        return steps, name .. " is already at 300."
+    end
+    local cap = bracketCap(maxRank)
+    local gate = cap and gateFor(name, cap)
+    if gate and gate.skill and rank < gate.skill then
+        local line = string.format("%s is %d / %d. The next rank opens at %d.", name, rank, maxRank, gate.skill)
+        if gate.level and (tonumber(playerLevel) or 1) < gate.level then
+            line = line .. " Requires level " .. gate.level .. "."
+        end
+        return steps, line
+    end
+    return steps, name .. " is " .. rank .. " / " .. maxRank .. "."
+end
+
+local listed = {}
+for i = 1, #JustLevelGuides.LIST do
+    local guide = JustLevelGuides.LIST[i]
+    if guide.profession then
+        if listed[guide.profession] then
+            error("JustLevel lists " .. guide.profession .. " twice")
+        end
+        listed[guide.profession] = true
+        if guide.name ~= guide.profession then
+            error("JustLevel profession guide name must be " .. guide.profession)
+        end
+        if not SOURCES[guide.profession] then
+            error("JustLevel is missing trainers for " .. guide.profession)
+        end
+    end
+end
+for name in pairs(SOURCES) do
+    if not listed[name] then
+        error("JustLevel is missing a profession folder entry for " .. name)
+    end
 end

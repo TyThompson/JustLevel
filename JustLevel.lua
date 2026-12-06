@@ -524,7 +524,14 @@ function JustLevel.Slash(text)
         return
     end
     if command == "prof" or command == "profession" or command == "professions" then
-        setGuide(JustLevelGuides.PROFESSIONS)
+        local named = rest ~= "" and JustLevelGuides.Find(rest)
+        if named and named.profession then
+            setGuide(named.id)
+            return
+        end
+        if JustLevelUI.OpenGuides then
+            JustLevelUI.OpenGuides()
+        end
         return
     end
     if command == "onyxia" or command == "ony" then
@@ -602,7 +609,8 @@ function JustLevel.Slash(text)
         return
     end
     say("/jl toggles the pane. /jl options opens the filters.")
-    say("/jl dynamic, /jl dungeon, /jl prof, and /jl class switch guides. /jl <dungeon> opens that dungeon.")
+    say("/jl dynamic, /jl dungeon, and /jl class switch guides. /jl <dungeon> opens that dungeon.")
+    say("/jl prof opens the profession list. /jl <profession> opens that profession.")
     say("/jl onyxia and /jl mc open the attunement chains.")
     say("/jl below N and /jl above N set the level window. /jl escort toggles escorts.")
 end

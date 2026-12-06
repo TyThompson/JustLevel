@@ -182,11 +182,11 @@ check("alliance demon opens at 50", JustLevelGuides.Note("demon", "Alliance", 47
 check("started chain skips the level note", JustLevelGuides.Note("sleepingbag", "Alliance", 10, { [79008] = true }, {}, 2) == nil)
 check("empty chain says it is finished", JustLevelGuides.Note("knapsack", "Alliance", 10, {}, {}, 0) == "Explorer's Knapsack chain is finished.")
 check("unknown guide falls back to dynamic", JustLevelGuides.ById("nope").id == "dynamic")
-check("professions guide is kept", JustLevelGuides.ById("professions").id == "professions")
+check("alchemy is its own guide", JustLevelGuides.ById("prof-alchemy").name == "Alchemy" and JustLevelGuides.ById("prof-alchemy").group == "Professions")
 check("train and buy labels", JustLevelFilter.KindLabel("train") == "Train" and JustLevelFilter.KindLabel("buy") == "Buy")
 
-local profTabs, profActive = JustLevelGuides.NormalizeTabs(nil, "professions")
-check("professions opens as its own tab", #profTabs == 1 and profTabs[1] == "professions" and profActive == "professions")
+local profTabs, profActive = JustLevelGuides.NormalizeTabs(nil, "prof-alchemy")
+check("a profession opens as its own tab", #profTabs == 1 and profTabs[1] == "prof-alchemy" and profActive == "prof-alchemy")
 
 local function hop(from, to)
     if not from or not to or not from.map or not to.map or not from.x or not to.x then
@@ -280,6 +280,22 @@ check("horde first aid book is Balai", aid[1].npcName == "Balai Lok'Wein" and ai
 local aidArtisan = JustLevelProfessions.Steps({ skill("First Aid", 225, 225) }, "Alliance", 36, stormwind, hop)
 check("alliance triage is the Theramore doctor", aidArtisan[1].npcName == "Doctor Gustaf VanHowzen")
 
+local function checkOneProfession()
+    local learn = JustLevelProfessions.Guide("Alchemy", nil, "Alliance", 20, stormwind, hop)
+    check("an unlearned profession points at the nearest trainer", learn[1].npcName == "Lilyssia Nightbreeze" and learn[1].guide == "prof-alchemy")
+    check("the learn sentence names the profession", learn[1].detail == "Train with Lilyssia Nightbreeze here in Stormwind to learn Alchemy")
+
+    local one = JustLevelProfessions.Guide("Alchemy", skill("Alchemy", 60, 75), "Alliance", 20, stormwind, hop)
+    check("one profession trains on its own", one[1].npcName == "Lilyssia Nightbreeze" and one[1].guide == "prof-alchemy")
+
+    local waitingOne, waitingText = JustLevelProfessions.Guide("First Aid", skill("First Aid", 80, 150), "Horde", 20, { map = 1454, x = 0.34, y = 0.84 }, hop)
+    check("one profession says when the next rank opens", #waitingOne == 0 and waitingText == "First Aid is 80 / 150. The next rank opens at 125.")
+
+    local capped, cappedText = JustLevelProfessions.Guide("Mining", skill("Mining", 300, 300), "Alliance", 60, stormwind, hop)
+    check("one finished profession is at 300", #capped == 0 and cappedText == "Mining is already at 300.")
+end
+checkOneProfession()
+
 local function sameList(a, b)
     if #a ~= #b then
         return false
@@ -330,6 +346,95 @@ check("search finds the sleeping bag in Extra", foundSleeping and bagRows[1].kin
 
 local noneRows = JustLevelGuides.Query("zzzz")
 check("search can miss", #noneRows == 0)
+
+local function checkProfessionFolders()
+    local function guidesUntilHeader(rows, header)
+        local names = {}
+        local started
+        for i = 1, #rows do
+            local row = rows[i]
+            if not started then
+                if row.kind == "header" and row.text == header then
+                    started = row
+                end
+            elseif row.kind == "header" then
+                break
+            elseif row.kind == "guide" then
+                names[#names + 1] = row.guide.name
+            end
+        end
+        return names, started
+    end
+
+    local function hasName(list, name)
+        for i = 1, #list do
+            if list[i] == name then
+                return true
+            end
+        end
+        return false
+    end
+
+    local learned = {
+        professions = {
+            Alchemy = { name = "Alchemy", rank = 60, maxRank = 75, active = true },
+            Cooking = { name = "Cooking", rank = 20, maxRank = 75, active = true },
+            Mining = { name = "Mining", rank = 40, maxRank = 75, active = false },
+        },
+    }
+    local tree = JustLevelGuides.Query("", learned)
+    local activeNames, profHeader = guidesUntilHeader(tree, "Professions")
+    local inactiveNames, inactiveHeader = guidesUntilHeader(tree, "Inactive")
+    check("learned professions are listed by name", profHeader and profHeader.open and activeNames[1] == "Alchemy" and activeNames[2] == "Cooking" and #activeNames == 2)
+    check("inactive starts closed", inactiveHeader and not inactiveHeader.open and inactiveHeader.depth == 1 and #inactiveNames == 0)
+
+    local opened = JustLevelGuides.Query("", learned, nil, { ["Professions/Inactive"] = true })
+    local openedInactive = guidesUntilHeader(opened, "Inactive")
+    check("inactive holds the other professions", openedInactive[1] == "Blacksmithing" and hasName(openedInactive, "Mining") and hasName(openedInactive, "First Aid") and not hasName(openedInactive, "Alchemy") and not hasName(openedInactive, "Cooking") and #openedInactive == 10)
+
+    local alchemyRow, miningRow, smithRow
+    for i = 1, #opened do
+        local row = opened[i]
+        if row.guide and row.guide.name == "Alchemy" then
+            alchemyRow = row
+        elseif row.guide and row.guide.name == "Mining" then
+            miningRow = row
+        elseif row.guide and row.guide.name == "Blacksmithing" then
+            smithRow = row
+        end
+    end
+    check("profession rows use the profession name and rank", alchemyRow.guide.name == "Alchemy" and alchemyRow.depth == 1 and alchemyRow.blurb == "60 / 75" and miningRow.depth == 2 and miningRow.blurb == "40 / 75" and smithRow.blurb == "Learn it")
+
+    local searched = JustLevelGuides.Query("inact", learned)
+    local searchedNames, searchedHeader = guidesUntilHeader(searched, "Inactive")
+    check("searching inactive opens that folder", searchedHeader and searchedHeader.open and hasName(searchedNames, "Blacksmithing") and not hasName(guidesUntilHeader(searched, "Professions"), "Alchemy"))
+
+    local shut = JustLevelGuides.Query("", nil, nil, { Dungeons = false })
+    local sawDungeonGuide, sawDungeonFolder = false, false
+    for i = 1, #shut do
+        if shut[i].kind == "header" and shut[i].text == "Dungeons" and shut[i].open == false then
+            sawDungeonFolder = true
+        end
+        if shut[i].guide and shut[i].guide.id == "dungeon" then
+            sawDungeonGuide = true
+        end
+    end
+    check("a closed folder hides its guides", sawDungeonFolder and not sawDungeonGuide)
+
+    local profCount = 0
+    for i = 1, #JustLevelGuides.LIST do
+        local guide = JustLevelGuides.LIST[i]
+        if guide.profession then
+            profCount = profCount + 1
+            if guide.name ~= guide.profession or guide.name:find("Active", 1, true) or guide.name:find("Inactive", 1, true) then
+                profCount = -100
+            end
+        end
+    end
+    check("twelve professions and no active label", profCount == 12)
+    check("skill scan is empty outside the game", #JustLevelProfessions.Scan() == 0)
+end
+checkProfessionFolders()
 
 local function classGuides(player, text)
     local rows = JustLevelGuides.Query(text, player)
@@ -793,7 +898,7 @@ local function everyQuest()
     return true
 end
 check("dynamic stays in Leveling", hasId(sectionIds(human, everyQuest, "Leveling"), "dynamic"))
-check("professions stay put", hasId(sectionIds(human, everyQuest, "Professions"), "professions"))
+check("professions stay put", hasId(sectionIds(human, everyQuest, "Professions"), "prof-alchemy"))
 check("a dungeon guide stays in its bracket", hasId(sectionIds(human, everyQuest, "Dungeons 1-19"), "rfc")
     and not hasId(sectionIds(human, everyQuest, "Completed"), "rfc"))
 check("a fully finished extra list drops the section", #sectionIds(human, everyQuest, "Extra") == 0)
