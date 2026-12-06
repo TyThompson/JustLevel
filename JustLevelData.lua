@@ -144,16 +144,7 @@ local function questTag(questId)
 end
 
 local function isCompleted(questId)
-    if C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted then
-        local ok, result = pcall(C_QuestLog.IsQuestFlaggedCompleted, questId)
-        if ok then
-            return result and true or false
-        end
-    end
-    if IsQuestFlaggedCompleted then
-        return IsQuestFlaggedCompleted(questId) and true or false
-    end
-    return false
+    return JustLevelGuides.QuestCompleted(questId)
 end
 
 local function eachLog(fn)

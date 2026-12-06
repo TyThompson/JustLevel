@@ -633,6 +633,135 @@ check("a quest zone can belong to the dungeon", JustLevelGuides.Owns(rfc, 2437, 
 check("another zone does not", not JustLevelGuides.Owns(rfc, 40, nil))
 check("a parent zone counts", JustLevelGuides.Owns(rfc, 99999, 2437))
 
+local function sectionIds(player, done, group, text)
+    local rows = JustLevelGuides.Query(text or "", player, done)
+    local list = {}
+    local on = false
+    for i = 1, #rows do
+        if rows[i].kind == "header" then
+            on = rows[i].text == group
+        elseif on and rows[i].guide then
+            list[#list + 1] = rows[i].guide.id
+        end
+    end
+    return list
+end
+
+local function countGuides(rows)
+    local n = 0
+    for i = 1, #rows do
+        if rows[i].kind == "guide" then
+            n = n + 1
+        end
+    end
+    return n
+end
+
+local letter = { [3100] = true }
+local openRows = JustLevelGuides.Query("", human, {})
+local doneRows = JustLevelGuides.Query("", human, letter)
+check("a finished quest leaves its section", not hasId(sectionIds(human, letter, "Warrior"), "class-3100-1"))
+check("a finished quest is listed under Completed", hasId(sectionIds(human, letter, "Completed"), "class-3100-1"))
+check("finishing a quest moves the guide", countGuides(openRows) == countGuides(doneRows))
+
+local lastHeader, completedHeaders = nil, 0
+for i = 1, #doneRows do
+    if doneRows[i].kind == "header" then
+        lastHeader = doneRows[i].text
+        if lastHeader == "Completed" then
+            completedHeaders = completedHeaders + 1
+        end
+    end
+end
+check("Completed is one section at the end", completedHeaders == 1 and lastHeader == "Completed")
+
+local partialBart = { [1639] = true, [1640] = true }
+check("a partial chain stays in its section", hasId(sectionIds(human, partialBart, "Warrior"), "class-1667-all"))
+check("a partial chain is not completed", not hasId(sectionIds(human, partialBart, "Completed"), "class-1667-all"))
+
+local fullBart = { [1639] = true, [1640] = true, [1665] = true, [1666] = true, [1667] = true }
+check("a finished chain leaves Warrior", not hasId(sectionIds(human, fullBart, "Warrior"), "class-1667-all"))
+check("a finished chain is under Completed", hasId(sectionIds(human, fullBart, "Completed"), "class-1667-all"))
+
+local namedDone = JustLevelGuides.Query("simple letter", human, letter)
+check("search finds a finished quest under Completed", namedDone[1].text == "Completed" and namedDone[2].guide.id == "class-3100-1")
+check("searching the old section hides the finished quest",
+    not hasId(sectionIds(human, letter, "Warrior", "warrior"), "class-3100-1")
+    and not hasId(sectionIds(human, letter, "Completed", "warrior"), "class-3100-1"))
+
+local hunter = { class = "HUNTER", race = "Orc", faction = "Horde" }
+local beast = JustLevelGuides.ById("class-6081-130")
+local beastDone = {}
+for q = 1, #beast.quests do
+    local quest = beast.quests[q]
+    local id = (q == 1 and quest.ids and quest.ids[2]) or quest.id
+    beastDone[id] = true
+end
+check("any breadcrumb id finishes that quest", hasId(sectionIds(hunter, beastDone, "Completed"), beast.id))
+beastDone[beast.quests[#beast.quests].id] = nil
+check("one open quest keeps the chain in its section", hasId(sectionIds(hunter, beastDone, "Hunter"), beast.id))
+
+local knapsackDone = { [626] = true }
+check("a finished bag chain leaves Extra", not hasId(sectionIds(human, knapsackDone, "Extra"), "knapsack"))
+check("a finished bag chain is under Completed", hasId(sectionIds(human, knapsackDone, "Completed"), "knapsack"))
+check("an unfinished sibling stays in Extra", hasId(sectionIds(human, knapsackDone, "Extra"), "sleepingbag"))
+
+check("alliance discs finish on the alliance voucher", hasId(sectionIds(human, { [2439] = true }, "Completed"), "discs"))
+check("the alliance voucher does not finish horde discs", hasId(sectionIds(orc, { [2439] = true }, "Extra"), "discs"))
+check("horde discs finish on the horde voucher", hasId(sectionIds(orc, { [2440] = true }, "Completed"), "discs"))
+
+local bagDone = {
+    [79008] = true, [79192] = true, [79980] = true, [79974] = true,
+    [79975] = true, [79976] = true, [80001] = true,
+}
+check("a finished sleeping bag leaves Extra", not hasId(sectionIds(human, bagDone, "Extra"), "sleepingbag"))
+check("a finished sleeping bag is under Completed", hasId(sectionIds(human, bagDone, "Completed"), "sleepingbag"))
+check("the alliance note does not finish the horde bag", hasId(sectionIds(orc, bagDone, "Extra"), "sleepingbag"))
+bagDone[80001] = nil
+check("the bag stays in Extra until the fire is rekindled", hasId(sectionIds(human, bagDone, "Extra"), "sleepingbag"))
+
+local coreDone = { [7487] = true }
+check("either core quest finishes Molten Core", hasId(sectionIds(human, coreDone, "Completed"), "moltencore"))
+check("a finished key leaves Attune", not hasId(sectionIds(human, coreDone, "Attune"), "moltencore"))
+check("onyxia stays in Attune", hasId(sectionIds(human, coreDone, "Attune"), "onyxia-alliance"))
+
+local onyxia = JustLevelGuides.ById("onyxia-alliance")
+local onyxiaDone = {}
+for q = 1, #onyxia.quests do
+    onyxiaDone[onyxia.quests[q].id] = true
+end
+check("a finished onyxia chain leaves Attune", not hasId(sectionIds(human, onyxiaDone, "Attune"), "onyxia-alliance"))
+check("a finished onyxia chain is under Completed", hasId(sectionIds(human, onyxiaDone, "Completed"), "onyxia-alliance"))
+onyxiaDone[onyxia.quests[#onyxia.quests].id] = nil
+check("an open onyxia quest keeps the chain in Attune", hasId(sectionIds(human, onyxiaDone, "Attune"), "onyxia-alliance"))
+
+local function everyQuest()
+    return true
+end
+check("dynamic stays in Leveling", hasId(sectionIds(human, everyQuest, "Leveling"), "dynamic"))
+check("professions stay put", hasId(sectionIds(human, everyQuest, "Professions"), "professions"))
+check("a dungeon guide stays in Dungeons", hasId(sectionIds(human, everyQuest, "Dungeons"), "rfc"))
+check("a fully finished extra list drops the section", #sectionIds(human, everyQuest, "Extra") == 0)
+check("finished chains leave Attune", #sectionIds(human, everyQuest, "Attune") == 0)
+check("finished class quests leave Warrior", #sectionIds(human, everyQuest, "Warrior") == 0)
+
+check("no completion api means a quest is open", JustLevelGuides.QuestCompleted(3100) == false)
+C_QuestLog = { IsQuestFlaggedCompleted = function(id) return id == 3100 end }
+check("the quest log moves a finished quest", hasId(sectionIds(human, nil, "Completed"), "class-3100-1"))
+check("the quest log hides it from Warrior", not hasId(sectionIds(human, nil, "Warrior"), "class-3100-1"))
+C_QuestLog = { IsQuestFlaggedCompleted = function() error("unavailable") end }
+check("a failed completion query leaves the quest open", JustLevelGuides.QuestCompleted(3100) == false)
+C_QuestLog = nil
+function IsQuestFlaggedCompleted(id)
+    return id == 626
+end
+check("the global completion query finishes the knapsack", hasId(sectionIds(human, nil, "Completed"), "knapsack"))
+check("the global query hides the knapsack from Extra", not hasId(sectionIds(human, nil, "Extra"), "knapsack"))
+IsQuestFlaggedCompleted = nil
+
+local skipped = JustLevelGuides.ById(JustLevelGuides.NextClass(human, letter))
+check("the next class chain skips a finished one", skipped.class == "WARRIOR" and skipped.id ~= "class-3100-1")
+
 if fails > 0 then
     io.write(string.format("%d failed\n", fails))
     os.exit(1)
