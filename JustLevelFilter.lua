@@ -783,6 +783,116 @@ local function cheapestInsert(path, origin, detour, travel)
     return bestExtra, bestPos
 end
 
+-- Shortest Path Forever refuses the whole route when one stop is not a place
+-- it can draw. A held stop that names its quest also arrives on the client's
+-- quest blob, which is the whole objective area, so the arrow hides while the
+-- pin is still ahead. The radius is the arrival, and the quest id stays off.
+local function finiteNumber(value)
+    return type(value) == "number" and value == value and value > -math.huge and value < math.huge
+end
+
+local function wholeId(value)
+    return finiteNumber(value) and value >= 1 and value % 1 == 0
+end
+
+local function unitFraction(value)
+    if not finiteNumber(value) then
+        return nil
+    end
+    if value > 1 then
+        value = value / 100
+    end
+    if value < 0 or value > 1.02 then
+        return nil
+    end
+    if value > 1 then
+        return 1
+    end
+    return value
+end
+
+local function idList(list)
+    if type(list) ~= "table" then
+        return nil
+    end
+    local copy = {}
+    for i = 1, #list do
+        if wholeId(list[i]) then
+            copy[#copy + 1] = list[i]
+        end
+    end
+    if #copy == 0 then
+        return nil
+    end
+    return copy
+end
+
+function JustLevelFilter.RouteStop(step)
+    if type(step) ~= "table" or step.skipped then
+        return nil
+    end
+    if not wholeId(step.map) then
+        return nil
+    end
+    local x, y = unitFraction(step.x), unitFraction(step.y)
+    if not x or not y then
+        return nil
+    end
+    local stop = { map = step.map, x = x, y = y }
+    local title = step.routeTitle or step.title
+    if type(title) == "string" and title ~= "" then
+        stop.title = title
+    end
+    if type(step.stopKind) == "string" and step.stopKind ~= "" then
+        stop.kind = step.stopKind
+    end
+    if step.hold == true then
+        stop.hold = true
+        if finiteNumber(step.radius) and step.radius >= 0 then
+            stop.radius = step.radius
+        end
+    elseif wholeId(step.questId) then
+        stop.questID = step.questId
+    end
+    if wholeId(step.npcId) then
+        stop.npc = step.npcId
+    end
+    local handins = idList(step.handins)
+    if handins then
+        stop.handins = handins
+    end
+    return stop
+end
+
+function JustLevelFilter.RouteStops(steps, limit)
+    local stops = {}
+    if type(steps) ~= "table" then
+        return stops
+    end
+    if limit == nil then
+        limit = 8
+        -- A profession guide lists every rank through 300. The arrow stays on the next one.
+        local first = steps[1]
+        if first and type(first.guide) == "string" and string.sub(first.guide, 1, 5) == "prof-" then
+            limit = 1
+        end
+    end
+    limit = math.floor(tonumber(limit) or 8)
+    if limit < 1 then
+        return stops
+    end
+    for i = 1, #steps do
+        local stop = JustLevelFilter.RouteStop(steps[i])
+        if stop then
+            stops[#stops + 1] = stop
+            if #stops >= limit then
+                break
+            end
+        end
+    end
+    return stops
+end
+
 -- Insert dungeon pickups where the extra travel stays under capSeconds.
 -- The XP-per-hour order of the world steps is kept; pickups are detours.
 function JustLevelFilter.SpliceDetours(path, detours, origin, travel, capSeconds)
