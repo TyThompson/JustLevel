@@ -18,7 +18,7 @@ Options live under Options → AddOns → JustLevel, or `/jl options`.
 - Filter out escort quests.
 - Add dungeon quest pickups to the dynamic route. Givers in range are inserted when the detour is under 8 minutes. The Dungeon quests guide still lists all of them.
 
-The first row is the current step. **Skip** drops it until you reload. A talk or kill step shows a target button. A quest item you have to use shows beside the pane.
+The first row is the current step. **Skip** drops it until you reload. A talk step shows a target button. On a kill step, once you are in the objective area, a target row shows the mob and how far the quest is (2/10). Click it to target the nearest untapped one and mark it with a skull. Click again to take the next. A quest item you have to use shows beside the pane.
 
 ## Commands
 

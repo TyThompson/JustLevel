@@ -218,6 +218,261 @@ local function noteNameplate(unit)
     end
 end
 
+local KILL_AREA_YARDS = 150
+local KILL_AREA_MAP = 0.05
+
+local function playerMapPosition()
+    if not (C_Map and C_Map.GetBestMapForUnit and C_Map.GetPlayerMapPosition) then
+        return nil
+    end
+    local map = C_Map.GetBestMapForUnit("player")
+    if not map then
+        return nil
+    end
+    local pos = C_Map.GetPlayerMapPosition(map, "player")
+    if not pos then
+        return map
+    end
+    local x, y
+    if pos.GetXY then
+        x, y = pos:GetXY()
+    else
+        x, y = pos.x, pos.y
+    end
+    return map, x, y, pos
+end
+
+local function worldYards(map, playerPos, x, y)
+    if not (C_Map and C_Map.GetWorldPosFromMapPos and playerPos and CreateVector2D) then
+        return nil
+    end
+    local ok, continent, world = pcall(C_Map.GetWorldPosFromMapPos, map, playerPos)
+    if not ok or not world then
+        return nil
+    end
+    local stepPos = CreateVector2D(x, y)
+    local okStep, stepContinent, stepWorld = pcall(C_Map.GetWorldPosFromMapPos, map, stepPos)
+    if not okStep or not stepWorld then
+        return nil
+    end
+    if continent and stepContinent and continent ~= stepContinent then
+        return nil
+    end
+    local x1, y1 = world.x or world[1], world.y or world[2]
+    local x2, y2 = stepWorld.x or stepWorld[1], stepWorld.y or stepWorld[2]
+    if type(x1) ~= "number" or type(y1) ~= "number" or type(x2) ~= "number" or type(y2) ~= "number" then
+        return nil
+    end
+    local dx, dy = x1 - x2, y1 - y2
+    return math.sqrt(dx * dx + dy * dy)
+end
+
+local function objectiveRange(step)
+    if not step or not step.map or type(step.x) ~= "number" or type(step.y) ~= "number" then
+        return false, nil, nil
+    end
+    local map, x, y, pos = playerMapPosition()
+    if not map or map ~= step.map or type(x) ~= "number" or type(y) ~= "number" then
+        return false, nil, nil
+    end
+    local yards = worldYards(map, pos, step.x, step.y)
+    if yards then
+        return true, yards, KILL_AREA_YARDS
+    end
+    local dx, dy = x - step.x, y - step.y
+    return true, math.sqrt(dx * dx + dy * dy), KILL_AREA_MAP
+end
+
+local function plateUnit(plate)
+    if not plate or (plate.IsForbidden and plate:IsForbidden()) then
+        return nil
+    end
+    if type(plate.namePlateUnitToken) == "string" then
+        return plate.namePlateUnitToken
+    end
+    if plate.GetAttribute then
+        local ok, unit = pcall(plate.GetAttribute, plate, "unit")
+        if ok and type(unit) == "string" then
+            return unit
+        end
+    end
+    return nil
+end
+
+local function eachNameplate(fn)
+    if C_NamePlate and C_NamePlate.GetNamePlates then
+        local plates = C_NamePlate.GetNamePlates()
+        if type(plates) == "table" then
+            for i = 1, #plates do
+                local unit = plateUnit(plates[i])
+                if unit and UnitExists and UnitExists(unit) then
+                    fn(unit)
+                end
+            end
+            return
+        end
+    end
+    if not UnitExists then
+        return
+    end
+    for i = 1, 40 do
+        local unit = "nameplate" .. i
+        if UnitExists(unit) then
+            fn(unit)
+        end
+    end
+end
+
+local function deadUnit(unit)
+    if UnitIsDead and UnitIsDead(unit) then
+        return true
+    end
+    if UnitIsDeadOrGhost and UnitIsDeadOrGhost(unit) then
+        return true
+    end
+    return false
+end
+
+local function untapped(unit)
+    if UnitIsTapDenied then
+        local ok, denied = pcall(UnitIsTapDenied, unit)
+        if ok and denied then
+            return false
+        end
+    end
+    if not UnitIsTapped then
+        return true
+    end
+    local ok, tapped = pcall(UnitIsTapped, unit)
+    if not ok or not tapped then
+        return true
+    end
+    if UnitIsTappedByPlayer then
+        local okMine, mine = pcall(UnitIsTappedByPlayer, unit)
+        if okMine and mine then
+            return true
+        end
+    end
+    if UnitIsTappedByAllThreatList then
+        local okGroup, shared = pcall(UnitIsTappedByAllThreatList, unit)
+        if okGroup and shared then
+            return true
+        end
+    end
+    return false
+end
+
+local function exactDistance(unit)
+    if UnitDistanceSquared then
+        local ok, dist = pcall(UnitDistanceSquared, "player", unit)
+        if ok and type(dist) == "number" and dist >= 0 then
+            return math.sqrt(dist)
+        end
+    end
+    if not UnitPosition then
+        return nil
+    end
+    local ok, y1, x1, z1, instance = pcall(UnitPosition, "player")
+    if not ok or type(y1) ~= "number" then
+        return nil
+    end
+    local okUnit, y2, x2, z2, unitInstance = pcall(UnitPosition, unit)
+    if not okUnit or type(y2) ~= "number" or instance ~= unitInstance then
+        return nil
+    end
+    local dx = (type(x1) == "number" and x1 or 0) - (type(x2) == "number" and x2 or 0)
+    local dy = y1 - y2
+    local dz = (type(z1) == "number" and z1 or 0) - (type(z2) == "number" and z2 or 0)
+    return math.sqrt(dx * dx + dy * dy + dz * dz)
+end
+
+local function closenessBand(unit)
+    if not CheckInteractDistance then
+        return 0
+    end
+    local function near(index)
+        local ok, value = pcall(CheckInteractDistance, unit, index)
+        return ok and value and true or false
+    end
+    if near(3) then return 3 end
+    if near(2) then return 2 end
+    if near(1) or near(4) then return 1 end
+    return 0
+end
+
+local function objectiveNames(step)
+    local set, names = {}, {}
+    local targets = step and step.targets
+    if type(targets) ~= "table" then
+        return set, names
+    end
+    for i = 1, #targets do
+        local name = targets[i] and targets[i].name
+        if type(name) == "string" and name ~= "" and not set[name] then
+            set[name] = true
+            names[#names + 1] = name
+        end
+    end
+    return set, names
+end
+
+function JustLevel.KillTargetState(step)
+    if not step or step.kind ~= "kill" then
+        return nil
+    end
+    local set, names = objectiveNames(step)
+    if #names == 0 then
+        return nil
+    end
+    local buckets = {}
+    local seen = false
+    eachNameplate(function(unit)
+        if deadUnit(unit) or (UnitIsPlayer and UnitIsPlayer(unit)) then
+            return
+        end
+        if UnitCanAttack and not UnitCanAttack("player", unit) then
+            return
+        end
+        local name = UnitName and UnitName(unit)
+        if type(name) ~= "string" or not set[name] then
+            return
+        end
+        seen = true
+        if not untapped(unit) then
+            return
+        end
+        if type(unit) ~= "string" or not unit:match("^nameplate%d+$") then
+            return
+        end
+        local bucket = buckets[name]
+        if not bucket then
+            bucket = {}
+            buckets[name] = bucket
+        end
+        bucket[#bucket + 1] = {
+            unit = unit,
+            name = name,
+            distance = exactDistance(unit),
+            band = closenessBand(unit),
+        }
+    end)
+    local byName = {}
+    for i = 1, #names do
+        local picked = JustLevelFilter.PickKillTarget(buckets[names[i]])
+        if picked then
+            byName[names[i]] = { unit = picked.unit, name = picked.name }
+        end
+    end
+    local sameMap, distance, limit = objectiveRange(step)
+    return {
+        inArea = JustLevelFilter.InKillArea(step.kind, sameMap, distance, limit, seen),
+        names = names,
+        byName = byName,
+        seen = seen,
+        progress = step.progress,
+    }
+end
+
 local function setGuide(id)
     local guide = JustLevelGuides.ById(id)
     if type(id) ~= "string" or guide.id ~= id then
@@ -356,6 +611,7 @@ frame:RegisterEvent("ZONE_CHANGED_NEW_AREA")
 frame:RegisterEvent("PLAYER_LEVEL_UP")
 frame:RegisterEvent("BAG_UPDATE_DELAYED")
 frame:RegisterEvent("NAME_PLATE_UNIT_ADDED")
+frame:RegisterEvent("NAME_PLATE_UNIT_REMOVED")
 frame:RegisterEvent("PLAYER_TARGET_CHANGED")
 frame:RegisterEvent("PLAYER_REGEN_ENABLED")
 frame:SetScript("OnEvent", function(_, event, arg1)
@@ -403,6 +659,15 @@ frame:SetScript("OnEvent", function(_, event, arg1)
     end
     if event == "NAME_PLATE_UNIT_ADDED" then
         noteNameplate(arg1)
+        if JustLevelUI.RefreshKillWindow then
+            JustLevelUI.RefreshKillWindow()
+        end
+        return
+    end
+    if event == "NAME_PLATE_UNIT_REMOVED" then
+        if JustLevelUI.RefreshKillWindow then
+            JustLevelUI.RefreshKillWindow()
+        end
         return
     end
     if event == "PLAYER_TARGET_CHANGED" then

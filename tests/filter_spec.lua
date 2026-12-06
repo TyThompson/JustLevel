@@ -321,6 +321,46 @@ local gorge = JustLevelGuides.DungeonRoute(brd, {}, { map = 1427, x = 0.3, y = 0
 local steppes = JustLevelGuides.DungeonRoute(brd, {}, { map = 1428, x = 0.3, y = 0.4 }, hop, nil)
 check("blackrock uses the nearer mountain door", gorge[1].map == 1427 and steppes[1].map == 1428)
 
+check("progress uses the client counts", JustLevelFilter.KillProgressText(JustLevelFilter.ObjectiveProgress(2, 10)) == "2/10")
+check("progress reads the objective line", JustLevelFilter.KillProgressText(JustLevelFilter.ObjectiveProgress(nil, nil, "Kurzen Commando slain: 2/10")) == "2/10")
+check("progress clamps a surplus", JustLevelFilter.KillProgressText(JustLevelFilter.ObjectiveProgress(12, 10)) == "10/10")
+check("progress ignores a goal of none", JustLevelFilter.ObjectiveProgress(nil, nil, "Go to the camp") == nil)
+
+local nearer = JustLevelFilter.PickKillTarget({
+    { unit = "nameplate1", name = "Boar", distance = 30 },
+    { unit = "nameplate2", name = "Wolf", distance = 12 },
+})
+check("nearest measured mob wins", nearer and nearer.unit == "nameplate2")
+local banded = JustLevelFilter.PickKillTarget({
+    { unit = "nameplate1", name = "Boar", band = 1 },
+    { unit = "nameplate2", name = "Wolf", band = 3 },
+})
+check("closer band wins when nothing was measured", banded and banded.unit == "nameplate2")
+local measured = JustLevelFilter.PickKillTarget({
+    { unit = "nameplate1", name = "Boar", distance = 40 },
+    { unit = "nameplate2", name = "Wolf", band = 3 },
+})
+check("a measured mob beats one with only a band", measured and measured.unit == "nameplate1")
+check("no mobs picks none", JustLevelFilter.PickKillTarget({}) == nil)
+
+check("in the kill area by distance", JustLevelFilter.InKillArea("kill", true, 40, 150, false))
+check("nameplate means the camp", JustLevelFilter.InKillArea("kill", false, nil, nil, true))
+check("still traveling is outside", not JustLevelFilter.InKillArea("kill", true, 400, 150, false))
+check("a talk step is not a kill area", not JustLevelFilter.InKillArea("talk", true, 0, 150, true))
+
+local named = JustLevelFilter.KillTargetMacro("Kurzen Commando", false)
+check("kill macro targets the name", named and named:find("/targetexact Kurzen Commando", 1, true) and named:find("/tm [@target,harm,nodead] !8", 1, true))
+check("kill macro clears a corpse first", named and named:find("/cleartarget [nocombat][dead]", 1, true) == 1)
+local again = JustLevelFilter.KillTargetMacro("Kurzen Commando", true)
+check("a second press keeps the target so it can move on", again and not again:find("/cleartarget [nocombat]", 1, true) and again:find("/targetexact Kurzen Commando", 1, true))
+local plate = JustLevelFilter.KillPlateMacro("nameplate3")
+check("a scanned mob is targeted directly", plate and plate:find("/target nameplate3", 1, true) and plate:find("/tm [@target,harm,nodead] !8", 1, true))
+check("a bad token is refused", JustLevelFilter.KillPlateMacro("nameplate3; /quit") == nil)
+local safe = JustLevelFilter.KillClick('Say "hi"; /quit', nil, false)
+check("a name cannot add a macro line", safe and safe:find("/targetexact Say hi quit", 1, true) and not safe:find("/quit", 1, true) and #safe <= 255)
+check("the stored click stays on the name", JustLevelFilter.KillClick("Kurzen Commando", "nameplate4", true):find("/targetexact Kurzen Commando", 1, true))
+check("the precise click uses the nameplate", JustLevelFilter.KillClick("Kurzen Commando", "nameplate4", false):find("/target nameplate4", 1, true))
+
 check("a quest zone can belong to the dungeon", JustLevelGuides.Owns(rfc, 2437, nil))
 check("another zone does not", not JustLevelGuides.Owns(rfc, 40, nil))
 check("a parent zone counts", JustLevelGuides.Owns(rfc, 99999, 2437))
