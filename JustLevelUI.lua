@@ -844,7 +844,7 @@ local function applySecure()
     else
         local wants = step and step.targets and (
             step.kind == "kill" or step.kind == "talk" or step.kind == "pickup" or step.kind == "turnin"
-            or step.kind == "train" or step.kind == "buy"
+            or step.kind == "train" or step.kind == "buy" or step.kind == "use" or step.kind == "escort"
         )
         for i = 1, #targetButtons do
             local button = targetButtons[i]
@@ -862,6 +862,10 @@ local function applySecure()
                     action = "Buy"
                 elseif step.kind == "train" then
                     action = "Train"
+                elseif step.kind == "use" then
+                    action = "Use"
+                elseif step.kind == "escort" then
+                    action = "Escort"
                 end
                 button.actionText:SetText(action)
                 layoutTargetText(button, false)

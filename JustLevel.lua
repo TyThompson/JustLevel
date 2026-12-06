@@ -527,6 +527,16 @@ function JustLevel.Slash(text)
         setGuide(JustLevelGuides.PROFESSIONS)
         return
     end
+    if command == "onyxia" or command == "ony" then
+        local who = JustLevelGuides.Player()
+        local id = (who.faction == "Horde") and "onyxia-horde" or "onyxia-alliance"
+        setGuide(id)
+        return
+    end
+    if command == "mc" or command == "molten" or command == "moltencore" or command == "core" then
+        setGuide("moltencore")
+        return
+    end
     if command == "class" then
         local player = JustLevelGuides.Player()
         local done = {}
@@ -598,6 +608,7 @@ function JustLevel.Slash(text)
     end
     say("/jl toggles the pane. /jl options opens the filters.")
     say("/jl dynamic, /jl dungeon, /jl prof, and /jl class switch guides. /jl <dungeon> opens that dungeon.")
+    say("/jl onyxia and /jl mc open the attunement chains.")
     say("/jl below N and /jl above N set the level window. /jl escort toggles escorts.")
 end
 

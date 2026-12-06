@@ -1107,6 +1107,9 @@ local function classWho(guide)
 end
 
 local function classGuideSteps(guide, player, playerLevel, skip)
+    if guide.attune and guide.faction and type(player) == "table" and player.faction and player.faction ~= guide.faction then
+        return {}, metaFor(guide.id, nil, "This chain is for the " .. guide.faction .. ".", playerLevel)
+    end
     if not JustLevelGuides.Matches(guide, player) then
         local note = "This chain is for " .. classWho(guide) .. "."
         return {}, metaFor(guide.id, nil, note, playerLevel)
@@ -1194,10 +1197,10 @@ function JustLevelData.Build(settings)
     end
     local guide = settings.guide or JustLevelGuides.DYNAMIC
     local selected = JustLevelGuides.ById(guide)
-    local classGuide = (selected.class and selected.id == guide) and selected or nil
+    local questGuide = (selected.quests and selected.id == guide) and selected or nil
     if type(settings.guide) ~= "string" or selected.id ~= settings.guide then
         guide = JustLevelGuides.DYNAMIC
-        classGuide = nil
+        questGuide = nil
     end
 
     if guide == JustLevelGuides.PROFESSIONS then
@@ -1228,8 +1231,8 @@ function JustLevelData.Build(settings)
         return chainGuide(guide, faction, playerLevel, settings.skip)
     end
 
-    if classGuide then
-        return classGuideSteps(classGuide, player, playerLevel, settings.skip)
+    if questGuide then
+        return classGuideSteps(questGuide, player, playerLevel, settings.skip)
     end
 
     local origin = playerOrigin()

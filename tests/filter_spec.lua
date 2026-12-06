@@ -2,6 +2,7 @@
 
 dofile("JustLevelFilter.lua")
 dofile("JustLevelGuides.lua")
+dofile("JustLevelAttune.lua")
 dofile("JustLevelProfessions.lua")
 dofile("JustLevelClass.lua")
 dofile("JustLevelUI.lua")
@@ -505,6 +506,88 @@ local brd = JustLevelGuides.DungeonById("brd")
 local gorge = JustLevelGuides.DungeonRoute(brd, {}, { map = 1427, x = 0.3, y = 0.8 }, hop, nil)
 local steppes = JustLevelGuides.DungeonRoute(brd, {}, { map = 1428, x = 0.3, y = 0.4 }, hop, nil)
 check("blackrock uses the nearer mountain door", gorge[1].map == 1427 and steppes[1].map == 1428)
+
+local function guideIds(player, text)
+    local rows = JustLevelGuides.Query(text or "", player)
+    local list = {}
+    for i = 1, #rows do
+        if rows[i].kind == "guide" then
+            list[#list + 1] = rows[i].guide.id
+        end
+    end
+    return list
+end
+
+local function hasId(list, id)
+    for i = 1, #list do
+        if list[i] == id then
+            return true
+        end
+    end
+    return false
+end
+
+local function findStep(steps, questId, kind)
+    for i = 1, #steps do
+        if steps[i].questId == questId and (not kind or steps[i].kind == kind) then
+            return steps[i]
+        end
+    end
+end
+
+local attuneRows = JustLevelGuides.Query("attune")
+local attuneHeader = false
+for i = 1, #attuneRows do
+    if attuneRows[i].kind == "header" and attuneRows[i].text == "Attune" then
+        attuneHeader = true
+    end
+end
+check("attune is a guide section", attuneHeader)
+check("toc loads the attune chains", toc:find("JustLevelAttune.lua", 1, true) ~= nil)
+
+local both = guideIds(nil, "onyxia")
+check("both onyxia chains show until a character is known", hasId(both, "onyxia-alliance") and hasId(both, "onyxia-horde"))
+
+local alliancePlayer = { faction = "Alliance" }
+local hordePlayer = { faction = "Horde" }
+local allianceIds = guideIds(alliancePlayer, "attune")
+local hordeIds = guideIds(hordePlayer, "attune")
+check("alliance attune is Onyxia and Molten Core", hasId(allianceIds, "onyxia-alliance") and hasId(allianceIds, "moltencore") and not hasId(allianceIds, "onyxia-horde"))
+check("horde attune is Onyxia and Molten Core", hasId(hordeIds, "onyxia-horde") and hasId(hordeIds, "moltencore") and not hasId(hordeIds, "onyxia-alliance"))
+
+local allianceChain = JustLevelGuides.ClassChain("onyxia-alliance", alliancePlayer, {}, {}, {})
+check("alliance onyxia starts with Helendis", allianceChain[1].map == 1428 and allianceChain[1].kind == "pickup" and allianceChain[1].questId == 4182)
+check("the dragonkin are the next step", allianceChain[2].kind == "kill" and allianceChain[2].map == 1428)
+local haleh = findStep(allianceChain, 6501, "turnin")
+check("the dragon's eye goes to Haleh", haleh and haleh.map == 1452 and haleh.x > 0.54 and haleh.x < 0.55)
+local jail = findStep(allianceChain, 4322, "escort")
+local masquerade = findStep(allianceChain, 6403, "escort")
+check("windsor's walks stay in the chain", jail and masquerade and jail.map == 1428 and masquerade.map == 1453)
+local amulet = findStep(allianceChain, 6502, "kill")
+check("the amulet ends on Drakkisath", amulet and amulet.targets and amulet.targets[1].name == "General Drakkisath")
+
+local allianceDone = {}
+local allianceGuide = JustLevelGuides.ById("onyxia-alliance")
+for i = 1, #allianceGuide.quests do
+    allianceDone[allianceGuide.quests[i].id] = true
+end
+check("a finished alliance chain is empty", #JustLevelGuides.ClassChain("onyxia-alliance", alliancePlayer, allianceDone, {}, {}) == 0)
+
+local hordeChain = JustLevelGuides.ClassChain("onyxia-horde", hordePlayer, {}, {}, {})
+check("horde onyxia starts in Kargath", hordeChain[1].map == 1418 and hordeChain[1].questId == 98325 and hordeChain[1].kind == "talk")
+local command = findStep(hordeChain, 4903, "pickup")
+check("warlord's command uses Goretooth's item", command and command.item and command.item.id == 12563)
+local axtroz = findStep(hordeChain, 6585, "kill")
+check("axtroz is on the wetlands road", axtroz and axtroz.map == 1437 and axtroz.x > 0.8)
+local ember = findStep(hordeChain, 6570, "turnin")
+check("emberstrife is a talk, not an item button", ember and ember.map == 1445 and not ember.item)
+check("the horde amulet comes from Rexxar", findStep(hordeChain, 6602, "turnin") and findStep(hordeChain, 6602, "turnin").npcId == 10182)
+
+local coreChain = JustLevelGuides.ClassChain("moltencore", alliancePlayer, {}, {}, {})
+check("molten core starts at Lothos", coreChain[1].kind == "pickup" and coreChain[1].questId == 7848 and coreChain[1].npcId == 14387)
+check("the core fragment is a click inside the mountain", coreChain[2].kind == "object" and coreChain[2].map == 1428)
+check("questie's duplicate id finishes the core", #JustLevelGuides.ClassChain("moltencore", hordePlayer, { [7487] = true }, {}, {}) == 0)
+check("slash finds molten core", JustLevelGuides.Find("mc").id == "moltencore" and JustLevelGuides.Find("molten core").id == "moltencore")
 
 check("progress uses the client counts", JustLevelFilter.KillProgressText(JustLevelFilter.ObjectiveProgress(2, 10)) == "2/10")
 check("progress reads the objective line", JustLevelFilter.KillProgressText(JustLevelFilter.ObjectiveProgress(nil, nil, "Kurzen Commando slain: 2/10")) == "2/10")
