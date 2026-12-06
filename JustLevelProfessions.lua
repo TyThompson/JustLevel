@@ -175,6 +175,21 @@ local function nearer(hop, name, bestHop, bestName)
     return false
 end
 
+local function nearestSource(name, cap, faction, origin, travel)
+    local best, bestHop
+    local list = SOURCES[name]
+    for s = 1, #list do
+        local source = list[s]
+        if serves(source, faction) and teaches(source, cap) and source.map then
+            local hop = hopSeconds(travel, origin, source)
+            if nearer(hop, source.name, bestHop, best and best.name) then
+                best, bestHop = source, hop
+            end
+        end
+    end
+    return best, bestHop
+end
+
 local function sentence(source, profession, floor, cap, playerLevel, needLevel)
     local range = floor .. " - " .. cap
     local where
@@ -251,19 +266,9 @@ function JustLevelProfessions.Steps(skills, faction, playerLevel, origin, travel
             if not cap then
                 capped = capped + 1
             elseif not gate or rank < gate.skill then
-                -- Still working the current bracket.
+                -- Still working the current bracket. Each profession guide previews the stop.
             else
-                local best, bestHop
-                local list = SOURCES[name]
-                for s = 1, #list do
-                    local source = list[s]
-                    if serves(source, faction) and teaches(source, cap) and source.map then
-                        local hop = hopSeconds(travel, origin, source)
-                        if nearer(hop, source.name, bestHop, best and best.name) then
-                            best, bestHop = source, hop
-                        end
-                    end
-                end
+                local best, bestHop = nearestSource(name, cap, faction, origin, travel)
                 if best then
                     steps[#steps + 1] = makeStep(name, best, bracketFloor(cap), cap, playerLevel, gate.level, bestHop)
                 end
@@ -419,17 +424,7 @@ local function learnSteps(name, faction, playerLevel, origin, travel)
     faction = (faction == "Horde") and "Horde" or "Alliance"
     travel = travel or defaultTravel
     origin = origin or {}
-    local best, bestHop
-    local list = SOURCES[name]
-    for s = 1, #list do
-        local source = list[s]
-        if serves(source, faction) and teaches(source, 75) and source.map then
-            local hop = hopSeconds(travel, origin, source)
-            if nearer(hop, source.name, bestHop, best and best.name) then
-                best, bestHop = source, hop
-            end
-        end
-    end
+    local best, bestHop = nearestSource(name, 75, faction, origin, travel)
     if not best then
         return {}, "No trainer found for " .. name .. "."
     end
@@ -442,10 +437,18 @@ end
 
 -- One profession's next stop. A missing skill is the trainer who teaches it.
 -- skill is { name, rank, maxRank } or nil when the character does not have it.
+-- A rank that is still closed still returns that stop, with a note for when it opens.
 function JustLevelProfessions.Guide(name, skill, faction, playerLevel, origin, travel)
     if not SOURCES[name] then
         return {}, nil
     end
+    faction = (faction == "Horde") and "Horde" or "Alliance"
+    playerLevel = tonumber(playerLevel) or 1
+    if playerLevel < 1 then
+        playerLevel = 1
+    end
+    travel = travel or defaultTravel
+    origin = origin or {}
     local rank = skill and tonumber(skill.rank) or 0
     local maxRank = skill and tonumber(skill.maxRank) or 0
     if maxRank <= 0 then
@@ -464,8 +467,12 @@ function JustLevelProfessions.Guide(name, skill, faction, playerLevel, origin, t
     local gate = cap and gateFor(name, cap)
     if gate and gate.skill and rank < gate.skill then
         local line = string.format("%s is %d / %d. The next rank opens at %d.", name, rank, maxRank, gate.skill)
-        if gate.level and (tonumber(playerLevel) or 1) < gate.level then
+        if gate.level and playerLevel < gate.level then
             line = line .. " Requires level " .. gate.level .. "."
+        end
+        local best, bestHop = nearestSource(name, cap, faction, origin, travel)
+        if best then
+            steps = { makeStep(name, best, bracketFloor(cap), cap, playerLevel, gate.level, bestHop) }
         end
         return steps, line
     end
