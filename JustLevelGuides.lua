@@ -7,7 +7,6 @@
 JustLevelGuides = JustLevelGuides or {}
 
 JustLevelGuides.DYNAMIC = "dynamic"
-JustLevelGuides.DUNGEON = "dungeon"
 JustLevelGuides.SLEEPING_BAG = "sleepingbag"
 JustLevelGuides.KNAPSACK = "knapsack"
 JustLevelGuides.DISCS = "discs"
@@ -16,9 +15,6 @@ JustLevelGuides.RED_BAG = "redbag"
 JustLevelGuides.POST = "post"
 -- Closed until the player opens it. The professions they have stay in Professions.
 JustLevelGuides.INACTIVE_FOLDER = "Professions/Inactive"
-
--- A dungeon giver is "on the way" when the detour is shorter than this.
-JustLevelGuides.DETOUR_CAP_SECONDS = 8 * 60
 
 -- Filled by the files in Dungeons/. Each record is one instance.
 JustLevelGuides.DUNGEON_LIST = {}
@@ -30,12 +26,6 @@ JustLevelGuides.LIST = {
         name = "Dynamic",
         blurb = "Maximum experience per hour",
         group = "Leveling",
-    },
-    {
-        id = "dungeon",
-        name = "Dungeon quests",
-        blurb = "Pick up every dungeon quest in range",
-        group = "Dungeons",
     },
 }
 
@@ -153,6 +143,53 @@ function JustLevelGuides.NormalizeTabs(tabs, active)
         active = out[1]
     end
     return out, active
+end
+
+-- "Dungeon quests" used to be its own guide. A saved copy becomes the pickup
+-- setting, and that tab becomes Dynamic.
+function JustLevelGuides.MigrateSaved(db)
+    if type(db) ~= "table" then
+        return
+    end
+    local had = db.guide == "dungeon"
+    if type(db.tabs) == "table" then
+        local kept = {}
+        local seen = {}
+        local changed = false
+        for i = 1, #db.tabs do
+            local id = db.tabs[i]
+            if id == "dungeon" then
+                had = true
+                changed = true
+                id = JustLevelGuides.DYNAMIC
+            end
+            if type(id) == "string" and id ~= "" and not seen[id] then
+                seen[id] = true
+                kept[#kept + 1] = id
+            end
+        end
+        if changed then
+            db.tabs = kept
+        end
+    end
+    if not had then
+        return
+    end
+    db.dungeonPickups = true
+    if db.guide ~= "dungeon" then
+        return
+    end
+    db.guide = JustLevelGuides.DYNAMIC
+    local tabs = db.tabs
+    if type(tabs) ~= "table" then
+        return
+    end
+    for i = 1, #tabs do
+        if tabs[i] == JustLevelGuides.DYNAMIC then
+            return
+        end
+    end
+    table.insert(tabs, 1, JustLevelGuides.DYNAMIC)
 end
 
 local function contains(haystack, needle)
@@ -307,8 +344,8 @@ local function dungeonBand(name)
     return string.match(name or "", "^Dungeons (%d+%-%d+)$")
 end
 
--- Leveling, the dungeon-quest guide, then each dungeon band. Everything else
--- keeps the order it first appears. Completed is always last.
+-- Leveling, then each dungeon band. Everything else keeps the order it first
+-- appears. Completed is always last.
 local function groupRank(name)
     if name == "Leveling" then
         return 0
@@ -374,7 +411,7 @@ local function addGuides(rows, bucket, depth)
     end
 end
 
--- Dungeon quests, then each level bracket. A closed Dungeons folder hides both.
+-- Each level bracket. A closed Dungeons folder hides them.
 local function addDungeonFolders(rows, buckets, order, folders, searching)
     local bands = {}
     for i = 1, #order do

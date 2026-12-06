@@ -1511,17 +1511,11 @@ function JustLevelData.Build(settings)
     end
 
     local steps, rate, note
-    if guide == JustLevelGuides.DUNGEON then
-        steps = JustLevelFilter.NearestPath(dungeons, origin, travel, 8)
-        if #steps == 0 then
-            note = "No dungeon quests to pick up in this level range."
-        end
-    elseif fromQuestie then
+    if fromQuestie then
         local path, perHour = JustLevelFilter.GreedyPath(shortlist(world, origin, 30), origin, travel, 6)
         rate = perHour
         if settings.dungeonPickups then
-            local picks = shortlist(dungeons, origin, 12)
-            path = JustLevelFilter.SpliceDetours(path, picks, origin, travel, JustLevelGuides.DETOUR_CAP_SECONDS)
+            path = JustLevelFilter.SpliceDetours(path, dungeons, origin, travel, math.huge)
         end
         steps = trim(path, 8)
         if #steps == 0 then

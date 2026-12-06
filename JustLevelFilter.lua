@@ -452,7 +452,7 @@ function JustLevelFilter.GreedyPath(candidates, origin, travel, limit)
     return path, perHour
 end
 
--- Nearest-neighbor order. Used for the dungeon pickup guide.
+-- Nearest-neighbor order. A dungeon guide walks its pickups this way.
 function JustLevelFilter.NearestPath(candidates, origin, travel, limit)
     local pool = {}
     for i = 1, #candidates do

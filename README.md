@@ -5,7 +5,7 @@ Minimalist WoW Forever leveling addon. Questie supplies the quests. Shortest Pat
 The leveling pane opens on a **dynamic** path: the next quests ordered for the most experience per hour, using quest XP and travel time. Open guides sit in tabs along the top of the pane, and you switch them the way you switch browser tabs. **+** opens the guide window. Each section is a folder: `-` is open, `+` is closed, and a click toggles it.
 
 - **Dynamic** is the experience-per-hour path.
-- **Dungeons** holds the dungeon guides. **Dungeon quests** picks up every dungeon quest in your level range, nearest first. Each instance sits in the bracket for the level you can enter: 1-19, 20-29, 30-39, 40-49, and 50-60. A dungeon guide gathers that instance's quests, nearest first, then walks you to the entrance so you can go in and finish them. `/jl rfc` or `/jl deadmines` opens one.
+- **Dungeons** holds a guide for each instance, in the bracket for the level you can enter: 1-19, 20-29, 30-39, 40-49, and 50-60. A dungeon guide gathers that instance's quests, nearest first, then walks you to the entrance so you can go in and finish them. `/jl rfc` or `/jl deadmines` opens one.
 - **Extra** holds toys and the quest chains for bags of 14 slots or more.
   - **Cozy Sleeping Bag** is the toy, from the burned remains to the bag.
   - **Explorer's Knapsack** (14) is Cortello's Riddle.
@@ -24,7 +24,7 @@ Options live under Options → AddOns → JustLevel, or `/jl options`.
 
 - Levels below you, and levels above you. Quests outside that window are left out.
 - Filter out escort quests.
-- Add dungeon quest pickups to the dynamic route. Givers in range are inserted when the detour is under 8 minutes. The Dungeon quests guide still lists all of them.
+- Pick up every dungeon quest in range. Givers in your level window are added to the dynamic route. A dungeon guide still gathers that instance's quests, then walks you to the entrance.
 
 The first row is the current step. **Skip** drops it until you reload. A talk step shows a target button. On a kill step, once you are in the objective area, a target row shows the mob and how far the quest is (2/10). Click it to target the nearest untapped one and mark it with a skull. Click again to take the next. A quest item you have to use shows beside the pane.
 
@@ -32,8 +32,8 @@ The first row is the current step. **Skip** drops it until you reload. A talk st
 
 - `/jl` shows or hides the pane
 - `/jl options`
-- `/jl dynamic`, `/jl dungeon`, `/jl prof`, `/jl alchemy`, `/jl class`, `/jl onyxia`, `/jl mc`, `/jl rfc`, `/jl deadmines`, and the other dungeon and profession names
+- `/jl dynamic`, `/jl prof`, `/jl alchemy`, `/jl class`, `/jl onyxia`, `/jl mc`, `/jl rfc`, `/jl deadmines`, and the other dungeon and profession names
 - `/jl below N` and `/jl above N` (0–20)
-- `/jl escort` and `/jl dungeonpickups`
+- `/jl escort` toggles escorts. `/jl dungeon` toggles picking up every dungeon quest in range.
 
 Requires Questie (and QuestieDB) plus Shortest Path Forever. The pane still lists steps if Shortest Path is missing; it just does not draw the route.
