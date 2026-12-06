@@ -1,15 +1,33 @@
--- Leveling pane, guide menu, target buttons, quest item, and options.
+-- Leveling pane, guide tabs, guide window, target buttons, quest item, and options.
 
 JustLevelUI = JustLevelUI or {}
 
 local db
 local onGuide, onSkip, onChanged
-local pane, menu, itemButton
+local pane, picker, itemButton
 local rows = {}
 local targetButtons = {}
+local tabButtons = {}
+local tabClip
+local tabScroll = 0
+local revealedGuide
+local leftArrow, rightArrow
+local overflowMenu
+local overflowButtons = {}
+local overflowSide
+local overflowToken
+local TAB_LEFT = 6
+local TAB_RIGHT = 32
+local ARROW_W = 18
+local ARROW_GAP = 2
+local ARROW_SPACE = ARROW_W + ARROW_GAP
+local pickerRows = {}
+local pickerScroll, pickerSlider, pickerContent, pickerSearch, pickerEmpty
+local sliderGuard = false
 local shown = {}
 local shownMeta = {}
 local secureDirty = false
+local paneVisibilityDirty = false
 
 local BACKDROP = {
     bgFile = "Interface/ChatFrame/ChatFrameBackground",
@@ -51,9 +69,585 @@ local function restorePoint(frame)
     end
 end
 
-local function hideMenu()
-    if menu then
-        menu:Hide()
+local function hidePicker()
+    if picker then
+        picker:Hide()
+    end
+end
+
+-- Which open tabs are cut off, and which side arrows that needs.
+-- widths are tab widths. gap is the space between tabs. scroll is the offset.
+-- fullWidth is the header before arrows. arrowSpace is what one arrow takes,
+-- including the gap beside the tabs. A tab is cut off when any of it sits
+-- outside the visible span, even if part of the name still shows.
+-- Scroll that is already at the end stays pinned to the end once an arrow
+-- takes space, so the last tab does not slide under the new arrow.
+function JustLevelUI.TabOverflow(widths, gap, scroll, fullWidth, arrowSpace)
+    local result = {
+        scroll = 0,
+        available = 0,
+        maxScroll = 0,
+        left = {},
+        right = {},
+        showLeft = false,
+        showRight = false,
+    }
+    if type(widths) ~= "table" then
+        return result
+    end
+    gap = tonumber(gap) or 0
+    scroll = tonumber(scroll) or 0
+    fullWidth = tonumber(fullWidth) or 0
+    arrowSpace = tonumber(arrowSpace) or 0
+    if arrowSpace < 0 then
+        arrowSpace = 0
+    end
+    local n = #widths
+    local total = 0
+    for i = 1, n do
+        total = total + (tonumber(widths[i]) or 0)
+    end
+    if n > 1 then
+        total = total + (n - 1) * gap
+    end
+    local showLeft = false
+    local showRight = false
+    local pinEnd = false
+    for _ = 1, 4 do
+        local reserve = 0
+        if showLeft then
+            reserve = reserve + arrowSpace
+        end
+        if showRight then
+            reserve = reserve + arrowSpace
+        end
+        local available = fullWidth - reserve
+        if available < 1 then
+            available = 1
+        end
+        local maxScroll = total - available
+        if maxScroll < 0 then
+            maxScroll = 0
+        end
+        local clamped = scroll
+        if pinEnd or clamped > maxScroll then
+            clamped = maxScroll
+        end
+        if clamped < 0 then
+            clamped = 0
+        end
+        pinEnd = clamped >= maxScroll
+        local viewRight = clamped + available
+        local nextLeft = {}
+        local nextRight = {}
+        local cursor = 0
+        for i = 1, n do
+            local width = tonumber(widths[i]) or 0
+            local edgeRight = cursor + width
+            if cursor < clamped then
+                nextLeft[#nextLeft + 1] = i
+            end
+            if edgeRight > viewRight then
+                nextRight[#nextRight + 1] = i
+            end
+            cursor = edgeRight + gap
+        end
+        result.scroll = clamped
+        result.available = available
+        result.maxScroll = maxScroll
+        result.left = nextLeft
+        result.right = nextRight
+        result.showLeft = #nextLeft > 0
+        result.showRight = #nextRight > 0
+        if result.showLeft == showLeft and result.showRight == showRight then
+            return result
+        end
+        showLeft = result.showLeft
+        showRight = result.showRight
+        scroll = clamped
+    end
+    return result
+end
+
+-- Move scroll so tab `index` sits fully inside the visible span.
+function JustLevelUI.ScrollToReveal(widths, gap, scroll, available, index)
+    scroll = tonumber(scroll) or 0
+    if type(widths) ~= "table" or type(index) ~= "number" or index < 1 or index > #widths then
+        return scroll
+    end
+    gap = tonumber(gap) or 0
+    available = tonumber(available) or 0
+    local cursor = 0
+    for i = 1, index - 1 do
+        cursor = cursor + (tonumber(widths[i]) or 0) + gap
+    end
+    local edgeRight = cursor + (tonumber(widths[index]) or 0)
+    if cursor < scroll then
+        return cursor
+    end
+    if edgeRight > scroll + available then
+        return edgeRight - available
+    end
+    return scroll
+end
+
+local refreshTabs
+local refreshPicker
+
+local function tabIsOpen(id)
+    local tabs = db and db.tabs or {}
+    for i = 1, #tabs do
+        if tabs[i] == id then
+            return true
+        end
+    end
+    return false
+end
+
+local function closeTab(id)
+    if not db or type(db.tabs) ~= "table" then
+        return
+    end
+    local kept = {}
+    local removedAt
+    for i = 1, #db.tabs do
+        if db.tabs[i] == id then
+            removedAt = i
+        else
+            kept[#kept + 1] = db.tabs[i]
+        end
+    end
+    if not removedAt then
+        return
+    end
+    local wasActive = db.guide == id
+    db.tabs = kept
+    if wasActive then
+        db.guide = kept[removedAt] or kept[removedAt - 1]
+    end
+    refreshTabs()
+    refreshPicker()
+    if not wasActive then
+        return
+    end
+    if db.guide and onGuide then
+        onGuide(db.guide)
+    elseif onChanged then
+        onChanged()
+    end
+end
+
+local function paintArrowIdle(arrow)
+    if arrow and arrow:IsShown() then
+        paint(arrow, 0.14, 0.12, 0.08, 0.95)
+    end
+end
+
+local function showSideArrow(arrow, side, visible)
+    if not arrow then
+        return
+    end
+    if not visible then
+        arrow:Hide()
+        return
+    end
+    arrow:Show()
+    if overflowSide == side then
+        paint(arrow, 0.22, 0.16, 0.06, 0.98)
+    else
+        paint(arrow, 0.14, 0.12, 0.08, 0.95)
+    end
+end
+
+local function hideOverflow()
+    overflowToken = nil
+    overflowSide = nil
+    if overflowMenu then
+        overflowMenu:Hide()
+    end
+    paintArrowIdle(leftArrow)
+    paintArrowIdle(rightArrow)
+end
+
+local function armOverflowHide()
+    local token = {}
+    overflowToken = token
+    if not (C_Timer and C_Timer.After) then
+        hideOverflow()
+        return
+    end
+    C_Timer.After(0.25, function()
+        if overflowToken ~= token then
+            return
+        end
+        hideOverflow()
+    end)
+end
+
+local function wheelTabs(_, delta)
+    if not tabClip or not tabClip.maxScroll or tabClip.maxScroll <= 0 then
+        return
+    end
+    hideOverflow()
+    tabScroll = tabScroll - delta * 64
+    refreshTabs()
+end
+
+local function paintOverflowRow(button, active, hover)
+    if active or hover then
+        paint(button, 0.20, 0.16, 0.08, 0.98)
+        button.label:SetTextColor(1, 0.82, 0)
+    else
+        paint(button, 0.11, 0.11, 0.12, 0.94)
+        button.label:SetTextColor(1, 1, 1)
+    end
+end
+
+local function ensureOverflowMenu()
+    if overflowMenu then
+        return
+    end
+    overflowMenu = CreateFrame("Frame", "JustLevelTabOverflow", UIParent, "BackdropTemplate")
+    paint(overflowMenu, 0.08, 0.08, 0.09, 0.98)
+    overflowMenu:SetFrameStrata("DIALOG")
+    overflowMenu:SetClampedToScreen(true)
+    overflowMenu:EnableMouse(true)
+    overflowMenu:SetScript("OnEnter", function()
+        overflowToken = nil
+    end)
+    overflowMenu:SetScript("OnLeave", function()
+        armOverflowHide()
+    end)
+    overflowMenu:Hide()
+end
+
+local function ensureOverflowButton(index)
+    local button = overflowButtons[index]
+    if button then
+        return button
+    end
+    button = CreateFrame("Button", nil, overflowMenu, "BackdropTemplate")
+    button:SetHeight(22)
+    button.label = button:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    button.label:SetPoint("LEFT", 8, 0)
+    button.label:SetPoint("RIGHT", -8, 0)
+    button.label:SetJustifyH("LEFT")
+    button.label:SetWordWrap(false)
+    button:SetScript("OnClick", function(self)
+        local id = self.guideId
+        hideOverflow()
+        revealedGuide = nil
+        if id and onGuide then
+            onGuide(id)
+        end
+    end)
+    button:SetScript("OnEnter", function(self)
+        overflowToken = nil
+        paintOverflowRow(self, db and self.guideId == db.guide, true)
+    end)
+    button:SetScript("OnLeave", function(self)
+        paintOverflowRow(self, db and self.guideId == db.guide, false)
+        armOverflowHide()
+    end)
+    overflowButtons[index] = button
+    return button
+end
+
+local function fillOverflow(side)
+    local ids
+    if tabClip then
+        if side == "left" then
+            ids = tabClip.cutLeft
+        else
+            ids = tabClip.cutRight
+        end
+    end
+    if not ids or #ids == 0 then
+        hideOverflow()
+        return
+    end
+    local anchor = (side == "left") and leftArrow or rightArrow
+    if not anchor or not anchor:IsShown() then
+        hideOverflow()
+        return
+    end
+    local key = side .. "\0" .. (db and db.guide or "") .. "\0" .. table.concat(ids, "\0")
+    if overflowMenu and overflowMenu:IsShown() and overflowSide == side and overflowMenu.openKey == key then
+        overflowToken = nil
+        return
+    end
+    ensureOverflowMenu()
+    overflowToken = nil
+    overflowSide = side
+    overflowMenu.openKey = key
+    showSideArrow(leftArrow, "left", leftArrow and leftArrow:IsShown())
+    showSideArrow(rightArrow, "right", rightArrow and rightArrow:IsShown())
+
+    local widest = 128
+    for i = 1, #ids do
+        local guide = JustLevelGuides.ById(ids[i])
+        local name = guide.name or ids[i]
+        local w = 24 + #tostring(name) * 7
+        if w > widest then
+            widest = w
+        end
+    end
+    if widest > 230 then
+        widest = 230
+    end
+    local y = -6
+    for i = 1, #ids do
+        local button = ensureOverflowButton(i)
+        local guide = JustLevelGuides.ById(ids[i])
+        button.guideId = ids[i]
+        button.label:SetText(guide.name or ids[i])
+        paintOverflowRow(button, db and ids[i] == db.guide, false)
+        button:Show()
+        button:ClearAllPoints()
+        button:SetPoint("TOPLEFT", overflowMenu, "TOPLEFT", 6, y)
+        button:SetPoint("TOPRIGHT", overflowMenu, "TOPRIGHT", -6, y)
+        y = y - 24
+    end
+    for i = #ids + 1, #overflowButtons do
+        overflowButtons[i]:Hide()
+    end
+    overflowMenu:SetSize(widest, -y + 4)
+    overflowMenu:ClearAllPoints()
+    if side == "left" then
+        overflowMenu:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, 2)
+    else
+        overflowMenu:SetPoint("TOPRIGHT", anchor, "BOTTOMRIGHT", 0, 2)
+    end
+    overflowMenu:Show()
+end
+
+local function bindArrow(arrow, side, glyph)
+    arrow:SetSize(ARROW_W, 22)
+    paint(arrow, 0.14, 0.12, 0.08, 0.95)
+    arrow.text = arrow:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    arrow.text:SetPoint("CENTER", 0, 1)
+    arrow.text:SetText(glyph)
+    arrow:RegisterForClicks("LeftButtonUp")
+    arrow:SetScript("OnEnter", function()
+        overflowToken = nil
+        fillOverflow(side)
+    end)
+    arrow:SetScript("OnLeave", function()
+        armOverflowHide()
+    end)
+    arrow:SetScript("OnClick", function()
+        overflowToken = nil
+        fillOverflow(side)
+    end)
+    arrow:EnableMouseWheel(true)
+    arrow:SetScript("OnMouseWheel", wheelTabs)
+    local level = (pane and pane:GetFrameLevel() or 0) + 5
+    arrow:SetFrameLevel(level)
+    arrow:Hide()
+end
+
+local function createTab()
+    local tab = CreateFrame("Button", nil, tabClip, "BackdropTemplate")
+    tab:SetHeight(22)
+    tab:RegisterForClicks("LeftButtonUp", "MiddleButtonUp")
+    paint(tab, 0.11, 0.11, 0.12, 0.92)
+    tab.label = tab:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    tab.label:SetPoint("LEFT", 8, 0)
+    tab.label:SetJustifyH("LEFT")
+    tab.label:SetWordWrap(false)
+    tab.close = CreateFrame("Button", nil, tab)
+    tab.close:SetSize(16, 16)
+    tab.close:SetPoint("RIGHT", -2, 0)
+    tab.close.text = tab.close:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    tab.close.text:SetPoint("CENTER", 0, 1)
+    tab.close.text:SetText("x")
+    tab.label:SetPoint("RIGHT", tab.close, "LEFT", -2, 0)
+    tab.close:SetScript("OnClick", function()
+        if tab.guideId then
+            closeTab(tab.guideId)
+        end
+    end)
+    tab.close:SetScript("OnEnter", function(self)
+        self.text:SetTextColor(1, 0.4, 0.4)
+    end)
+    tab.close:SetScript("OnLeave", function(self)
+        if tab.guideId and db and tab.guideId == db.guide then
+            self.text:SetTextColor(1, 0.82, 0)
+        else
+            self.text:SetTextColor(0.6, 0.6, 0.6)
+        end
+    end)
+    tab:SetScript("OnClick", function(self, button)
+        if not self.guideId then
+            return
+        end
+        if button == "MiddleButton" then
+            closeTab(self.guideId)
+        elseif onGuide then
+            onGuide(self.guideId)
+        end
+    end)
+    tab:SetScript("OnEnter", function(self)
+        if db and self.guideId ~= db.guide then
+            paint(self, 0.16, 0.14, 0.1, 0.96)
+        end
+    end)
+    tab:SetScript("OnLeave", function()
+        refreshTabs()
+    end)
+    tab:EnableMouseWheel(true)
+    tab:SetScript("OnMouseWheel", wheelTabs)
+    return tab
+end
+
+local tabsRefreshing = false
+
+refreshTabs = function()
+    if tabsRefreshing or not tabClip or not db then
+        return
+    end
+    tabsRefreshing = true
+    local tabs = db.tabs or {}
+    local paneWidth = pane and pane:GetWidth() or 0
+    if paneWidth < 40 then
+        paneWidth = 320
+    end
+    local fullWidth = paneWidth - TAB_LEFT - TAB_RIGHT
+    local gap = 3
+    local widths = {}
+    for i = 1, #tabs do
+        local name = JustLevelGuides.ById(tabs[i]).name or tabs[i]
+        local w = 36 + math.min(#name, 22) * 6
+        if w < 78 then
+            w = 78
+        end
+        if w > 148 then
+            w = 148
+        end
+        widths[i] = w
+    end
+    local activeIndex
+    for i = 1, #tabs do
+        if tabs[i] == db.guide then
+            activeIndex = i
+            break
+        end
+    end
+    local scroll = tabScroll
+    local revealing = revealedGuide ~= db.guide
+    local layout
+    for _ = 1, 4 do
+        layout = JustLevelUI.TabOverflow(widths, gap, scroll, fullWidth, ARROW_SPACE)
+        if not revealing or not activeIndex then
+            break
+        end
+        local nextScroll = JustLevelUI.ScrollToReveal(widths, gap, layout.scroll, layout.available, activeIndex)
+        if nextScroll == layout.scroll then
+            break
+        end
+        scroll = nextScroll
+    end
+    if revealing then
+        revealedGuide = db.guide
+    end
+    tabScroll = layout.scroll
+    tabClip.maxScroll = layout.maxScroll
+
+    local clipLeft = TAB_LEFT
+    local clipRight = TAB_RIGHT
+    if layout.showLeft then
+        clipLeft = TAB_LEFT + ARROW_SPACE
+    end
+    if layout.showRight then
+        clipRight = TAB_RIGHT + ARROW_SPACE
+    end
+    if tabClip.insetLeft ~= clipLeft or tabClip.insetRight ~= clipRight then
+        tabClip.insetLeft = clipLeft
+        tabClip.insetRight = clipRight
+        tabClip:ClearAllPoints()
+        tabClip:SetPoint("TOPLEFT", pane, "TOPLEFT", clipLeft, -4)
+        tabClip:SetPoint("TOPRIGHT", pane, "TOPRIGHT", -clipRight, -4)
+        tabClip:SetHeight(26)
+    end
+    showSideArrow(leftArrow, "left", layout.showLeft)
+    showSideArrow(rightArrow, "right", layout.showRight)
+
+    local cutLeft, cutRight = {}, {}
+    for i = 1, #layout.left do
+        cutLeft[i] = tabs[layout.left[i]]
+    end
+    for i = 1, #layout.right do
+        cutRight[i] = tabs[layout.right[i]]
+    end
+    tabClip.cutLeft = cutLeft
+    tabClip.cutRight = cutRight
+
+    local x = -tabScroll
+    for i = 1, #tabs do
+        local tab = tabButtons[i]
+        if not tab then
+            tab = createTab()
+            tabButtons[i] = tab
+        end
+        local id = tabs[i]
+        local guide = JustLevelGuides.ById(id)
+        tab.guideId = id
+        tab.label:SetText(guide.name)
+        if id == db.guide then
+            paint(tab, 0.20, 0.16, 0.08, 0.98)
+            tab.label:SetTextColor(1, 0.82, 0)
+            tab.close.text:SetTextColor(1, 0.82, 0)
+        else
+            paint(tab, 0.11, 0.11, 0.12, 0.92)
+            tab.label:SetTextColor(0.85, 0.85, 0.85)
+            tab.close.text:SetTextColor(0.6, 0.6, 0.6)
+        end
+        tab:Show()
+        tab:ClearAllPoints()
+        tab:SetPoint("TOPLEFT", tabClip, "TOPLEFT", x, -1)
+        tab:SetSize(widths[i], 22)
+        x = x + widths[i] + gap
+    end
+    for i = #tabs + 1, #tabButtons do
+        tabButtons[i]:Hide()
+    end
+    if overflowSide == "left" and #cutLeft == 0 then
+        hideOverflow()
+    elseif overflowSide == "right" and #cutRight == 0 then
+        hideOverflow()
+    elseif overflowMenu and overflowMenu:IsShown() and overflowSide then
+        fillOverflow(overflowSide)
+    end
+    tabsRefreshing = false
+end
+
+local function combatLocked()
+    return InCombatLockdown and InCombatLockdown()
+end
+
+-- Target buttons use SecureActionButtonTemplate and are parented to the pane,
+-- so pane:Show and pane:Hide are protected while in combat.
+local function applyPaneVisibility()
+    if not pane or not db then
+        return
+    end
+    local wantShown = db.enabled and true or false
+    if not wantShown then
+        hidePicker()
+        hideOverflow()
+    end
+    if combatLocked() then
+        paneVisibilityDirty = pane:IsShown() ~= wantShown
+        return
+    end
+    paneVisibilityDirty = false
+    if wantShown then
+        pane:Show()
+    else
+        pane:Hide()
+        if itemButton then
+            itemButton:Hide()
+        end
     end
 end
 
@@ -61,7 +655,7 @@ local function layout()
     if not pane then
         return
     end
-    local y = -46
+    local y = -50
     local width = 320
     for i = 1, #rows do
         local row = rows[i]
@@ -86,16 +680,25 @@ local function layout()
     pane:SetSize(width, math.max(72, -y + 10))
     if itemButton then
         itemButton:ClearAllPoints()
-        itemButton:SetPoint("TOPLEFT", pane, "TOPRIGHT", 8, -46)
+        itemButton:SetPoint("TOPLEFT", pane, "TOPRIGHT", 8, -50)
     end
 end
 
 local function applySecure()
-    if InCombatLockdown and InCombatLockdown() then
+    if combatLocked() then
         secureDirty = true
         return
     end
     secureDirty = false
+    if not db or not db.enabled then
+        for i = 1, #targetButtons do
+            targetButtons[i]:Hide()
+        end
+        if itemButton then
+            itemButton:Hide()
+        end
+        return
+    end
     local step = shown[1]
     local wants = step and step.targets and (
         step.kind == "kill" or step.kind == "talk" or step.kind == "pickup" or step.kind == "turnin"
@@ -160,6 +763,14 @@ end
 
 function JustLevelUI.SecurePending()
     return secureDirty
+end
+
+function JustLevelUI.ApplyPaneVisibility()
+    applyPaneVisibility()
+end
+
+function JustLevelUI.PaneVisibilityPending()
+    return paneVisibilityDirty
 end
 
 function JustLevelUI.SetTargetIcon(name, texture)
@@ -230,72 +841,383 @@ local function ensureRows(count)
     end
 end
 
-local function showMenu()
-    if not menu then
-        return
+local function ensurePickerRow(index)
+    local row = pickerRows[index]
+    if row then
+        return row
     end
-    if menu:IsShown() then
-        menu:Hide()
-        return
-    end
-    menu:Show()
+    row = CreateFrame("Button", nil, pickerContent, "BackdropTemplate")
+    row.label = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    row.label:SetPoint("TOPLEFT", 8, -3)
+    row.label:SetPoint("RIGHT", -8, 0)
+    row.label:SetJustifyH("LEFT")
+    row.label:SetWordWrap(false)
+    row.blurb = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    row.blurb:SetPoint("BOTTOMLEFT", 8, 4)
+    row.blurb:SetPoint("RIGHT", -8, 0)
+    row.blurb:SetJustifyH("LEFT")
+    row.blurb:SetWordWrap(false)
+    row:SetScript("OnClick", function(self)
+        if self.guideId and onGuide then
+            onGuide(self.guideId)
+        end
+    end)
+    row:SetScript("OnEnter", function(self)
+        if self.guideId and db and self.guideId ~= db.guide then
+            paint(self, 0.16, 0.14, 0.1, 0.98)
+        end
+    end)
+    row:SetScript("OnLeave", function()
+        refreshPicker()
+    end)
+    row:EnableMouseWheel(true)
+    row:SetScript("OnMouseWheel", function(_, delta)
+        if not pickerSlider or not pickerSlider:IsShown() then
+            return
+        end
+        local value = (pickerSlider:GetValue() or 0) - delta * 36
+        local _, maxScroll = pickerSlider:GetMinMaxValues()
+        if value < 0 then
+            value = 0
+        end
+        if maxScroll and value > maxScroll then
+            value = maxScroll
+        end
+        pickerSlider:SetValue(value)
+    end)
+    pickerRows[index] = row
+    return row
 end
 
-local function buildMenu()
-    menu = CreateFrame("Frame", "JustLevelGuideMenu", pane, "BackdropTemplate")
-    paint(menu, 0.08, 0.08, 0.09, 0.98)
-    menu:SetFrameStrata("DIALOG")
-    menu:SetPoint("TOPRIGHT", pane.plus, "BOTTOMRIGHT", 0, -4)
-    menu:Hide()
-    local y = -8
-    for i = 1, #JustLevelGuides.LIST do
-        local guide = JustLevelGuides.LIST[i]
-        local button = CreateFrame("Button", nil, menu)
-        button:SetSize(210, 32)
-        button:SetPoint("TOPLEFT", 6, y)
-        button.name = button:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        button.name:SetPoint("TOPLEFT", 8, -2)
-        button.name:SetText(guide.name)
-        button.blurb = button:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        button.blurb:SetPoint("BOTTOMLEFT", 8, 2)
-        button.blurb:SetText(guide.blurb)
-        button:SetScript("OnClick", function()
-            menu:Hide()
-            if onGuide then
-                onGuide(guide.id)
-            end
-        end)
-        button:SetScript("OnEnter", function()
-            button.name:SetTextColor(1, 0.82, 0)
-        end)
-        button:SetScript("OnLeave", function(self)
-            local selected = db and db.guide == guide.id
-            if selected then
-                self.name:SetTextColor(1, 0.82, 0)
-            else
-                self.name:SetTextColor(1, 1, 1)
-            end
-        end)
-        guide.button = button
-        y = y - 34
-    end
-    menu:SetSize(222, -y + 6)
-end
+local pickerQuery = ""
+local pickerRefreshing = false
 
-local function refreshMenuChecks()
-    if not db then
+refreshPicker = function()
+    if pickerRefreshing or not picker or not pickerContent then
         return
     end
-    for i = 1, #JustLevelGuides.LIST do
-        local guide = JustLevelGuides.LIST[i]
-        if guide.button then
-            if db.guide == guide.id then
-                guide.button.name:SetTextColor(1, 0.82, 0)
-            else
-                guide.button.name:SetTextColor(1, 1, 1)
-            end
+    pickerRefreshing = true
+    local query = pickerSearch and pickerSearch:GetText() or ""
+    if pickerSearch and pickerSearch.hint then
+        if query == "" then
+            pickerSearch.hint:Show()
+        else
+            pickerSearch.hint:Hide()
         end
     end
+    if query ~= pickerQuery and pickerSlider then
+        pickerQuery = query
+        sliderGuard = true
+        pickerSlider:SetValue(0)
+        sliderGuard = false
+        pickerScroll:SetVerticalScroll(0)
+    else
+        pickerQuery = query
+    end
+
+    local specs = JustLevelGuides.Query(query, JustLevelGuides.Player())
+    local width = pickerScroll:GetWidth() or 0
+    if width < 20 then
+        width = 300
+    end
+    pickerContent:SetWidth(width)
+    local y = -2
+    local guides = 0
+    for i = 1, #specs do
+        local spec = specs[i]
+        local row = ensurePickerRow(i)
+        row:Show()
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", pickerContent, "TOPLEFT", 0, y)
+        row:SetPoint("TOPRIGHT", pickerContent, "TOPRIGHT", 0, y)
+        row.label:ClearAllPoints()
+        row.blurb:ClearAllPoints()
+        if spec.kind == "header" then
+            row.guideId = nil
+            row:EnableMouse(false)
+            row:SetHeight(18)
+            if row.SetBackdrop then
+                row:SetBackdrop(nil)
+            end
+            row.label:SetPoint("LEFT", 2, 0)
+            row.label:SetPoint("RIGHT", -2, 0)
+            row.label:SetText(spec.text)
+            row.label:SetTextColor(1, 0.82, 0)
+            row.blurb:SetText("")
+            row.blurb:Hide()
+        else
+            local guide = spec.guide
+            guides = guides + 1
+            row.guideId = guide.id
+            row:EnableMouse(true)
+            row:SetHeight(38)
+            row.blurb:Show()
+            row.label:SetPoint("TOPLEFT", 8, -3)
+            row.label:SetPoint("RIGHT", -8, 0)
+            row.blurb:SetPoint("BOTTOMLEFT", 8, 4)
+            row.blurb:SetPoint("RIGHT", -8, 0)
+            row.label:SetText(guide.name)
+            local open = tabIsOpen(guide.id)
+            local active = db and db.guide == guide.id
+            if active then
+                paint(row, 0.20, 0.16, 0.08, 0.98)
+                row.label:SetTextColor(1, 0.82, 0)
+            elseif open then
+                paint(row, 0.13, 0.12, 0.1, 0.96)
+                row.label:SetTextColor(1, 0.95, 0.8)
+            else
+                paint(row, 0.1, 0.1, 0.11, 0.94)
+                row.label:SetTextColor(1, 1, 1)
+            end
+            local blurb = guide.blurb or ""
+            if open and not active then
+                blurb = blurb .. "  ·  open"
+            elseif active then
+                blurb = blurb .. "  ·  current"
+            end
+            row.blurb:SetText(blurb)
+        end
+        y = y - row:GetHeight() - 3
+    end
+    for i = #specs + 1, #pickerRows do
+        pickerRows[i]:Hide()
+    end
+    local height = math.max(1, -y)
+    pickerContent:SetHeight(height)
+    if pickerEmpty then
+        if guides == 0 then
+            pickerEmpty:Show()
+        else
+            pickerEmpty:Hide()
+        end
+    end
+    local view = pickerScroll:GetHeight() or 0
+    local maxScroll = height - view
+    if maxScroll < 0 then
+        maxScroll = 0
+    end
+    local value = pickerSlider:GetValue() or 0
+    if value < 0 then
+        value = 0
+    end
+    if value > maxScroll then
+        value = maxScroll
+    end
+    sliderGuard = true
+    pickerSlider:SetMinMaxValues(0, maxScroll)
+    pickerSlider:SetValue(value)
+    sliderGuard = false
+    pickerScroll:SetVerticalScroll(value)
+    if maxScroll <= 1 then
+        pickerSlider:Hide()
+    else
+        pickerSlider:Show()
+    end
+    pickerRefreshing = false
+end
+
+function JustLevelUI.RefreshChrome()
+    refreshTabs()
+    if picker and picker:IsShown() then
+        refreshPicker()
+    end
+end
+
+local function savePickerPoint(frame)
+    local point, _, relativePoint, x, y = frame:GetPoint(1)
+    if point and x and y then
+        db.guidesPoint = { point = point, relativePoint = relativePoint, x = x, y = y }
+    end
+end
+
+local function togglePicker()
+    if not picker then
+        return
+    end
+    if picker:IsShown() then
+        picker:Hide()
+        return
+    end
+    if pickerSearch then
+        pickerSearch:SetText("")
+    end
+    refreshPicker()
+    picker:Show()
+end
+
+local function buildPicker()
+    picker = CreateFrame("Frame", "JustLevelGuideWindow", UIParent, "BackdropTemplate")
+    picker:SetSize(360, 460)
+    paint(picker, 0.07, 0.07, 0.08, 0.97)
+    picker:SetFrameStrata("DIALOG")
+    picker:SetClampedToScreen(true)
+    picker:SetMovable(true)
+    picker:EnableMouse(true)
+    picker:RegisterForDrag("LeftButton")
+    picker:SetScript("OnDragStart", function(self)
+        self:StartMoving()
+    end)
+    picker:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        savePickerPoint(self)
+    end)
+    picker:Hide()
+    local saved = db and db.guidesPoint
+    if type(saved) == "table" and saved.point and saved.x and saved.y then
+        picker:SetPoint(saved.point, UIParent, saved.relativePoint or saved.point, saved.x, saved.y)
+    else
+        picker:SetPoint("TOPLEFT", pane, "TOPRIGHT", 12, 0)
+    end
+
+    if UISpecialFrames then
+        local listed = false
+        for i = 1, #UISpecialFrames do
+            if UISpecialFrames[i] == "JustLevelGuideWindow" then
+                listed = true
+                break
+            end
+        end
+        if not listed then
+            UISpecialFrames[#UISpecialFrames + 1] = "JustLevelGuideWindow"
+        end
+    end
+
+    local title = picker:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    title:SetPoint("TOPLEFT", 14, -12)
+    title:SetText("Guides")
+    local note = picker:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    note:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -2)
+    note:SetText("Choose a guide. It opens in a tab.")
+
+    local close = CreateFrame("Button", nil, picker, "BackdropTemplate")
+    close:SetSize(22, 22)
+    close:SetPoint("TOPRIGHT", -8, -8)
+    paint(close, 0.14, 0.12, 0.08, 0.95)
+    close.text = close:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    close.text:SetPoint("CENTER", 0, 1)
+    close.text:SetText("x")
+    close:SetScript("OnClick", function()
+        picker:Hide()
+    end)
+
+    pickerSearch = CreateFrame("EditBox", nil, picker, "BackdropTemplate")
+    pickerSearch:SetHeight(24)
+    pickerSearch:SetPoint("TOPLEFT", 12, -52)
+    pickerSearch:SetPoint("TOPRIGHT", -12, -52)
+    pickerSearch:SetAutoFocus(false)
+    pickerSearch:SetFontObject("GameFontHighlightSmall")
+    pickerSearch:SetTextInsets(8, 8, 0, 0)
+    paint(pickerSearch, 0.04, 0.04, 0.05, 0.95)
+    pickerSearch.hint = pickerSearch:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    pickerSearch.hint:SetPoint("LEFT", 8, 0)
+    pickerSearch.hint:SetText("Search guides")
+    pickerSearch:SetScript("OnTextChanged", function()
+        refreshPicker()
+    end)
+    pickerSearch:SetScript("OnEscapePressed", function(self)
+        self:ClearFocus()
+        picker:Hide()
+    end)
+    pickerSearch:SetScript("OnEnterPressed", function(self)
+        self:ClearFocus()
+    end)
+    picker:SetScript("OnHide", function()
+        if pickerSearch then
+            pickerSearch:ClearFocus()
+        end
+    end)
+
+    pickerScroll = CreateFrame("ScrollFrame", nil, picker)
+    pickerScroll:SetPoint("TOPLEFT", 12, -84)
+    pickerScroll:SetPoint("BOTTOMRIGHT", -28, 12)
+    pickerContent = CreateFrame("Frame", nil, pickerScroll)
+    pickerContent:SetSize(300, 1)
+    pickerScroll:SetScrollChild(pickerContent)
+    pickerScroll:EnableMouseWheel(true)
+    pickerScroll:SetScript("OnMouseWheel", function(_, delta)
+        if not pickerSlider or not pickerSlider:IsShown() then
+            return
+        end
+        local value = (pickerSlider:GetValue() or 0) - delta * 36
+        local _, maxScroll = pickerSlider:GetMinMaxValues()
+        if value < 0 then
+            value = 0
+        end
+        if maxScroll and value > maxScroll then
+            value = maxScroll
+        end
+        pickerSlider:SetValue(value)
+    end)
+
+    pickerSlider = CreateFrame("Slider", nil, picker)
+    pickerSlider:SetOrientation("VERTICAL")
+    pickerSlider:SetWidth(12)
+    pickerSlider:SetPoint("TOPRIGHT", -10, -84)
+    pickerSlider:SetPoint("BOTTOMRIGHT", -10, 12)
+    pickerSlider:SetMinMaxValues(0, 0)
+    pickerSlider:SetValue(0)
+    local thumb = pickerSlider:CreateTexture(nil, "OVERLAY")
+    thumb:SetSize(12, 28)
+    if thumb.SetColorTexture then
+        thumb:SetColorTexture(0.75, 0.62, 0.35, 0.95)
+    else
+        thumb:SetTexture("Interface\\ChatFrame\\ChatFrameBackground")
+        thumb:SetVertexColor(0.75, 0.62, 0.35, 0.95)
+    end
+    pickerSlider:SetThumbTexture(thumb)
+    pickerSlider:SetScript("OnValueChanged", function(_, value)
+        if sliderGuard or not pickerScroll then
+            return
+        end
+        pickerScroll:SetVerticalScroll(value or 0)
+    end)
+
+    pickerEmpty = picker:CreateFontString(nil, "OVERLAY", "GameFontDisable")
+    pickerEmpty:SetPoint("TOP", pickerScroll, "TOP", 0, -24)
+    pickerEmpty:SetText("No guides match.")
+    pickerEmpty:Hide()
+
+    pickerScroll:SetScript("OnSizeChanged", function()
+        refreshPicker()
+    end)
+end
+
+local function buildTabBar()
+    tabClip = CreateFrame("Frame", nil, pane)
+    tabClip:SetPoint("TOPLEFT", 6, -4)
+    tabClip:SetPoint("TOPRIGHT", pane, "TOPRIGHT", -32, -4)
+    tabClip:SetHeight(26)
+    if tabClip.SetClipsChildren then
+        tabClip:SetClipsChildren(true)
+    end
+    tabClip:EnableMouseWheel(true)
+    tabClip:SetScript("OnMouseWheel", wheelTabs)
+
+    leftArrow = CreateFrame("Button", nil, pane, "BackdropTemplate")
+    leftArrow:SetPoint("TOPLEFT", pane, "TOPLEFT", TAB_LEFT, -6)
+    bindArrow(leftArrow, "left", "<")
+
+    rightArrow = CreateFrame("Button", nil, pane, "BackdropTemplate")
+    rightArrow:SetPoint("TOPRIGHT", pane, "TOPRIGHT", -TAB_RIGHT, -6)
+    bindArrow(rightArrow, "right", ">")
+
+    pane.plus = CreateFrame("Button", nil, pane, "BackdropTemplate")
+    pane.plus:SetSize(22, 22)
+    pane.plus:SetPoint("TOPRIGHT", -6, -6)
+    paint(pane.plus, 0.14, 0.12, 0.08, 0.95)
+    pane.plus.text = pane.plus:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    pane.plus.text:SetPoint("CENTER", 0, 1)
+    pane.plus.text:SetText("+")
+    pane.plus:SetScript("OnClick", togglePicker)
+    pane.plus:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Open a guide", 1, 0.82, 0)
+        GameTooltip:AddLine("Pick a guide from the list. Each one you open stays as a tab.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    pane.plus:SetScript("OnLeave", function()
+        GameTooltip:Hide()
+    end)
 end
 
 local function buildItemButton()
@@ -363,48 +1285,28 @@ function JustLevelUI.Init(saved, callbacks)
     pane:EnableMouse(true)
     pane:RegisterForDrag("LeftButton")
     pane:SetScript("OnDragStart", function(self)
-        hideMenu()
+        hideOverflow()
         self:StartMoving()
     end)
     pane:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
         savePoint(self)
     end)
+    pane:SetScript("OnHide", function()
+        hideOverflow()
+    end)
     pane:SetFrameStrata("MEDIUM")
     restorePoint(pane)
 
-    pane.header = pane:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    pane.header:SetPoint("TOPLEFT", 10, -8)
-    pane.header:SetText("JustLevel")
+    buildTabBar()
 
     pane.sub = pane:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    pane.sub:SetPoint("TOPLEFT", 10, -26)
-    pane.sub:SetPoint("RIGHT", pane, "RIGHT", -36, 0)
+    pane.sub:SetPoint("TOPLEFT", 10, -32)
+    pane.sub:SetPoint("RIGHT", pane, "RIGHT", -10, 0)
     pane.sub:SetJustifyH("LEFT")
     pane.sub:SetWordWrap(false)
 
-    pane.plus = CreateFrame("Button", nil, pane, "BackdropTemplate")
-    pane.plus:SetSize(22, 22)
-    pane.plus:SetPoint("TOPRIGHT", -8, -8)
-    paint(pane.plus, 0.14, 0.12, 0.08, 0.95)
-    pane.plus.text = pane.plus:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    pane.plus.text:SetPoint("CENTER", 0, 1)
-    pane.plus.text:SetText("+")
-    pane.plus:SetScript("OnClick", showMenu)
-    pane.plus:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText("Guides", 1, 0.82, 0)
-        GameTooltip:AddLine("Dynamic is the experience-per-hour path. The other guides replace it until you switch back.", 1, 1, 1, true)
-        GameTooltip:Show()
-    end)
-    pane.plus:SetScript("OnLeave", function()
-        GameTooltip:Hide()
-    end)
-    pane.header:SetPoint("RIGHT", pane.plus, "LEFT", -8, 0)
-    pane.header:SetJustifyH("LEFT")
-    pane.header:SetWordWrap(false)
-
-    buildMenu()
+    buildPicker()
     buildTargets()
     buildItemButton()
     JustLevelUI.BuildOptions()
@@ -412,19 +1314,17 @@ end
 
 function JustLevelUI.Show(steps, meta)
     if not pane or not db or not db.enabled then
-        if pane then pane:Hide() end
-        if itemButton and not (InCombatLockdown and InCombatLockdown()) then
-            itemButton:Hide()
-        end
+        applyPaneVisibility()
         return
     end
     shown = steps or {}
     shownMeta = meta or {}
-    pane:Show()
-    refreshMenuChecks()
+    applyPaneVisibility()
+    refreshTabs()
+    if picker and picker:IsShown() then
+        refreshPicker()
+    end
 
-    local guideName = shownMeta.title or "Dynamic"
-    pane.header:SetText(guideName)
     local sub = shownMeta.blurb or ""
     if shownMeta.rate and shownMeta.guide == JustLevelGuides.DYNAMIC then
         sub = JustLevelFilter.FormatRate(shownMeta.rate)
@@ -444,9 +1344,14 @@ function JustLevelUI.Show(steps, meta)
     ensureRows(count)
     if #shown == 0 then
         rows[1]:Show()
-        rows[1].title:SetText("Nothing to do")
+        if not shownMeta.guide then
+            rows[1].title:SetText("No guide open")
+            rows[1].detail:SetText("Use + to open one.")
+        else
+            rows[1].title:SetText("Nothing to do")
+            rows[1].detail:SetText(shownMeta.note or shownMeta.blurb or "Change the level range, or pick another guide.")
+        end
         rows[1].title:SetTextColor(0.7, 0.7, 0.7)
-        rows[1].detail:SetText(shownMeta.note or shownMeta.blurb or "Change the level range, or pick another guide.")
         rows[1].kind:SetText("")
         rows[1].xp:SetText("")
         rows[1].skip:Hide()
@@ -468,7 +1373,7 @@ function JustLevelUI.Show(steps, meta)
                 row.title:SetTextColor(r, g, b)
                 row.detail:SetText(step.detail or "")
                 row.kind:SetText(JustLevelFilter.KindLabel(step.kind, step.dungeonPickup))
-                if step.dungeonPickup then
+                if step.dungeonPickup or step.kind == "enter" then
                     row.kind:SetTextColor(0.55, 0.75, 1)
                 else
                     row.kind:SetTextColor(1, 0.82, 0)
@@ -498,15 +1403,7 @@ function JustLevelUI.Toggle()
         return
     end
     db.enabled = not db.enabled
-    if db.enabled then
-        pane:Show()
-    else
-        hideMenu()
-        pane:Hide()
-        if itemButton and not (InCombatLockdown and InCombatLockdown()) then
-            itemButton:Hide()
-        end
-    end
+    applyPaneVisibility()
     if onChanged then
         onChanged()
     end
@@ -595,7 +1492,7 @@ function JustLevelUI.BuildOptions()
     hint:SetPoint("TOPLEFT", dungeon, "BOTTOMLEFT", 28, -2)
     hint:SetWidth(400)
     hint:SetJustifyH("LEFT")
-    hint:SetText("Givers in your level range are added when the detour is under 8 minutes. The Dungeon quests guide lists all of them.")
+    hint:SetText("Givers in your level range are added when the detour is under 8 minutes. The Dungeon quests guide lists all of them. A dungeon guide picks up that instance, then walks you to the entrance.")
 
     local register = InterfaceOptions_AddCategory
     if not register and Settings then

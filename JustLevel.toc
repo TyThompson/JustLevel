@@ -2,15 +2,45 @@
 # WoW Forever only. Do not add retail/classic Interface values; BigWigs Packager
 # uploads every Interface value as a supported CurseForge / Wago game version.
 ## Title: JustLevel
-## Notes: Leveling path for WoW Forever. Dynamic XP per hour, dungeon pickups, the Cozy Sleeping Bag, and the next profession rank.
+## Notes: Leveling path for WoW Forever. Dynamic XP per hour, a guide per dungeon, class quests, the Cozy Sleeping Bag, and the next profession rank.
 ## Author: Ty
 ## Version: @project-version@
 ## SavedVariables: JustLevelDB
-## OptionalDeps: QuestieDB, Questie, ShortestPathForever
+## Dependencies: QuestieDB, ShortestPathForever
+## OptionalDeps: Questie
 
 JustLevelFilter.lua
 JustLevelGuides.lua
 JustLevelProfessions.lua
+JustLevelClass.lua
+Dungeons/HallOfThanes.lua
+Dungeons/RagefireChasm.lua
+Dungeons/RuinsOfLordaeron.lua
+Dungeons/WailingCaverns.lua
+Dungeons/Deadmines.lua
+Dungeons/ShadowfangKeep.lua
+Dungeons/Stockade.lua
+Dungeons/BlackfathomDeeps.lua
+Dungeons/ExcavationSite.lua
+Dungeons/CityOfDalaran.lua
+Dungeons/ScarletMonastery.lua
+Dungeons/Gnomeregan.lua
+Dungeons/RazorfenKraul.lua
+Dungeons/DrownedCity.lua
+Dungeons/RazorfenDowns.lua
+Dungeons/KroldokStronghold.lua
+Dungeons/Uldaman.lua
+Dungeons/ZulFarrak.lua
+Dungeons/Maraudon.lua
+Dungeons/AlcazPrison.lua
+Dungeons/SunkenTemple.lua
+Dungeons/BlackrockDepths.lua
+Dungeons/DireMaul.lua
+Dungeons/BlackmawHold.lua
+Dungeons/BlackrockSpire.lua
+Dungeons/ShapersTerrace.lua
+Dungeons/Scholomance.lua
+Dungeons/Stratholme.lua
 JustLevelData.lua
 JustLevelUI.lua
 JustLevel.lua

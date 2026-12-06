@@ -31,7 +31,9 @@ local function copyDefaults()
     local above = tonumber(JustLevelDB.levelsAbove) or DEFAULTS.levelsAbove
     JustLevelDB.levelsBelow = math.max(0, math.min(20, math.floor(below)))
     JustLevelDB.levelsAbove = math.max(0, math.min(20, math.floor(above)))
-    JustLevelDB.guide = JustLevelGuides.Normalize(JustLevelDB.guide)
+    local tabs, active = JustLevelGuides.NormalizeTabs(JustLevelDB.tabs, JustLevelDB.guide)
+    JustLevelDB.tabs = tabs
+    JustLevelDB.guide = active
 end
 
 local function say(text)
@@ -123,6 +125,17 @@ function JustLevel.Rebuild()
     if not JustLevelDB then
         return
     end
+    if not JustLevelDB.guide then
+        JustLevel.steps = {}
+        JustLevel.meta = {
+            blurb = "Open a guide.",
+            guide = nil,
+            waiting = false,
+            missingPath = false,
+        }
+        JustLevelUI.Show({}, JustLevel.meta)
+        return
+    end
     local settings = {
         levelsBelow = JustLevelDB.levelsBelow,
         levelsAbove = JustLevelDB.levelsAbove,
@@ -206,8 +219,30 @@ local function noteNameplate(unit)
 end
 
 local function setGuide(id)
-    JustLevelDB.guide = JustLevelGuides.Normalize(id)
+    local guide = JustLevelGuides.ById(id)
+    if type(id) ~= "string" or guide.id ~= id then
+        id = JustLevelGuides.DYNAMIC
+    end
+    local tabs = JustLevelDB.tabs
+    if type(tabs) ~= "table" then
+        tabs = {}
+        JustLevelDB.tabs = tabs
+    end
+    local seen = false
+    for i = 1, #tabs do
+        if tabs[i] == id then
+            seen = true
+            break
+        end
+    end
+    if not seen then
+        tabs[#tabs + 1] = id
+    end
+    JustLevelDB.guide = id
     routeKey = nil
+    if JustLevelUI.RefreshChrome then
+        JustLevelUI.RefreshChrome()
+    end
     JustLevel.Refresh()
 end
 
@@ -237,6 +272,39 @@ function JustLevel.Slash(text)
     end
     if command == "prof" or command == "profession" or command == "professions" then
         setGuide(JustLevelGuides.PROFESSIONS)
+        return
+    end
+    if command == "class" then
+        local player = JustLevelGuides.Player()
+        local done = {}
+        if JustLevelGuides.CLASS then
+            for i = 1, #JustLevelGuides.CLASS do
+                local chain = JustLevelGuides.CLASS[i]
+                local quests = JustLevelGuides.Matches(chain, player) and chain.quests
+                if quests then
+                    for q = 1, #quests do
+                        local ids = quests[q].ids or { quests[q].id }
+                        for n = 1, #ids do
+                            local questId = ids[n]
+                            if C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted then
+                                local ok, result = pcall(C_QuestLog.IsQuestFlaggedCompleted, questId)
+                                if ok and result then
+                                    done[questId] = true
+                                end
+                            elseif IsQuestFlaggedCompleted and IsQuestFlaggedCompleted(questId) then
+                                done[questId] = true
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        local id = JustLevelGuides.NextClass(player, done)
+        if not id then
+            say("No class quests left for this character.")
+            return
+        end
+        setGuide(id)
         return
     end
     if command == "below" or command == "above" then
@@ -270,8 +338,13 @@ function JustLevel.Slash(text)
         say(JustLevelDB.dungeonPickups and "Dungeon pickups are in the dynamic route." or "Dungeon pickups are out of the dynamic route.")
         return
     end
+    local named = JustLevelGuides.Find(text) or JustLevelGuides.Find(command)
+    if named then
+        setGuide(named.id)
+        return
+    end
     say("/jl toggles the pane. /jl options opens the filters.")
-    say("/jl dynamic, /jl dungeon, /jl bag, and /jl prof switch guides.")
+    say("/jl dynamic, /jl dungeon, /jl bag, /jl prof, and /jl class switch guides. /jl <dungeon> opens that dungeon.")
     say("/jl below N and /jl above N set the level window. /jl escort toggles escorts.")
 end
 
@@ -321,6 +394,9 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         return
     end
     if event == "PLAYER_REGEN_ENABLED" then
+        if JustLevelUI.PaneVisibilityPending() then
+            JustLevelUI.ApplyPaneVisibility()
+        end
         if JustLevelUI.SecurePending() then
             JustLevelUI.ApplySecure()
         end
