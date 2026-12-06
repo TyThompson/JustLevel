@@ -670,6 +670,22 @@ check("reveal pulls a right-hand tab into view", JustLevelUI.ScrollToReveal({ 10
 check("reveal pulls a left-hand tab into view", JustLevelUI.ScrollToReveal({ 100, 100, 100 }, 0, 150, 150, 1) == 0)
 check("reveal leaves a visible tab in place", JustLevelUI.ScrollToReveal({ 100, 100, 100 }, 0, 20, 250, 2) == 20)
 
+check("options open through the secure client call", JustLevelUI.OptionsOpenPlan({
+    securecall = true,
+    clientOpen = true,
+    legacyOpen = true,
+}) == "secure")
+check("options wait until combat ends", JustLevelUI.OptionsOpenPlan({
+    inCombat = true,
+    securecall = true,
+    clientOpen = true,
+}) == "defer")
+check("options use the old window when the client opener is missing", JustLevelUI.OptionsOpenPlan({
+    legacyOpen = true,
+}) == "legacy")
+check("options have no opener when the client offers none", JustLevelUI.OptionsOpenPlan({}) == nil)
+check("a missing options plan stays closed", JustLevelUI.OptionsOpenPlan(nil) == nil)
+
 local tocFile = io.open("JustLevel.toc", "r")
 local toc = tocFile:read("*a")
 tocFile:close()

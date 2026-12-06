@@ -706,6 +706,9 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         if JustLevelUI.SecurePending() then
             JustLevelUI.ApplySecure()
         end
+        if JustLevelUI.OptionsPending() then
+            JustLevelUI.OpenOptions()
+        end
         if JustLevel.routePending then
             routeKey = nil
             submitRoute(JustLevel.steps or {})
