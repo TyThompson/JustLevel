@@ -2,6 +2,7 @@
 
 dofile("JustLevelFilter.lua")
 dofile("JustLevelGuides.lua")
+dofile("JustLevelProfessions.lua")
 dofile("JustLevelClass.lua")
 dofile("JustLevelUI.lua")
 
@@ -108,6 +109,176 @@ local bagLeft = {
 local tail = JustLevelGuides.SleepingBag("Alliance", bagLeft, {})
 check("last stop is the satchel", #tail == 1 and tail[1].map == 1417)
 
+local function guideById(id)
+    for i = 1, #JustLevelGuides.LIST do
+        if JustLevelGuides.LIST[i].id == id then
+            return JustLevelGuides.LIST[i]
+        end
+    end
+end
+
+check("dynamic stays a main guide", guideById("dynamic").group == "Leveling")
+check("dungeon stays a main guide", guideById("dungeon").group == "Dungeons")
+check("sleeping bag is a toy in Extra", guideById("sleepingbag").group == "Extra" and guideById("sleepingbag").blurb:find("Toy", 1, true) == 1)
+check("known guide", JustLevelGuides.ById("knapsack").id == "knapsack")
+
+local bagIds = { "knapsack", "discs", "demon", "redbag", "post" }
+for i = 1, #bagIds do
+    local guide = guideById(bagIds[i])
+    check(bagIds[i] .. " is an Extra bag of 14 or more",
+        guide.group == "Extra" and guide.slots >= 14)
+end
+
+local knapsack = JustLevelGuides.Knapsack("Alliance", {}, {})
+check("riddle starts in Stranglethorn", knapsack[1].map == 1434 and knapsack[1].kind == "object")
+local holdingRiddle = JustLevelGuides.Knapsack("Alliance", {}, { [624] = true })
+check("accepted riddle goes to the soggy scroll", holdingRiddle[1].map == 1435 and holdingRiddle[1].kind == "turnin")
+local mustyLeft = JustLevelGuides.Knapsack("Alliance", { [624] = true, [625] = true }, {})
+check("musty scroll is still the pickup", mustyLeft[1].map == 1445)
+local treasure = JustLevelGuides.Knapsack("Alliance", { [624] = true, [625] = true }, { [626] = true })
+check("last riddle stop is the hinterlands treasure", #treasure == 1 and treasure[1].map == 1425)
+check("finished knapsack is empty", #JustLevelGuides.Knapsack("Alliance", {
+    [624] = true, [625] = true, [626] = true,
+}, {}) == 0)
+
+local discs = JustLevelGuides.Discs("Alliance", {}, {})
+check("discs start at Uldaman's back door", discs[1].map == 1418)
+check("alliance discs go to Ironforge", discs[2].map == 1455 and discs[3].map == 1455)
+local hordeDiscs = JustLevelGuides.Discs("Horde", {}, {})
+check("horde discs go to Thunder Bluff", hordeDiscs[2].map == 1456 and hordeDiscs[3].map == 1456)
+check("alliance sack turn-in finishes the discs", #JustLevelGuides.Discs("Alliance", { [2439] = true }, {}) == 0)
+check("horde sack turn-in finishes the discs", #JustLevelGuides.Discs("Horde", { [2440] = true }, {}) == 0)
+check("the other faction's turn-in does not finish it", #JustLevelGuides.Discs("Alliance", { [2440] = true }, {}) > 0)
+
+local demon = JustLevelGuides.Demon("Alliance", {}, {})
+check("alliance demon chain starts at Nethergarde", demon[1].map == 1419 and demon[1].questId == 2783)
+local hordeDemon = JustLevelGuides.Demon("Horde", {}, {})
+check("horde demon chain starts at the Fallen Hero", hordeDemon[1].map == 1435 and hordeDemon[1].questId == 2784)
+check("finished demon chain is empty", #JustLevelGuides.Demon("Alliance", { [3628] = true }, {}) == 0)
+check("horde chain has no Petty Squabbles", (function()
+    for i = 1, #hordeDemon do
+        if hordeDemon[i].questId == 2783 then return false end
+    end
+    return true
+end)())
+
+local red = JustLevelGuides.RedBag("Alliance", {}, {})
+check("red bag starts at the Tanaris mech", red[1].map == 1446 and red[1].questId == 84135)
+local redTail = JustLevelGuides.RedBag("Alliance", { [84135] = true, [84137] = true, [84138] = true }, {})
+check("red bag ends in the Burning Steppes", redTail[#redTail].map == 1428 and redTail[#redTail].questId == 84146)
+check("red bag stops once the bag quest is done", #JustLevelGuides.RedBag("Alliance", { [84146] = true }, {}) == 0)
+
+local post = JustLevelGuides.Post("Alliance", {}, {})
+check("postal chain starts with Sebelia", post[1].map == 2482 and post[1].questId == 93197 and post[1].kind == "pickup")
+local postTail = JustLevelGuides.Post("Alliance", { [93197] = true, [93406] = true }, {})
+check("postal chain returns to the summit", postTail[#postTail].map == 2482 and postTail[#postTail].questId == 93269)
+check("finished postal chain is empty", #JustLevelGuides.Post("Alliance", { [93269] = true }, {}) == 0)
+
+check("low level riddle note", JustLevelGuides.Note("knapsack", "Alliance", 20, {}, {}, 3) == "The chain starts at level 35.")
+check("on level riddle has no note", JustLevelGuides.Note("knapsack", "Alliance", 40, {}, {}, 3) == nil)
+check("horde demon opens at 45", JustLevelGuides.Note("demon", "Horde", 40, {}, {}, 4) == "The chain starts at level 45.")
+check("alliance demon opens at 50", JustLevelGuides.Note("demon", "Alliance", 47, {}, {}, 4) == "The chain starts at level 50.")
+check("started chain skips the level note", JustLevelGuides.Note("sleepingbag", "Alliance", 10, { [79008] = true }, {}, 2) == nil)
+check("empty chain says it is finished", JustLevelGuides.Note("knapsack", "Alliance", 10, {}, {}, 0) == "Explorer's Knapsack chain is finished.")
+check("unknown guide falls back to dynamic", JustLevelGuides.ById("nope").id == "dynamic")
+check("professions guide is kept", JustLevelGuides.ById("professions").id == "professions")
+check("train and buy labels", JustLevelFilter.KindLabel("train") == "Train" and JustLevelFilter.KindLabel("buy") == "Buy")
+
+local profTabs, profActive = JustLevelGuides.NormalizeTabs(nil, "professions")
+check("professions opens as its own tab", #profTabs == 1 and profTabs[1] == "professions" and profActive == "professions")
+
+local function hop(from, to)
+    if not from or not to or not from.map or not to.map or not from.x or not to.x then
+        return 2400
+    end
+    if from.map ~= to.map then
+        return 1500
+    end
+    local dx = from.x - to.x
+    local dy = (from.y or 0) - (to.y or 0)
+    if dx < 0 then dx = -dx end
+    if dy < 0 then dy = -dy end
+    return (dx + dy) * 600
+end
+
+local stormwind = { map = 1453, x = 0.555, y = 0.854 }
+local goldshire = { map = 1429, x = 0.443, y = 0.660 }
+local ironforge = { map = 1455, x = 0.516, y = 0.424 }
+
+local function skill(name, rank, maxRank)
+    return { name = name, rank = rank, maxRank = maxRank }
+end
+
+local function findStep(list, profession)
+    for i = 1, #list do
+        if list[i].profession == profession then
+            return list[i]
+        end
+    end
+    return nil
+end
+
+local alchemy = JustLevelProfessions.Steps({ skill("Alchemy", 60, 75) }, "Alliance", 20, stormwind, hop)
+check("journeyman alchemy trains in Stormwind", alchemy[1].npcName == "Lilyssia Nightbreeze" and alchemy[1].kind == "train")
+check("journeyman bracket is 75 - 150", alchemy[1].detail:find("75 - 150 Alchemy", 1, true) ~= nil)
+check("train sentence names the trainer", alchemy[1].detail:find("Train with Lilyssia Nightbreeze here in Stormwind to go from 75 - 150 Alchemy", 1, true) == 1)
+
+local earlyCook = JustLevelProfessions.Steps({ skill("Cooking", 100, 150) }, "Alliance", 20, goldshire, hop)
+check("cooking under 125 stays off the list", #earlyCook == 0)
+
+local cookBook = JustLevelProfessions.Steps({ skill("Cooking", 130, 150) }, "Alliance", 20, goldshire, hop)
+check("expert cooking is the Ashenvale book", cookBook[1].npcName == "Shandrina" and cookBook[1].map == 1440 and cookBook[1].kind == "buy")
+check("book sentence is the next bracket", cookBook[1].detail:find("Buy Expert Cookbook from Shandrina here in Silverwind Refuge to go from 150 - 225 Cooking", 1, true) == 1)
+
+local hordeCook = JustLevelProfessions.Steps({ skill("Cooking", 130, 150) }, "Horde", 30, { map = 1454, x = 0.5, y = 0.5 }, hop)
+check("horde expert cooking is Wulan", hordeCook[1].npcName == "Wulan" and hordeCook[1].map == 1443)
+
+local goldshireCook = JustLevelProfessions.Steps({ skill("Cooking", 60, 75) }, "Alliance", 12, goldshire, hop)
+check("journeyman cooking uses the Goldshire trainer", goldshireCook[1].npcName == "Tomas")
+
+local artisanCook = JustLevelProfessions.Steps({ skill("Cooking", 225, 225) }, "Alliance", 40, goldshire, hop)
+check("artisan cooking is Dirge in Gadgetzan", artisanCook[1].npcName == "Dirge Quikcleave" and artisanCook[1].kind == "talk" and artisanCook[1].map == 1446)
+check("artisan cooking is 225 - 300", artisanCook[1].detail:find("to go from 225 - 300 Cooking", 1, true) ~= nil)
+check("artisan cooking is not the cookbook", artisanCook[1].detail:find("Cookbook", 1, true) == nil)
+
+local lowArtisan = JustLevelProfessions.Steps({ skill("Blacksmithing", 200, 225) }, "Alliance", 20, ironforge, hop)
+check("artisan blacksmithing is Brikk", lowArtisan[1].npcName == "Brikk Keencraft" and lowArtisan[1].map == 1434)
+check("level gate stays on the row", lowArtisan[1].detail:find("Requires level 35", 1, true) ~= nil)
+
+local expertSmith = JustLevelProfessions.Steps({ skill("Blacksmithing", 130, 150) }, "Alliance", 25, ironforge, hop)
+check("expert blacksmithing stays in Ironforge", expertSmith[1].npcName == "Bengus Deepforge")
+
+local fishing = JustLevelProfessions.Steps({ skill("Fishing", 130, 150) }, "Horde", 25, { map = 1413, x = 0.5, y = 0.5 }, hop)
+check("fishing book is Old Man Heming", fishing[1].npcName == "Old Man Heming" and fishing[1].kind == "buy")
+check("fishing book names the bracket", fishing[1].detail:find("Buy Expert Fishing - The Bass and You from Old Man Heming here in Booty Bay to go from 150 - 225 Fishing", 1, true) == 1)
+
+local enchant = JustLevelProfessions.Steps({ skill("Enchanting", 210, 225) }, "Horde", 40, { map = 1454, x = 0.5, y = 0.4 }, hop)
+check("artisan enchanting points at the Uldaman entrance", enchant[1].npcName == "Annora" and enchant[1].map == 1418)
+check("annora is inside the dungeon", enchant[1].detail:find("Train with Annora inside Uldaman to go from 225 - 300 Enchanting", 1, true) == 1)
+
+local both = JustLevelProfessions.Steps({
+    skill("Alchemy", 60, 75),
+    skill("Cooking", 140, 150),
+    skill("Defense", 1, 400),
+}, "Alliance", 25, stormwind, hop)
+check("closest profession is first", both[1].profession == "Alchemy" and both[2].profession == "Cooking")
+check("weapon skills are ignored", #both == 2)
+
+local done, doneNote = JustLevelProfessions.Steps({ skill("Mining", 300, 300) }, "Alliance", 60, stormwind, hop)
+check("a finished profession is quiet", #done == 0 and doneNote == "Every profession is already at 300.")
+
+local none, noneNote = JustLevelProfessions.Steps({}, "Horde", 10, stormwind, hop)
+check("no professions has its own note", #none == 0 and noneNote == "No professions to train.")
+
+local waiting, waitingNote = JustLevelProfessions.Steps({ skill("First Aid", 80, 150) }, "Horde", 20, { map = 1454, x = 0.34, y = 0.84 }, hop)
+check("first aid under 125 waits", #waiting == 0 and waitingNote == "No profession is ready for the next rank.")
+
+local aid = JustLevelProfessions.Steps({ skill("First Aid", 130, 150) }, "Horde", 20, { map = 1454, x = 0.34, y = 0.84 }, hop)
+check("horde first aid book is Balai", aid[1].npcName == "Balai Lok'Wein" and aid[1].detail:find("Expert First Aid - Under Wraps", 1, true) ~= nil)
+
+local aidArtisan = JustLevelProfessions.Steps({ skill("First Aid", 225, 225) }, "Alliance", 36, stormwind, hop)
+check("alliance triage is the Theramore doctor", aidArtisan[1].npcName == "Doctor Gustaf VanHowzen")
+
 local function sameList(a, b)
     if #a ~= #b then
         return false
@@ -132,6 +303,9 @@ local cleaned, cleanedActive = JustLevelGuides.NormalizeTabs(
 )
 check("tabs drop unknown ids and duplicates", sameList(cleaned, { "dungeon", "sleepingbag" }) and cleanedActive == "dungeon")
 
+local bagTabs, bagActive = JustLevelGuides.NormalizeTabs({ "knapsack", "nope" }, "knapsack")
+check("a bag chain stays open as a tab", sameList(bagTabs, { "knapsack" }) and bagActive == "knapsack")
+
 local closed, closedActive = JustLevelGuides.NormalizeTabs({}, "dynamic")
 check("closing every tab stays empty", #closed == 0 and closedActive == nil)
 
@@ -145,7 +319,13 @@ end
 check("empty search lists every guide", guideRows == #JustLevelGuides.LIST and allRows[1].kind == "header")
 
 local bagRows = JustLevelGuides.Query("bag")
-check("search finds the sleeping bag", #bagRows == 2 and bagRows[2].guide.id == "sleepingbag")
+local foundSleeping = false
+for i = 1, #bagRows do
+    if bagRows[i].guide and bagRows[i].guide.id == "sleepingbag" then
+        foundSleeping = true
+    end
+end
+check("search finds the sleeping bag in Extra", foundSleeping and bagRows[1].kind == "header" and bagRows[1].text == "Extra")
 
 local noneRows = JustLevelGuides.Query("zzzz")
 check("search can miss", #noneRows == 0)
@@ -287,6 +467,11 @@ local rfc = JustLevelGuides.DungeonById("rfc")
 check("ragefire is horde", rfc.faction == "Horde" and rfc.areaSet[2437])
 check("slash finds ragefire", JustLevelGuides.Find("rfc").id == "rfc")
 check("slash finds the deadmines", JustLevelGuides.Find("the deadmines").id == "deadmines")
+check("one-off chains have no slash command",
+    JustLevelGuides.Find("knapsack") == nil
+    and JustLevelGuides.Find("bag") == nil
+    and JustLevelGuides.Find("cozy sleeping bag") == nil
+    and JustLevelGuides.Find("red bag") == nil)
 check("search finds an alias", JustLevelGuides.Query("lbrs")[2].guide.id == "brs")
 
 local function hop(from, to)

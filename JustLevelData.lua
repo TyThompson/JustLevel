@@ -4,7 +4,6 @@
 
 JustLevelData = JustLevelData or {}
 
-local BAG_IDS = { 79008, 79007, 79192, 79980, 79974, 79975, 79976, 80001 }
 
 local function dbQuest()
     return QuestDB or (LibQuestieDB and LibQuestieDB.Quest)
@@ -1010,19 +1009,19 @@ function metaFor(guideId, rate, note, playerLevel)
     }
 end
 
-local function sleepingBag(faction, playerLevel, skip)
-    local done, logged = {}, {}
-    local logIndex = {}
+local function chainGuide(guideId, faction, playerLevel, skip)
+    local done, logged, logIndex = {}, {}, {}
     eachLog(function(questId, _, index)
         logged[questId] = true
         logIndex[questId] = index
     end)
-    for i = 1, #BAG_IDS do
-        if isCompleted(BAG_IDS[i]) then
-            done[BAG_IDS[i]] = true
+    local ids = JustLevelGuides.QUESTS[guideId] or {}
+    for i = 1, #ids do
+        if isCompleted(ids[i]) then
+            done[ids[i]] = true
         end
     end
-    local steps = JustLevelGuides.SleepingBag(faction, done, logged)
+    local steps = JustLevelGuides.Steps(guideId, faction, done, logged)
     local kept = {}
     for i = 1, #steps do
         if not (skip and skip[steps[i].key]) then
@@ -1034,18 +1033,61 @@ local function sleepingBag(faction, playerLevel, skip)
             kept[#kept + 1] = step
         end
     end
-    if kept[1] then
-        attachItem(kept[1], logIndex[kept[1].questId], kept[1].questId)
+    local shown = {}
+    for i = 1, math.min(8, #kept) do
+        shown[i] = kept[i]
     end
-    local note
-    local started = done[79008] or done[79007] or logged[79008] or logged[79007]
-    if playerLevel < 14 and not started then
-        note = "The chain starts at level 14."
+    if shown[1] then
+        attachItem(shown[1], logIndex[shown[1].questId], shown[1].questId)
     end
-    if #kept == 0 then
-        note = "Sleeping Bag chain is finished."
+    local note = JustLevelGuides.Note(guideId, faction, playerLevel, done, logged, #kept)
+    return shown, metaFor(guideId, nil, note, playerLevel)
+end
+
+local function addProfession(found, name, rank, maxRank)
+    if type(name) ~= "string" or not JustLevelProfessions.Known(name) then
+        return
     end
-    return kept, metaFor(JustLevelGuides.SLEEPING_BAG, nil, note, playerLevel)
+    rank = tonumber(rank) or 0
+    maxRank = tonumber(maxRank) or 0
+    if maxRank <= 0 then
+        return
+    end
+    local current = found[name]
+    if not current or maxRank > current.maxRank or (maxRank == current.maxRank and rank > current.rank) then
+        found[name] = { name = name, rank = rank, maxRank = maxRank }
+    end
+end
+
+local function readProfessionSkills()
+    local found = {}
+    if GetNumSkillLines and GetSkillLineInfo then
+        for i = 1, GetNumSkillLines() do
+            local name, isHeader, _, rank, _, _, maxRank = GetSkillLineInfo(i)
+            if not isHeader then
+                addProfession(found, name, rank, maxRank)
+            end
+        end
+    end
+    if GetProfessions and GetProfessionInfo then
+        local first, second, archaeology, fishing, cooking = GetProfessions()
+        local indexes = { first, second, archaeology, fishing, cooking }
+        for i = 1, #indexes do
+            local index = indexes[i]
+            if index then
+                local name, _, rank, maxRank = GetProfessionInfo(index)
+                addProfession(found, name, rank, maxRank)
+            end
+        end
+    end
+    local skills = {}
+    for _, skill in pairs(found) do
+        skills[#skills + 1] = skill
+    end
+    table.sort(skills, function(a, b)
+        return a.name < b.name
+    end)
+    return skills
 end
 
 local function classWho(guide)
@@ -1158,6 +1200,19 @@ function JustLevelData.Build(settings)
         classGuide = nil
     end
 
+    if guide == JustLevelGuides.PROFESSIONS then
+        local origin = playerOrigin()
+        local travel = makeTravel(origin)
+        local steps, note = JustLevelProfessions.Steps(readProfessionSkills(), faction, playerLevel, origin, travel)
+        local kept = {}
+        for i = 1, #steps do
+            if not (settings.skip and settings.skip[steps[i].key]) then
+                kept[#kept + 1] = steps[i]
+            end
+        end
+        return kept, metaFor(JustLevelGuides.PROFESSIONS, nil, note, playerLevel)
+    end
+
     if not JustLevelData.Ready() then
         return {}, {
             guide = guide,
@@ -1169,8 +1224,8 @@ function JustLevelData.Build(settings)
         }
     end
 
-    if guide == JustLevelGuides.SLEEPING_BAG then
-        return sleepingBag(faction, playerLevel, settings.skip)
+    if JustLevelGuides.QUESTS[guide] then
+        return chainGuide(guide, faction, playerLevel, settings.skip)
     end
 
     if classGuide then

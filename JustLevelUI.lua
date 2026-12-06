@@ -844,6 +844,7 @@ local function applySecure()
     else
         local wants = step and step.targets and (
             step.kind == "kill" or step.kind == "talk" or step.kind == "pickup" or step.kind == "turnin"
+            or step.kind == "train" or step.kind == "buy"
         )
         for i = 1, #targetButtons do
             local button = targetButtons[i]
@@ -854,7 +855,15 @@ local function applySecure()
                 button:SetAttribute("type", "macro")
                 button:SetAttribute("macrotext", macro)
                 button.nameText:SetText(target.name)
-                button.actionText:SetText(step.kind == "kill" and "Kill" or "Talk")
+                local action = "Talk"
+                if step.kind == "kill" then
+                    action = "Kill"
+                elseif step.kind == "buy" then
+                    action = "Buy"
+                elseif step.kind == "train" then
+                    action = "Train"
+                end
+                button.actionText:SetText(action)
                 layoutTargetText(button, false)
                 if target.icon then
                     button.icon:SetTexture(target.icon)
@@ -1370,7 +1379,7 @@ local function buildTabBar()
     pane.plus:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText("Open a guide", 1, 0.82, 0)
-        GameTooltip:AddLine("Pick a guide from the list. Each one you open stays as a tab.", 1, 1, 1, true)
+        GameTooltip:AddLine("Pick a guide from the list. Extra holds toys and bags of 14 slots or more. Each one you open stays as a tab.", 1, 1, 1, true)
         GameTooltip:Show()
     end)
     pane.plus:SetScript("OnLeave", function()

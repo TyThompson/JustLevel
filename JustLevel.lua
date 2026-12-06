@@ -95,7 +95,7 @@ local function submitRoute(steps)
                 map = step.map,
                 x = step.x,
                 y = step.y,
-                title = step.title,
+                title = step.routeTitle or step.title,
                 kind = step.stopKind,
                 questID = step.questId,
                 hold = step.hold,
@@ -473,6 +473,12 @@ function JustLevel.KillTargetState(step)
     }
 end
 
+local GUIDE_ALIAS = {
+    dynamic = JustLevelGuides.DYNAMIC,
+    dungeon = JustLevelGuides.DUNGEON,
+    dungeons = JustLevelGuides.DUNGEON,
+}
+
 local function setGuide(id)
     local guide = JustLevelGuides.ById(id)
     if type(id) ~= "string" or guide.id ~= id then
@@ -513,16 +519,12 @@ function JustLevel.Slash(text)
         JustLevelUI.OpenOptions()
         return
     end
-    if command == "dynamic" then
-        setGuide(JustLevelGuides.DYNAMIC)
+    if GUIDE_ALIAS[command] then
+        setGuide(GUIDE_ALIAS[command])
         return
     end
-    if command == "dungeon" or command == "dungeons" then
-        setGuide(JustLevelGuides.DUNGEON)
-        return
-    end
-    if command == "bag" or command == "sleepingbag" or command == "sleep" then
-        setGuide(JustLevelGuides.SLEEPING_BAG)
+    if command == "prof" or command == "profession" or command == "professions" then
+        setGuide(JustLevelGuides.PROFESSIONS)
         return
     end
     if command == "class" then
@@ -595,7 +597,7 @@ function JustLevel.Slash(text)
         return
     end
     say("/jl toggles the pane. /jl options opens the filters.")
-    say("/jl dynamic, /jl dungeon, /jl bag, and /jl class switch guides. /jl <dungeon> opens that dungeon.")
+    say("/jl dynamic, /jl dungeon, /jl prof, and /jl class switch guides. /jl <dungeon> opens that dungeon.")
     say("/jl below N and /jl above N set the level window. /jl escort toggles escorts.")
 end
 
@@ -609,6 +611,7 @@ frame:RegisterEvent("QUEST_REMOVED")
 frame:RegisterEvent("QUEST_TURNED_IN")
 frame:RegisterEvent("ZONE_CHANGED_NEW_AREA")
 frame:RegisterEvent("PLAYER_LEVEL_UP")
+frame:RegisterEvent("SKILL_LINES_CHANGED")
 frame:RegisterEvent("BAG_UPDATE_DELAYED")
 frame:RegisterEvent("NAME_PLATE_UNIT_ADDED")
 frame:RegisterEvent("NAME_PLATE_UNIT_REMOVED")
