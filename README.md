@@ -6,7 +6,13 @@ The leveling pane opens on a **dynamic** path: the next quests ordered for the m
 
 - **Dynamic** is the experience-per-hour path.
 - **Dungeon quests** picks up every dungeon quest in your level range, nearest first.
-- **Cozy Sleeping Bag** follows that chain from the burned remains to the bag.
+- **Extra** holds toys and the quest chains for bags of 14 slots or more.
+  - **Cozy Sleeping Bag** is the toy, from the burned remains to the bag.
+  - **Explorer's Knapsack** (14) is Cortello's Riddle.
+  - **Thawpelt Sack** (14) is The Platinum Discs.
+  - **Demon Hide Sack** (16) is You Are Rakh'likh, Demon.
+  - **Red Bag** (16) is Beach Bot through Red Bag Blues.
+  - **Hyjal Postal Satchel** (18) is Top of the Post.
 
 ## Filters
 
@@ -22,7 +28,8 @@ The first row is the current step. **Skip** drops it until you reload. A talk or
 
 - `/jl` shows or hides the pane
 - `/jl options`
-- `/jl dynamic`, `/jl dungeon`, `/jl bag`
+- `/jl dynamic`, `/jl dungeon`
+- `/jl bag`, `/jl knapsack`, `/jl discs`, `/jl demon`, `/jl redbag`, `/jl post`
 - `/jl below N` and `/jl above N` (0–20)
 - `/jl escort` and `/jl dungeonpickups`
 

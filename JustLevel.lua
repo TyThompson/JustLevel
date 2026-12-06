@@ -31,7 +31,7 @@ local function copyDefaults()
     local above = tonumber(JustLevelDB.levelsAbove) or DEFAULTS.levelsAbove
     JustLevelDB.levelsBelow = math.max(0, math.min(20, math.floor(below)))
     JustLevelDB.levelsAbove = math.max(0, math.min(20, math.floor(above)))
-    if JustLevelDB.guide ~= JustLevelGuides.DUNGEON and JustLevelDB.guide ~= JustLevelGuides.SLEEPING_BAG then
+    if not JustLevelGuides.Known(JustLevelDB.guide) then
         JustLevelDB.guide = JustLevelGuides.DYNAMIC
     end
 end
@@ -207,8 +207,32 @@ local function noteNameplate(unit)
     end
 end
 
+local GUIDE_ALIAS = {
+    dynamic = JustLevelGuides.DYNAMIC,
+    dungeon = JustLevelGuides.DUNGEON,
+    dungeons = JustLevelGuides.DUNGEON,
+    bag = JustLevelGuides.SLEEPING_BAG,
+    sleepingbag = JustLevelGuides.SLEEPING_BAG,
+    sleep = JustLevelGuides.SLEEPING_BAG,
+    toy = JustLevelGuides.SLEEPING_BAG,
+    knapsack = JustLevelGuides.KNAPSACK,
+    cortello = JustLevelGuides.KNAPSACK,
+    explorer = JustLevelGuides.KNAPSACK,
+    discs = JustLevelGuides.DISCS,
+    platinum = JustLevelGuides.DISCS,
+    thawpelt = JustLevelGuides.DISCS,
+    demon = JustLevelGuides.DEMON,
+    rakhlik = JustLevelGuides.DEMON,
+    sack = JustLevelGuides.DEMON,
+    redbag = JustLevelGuides.RED_BAG,
+    red = JustLevelGuides.RED_BAG,
+    post = JustLevelGuides.POST,
+    hyjal = JustLevelGuides.POST,
+    satchel = JustLevelGuides.POST,
+}
+
 local function setGuide(id)
-    if id ~= JustLevelGuides.DUNGEON and id ~= JustLevelGuides.SLEEPING_BAG then
+    if not JustLevelGuides.Known(id) then
         id = JustLevelGuides.DYNAMIC
     end
     JustLevelDB.guide = id
@@ -228,16 +252,8 @@ function JustLevel.Slash(text)
         JustLevelUI.OpenOptions()
         return
     end
-    if command == "dynamic" then
-        setGuide(JustLevelGuides.DYNAMIC)
-        return
-    end
-    if command == "dungeon" or command == "dungeons" then
-        setGuide(JustLevelGuides.DUNGEON)
-        return
-    end
-    if command == "bag" or command == "sleepingbag" or command == "sleep" then
-        setGuide(JustLevelGuides.SLEEPING_BAG)
+    if GUIDE_ALIAS[command] then
+        setGuide(GUIDE_ALIAS[command])
         return
     end
     if command == "below" or command == "above" then
@@ -272,7 +288,8 @@ function JustLevel.Slash(text)
         return
     end
     say("/jl toggles the pane. /jl options opens the filters.")
-    say("/jl dynamic, /jl dungeon, and /jl bag switch guides.")
+    say("/jl dynamic and /jl dungeon switch the main guides.")
+    say("/jl bag, /jl knapsack, /jl discs, /jl demon, /jl redbag, and /jl post are in Extra.")
     say("/jl below N and /jl above N set the level window. /jl escort toggles escorts.")
 end
 

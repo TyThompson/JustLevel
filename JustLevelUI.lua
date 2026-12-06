@@ -239,16 +239,31 @@ local function buildMenu()
     menu:SetPoint("TOPRIGHT", pane.plus, "BOTTOMRIGHT", 0, -4)
     menu:Hide()
     local y = -8
+    local lastSection
     for i = 1, #JustLevelGuides.LIST do
         local guide = JustLevelGuides.LIST[i]
+        if guide.section and guide.section ~= lastSection then
+            lastSection = guide.section
+            local header = menu:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+            header:SetPoint("TOPLEFT", 14, y - 4)
+            header:SetText(guide.section)
+            header:SetTextColor(1, 0.82, 0)
+            y = y - 20
+        end
         local button = CreateFrame("Button", nil, menu)
-        button:SetSize(210, 32)
+        button:SetSize(236, 32)
         button:SetPoint("TOPLEFT", 6, y)
         button.name = button:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         button.name:SetPoint("TOPLEFT", 8, -2)
+        button.name:SetPoint("TOPRIGHT", -8, -2)
+        button.name:SetJustifyH("LEFT")
+        button.name:SetWordWrap(false)
         button.name:SetText(guide.name)
         button.blurb = button:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         button.blurb:SetPoint("BOTTOMLEFT", 8, 2)
+        button.blurb:SetPoint("BOTTOMRIGHT", -8, 2)
+        button.blurb:SetJustifyH("LEFT")
+        button.blurb:SetWordWrap(false)
         button.blurb:SetText(guide.blurb)
         button:SetScript("OnClick", function()
             menu:Hide()
@@ -270,7 +285,7 @@ local function buildMenu()
         guide.button = button
         y = y - 34
     end
-    menu:SetSize(222, -y + 6)
+    menu:SetSize(248, -y + 6)
 end
 
 local function refreshMenuChecks()
@@ -385,7 +400,7 @@ function JustLevelUI.Init(saved, callbacks)
     pane.plus:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText("Guides", 1, 0.82, 0)
-        GameTooltip:AddLine("Dynamic is the experience-per-hour path. The other guides replace it until you switch back.", 1, 1, 1, true)
+        GameTooltip:AddLine("Dynamic is the experience-per-hour path. Extra holds toys and the bag chains of 14 slots or more.", 1, 1, 1, true)
         GameTooltip:Show()
     end)
     pane.plus:SetScript("OnLeave", function()
