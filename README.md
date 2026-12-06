@@ -7,6 +7,7 @@ The leveling pane opens on a **dynamic** path: the next quests ordered for the m
 - **Dynamic** is the experience-per-hour path.
 - **Dungeon quests** picks up every dungeon quest in your level range, nearest first.
 - **Cozy Sleeping Bag** follows that chain from the burned remains to the bag.
+- **Professions** points at the nearest trainer or book for the next skill rank. One row per profession that can train now, closest first. Cooking, Fishing, and First Aid buy a book for 150-225, then talk to the Artisan quest giver for 225-300. The other professions train each rank.
 
 ## Filters
 
@@ -22,7 +23,7 @@ The first row is the current step. **Skip** drops it until you reload. A talk or
 
 - `/jl` shows or hides the pane
 - `/jl options`
-- `/jl dynamic`, `/jl dungeon`, `/jl bag`
+- `/jl dynamic`, `/jl dungeon`, `/jl bag`, `/jl prof`
 - `/jl below N` and `/jl above N` (0–20)
 - `/jl escort` and `/jl dungeonpickups`
 

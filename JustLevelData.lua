@@ -928,6 +928,52 @@ local function sleepingBag(faction, playerLevel, skip)
     return kept, metaFor(JustLevelGuides.SLEEPING_BAG, nil, note, playerLevel)
 end
 
+local function addProfession(found, name, rank, maxRank)
+    if type(name) ~= "string" or not JustLevelProfessions.Known(name) then
+        return
+    end
+    rank = tonumber(rank) or 0
+    maxRank = tonumber(maxRank) or 0
+    if maxRank <= 0 then
+        return
+    end
+    local current = found[name]
+    if not current or maxRank > current.maxRank or (maxRank == current.maxRank and rank > current.rank) then
+        found[name] = { name = name, rank = rank, maxRank = maxRank }
+    end
+end
+
+local function readProfessionSkills()
+    local found = {}
+    if GetNumSkillLines and GetSkillLineInfo then
+        for i = 1, GetNumSkillLines() do
+            local name, isHeader, _, rank, _, _, maxRank = GetSkillLineInfo(i)
+            if not isHeader then
+                addProfession(found, name, rank, maxRank)
+            end
+        end
+    end
+    if GetProfessions and GetProfessionInfo then
+        local first, second, archaeology, fishing, cooking = GetProfessions()
+        local indexes = { first, second, archaeology, fishing, cooking }
+        for i = 1, #indexes do
+            local index = indexes[i]
+            if index then
+                local name, _, rank, maxRank = GetProfessionInfo(index)
+                addProfession(found, name, rank, maxRank)
+            end
+        end
+    end
+    local skills = {}
+    for _, skill in pairs(found) do
+        skills[#skills + 1] = skill
+    end
+    table.sort(skills, function(a, b)
+        return a.name < b.name
+    end)
+    return skills
+end
+
 function JustLevelData.Build(settings)
     settings = settings or {}
     local playerLevel = 1
@@ -939,9 +985,19 @@ function JustLevelData.Build(settings)
     end
     settings.playerLevel = playerLevel
     local faction = UnitFactionGroup and UnitFactionGroup("player") or "Alliance"
-    local guide = settings.guide or JustLevelGuides.DYNAMIC
-    if guide ~= JustLevelGuides.DUNGEON and guide ~= JustLevelGuides.SLEEPING_BAG then
-        guide = JustLevelGuides.DYNAMIC
+    local guide = JustLevelGuides.Normalize(settings.guide)
+
+    if guide == JustLevelGuides.PROFESSIONS then
+        local origin = playerOrigin()
+        local travel = makeTravel(origin)
+        local steps, note = JustLevelProfessions.Steps(readProfessionSkills(), faction, playerLevel, origin, travel)
+        local kept = {}
+        for i = 1, #steps do
+            if not (settings.skip and settings.skip[steps[i].key]) then
+                kept[#kept + 1] = steps[i]
+            end
+        end
+        return kept, metaFor(JustLevelGuides.PROFESSIONS, nil, note, playerLevel)
     end
 
     if not JustLevelData.Ready() then

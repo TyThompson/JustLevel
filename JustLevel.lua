@@ -31,9 +31,7 @@ local function copyDefaults()
     local above = tonumber(JustLevelDB.levelsAbove) or DEFAULTS.levelsAbove
     JustLevelDB.levelsBelow = math.max(0, math.min(20, math.floor(below)))
     JustLevelDB.levelsAbove = math.max(0, math.min(20, math.floor(above)))
-    if JustLevelDB.guide ~= JustLevelGuides.DUNGEON and JustLevelDB.guide ~= JustLevelGuides.SLEEPING_BAG then
-        JustLevelDB.guide = JustLevelGuides.DYNAMIC
-    end
+    JustLevelDB.guide = JustLevelGuides.Normalize(JustLevelDB.guide)
 end
 
 local function say(text)
@@ -95,7 +93,7 @@ local function submitRoute(steps)
                 map = step.map,
                 x = step.x,
                 y = step.y,
-                title = step.title,
+                title = step.routeTitle or step.title,
                 kind = step.stopKind,
                 questID = step.questId,
                 hold = step.hold,
@@ -208,10 +206,7 @@ local function noteNameplate(unit)
 end
 
 local function setGuide(id)
-    if id ~= JustLevelGuides.DUNGEON and id ~= JustLevelGuides.SLEEPING_BAG then
-        id = JustLevelGuides.DYNAMIC
-    end
-    JustLevelDB.guide = id
+    JustLevelDB.guide = JustLevelGuides.Normalize(id)
     routeKey = nil
     JustLevel.Refresh()
 end
@@ -238,6 +233,10 @@ function JustLevel.Slash(text)
     end
     if command == "bag" or command == "sleepingbag" or command == "sleep" then
         setGuide(JustLevelGuides.SLEEPING_BAG)
+        return
+    end
+    if command == "prof" or command == "profession" or command == "professions" then
+        setGuide(JustLevelGuides.PROFESSIONS)
         return
     end
     if command == "below" or command == "above" then
@@ -272,7 +271,7 @@ function JustLevel.Slash(text)
         return
     end
     say("/jl toggles the pane. /jl options opens the filters.")
-    say("/jl dynamic, /jl dungeon, and /jl bag switch guides.")
+    say("/jl dynamic, /jl dungeon, /jl bag, and /jl prof switch guides.")
     say("/jl below N and /jl above N set the level window. /jl escort toggles escorts.")
 end
 
@@ -286,6 +285,7 @@ frame:RegisterEvent("QUEST_REMOVED")
 frame:RegisterEvent("QUEST_TURNED_IN")
 frame:RegisterEvent("ZONE_CHANGED_NEW_AREA")
 frame:RegisterEvent("PLAYER_LEVEL_UP")
+frame:RegisterEvent("SKILL_LINES_CHANGED")
 frame:RegisterEvent("BAG_UPDATE_DELAYED")
 frame:RegisterEvent("NAME_PLATE_UNIT_ADDED")
 frame:RegisterEvent("PLAYER_TARGET_CHANGED")
