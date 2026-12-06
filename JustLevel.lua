@@ -218,6 +218,12 @@ local function noteNameplate(unit)
     end
 end
 
+local GUIDE_ALIAS = {
+    dynamic = JustLevelGuides.DYNAMIC,
+    dungeon = JustLevelGuides.DUNGEON,
+    dungeons = JustLevelGuides.DUNGEON,
+}
+
 local function setGuide(id)
     local guide = JustLevelGuides.ById(id)
     if type(id) ~= "string" or guide.id ~= id then
@@ -258,16 +264,8 @@ function JustLevel.Slash(text)
         JustLevelUI.OpenOptions()
         return
     end
-    if command == "dynamic" then
-        setGuide(JustLevelGuides.DYNAMIC)
-        return
-    end
-    if command == "dungeon" or command == "dungeons" then
-        setGuide(JustLevelGuides.DUNGEON)
-        return
-    end
-    if command == "bag" or command == "sleepingbag" or command == "sleep" then
-        setGuide(JustLevelGuides.SLEEPING_BAG)
+    if GUIDE_ALIAS[command] then
+        setGuide(GUIDE_ALIAS[command])
         return
     end
     if command == "prof" or command == "profession" or command == "professions" then
@@ -344,7 +342,7 @@ function JustLevel.Slash(text)
         return
     end
     say("/jl toggles the pane. /jl options opens the filters.")
-    say("/jl dynamic, /jl dungeon, /jl bag, /jl prof, and /jl class switch guides. /jl <dungeon> opens that dungeon.")
+    say("/jl dynamic, /jl dungeon, /jl prof, and /jl class switch guides. /jl <dungeon> opens that dungeon.")
     say("/jl below N and /jl above N set the level window. /jl escort toggles escorts.")
 end
 
