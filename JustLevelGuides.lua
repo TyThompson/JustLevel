@@ -368,7 +368,7 @@ local function groupRank(name)
     end
     local band = string.match(name or "", "^Dungeons (%d+)%-")
     if band then
-        return tonumber(band)
+        return tonumber(band) + 1
     end
     if name == "Completed" then
         return 1000
@@ -497,7 +497,8 @@ local function levelBlurb(def)
 end
 
 -- Guide-window band for a dungeon, from the level you can enter.
--- 1-9, then decades through 40-49, and 50-60 for the endgame instances.
+-- 1-19, then decades through 40-49, and 50-60 for the endgame instances.
+-- The files live in Dungeons/<band>/.
 function JustLevelGuides.LevelBracket(minLevel)
     local level = minLevel
     if type(level) ~= "number" then
@@ -509,8 +510,8 @@ function JustLevelGuides.LevelBracket(minLevel)
     elseif level > 60 then
         level = 60
     end
-    if level < 10 then
-        return "1-9"
+    if level < 20 then
+        return "1-19"
     end
     if level >= 50 then
         return "50-60"
