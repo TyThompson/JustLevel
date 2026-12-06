@@ -7,6 +7,7 @@ JustLevelGuides = JustLevelGuides or {}
 JustLevelGuides.DYNAMIC = "dynamic"
 JustLevelGuides.DUNGEON = "dungeon"
 JustLevelGuides.SLEEPING_BAG = "sleepingbag"
+JustLevelGuides.PROFESSIONS = "professions"
 
 -- A dungeon giver is "on the way" when the detour is shorter than this.
 JustLevelGuides.DETOUR_CAP_SECONDS = 8 * 60
@@ -33,6 +34,13 @@ JustLevelGuides.LIST = {
         name = "Cozy Sleeping Bag",
         blurb = "The note, the camp, and the bag",
         group = "Chains",
+    },
+    {
+        id = "professions",
+        name = "Professions",
+        blurb = "Nearest trainer or book",
+        group = "Professions",
+        aliases = { "prof", "profession" },
     },
 }
 

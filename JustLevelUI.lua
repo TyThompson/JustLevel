@@ -702,6 +702,7 @@ local function applySecure()
     local step = shown[1]
     local wants = step and step.targets and (
         step.kind == "kill" or step.kind == "talk" or step.kind == "pickup" or step.kind == "turnin"
+        or step.kind == "train" or step.kind == "buy"
     )
     for i = 1, #targetButtons do
         local button = targetButtons[i]
@@ -711,7 +712,15 @@ local function applySecure()
             button:SetAttribute("type", "macro")
             button:SetAttribute("macrotext", macro)
             button.nameText:SetText(target.name)
-            button.actionText:SetText(step.kind == "kill" and "Kill" or "Talk")
+            local action = "Talk"
+            if step.kind == "kill" then
+                action = "Kill"
+            elseif step.kind == "buy" then
+                action = "Buy"
+            elseif step.kind == "train" then
+                action = "Train"
+            end
+            button.actionText:SetText(action)
             if target.icon then
                 button.icon:SetTexture(target.icon)
                 button.icon:Show()

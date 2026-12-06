@@ -2,7 +2,7 @@
 # WoW Forever only. Do not add retail/classic Interface values; BigWigs Packager
 # uploads every Interface value as a supported CurseForge / Wago game version.
 ## Title: JustLevel
-## Notes: Leveling path for WoW Forever. Dynamic XP per hour, a guide per dungeon, class quests, and the Cozy Sleeping Bag.
+## Notes: Leveling path for WoW Forever. Dynamic XP per hour, a guide per dungeon, class quests, the Cozy Sleeping Bag, and the next profession rank.
 ## Author: Ty
 ## Version: @project-version@
 ## SavedVariables: JustLevelDB
@@ -11,6 +11,7 @@
 
 JustLevelFilter.lua
 JustLevelGuides.lua
+JustLevelProfessions.lua
 JustLevelClass.lua
 Dungeons/HallOfThanes.lua
 Dungeons/RagefireChasm.lua

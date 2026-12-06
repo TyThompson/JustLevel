@@ -95,7 +95,7 @@ local function submitRoute(steps)
                 map = step.map,
                 x = step.x,
                 y = step.y,
-                title = step.title,
+                title = step.routeTitle or step.title,
                 kind = step.stopKind,
                 questID = step.questId,
                 hold = step.hold,
@@ -270,6 +270,10 @@ function JustLevel.Slash(text)
         setGuide(JustLevelGuides.SLEEPING_BAG)
         return
     end
+    if command == "prof" or command == "profession" or command == "professions" then
+        setGuide(JustLevelGuides.PROFESSIONS)
+        return
+    end
     if command == "class" then
         local player = JustLevelGuides.Player()
         local done = {}
@@ -340,7 +344,7 @@ function JustLevel.Slash(text)
         return
     end
     say("/jl toggles the pane. /jl options opens the filters.")
-    say("/jl dynamic, /jl dungeon, /jl bag, and /jl class switch guides. /jl <dungeon> opens that dungeon.")
+    say("/jl dynamic, /jl dungeon, /jl bag, /jl prof, and /jl class switch guides. /jl <dungeon> opens that dungeon.")
     say("/jl below N and /jl above N set the level window. /jl escort toggles escorts.")
 end
 
@@ -354,6 +358,7 @@ frame:RegisterEvent("QUEST_REMOVED")
 frame:RegisterEvent("QUEST_TURNED_IN")
 frame:RegisterEvent("ZONE_CHANGED_NEW_AREA")
 frame:RegisterEvent("PLAYER_LEVEL_UP")
+frame:RegisterEvent("SKILL_LINES_CHANGED")
 frame:RegisterEvent("BAG_UPDATE_DELAYED")
 frame:RegisterEvent("NAME_PLATE_UNIT_ADDED")
 frame:RegisterEvent("PLAYER_TARGET_CHANGED")
