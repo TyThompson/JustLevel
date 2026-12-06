@@ -784,7 +784,7 @@ local function updateQuestScroll()
     questSlider:Show()
     questSliderGuard = true
     questSlider:SetMinMaxValues(0, range)
-    questSlider:SetValue(range - cur)
+    questSlider:SetValue(cur)
     questSliderGuard = false
 end
 
@@ -821,7 +821,7 @@ local function layout()
             if canMove(button) then
                 button:ClearAllPoints()
                 button:SetPoint("TOPLEFT", pane, "TOPLEFT", 8, anchorY)
-                button:SetPoint("TOPRIGHT", pane, "TOPRIGHT", -20, anchorY)
+                button:SetPoint("TOPRIGHT", pane, "TOPRIGHT", -26, anchorY)
             end
             anchorY = anchorY - (button:GetHeight() or 36) - 4
         end
@@ -829,7 +829,7 @@ local function layout()
     if questScroll then
         questScroll:ClearAllPoints()
         questScroll:SetPoint("TOPLEFT", pane, "TOPLEFT", 8, anchorY)
-        questScroll:SetPoint("BOTTOMRIGHT", pane, "BOTTOMRIGHT", -18, 16)
+        questScroll:SetPoint("BOTTOMRIGHT", pane, "BOTTOMRIGHT", -26, 20)
     end
     if questContent then
         local rowY = -2
@@ -1867,27 +1867,65 @@ local function questLogIndex(questId)
     return nil
 end
 
-local function questIsPushable(questId)
-    if C_QuestLog and C_QuestLog.IsPushableQuest then
-        local ok, result = pcall(C_QuestLog.IsPushableQuest, questId)
-        if ok then
-            return result and true or false
+local function questSharableFlag(questId)
+    local quest = QuestDB or (LibQuestieDB and LibQuestieDB.Quest)
+    if not quest or type(quest.questFlags) ~= "function" then
+        return nil
+    end
+    local ok, flags = pcall(quest.questFlags, questId)
+    if not ok then
+        return nil
+    end
+    return JustLevelFilter.QuestSharable(flags)
+end
+
+local function logEntryMatches(index, questId)
+    if C_QuestLog and C_QuestLog.GetInfo then
+        local ok, info = pcall(C_QuestLog.GetInfo, index)
+        if ok and type(info) == "table" and type(info.questID) == "number" then
+            return info.questID == questId
         end
     end
-    if not GetQuestLogPushable or not SelectQuestLogEntry then
-        return false
+    if not GetQuestLogTitle then
+        return true
+    end
+    local _, _, _, _, isHeader, _, _, _, id = GetQuestLogTitle(index)
+    if not isHeader and type(id) == "number" and id > 0 then
+        return id == questId
+    end
+    local _, _, _, header, _, _, _, id8 = GetQuestLogTitle(index)
+    if not header and type(id8) == "number" and id8 > 0 then
+        return id8 == questId
+    end
+    return true
+end
+
+-- The quest log's own check, after the entry is actually selected.
+-- IsPushableQuest on this client reports quests that cannot be shared.
+local function livePushable(questId)
+    if not (SelectQuestLogEntry and GetQuestLogPushable) then
+        return nil
     end
     local index = questLogIndex(questId)
-    if not index then
-        return false
+    if not index or not logEntryMatches(index, questId) then
+        return nil
     end
     local previous = GetQuestLogSelection and GetQuestLogSelection()
     SelectQuestLogEntry(index)
     local push = GetQuestLogPushable() and true or false
-    if type(previous) == "number" and previous > 0 then
+    if type(previous) == "number" and previous > 0 and previous ~= index then
         SelectQuestLogEntry(previous)
     end
     return push
+end
+
+local function questIsPushable(questId)
+    local flagged = questSharableFlag(questId)
+    local pushable
+    if flagged ~= false then
+        pushable = livePushable(questId)
+    end
+    return JustLevelFilter.CanShareQuest(flagged, pushable)
 end
 
 local function selectQuest(questId)
@@ -2044,16 +2082,9 @@ local function buildQuestScroll()
         scrollQuestList(delta)
     end)
 
-    questSlider = CreateFrame("Slider", nil, pane)
-    questSlider:SetOrientation("VERTICAL")
-    questSlider:SetWidth(8)
-    questSlider:SetPoint("TOPLEFT", questScroll, "TOPRIGHT", 4, 0)
-    questSlider:SetPoint("BOTTOMLEFT", questScroll, "BOTTOMRIGHT", 4, 0)
-    local thumb = questSlider:CreateTexture(nil, "OVERLAY")
-    thumb:SetTexture("Interface\\Buttons\\WHITE8X8")
-    thumb:SetSize(8, 28)
-    thumb:SetVertexColor(0.85, 0.72, 0.35, 0.95)
-    questSlider:SetThumbTexture(thumb)
+    questSlider = CreateFrame("Slider", "JustLevelQuestScrollBar", pane, "UIPanelScrollBarTemplate")
+    questSlider:SetPoint("TOPLEFT", questScroll, "TOPRIGHT", 2, -16)
+    questSlider:SetPoint("BOTTOMLEFT", questScroll, "BOTTOMRIGHT", 2, 16)
     questSlider:EnableMouseWheel(true)
     questSlider:SetScript("OnMouseWheel", function(_, delta)
         scrollQuestList(delta)
@@ -2062,22 +2093,17 @@ local function buildQuestScroll()
         if questSliderGuard or not questScroll then
             return
         end
-        local maxScroll = self.range or 0
-        questScroll:SetVerticalScroll(maxScroll - (tonumber(value) or 0))
+        questScroll:SetVerticalScroll(tonumber(value) or 0)
     end)
     questSlider:Hide()
 
     local grip = CreateFrame("Button", nil, pane)
-    grip:SetSize(18, 18)
-    grip:SetPoint("BOTTOMRIGHT", -1, 1)
+    grip:SetSize(16, 16)
+    grip:SetPoint("BOTTOMRIGHT", -2, 2)
     grip:SetFrameLevel((pane:GetFrameLevel() or 1) + 20)
-    for i = 1, 6 do
-        local line = grip:CreateTexture(nil, "OVERLAY")
-        line:SetTexture("Interface\\Buttons\\WHITE8X8")
-        line:SetSize(i * 2, 2)
-        line:SetPoint("BOTTOMRIGHT", -2, 1 + (i - 1) * 2)
-        line:SetVertexColor(0.9, 0.78, 0.45, 0.95)
-    end
+    grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+    grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+    grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
     grip:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText("Drag to resize", 1, 0.82, 0)

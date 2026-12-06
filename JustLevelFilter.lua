@@ -226,6 +226,27 @@ function JustLevelFilter.ClampPaneSize(width, height, screenW, screenH)
     return math.floor(w + 0.5), math.floor(h + 0.5)
 end
 
+-- Bit 8 is the sharable quest flag. Unknown flags stay unknown.
+function JustLevelFilter.QuestSharable(flags)
+    flags = tonumber(flags)
+    if not flags or flags < 0 then
+        return nil
+    end
+    return math.floor(flags / 8) % 2 == 1
+end
+
+-- A quest that is not flagged sharable never offers Share. The quest log's
+-- own pushable check can also refuse it. Either one saying no is enough.
+function JustLevelFilter.CanShareQuest(flagSharable, pushable)
+    if flagSharable == false or pushable == false then
+        return false
+    end
+    if flagSharable == true or pushable == true then
+        return true
+    end
+    return false
+end
+
 -- Share only when the quest can be pushed. Abandon is every quest in the log.
 function JustLevelFilter.QuestMenu(inLog, pushable)
     if not inLog then
