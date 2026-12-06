@@ -61,10 +61,15 @@ end
 -- Remaining visits for the Cozy Sleeping Bag chain.
 -- done[questId] is turned in. logged[questId] is in the quest log.
 -- faction is "Horde" or anything else (treated as Alliance).
+-- This Must Be the Place awards the toy. Rekindle is optional, so a
+-- turned-in satchel finishes the chain even if the fire was left cold.
 function JustLevelGuides.SleepingBag(faction, done, logged)
     faction = (faction == "Horde") and "Horde" or "Alliance"
     done = done or {}
     logged = logged or {}
+    if done[PLACE] then
+        return {}
+    end
     local note = (faction == "Horde") and NOTE_HORDE or NOTE_ALLIANCE
     local startPlace = (faction == "Horde") and BARRENS or WESTFALL
     local otherPlace = (faction == "Horde") and WESTFALL or BARRENS
