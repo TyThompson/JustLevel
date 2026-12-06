@@ -47,10 +47,46 @@ local BACKDROP = {
     insets = { left = 3, right = 3, top = 3, bottom = 3 },
 }
 
+-- Painted quest-log frames, remembered so the slider can fade them without a rebuild.
+-- The guide window and the right-click menu are left out and stay solid.
+local logPaint = {}
+
+local function partOfQuestLog(frame)
+    local current = frame
+    while current do
+        if current == pane or current == itemButton or current == overflowMenu then
+            return true
+        end
+        if not current.GetParent then
+            return false
+        end
+        current = current:GetParent()
+    end
+    return false
+end
+
 local function paint(frame, r, g, b, a)
     frame:SetBackdrop(BACKDROP)
+    local border = 0.95
+    if partOfQuestLog(frame) then
+        logPaint[frame] = { r, g, b, a }
+        local transparency = db and db.transparency
+        a = JustLevelUI.BackdropAlpha(a, transparency)
+        border = JustLevelUI.BackdropAlpha(border, transparency)
+    end
     frame:SetBackdropColor(r, g, b, a)
-    frame:SetBackdropBorderColor(0.45, 0.38, 0.22, 0.95)
+    frame:SetBackdropBorderColor(0.45, 0.38, 0.22, border)
+end
+
+local function applyTransparency()
+    local transparency = db and db.transparency
+    for frame, color in pairs(logPaint) do
+        frame:SetBackdropColor(color[1], color[2], color[3], JustLevelUI.BackdropAlpha(color[4], transparency))
+        frame:SetBackdropBorderColor(0.45, 0.38, 0.22, JustLevelUI.BackdropAlpha(0.95, transparency))
+    end
+    if questSlider and questSlider.SetAlpha then
+        questSlider:SetAlpha(JustLevelUI.BackdropAlpha(1, transparency))
+    end
 end
 
 local function levelColor(level, player)
@@ -200,6 +236,22 @@ function JustLevelUI.ScrollToReveal(widths, gap, scroll, available, index)
         return edgeRight - available
     end
     return scroll
+end
+
+-- Quest log background alpha. transparency is 0 (the color as drawn) through
+-- 100 (no background). Text is not part of this, so the list stays readable.
+function JustLevelUI.BackdropAlpha(base, transparency)
+    base = tonumber(base) or 0
+    transparency = tonumber(transparency) or 0
+    if transparency < 0 then
+        transparency = 0
+    elseif transparency > 100 then
+        transparency = 100
+    end
+    if transparency == 0 then
+        return base
+    end
+    return base * (1 - transparency / 100)
 end
 
 -- Right-hand label on a guide card: the section that guide belongs to.
@@ -1782,7 +1834,7 @@ local function buildTabBar()
     pane.gear:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText("Options", 1, 0.82, 0)
-        GameTooltip:AddLine("Levels, escorts, and dungeon pickups.", 1, 1, 1, true)
+        GameTooltip:AddLine("Levels, escorts, dungeon pickups, and transparency.", 1, 1, 1, true)
         GameTooltip:Show()
     end)
     pane.gear:SetScript("OnLeave", function()
@@ -2288,6 +2340,7 @@ function JustLevelUI.Init(saved, callbacks)
         JustLevelUI.RefreshRanges()
     end)
     JustLevelUI.BuildOptions()
+    applyTransparency()
 end
 
 function JustLevelUI.Show(steps, meta)
@@ -2441,24 +2494,43 @@ local function addCheck(parent, label, key, y)
     return check
 end
 
-local function addSlider(parent, label, key, y)
+local function addSlider(parent, label, key, y, opts)
+    opts = opts or {}
+    local minValue = opts.min or 0
+    local maxValue = opts.max or 20
+    local suffix = opts.suffix or ""
+    local function snap(value)
+        value = math.floor((tonumber(value) or minValue) + 0.5)
+        if value < minValue then
+            value = minValue
+        elseif value > maxValue then
+            value = maxValue
+        end
+        return value
+    end
+    local function caption(value)
+        return label .. ": " .. tostring(value) .. suffix
+    end
     local slider = CreateFrame("Slider", "JustLevelSlider" .. key, parent, "OptionsSliderTemplate")
     slider:SetPoint("TOPLEFT", 24, y)
     slider:SetWidth(280)
-    slider:SetMinMaxValues(0, 20)
+    slider:SetMinMaxValues(minValue, maxValue)
     slider:SetValueStep(1)
     if slider.SetObeyStepOnDrag then
         slider:SetObeyStepOnDrag(true)
     end
-    slider:SetValue(tonumber(db[key]) or 0)
-    _G[slider:GetName() .. "Low"]:SetText("0")
-    _G[slider:GetName() .. "High"]:SetText("20")
-    _G[slider:GetName() .. "Text"]:SetText(label .. ": " .. tostring(math.floor(db[key] or 0)))
+    local initial = snap(db[key])
+    slider:SetValue(initial)
+    _G[slider:GetName() .. "Low"]:SetText(opts.low or tostring(minValue))
+    _G[slider:GetName() .. "High"]:SetText(opts.high or tostring(maxValue))
+    _G[slider:GetName() .. "Text"]:SetText(caption(initial))
     slider:SetScript("OnValueChanged", function(self, value)
-        value = math.floor((tonumber(value) or 0) + 0.5)
+        value = snap(value)
         db[key] = value
-        _G[self:GetName() .. "Text"]:SetText(label .. ": " .. tostring(value))
-        if onChanged then
+        _G[self:GetName() .. "Text"]:SetText(caption(value))
+        if opts.onValue then
+            opts.onValue(value)
+        elseif onChanged then
             onChanged()
         end
     end)
@@ -2495,6 +2567,19 @@ function JustLevelUI.BuildOptions()
     hint:SetWidth(400)
     hint:SetJustifyH("LEFT")
     hint:SetText("Givers in your level window are added to the dynamic route. A dungeon guide gathers that instance's quests, then walks you to the entrance.")
+
+    local fade = addSlider(panel, "Quest log transparency", "transparency", -280, {
+        min = 0,
+        max = 100,
+        low = "Solid",
+        high = "Clear",
+        suffix = "%",
+        onValue = function()
+            applyTransparency()
+        end,
+    })
+    fade:ClearAllPoints()
+    fade:SetPoint("TOPLEFT", hint, "BOTTOMLEFT", -20, -28)
 
     local register = InterfaceOptions_AddCategory
     if not register and Settings then
