@@ -1,6 +1,7 @@
 -- Named guides the leveling pane can switch to.
 -- Places are uiMapID and 0-1 coordinates, the same shape Shortest Path expects.
 -- Extra holds toys and the quest chains that award a bag of 14 slots or more.
+-- Professions lists the ones this character has. The rest sit in Inactive.
 
 JustLevelGuides = JustLevelGuides or {}
 
@@ -12,7 +13,8 @@ JustLevelGuides.DISCS = "discs"
 JustLevelGuides.DEMON = "demon"
 JustLevelGuides.RED_BAG = "redbag"
 JustLevelGuides.POST = "post"
-JustLevelGuides.PROFESSIONS = "professions"
+-- Closed until the player opens it. The professions they have stay in Professions.
+JustLevelGuides.INACTIVE_FOLDER = "Professions/Inactive"
 
 local function levelNote(need)
     return function(_, level)
@@ -106,14 +108,39 @@ JustLevelGuides.LIST = {
         doneNote = "Hyjal Postal Satchel chain is finished.",
         early = levelNote(56),
     },
-    {
-        id = "professions",
-        name = "Professions",
+}
+
+function JustLevelGuides.ProfessionId(name)
+    return "prof-" .. string.lower(name or ""):gsub("%s+", "-")
+end
+
+function JustLevelGuides.DefineProfession(name)
+    JustLevelGuides.LIST[#JustLevelGuides.LIST + 1] = {
+        id = JustLevelGuides.ProfessionId(name),
+        name = name,
         blurb = "Nearest trainer or book",
         group = "Professions",
-        aliases = { "prof", "profession" },
-    },
+        profession = name,
+    }
+end
+
+local PROFESSION_NAMES = {
+    "Alchemy",
+    "Blacksmithing",
+    "Enchanting",
+    "Engineering",
+    "Herbalism",
+    "Leatherworking",
+    "Mining",
+    "Skinning",
+    "Tailoring",
+    "Cooking",
+    "Fishing",
+    "First Aid",
 }
+for i = 1, #PROFESSION_NAMES do
+    JustLevelGuides.DefineProfession(PROFESSION_NAMES[i])
+end
 
 -- Quest ids each named guide checks for completion.
 JustLevelGuides.QUESTS = {
@@ -300,6 +327,53 @@ function JustLevelGuides.Matches(guide, player)
     return true
 end
 
+-- A saved false stays shut. Inactive starts shut. A search opens every folder
+-- that has a match so the hit is not hidden inside it.
+function JustLevelGuides.FolderOpen(path, folders, searching)
+    if searching then
+        return true
+    end
+    if type(folders) == "table" and folders[path] ~= nil then
+        return not not folders[path]
+    end
+    return path ~= JustLevelGuides.INACTIVE_FOLDER
+end
+
+-- No profession map means the skills have not been read, so every profession
+-- stays in the Professions folder. A missing skill, or one marked inactive, goes below.
+local function professionIsActive(guide, player)
+    if not guide.profession then
+        return true
+    end
+    local known = type(player) == "table" and player.professions
+    if type(known) ~= "table" then
+        return true
+    end
+    local skill = known[guide.profession]
+    if type(skill) ~= "table" then
+        return false
+    end
+    return skill.active ~= false
+end
+
+local function wantsInactive(needle)
+    return #needle >= 4 and string.find("inactive", needle, 1, true) == 1
+end
+
+local function professionBlurb(guide, player)
+    local known = type(player) == "table" and player.professions
+    if type(known) ~= "table" then
+        return nil
+    end
+    local skill = known[guide.profession]
+    if type(skill) ~= "table" then
+        return "Learn it"
+    end
+    local rank = tonumber(skill.rank) or 0
+    local maxRank = tonumber(skill.maxRank) or 0
+    return rank .. " / " .. maxRank
+end
+
 local function considerGuide(guide, needle, seen, order, buckets, player, done)
     if guide.attune and guide.faction and type(player) == "table" and player.faction and player.faction ~= guide.faction then
         return
@@ -315,6 +389,9 @@ local function considerGuide(guide, needle, seen, order, buckets, player, done)
         or contains(guide.blurb or "", needle)
         or contains(guide.search or "", needle)
         or contains(group, needle)
+    if not matched and guide.profession and wantsInactive(needle) and not professionIsActive(guide, player) then
+        matched = true
+    end
     if not matched then
         local aliases = guide.aliases
         if type(aliases) == "table" then
@@ -370,6 +447,15 @@ local function groupRank(name)
     if band then
         return tonumber(band) + 1
     end
+    if name == "Extra" then
+        return 80
+    end
+    if name == "Professions" then
+        return 90
+    end
+    if name == "Attune" then
+        return 95
+    end
     if name == "Completed" then
         return 1000
     end
@@ -394,12 +480,35 @@ local function orderedGroups(order)
     return names
 end
 
--- Rows for the guide window.
+local function addFolder(rows, text, depth, path, folders, searching)
+    local open = JustLevelGuides.FolderOpen(path, folders, searching)
+    rows[#rows + 1] = { kind = "header", text = text, depth = depth, path = path, open = open }
+    return open
+end
+
+local function addProfession(rows, guide, depth, player)
+    local row = { kind = "guide", guide = guide, depth = depth }
+    local blurb = professionBlurb(guide, player)
+    if blurb then
+        row.blurb = blurb
+    end
+    rows[#rows + 1] = row
+end
+
+local function addGuides(rows, bucket, depth)
+    for j = 1, #bucket do
+        rows[#rows + 1] = { kind = "guide", guide = bucket[j], depth = depth }
+    end
+end
+
+-- Rows for the guide window. Headers are folders, in the order groups first appear.
 -- player limits class chains to that character. Without one, class chains stay hidden.
 -- done is a questId set or a function. Omit it to ask the quest log.
+-- folders remembers which folders are open. Inactive starts closed.
 -- A finished chain leaves its section and is listed under Completed.
-function JustLevelGuides.Query(text, player, done)
+function JustLevelGuides.Query(text, player, done, folders)
     local needle = string.lower(text or "")
+    local searching = needle ~= ""
     local rows = {}
     local seen = {}
     local order = {}
@@ -416,20 +525,36 @@ function JustLevelGuides.Query(text, player, done)
     local groups = orderedGroups(order)
     for i = 1, #groups do
         local group = groups[i]
-        if group ~= "Completed" then
-            rows[#rows + 1] = { kind = "header", text = group }
-            local bucket = buckets[group]
+        local bucket = buckets[group]
+        if group == "Completed" then
+            -- Rendered last, after every open section.
+        elseif group == "Professions" then
+            local active, inactive = {}, {}
             for j = 1, #bucket do
-                rows[#rows + 1] = { kind = "guide", guide = bucket[j] }
+                local guide = bucket[j]
+                if guide.profession and not professionIsActive(guide, player) then
+                    inactive[#inactive + 1] = guide
+                else
+                    active[#active + 1] = guide
+                end
             end
+            if addFolder(rows, group, 0, group, folders, searching) then
+                for j = 1, #active do
+                    addProfession(rows, active[j], 1, player)
+                end
+                if #inactive > 0 and addFolder(rows, "Inactive", 1, JustLevelGuides.INACTIVE_FOLDER, folders, searching) then
+                    for j = 1, #inactive do
+                        addProfession(rows, inactive[j], 2, player)
+                    end
+                end
+            end
+        elseif addFolder(rows, group, 0, group, folders, searching) then
+            addGuides(rows, bucket, 1)
         end
     end
     local finished = buckets["Completed"]
-    if finished and #finished > 0 then
-        rows[#rows + 1] = { kind = "header", text = "Completed" }
-        for j = 1, #finished do
-            rows[#rows + 1] = { kind = "guide", guide = finished[j] }
-        end
+    if finished and #finished > 0 and addFolder(rows, "Completed", 0, "Completed", folders, searching) then
+        addGuides(rows, finished, 1)
     end
     return rows
 end
@@ -723,7 +848,13 @@ function JustLevelGuides.Player()
     if UnitFactionGroup then
         faction = UnitFactionGroup("player")
     end
-    return { class = class, race = race, faction = faction }
+    local player = { class = class, race = race, faction = faction }
+    if JustLevelProfessions and JustLevelProfessions.Scan and JustLevelProfessions.Index then
+        if GetNumSkillLines or GetProfessions then
+            player.professions = JustLevelProfessions.Index(JustLevelProfessions.Scan())
+        end
+    end
+    return player
 end
 
 local function placeList(value)

@@ -1035,52 +1035,6 @@ local function chainGuide(guideId, faction, playerLevel, skip)
     return shown, metaFor(guideId, nil, note, playerLevel)
 end
 
-local function addProfession(found, name, rank, maxRank)
-    if type(name) ~= "string" or not JustLevelProfessions.Known(name) then
-        return
-    end
-    rank = tonumber(rank) or 0
-    maxRank = tonumber(maxRank) or 0
-    if maxRank <= 0 then
-        return
-    end
-    local current = found[name]
-    if not current or maxRank > current.maxRank or (maxRank == current.maxRank and rank > current.rank) then
-        found[name] = { name = name, rank = rank, maxRank = maxRank }
-    end
-end
-
-local function readProfessionSkills()
-    local found = {}
-    if GetNumSkillLines and GetSkillLineInfo then
-        for i = 1, GetNumSkillLines() do
-            local name, isHeader, _, rank, _, _, maxRank = GetSkillLineInfo(i)
-            if not isHeader then
-                addProfession(found, name, rank, maxRank)
-            end
-        end
-    end
-    if GetProfessions and GetProfessionInfo then
-        local first, second, archaeology, fishing, cooking = GetProfessions()
-        local indexes = { first, second, archaeology, fishing, cooking }
-        for i = 1, #indexes do
-            local index = indexes[i]
-            if index then
-                local name, _, rank, maxRank = GetProfessionInfo(index)
-                addProfession(found, name, rank, maxRank)
-            end
-        end
-    end
-    local skills = {}
-    for _, skill in pairs(found) do
-        skills[#skills + 1] = skill
-    end
-    table.sort(skills, function(a, b)
-        return a.name < b.name
-    end)
-    return skills
-end
-
 local function classWho(guide)
     local who = guide.group or "that class"
     if guide.races and #guide.races == 1 then
@@ -1194,17 +1148,31 @@ function JustLevelData.Build(settings)
         questGuide = nil
     end
 
-    if guide == JustLevelGuides.PROFESSIONS then
+    if selected.profession then
         local origin = playerOrigin()
         local travel = makeTravel(origin)
-        local steps, note = JustLevelProfessions.Steps(readProfessionSkills(), faction, playerLevel, origin, travel)
+        local skills = JustLevelProfessions.Scan()
+        local skill
+        for i = 1, #skills do
+            if skills[i].name == selected.profession then
+                skill = skills[i]
+                break
+            end
+        end
+        local steps, note = JustLevelProfessions.Guide(selected.profession, skill, faction, playerLevel, origin, travel)
         local kept = {}
         for i = 1, #steps do
             if not (settings.skip and settings.skip[steps[i].key]) then
                 kept[#kept + 1] = steps[i]
             end
         end
-        return kept, metaFor(JustLevelGuides.PROFESSIONS, nil, note, playerLevel)
+        local meta = metaFor(selected.id, nil, note, playerLevel)
+        if skill and (tonumber(skill.maxRank) or 0) > 0 then
+            meta.blurb = (tonumber(skill.rank) or 0) .. " / " .. (tonumber(skill.maxRank) or 0)
+        else
+            meta.blurb = "Not learned"
+        end
+        return kept, meta
     end
 
     if not JustLevelData.Ready() then
