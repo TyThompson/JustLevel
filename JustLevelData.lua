@@ -1044,6 +1044,93 @@ local function sleepingBag(faction, playerLevel, skip)
     return kept, metaFor(JustLevelGuides.SLEEPING_BAG, nil, note, playerLevel)
 end
 
+local function classWho(guide)
+    local who = guide.group or "that class"
+    if guide.races and #guide.races == 1 then
+        local race = guide.races[1]
+        if race == "NightElf" then
+            race = "Night elf"
+        elseif race == "Scourge" then
+            race = "Undead"
+        end
+        who = race .. " " .. who:lower()
+    elseif guide.faction then
+        who = guide.faction .. " " .. who:lower()
+    end
+    return who
+end
+
+local function classGuideSteps(guide, player, playerLevel, skip)
+    if not JustLevelGuides.Matches(guide, player) then
+        local note = "This chain is for " .. classWho(guide) .. "."
+        return {}, metaFor(guide.id, nil, note, playerLevel)
+    end
+    local done, logged, ready = {}, {}, {}
+    local logIndex = {}
+    eachLog(function(questId, info, index)
+        logged[questId] = true
+        logIndex[questId] = index
+        if isReady(info, questId) then
+            ready[questId] = true
+        end
+    end)
+    for q = 1, #guide.quests do
+        local ids = guide.quests[q].ids or { guide.quests[q].id }
+        for i = 1, #ids do
+            if isCompleted(ids[i]) then
+                done[ids[i]] = true
+            end
+        end
+    end
+    local steps = JustLevelGuides.ClassChain(guide.id, player, done, logged, ready)
+    local kept = {}
+    for i = 1, #steps do
+        if not (skip and skip[steps[i].key]) then
+            local step = steps[i]
+            local xp = questXp(step.questId, step.questLevel, playerLevel)
+            if xp > 0 then
+                step.xp = xp
+            end
+            kept[#kept + 1] = step
+        end
+    end
+    local note
+    local started = false
+    for q = 1, #guide.quests do
+        local ids = guide.quests[q].ids or { guide.quests[q].id }
+        for n = 1, #ids do
+            if done[ids[n]] or logged[ids[n]] then
+                started = true
+                break
+            end
+        end
+        if started then
+            break
+        end
+    end
+    if #kept == 0 then
+        note = guide.name .. " is finished."
+    elseif playerLevel < (guide.level or 1) and not started then
+        note = "Starts at level " .. guide.level .. "."
+    elseif #kept > 8 then
+        local extra = #kept - 8
+        local trimmed = {}
+        for i = 1, 8 do
+            trimmed[i] = kept[i]
+        end
+        kept = trimmed
+        if extra == 1 then
+            note = "1 more step follows these."
+        else
+            note = extra .. " more steps follow these."
+        end
+    end
+    if kept[1] then
+        attachItem(kept[1], logIndex[kept[1].questId], kept[1].questId)
+    end
+    return kept, metaFor(guide.id, nil, note, playerLevel)
+end
+
 function JustLevelData.Build(settings)
     settings = settings or {}
     local playerLevel = 1
@@ -1055,10 +1142,16 @@ function JustLevelData.Build(settings)
     end
     settings.playerLevel = playerLevel
     local faction = UnitFactionGroup and UnitFactionGroup("player") or "Alliance"
+    local player = JustLevelGuides.Player()
+    if not player.faction then
+        player.faction = faction
+    end
     local guide = settings.guide or JustLevelGuides.DYNAMIC
-    local known = JustLevelGuides.ById(guide)
-    if type(settings.guide) ~= "string" or known.id ~= settings.guide then
+    local selected = JustLevelGuides.ById(guide)
+    local classGuide = (selected.class and selected.id == guide) and selected or nil
+    if type(settings.guide) ~= "string" or selected.id ~= settings.guide then
         guide = JustLevelGuides.DYNAMIC
+        classGuide = nil
     end
 
     if not JustLevelData.Ready() then
@@ -1074,6 +1167,10 @@ function JustLevelData.Build(settings)
 
     if guide == JustLevelGuides.SLEEPING_BAG then
         return sleepingBag(faction, playerLevel, settings.skip)
+    end
+
+    if classGuide then
+        return classGuideSteps(classGuide, player, playerLevel, settings.skip)
     end
 
     local origin = playerOrigin()
