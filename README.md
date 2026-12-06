@@ -2,7 +2,7 @@
 
 Minimalist WoW Forever leveling addon. Questie supplies the quests. Shortest Path Forever walks the route.
 
-The leveling pane opens on a **dynamic** path: the next quests ordered for the most experience per hour, using quest XP and travel time. The **+** on the pane switches guides:
+The leveling pane opens on a **dynamic** path: the next quests ordered for the most experience per hour, using quest XP and travel time. Open guides sit in tabs along the top of the pane, and you switch them the way you switch browser tabs. **+** opens the guide window:
 
 - **Dynamic** is the experience-per-hour path.
 - **Dungeon quests** picks up every dungeon quest in your level range, nearest first.

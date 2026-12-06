@@ -105,6 +105,48 @@ local bagLeft = {
 local tail = JustLevelGuides.SleepingBag("Alliance", bagLeft, {})
 check("last stop is the satchel", #tail == 1 and tail[1].map == 1417)
 
+local function sameList(a, b)
+    if #a ~= #b then
+        return false
+    end
+    for i = 1, #a do
+        if a[i] ~= b[i] then
+            return false
+        end
+    end
+    return true
+end
+
+local freshTabs, freshActive = JustLevelGuides.NormalizeTabs(nil, nil)
+check("first run opens dynamic", sameList(freshTabs, { "dynamic" }) and freshActive == "dynamic")
+
+local keptTabs, keptActive = JustLevelGuides.NormalizeTabs(nil, "sleepingbag")
+check("saved guide becomes the first tab", sameList(keptTabs, { "sleepingbag" }) and keptActive == "sleepingbag")
+
+local cleaned, cleanedActive = JustLevelGuides.NormalizeTabs(
+    { "dungeon", "nope", "dungeon", "sleepingbag" },
+    "missing"
+)
+check("tabs drop unknown ids and duplicates", sameList(cleaned, { "dungeon", "sleepingbag" }) and cleanedActive == "dungeon")
+
+local closed, closedActive = JustLevelGuides.NormalizeTabs({}, "dynamic")
+check("closing every tab stays empty", #closed == 0 and closedActive == nil)
+
+local allRows = JustLevelGuides.Query("")
+local guideRows = 0
+for i = 1, #allRows do
+    if allRows[i].kind == "guide" then
+        guideRows = guideRows + 1
+    end
+end
+check("empty search lists every guide", guideRows == #JustLevelGuides.LIST and allRows[1].kind == "header")
+
+local bagRows = JustLevelGuides.Query("bag")
+check("search finds the sleeping bag", #bagRows == 2 and bagRows[2].guide.id == "sleepingbag")
+
+local noneRows = JustLevelGuides.Query("zzzz")
+check("search can miss", #noneRows == 0)
+
 if fails > 0 then
     io.write(string.format("%d failed\n", fails))
     os.exit(1)

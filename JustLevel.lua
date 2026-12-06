@@ -31,9 +31,9 @@ local function copyDefaults()
     local above = tonumber(JustLevelDB.levelsAbove) or DEFAULTS.levelsAbove
     JustLevelDB.levelsBelow = math.max(0, math.min(20, math.floor(below)))
     JustLevelDB.levelsAbove = math.max(0, math.min(20, math.floor(above)))
-    if JustLevelDB.guide ~= JustLevelGuides.DUNGEON and JustLevelDB.guide ~= JustLevelGuides.SLEEPING_BAG then
-        JustLevelDB.guide = JustLevelGuides.DYNAMIC
-    end
+    local tabs, active = JustLevelGuides.NormalizeTabs(JustLevelDB.tabs, JustLevelDB.guide)
+    JustLevelDB.tabs = tabs
+    JustLevelDB.guide = active
 end
 
 local function say(text)
@@ -125,6 +125,17 @@ function JustLevel.Rebuild()
     if not JustLevelDB then
         return
     end
+    if not JustLevelDB.guide then
+        JustLevel.steps = {}
+        JustLevel.meta = {
+            blurb = "Open a guide.",
+            guide = nil,
+            waiting = false,
+            missingPath = false,
+        }
+        JustLevelUI.Show({}, JustLevel.meta)
+        return
+    end
     local settings = {
         levelsBelow = JustLevelDB.levelsBelow,
         levelsAbove = JustLevelDB.levelsAbove,
@@ -208,11 +219,30 @@ local function noteNameplate(unit)
 end
 
 local function setGuide(id)
-    if id ~= JustLevelGuides.DUNGEON and id ~= JustLevelGuides.SLEEPING_BAG then
+    local guide = JustLevelGuides.ById(id)
+    if type(id) ~= "string" or guide.id ~= id then
         id = JustLevelGuides.DYNAMIC
+    end
+    local tabs = JustLevelDB.tabs
+    if type(tabs) ~= "table" then
+        tabs = {}
+        JustLevelDB.tabs = tabs
+    end
+    local seen = false
+    for i = 1, #tabs do
+        if tabs[i] == id then
+            seen = true
+            break
+        end
+    end
+    if not seen then
+        tabs[#tabs + 1] = id
     end
     JustLevelDB.guide = id
     routeKey = nil
+    if JustLevelUI.RefreshChrome then
+        JustLevelUI.RefreshChrome()
+    end
     JustLevel.Refresh()
 end
 
@@ -321,6 +351,9 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         return
     end
     if event == "PLAYER_REGEN_ENABLED" then
+        if JustLevelUI.PaneVisibilityPending() then
+            JustLevelUI.ApplyPaneVisibility()
+        end
         if JustLevelUI.SecurePending() then
             JustLevelUI.ApplySecure()
         end

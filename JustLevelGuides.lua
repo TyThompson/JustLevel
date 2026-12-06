@@ -16,16 +16,19 @@ JustLevelGuides.LIST = {
         id = "dynamic",
         name = "Dynamic",
         blurb = "Maximum experience per hour",
+        group = "Leveling",
     },
     {
         id = "dungeon",
         name = "Dungeon quests",
         blurb = "Pick up every dungeon quest in range",
+        group = "Dungeons",
     },
     {
         id = "sleepingbag",
         name = "Cozy Sleeping Bag",
         blurb = "The note, the camp, and the bag",
+        group = "Chains",
     },
 }
 
@@ -94,6 +97,86 @@ function JustLevelGuides.ById(id)
         end
     end
     return JustLevelGuides.LIST[1]
+end
+
+local function knownId(id)
+    if type(id) ~= "string" then
+        return nil
+    end
+    local guide = JustLevelGuides.ById(id)
+    if guide.id == id then
+        return id
+    end
+    return nil
+end
+
+-- tabs nil means this character has never saved a tab list, so open the
+-- current guide. An empty list means they closed every tab.
+function JustLevelGuides.NormalizeTabs(tabs, active)
+    if type(tabs) ~= "table" then
+        local id = knownId(active) or JustLevelGuides.DYNAMIC
+        return { id }, id
+    end
+    local seen = {}
+    local out = {}
+    for i = 1, #tabs do
+        local id = knownId(tabs[i])
+        if id and not seen[id] then
+            seen[id] = true
+            out[#out + 1] = id
+        end
+    end
+    if #out == 0 then
+        return {}, nil
+    end
+    if not seen[active] then
+        active = out[1]
+    end
+    return out, active
+end
+
+local function contains(haystack, needle)
+    if needle == "" then
+        return true
+    end
+    if type(haystack) ~= "string" or haystack == "" then
+        return false
+    end
+    return string.find(string.lower(haystack), needle, 1, true) ~= nil
+end
+
+-- Rows for the guide window. Headers follow the order groups first appear.
+function JustLevelGuides.Query(text)
+    local needle = string.lower(text or "")
+    local rows = {}
+    local seen = {}
+    local order = {}
+    local buckets = {}
+    for i = 1, #JustLevelGuides.LIST do
+        local guide = JustLevelGuides.LIST[i]
+        local group = guide.group or "Guides"
+        local matched = contains(guide.name or "", needle)
+            or contains(guide.blurb or "", needle)
+            or contains(group, needle)
+        if matched then
+            if not seen[group] then
+                seen[group] = true
+                order[#order + 1] = group
+                buckets[group] = {}
+            end
+            local bucket = buckets[group]
+            bucket[#bucket + 1] = guide
+        end
+    end
+    for i = 1, #order do
+        local group = order[i]
+        rows[#rows + 1] = { kind = "header", text = group }
+        local bucket = buckets[group]
+        for j = 1, #bucket do
+            rows[#rows + 1] = { kind = "guide", guide = bucket[j] }
+        end
+    end
+    return rows
 end
 
 -- Remaining visits for the Cozy Sleeping Bag chain.
