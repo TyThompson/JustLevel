@@ -712,21 +712,76 @@ local function screenSize()
     return w, h
 end
 
-local function setResizeBounds()
-    if not pane then
+local GRABBER_UP = "Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up"
+local GRABBER_HIGHLIGHT = "Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight"
+local GRABBER_DOWN = "Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down"
+
+local function setFrameResizeBounds(frame, minW, minH)
+    if not frame then
         return
     end
     local sw, sh = screenSize()
-    if pane.SetResizeBounds then
-        pane:SetResizeBounds(240, 160, sw, sh)
+    if frame.SetResizeBounds then
+        frame:SetResizeBounds(minW, minH, sw, sh)
     else
-        if pane.SetMinResize then
-            pane:SetMinResize(240, 160)
+        if frame.SetMinResize then
+            frame:SetMinResize(minW, minH)
         end
-        if pane.SetMaxResize then
-            pane:SetMaxResize(sw, sh)
+        if frame.SetMaxResize then
+            frame:SetMaxResize(sw, sh)
         end
     end
+end
+
+local function setResizeBounds()
+    setFrameResizeBounds(pane, 240, 160)
+end
+
+local function attachPanelScrollBar(parent, scroll, name, onWheel, onValue)
+    local bar = CreateFrame("Slider", name, parent, "UIPanelScrollBarTemplate")
+    bar:SetPoint("TOPLEFT", scroll, "TOPRIGHT", 2, -16)
+    bar:SetPoint("BOTTOMLEFT", scroll, "BOTTOMRIGHT", 2, 16)
+    bar:EnableMouseWheel(true)
+    bar:SetScript("OnMouseWheel", onWheel)
+    bar:SetScript("OnValueChanged", onValue)
+    bar:Hide()
+    return bar
+end
+
+local function attachResizeGrip(frame, onDown, onUp)
+    local grip = CreateFrame("Button", nil, frame)
+    grip:SetSize(16, 16)
+    grip:SetPoint("BOTTOMRIGHT", -2, 2)
+    grip:SetFrameLevel((frame:GetFrameLevel() or 1) + 20)
+    grip:SetNormalTexture(GRABBER_UP)
+    grip:SetHighlightTexture(GRABBER_HIGHLIGHT)
+    grip:SetPushedTexture(GRABBER_DOWN)
+    grip:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Drag to resize", 1, 0.82, 0)
+        GameTooltip:Show()
+    end)
+    grip:SetScript("OnLeave", function()
+        GameTooltip:Hide()
+    end)
+    grip:SetScript("OnMouseDown", function(_, button)
+        if button ~= "LeftButton" then
+            return
+        end
+        if onDown then
+            onDown()
+        end
+    end)
+    grip:SetScript("OnMouseUp", function(_, button)
+        if button ~= "LeftButton" then
+            return
+        end
+        frame:StopMovingOrSizing()
+        if onUp then
+            onUp()
+        end
+    end)
+    return grip
 end
 
 local function saveSize()
@@ -1472,6 +1527,26 @@ local function savePickerPoint(frame)
     end
 end
 
+local function savePickerSize()
+    if not picker or not db then
+        return
+    end
+    db.guidesWidth = math.floor((picker:GetWidth() or 0) + 0.5)
+    db.guidesHeight = math.floor((picker:GetHeight() or 0) + 0.5)
+end
+
+local function applyPickerSize()
+    if not picker or not db then
+        return
+    end
+    local sw, sh = screenSize()
+    local w = tonumber(db.guidesWidth) or 360
+    local h = tonumber(db.guidesHeight) or 460
+    w, h = JustLevelFilter.ClampPaneSize(w, h, sw, sh)
+    setFrameResizeBounds(picker, 240, 160)
+    picker:SetSize(w, h)
+end
+
 local function showPicker()
     if not picker then
         return
@@ -1505,6 +1580,7 @@ local function buildPicker()
     picker:SetFrameStrata("DIALOG")
     picker:SetClampedToScreen(true)
     picker:SetMovable(true)
+    picker:SetResizable(true)
     picker:EnableMouse(true)
     picker:RegisterForDrag("LeftButton")
     picker:SetScript("OnDragStart", function(self)
@@ -1580,14 +1656,7 @@ local function buildPicker()
         end
     end)
 
-    pickerScroll = CreateFrame("ScrollFrame", nil, picker)
-    pickerScroll:SetPoint("TOPLEFT", 12, -84)
-    pickerScroll:SetPoint("BOTTOMRIGHT", -28, 12)
-    pickerContent = CreateFrame("Frame", nil, pickerScroll)
-    pickerContent:SetSize(300, 1)
-    pickerScroll:SetScrollChild(pickerContent)
-    pickerScroll:EnableMouseWheel(true)
-    pickerScroll:SetScript("OnMouseWheel", function(_, delta)
+    local function wheelPicker(_, delta)
         if not pickerSlider or not pickerSlider:IsShown() then
             return
         end
@@ -1600,29 +1669,22 @@ local function buildPicker()
             value = maxScroll
         end
         pickerSlider:SetValue(value)
-    end)
-
-    pickerSlider = CreateFrame("Slider", nil, picker)
-    pickerSlider:SetOrientation("VERTICAL")
-    pickerSlider:SetWidth(12)
-    pickerSlider:SetPoint("TOPRIGHT", -10, -84)
-    pickerSlider:SetPoint("BOTTOMRIGHT", -10, 12)
-    pickerSlider:SetMinMaxValues(0, 0)
-    pickerSlider:SetValue(0)
-    local thumb = pickerSlider:CreateTexture(nil, "OVERLAY")
-    thumb:SetSize(12, 28)
-    if thumb.SetColorTexture then
-        thumb:SetColorTexture(0.75, 0.62, 0.35, 0.95)
-    else
-        thumb:SetTexture("Interface\\ChatFrame\\ChatFrameBackground")
-        thumb:SetVertexColor(0.75, 0.62, 0.35, 0.95)
     end
-    pickerSlider:SetThumbTexture(thumb)
-    pickerSlider:SetScript("OnValueChanged", function(_, value)
+
+    pickerScroll = CreateFrame("ScrollFrame", nil, picker)
+    pickerScroll:SetPoint("TOPLEFT", 12, -84)
+    pickerScroll:SetPoint("BOTTOMRIGHT", -26, 20)
+    pickerContent = CreateFrame("Frame", nil, pickerScroll)
+    pickerContent:SetSize(300, 1)
+    pickerScroll:SetScrollChild(pickerContent)
+    pickerScroll:EnableMouseWheel(true)
+    pickerScroll:SetScript("OnMouseWheel", wheelPicker)
+
+    pickerSlider = attachPanelScrollBar(picker, pickerScroll, "JustLevelGuideScrollBar", wheelPicker, function(_, value)
         if sliderGuard or not pickerScroll then
             return
         end
-        pickerScroll:SetVerticalScroll(value or 0)
+        pickerScroll:SetVerticalScroll(tonumber(value) or 0)
     end)
 
     pickerEmpty = picker:CreateFontString(nil, "OVERLAY", "GameFontDisable")
@@ -1630,9 +1692,20 @@ local function buildPicker()
     pickerEmpty:SetText("No guides match.")
     pickerEmpty:Hide()
 
+    attachResizeGrip(picker, function()
+        setFrameResizeBounds(picker, 240, 160)
+        picker:StartSizing("BOTTOMRIGHT")
+    end, function()
+        savePickerSize()
+        savePickerPoint(picker)
+        nudgeOnScreen(picker)
+        refreshPicker()
+    end)
+
     pickerScroll:SetScript("OnSizeChanged", function()
         refreshPicker()
     end)
+    applyPickerSize()
 end
 
 local function headerSlot(fromRight)
@@ -1867,52 +1940,97 @@ local function questLogIndex(questId)
     return nil
 end
 
-local function questSharableFlag(questId)
-    local quest = QuestDB or (LibQuestieDB and LibQuestieDB.Quest)
-    if not quest or type(quest.questFlags) ~= "function" then
+-- Quest id on a classic quest-log row. C_QuestLog indexes are a different list,
+-- so they are not used to decide whether this row is the quest.
+local function classicQuestId(index)
+    if not GetQuestLogTitle or type(index) ~= "number" or index <= 0 then
         return nil
-    end
-    local ok, flags = pcall(quest.questFlags, questId)
-    if not ok then
-        return nil
-    end
-    return JustLevelFilter.QuestSharable(flags)
-end
-
-local function logEntryMatches(index, questId)
-    if C_QuestLog and C_QuestLog.GetInfo then
-        local ok, info = pcall(C_QuestLog.GetInfo, index)
-        if ok and type(info) == "table" and type(info.questID) == "number" then
-            return info.questID == questId
-        end
-    end
-    if not GetQuestLogTitle then
-        return true
     end
     local _, _, _, _, isHeader, _, _, _, id = GetQuestLogTitle(index)
     if not isHeader and type(id) == "number" and id > 0 then
-        return id == questId
+        return id
     end
     local _, _, _, header, _, _, _, id8 = GetQuestLogTitle(index)
     if not header and type(id8) == "number" and id8 > 0 then
-        return id8 == questId
+        return id8
     end
-    return true
+    return nil
 end
 
--- The quest log's own check, after the entry is actually selected.
--- IsPushableQuest on this client reports quests that cannot be shared.
+-- Index for SelectQuestLogEntry. verified is true when the row's quest id matched.
+local function classicIndexFor(questId)
+    if type(questId) ~= "number" or questId <= 0 then
+        return nil, false
+    end
+    if GetNumQuestLogEntries and GetQuestLogTitle then
+        local count = GetNumQuestLogEntries() or 0
+        for i = 1, count do
+            if classicQuestId(i) == questId then
+                return i, true
+            end
+        end
+    end
+    if GetQuestLogIndexByID then
+        local index = GetQuestLogIndexByID(questId)
+        if type(index) == "number" and index > 0 then
+            local id = classicQuestId(index)
+            if id == questId then
+                return index, true
+            end
+            if id == nil then
+                return index, false
+            end
+        end
+    end
+    return nil, false
+end
+
+local function playerInGroup()
+    if IsInGroup then
+        local ok, grouped = pcall(IsInGroup)
+        if ok then
+            return grouped and true or false
+        end
+    end
+    if GetNumGroupMembers then
+        local count = GetNumGroupMembers()
+        if type(count) == "number" then
+            return count > 0
+        end
+    end
+    if GetNumSubgroupMembers then
+        local count = GetNumSubgroupMembers()
+        if type(count) == "number" then
+            return count > 0
+        end
+    end
+    if GetNumPartyMembers or GetNumRaidMembers then
+        local party = GetNumPartyMembers and GetNumPartyMembers() or 0
+        local raid = GetNumRaidMembers and GetNumRaidMembers() or 0
+        return (party + raid) > 0
+    end
+    return nil
+end
+
+-- The quest log's own check, after that quest's log row is selected.
+-- IsPushableQuest and the database sharable flag both say yes for quests
+-- the log will not share, so neither one can turn Share on.
 local function livePushable(questId)
     if not (SelectQuestLogEntry and GetQuestLogPushable) then
-        return nil
+        return false
     end
-    local index = questLogIndex(questId)
-    if not index or not logEntryMatches(index, questId) then
-        return nil
+    local index, verified = classicIndexFor(questId)
+    if not index then
+        return false
     end
     local previous = GetQuestLogSelection and GetQuestLogSelection()
     SelectQuestLogEntry(index)
-    local push = GetQuestLogPushable() and true or false
+    local selected = GetQuestLogSelection and GetQuestLogSelection()
+    local selectedId = classicQuestId(selected)
+    local push = false
+    if selectedId == questId or (selectedId == nil and not verified) then
+        push = GetQuestLogPushable() and true or false
+    end
     if type(previous) == "number" and previous > 0 and previous ~= index then
         SelectQuestLogEntry(previous)
     end
@@ -1920,25 +2038,24 @@ local function livePushable(questId)
 end
 
 local function questIsPushable(questId)
-    local flagged = questSharableFlag(questId)
-    local pushable
-    if flagged ~= false then
-        pushable = livePushable(questId)
-    end
-    return JustLevelFilter.CanShareQuest(flagged, pushable)
+    return JustLevelFilter.CanShareQuest(livePushable(questId), playerInGroup())
 end
 
 local function selectQuest(questId)
-    local index = questLogIndex(questId)
-    if not index then
+    local classic = classicIndexFor(questId)
+    local inLog = questLogIndex(questId)
+    if not classic and not inLog then
         return nil
     end
     if C_QuestLog and C_QuestLog.SetSelectedQuest then
         pcall(C_QuestLog.SetSelectedQuest, questId)
-    elseif SelectQuestLogEntry then
-        SelectQuestLogEntry(index)
     end
-    return index
+    if classic and SelectQuestLogEntry then
+        SelectQuestLogEntry(classic)
+    elseif not (C_QuestLog and C_QuestLog.SetSelectedQuest) and inLog and SelectQuestLogEntry then
+        SelectQuestLogEntry(inLog)
+    end
+    return classic or inLog
 end
 
 local function shareQuest(questId)
@@ -2082,49 +2199,23 @@ local function buildQuestScroll()
         scrollQuestList(delta)
     end)
 
-    questSlider = CreateFrame("Slider", "JustLevelQuestScrollBar", pane, "UIPanelScrollBarTemplate")
-    questSlider:SetPoint("TOPLEFT", questScroll, "TOPRIGHT", 2, -16)
-    questSlider:SetPoint("BOTTOMLEFT", questScroll, "BOTTOMRIGHT", 2, 16)
-    questSlider:EnableMouseWheel(true)
-    questSlider:SetScript("OnMouseWheel", function(_, delta)
+    questSlider = attachPanelScrollBar(pane, questScroll, "JustLevelQuestScrollBar", function(_, delta)
         scrollQuestList(delta)
-    end)
-    questSlider:SetScript("OnValueChanged", function(self, value)
+    end, function(_, value)
         if questSliderGuard or not questScroll then
             return
         end
         questScroll:SetVerticalScroll(tonumber(value) or 0)
     end)
-    questSlider:Hide()
 
-    local grip = CreateFrame("Button", nil, pane)
-    grip:SetSize(16, 16)
-    grip:SetPoint("BOTTOMRIGHT", -2, 2)
-    grip:SetFrameLevel((pane:GetFrameLevel() or 1) + 20)
-    grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
-    grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
-    grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
-    grip:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText("Drag to resize", 1, 0.82, 0)
-        GameTooltip:Show()
-    end)
-    grip:SetScript("OnLeave", function()
-        GameTooltip:Hide()
-    end)
-    grip:SetScript("OnMouseDown", function(_, button)
-        if button ~= "LeftButton" or combatLocked() then
+    attachResizeGrip(pane, function()
+        if combatLocked() then
             return
         end
         hideOverflow()
         setResizeBounds()
         pane:StartSizing("BOTTOMRIGHT")
-    end)
-    grip:SetScript("OnMouseUp", function(_, button)
-        if button ~= "LeftButton" then
-            return
-        end
-        pane:StopMovingOrSizing()
+    end, function()
         saveSize()
         savePoint(pane)
         nudgeOnScreen(pane)

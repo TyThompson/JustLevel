@@ -26,7 +26,7 @@ Options live under Options → AddOns → JustLevel, or `/jl options`.
 - Filter out escort quests.
 - Pick up every dungeon quest in range. Givers in your level window are added to the dynamic route. A dungeon guide still gathers that instance's quests, then walks you to the entrance.
 
-The window opens at a third of the screen. Drag the triangle in the bottom right to resize it, and scroll the list when it is longer than the window. The first row is the current step. **Skip** shrinks that quest to one line until you click **unskip** or reload. Right-click a quest you have to share it, when that quest can be shared, or to abandon it. A talk step shows a target button. On a kill step, once you are in the objective area, that goal moves to the front and a target row shows the mob and how far the quest is (2/10). Click it to target the nearest untapped one and mark it with a skull. Click again to take the next. A quest item you have to use shows beside the pane.
+The window opens at a third of the screen. Drag the triangle in the bottom right to resize it, and scroll the list when it is longer than the window. The guide window uses that same scrollbar and corner grip. The first row is the current step. **Skip** shrinks that quest to one line until you click **unskip** or reload. Right-click a quest you have to share it when the quest log will share it, or to abandon it. A talk step shows a target button. On a kill step, once you are in the objective area, that goal moves to the front and a target row shows the mob and how far the quest is (2/10). Click it to target the nearest untapped one and mark it with a skull. Click again to take the next. A quest item you have to use shows beside the pane.
 
 ## Commands
 
