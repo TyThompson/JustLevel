@@ -633,6 +633,43 @@ end
 check("a human warrior gets warrior chains", #warriorGuides > 0 and not foreign)
 check("a mage does not get warrior chains", #classGuides({ class = "MAGE", race = "Human", faction = "Alliance" }, "bartleby") == 0)
 
+local function checkClassIcons()
+    local classIconOk = true
+    local classIconCount = 0
+    local seenClassIcon = {}
+    for i = 1, #JustLevelGuides.CLASS do
+        local guide = JustLevelGuides.CLASS[i]
+        local icon = JustLevelGuides.ClassIcon(guide.class)
+        if guide.icon ~= icon or type(icon) ~= "string" then
+            classIconOk = false
+        else
+            classIconCount = classIconCount + 1
+            seenClassIcon[guide.class] = icon
+        end
+    end
+    local classIconClasses = 0
+    for _ in pairs(seenClassIcon) do
+        classIconClasses = classIconClasses + 1
+    end
+    check("every class chain carries its class icon", classIconOk and classIconCount == #JustLevelGuides.CLASS and classIconClasses == 9)
+    check("class icons are the class crests",
+        JustLevelGuides.ById("class-3100-1").icon == "Interface\\Icons\\ClassIcon_Warrior"
+        and seenClassIcon.WARRIOR == "Interface\\Icons\\ClassIcon_Warrior"
+        and seenClassIcon.PALADIN == "Interface\\Icons\\ClassIcon_Paladin"
+        and seenClassIcon.HUNTER == "Interface\\Icons\\ClassIcon_Hunter"
+        and seenClassIcon.ROGUE == "Interface\\Icons\\ClassIcon_Rogue"
+        and seenClassIcon.PRIEST == "Interface\\Icons\\ClassIcon_Priest"
+        and seenClassIcon.SHAMAN == "Interface\\Icons\\ClassIcon_Shaman"
+        and seenClassIcon.MAGE == "Interface\\Icons\\ClassIcon_Mage"
+        and seenClassIcon.WARLOCK == "Interface\\Icons\\ClassIcon_Warlock"
+        and seenClassIcon.DRUID == "Interface\\Icons\\ClassIcon_Druid"
+        and JustLevelGuides.ClassIcon("DEATHKNIGHT") == nil
+        and JustLevelGuides.ClassIcon(nil) == nil)
+    check("a class tab keeps room beside its icon",
+        JustLevelUI.TabWidth("Simple Letter", JustLevelGuides.ById("class-3100-1").icon) == JustLevelUI.TabWidth("Simple Letter") + 18)
+end
+checkClassIcons()
+
 local bart = classGuides(human, "bartleby")
 check("bartleby is the human defensive chain", #bart == 1 and bart[1].id == "class-1667-all")
 check("horde warriors do not get bartleby", #classGuides(orc, "bartleby") == 0)
