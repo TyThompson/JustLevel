@@ -110,6 +110,77 @@ local bagLeft = {
 local tail = JustLevelGuides.SleepingBag("Alliance", bagLeft, {})
 check("last stop is the satchel", #tail == 1 and tail[1].map == 1417)
 
+local function guideById(id)
+    for i = 1, #JustLevelGuides.LIST do
+        if JustLevelGuides.LIST[i].id == id then
+            return JustLevelGuides.LIST[i]
+        end
+    end
+end
+
+check("dynamic stays a main guide", guideById("dynamic").group == "Leveling")
+check("dungeon stays a main guide", guideById("dungeon").group == "Dungeons")
+check("sleeping bag is a toy in Extra", guideById("sleepingbag").group == "Extra" and guideById("sleepingbag").blurb:find("Toy", 1, true) == 1)
+check("known guide", JustLevelGuides.ById("knapsack").id == "knapsack")
+
+local bagIds = { "knapsack", "discs", "demon", "redbag", "post" }
+for i = 1, #bagIds do
+    local guide = guideById(bagIds[i])
+    check(bagIds[i] .. " is an Extra bag of 14 or more",
+        guide.group == "Extra" and guide.slots >= 14)
+end
+
+local knapsack = JustLevelGuides.Knapsack("Alliance", {}, {})
+check("riddle starts in Stranglethorn", knapsack[1].map == 1434 and knapsack[1].kind == "object")
+local holdingRiddle = JustLevelGuides.Knapsack("Alliance", {}, { [624] = true })
+check("accepted riddle goes to the soggy scroll", holdingRiddle[1].map == 1435 and holdingRiddle[1].kind == "turnin")
+local mustyLeft = JustLevelGuides.Knapsack("Alliance", { [624] = true, [625] = true }, {})
+check("musty scroll is still the pickup", mustyLeft[1].map == 1445)
+local treasure = JustLevelGuides.Knapsack("Alliance", { [624] = true, [625] = true }, { [626] = true })
+check("last riddle stop is the hinterlands treasure", #treasure == 1 and treasure[1].map == 1425)
+check("finished knapsack is empty", #JustLevelGuides.Knapsack("Alliance", {
+    [624] = true, [625] = true, [626] = true,
+}, {}) == 0)
+
+local discs = JustLevelGuides.Discs("Alliance", {}, {})
+check("discs start at Uldaman's back door", discs[1].map == 1418)
+check("alliance discs go to Ironforge", discs[2].map == 1455 and discs[3].map == 1455)
+local hordeDiscs = JustLevelGuides.Discs("Horde", {}, {})
+check("horde discs go to Thunder Bluff", hordeDiscs[2].map == 1456 and hordeDiscs[3].map == 1456)
+check("alliance sack turn-in finishes the discs", #JustLevelGuides.Discs("Alliance", { [2439] = true }, {}) == 0)
+check("horde sack turn-in finishes the discs", #JustLevelGuides.Discs("Horde", { [2440] = true }, {}) == 0)
+check("the other faction's turn-in does not finish it", #JustLevelGuides.Discs("Alliance", { [2440] = true }, {}) > 0)
+
+local demon = JustLevelGuides.Demon("Alliance", {}, {})
+check("alliance demon chain starts at Nethergarde", demon[1].map == 1419 and demon[1].questId == 2783)
+local hordeDemon = JustLevelGuides.Demon("Horde", {}, {})
+check("horde demon chain starts at the Fallen Hero", hordeDemon[1].map == 1435 and hordeDemon[1].questId == 2784)
+check("finished demon chain is empty", #JustLevelGuides.Demon("Alliance", { [3628] = true }, {}) == 0)
+check("horde chain has no Petty Squabbles", (function()
+    for i = 1, #hordeDemon do
+        if hordeDemon[i].questId == 2783 then return false end
+    end
+    return true
+end)())
+
+local red = JustLevelGuides.RedBag("Alliance", {}, {})
+check("red bag starts at the Tanaris mech", red[1].map == 1446 and red[1].questId == 84135)
+local redTail = JustLevelGuides.RedBag("Alliance", { [84135] = true, [84137] = true, [84138] = true }, {})
+check("red bag ends in the Burning Steppes", redTail[#redTail].map == 1428 and redTail[#redTail].questId == 84146)
+check("red bag stops once the bag quest is done", #JustLevelGuides.RedBag("Alliance", { [84146] = true }, {}) == 0)
+
+local post = JustLevelGuides.Post("Alliance", {}, {})
+check("postal chain starts with Sebelia", post[1].map == 2482 and post[1].questId == 93197 and post[1].kind == "pickup")
+local postTail = JustLevelGuides.Post("Alliance", { [93197] = true, [93406] = true }, {})
+check("postal chain returns to the summit", postTail[#postTail].map == 2482 and postTail[#postTail].questId == 93269)
+check("finished postal chain is empty", #JustLevelGuides.Post("Alliance", { [93269] = true }, {}) == 0)
+
+check("low level riddle note", JustLevelGuides.Note("knapsack", "Alliance", 20, {}, {}, 3) == "The chain starts at level 35.")
+check("on level riddle has no note", JustLevelGuides.Note("knapsack", "Alliance", 40, {}, {}, 3) == nil)
+check("horde demon opens at 45", JustLevelGuides.Note("demon", "Horde", 40, {}, {}, 4) == "The chain starts at level 45.")
+check("alliance demon opens at 50", JustLevelGuides.Note("demon", "Alliance", 47, {}, {}, 4) == "The chain starts at level 50.")
+check("started chain skips the level note", JustLevelGuides.Note("sleepingbag", "Alliance", 10, { [79008] = true }, {}, 2) == nil)
+check("empty chain says it is finished", JustLevelGuides.Note("knapsack", "Alliance", 10, {}, {}, 0) == "Explorer's Knapsack chain is finished.")
 check("unknown guide falls back to dynamic", JustLevelGuides.ById("nope").id == "dynamic")
 check("professions guide is kept", JustLevelGuides.ById("professions").id == "professions")
 check("train and buy labels", JustLevelFilter.KindLabel("train") == "Train" and JustLevelFilter.KindLabel("buy") == "Buy")
@@ -233,6 +304,9 @@ local cleaned, cleanedActive = JustLevelGuides.NormalizeTabs(
 )
 check("tabs drop unknown ids and duplicates", sameList(cleaned, { "dungeon", "sleepingbag" }) and cleanedActive == "dungeon")
 
+local bagTabs, bagActive = JustLevelGuides.NormalizeTabs({ "knapsack", "nope" }, "knapsack")
+check("a bag chain stays open as a tab", sameList(bagTabs, { "knapsack" }) and bagActive == "knapsack")
+
 local closed, closedActive = JustLevelGuides.NormalizeTabs({}, "dynamic")
 check("closing every tab stays empty", #closed == 0 and closedActive == nil)
 
@@ -246,7 +320,13 @@ end
 check("empty search lists every guide", guideRows == #JustLevelGuides.LIST and allRows[1].kind == "header")
 
 local bagRows = JustLevelGuides.Query("bag")
-check("search finds the sleeping bag", #bagRows == 2 and bagRows[2].guide.id == "sleepingbag")
+local foundSleeping = false
+for i = 1, #bagRows do
+    if bagRows[i].guide and bagRows[i].guide.id == "sleepingbag" then
+        foundSleeping = true
+    end
+end
+check("search finds the sleeping bag in Extra", foundSleeping and bagRows[1].kind == "header" and bagRows[1].text == "Extra")
 
 local noneRows = JustLevelGuides.Query("zzzz")
 check("search can miss", #noneRows == 0)
@@ -388,6 +468,11 @@ local rfc = JustLevelGuides.DungeonById("rfc")
 check("ragefire is horde", rfc.faction == "Horde" and rfc.areaSet[2437])
 check("slash finds ragefire", JustLevelGuides.Find("rfc").id == "rfc")
 check("slash finds the deadmines", JustLevelGuides.Find("the deadmines").id == "deadmines")
+check("one-off chains have no slash command",
+    JustLevelGuides.Find("knapsack") == nil
+    and JustLevelGuides.Find("bag") == nil
+    and JustLevelGuides.Find("cozy sleeping bag") == nil
+    and JustLevelGuides.Find("red bag") == nil)
 check("search finds an alias", JustLevelGuides.Query("lbrs")[2].guide.id == "brs")
 
 local function hop(from, to)
@@ -503,6 +588,46 @@ check("molten core starts at Lothos", coreChain[1].kind == "pickup" and coreChai
 check("the core fragment is a click inside the mountain", coreChain[2].kind == "object" and coreChain[2].map == 1428)
 check("questie's duplicate id finishes the core", #JustLevelGuides.ClassChain("moltencore", hordePlayer, { [7487] = true }, {}, {}) == 0)
 check("slash finds molten core", JustLevelGuides.Find("mc").id == "moltencore" and JustLevelGuides.Find("molten core").id == "moltencore")
+
+check("progress uses the client counts", JustLevelFilter.KillProgressText(JustLevelFilter.ObjectiveProgress(2, 10)) == "2/10")
+check("progress reads the objective line", JustLevelFilter.KillProgressText(JustLevelFilter.ObjectiveProgress(nil, nil, "Kurzen Commando slain: 2/10")) == "2/10")
+check("progress clamps a surplus", JustLevelFilter.KillProgressText(JustLevelFilter.ObjectiveProgress(12, 10)) == "10/10")
+check("progress ignores a goal of none", JustLevelFilter.ObjectiveProgress(nil, nil, "Go to the camp") == nil)
+
+local nearer = JustLevelFilter.PickKillTarget({
+    { unit = "nameplate1", name = "Boar", distance = 30 },
+    { unit = "nameplate2", name = "Wolf", distance = 12 },
+})
+check("nearest measured mob wins", nearer and nearer.unit == "nameplate2")
+local banded = JustLevelFilter.PickKillTarget({
+    { unit = "nameplate1", name = "Boar", band = 1 },
+    { unit = "nameplate2", name = "Wolf", band = 3 },
+})
+check("closer band wins when nothing was measured", banded and banded.unit == "nameplate2")
+local measured = JustLevelFilter.PickKillTarget({
+    { unit = "nameplate1", name = "Boar", distance = 40 },
+    { unit = "nameplate2", name = "Wolf", band = 3 },
+})
+check("a measured mob beats one with only a band", measured and measured.unit == "nameplate1")
+check("no mobs picks none", JustLevelFilter.PickKillTarget({}) == nil)
+
+check("in the kill area by distance", JustLevelFilter.InKillArea("kill", true, 40, 150, false))
+check("nameplate means the camp", JustLevelFilter.InKillArea("kill", false, nil, nil, true))
+check("still traveling is outside", not JustLevelFilter.InKillArea("kill", true, 400, 150, false))
+check("a talk step is not a kill area", not JustLevelFilter.InKillArea("talk", true, 0, 150, true))
+
+local named = JustLevelFilter.KillTargetMacro("Kurzen Commando", false)
+check("kill macro targets the name", named and named:find("/targetexact Kurzen Commando", 1, true) and named:find("/tm [@target,harm,nodead] !8", 1, true))
+check("kill macro clears a corpse first", named and named:find("/cleartarget [nocombat][dead]", 1, true) == 1)
+local again = JustLevelFilter.KillTargetMacro("Kurzen Commando", true)
+check("a second press keeps the target so it can move on", again and not again:find("/cleartarget [nocombat]", 1, true) and again:find("/targetexact Kurzen Commando", 1, true))
+local plate = JustLevelFilter.KillPlateMacro("nameplate3")
+check("a scanned mob is targeted directly", plate and plate:find("/target nameplate3", 1, true) and plate:find("/tm [@target,harm,nodead] !8", 1, true))
+check("a bad token is refused", JustLevelFilter.KillPlateMacro("nameplate3; /quit") == nil)
+local safe = JustLevelFilter.KillClick('Say "hi"; /quit', nil, false)
+check("a name cannot add a macro line", safe and safe:find("/targetexact Say hi quit", 1, true) and not safe:find("/quit", 1, true) and #safe <= 255)
+check("the stored click stays on the name", JustLevelFilter.KillClick("Kurzen Commando", "nameplate4", true):find("/targetexact Kurzen Commando", 1, true))
+check("the precise click uses the nameplate", JustLevelFilter.KillClick("Kurzen Commando", "nameplate4", false):find("/target nameplate4", 1, true))
 
 check("a quest zone can belong to the dungeon", JustLevelGuides.Owns(rfc, 2437, nil))
 check("another zone does not", not JustLevelGuides.Owns(rfc, 40, nil))
