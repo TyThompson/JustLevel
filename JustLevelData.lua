@@ -753,6 +753,7 @@ local function objectiveStep(questId, name, level, origin)
         local ids = row and row.ids or {}
         step = newStep(questId, name, level, "kill", text)
         step.targets = targetsFrom(ids)
+        step.progress = JustLevelFilter.ObjectiveProgress(chosen.numFulfilled, count, text)
         local place, inside = choosePlace(npcPlaces(ids), origin)
         applyPlace(step, place, inside)
         return finishStep(step, count)
@@ -768,6 +769,9 @@ local function objectiveStep(questId, name, level, origin)
         local stepKind = (#targets > 0) and "kill" or "item"
         step = newStep(questId, name, level, stepKind, text)
         step.targets = targets or {}
+        if stepKind == "kill" then
+            step.progress = JustLevelFilter.ObjectiveProgress(chosen.numFulfilled, count, text)
+        end
         local place, inside = choosePlace(places, origin)
         applyPlace(step, place, inside)
         return finishStep(step, count)

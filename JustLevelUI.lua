@@ -1,4 +1,4 @@
--- Leveling pane, guide tabs, guide window, target buttons, quest item, and options.
+-- Leveling pane, guide tabs, guide window, target rows, quest item, and options.
 
 JustLevelUI = JustLevelUI or {}
 
@@ -28,6 +28,8 @@ local shown = {}
 local shownMeta = {}
 local secureDirty = false
 local paneVisibilityDirty = false
+local killSigCache
+local TARGET_ICON = "Interface\\Icons\\Ability_Hunter_SniperShot"
 
 local BACKDROP = {
     bgFile = "Interface/ChatFrame/ChatFrameBackground",
@@ -651,36 +653,142 @@ local function applyPaneVisibility()
     end
 end
 
+local function placeBand(frame, y)
+    frame:ClearAllPoints()
+    frame:SetPoint("TOPLEFT", pane, "TOPLEFT", 8, y)
+    frame:SetPoint("TOPRIGHT", pane, "TOPRIGHT", -8, y)
+    return y - frame:GetHeight() - 4
+end
+
+local function placeKillRows(y)
+    for i = 1, #targetButtons do
+        local button = targetButtons[i]
+        if button:IsShown() and button.mode == "kill" then
+            y = placeBand(button, y)
+        end
+    end
+    return y
+end
+
 local function layout()
     if not pane then
         return
     end
     local y = -50
     local width = 320
+    local killLead = targetButtons[1] and targetButtons[1].mode == "kill" and targetButtons[1]:IsShown()
+    local placedKill = false
     for i = 1, #rows do
         local row = rows[i]
         if row:IsShown() then
-            row:ClearAllPoints()
-            row:SetPoint("TOPLEFT", pane, "TOPLEFT", 8, y)
-            row:SetPoint("TOPRIGHT", pane, "TOPRIGHT", -8, y)
-            y = y - row:GetHeight() - 4
+            y = placeBand(row, y)
+            if i == 1 and killLead then
+                y = placeKillRows(y)
+                placedKill = true
+            end
         end
     end
-    local targetsShown = 0
+    if killLead and not placedKill then
+        y = placeKillRows(y)
+    end
     for i = 1, #targetButtons do
         local button = targetButtons[i]
-        if button:IsShown() then
-            button:ClearAllPoints()
-            button:SetPoint("TOPLEFT", pane, "TOPLEFT", 8, y)
-            button:SetPoint("TOPRIGHT", pane, "TOPRIGHT", -8, y)
-            y = y - 40
-            targetsShown = targetsShown + 1
+        if button:IsShown() and button.mode ~= "kill" then
+            y = placeBand(button, y)
         end
     end
     pane:SetSize(width, math.max(72, -y + 10))
     if itemButton then
         itemButton:ClearAllPoints()
         itemButton:SetPoint("TOPLEFT", pane, "TOPRIGHT", 8, -50)
+    end
+end
+
+local function livingName(name)
+    if not name or not UnitExists or not UnitExists("target") or not UnitName then
+        return false
+    end
+    if UnitIsDead and UnitIsDead("target") then
+        return false
+    end
+    return UnitName("target") == name
+end
+
+local function killProgressText(step)
+    return JustLevelFilter.KillProgressText(step and step.progress)
+end
+
+local function progressDone(step)
+    local progress = step and step.progress
+    local cur = progress and tonumber(progress.cur)
+    local max = progress and tonumber(progress.max)
+    return cur and max and max > 0 and cur >= max or false
+end
+
+local function layoutTargetText(button, kill, progress)
+    button.nameText:ClearAllPoints()
+    button.actionText:ClearAllPoints()
+    button.countText:ClearAllPoints()
+    button.countText:SetPoint("RIGHT", -8, 0)
+    button.nameText:SetJustifyH("LEFT")
+    button.nameText:SetWordWrap(false)
+    if kill then
+        button:SetHeight(32)
+        button.icon:SetSize(22, 22)
+        button.icon:SetTexture(TARGET_ICON)
+        button.icon:Show()
+        button.nameText:SetTextColor(1, 0.82, 0)
+        button.nameText:SetPoint("LEFT", 34, 0)
+        if progress and progress ~= "" then
+            button.countText:SetText(progress)
+            button.countText:Show()
+            if progressDone(shown[1]) then
+                button.countText:SetTextColor(0.55, 0.55, 0.55)
+            else
+                button.countText:SetTextColor(1, 1, 1)
+            end
+            button.nameText:SetPoint("RIGHT", button.countText, "LEFT", -8, 0)
+        else
+            button.countText:Hide()
+            button.nameText:SetPoint("RIGHT", -8, 0)
+        end
+        button.actionText:Hide()
+        return
+    end
+    button:SetHeight(36)
+    button.icon:SetSize(24, 24)
+    button.nameText:SetTextColor(1, 1, 1)
+    button.nameText:SetPoint("LEFT", 36, 6)
+    button.nameText:SetPoint("RIGHT", -8, 6)
+    button.actionText:SetPoint("LEFT", 36, -8)
+    button.actionText:SetPoint("RIGHT", -8, -8)
+    button.actionText:SetTextColor(0.55, 0.55, 0.55)
+    button.actionText:Show()
+    button.countText:Hide()
+end
+
+local function clearKillRow(button)
+    button.mode = nil
+    button.killName = nil
+end
+
+local function killSignature(state, step)
+    if not state or not state.inArea then
+        return "away"
+    end
+    local targetName = UnitName and UnitName("target") or ""
+    return table.concat(state.names or {}, ",") .. "|" .. (killProgressText(step) or "") .. "|" .. (targetName or "")
+end
+
+local function paintKillCounts(step)
+    local text = killProgressText(step) or ""
+    local done = progressDone(step)
+    for i = 1, #targetButtons do
+        local button = targetButtons[i]
+        if button.mode == "kill" and button.countText and text ~= "" then
+            button.countText:SetText(text)
+            button.countText:SetTextColor(done and 0.55 or 1, done and 0.55 or 1, done and 0.55 or 1)
+        end
     end
 end
 
@@ -692,52 +800,90 @@ local function applySecure()
     secureDirty = false
     if not db or not db.enabled then
         for i = 1, #targetButtons do
+            clearKillRow(targetButtons[i])
             targetButtons[i]:Hide()
         end
         if itemButton then
             itemButton:Hide()
         end
+        killSigCache = nil
         return
     end
     local step = shown[1]
-    local wants = step and step.targets and (
-        step.kind == "kill" or step.kind == "talk" or step.kind == "pickup" or step.kind == "turnin"
-        or step.kind == "train" or step.kind == "buy"
-    )
-    for i = 1, #targetButtons do
-        local button = targetButtons[i]
-        local target = wants and step.targets[i] or nil
-        if target and target.name then
-            local macro = "/targetexact " .. target.name:gsub('"', "")
-            button:SetAttribute("type", "macro")
-            button:SetAttribute("macrotext", macro)
-            button.nameText:SetText(target.name)
-            local action = "Talk"
-            if step.kind == "kill" then
-                action = "Kill"
-            elseif step.kind == "buy" then
-                action = "Buy"
-            elseif step.kind == "train" then
-                action = "Train"
-            end
-            button.actionText:SetText(action)
-            if target.icon then
-                button.icon:SetTexture(target.icon)
-                button.icon:Show()
+    local killState
+    if step and step.kind == "kill" and JustLevel and JustLevel.KillTargetState then
+        killState = JustLevel.KillTargetState(step)
+    end
+    if killState and killState.inArea then
+        local progress = killProgressText(step)
+        local names = killState.names or {}
+        for i = 1, #targetButtons do
+            local button = targetButtons[i]
+            local name = names[i]
+            if name then
+                local macro = JustLevelFilter.KillTargetMacro(name, false)
+                if macro then
+                    button:SetAttribute("type", "macro")
+                    button:SetAttribute("macrotext", macro)
+                end
+                button.mode = "kill"
+                button.killName = name
+                button.nameText:SetText(name)
+                layoutTargetText(button, true, progress)
+                if livingName(name) then
+                    paint(button, 0.22, 0.16, 0.05, 0.95)
+                else
+                    paint(button, 0.1, 0.1, 0.11, 0.94)
+                end
+                button:Show()
             else
-                button.icon:Hide()
+                clearKillRow(button)
+                button:Hide()
             end
-            local targeted = UnitName and UnitName("target") == target.name
-            if targeted then
-                paint(button, 0.22, 0.16, 0.05, 0.95)
+        end
+    else
+        local wants = step and step.targets and (
+            step.kind == "kill" or step.kind == "talk" or step.kind == "pickup" or step.kind == "turnin"
+            or step.kind == "train" or step.kind == "buy"
+        )
+        for i = 1, #targetButtons do
+            local button = targetButtons[i]
+            local target = wants and step.targets[i] or nil
+            clearKillRow(button)
+            if target and target.name then
+                local macro = "/targetexact " .. target.name:gsub('"', "")
+                button:SetAttribute("type", "macro")
+                button:SetAttribute("macrotext", macro)
+                button.nameText:SetText(target.name)
+                local action = "Talk"
+                if step.kind == "kill" then
+                    action = "Kill"
+                elseif step.kind == "buy" then
+                    action = "Buy"
+                elseif step.kind == "train" then
+                    action = "Train"
+                end
+                button.actionText:SetText(action)
+                layoutTargetText(button, false)
+                if target.icon then
+                    button.icon:SetTexture(target.icon)
+                    button.icon:Show()
+                else
+                    button.icon:Hide()
+                end
+                local targeted = UnitName and UnitName("target") == target.name
+                if targeted then
+                    paint(button, 0.22, 0.16, 0.05, 0.95)
+                else
+                    paint(button, 0.1, 0.1, 0.11, 0.94)
+                end
+                button:Show()
             else
-                paint(button, 0.1, 0.1, 0.11, 0.94)
+                button:Hide()
             end
-            button:Show()
-        else
-            button:Hide()
         end
     end
+    killSigCache = killSignature(killState, step)
     if itemButton then
         if step and step.item and step.item.name then
             itemButton:SetAttribute("type", "item")
@@ -792,6 +938,27 @@ function JustLevelUI.RefreshTargetState()
     if not (InCombatLockdown and InCombatLockdown()) then
         applySecure()
     end
+end
+
+function JustLevelUI.RefreshKillWindow()
+    if not pane or not db or not db.enabled or not pane:IsShown() then
+        return
+    end
+    local step = shown[1]
+    if not step or step.kind ~= "kill" or not JustLevel or not JustLevel.KillTargetState then
+        return
+    end
+    local state = JustLevel.KillTargetState(step)
+    local sig = killSignature(state, step)
+    if sig == killSigCache then
+        return
+    end
+    if combatLocked() then
+        paintKillCounts(step)
+        secureDirty = true
+        return
+    end
+    applySecure()
 end
 
 local function ensureRows(count)
@@ -1260,9 +1427,66 @@ local function buildTargets()
         button.nameText = button:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         button.nameText:SetPoint("LEFT", 36, 6)
         button.nameText:SetJustifyH("LEFT")
+        button.nameText:SetWordWrap(false)
         button.actionText = button:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         button.actionText:SetPoint("LEFT", 36, -8)
+        button.actionText:SetJustifyH("LEFT")
+        button.countText = button:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        button.countText:SetPoint("RIGHT", -8, 0)
+        button.countText:Hide()
         button:RegisterForClicks("AnyUp")
+        button:SetScript("PreClick", function(self)
+            if self.mode ~= "kill" or combatLocked() then
+                return
+            end
+            local name = self.killName
+            local step = shown[1]
+            if not name or not step or not JustLevel or not JustLevel.KillTargetState then
+                return
+            end
+            local state = JustLevel.KillTargetState(step)
+            if not state or not state.inArea then
+                return
+            end
+            local keep = livingName(name)
+            local row = state.byName and state.byName[name]
+            local macro = JustLevelFilter.KillClick(name, (not keep) and row and row.unit or nil, keep)
+            if not macro then
+                return
+            end
+            self:SetAttribute("type", "macro")
+            self:SetAttribute("macrotext", macro)
+        end)
+        button:SetScript("PostClick", function(self)
+            if self.mode ~= "kill" then
+                return
+            end
+            if combatLocked() then
+                secureDirty = true
+                return
+            end
+            local macro = JustLevelFilter.KillTargetMacro(self.killName, false)
+            if macro then
+                self:SetAttribute("type", "macro")
+                self:SetAttribute("macrotext", macro)
+            end
+        end)
+        button:SetScript("OnEnter", function(self)
+            if self.mode ~= "kill" or not self.killName then
+                return
+            end
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(self.killName, 1, 0.82, 0)
+            local progress = killProgressText(shown[1])
+            if progress then
+                GameTooltip:AddLine(progress, 1, 1, 1)
+            end
+            GameTooltip:AddLine("Target the nearest untapped one and mark it with a skull.", 0.8, 0.8, 0.8, true)
+            GameTooltip:Show()
+        end)
+        button:SetScript("OnLeave", function()
+            GameTooltip:Hide()
+        end)
         button:Hide()
         targetButtons[i] = button
     end
@@ -1309,6 +1533,15 @@ function JustLevelUI.Init(saved, callbacks)
     buildPicker()
     buildTargets()
     buildItemButton()
+    local elapsed = 0
+    pane:SetScript("OnUpdate", function(_, delta)
+        elapsed = elapsed + delta
+        if elapsed < 0.25 then
+            return
+        end
+        elapsed = 0
+        JustLevelUI.RefreshKillWindow()
+    end)
     JustLevelUI.BuildOptions()
 end
 
