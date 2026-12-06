@@ -33,6 +33,11 @@ local shownMeta = {}
 local secureDirty = false
 local paneVisibilityDirty = false
 local killSigCache
+local questScroll, questContent, questSlider
+local questSliderGuard = false
+local questMenu, questCatcher
+local questMenuButtons = {}
+local openQuestMenu
 local TARGET_ICON = "Interface\\Icons\\Ability_Hunter_SniperShot"
 
 local BACKDROP = {
@@ -278,12 +283,22 @@ local function showSideArrow(arrow, side, visible)
     end
 end
 
+local function hideQuestMenu()
+    if questMenu then
+        questMenu:Hide()
+    end
+    if questCatcher then
+        questCatcher:Hide()
+    end
+end
+
 local function hideOverflow()
     overflowToken = nil
     overflowSide = nil
     if overflowMenu then
         overflowMenu:Hide()
     end
+    hideQuestMenu()
     paintArrowIdle(leftArrow)
     paintArrowIdle(rightArrow)
 end
@@ -676,51 +691,165 @@ local function applyPaneVisibility()
     end
 end
 
-local function placeBand(frame, y)
-    frame:ClearAllPoints()
-    frame:SetPoint("TOPLEFT", pane, "TOPLEFT", 8, y)
-    frame:SetPoint("TOPRIGHT", pane, "TOPRIGHT", -8, y)
-    return y - frame:GetHeight() - 4
+local function screenSize()
+    local w, h = 0, 0
+    if UIParent and UIParent.GetWidth then
+        w = UIParent:GetWidth() or 0
+        h = UIParent:GetHeight() or 0
+    end
+    if w < 1 and GetScreenWidth then
+        w = GetScreenWidth() or 0
+    end
+    if h < 1 and GetScreenHeight then
+        h = GetScreenHeight() or 0
+    end
+    if w < 1 then
+        w = 1920
+    end
+    if h < 1 then
+        h = 1080
+    end
+    return w, h
 end
 
-local function placeKillRows(y)
-    for i = 1, #targetButtons do
-        local button = targetButtons[i]
-        if button:IsShown() and button.mode == "kill" then
-            y = placeBand(button, y)
+local function setResizeBounds()
+    if not pane then
+        return
+    end
+    local sw, sh = screenSize()
+    if pane.SetResizeBounds then
+        pane:SetResizeBounds(240, 160, sw, sh)
+    else
+        if pane.SetMinResize then
+            pane:SetMinResize(240, 160)
+        end
+        if pane.SetMaxResize then
+            pane:SetMaxResize(sw, sh)
         end
     end
-    return y
+end
+
+local function saveSize()
+    if not pane or not db then
+        return
+    end
+    db.width = math.floor((pane:GetWidth() or 0) + 0.5)
+    db.height = math.floor((pane:GetHeight() or 0) + 0.5)
+end
+
+local function nudgeOnScreen(frame)
+    if not frame or not frame.GetPoint then
+        return
+    end
+    local point, relativeTo, relativePoint, x, y = frame:GetPoint(1)
+    if not point then
+        return
+    end
+    frame:ClearAllPoints()
+    frame:SetPoint(point, relativeTo or UIParent, relativePoint or point, x or 0, y or 0)
+end
+
+local function applyPaneSize()
+    if not pane or not db then
+        return
+    end
+    local sw, sh = screenSize()
+    local w, h = JustLevelFilter.ClampPaneSize(db.width, db.height, sw, sh)
+    setResizeBounds()
+    pane:SetSize(w, h)
+    nudgeOnScreen(pane)
+end
+
+local function updateQuestScroll()
+    if not questScroll then
+        return
+    end
+    local range = 0
+    if questScroll.GetVerticalScrollRange then
+        range = questScroll:GetVerticalScrollRange() or 0
+    end
+    local cur = questScroll:GetVerticalScroll() or 0
+    if cur > range then
+        cur = range
+        questScroll:SetVerticalScroll(cur)
+    end
+    if not questSlider then
+        return
+    end
+    if range <= 1 then
+        questSlider:Hide()
+        return
+    end
+    questSlider.range = range
+    questSlider:Show()
+    questSliderGuard = true
+    questSlider:SetMinMaxValues(0, range)
+    questSlider:SetValue(range - cur)
+    questSliderGuard = false
+end
+
+local function scrollQuestList(delta)
+    if not questScroll then
+        return
+    end
+    hideQuestMenu()
+    local range = 0
+    if questScroll.GetVerticalScrollRange then
+        range = questScroll:GetVerticalScrollRange() or 0
+    end
+    local nextScroll = JustLevelFilter.ScrollBy(questScroll:GetVerticalScroll(), delta, range, 48)
+    questScroll:SetVerticalScroll(nextScroll)
+    updateQuestScroll()
+end
+
+local function canMove(frame)
+    if frame and frame.IsProtected and frame:IsProtected() and combatLocked() then
+        secureDirty = true
+        return false
+    end
+    return true
 end
 
 local function layout()
     if not pane then
         return
     end
-    local y = -50
-    local width = 320
-    local killLead = targetButtons[1] and targetButtons[1].mode == "kill" and targetButtons[1]:IsShown()
-    local placedKill = false
-    for i = 1, #rows do
-        local row = rows[i]
-        if row:IsShown() then
-            y = placeBand(row, y)
-            if i == 1 and killLead then
-                y = placeKillRows(y)
-                placedKill = true
-            end
-        end
-    end
-    if killLead and not placedKill then
-        y = placeKillRows(y)
-    end
+    local anchorY = -48
     for i = 1, #targetButtons do
         local button = targetButtons[i]
-        if button:IsShown() and button.mode ~= "kill" then
-            y = placeBand(button, y)
+        if button:IsShown() then
+            if canMove(button) then
+                button:ClearAllPoints()
+                button:SetPoint("TOPLEFT", pane, "TOPLEFT", 8, anchorY)
+                button:SetPoint("TOPRIGHT", pane, "TOPRIGHT", -20, anchorY)
+            end
+            anchorY = anchorY - (button:GetHeight() or 36) - 4
         end
     end
-    pane:SetSize(width, math.max(72, -y + 10))
+    if questScroll then
+        questScroll:ClearAllPoints()
+        questScroll:SetPoint("TOPLEFT", pane, "TOPLEFT", 8, anchorY)
+        questScroll:SetPoint("BOTTOMRIGHT", pane, "BOTTOMRIGHT", -18, 16)
+    end
+    if questContent then
+        local rowY = -2
+        for i = 1, #rows do
+            local row = rows[i]
+            if row:IsShown() then
+                row:ClearAllPoints()
+                row:SetPoint("TOPLEFT", questContent, "TOPLEFT", 0, rowY)
+                row:SetPoint("TOPRIGHT", questContent, "TOPRIGHT", 0, rowY)
+                rowY = rowY - row:GetHeight() - 4
+            end
+        end
+        local width = questScroll and questScroll:GetWidth() or 0
+        if width < 1 then
+            width = 1
+        end
+        questContent:SetWidth(width)
+        questContent:SetHeight(math.max(1, -rowY))
+        updateQuestScroll()
+    end
     if itemButton then
         itemButton:ClearAllPoints()
         itemButton:SetPoint("TOPLEFT", pane, "TOPRIGHT", 8, -50)
@@ -1017,7 +1146,7 @@ end
 local function ensureRows(count)
     while #rows < count do
         local index = #rows + 1
-        local row = CreateFrame("Frame", nil, pane, "BackdropTemplate")
+        local row = CreateFrame("Frame", nil, questContent or pane, "BackdropTemplate")
         row:SetHeight(36)
         paint(row, 0.11, 0.11, 0.12, 0.9)
         row.title = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
@@ -1040,12 +1169,26 @@ local function ensureRows(count)
         row.skip.text = row.skip:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         row.skip.text:SetPoint("CENTER")
         row.skip.text:SetText("skip")
-        row.skip:SetScript("OnClick", function()
+        row.skip:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        row.skip:SetScript("OnClick", function(_, button)
+            if button == "RightButton" then
+                openQuestMenu(shown[index])
+                return
+            end
             if onSkip and shown[index] then
                 onSkip(shown[index])
             end
         end)
         row:EnableMouse(true)
+        row:EnableMouseWheel(true)
+        row:SetScript("OnMouseWheel", function(_, delta)
+            scrollQuestList(delta)
+        end)
+        row:SetScript("OnMouseUp", function(_, button)
+            if button == "RightButton" then
+                openQuestMenu(shown[index])
+            end
+        end)
         row:SetScript("OnEnter", function(self)
             if self.tip and self.tip ~= "" then
                 GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -1695,6 +1838,275 @@ local function buildTargets()
     end
 end
 
+local function questLogIndex(questId)
+    if type(questId) ~= "number" or questId <= 0 then
+        return nil
+    end
+    if C_QuestLog and C_QuestLog.GetLogIndexForQuestID then
+        local ok, index = pcall(C_QuestLog.GetLogIndexForQuestID, questId)
+        if ok and type(index) == "number" and index > 0 then
+            return index
+        end
+    end
+    if GetQuestLogIndexByID then
+        local index = GetQuestLogIndexByID(questId)
+        if type(index) == "number" and index > 0 then
+            return index
+        end
+    end
+    if not GetNumQuestLogEntries or not GetQuestLogTitle then
+        return nil
+    end
+    local count = GetNumQuestLogEntries() or 0
+    for i = 1, count do
+        local _, _, _, _, isHeader, _, _, _, id = GetQuestLogTitle(i)
+        if not isHeader and id == questId then
+            return i
+        end
+    end
+    return nil
+end
+
+local function questIsPushable(questId)
+    if C_QuestLog and C_QuestLog.IsPushableQuest then
+        local ok, result = pcall(C_QuestLog.IsPushableQuest, questId)
+        if ok then
+            return result and true or false
+        end
+    end
+    if not GetQuestLogPushable or not SelectQuestLogEntry then
+        return false
+    end
+    local index = questLogIndex(questId)
+    if not index then
+        return false
+    end
+    local previous = GetQuestLogSelection and GetQuestLogSelection()
+    SelectQuestLogEntry(index)
+    local push = GetQuestLogPushable() and true or false
+    if type(previous) == "number" and previous > 0 then
+        SelectQuestLogEntry(previous)
+    end
+    return push
+end
+
+local function selectQuest(questId)
+    local index = questLogIndex(questId)
+    if not index then
+        return nil
+    end
+    if C_QuestLog and C_QuestLog.SetSelectedQuest then
+        pcall(C_QuestLog.SetSelectedQuest, questId)
+    elseif SelectQuestLogEntry then
+        SelectQuestLogEntry(index)
+    end
+    return index
+end
+
+local function shareQuest(questId)
+    if not selectQuest(questId) then
+        return
+    end
+    if QuestLogPushQuest then
+        QuestLogPushQuest()
+    end
+end
+
+local function abandonQuest(questId)
+    if not selectQuest(questId) then
+        return
+    end
+    if C_QuestLog and C_QuestLog.SetAbandonQuest then
+        pcall(C_QuestLog.SetAbandonQuest)
+    elseif SetAbandonQuest then
+        SetAbandonQuest()
+    end
+    if StaticPopup_Show then
+        pcall(StaticPopup_Show, "ABANDON_QUEST")
+        return
+    end
+    if AbandonQuest then
+        AbandonQuest()
+    end
+end
+
+local function ensureQuestMenu()
+    if questMenu then
+        return
+    end
+    questCatcher = CreateFrame("Button", nil, UIParent)
+    questCatcher:SetAllPoints(UIParent)
+    questCatcher:SetFrameStrata("DIALOG")
+    questCatcher:EnableMouse(true)
+    questCatcher:SetScript("OnClick", hideQuestMenu)
+    questCatcher:Hide()
+
+    questMenu = CreateFrame("Frame", "JustLevelQuestMenu", UIParent, "BackdropTemplate")
+    questMenu:SetFrameStrata("TOOLTIP")
+    questMenu:SetClampedToScreen(true)
+    paint(questMenu, 0.07, 0.07, 0.08, 0.96)
+    questMenu:Hide()
+    questMenu:SetScript("OnHide", function()
+        if questCatcher then
+            questCatcher:Hide()
+        end
+    end)
+    for i = 1, 2 do
+        local button = CreateFrame("Button", nil, questMenu, "BackdropTemplate")
+        button:SetHeight(22)
+        button.label = button:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        button.label:SetPoint("LEFT", 10, 0)
+        button.label:SetPoint("RIGHT", -8, 0)
+        button.label:SetJustifyH("LEFT")
+        button:SetScript("OnEnter", function(self)
+            paint(self, 0.18, 0.14, 0.07, 0.98)
+        end)
+        button:SetScript("OnLeave", function(self)
+            paint(self, 0.1, 0.1, 0.11, 0.9)
+        end)
+        button:SetScript("OnClick", function(self)
+            local run = self.run
+            hideQuestMenu()
+            if run then
+                run()
+            end
+        end)
+        questMenuButtons[i] = button
+    end
+end
+
+openQuestMenu = function(step)
+    if not step or type(step.questId) ~= "number" then
+        return
+    end
+    local inLog = questLogIndex(step.questId) ~= nil
+    local options = JustLevelFilter.QuestMenu(inLog, inLog and questIsPushable(step.questId))
+    if #options == 0 then
+        hideQuestMenu()
+        return
+    end
+    ensureQuestMenu()
+    local questId = step.questId
+    for i = 1, #questMenuButtons do
+        local button = questMenuButtons[i]
+        local label = options[i]
+        if not label then
+            button:Hide()
+        else
+            button:Show()
+            button.label:SetText(label)
+            if label == "Abandon" then
+                button.label:SetTextColor(1, 0.45, 0.4)
+                button.run = function()
+                    abandonQuest(questId)
+                end
+            else
+                button.label:SetTextColor(1, 0.95, 0.8)
+                button.run = function()
+                    shareQuest(questId)
+                end
+            end
+            paint(button, 0.1, 0.1, 0.11, 0.9)
+            button:ClearAllPoints()
+            button:SetPoint("TOPLEFT", questMenu, "TOPLEFT", 6, -6 - (i - 1) * 24)
+            button:SetPoint("TOPRIGHT", questMenu, "TOPRIGHT", -6, -6 - (i - 1) * 24)
+        end
+    end
+    questMenu:SetSize(148, 12 + #options * 24)
+    local x, y = 0, 0
+    if GetCursorPosition then
+        x, y = GetCursorPosition()
+    end
+    local scale = 1
+    if UIParent and UIParent.GetEffectiveScale then
+        scale = UIParent:GetEffectiveScale() or 1
+    end
+    if scale == 0 then
+        scale = 1
+    end
+    questCatcher:Show()
+    questMenu:ClearAllPoints()
+    questMenu:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / scale, y / scale)
+    questMenu:Show()
+end
+
+local function buildQuestScroll()
+    questScroll = CreateFrame("ScrollFrame", "JustLevelQuestScroll", pane)
+    questScroll:EnableMouseWheel(true)
+    questScroll:SetScript("OnMouseWheel", function(_, delta)
+        scrollQuestList(delta)
+    end)
+    questContent = CreateFrame("Frame", nil, questScroll)
+    questContent:SetSize(1, 1)
+    questScroll:SetScrollChild(questContent)
+    questContent:EnableMouseWheel(true)
+    questContent:SetScript("OnMouseWheel", function(_, delta)
+        scrollQuestList(delta)
+    end)
+
+    questSlider = CreateFrame("Slider", nil, pane)
+    questSlider:SetOrientation("VERTICAL")
+    questSlider:SetWidth(8)
+    questSlider:SetPoint("TOPLEFT", questScroll, "TOPRIGHT", 4, 0)
+    questSlider:SetPoint("BOTTOMLEFT", questScroll, "BOTTOMRIGHT", 4, 0)
+    local thumb = questSlider:CreateTexture(nil, "OVERLAY")
+    thumb:SetTexture("Interface\\Buttons\\WHITE8X8")
+    thumb:SetSize(8, 28)
+    thumb:SetVertexColor(0.85, 0.72, 0.35, 0.95)
+    questSlider:SetThumbTexture(thumb)
+    questSlider:EnableMouseWheel(true)
+    questSlider:SetScript("OnMouseWheel", function(_, delta)
+        scrollQuestList(delta)
+    end)
+    questSlider:SetScript("OnValueChanged", function(self, value)
+        if questSliderGuard or not questScroll then
+            return
+        end
+        local maxScroll = self.range or 0
+        questScroll:SetVerticalScroll(maxScroll - (tonumber(value) or 0))
+    end)
+    questSlider:Hide()
+
+    local grip = CreateFrame("Button", nil, pane)
+    grip:SetSize(18, 18)
+    grip:SetPoint("BOTTOMRIGHT", -1, 1)
+    grip:SetFrameLevel((pane:GetFrameLevel() or 1) + 20)
+    for i = 1, 6 do
+        local line = grip:CreateTexture(nil, "OVERLAY")
+        line:SetTexture("Interface\\Buttons\\WHITE8X8")
+        line:SetSize(i * 2, 2)
+        line:SetPoint("BOTTOMRIGHT", -2, 1 + (i - 1) * 2)
+        line:SetVertexColor(0.9, 0.78, 0.45, 0.95)
+    end
+    grip:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Drag to resize", 1, 0.82, 0)
+        GameTooltip:Show()
+    end)
+    grip:SetScript("OnLeave", function()
+        GameTooltip:Hide()
+    end)
+    grip:SetScript("OnMouseDown", function(_, button)
+        if button ~= "LeftButton" or combatLocked() then
+            return
+        end
+        hideOverflow()
+        setResizeBounds()
+        pane:StartSizing("BOTTOMRIGHT")
+    end)
+    grip:SetScript("OnMouseUp", function(_, button)
+        if button ~= "LeftButton" then
+            return
+        end
+        pane:StopMovingOrSizing()
+        saveSize()
+        savePoint(pane)
+        nudgeOnScreen(pane)
+        layout()
+        refreshTabs()
+    end)
+end
+
 function JustLevelUI.Init(saved, callbacks)
     db = saved
     onGuide = callbacks.onGuide
@@ -1705,11 +2117,15 @@ function JustLevelUI.Init(saved, callbacks)
     end
 
     pane = CreateFrame("Frame", "JustLevelPane", UIParent, "BackdropTemplate")
-    pane:SetSize(320, 120)
     paint(pane, 0.07, 0.07, 0.08, 0.94)
     pane:SetClampedToScreen(true)
     pane:SetMovable(true)
+    pane:SetResizable(true)
     pane:EnableMouse(true)
+    pane:EnableMouseWheel(true)
+    pane:SetScript("OnMouseWheel", function(_, delta)
+        scrollQuestList(delta)
+    end)
     pane:RegisterForDrag("LeftButton")
     pane:SetScript("OnDragStart", function(self)
         hideOverflow()
@@ -1733,9 +2149,17 @@ function JustLevelUI.Init(saved, callbacks)
     pane.sub:SetJustifyH("LEFT")
     pane.sub:SetWordWrap(false)
 
+    buildQuestScroll()
     buildPicker()
     buildTargets()
     buildItemButton()
+    pane:SetScript("OnSizeChanged", function()
+        layout()
+        if refreshTabs then
+            refreshTabs()
+        end
+    end)
+    applyPaneSize()
     local elapsed = 0
     pane:SetScript("OnUpdate", function(_, delta)
         elapsed = elapsed + delta

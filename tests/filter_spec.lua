@@ -1180,6 +1180,23 @@ pulledKill = JustLevelFilter.PreferKillArea({ openTalk, parkedKill, liveKill }, 
 end)
 check("the camp kill comes first and a skipped kill stays back", pulledKill[1] == liveKill and pulledKill[2] == openTalk and pulledKill[3] == parkedKill)
 
+paneW, paneH = JustLevelFilter.DefaultPaneSize(1920, 1080)
+check("the window starts at a third of the screen", paneW == 640 and paneH == 360)
+smallW, smallH = JustLevelFilter.DefaultPaneSize(300, 200)
+check("a small screen keeps a usable window", smallW == 240 and smallH == 160)
+clampedW, clampedH = JustLevelFilter.ClampPaneSize(100, 4000, 1920, 1080)
+check("a saved size stays on the screen", clampedW == 240 and clampedH == 1080)
+savedW, savedH = JustLevelFilter.ClampPaneSize(nil, nil, 1920, 1080)
+check("a new character uses the third of the screen", savedW == 640 and savedH == 360)
+menuBoth = JustLevelFilter.QuestMenu(true, true)
+check("a shareable quest offers share and abandon", menuBoth[1] == "Share" and menuBoth[2] == "Abandon")
+menuMine = JustLevelFilter.QuestMenu(true, false)
+check("a quest that cannot be shared only abandons", #menuMine == 1 and menuMine[1] == "Abandon")
+check("a quest you do not have has no menu", #JustLevelFilter.QuestMenu(false, true) == 0)
+check("scroll stays inside the list", JustLevelFilter.ScrollBy(10, 1, 100, 36) == 0)
+check("scroll moves down the list", JustLevelFilter.ScrollBy(0, -1, 100, 36) == 36)
+check("scroll stops at the end", JustLevelFilter.ScrollBy(90, -1, 100, 36) == 100)
+
 if fails > 0 then
     io.write(string.format("%d failed\n", fails))
     os.exit(1)

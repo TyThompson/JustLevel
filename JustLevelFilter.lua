@@ -172,6 +172,88 @@ function JustLevelFilter.WithSkipped(steps, skip)
     return active
 end
 
+-- The pane opens at a third of the screen, and never smaller than a short list.
+function JustLevelFilter.DefaultPaneSize(screenW, screenH)
+    screenW = tonumber(screenW) or 0
+    screenH = tonumber(screenH) or 0
+    local w = math.floor(screenW / 3)
+    local h = math.floor(screenH / 3)
+    if w < 240 then
+        w = 240
+    end
+    if h < 160 then
+        h = 160
+    end
+    if screenW > 0 and w > screenW then
+        w = math.floor(screenW)
+    end
+    if screenH > 0 and h > screenH then
+        h = math.floor(screenH)
+    end
+    return w, h
+end
+
+function JustLevelFilter.ClampPaneSize(width, height, screenW, screenH)
+    local dw, dh = JustLevelFilter.DefaultPaneSize(screenW, screenH)
+    local w = tonumber(width)
+    local h = tonumber(height)
+    if not w or w <= 0 then
+        w = dw
+    end
+    if not h or h <= 0 then
+        h = dh
+    end
+    local maxW = tonumber(screenW) or w
+    local maxH = tonumber(screenH) or h
+    if maxW < 240 then
+        maxW = 240
+    end
+    if maxH < 160 then
+        maxH = 160
+    end
+    if w < 240 then
+        w = 240
+    end
+    if h < 160 then
+        h = 160
+    end
+    if w > maxW then
+        w = maxW
+    end
+    if h > maxH then
+        h = maxH
+    end
+    return math.floor(w + 0.5), math.floor(h + 0.5)
+end
+
+-- Share only when the quest can be pushed. Abandon is every quest in the log.
+function JustLevelFilter.QuestMenu(inLog, pushable)
+    if not inLog then
+        return {}
+    end
+    local options = {}
+    if pushable then
+        options[#options + 1] = "Share"
+    end
+    options[#options + 1] = "Abandon"
+    return options
+end
+
+function JustLevelFilter.ScrollBy(current, delta, range, step)
+    local nextScroll = (tonumber(current) or 0) - (tonumber(delta) or 0) * (tonumber(step) or 36)
+    local maxScroll = tonumber(range) or 0
+    if maxScroll < 0 then
+        maxScroll = 0
+    end
+    if nextScroll < 0 then
+        nextScroll = 0
+    end
+    if nextScroll > maxScroll then
+        nextScroll = maxScroll
+    end
+    return nextScroll
+end
+
 -- Quest flags that never belong on a leveling route.
 -- 64 raid, 1024 hidden tracking, 16384 unavailable.
 local SKIP_FLAGS = { 64, 1024, 16384 }
