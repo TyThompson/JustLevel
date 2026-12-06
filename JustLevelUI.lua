@@ -11,6 +11,16 @@ local tabButtons = {}
 local tabClip
 local tabScroll = 0
 local revealedGuide
+local leftArrow, rightArrow
+local overflowMenu
+local overflowButtons = {}
+local overflowSide
+local overflowToken
+local TAB_LEFT = 6
+local TAB_RIGHT = 32
+local ARROW_W = 18
+local ARROW_GAP = 2
+local ARROW_SPACE = ARROW_W + ARROW_GAP
 local pickerRows = {}
 local pickerScroll, pickerSlider, pickerContent, pickerSearch, pickerEmpty
 local sliderGuard = false
@@ -65,6 +75,122 @@ local function hidePicker()
     end
 end
 
+-- Which open tabs are cut off, and which side arrows that needs.
+-- widths are tab widths. gap is the space between tabs. scroll is the offset.
+-- fullWidth is the header before arrows. arrowSpace is what one arrow takes,
+-- including the gap beside the tabs. A tab is cut off when any of it sits
+-- outside the visible span, even if part of the name still shows.
+-- Scroll that is already at the end stays pinned to the end once an arrow
+-- takes space, so the last tab does not slide under the new arrow.
+function JustLevelUI.TabOverflow(widths, gap, scroll, fullWidth, arrowSpace)
+    local result = {
+        scroll = 0,
+        available = 0,
+        maxScroll = 0,
+        left = {},
+        right = {},
+        showLeft = false,
+        showRight = false,
+    }
+    if type(widths) ~= "table" then
+        return result
+    end
+    gap = tonumber(gap) or 0
+    scroll = tonumber(scroll) or 0
+    fullWidth = tonumber(fullWidth) or 0
+    arrowSpace = tonumber(arrowSpace) or 0
+    if arrowSpace < 0 then
+        arrowSpace = 0
+    end
+    local n = #widths
+    local total = 0
+    for i = 1, n do
+        total = total + (tonumber(widths[i]) or 0)
+    end
+    if n > 1 then
+        total = total + (n - 1) * gap
+    end
+    local showLeft = false
+    local showRight = false
+    local pinEnd = false
+    for _ = 1, 4 do
+        local reserve = 0
+        if showLeft then
+            reserve = reserve + arrowSpace
+        end
+        if showRight then
+            reserve = reserve + arrowSpace
+        end
+        local available = fullWidth - reserve
+        if available < 1 then
+            available = 1
+        end
+        local maxScroll = total - available
+        if maxScroll < 0 then
+            maxScroll = 0
+        end
+        local clamped = scroll
+        if pinEnd or clamped > maxScroll then
+            clamped = maxScroll
+        end
+        if clamped < 0 then
+            clamped = 0
+        end
+        pinEnd = clamped >= maxScroll
+        local viewRight = clamped + available
+        local nextLeft = {}
+        local nextRight = {}
+        local cursor = 0
+        for i = 1, n do
+            local width = tonumber(widths[i]) or 0
+            local edgeRight = cursor + width
+            if cursor < clamped then
+                nextLeft[#nextLeft + 1] = i
+            end
+            if edgeRight > viewRight then
+                nextRight[#nextRight + 1] = i
+            end
+            cursor = edgeRight + gap
+        end
+        result.scroll = clamped
+        result.available = available
+        result.maxScroll = maxScroll
+        result.left = nextLeft
+        result.right = nextRight
+        result.showLeft = #nextLeft > 0
+        result.showRight = #nextRight > 0
+        if result.showLeft == showLeft and result.showRight == showRight then
+            return result
+        end
+        showLeft = result.showLeft
+        showRight = result.showRight
+        scroll = clamped
+    end
+    return result
+end
+
+-- Move scroll so tab `index` sits fully inside the visible span.
+function JustLevelUI.ScrollToReveal(widths, gap, scroll, available, index)
+    scroll = tonumber(scroll) or 0
+    if type(widths) ~= "table" or type(index) ~= "number" or index < 1 or index > #widths then
+        return scroll
+    end
+    gap = tonumber(gap) or 0
+    available = tonumber(available) or 0
+    local cursor = 0
+    for i = 1, index - 1 do
+        cursor = cursor + (tonumber(widths[i]) or 0) + gap
+    end
+    local edgeRight = cursor + (tonumber(widths[index]) or 0)
+    if cursor < scroll then
+        return cursor
+    end
+    if edgeRight > scroll + available then
+        return edgeRight - available
+    end
+    return scroll
+end
+
 local refreshTabs
 local refreshPicker
 
@@ -109,6 +235,215 @@ local function closeTab(id)
     elseif onChanged then
         onChanged()
     end
+end
+
+local function paintArrowIdle(arrow)
+    if arrow and arrow:IsShown() then
+        paint(arrow, 0.14, 0.12, 0.08, 0.95)
+    end
+end
+
+local function showSideArrow(arrow, side, visible)
+    if not arrow then
+        return
+    end
+    if not visible then
+        arrow:Hide()
+        return
+    end
+    arrow:Show()
+    if overflowSide == side then
+        paint(arrow, 0.22, 0.16, 0.06, 0.98)
+    else
+        paint(arrow, 0.14, 0.12, 0.08, 0.95)
+    end
+end
+
+local function hideOverflow()
+    overflowToken = nil
+    overflowSide = nil
+    if overflowMenu then
+        overflowMenu:Hide()
+    end
+    paintArrowIdle(leftArrow)
+    paintArrowIdle(rightArrow)
+end
+
+local function armOverflowHide()
+    local token = {}
+    overflowToken = token
+    if not (C_Timer and C_Timer.After) then
+        hideOverflow()
+        return
+    end
+    C_Timer.After(0.25, function()
+        if overflowToken ~= token then
+            return
+        end
+        hideOverflow()
+    end)
+end
+
+local function wheelTabs(_, delta)
+    if not tabClip or not tabClip.maxScroll or tabClip.maxScroll <= 0 then
+        return
+    end
+    hideOverflow()
+    tabScroll = tabScroll - delta * 64
+    refreshTabs()
+end
+
+local function paintOverflowRow(button, active, hover)
+    if active or hover then
+        paint(button, 0.20, 0.16, 0.08, 0.98)
+        button.label:SetTextColor(1, 0.82, 0)
+    else
+        paint(button, 0.11, 0.11, 0.12, 0.94)
+        button.label:SetTextColor(1, 1, 1)
+    end
+end
+
+local function ensureOverflowMenu()
+    if overflowMenu then
+        return
+    end
+    overflowMenu = CreateFrame("Frame", "JustLevelTabOverflow", UIParent, "BackdropTemplate")
+    paint(overflowMenu, 0.08, 0.08, 0.09, 0.98)
+    overflowMenu:SetFrameStrata("DIALOG")
+    overflowMenu:SetClampedToScreen(true)
+    overflowMenu:EnableMouse(true)
+    overflowMenu:SetScript("OnEnter", function()
+        overflowToken = nil
+    end)
+    overflowMenu:SetScript("OnLeave", function()
+        armOverflowHide()
+    end)
+    overflowMenu:Hide()
+end
+
+local function ensureOverflowButton(index)
+    local button = overflowButtons[index]
+    if button then
+        return button
+    end
+    button = CreateFrame("Button", nil, overflowMenu, "BackdropTemplate")
+    button:SetHeight(22)
+    button.label = button:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    button.label:SetPoint("LEFT", 8, 0)
+    button.label:SetPoint("RIGHT", -8, 0)
+    button.label:SetJustifyH("LEFT")
+    button.label:SetWordWrap(false)
+    button:SetScript("OnClick", function(self)
+        local id = self.guideId
+        hideOverflow()
+        revealedGuide = nil
+        if id and onGuide then
+            onGuide(id)
+        end
+    end)
+    button:SetScript("OnEnter", function(self)
+        overflowToken = nil
+        paintOverflowRow(self, db and self.guideId == db.guide, true)
+    end)
+    button:SetScript("OnLeave", function(self)
+        paintOverflowRow(self, db and self.guideId == db.guide, false)
+        armOverflowHide()
+    end)
+    overflowButtons[index] = button
+    return button
+end
+
+local function fillOverflow(side)
+    local ids
+    if tabClip then
+        if side == "left" then
+            ids = tabClip.cutLeft
+        else
+            ids = tabClip.cutRight
+        end
+    end
+    if not ids or #ids == 0 then
+        hideOverflow()
+        return
+    end
+    local anchor = (side == "left") and leftArrow or rightArrow
+    if not anchor or not anchor:IsShown() then
+        hideOverflow()
+        return
+    end
+    local key = side .. "\0" .. (db and db.guide or "") .. "\0" .. table.concat(ids, "\0")
+    if overflowMenu and overflowMenu:IsShown() and overflowSide == side and overflowMenu.openKey == key then
+        overflowToken = nil
+        return
+    end
+    ensureOverflowMenu()
+    overflowToken = nil
+    overflowSide = side
+    overflowMenu.openKey = key
+    showSideArrow(leftArrow, "left", leftArrow and leftArrow:IsShown())
+    showSideArrow(rightArrow, "right", rightArrow and rightArrow:IsShown())
+
+    local widest = 128
+    for i = 1, #ids do
+        local guide = JustLevelGuides.ById(ids[i])
+        local name = guide.name or ids[i]
+        local w = 24 + #tostring(name) * 7
+        if w > widest then
+            widest = w
+        end
+    end
+    if widest > 230 then
+        widest = 230
+    end
+    local y = -6
+    for i = 1, #ids do
+        local button = ensureOverflowButton(i)
+        local guide = JustLevelGuides.ById(ids[i])
+        button.guideId = ids[i]
+        button.label:SetText(guide.name or ids[i])
+        paintOverflowRow(button, db and ids[i] == db.guide, false)
+        button:Show()
+        button:ClearAllPoints()
+        button:SetPoint("TOPLEFT", overflowMenu, "TOPLEFT", 6, y)
+        button:SetPoint("TOPRIGHT", overflowMenu, "TOPRIGHT", -6, y)
+        y = y - 24
+    end
+    for i = #ids + 1, #overflowButtons do
+        overflowButtons[i]:Hide()
+    end
+    overflowMenu:SetSize(widest, -y + 4)
+    overflowMenu:ClearAllPoints()
+    if side == "left" then
+        overflowMenu:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, 2)
+    else
+        overflowMenu:SetPoint("TOPRIGHT", anchor, "BOTTOMRIGHT", 0, 2)
+    end
+    overflowMenu:Show()
+end
+
+local function bindArrow(arrow, side, glyph)
+    arrow:SetSize(ARROW_W, 22)
+    paint(arrow, 0.14, 0.12, 0.08, 0.95)
+    arrow.text = arrow:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    arrow.text:SetPoint("CENTER", 0, 1)
+    arrow.text:SetText(glyph)
+    arrow:RegisterForClicks("LeftButtonUp")
+    arrow:SetScript("OnEnter", function()
+        overflowToken = nil
+        fillOverflow(side)
+    end)
+    arrow:SetScript("OnLeave", function()
+        armOverflowHide()
+    end)
+    arrow:SetScript("OnClick", function()
+        overflowToken = nil
+        fillOverflow(side)
+    end)
+    arrow:EnableMouseWheel(true)
+    arrow:SetScript("OnMouseWheel", wheelTabs)
+    local level = (pane and pane:GetFrameLevel() or 0) + 5
+    arrow:SetFrameLevel(level)
+    arrow:Hide()
 end
 
 local function createTab()
@@ -161,13 +496,7 @@ local function createTab()
         refreshTabs()
     end)
     tab:EnableMouseWheel(true)
-    tab:SetScript("OnMouseWheel", function(_, delta)
-        if not tabClip or not tabClip.maxScroll or tabClip.maxScroll <= 0 then
-            return
-        end
-        tabScroll = tabScroll - delta * 64
-        refreshTabs()
-    end)
+    tab:SetScript("OnMouseWheel", wheelTabs)
     return tab
 end
 
@@ -179,13 +508,13 @@ refreshTabs = function()
     end
     tabsRefreshing = true
     local tabs = db.tabs or {}
-    local available = tabClip:GetWidth() or 0
-    if available < 40 then
-        available = 260
+    local paneWidth = pane and pane:GetWidth() or 0
+    if paneWidth < 40 then
+        paneWidth = 320
     end
+    local fullWidth = paneWidth - TAB_LEFT - TAB_RIGHT
     local gap = 3
     local widths = {}
-    local total = 0
     for i = 1, #tabs do
         local name = JustLevelGuides.ById(tabs[i]).name or tabs[i]
         local w = 36 + math.min(#name, 22) * 6
@@ -196,38 +525,62 @@ refreshTabs = function()
             w = 148
         end
         widths[i] = w
-        total = total + w
     end
-    if #tabs > 1 then
-        total = total + (#tabs - 1) * gap
-    end
-    local maxScroll = total - available
-    if maxScroll < 0 then
-        maxScroll = 0
-    end
-    if revealedGuide ~= db.guide then
-        local cursor = 0
-        for i = 1, #tabs do
-            if tabs[i] == db.guide then
-                local right = cursor + widths[i]
-                if cursor < tabScroll then
-                    tabScroll = cursor
-                elseif right > tabScroll + available then
-                    tabScroll = right - available
-                end
-                break
-            end
-            cursor = cursor + widths[i] + gap
+    local activeIndex
+    for i = 1, #tabs do
+        if tabs[i] == db.guide then
+            activeIndex = i
+            break
         end
+    end
+    local scroll = tabScroll
+    local revealing = revealedGuide ~= db.guide
+    local layout
+    for _ = 1, 4 do
+        layout = JustLevelUI.TabOverflow(widths, gap, scroll, fullWidth, ARROW_SPACE)
+        if not revealing or not activeIndex then
+            break
+        end
+        local nextScroll = JustLevelUI.ScrollToReveal(widths, gap, layout.scroll, layout.available, activeIndex)
+        if nextScroll == layout.scroll then
+            break
+        end
+        scroll = nextScroll
+    end
+    if revealing then
         revealedGuide = db.guide
     end
-    if tabScroll < 0 then
-        tabScroll = 0
+    tabScroll = layout.scroll
+    tabClip.maxScroll = layout.maxScroll
+
+    local clipLeft = TAB_LEFT
+    local clipRight = TAB_RIGHT
+    if layout.showLeft then
+        clipLeft = TAB_LEFT + ARROW_SPACE
     end
-    if tabScroll > maxScroll then
-        tabScroll = maxScroll
+    if layout.showRight then
+        clipRight = TAB_RIGHT + ARROW_SPACE
     end
-    tabClip.maxScroll = maxScroll
+    if tabClip.insetLeft ~= clipLeft or tabClip.insetRight ~= clipRight then
+        tabClip.insetLeft = clipLeft
+        tabClip.insetRight = clipRight
+        tabClip:ClearAllPoints()
+        tabClip:SetPoint("TOPLEFT", pane, "TOPLEFT", clipLeft, -4)
+        tabClip:SetPoint("TOPRIGHT", pane, "TOPRIGHT", -clipRight, -4)
+        tabClip:SetHeight(26)
+    end
+    showSideArrow(leftArrow, "left", layout.showLeft)
+    showSideArrow(rightArrow, "right", layout.showRight)
+
+    local cutLeft, cutRight = {}, {}
+    for i = 1, #layout.left do
+        cutLeft[i] = tabs[layout.left[i]]
+    end
+    for i = 1, #layout.right do
+        cutRight[i] = tabs[layout.right[i]]
+    end
+    tabClip.cutLeft = cutLeft
+    tabClip.cutRight = cutRight
 
     local x = -tabScroll
     for i = 1, #tabs do
@@ -258,6 +611,13 @@ refreshTabs = function()
     for i = #tabs + 1, #tabButtons do
         tabButtons[i]:Hide()
     end
+    if overflowSide == "left" and #cutLeft == 0 then
+        hideOverflow()
+    elseif overflowSide == "right" and #cutRight == 0 then
+        hideOverflow()
+    elseif overflowMenu and overflowMenu:IsShown() and overflowSide then
+        fillOverflow(overflowSide)
+    end
     tabsRefreshing = false
 end
 
@@ -274,6 +634,7 @@ local function applyPaneVisibility()
     local wantShown = db.enabled and true or false
     if not wantShown then
         hidePicker()
+        hideOverflow()
     end
     if combatLocked() then
         paneVisibilityDirty = pane:IsShown() ~= wantShown
@@ -821,13 +1182,15 @@ local function buildTabBar()
         tabClip:SetClipsChildren(true)
     end
     tabClip:EnableMouseWheel(true)
-    tabClip:SetScript("OnMouseWheel", function(_, delta)
-        if not tabClip.maxScroll or tabClip.maxScroll <= 0 then
-            return
-        end
-        tabScroll = tabScroll - delta * 64
-        refreshTabs()
-    end)
+    tabClip:SetScript("OnMouseWheel", wheelTabs)
+
+    leftArrow = CreateFrame("Button", nil, pane, "BackdropTemplate")
+    leftArrow:SetPoint("TOPLEFT", pane, "TOPLEFT", TAB_LEFT, -6)
+    bindArrow(leftArrow, "left", "<")
+
+    rightArrow = CreateFrame("Button", nil, pane, "BackdropTemplate")
+    rightArrow:SetPoint("TOPRIGHT", pane, "TOPRIGHT", -TAB_RIGHT, -6)
+    bindArrow(rightArrow, "right", ">")
 
     pane.plus = CreateFrame("Button", nil, pane, "BackdropTemplate")
     pane.plus:SetSize(22, 22)
@@ -913,11 +1276,15 @@ function JustLevelUI.Init(saved, callbacks)
     pane:EnableMouse(true)
     pane:RegisterForDrag("LeftButton")
     pane:SetScript("OnDragStart", function(self)
+        hideOverflow()
         self:StartMoving()
     end)
     pane:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
         savePoint(self)
+    end)
+    pane:SetScript("OnHide", function()
+        hideOverflow()
     end)
     pane:SetFrameStrata("MEDIUM")
     restorePoint(pane)
