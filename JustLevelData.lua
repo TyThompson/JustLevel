@@ -831,6 +831,122 @@ local function passesLevel(questId, level, playerLevel, settings, forPickup)
     return JustLevelFilter.InLevelWindow(level, playerLevel, settings.levelsBelow, settings.levelsAbove)
 end
 
+local function canAccept(questId, playerLevel)
+    local quest = dbQuest()
+    local req = call(quest.requiredLevel, questId) or 0
+    if type(req) == "number" and req > playerLevel then
+        return false
+    end
+    local maxLevel = call(quest.requiredMaxLevel, questId) or 0
+    if type(maxLevel) == "number" and maxLevel > 0 and playerLevel > maxLevel then
+        return false
+    end
+    return true
+end
+
+local function questZone(questId)
+    local quest = dbQuest()
+    return call(quest.zoneOrSort, questId)
+end
+
+local function parentZone(zoneId)
+    local zone = Zone()
+    if not zone or not zoneId or not zone.GetParentZoneId then
+        return nil
+    end
+    local ok, parent = pcall(function()
+        return zone:GetParentZoneId(zoneId)
+    end)
+    if ok then
+        return parent
+    end
+    return nil
+end
+
+local function normInstance(name)
+    local value = string.lower(name or "")
+    value = value:gsub("^%s+", ""):gsub("%s+$", "")
+    value = value:gsub("^the ", "")
+    return value
+end
+
+-- True when the player is already in this instance, so the entrance step is done.
+local function playerInsideDungeon(dungeon)
+    if not IsInInstance or not GetInstanceInfo then
+        return false
+    end
+    local okIn, inside = pcall(IsInInstance)
+    if not okIn or not inside then
+        return false
+    end
+    local okName, name = pcall(GetInstanceInfo)
+    if not okName or type(name) ~= "string" then
+        return false
+    end
+    local inst = normInstance(name)
+    local want = normInstance(dungeon.name)
+    if inst == "" or want == "" then
+        return false
+    end
+    return inst == want
+        or string.find(inst, want, 1, true) ~= nil
+        or string.find(want, inst, 1, true) ~= nil
+end
+
+-- Outdoor pickups for one dungeon, nearest first, then the closest entrance.
+-- Givers who only stand inside the instance are left out: you meet them after you enter.
+local metaFor
+local function buildDungeonGuide(dungeon, settings, origin, travel, playerLevel)
+    local inLog = {}
+    eachLog(function(questId)
+        inLog[questId] = true
+    end)
+    local picks = {}
+    if QuestieLoader and QuestieLoader.ImportModule then
+        local ok, available = pcall(function()
+            return QuestieLoader:ImportModule("AvailableQuests")
+        end)
+        local set = ok and available and available.__availableQuests
+        if type(set) == "table" then
+            for questId in pairs(set) do
+                if type(questId) == "number" and not inLog[questId] and not isCompleted(questId) then
+                    local zone = questZone(questId)
+                    if JustLevelGuides.Owns(dungeon, zone, parentZone(zone)) and canAccept(questId, playerLevel) then
+                        local name = questName(questId)
+                        if not isEscortQuest(settings, questId, name) then
+                            local level = questLevelOf(questId)
+                            local step = giverStep(questId, name, level, "pickup", origin)
+                            if step and step.map and not step.insideDungeon then
+                                step.dungeonPickup = true
+                                step.key = questId .. ":dungeon"
+                                step.xp = questXp(questId, level, playerLevel)
+                                picks[#picks + 1] = step
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    local inside = playerInsideDungeon(dungeon)
+    local steps = JustLevelGuides.DungeonRoute(dungeon, picks, origin, travel, settings.skip, inside)
+    local note
+    local pickups = 0
+    for i = 1, #steps do
+        if steps[i].kind == "pickup" then
+            pickups = pickups + 1
+        end
+    end
+    if pickups == 0 then
+        if inside then
+            note = "You are inside."
+        else
+            note = "No quests to pick up. Go to the entrance."
+        end
+    end
+    return steps, metaFor(dungeon.id, nil, note, playerLevel)
+end
+
 local function consider(step, settings, world, dungeons)
     if not step or not step.map then
         return
@@ -876,7 +992,7 @@ local function trim(path, limit)
     return out
 end
 
-local function metaFor(guideId, rate, note, playerLevel)
+function metaFor(guideId, rate, note, playerLevel)
     local guide = JustLevelGuides.ById(guideId)
     return {
         guide = guide.id,
@@ -924,6 +1040,139 @@ local function chainGuide(guideId, faction, playerLevel, skip)
     return shown, metaFor(guideId, nil, note, playerLevel)
 end
 
+local function addProfession(found, name, rank, maxRank)
+    if type(name) ~= "string" or not JustLevelProfessions.Known(name) then
+        return
+    end
+    rank = tonumber(rank) or 0
+    maxRank = tonumber(maxRank) or 0
+    if maxRank <= 0 then
+        return
+    end
+    local current = found[name]
+    if not current or maxRank > current.maxRank or (maxRank == current.maxRank and rank > current.rank) then
+        found[name] = { name = name, rank = rank, maxRank = maxRank }
+    end
+end
+
+local function readProfessionSkills()
+    local found = {}
+    if GetNumSkillLines and GetSkillLineInfo then
+        for i = 1, GetNumSkillLines() do
+            local name, isHeader, _, rank, _, _, maxRank = GetSkillLineInfo(i)
+            if not isHeader then
+                addProfession(found, name, rank, maxRank)
+            end
+        end
+    end
+    if GetProfessions and GetProfessionInfo then
+        local first, second, archaeology, fishing, cooking = GetProfessions()
+        local indexes = { first, second, archaeology, fishing, cooking }
+        for i = 1, #indexes do
+            local index = indexes[i]
+            if index then
+                local name, _, rank, maxRank = GetProfessionInfo(index)
+                addProfession(found, name, rank, maxRank)
+            end
+        end
+    end
+    local skills = {}
+    for _, skill in pairs(found) do
+        skills[#skills + 1] = skill
+    end
+    table.sort(skills, function(a, b)
+        return a.name < b.name
+    end)
+    return skills
+end
+
+local function classWho(guide)
+    local who = guide.group or "that class"
+    if guide.races and #guide.races == 1 then
+        local race = guide.races[1]
+        if race == "NightElf" then
+            race = "Night elf"
+        elseif race == "Scourge" then
+            race = "Undead"
+        end
+        who = race .. " " .. who:lower()
+    elseif guide.faction then
+        who = guide.faction .. " " .. who:lower()
+    end
+    return who
+end
+
+local function classGuideSteps(guide, player, playerLevel, skip)
+    if not JustLevelGuides.Matches(guide, player) then
+        local note = "This chain is for " .. classWho(guide) .. "."
+        return {}, metaFor(guide.id, nil, note, playerLevel)
+    end
+    local done, logged, ready = {}, {}, {}
+    local logIndex = {}
+    eachLog(function(questId, info, index)
+        logged[questId] = true
+        logIndex[questId] = index
+        if isReady(info, questId) then
+            ready[questId] = true
+        end
+    end)
+    for q = 1, #guide.quests do
+        local ids = guide.quests[q].ids or { guide.quests[q].id }
+        for i = 1, #ids do
+            if isCompleted(ids[i]) then
+                done[ids[i]] = true
+            end
+        end
+    end
+    local steps = JustLevelGuides.ClassChain(guide.id, player, done, logged, ready)
+    local kept = {}
+    for i = 1, #steps do
+        if not (skip and skip[steps[i].key]) then
+            local step = steps[i]
+            local xp = questXp(step.questId, step.questLevel, playerLevel)
+            if xp > 0 then
+                step.xp = xp
+            end
+            kept[#kept + 1] = step
+        end
+    end
+    local note
+    local started = false
+    for q = 1, #guide.quests do
+        local ids = guide.quests[q].ids or { guide.quests[q].id }
+        for n = 1, #ids do
+            if done[ids[n]] or logged[ids[n]] then
+                started = true
+                break
+            end
+        end
+        if started then
+            break
+        end
+    end
+    if #kept == 0 then
+        note = guide.name .. " is finished."
+    elseif playerLevel < (guide.level or 1) and not started then
+        note = "Starts at level " .. guide.level .. "."
+    elseif #kept > 8 then
+        local extra = #kept - 8
+        local trimmed = {}
+        for i = 1, 8 do
+            trimmed[i] = kept[i]
+        end
+        kept = trimmed
+        if extra == 1 then
+            note = "1 more step follows these."
+        else
+            note = extra .. " more steps follow these."
+        end
+    end
+    if kept[1] then
+        attachItem(kept[1], logIndex[kept[1].questId], kept[1].questId)
+    end
+    return kept, metaFor(guide.id, nil, note, playerLevel)
+end
+
 function JustLevelData.Build(settings)
     settings = settings or {}
     local playerLevel = 1
@@ -935,9 +1184,29 @@ function JustLevelData.Build(settings)
     end
     settings.playerLevel = playerLevel
     local faction = UnitFactionGroup and UnitFactionGroup("player") or "Alliance"
+    local player = JustLevelGuides.Player()
+    if not player.faction then
+        player.faction = faction
+    end
     local guide = settings.guide or JustLevelGuides.DYNAMIC
-    if not JustLevelGuides.Known(guide) then
+    local selected = JustLevelGuides.ById(guide)
+    local classGuide = (selected.class and selected.id == guide) and selected or nil
+    if type(settings.guide) ~= "string" or selected.id ~= settings.guide then
         guide = JustLevelGuides.DYNAMIC
+        classGuide = nil
+    end
+
+    if guide == JustLevelGuides.PROFESSIONS then
+        local origin = playerOrigin()
+        local travel = makeTravel(origin)
+        local steps, note = JustLevelProfessions.Steps(readProfessionSkills(), faction, playerLevel, origin, travel)
+        local kept = {}
+        for i = 1, #steps do
+            if not (settings.skip and settings.skip[steps[i].key]) then
+                kept[#kept + 1] = steps[i]
+            end
+        end
+        return kept, metaFor(JustLevelGuides.PROFESSIONS, nil, note, playerLevel)
     end
 
     if not JustLevelData.Ready() then
@@ -951,12 +1220,20 @@ function JustLevelData.Build(settings)
         }
     end
 
-    if guide ~= JustLevelGuides.DYNAMIC and guide ~= JustLevelGuides.DUNGEON then
+    if JustLevelGuides.QUESTS[guide] then
         return chainGuide(guide, faction, playerLevel, settings.skip)
+    end
+
+    if classGuide then
+        return classGuideSteps(classGuide, player, playerLevel, settings.skip)
     end
 
     local origin = playerOrigin()
     local travel = makeTravel(origin)
+    local dungeon = JustLevelGuides.DungeonById(guide)
+    if dungeon then
+        return buildDungeonGuide(dungeon, settings, origin, travel, playerLevel)
+    end
     local world, dungeons = {}, {}
     local inLog = {}
 

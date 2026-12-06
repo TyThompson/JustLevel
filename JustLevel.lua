@@ -31,9 +31,9 @@ local function copyDefaults()
     local above = tonumber(JustLevelDB.levelsAbove) or DEFAULTS.levelsAbove
     JustLevelDB.levelsBelow = math.max(0, math.min(20, math.floor(below)))
     JustLevelDB.levelsAbove = math.max(0, math.min(20, math.floor(above)))
-    if not JustLevelGuides.Known(JustLevelDB.guide) then
-        JustLevelDB.guide = JustLevelGuides.DYNAMIC
-    end
+    local tabs, active = JustLevelGuides.NormalizeTabs(JustLevelDB.tabs, JustLevelDB.guide)
+    JustLevelDB.tabs = tabs
+    JustLevelDB.guide = active
 end
 
 local function say(text)
@@ -95,7 +95,7 @@ local function submitRoute(steps)
                 map = step.map,
                 x = step.x,
                 y = step.y,
-                title = step.title,
+                title = step.routeTitle or step.title,
                 kind = step.stopKind,
                 questID = step.questId,
                 hold = step.hold,
@@ -123,6 +123,17 @@ end
 
 function JustLevel.Rebuild()
     if not JustLevelDB then
+        return
+    end
+    if not JustLevelDB.guide then
+        JustLevel.steps = {}
+        JustLevel.meta = {
+            blurb = "Open a guide.",
+            guide = nil,
+            waiting = false,
+            missingPath = false,
+        }
+        JustLevelUI.Show({}, JustLevel.meta)
         return
     end
     local settings = {
@@ -232,11 +243,30 @@ local GUIDE_ALIAS = {
 }
 
 local function setGuide(id)
-    if not JustLevelGuides.Known(id) then
+    local guide = JustLevelGuides.ById(id)
+    if type(id) ~= "string" or guide.id ~= id then
         id = JustLevelGuides.DYNAMIC
+    end
+    local tabs = JustLevelDB.tabs
+    if type(tabs) ~= "table" then
+        tabs = {}
+        JustLevelDB.tabs = tabs
+    end
+    local seen = false
+    for i = 1, #tabs do
+        if tabs[i] == id then
+            seen = true
+            break
+        end
+    end
+    if not seen then
+        tabs[#tabs + 1] = id
     end
     JustLevelDB.guide = id
     routeKey = nil
+    if JustLevelUI.RefreshChrome then
+        JustLevelUI.RefreshChrome()
+    end
     JustLevel.Refresh()
 end
 
@@ -254,6 +284,43 @@ function JustLevel.Slash(text)
     end
     if GUIDE_ALIAS[command] then
         setGuide(GUIDE_ALIAS[command])
+        return
+    end
+    if command == "prof" or command == "profession" or command == "professions" then
+        setGuide(JustLevelGuides.PROFESSIONS)
+        return
+    end
+    if command == "class" then
+        local player = JustLevelGuides.Player()
+        local done = {}
+        if JustLevelGuides.CLASS then
+            for i = 1, #JustLevelGuides.CLASS do
+                local chain = JustLevelGuides.CLASS[i]
+                local quests = JustLevelGuides.Matches(chain, player) and chain.quests
+                if quests then
+                    for q = 1, #quests do
+                        local ids = quests[q].ids or { quests[q].id }
+                        for n = 1, #ids do
+                            local questId = ids[n]
+                            if C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted then
+                                local ok, result = pcall(C_QuestLog.IsQuestFlaggedCompleted, questId)
+                                if ok and result then
+                                    done[questId] = true
+                                end
+                            elseif IsQuestFlaggedCompleted and IsQuestFlaggedCompleted(questId) then
+                                done[questId] = true
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        local id = JustLevelGuides.NextClass(player, done)
+        if not id then
+            say("No class quests left for this character.")
+            return
+        end
+        setGuide(id)
         return
     end
     if command == "below" or command == "above" then
@@ -287,9 +354,14 @@ function JustLevel.Slash(text)
         say(JustLevelDB.dungeonPickups and "Dungeon pickups are in the dynamic route." or "Dungeon pickups are out of the dynamic route.")
         return
     end
+    local named = JustLevelGuides.Find(text) or JustLevelGuides.Find(command)
+    if named then
+        setGuide(named.id)
+        return
+    end
     say("/jl toggles the pane. /jl options opens the filters.")
-    say("/jl dynamic and /jl dungeon switch the main guides.")
-    say("/jl bag, /jl knapsack, /jl discs, /jl demon, /jl redbag, and /jl post are in Extra.")
+    say("/jl dynamic, /jl dungeon, /jl bag, /jl prof, and /jl class switch guides. /jl <dungeon> opens that dungeon.")
+    say("/jl knapsack, /jl discs, /jl demon, /jl redbag, and /jl post are the Extra bag chains.")
     say("/jl below N and /jl above N set the level window. /jl escort toggles escorts.")
 end
 
@@ -303,6 +375,7 @@ frame:RegisterEvent("QUEST_REMOVED")
 frame:RegisterEvent("QUEST_TURNED_IN")
 frame:RegisterEvent("ZONE_CHANGED_NEW_AREA")
 frame:RegisterEvent("PLAYER_LEVEL_UP")
+frame:RegisterEvent("SKILL_LINES_CHANGED")
 frame:RegisterEvent("BAG_UPDATE_DELAYED")
 frame:RegisterEvent("NAME_PLATE_UNIT_ADDED")
 frame:RegisterEvent("PLAYER_TARGET_CHANGED")
@@ -338,6 +411,9 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         return
     end
     if event == "PLAYER_REGEN_ENABLED" then
+        if JustLevelUI.PaneVisibilityPending() then
+            JustLevelUI.ApplyPaneVisibility()
+        end
         if JustLevelUI.SecurePending() then
             JustLevelUI.ApplySecure()
         end
