@@ -1161,6 +1161,24 @@ local function rangeLabel(step)
     return JustLevelFilter.FormatRange(JustLevel.StepYards(step))
 end
 
+-- Distance sits in the right-hand corner. Kind sits to its left, and XP sits under the kind.
+local function placeRange(row, yards)
+    row.range:ClearAllPoints()
+    row.kind:ClearAllPoints()
+    row.xp:ClearAllPoints()
+    if yards and yards ~= "" then
+        row.range:SetText(yards)
+        row.range:Show()
+        row.range:SetPoint("RIGHT", -6, 6)
+        row.kind:SetPoint("RIGHT", row.range, "LEFT", -8, 0)
+    else
+        row.range:SetText("")
+        row.range:Hide()
+        row.kind:SetPoint("RIGHT", -6, 6)
+    end
+    row.xp:SetPoint("TOPRIGHT", row.kind, "BOTTOMRIGHT", 0, -2)
+end
+
 function JustLevelUI.RefreshRanges()
     if not pane or not db or not db.enabled or not pane:IsShown() then
         return
@@ -1169,9 +1187,10 @@ function JustLevelUI.RefreshRanges()
         local step = shown[i]
         local row = rows[i]
         if step and row and row:IsShown() and not step.skipped then
-            local text = rangeLabel(step)
-            if text then
-                row.xp:SetText(text)
+            local yards = rangeLabel(step)
+            local want = yards or ""
+            if row.range:GetText() ~= want or row.range:IsShown() ~= (want ~= "") then
+                placeRange(row, yards)
             end
         end
     end
@@ -1215,25 +1234,14 @@ local function ensureRows(count)
         row.detail:SetJustifyH("LEFT")
         row.detail:SetWordWrap(false)
         row.kind = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-        row.kind:SetPoint("RIGHT", -36, 6)
+        row.kind:SetPoint("RIGHT", -6, 6)
         row.xp = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        row.xp:SetPoint("RIGHT", -36, -8)
-        row.skip = CreateFrame("Button", nil, row)
-        row.skip:SetSize(28, 14)
-        row.skip:SetPoint("TOPRIGHT", -4, -2)
-        row.skip.text = row.skip:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        row.skip.text:SetPoint("CENTER")
-        row.skip.text:SetText("skip")
-        row.skip:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-        row.skip:SetScript("OnClick", function(_, button)
-            if button == "RightButton" then
-                openQuestMenu(shown[index])
-                return
-            end
-            if onSkip and shown[index] then
-                onSkip(shown[index])
-            end
-        end)
+        row.xp:SetPoint("RIGHT", -6, -8)
+        row.range = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        row.range:SetJustifyH("RIGHT")
+        row.range:SetWordWrap(false)
+        row.range:SetTextColor(0.9, 0.9, 0.85)
+        row.range:Hide()
         row:EnableMouse(true)
         row:EnableMouseWheel(true)
         row:SetScript("OnMouseWheel", function(_, delta)
@@ -1259,34 +1267,27 @@ local function ensureRows(count)
     end
 end
 
-local function placeRowText(row, skipped)
+local function placeRowText(row, skipped, yards)
     row.title:ClearAllPoints()
     row.detail:ClearAllPoints()
-    row.kind:ClearAllPoints()
-    row.xp:ClearAllPoints()
-    row.skip:ClearAllPoints()
     if skipped then
         row:SetHeight(18)
-        row.skip:SetSize(46, 14)
-        row.skip:SetPoint("RIGHT", -6, 0)
         row.title:SetPoint("LEFT", 8, 0)
-        row.title:SetPoint("RIGHT", row.skip, "LEFT", -6, 0)
+        row.title:SetPoint("RIGHT", -8, 0)
         row.detail:Hide()
         row.kind:Hide()
         row.xp:Hide()
+        row.range:Hide()
         return
     end
     row:SetHeight(36)
-    row.skip:SetSize(28, 14)
-    row.skip:SetPoint("TOPRIGHT", -4, -2)
+    placeRange(row, yards)
     row.title:SetPoint("TOPLEFT", 8, -4)
-    row.title:SetPoint("RIGHT", row, "RIGHT", -88, 0)
+    row.title:SetPoint("RIGHT", row.kind, "LEFT", -8, 0)
     row.detail:SetPoint("BOTTOMLEFT", 8, 4)
-    row.detail:SetPoint("RIGHT", row, "RIGHT", -88, 0)
+    row.detail:SetPoint("RIGHT", row.kind, "LEFT", -8, 0)
     row.detail:Show()
-    row.kind:SetPoint("RIGHT", -36, 6)
     row.kind:Show()
-    row.xp:SetPoint("RIGHT", -36, -8)
     row.xp:Show()
 end
 
@@ -2106,42 +2107,52 @@ local function ensureQuestMenu()
             questCatcher:Hide()
         end
     end)
-    for i = 1, 2 do
-        local button = CreateFrame("Button", nil, questMenu, "BackdropTemplate")
-        button:SetHeight(22)
-        button.label = button:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        button.label:SetPoint("LEFT", 10, 0)
-        button.label:SetPoint("RIGHT", -8, 0)
-        button.label:SetJustifyH("LEFT")
-        button:SetScript("OnEnter", function(self)
-            paint(self, 0.18, 0.14, 0.07, 0.98)
-        end)
-        button:SetScript("OnLeave", function(self)
-            paint(self, 0.1, 0.1, 0.11, 0.9)
-        end)
-        button:SetScript("OnClick", function(self)
-            local run = self.run
-            hideQuestMenu()
-            if run then
-                run()
-            end
-        end)
-        questMenuButtons[i] = button
-    end
+end
+
+local function newQuestMenuButton()
+    local button = CreateFrame("Button", nil, questMenu, "BackdropTemplate")
+    button:SetHeight(22)
+    button.label = button:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    button.label:SetPoint("LEFT", 10, 0)
+    button.label:SetPoint("RIGHT", -8, 0)
+    button.label:SetJustifyH("LEFT")
+    button:SetScript("OnEnter", function(self)
+        paint(self, 0.18, 0.14, 0.07, 0.98)
+    end)
+    button:SetScript("OnLeave", function(self)
+        paint(self, 0.1, 0.1, 0.11, 0.9)
+    end)
+    button:SetScript("OnClick", function(self)
+        local run = self.run
+        hideQuestMenu()
+        if run then
+            run()
+        end
+    end)
+    questMenuButtons[#questMenuButtons + 1] = button
+    return button
 end
 
 openQuestMenu = function(step)
-    if not step or type(step.questId) ~= "number" then
+    if type(step) ~= "table" then
         return
     end
-    local inLog = questLogIndex(step.questId) ~= nil
-    local options = JustLevelFilter.QuestMenu(inLog, inLog and questIsPushable(step.questId))
+    local questId = step.questId
+    local inLog = type(questId) == "number" and questLogIndex(questId) ~= nil
+    local options = JustLevelFilter.QuestMenu(
+        inLog,
+        inLog and questIsPushable(questId),
+        step.key and true or false,
+        step.skipped and true or false
+    )
     if #options == 0 then
         hideQuestMenu()
         return
     end
     ensureQuestMenu()
-    local questId = step.questId
+    while #questMenuButtons < #options do
+        newQuestMenuButton()
+    end
     for i = 1, #questMenuButtons do
         local button = questMenuButtons[i]
         local label = options[i]
@@ -2154,6 +2165,17 @@ openQuestMenu = function(step)
                 button.label:SetTextColor(1, 0.45, 0.4)
                 button.run = function()
                     abandonQuest(questId)
+                end
+            elseif label == "Skip" or label == "Unskip" then
+                if label == "Unskip" then
+                    button.label:SetTextColor(1, 0.82, 0)
+                else
+                    button.label:SetTextColor(1, 0.95, 0.8)
+                end
+                button.run = function()
+                    if onSkip then
+                        onSkip(step)
+                    end
                 end
             else
                 button.label:SetTextColor(1, 0.95, 0.8)
@@ -2333,7 +2355,6 @@ function JustLevelUI.Show(steps, meta)
         rows[1].title:SetTextColor(0.7, 0.7, 0.7)
         rows[1].kind:SetText("")
         rows[1].xp:SetText("")
-        rows[1].skip:Hide()
         rows[1].tip = nil
         paint(rows[1], 0.1, 0.1, 0.11, 0.9)
         for i = 2, #rows do
@@ -2347,12 +2368,10 @@ function JustLevelUI.Show(steps, meta)
                 row:Hide()
             else
                 row:Show()
-                placeRowText(row, step.skipped)
+                placeRowText(row, step.skipped, rangeLabel(step))
                 row.title:SetText(i .. "  " .. (step.title or "Quest"))
                 if step.skipped then
                     row.title:SetTextColor(0.45, 0.45, 0.45)
-                    row.skip.text:SetText("unskip")
-                    row.skip.text:SetTextColor(1, 0.82, 0)
                     paint(row, 0.08, 0.08, 0.09, 0.75)
                 else
                     local r, g, b = levelColor(step.questLevel, shownMeta.playerLevel)
@@ -2364,16 +2383,11 @@ function JustLevelUI.Show(steps, meta)
                     else
                         row.kind:SetTextColor(1, 0.82, 0)
                     end
-                    local yards = rangeLabel(step)
-                    if yards then
-                        row.xp:SetText(yards)
-                    elseif step.xp and step.xp > 0 then
+                    if step.xp and step.xp > 0 then
                         row.xp:SetText(tostring(step.xp) .. " XP")
                     else
                         row.xp:SetText("")
                     end
-                    row.skip.text:SetText("skip")
-                    row.skip.text:SetTextColor(0.5, 0.5, 0.5)
                     if i == 1 then
                         paint(row, 0.18, 0.14, 0.07, 0.96)
                     else
@@ -2388,11 +2402,6 @@ function JustLevelUI.Show(steps, meta)
                     else
                         row.tip = tostring(step.xp) .. " XP"
                     end
-                end
-                if step.key then
-                    row.skip:Show()
-                else
-                    row.skip:Hide()
                 end
             end
         end
