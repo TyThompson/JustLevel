@@ -549,12 +549,7 @@ function JustLevel.Slash(text)
                         local ids = quests[q].ids or { quests[q].id }
                         for n = 1, #ids do
                             local questId = ids[n]
-                            if C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted then
-                                local ok, result = pcall(C_QuestLog.IsQuestFlaggedCompleted, questId)
-                                if ok and result then
-                                    done[questId] = true
-                                end
-                            elseif IsQuestFlaggedCompleted and IsQuestFlaggedCompleted(questId) then
+                            if JustLevelGuides.QuestCompleted(questId) then
                                 done[questId] = true
                             end
                         end

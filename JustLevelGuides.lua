@@ -300,7 +300,7 @@ function JustLevelGuides.Matches(guide, player)
     return true
 end
 
-local function considerGuide(guide, needle, seen, order, buckets, player)
+local function considerGuide(guide, needle, seen, order, buckets, player, done)
     if guide.attune and guide.faction and type(player) == "table" and player.faction and player.faction ~= guide.faction then
         return
     end
@@ -308,6 +308,9 @@ local function considerGuide(guide, needle, seen, order, buckets, player)
         return
     end
     local group = guide.group or "Guides"
+    if JustLevelGuides.IsFinished(guide, player, done) then
+        group = "Completed"
+    end
     local matched = contains(guide.name or "", needle)
         or contains(guide.blurb or "", needle)
         or contains(guide.search or "", needle)
@@ -334,29 +337,61 @@ local function considerGuide(guide, needle, seen, order, buckets, player)
     end
 end
 
--- Rows for the guide window. Headers follow the order groups first appear.
--- player limits class chains to that character. Without one, class chains stay hidden.
-function JustLevelGuides.Query(text, player)
+-- True when the quest log has this quest turned in.
+function JustLevelGuides.QuestCompleted(questId)
+    if type(questId) ~= "number" then
+        return false
+    end
+    if C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted then
+        local ok, result = pcall(C_QuestLog.IsQuestFlaggedCompleted, questId)
+        if ok then
+            return result and true or false
+        end
+    end
+    if IsQuestFlaggedCompleted then
+        local ok, result = pcall(IsQuestFlaggedCompleted, questId)
+        if ok then
+            return result and true or false
+        end
+    end
+    return false
+end
+
+-- Rows for the guide window. Headers follow the order groups first appear,
+-- and Completed is last. player limits class chains to that character.
+-- Without one, class chains stay hidden.
+-- done is a questId set or a function. Omit it to ask the quest log.
+-- A finished chain leaves its section and is listed under Completed.
+function JustLevelGuides.Query(text, player, done)
     local needle = string.lower(text or "")
     local rows = {}
     local seen = {}
     local order = {}
     local buckets = {}
     for i = 1, #JustLevelGuides.LIST do
-        considerGuide(JustLevelGuides.LIST[i], needle, seen, order, buckets, player)
+        considerGuide(JustLevelGuides.LIST[i], needle, seen, order, buckets, player, done)
     end
     local classGuides = JustLevelGuides.CLASS
     if classGuides and type(player) == "table" then
         for i = 1, #classGuides do
-            considerGuide(classGuides[i], needle, seen, order, buckets, player)
+            considerGuide(classGuides[i], needle, seen, order, buckets, player, done)
         end
     end
     for i = 1, #order do
         local group = order[i]
-        rows[#rows + 1] = { kind = "header", text = group }
-        local bucket = buckets[group]
-        for j = 1, #bucket do
-            rows[#rows + 1] = { kind = "guide", guide = bucket[j] }
+        if group ~= "Completed" then
+            rows[#rows + 1] = { kind = "header", text = group }
+            local bucket = buckets[group]
+            for j = 1, #bucket do
+                rows[#rows + 1] = { kind = "guide", guide = bucket[j] }
+            end
+        end
+    end
+    local finished = buckets["Completed"]
+    if finished and #finished > 0 then
+        rows[#rows + 1] = { kind = "header", text = "Completed" }
+        for j = 1, #finished do
+            rows[#rows + 1] = { kind = "guide", guide = finished[j] }
         end
     end
     return rows
@@ -827,19 +862,12 @@ end
 
 -- Lowest-level chain this character has not finished.
 function JustLevelGuides.NextClass(player, done)
-    local rows = JustLevelGuides.Query("", player)
+    local rows = JustLevelGuides.Query("", player, done)
     local best
     for i = 1, #rows do
         local guide = rows[i].guide
-        if guide and guide.class and guide.quests then
-            local finished = true
-            for q = 1, #guide.quests do
-                if not flagged(done, chainIds(guide.quests[q])) then
-                    finished = false
-                    break
-                end
-            end
-            if not finished and (not best or guide.level < best.level) then
+        if guide and guide.class and guide.quests and not JustLevelGuides.IsFinished(guide, player, done) then
+            if not best or guide.level < best.level then
                 best = guide
             end
         end
@@ -1184,6 +1212,58 @@ function JustLevelGuides.Post(faction, done, logged)
             "Deliver the letters to Sebelia and take the Hyjal Postal Satchel", "turnin", SEBELIA, 58, 625))
     end
     return steps
+end
+
+local function completionSet(done, ids)
+    if type(done) == "table" then
+        return done
+    end
+    local set = {}
+    for i = 1, #(ids or {}) do
+        local questId = ids[i]
+        local yes
+        if type(done) == "function" then
+            yes = done(questId)
+        else
+            yes = JustLevelGuides.QuestCompleted(questId)
+        end
+        if yes then
+            set[questId] = true
+        end
+    end
+    return set
+end
+
+-- A chain is finished when every quest the character has to turn in is turned in.
+-- Faction splits count the side this character walks, which is the same end
+-- the step list uses. done is a questId set, a function, or nil to ask the log.
+-- Guides without a fixed chain, such as Dynamic, stay unfinished.
+function JustLevelGuides.IsFinished(guide, player, done)
+    if type(guide) ~= "table" then
+        return false
+    end
+    if type(guide.quests) == "table" and #guide.quests > 0 then
+        local ids = {}
+        for q = 1, #guide.quests do
+            local group = chainIds(guide.quests[q])
+            for i = 1, #group do
+                ids[#ids + 1] = group[i]
+            end
+        end
+        local set = completionSet(done, ids)
+        for q = 1, #guide.quests do
+            if not flagged(set, chainIds(guide.quests[q])) then
+                return false
+            end
+        end
+        return true
+    end
+    local chain = JustLevelGuides.QUESTS[guide.id]
+    if not chain then
+        return false
+    end
+    local faction = player and player.faction
+    return #JustLevelGuides.Steps(guide.id, faction, completionSet(done, chain), {}) == 0
 end
 
 function JustLevelGuides.Steps(id, faction, done, logged)

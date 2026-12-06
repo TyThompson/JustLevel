@@ -17,6 +17,7 @@ The leveling pane opens on a **dynamic** path: the next quests ordered for the m
 - **Class** chains are the quests restricted to your class. A warrior sees the warrior chains, a warlock the demon and mount chains, and the other classes stay out of the list. Each chain is one guide, from the breadcrumb through the turn-in. `/jl class` opens the lowest-level chain you have not finished.
 - **Attune** is the key quests. Onyxia runs through the Drakefire Amulet for your faction, and Molten Core is Attunement to the Core. `/jl onyxia` and `/jl mc` open them.
 - **Professions** points at the nearest trainer or book for the next skill rank. One row per profession that can train now, closest first. Cooking, Fishing, and First Aid buy a book for 150-225, then talk to the Artisan quest giver for 225-300. The other professions train each rank. `/jl prof` opens it.
+- **Completed** lists a chain once its quests are turned in. That chain leaves Extra, its class, and Attune.
 
 ## Filters
 
