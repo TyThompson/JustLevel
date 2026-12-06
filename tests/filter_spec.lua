@@ -41,6 +41,7 @@ check("level too low", not JustLevelFilter.InLevelWindow(7, 10, 2, 1))
 check("level too high", not JustLevelFilter.InLevelWindow(12, 10, 2, 1))
 check("missing level is out", not JustLevelFilter.InLevelWindow(nil, 10, 2, 1))
 
+do
 local function accept(facts, ctx)
     local base = {
         playerLevel = 20,
@@ -96,6 +97,7 @@ local mid = { questId = 4, map = 1, x = 0.4, y = 0 }
 local closest = JustLevelFilter.ClosestSteps({ far, mid, near }, origin, hopAlong, 2)
 check("closest quest is the first step", closest[1] == near and closest[2] == mid)
 check("the closest list keeps the limit", #closest == 2)
+end
 
 check("escort tag", JustLevelFilter.IsEscort({ tagId = 84 }))
 check("escort name", JustLevelFilter.IsEscort({ name = "The Escort" }))
@@ -376,11 +378,30 @@ local function checkOneProfession()
     check("an unlearned profession points at the nearest trainer", learn[1].npcName == "Lilyssia Nightbreeze" and learn[1].guide == "prof-alchemy")
     check("the learn sentence names the profession", learn[1].detail == "Train with Lilyssia Nightbreeze here in Stormwind to learn Alchemy")
 
-    local one = JustLevelProfessions.Guide("Alchemy", skill("Alchemy", 60, 75), "Alliance", 20, stormwind, hop)
-    check("one profession trains on its own", one[1].npcName == "Lilyssia Nightbreeze" and one[1].guide == "prof-alchemy")
+    local one, oneNote = JustLevelProfessions.Guide("Alchemy", skill("Alchemy", 60, 75), "Alliance", 20, stormwind, hop)
+    check("one profession trains on its own", one[1].npcName == "Lilyssia Nightbreeze" and one[1].guide == "prof-alchemy" and oneNote == nil)
 
     local waitingOne, waitingText = JustLevelProfessions.Guide("First Aid", skill("First Aid", 80, 150), "Horde", 20, { map = 1454, x = 0.34, y = 0.84 }, hop)
-    check("one profession says when the next rank opens", #waitingOne == 0 and waitingText == "First Aid is 80 / 150. The next rank opens at 125.")
+    check("one profession says when the next rank opens", waitingText == "First Aid is 80 / 150. The next rank opens at 125.")
+    check("a closed rank still shows the book", waitingOne[1].npcName == "Balai Lok'Wein" and waitingOne[1].kind == "buy")
+    check("the closed rank names the next bracket", waitingOne[1].detail:find("Buy Expert First Aid - Under Wraps from Balai Lok'Wein here in Brackenwall Village to go from 150 - 225 First Aid", 1, true) == 1)
+
+    local earlyEnchant, enchantText = JustLevelProfessions.Guide("Enchanting", skill("Enchanting", 189, 225), "Alliance", 40, stormwind, hop)
+    check("enchanting names the skill the next rank needs", enchantText == "Enchanting is 189 / 225. The next rank opens at 200.")
+    check("enchanting previews Annora before 200", earlyEnchant[1].npcName == "Annora" and earlyEnchant[1].map == 1418)
+    check("the preview says Annora is inside Uldaman", earlyEnchant[1].detail:find("Train with Annora inside Uldaman to go from 225 - 300 Enchanting", 1, true) == 1)
+
+    local earlyCookGuide, cookText = JustLevelProfessions.Guide("Cooking", skill("Cooking", 100, 150), "Alliance", 20, goldshire, hop)
+    check("cooking says the book opens at 125", cookText == "Cooking is 100 / 150. The next rank opens at 125.")
+    check("cooking previews the Ashenvale book", earlyCookGuide[1].npcName == "Shandrina" and earlyCookGuide[1].kind == "buy")
+
+    local earlySmith, smithText = JustLevelProfessions.Guide("Blacksmithing", skill("Blacksmithing", 180, 225), "Alliance", 20, ironforge, hop)
+    check("blacksmithing keeps the level on the skill line", smithText == "Blacksmithing is 180 / 225. The next rank opens at 200. Requires level 35.")
+    check("blacksmithing previews Brikk before 200", earlySmith[1].npcName == "Brikk Keencraft" and earlySmith[1].detail:find("Requires level 35", 1, true) ~= nil)
+
+    local earlyHerb, herbText = JustLevelProfessions.Guide("Herbalism", skill("Herbalism", 40, 75), "Alliance", 20, stormwind, hop)
+    check("herbalism says journeyman opens at 50", herbText == "Herbalism is 40 / 75. The next rank opens at 50.")
+    check("herbalism previews the nearest trainer", earlyHerb[1].npcName == "Tannysa" and earlyHerb[1].kind == "train")
 
     local capped, cappedText = JustLevelProfessions.Guide("Mining", skill("Mining", 300, 300), "Alliance", 60, stormwind, hop)
     check("one finished profession is at 300", #capped == 0 and cappedText == "Mining is already at 300.")
