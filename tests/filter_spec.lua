@@ -1207,6 +1207,112 @@ check("scroll stays inside the list", JustLevelFilter.ScrollBy(10, 1, 100, 36) =
 check("scroll moves down the list", JustLevelFilter.ScrollBy(0, -1, 100, 36) == 36)
 check("scroll stops at the end", JustLevelFilter.ScrollBy(90, -1, 100, 36) == 100)
 
+local function routeStrategyChecks()
+local function spot(id, kind, x)
+    return { questId = id, key = id .. ":" .. kind, kind = kind, map = 1, x = x, y = 0 }
+end
+local function logged(id, objX, turnX, ready)
+    local quest = { questId = id, inLog = true, ready = ready and true or false }
+    if not ready then
+        quest.objectives = { spot(id, "kill", objX) }
+    end
+    quest.turnin = spot(id, "turnin", turnX)
+    return quest
+end
+local here = { map = 1, x = 0, y = 0 }
+
+check("an unknown route is least running", JustLevelFilter.NormalizeRoute("nope") == "least")
+check("a route can be named by its label", JustLevelFilter.RouteById("finish the area").id == "stay")
+check("there are five routes", #JustLevelFilter.RouteOptions() == 5)
+check("camps a short jog apart are one place", JustLevelFilter.SamePlace(spot(1, "turnin", 0), spot(2, "turnin", 4), alongX))
+check("camps a longer jog apart are two places", not JustLevelFilter.SamePlace(spot(1, "turnin", 0), spot(2, "turnin", 5), alongX))
+
+local fresh = {
+    questId = 9,
+    start = spot(9, "pickup", 0),
+    objectives = { spot(9, "kill", 5), spot(9, "object", 8) },
+    turnin = spot(9, "turnin", 0),
+}
+local chain = JustLevelFilter.PlanRoute({ fresh }, here, alongX, "way")
+check("a quest starts before its objectives", chain[1].kind == "pickup" and chain[2].kind == "kill" and chain[3].kind == "object")
+check("the turn-in is after the objectives", chain[4].kind == "turnin" and #chain == 4)
+
+local camp = { map = 1, x = 20, y = 0 }
+local beside = {
+    logged(1, nil, 0, true),
+    logged(2, 22, 0, false),
+}
+local stayed = JustLevelFilter.PlanRoute(beside, camp, alongX, "stay")
+local handed = JustLevelFilter.PlanRoute(beside, camp, alongX, "handin")
+local leastCamp, leastSeconds, leastId = JustLevelFilter.PlanRoute(beside, camp, alongX, "least")
+check("finish the area does the kill you are standing in", stayed[1].kind == "kill" and stayed[1].questId == 2)
+check("turn in first leaves the camp", handed[1].kind == "turnin" and handed[1].questId == 1)
+check("least running stays for the kill", leastCamp[1].questId == 2 and leastId == "stay" and leastSeconds < 300)
+
+local wrongWay = {
+    logged(1, nil, -5, true),
+    logged(2, 30, -5, false),
+    logged(3, 32, 30, false),
+}
+local area, areaSeconds, areaId = JustLevelFilter.PlanRoute(wrongWay, here, alongX, "least")
+local nearestStop = JustLevelFilter.PlanRoute(wrongWay, here, alongX, "way")
+check("least running does not cross the zone to turn in early",
+    areaId == "stay" and area[1].questId == 2 and area[2].questId == 3 and area[3].kind == "turnin")
+check("on the way does take that closer turn-in", nearestStop[1].kind == "turnin" and nearestStop[1].questId == 1)
+check("the area route is the shorter one", areaSeconds == 690)
+
+local hubs = JustLevelFilter.PlanRoute({
+    logged(1, 10, 0, false),
+    logged(2, 12, 70, false),
+}, here, alongX, "hub")
+check("one return hands the first camp in before the next objective",
+    hubs[1].questId == 1 and hubs[2].kind == "turnin" and hubs[3].questId == 2 and hubs[3].kind == "kill")
+
+local feet = JustLevelFilter.PlanRoute({
+    logged(1, nil, 0, true),
+    logged(2, 50, 0, false),
+}, here, alongX, "stay")
+check("a turn-in under your feet happens before you leave", feet[1].kind == "turnin" and feet[1].questId == 1)
+
+local mandatory = JustLevelFilter.PlanRoute({ logged(4, 30, 0, false) }, here, alongX, "way")
+local woven = JustLevelFilter.SpliceQuestChains(mandatory, {
+    {
+        questId = 8,
+        start = spot(8, "pickup", 10),
+        objectives = { spot(8, "kill", 30) },
+        turnin = spot(8, "turnin", 0),
+    },
+}, here, alongX, 4)
+local function indexOf(path, id, kind)
+    for i = 1, #path do
+        if path[i].questId == id and path[i].kind == kind then
+            return i
+        end
+    end
+    return nil
+end
+local startAt = indexOf(woven, 8, "pickup")
+local objAt = indexOf(woven, 8, "kill")
+local handAt = indexOf(woven, 8, "turnin")
+local haveAt = indexOf(woven, 4, "kill")
+check("a pickup on the way is taken before its objective", startAt and objAt and startAt < objAt)
+check("the pickup turn-in stays after its objective", handAt and objAt and objAt < handAt)
+check("the pickup turn-in is not before the objective you already have", handAt and haveAt and haveAt < handAt)
+check("the giver is the first stop when it is on the way out", woven[1].kind == "pickup")
+
+local kept = JustLevelFilter.SpliceQuestChains(mandatory, {
+    {
+        questId = 7,
+        capSeconds = 45,
+        start = spot(7, "pickup", 100),
+        objectives = { spot(7, "kill", 100) },
+        turnin = spot(7, "turnin", 100),
+    },
+}, here, alongX, 4)
+check("a long detour is left out", #kept == #mandatory and indexOf(kept, 7, "pickup") == nil)
+end
+routeStrategyChecks()
+
 if fails > 0 then
     io.write(string.format("%d failed\n", fails))
     os.exit(1)

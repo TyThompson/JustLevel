@@ -24,7 +24,7 @@ JustLevelGuides.LIST = {
     {
         id = "dynamic",
         name = "Dynamic",
-        blurb = "Maximum experience per hour",
+        blurb = "Shortest route that still finishes every objective",
         group = "Leveling",
     },
 }
