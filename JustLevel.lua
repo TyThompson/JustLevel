@@ -268,6 +268,37 @@ submitRoute = function(steps, resetBurst)
     end
 end
 
+local function orderFront(steps)
+    if not JustLevelFilter.PreferKillArea then
+        return
+    end
+    JustLevelFilter.PreferKillArea(steps, function(step)
+        local state = JustLevel.KillTargetState(step)
+        return state and state.inArea and true or false
+    end)
+end
+
+-- The pane tick calls this so a kill you walk into leads, and its target
+-- row shows, without waiting for a quest event.
+function JustLevel.SyncFront()
+    local steps = JustLevel.steps
+    local meta = JustLevel.meta
+    if type(steps) ~= "table" or type(meta) ~= "table" or meta.guide ~= JustLevelGuides.DYNAMIC then
+        return false
+    end
+    local first = steps[1]
+    if not first or first.skipped then
+        return false
+    end
+    orderFront(steps)
+    if steps[1] == first then
+        return false
+    end
+    JustLevelUI.Show(steps, meta)
+    submitRoute(steps)
+    return true
+end
+
 function JustLevel.Rebuild()
     if not JustLevelDB then
         return
@@ -293,11 +324,8 @@ function JustLevel.Rebuild()
         skip = JustLevel.skip,
     }
     local steps, meta = JustLevelData.Build(settings)
-    if steps and meta and meta.guide == JustLevelGuides.DYNAMIC and JustLevelFilter.PreferKillArea then
-        JustLevelFilter.PreferKillArea(steps, function(step)
-            local state = JustLevel.KillTargetState(step)
-            return state and state.inArea and true or false
-        end)
+    if steps and meta and meta.guide == JustLevelGuides.DYNAMIC then
+        orderFront(steps)
     end
     JustLevel.steps = steps
     JustLevel.meta = meta

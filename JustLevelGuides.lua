@@ -838,7 +838,7 @@ local function classStep(guide, quest, questId, key, title, detail, kind, place)
     if place and place.npcId then
         step.npcId = place.npcId
     end
-    if place and place.where then
+    if place and place.where and place.target ~= false then
         step.targets = { { npcId = place.npcId, name = place.where } }
     end
     if quest.item and (kind == "pickup" or kind == "use") then
@@ -954,6 +954,13 @@ function JustLevelGuides.Place(guide, key, questId, title, detail, kind, where, 
     spot.questLevel = level
     spot.workSeconds = 30
     spot.guide = guide
+    if where and where.npcId then
+        spot.npcId = where.npcId
+    end
+    if where and type(where.where) == "string" and where.where ~= "" and where.target ~= false
+        and (kind == "pickup" or kind == "turnin" or kind == "talk" or kind == "kill") then
+        spot.targets = { { npcId = where.npcId, name = where.where } }
+    end
     if kind == "kill" or kind == "item" or kind == "object" then
         spot.hold = true
         spot.radius = 45

@@ -1159,14 +1159,18 @@ local function applySecure()
             local button = targetButtons[i]
             local target = wants and step.targets[i] or nil
             clearKillRow(button)
-            if target and target.name then
-                local macro = "/targetexact " .. target.name:gsub('"', "")
+            local macro = target and target.name and JustLevelFilter.NpcTargetMacro(target.name)
+            if macro then
                 button:SetAttribute("type", "macro")
                 button:SetAttribute("macrotext", macro)
                 button.nameText:SetText(target.name)
                 local action = "Talk"
                 if step.kind == "kill" then
                     action = "Kill"
+                elseif step.kind == "turnin" then
+                    action = "Turn in"
+                elseif step.kind == "pickup" then
+                    action = "Pick up"
                 elseif step.kind == "buy" then
                     action = "Buy"
                 elseif step.kind == "train" then
@@ -1992,16 +1996,27 @@ local function buildTargets()
             end
         end)
         button:SetScript("OnEnter", function(self)
-            if self.mode ~= "kill" or not self.killName then
+            if self.mode == "kill" and self.killName then
+                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                GameTooltip:SetText(self.killName, 1, 0.82, 0)
+                local progress = killProgressText(shown[1])
+                if progress then
+                    GameTooltip:AddLine(progress, 1, 1, 1)
+                end
+                GameTooltip:AddLine("Target the nearest untapped one and mark it with a skull.", 0.8, 0.8, 0.8, true)
+                GameTooltip:Show()
+                return
+            end
+            local name = self.nameText and self.nameText:GetText()
+            if not name or name == "" then
                 return
             end
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:SetText(self.killName, 1, 0.82, 0)
-            local progress = killProgressText(shown[1])
-            if progress then
-                GameTooltip:AddLine(progress, 1, 1, 1)
+            GameTooltip:SetText(name, 1, 0.82, 0)
+            local action = self.actionText and self.actionText:GetText()
+            if action and action ~= "" then
+                GameTooltip:AddLine("Target " .. name .. " to " .. action:lower() .. ".", 0.8, 0.8, 0.8, true)
             end
-            GameTooltip:AddLine("Target the nearest untapped one and mark it with a skull.", 0.8, 0.8, 0.8, true)
             GameTooltip:Show()
         end)
         button:SetScript("OnLeave", function()
@@ -2406,8 +2421,10 @@ function JustLevelUI.Init(saved, callbacks)
             return
         end
         elapsed = 0
-        JustLevelUI.RefreshKillWindow()
-        JustLevelUI.RefreshRanges()
+        if not (JustLevel and JustLevel.SyncFront and JustLevel.SyncFront()) then
+            JustLevelUI.RefreshKillWindow()
+            JustLevelUI.RefreshRanges()
+        end
     end)
     JustLevelUI.BuildOptions()
     applyTransparency()

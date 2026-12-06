@@ -591,6 +591,27 @@ function JustLevelFilter.ObjectiveProgress(cur, max, text)
     return { cur = math.floor(cur), max = math.floor(max) }
 end
 
+-- Every listed objective is done, so the quest is ready to hand to its NPC.
+-- An empty list is not done: the log may not have published objectives yet.
+function JustLevelFilter.ObjectivesComplete(list)
+    if type(list) ~= "table" or #list == 0 then
+        return false
+    end
+    for i = 1, #list do
+        local obj = list[i]
+        if type(obj) ~= "table" then
+            return false
+        end
+        if not obj.finished then
+            local progress = JustLevelFilter.ObjectiveProgress(obj.numFulfilled, obj.numRequired, obj.text)
+            if not progress or progress.cur < progress.max then
+                return false
+            end
+        end
+    end
+    return true
+end
+
 function JustLevelFilter.KillProgressText(progress)
     if type(progress) ~= "table" then
         return nil
@@ -608,6 +629,15 @@ end
 -- name: /targetexact then walks to the next, which is how a tagged mob gets
 -- skipped.
 local SKULL_MARK = "/tm [@target,harm,nodead] !8"
+
+-- Click the turn-in, pickup, or talk row to select that NPC.
+function JustLevelFilter.NpcTargetMacro(name)
+    name = macroName(name)
+    if not name then
+        return nil
+    end
+    return "/targetexact " .. name
+end
 
 function JustLevelFilter.KillTargetMacro(name, keep)
     name = macroName(name)
