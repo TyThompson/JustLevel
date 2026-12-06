@@ -11,6 +11,10 @@ JustLevelGuides.SLEEPING_BAG = "sleepingbag"
 -- A dungeon giver is "on the way" when the detour is shorter than this.
 JustLevelGuides.DETOUR_CAP_SECONDS = 8 * 60
 
+-- Filled by the files in Dungeons/. Each record is one instance.
+JustLevelGuides.DUNGEON_LIST = {}
+JustLevelGuides.BY_DUNGEON = {}
+
 JustLevelGuides.LIST = {
     {
         id = "dynamic",
@@ -158,6 +162,15 @@ function JustLevelGuides.Query(text)
         local matched = contains(guide.name or "", needle)
             or contains(guide.blurb or "", needle)
             or contains(group, needle)
+        local aliases = guide.aliases
+        if not matched and type(aliases) == "table" then
+            for j = 1, #aliases do
+                if contains(aliases[j], needle) then
+                    matched = true
+                    break
+                end
+            end
+        end
         if matched then
             if not seen[group] then
                 seen[group] = true
@@ -177,6 +190,172 @@ function JustLevelGuides.Query(text)
         end
     end
     return rows
+end
+
+local function normName(text)
+    local value = string.lower(text or "")
+    value = value:gsub("^%s+", ""):gsub("%s+$", "")
+    value = value:gsub("%s+", " ")
+    value = value:gsub("^the ", "")
+    return value
+end
+
+-- Exact guide for a slash word: id, name, or alias. "the" is optional.
+function JustLevelGuides.Find(text)
+    local needle = normName(text)
+    if needle == "" then
+        return nil
+    end
+    for i = 1, #JustLevelGuides.LIST do
+        local guide = JustLevelGuides.LIST[i]
+        if normName(guide.id) == needle or normName(guide.name) == needle then
+            return guide
+        end
+        local aliases = guide.aliases
+        if type(aliases) == "table" then
+            for j = 1, #aliases do
+                if normName(aliases[j]) == needle then
+                    return guide
+                end
+            end
+        end
+    end
+    return nil
+end
+
+function JustLevelGuides.DungeonById(id)
+    return JustLevelGuides.BY_DUNGEON[id]
+end
+
+-- A quest belongs to the dungeon when its zone is one of the dungeon's areas,
+-- or when that zone's parent is. parentZoneId comes from Questie's ZoneDB.
+function JustLevelGuides.Owns(dungeon, zoneId, parentZoneId)
+    local areas = dungeon and dungeon.areaSet
+    if not areas then
+        return false
+    end
+    if zoneId and areas[zoneId] then
+        return true
+    end
+    if parentZoneId and areas[parentZoneId] then
+        return true
+    end
+    return false
+end
+
+local function levelBlurb(def)
+    local range = tostring(def.minLevel) .. "-" .. tostring(def.maxLevel)
+    if def.faction == "Horde" or def.faction == "Alliance" then
+        return def.faction .. ", levels " .. range
+    end
+    return "Levels " .. range
+end
+
+-- Register one dungeon guide. Called from the files in Dungeons/.
+-- entrances are uiMapID and 0-1 coordinates. areas are zone ids whose quests
+-- belong to this instance, including Questie's alternate dungeon areas.
+function JustLevelGuides.DefineDungeon(def)
+    local entrances = {}
+    for i = 1, #(def.entrances or {}) do
+        local door = def.entrances[i]
+        entrances[i] = {
+            map = door.map,
+            x = door.x,
+            y = door.y,
+            where = door.where,
+        }
+    end
+    local areaSet = {}
+    local areas = {}
+    for i = 1, #(def.areas or {}) do
+        local areaId = def.areas[i]
+        if not areaSet[areaId] then
+            areaSet[areaId] = true
+            areas[#areas + 1] = areaId
+        end
+    end
+    local record = {
+        id = def.id,
+        name = def.name,
+        minLevel = def.minLevel,
+        maxLevel = def.maxLevel,
+        faction = def.faction,
+        areas = areas,
+        areaSet = areaSet,
+        entrances = entrances,
+    }
+    JustLevelGuides.BY_DUNGEON[def.id] = record
+    JustLevelGuides.DUNGEON_LIST[#JustLevelGuides.DUNGEON_LIST + 1] = record
+    JustLevelGuides.LIST[#JustLevelGuides.LIST + 1] = {
+        id = def.id,
+        name = def.name,
+        blurb = levelBlurb(def),
+        group = "Dungeons",
+        aliases = def.aliases,
+        dungeon = true,
+    }
+    return record
+end
+
+function JustLevelGuides.ClosestEntrance(dungeon, from, travel)
+    local best, bestHop
+    local doors = dungeon.entrances or {}
+    for i = 1, #doors do
+        local hop = travel(from, doors[i])
+        if type(hop) ~= "number" or hop < 0 then
+            hop = 2400
+        end
+        if not best or hop < bestHop then
+            best, bestHop = doors[i], hop
+        end
+    end
+    return best
+end
+
+function JustLevelGuides.EntranceStep(dungeon, entrance)
+    local detail = "Go to the entrance"
+    if entrance.where and entrance.where ~= "" then
+        detail = "Enter from " .. entrance.where
+    end
+    return {
+        key = "enter:" .. dungeon.id,
+        title = dungeon.name,
+        detail = detail,
+        kind = "enter",
+        map = entrance.map,
+        x = entrance.x,
+        y = entrance.y,
+        questLevel = dungeon.minLevel,
+        xp = 0,
+        workSeconds = 30,
+        stopKind = "objective",
+        hold = true,
+        radius = 45,
+        guide = dungeon.id,
+    }
+end
+
+-- Pickup steps in nearest order, then the closest entrance.
+-- skip[key] drops a step until reload, the same as the other guides.
+-- omitEntrance is set once the player is already inside the instance.
+function JustLevelGuides.DungeonRoute(dungeon, pickups, origin, travel, skip, omitEntrance)
+    local pool = {}
+    for i = 1, #pickups do
+        local step = pickups[i]
+        if not (skip and step.key and skip[step.key]) then
+            pool[#pool + 1] = step
+        end
+    end
+    local path = JustLevelFilter.NearestPath(pool, origin, travel, #pool)
+    local from = path[#path] or origin
+    local entrance = JustLevelGuides.ClosestEntrance(dungeon, from, travel)
+    if entrance and not omitEntrance then
+        local step = JustLevelGuides.EntranceStep(dungeon, entrance)
+        if not (skip and skip[step.key]) then
+            path[#path + 1] = step
+        end
+    end
+    return path
 end
 
 -- Remaining visits for the Cozy Sleeping Bag chain.
