@@ -29,6 +29,75 @@ function JustLevelFilter.InLevelWindow(questLevel, playerLevel, below, above)
     return questLevel >= (playerLevel - below) and questLevel <= (playerLevel + above)
 end
 
+-- A negative level is an elite of that absolute level. Zero means the source
+-- did not know. The quest log level is the last resort.
+function JustLevelFilter.QuestLevel(level, requiredLevel, logLevel)
+    local function positive(value)
+        value = tonumber(value)
+        if not value then
+            return nil
+        end
+        if value < 0 then
+            value = -value
+        end
+        if value <= 0 then
+            return nil
+        end
+        return value
+    end
+    return positive(level) or positive(requiredLevel) or positive(logLevel)
+end
+
+-- The level window chooses pickups. A quest already in the log is a goal,
+-- including when you are standing in its camp outside that window.
+function JustLevelFilter.IncludeQuest(inLog, level, playerLevel, below, above)
+    if inLog then
+        return true
+    end
+    return JustLevelFilter.InLevelWindow(level, playerLevel, below, above)
+end
+
+-- "Kurzen Commando slain: 2/10" and "Kill 8 Riverpaw Gnolls" name the mob.
+-- Item lines such as "Lean Wolf Flank: 0/8" do not.
+function JustLevelFilter.KillTargetName(text)
+    if type(text) ~= "string" then
+        return nil
+    end
+    local name = text:match("^(.-)%s+slain%s*:")
+    if not name then
+        name = text:match("^[Kk]ill%s+%d+%s+(.-)%s*$")
+    end
+    if name then
+        name = name:gsub("%.$", ""):gsub("^%s+", ""):gsub("%s+$", "")
+    end
+    if not name or name == "" then
+        return nil
+    end
+    return name
+end
+
+-- The kill you are already among becomes the current step, so its target row shows.
+function JustLevelFilter.PreferKillArea(steps, inArea)
+    if type(steps) ~= "table" or type(inArea) ~= "function" then
+        return steps or {}
+    end
+    local first = steps[1]
+    if first and first.kind == "kill" and inArea(first) then
+        return steps
+    end
+    for i = 1, #steps do
+        local step = steps[i]
+        if step and step.kind == "kill" and inArea(step) then
+            if i ~= 1 then
+                table.remove(steps, i)
+                table.insert(steps, 1, step)
+            end
+            return steps
+        end
+    end
+    return steps
+end
+
 -- Quest flags that never belong on a leveling route.
 -- 64 raid, 1024 hidden tracking, 16384 unavailable.
 local SKIP_FLAGS = { 64, 1024, 16384 }

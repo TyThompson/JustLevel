@@ -35,19 +35,20 @@ end
 
 local zoneDB
 local function Zone()
-    if zoneDB ~= nil then
-        return zoneDB or nil
+    if zoneDB then
+        return zoneDB
     end
-    zoneDB = false
-    if QuestieLoader and QuestieLoader.ImportModule then
-        local ok, mod = pcall(function()
-            return QuestieLoader:ImportModule("ZoneDB")
-        end)
-        if ok and mod then
-            zoneDB = mod
-        end
+    if not (QuestieLoader and QuestieLoader.ImportModule) then
+        return nil
     end
-    return zoneDB or nil
+    local ok, mod = pcall(function()
+        return QuestieLoader:ImportModule("ZoneDB")
+    end)
+    if ok and type(mod) == "table" then
+        zoneDB = mod
+        return zoneDB
+    end
+    return nil
 end
 
 local questXP
@@ -349,7 +350,9 @@ local function giverPlaces(questId, role)
             end
         end
     end
-    giverCache[key] = { places, targets }
+    if #places > 0 then
+        giverCache[key] = { places, targets }
+    end
     return places, targets
 end
 
@@ -371,7 +374,9 @@ local function npcIdsByName(name)
             end
         end
     end
-    nameCache[name] = ids
+    if #ids > 0 then
+        nameCache[name] = ids
+    end
     return ids
 end
 
@@ -550,14 +555,7 @@ end
 
 local function questLevelOf(questId, logLevel)
     local quest = dbQuest()
-    local level = call(quest.questLevel, questId)
-    if type(level) ~= "number" or level <= 0 then
-        level = call(quest.requiredLevel, questId)
-    end
-    if type(level) ~= "number" or level <= 0 then
-        level = logLevel or 0
-    end
-    return level or 0
+    return JustLevelFilter.QuestLevel(call(quest.questLevel, questId), call(quest.requiredLevel, questId), logLevel) or 0
 end
 
 local function questName(questId, fallback)
@@ -752,11 +750,18 @@ local function objectiveStep(questId, name, level, origin)
         return finishStep(step, 1)
     end
 
-    if kind == "monster" then
-        local row = take(buckets, cursors, "monster")
-        local ids = row and row.ids or {}
+    local slain = JustLevelFilter.KillTargetName(text)
+    if kind == "monster" or (kind ~= "item" and kind ~= "object" and slain) then
+        local ids = {}
+        if kind == "monster" then
+            local row = take(buckets, cursors, "monster")
+            ids = row and row.ids or {}
+        end
         step = newStep(questId, name, level, "kill", text)
         step.targets = targetsFrom(ids)
+        if #step.targets == 0 and slain then
+            step.targets = { { name = slain } }
+        end
         step.progress = JustLevelFilter.ObjectiveProgress(chosen.numFulfilled, count, text)
         local place, inside = choosePlace(npcPlaces(ids), origin)
         applyPlace(step, place, inside)
@@ -836,7 +841,7 @@ local function passesLevel(questId, level, playerLevel, settings, forPickup)
     if type(level) ~= "number" or level <= 0 then
         level = playerLevel
     end
-    return JustLevelFilter.InLevelWindow(level, playerLevel, settings.levelsBelow, settings.levelsAbove)
+    return JustLevelFilter.IncludeQuest(not forPickup, level, playerLevel, settings.levelsBelow, settings.levelsAbove)
 end
 
 local function canAccept(questId, playerLevel)
@@ -1035,7 +1040,16 @@ local function questIndex()
     if #rows == 0 then
         return rows
     end
-    questRows = rows
+    local known = false
+    for i = 1, #rows do
+        if rows[i].level ~= 0 then
+            known = true
+            break
+        end
+    end
+    if known then
+        questRows = rows
+    end
     return rows
 end
 
@@ -1060,18 +1074,13 @@ local function catalogLevel(row)
     if row.resolved then
         return row.resolved
     end
-    local level = row.level
-    if type(level) ~= "number" or level <= 0 then
+    local level = JustLevelFilter.QuestLevel(row.level)
+    if not level then
         local quest = dbQuest()
-        local req = quest and call(quest.requiredLevel, row.id)
-        if type(req) == "number" and req > 0 then
-            level = req
-        else
-            level = 0
-        end
+        level = JustLevelFilter.QuestLevel(nil, quest and call(quest.requiredLevel, row.id))
     end
-    row.resolved = level
-    return level
+    row.resolved = level or 0
+    return row.resolved
 end
 
 local function questZone(questId)
@@ -1189,19 +1198,30 @@ local function buildDungeonGuide(dungeon, settings, origin, travel, playerLevel)
     return steps, metaFor(dungeon.id, nil, note, playerLevel)
 end
 
-local function consider(step, settings, world, dungeons)
-    if not step or not step.map then
+local function hasKillName(step)
+    local target = step and step.targets and step.targets[1]
+    return step and step.kind == "kill" and target and type(target.name) == "string" and target.name ~= ""
+end
+
+local function consider(step, settings, world, dungeons, origin)
+    if not step then
         return
     end
     if settings.skip and settings.skip[step.key] then
         return
     end
+    if not step.map and not hasKillName(step) then
+        return
+    end
     step.xp = questXp(step.questId, step.questLevel, settings.playerLevel)
     if step.dungeonPickup then
         dungeons[#dungeons + 1] = step
-    elseif not step.insideDungeon then
-        world[#world + 1] = step
+        return
     end
+    if step.insideDungeon and not (origin and origin.map and step.map == origin.map) then
+        return
+    end
+    world[#world + 1] = step
 end
 
 local function cheapRate(origin, step)
@@ -1470,7 +1490,7 @@ function JustLevelData.Build(settings)
             step = objectiveStep(questId, name, level, origin)
             attachItem(step, index, questId)
         end
-        consider(step, settings, world, dungeons)
+        consider(step, settings, world, dungeons, origin)
     end)
 
     local fromQuestie = false
@@ -1484,7 +1504,7 @@ function JustLevelData.Build(settings)
                     local level = questLevelOf(questId)
                     if passesLevel(questId, level, playerLevel, settings, true) then
                         local step = giverStep(questId, name, level, "pickup", origin)
-                        consider(step, settings, world, dungeons)
+                        consider(step, settings, world, dungeons, origin)
                     end
                 end
             end
@@ -1503,7 +1523,7 @@ function JustLevelData.Build(settings)
                     local name = questName(row.id)
                     if not isEscortQuest(settings, row.id, name) then
                         local step = giverStep(row.id, name, level, "pickup", origin)
-                        consider(step, settings, world, dungeons)
+                        consider(step, settings, world, dungeons, origin)
                     end
                 end
             end

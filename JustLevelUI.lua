@@ -1791,7 +1791,7 @@ function JustLevelUI.BuildOptions()
     intro:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
     intro:SetWidth(420)
     intro:SetJustifyH("LEFT")
-    intro:SetText("The dynamic path picks the next quests by experience per hour. Quests outside this level window are left out.")
+    intro:SetText("The dynamic path picks the next quests by experience per hour. Pickups outside this level window are left out. Quests already in your log stay.")
 
     addSlider(panel, "Levels below you", "levelsBelow", -84)
     addSlider(panel, "Levels above you", "levelsAbove", -130)

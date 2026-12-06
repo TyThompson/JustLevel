@@ -145,6 +145,12 @@ function JustLevel.Rebuild()
         skip = JustLevel.skip,
     }
     local steps, meta = JustLevelData.Build(settings)
+    if steps and meta and meta.guide == JustLevelGuides.DYNAMIC and JustLevelFilter.PreferKillArea then
+        JustLevelFilter.PreferKillArea(steps, function(step)
+            local state = JustLevel.KillTargetState(step)
+            return state and state.inArea and true or false
+        end)
+    end
     JustLevel.steps = steps
     JustLevel.meta = meta
     JustLevelUI.Show(steps, meta)
@@ -242,16 +248,16 @@ local function playerMapPosition()
     return map, x, y, pos
 end
 
-local function worldYards(map, playerPos, x, y)
+local function worldYards(playerMap, playerPos, stepMap, x, y)
     if not (C_Map and C_Map.GetWorldPosFromMapPos and playerPos and CreateVector2D) then
         return nil
     end
-    local ok, continent, world = pcall(C_Map.GetWorldPosFromMapPos, map, playerPos)
+    local ok, continent, world = pcall(C_Map.GetWorldPosFromMapPos, playerMap, playerPos)
     if not ok or not world then
         return nil
     end
     local stepPos = CreateVector2D(x, y)
-    local okStep, stepContinent, stepWorld = pcall(C_Map.GetWorldPosFromMapPos, map, stepPos)
+    local okStep, stepContinent, stepWorld = pcall(C_Map.GetWorldPosFromMapPos, stepMap, stepPos)
     if not okStep or not stepWorld then
         return nil
     end
@@ -272,12 +278,15 @@ local function objectiveRange(step)
         return false, nil, nil
     end
     local map, x, y, pos = playerMapPosition()
-    if not map or map ~= step.map or type(x) ~= "number" or type(y) ~= "number" then
+    if not map or type(x) ~= "number" or type(y) ~= "number" then
         return false, nil, nil
     end
-    local yards = worldYards(map, pos, step.x, step.y)
+    local yards = worldYards(map, pos, step.map, step.x, step.y)
     if yards then
         return true, yards, KILL_AREA_YARDS
+    end
+    if map ~= step.map then
+        return false, nil, nil
     end
     local dx, dy = x - step.x, y - step.y
     return true, math.sqrt(dx * dx + dy * dy), KILL_AREA_MAP

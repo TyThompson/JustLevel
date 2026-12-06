@@ -40,6 +40,13 @@ check("level on the high edge", JustLevelFilter.InLevelWindow(11, 10, 2, 1))
 check("level too low", not JustLevelFilter.InLevelWindow(7, 10, 2, 1))
 check("level too high", not JustLevelFilter.InLevelWindow(12, 10, 2, 1))
 check("missing level is out", not JustLevelFilter.InLevelWindow(nil, 10, 2, 1))
+check("an elite level is its absolute value", JustLevelFilter.QuestLevel(-30, 20) == 30)
+check("a missing level uses the requirement", JustLevelFilter.QuestLevel(0, 18) == 18)
+check("a negative log level is elite", JustLevelFilter.QuestLevel(nil, nil, -24) == 24)
+check("no level at all is unknown", JustLevelFilter.QuestLevel(nil, 0, 0) == nil)
+check("a logged quest stays outside the window", JustLevelFilter.IncludeQuest(true, 1, 40, 4, 2))
+check("a pickup outside the window is left out", not JustLevelFilter.IncludeQuest(false, 1, 40, 4, 2))
+check("a pickup inside the window is kept", JustLevelFilter.IncludeQuest(false, 38, 40, 4, 2))
 
 local function accept(facts, ctx)
     local base = {
@@ -908,6 +915,23 @@ check("progress uses the client counts", JustLevelFilter.KillProgressText(JustLe
 check("progress reads the objective line", JustLevelFilter.KillProgressText(JustLevelFilter.ObjectiveProgress(nil, nil, "Kurzen Commando slain: 2/10")) == "2/10")
 check("progress clamps a surplus", JustLevelFilter.KillProgressText(JustLevelFilter.ObjectiveProgress(12, 10)) == "10/10")
 check("progress ignores a goal of none", JustLevelFilter.ObjectiveProgress(nil, nil, "Go to the camp") == nil)
+check("slain line names the mob", JustLevelFilter.KillTargetName("Kurzen Commando slain: 2/10") == "Kurzen Commando")
+check("kill count line names the mob", JustLevelFilter.KillTargetName("Kill 8 Riverpaw Gnolls") == "Riverpaw Gnolls")
+check("an item line is not a kill target", JustLevelFilter.KillTargetName("Lean Wolf Flank: 0/8") == nil)
+
+camp = { key = "camp", kind = "kill", title = "Camp" }
+ride = { key = "ride", kind = "pickup", title = "Ride" }
+ordered = JustLevelFilter.PreferKillArea({ ride, camp }, function(step)
+    return step == camp
+end)
+check("the kill you are standing in comes first", ordered[1] == camp and ordered[2] == ride)
+stay = JustLevelFilter.PreferKillArea({ camp, ride }, function(step)
+    return step.kind == "kill"
+end)
+check("an in-area first step stays first", stay[1] == camp and stay[2] == ride)
+check("a route with no camp is unchanged", JustLevelFilter.PreferKillArea({ ride }, function()
+    return false
+end)[1] == ride)
 
 local nearer = JustLevelFilter.PickKillTarget({
     { unit = "nameplate1", name = "Boar", distance = 30 },
