@@ -45,6 +45,7 @@ JustLevelGuides.DefineExtra({
     name = "Hyjal Postal Satchel",
     blurb = "18-slot bag. Top of the Post",
     icon = "Interface\\Icons\\INV_Misc_Bag_18",
+    item = 260307,
     slots = 18,
     anchor = { 93197 },
     doneNote = "Hyjal Postal Satchel chain is finished.",
