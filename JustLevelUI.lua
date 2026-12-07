@@ -265,6 +265,29 @@ function JustLevelUI.BackdropAlpha(base, transparency)
     return base * (1 - transparency / 100)
 end
 
+-- How tall the AddOns options page is. The Settings canvas is shorter than this
+-- page, so BuildOptions puts the controls in a scroll child of this height.
+function JustLevelUI.OptionsContentHeight()
+    return 900
+end
+
+-- How far the options page can scroll. content is the page height; view is the
+-- visible Settings canvas. A page that fits returns 0.
+function JustLevelUI.OptionsScrollRange(content, view)
+    content = tonumber(content) or 0
+    view = tonumber(view) or 0
+    if content < 0 then
+        content = 0
+    end
+    if view < 0 then
+        view = 0
+    end
+    if content <= view then
+        return 0
+    end
+    return content - view
+end
+
 -- Right-hand label on a guide card: the section that guide belongs to.
 -- A finished chain is listed under Completed, and this stays the section it came from.
 function JustLevelUI.GuideSection(guide)
@@ -2728,26 +2751,35 @@ function JustLevelUI.BuildOptions()
 
     local panel = CreateFrame("Frame", "JustLevelOptions")
     panel.name = "JustLevel"
-    local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+    -- The AddOns canvas is shorter than this page. Put the controls in a
+    -- scroll child so the pathing arrow and transparency stay inside the window.
+    local scroll = CreateFrame("ScrollFrame", "JustLevelOptionsScroll", panel, "UIPanelScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", 0, -2)
+    scroll:SetPoint("BOTTOMRIGHT", -28, 4)
+    local page = CreateFrame("Frame", "JustLevelOptionsPage", scroll)
+    page:SetSize(620, JustLevelUI.OptionsContentHeight())
+    scroll:SetScrollChild(page)
+
+    local title = page:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
     title:SetPoint("TOPLEFT", 16, -16)
     title:SetText("JustLevel")
-    local intro = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    local intro = page:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
     intro:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
     intro:SetWidth(420)
     intro:SetJustifyH("LEFT")
     intro:SetText("Pickups outside this level window are left out. Quests already in your log stay.")
 
-    addSlider(panel, "Levels below you", "levelsBelow", -84)
-    addSlider(panel, "Levels above you", "levelsAbove", -130)
-    addCheck(panel, "Filter out escort quests", "hideEscorts", -176)
-    local dungeon = addCheck(panel, "Pick up every dungeon quest in range", "dungeonPickups", -208)
-    local hint = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+    addSlider(page, "Levels below you", "levelsBelow", -84)
+    addSlider(page, "Levels above you", "levelsAbove", -130)
+    addCheck(page, "Filter out escort quests", "hideEscorts", -176)
+    local dungeon = addCheck(page, "Pick up every dungeon quest in range", "dungeonPickups", -208)
+    local hint = page:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
     hint:SetPoint("TOPLEFT", dungeon, "BOTTOMLEFT", 28, -2)
     hint:SetWidth(400)
     hint:SetJustifyH("LEFT")
     hint:SetText("Givers in your level window are added to the dynamic route. A dungeon guide gathers that instance's quests, then walks you to the entrance.")
 
-    local routeLabel = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    local routeLabel = page:CreateFontString(nil, "ARTWORK", "GameFontNormal")
     routeLabel:SetPoint("TOPLEFT", hint, "BOTTOMLEFT", -28, -18)
     routeLabel:SetText("Route")
     local routeChecks = {}
@@ -2760,7 +2792,7 @@ function JustLevelUI.BuildOptions()
     end
     for i = 1, #routeOptions do
         local opt = routeOptions[i]
-        local check = CreateFrame("CheckButton", "JustLevelRoute" .. opt.id, panel, "InterfaceOptionsCheckButtonTemplate")
+        local check = CreateFrame("CheckButton", "JustLevelRoute" .. opt.id, page, "InterfaceOptionsCheckButtonTemplate")
         check.routeId = opt.id
         check:SetPoint("TOPLEFT", routeLabel, "BOTTOMLEFT", 0, -4 - (i - 1) * 26)
         local text = _G[check:GetName() .. "Text"]
@@ -2779,13 +2811,13 @@ function JustLevelUI.BuildOptions()
     end
     paintRoute()
     JustLevelUI.syncRoute = paintRoute
-    local routeHint = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+    local routeHint = page:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
     routeHint:SetPoint("TOPLEFT", routeChecks[#routeChecks], "BOTTOMLEFT", 28, -4)
     routeHint:SetWidth(400)
     routeHint:SetJustifyH("LEFT")
     routeHint:SetText("Best path asks the pathing addon for travel time, then keeps the beam-search order, including follow-ups up to three turn-ins ahead. A quest goes start, then objectives, then turn-in.")
 
-    local pathLabel = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    local pathLabel = page:CreateFontString(nil, "ARTWORK", "GameFontNormal")
     pathLabel:SetPoint("TOPLEFT", routeHint, "BOTTOMLEFT", -28, -18)
     pathLabel:SetText("Pathing")
     local pathChecks = {}
@@ -2807,7 +2839,7 @@ function JustLevelUI.BuildOptions()
     end
     for i = 1, #pathOptions do
         local opt = pathOptions[i]
-        local check = CreateFrame("CheckButton", "JustLevelPath" .. opt.id, panel, "InterfaceOptionsCheckButtonTemplate")
+        local check = CreateFrame("CheckButton", "JustLevelPath" .. opt.id, page, "InterfaceOptionsCheckButtonTemplate")
         check.pathId = opt.id
         check.pathLabel = opt.label
         check:SetPoint("TOPLEFT", pathLabel, "BOTTOMLEFT", 0, -4 - (i - 1) * 26)
@@ -2825,22 +2857,22 @@ function JustLevelUI.BuildOptions()
     end
     paintPath()
     JustLevelUI.syncPath = paintPath
-    local pathHint = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+    local pathHint = page:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
     pathHint:SetPoint("TOPLEFT", pathChecks[#pathChecks], "BOTTOMLEFT", 28, -4)
     pathHint:SetWidth(400)
     pathHint:SetJustifyH("LEFT")
     pathHint:SetText("Shortest Path Forever is the default. EasyFind walks the route through its GPS extension. The list still shows when the one you pick is not installed.")
 
-    local arrowCheck = addCheck(panel, "Show the pathing arrow", "arrow", -280)
+    local arrowCheck = addCheck(page, "Show the pathing arrow", "arrow", -280)
     arrowCheck:ClearAllPoints()
     arrowCheck:SetPoint("TOPLEFT", pathHint, "BOTTOMLEFT", -28, -14)
-    local arrowHint = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+    local arrowHint = page:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
     arrowHint:SetPoint("TOPLEFT", arrowCheck, "BOTTOMLEFT", 28, -4)
     arrowHint:SetWidth(400)
     arrowHint:SetJustifyH("LEFT")
     arrowHint:SetText("JustLevel draws the arrow under your character from Shortest Path Forever's guidance or EasyFind's destination, and from the current step when those stay quiet. Drag to move it. Right-click to reset. /jl arrow status explains a missing arrow.")
 
-    local fade = addSlider(panel, "Quest log transparency", "transparency", -280, {
+    local fade = addSlider(page, "Quest log transparency", "transparency", -280, {
         min = 0,
         max = 100,
         low = "Solid",
@@ -2852,7 +2884,6 @@ function JustLevelUI.BuildOptions()
     })
     fade:ClearAllPoints()
     fade:SetPoint("TOPLEFT", arrowHint, "BOTTOMLEFT", -20, -20)
-    panel:SetHeight(820)
 
     local register = InterfaceOptions_AddCategory
     if not register and Settings then

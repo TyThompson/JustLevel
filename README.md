@@ -20,7 +20,7 @@ The leveling pane opens on a **dynamic** path: every quest in your log, in the o
 
 ## Filters
 
-Options live under Options → AddOns → JustLevel, or `/jl options`.
+Options live under Options → AddOns → JustLevel, or `/jl options`. Scroll that page when the pathing and transparency filters sit below the window.
 
 - Route. **Best path** asks the pathing addon for travel time and beam-searches the order, including follow-ups up to three turn-ins ahead. **Finish the area** does the objectives where you are before a turn-in that would send you back. **One return** finishes the objectives for a turn-in, then hands them all in together. **On the way** takes the closest stop the quest is ready for. **Turn in first** hands in what's ready before the other goals. `/jl route` cycles them. `/jl route least` sets Best path.
 - Pathing. **Shortest Path Forever** plans the route by default. **EasyFind** plans it through EasyFind's GPS extension. `/jl path` cycles them. `/jl path easyfind` sets one. The list still shows when the one you pick is not installed.
