@@ -1044,11 +1044,37 @@ function JustLevel.Slash(text)
         return
     end
     if command == "arrow" then
+        local restName = (rest or ""):match("^%s*(.-)%s*$")
+        if restName == "status" or restName == "why" then
+            if not JustLevelArrow or not JustLevelArrow.Status then
+                say("Pathing arrow module is not loaded. Update the addon files and /reload.")
+                return
+            end
+            local status = JustLevelArrow.Status()
+            if not status.enabled then
+                say("Pathing arrow is off.")
+                return
+            end
+            if status.shown and status.aim then
+                say(string.format(
+                    "Arrow on (%s) aiming at %s via %s.",
+                    tostring(status.art or "?"),
+                    status.aim.title or "step",
+                    status.aim.source or "?"
+                ))
+                return
+            end
+            say("Arrow is on but hidden: " .. tostring(status.reason or "no step yet") .. ".")
+            return
+        end
         JustLevelDB.arrow = not JustLevelDB.arrow
         if JustLevelArrow and JustLevelArrow.Refresh then
             JustLevelArrow.Refresh()
+        elseif JustLevelDB.arrow then
+            say("Pathing arrow module is not loaded. Update the addon files and /reload.")
+            return
         end
-        say(JustLevelDB.arrow and "Pathing arrow is on." or "Pathing arrow is off.")
+        say(JustLevelDB.arrow and "Pathing arrow is on. /jl arrow status explains it." or "Pathing arrow is off.")
         return
     end
     if command == "dungeon" or command == "dungeons" or command == "dungeonpickups" then
@@ -1071,7 +1097,7 @@ function JustLevel.Slash(text)
     say("/jl below N and /jl above N set the level window. /jl escort toggles escorts.")
         say("/jl route cycles the route. /jl route least sets one.")
         say("/jl path cycles the pathing addon. /jl path easyfind sets one.")
-        say("/jl arrow toggles the pathing arrow.")
+        say("/jl arrow toggles the pathing arrow. /jl arrow status explains it.")
 end
 
 local frame = CreateFrame("Frame")

@@ -24,7 +24,7 @@ Options live under Options → AddOns → JustLevel, or `/jl options`.
 
 - Route. **Least running** tries the other routes and keeps the shortest one that still finishes every objective. **Finish the area** does the objectives where you are before a turn-in that would send you back. **One return** finishes the objectives for a turn-in, then hands them all in together. **On the way** takes the closest stop the quest is ready for. **Turn in first** hands in what's ready before the other goals. **Chain lookahead** scores the next stops with a short beam search, preferring hub batches and follow-ups up to three turn-ins ahead. `/jl route` cycles them. `/jl route least` sets one.
 - Pathing. **Shortest Path Forever** plans the route by default. **EasyFind** plans it through EasyFind's GPS extension. `/jl path` cycles them. `/jl path easyfind` sets one. The list still shows when the one you pick is not installed.
-- Pathing arrow. JustLevel draws a directional arrow from Shortest Path Forever's guidance or EasyFind's destination, and from the current step when those stay quiet. On by default. `/jl arrow` toggles it. Drag to move; right-click resets.
+- Pathing arrow. JustLevel draws a directional arrow under your character from Shortest Path Forever's guidance or EasyFind's destination, and from the current step when those stay quiet. On by default. `/jl arrow` toggles it. `/jl arrow status` says what it is aiming at. Drag to move; right-click resets.
 - Levels below you, and levels above you. Quests you have not picked up are left out when they sit outside that window. Quests already in your log stay, so a kill goal still shows its target row while you are in the area.
 - Filter out escort quests.
 - Pick up every dungeon quest in range. Givers in your level window are added to the dynamic route. A dungeon guide still gathers that instance's quests, then walks you to the entrance.
@@ -40,7 +40,7 @@ The window opens at a third of the screen. Drag the triangle in the bottom right
 - `/jl below N` and `/jl above N` (0–20)
 - `/jl route` cycles the route. `/jl route least` sets one.
 - `/jl path` cycles the pathing addon. `/jl path easyfind` sets one. `/jl path shortest` sets Shortest Path Forever.
-- `/jl arrow` toggles the pathing arrow.
+- `/jl arrow` toggles the pathing arrow. `/jl arrow status` says why it is hidden.
 - `/jl escort` toggles escorts. `/jl dungeon` toggles picking up every dungeon quest in range.
 
 Requires Questie (and QuestieDB) and Shortest Path Forever. EasyFind and its GPS extension are optional. Pick the pathing addon under Options or with `/jl path`. The pane still lists steps if the one you picked is missing; it just does not draw the route. The pathing arrow still points at the current step.

@@ -2838,7 +2838,7 @@ function JustLevelUI.BuildOptions()
     arrowHint:SetPoint("TOPLEFT", arrowCheck, "BOTTOMLEFT", 28, -4)
     arrowHint:SetWidth(400)
     arrowHint:SetJustifyH("LEFT")
-    arrowHint:SetText("JustLevel draws the arrow from Shortest Path Forever's guidance or EasyFind's destination, and from the current step when those stay quiet. Drag to move it. Right-click to reset.")
+    arrowHint:SetText("JustLevel draws the arrow under your character from Shortest Path Forever's guidance or EasyFind's destination, and from the current step when those stay quiet. Drag to move it. Right-click to reset. /jl arrow status explains a missing arrow.")
 
     local fade = addSlider(panel, "Quest log transparency", "transparency", -280, {
         min = 0,
