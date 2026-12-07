@@ -856,7 +856,11 @@ local function hookQuestie()
     end)
     if Questie.API.RegisterForQuestUpdates then
         Questie.API.RegisterForQuestUpdates(function()
-            if JustLevel.RoutingPaused() or JustLevel.RecalcBlocked() then
+            if JustLevel.RoutingPaused and JustLevel.RoutingPaused() then
+                JustLevel.SyncQuestProgress()
+                return
+            end
+            if JustLevel.RecalcBlocked() then
                 if scheduleRecalcResume then
                     scheduleRecalcResume()
                 end
@@ -1066,8 +1070,31 @@ end
 
 local completionSerial = 0
 
--- Quest-log ticks refresh counts. The last item of an objective updates that
--- card and turns it light green, then the route rebuilds once the color lands.
+-- Drop finished objectives from the list already on screen. The pathing addon
+-- stays quiet: this runs while routing is paused inside an instance.
+local function advanceFinishedSteps()
+    local kept, dropped = JustLevelFilter.DropFinishedObjectives(JustLevel.steps)
+    if not dropped then
+        return false
+    end
+    JustLevel.steps = kept
+    local meta = JustLevel.meta
+    if meta and meta.guide == JustLevelGuides.DYNAMIC then
+        orderFront(kept)
+    end
+    if JustLevelUI and JustLevelUI.Show then
+        JustLevelUI.Show(kept, meta)
+    end
+    if JustLevelArrow and JustLevelArrow.Refresh then
+        JustLevelArrow.Refresh()
+    end
+    return true
+end
+
+-- Quest-log ticks refresh counts, including inside an instance where routing
+-- stays paused. The last item of an objective updates that card and turns it
+-- light green, then the route rebuilds once the color lands. Inside an
+-- instance the finished card leaves the list and the pathing addon stays quiet.
 -- A blocked recalc still paints the card and waits for the existing resume.
 function JustLevel.SyncQuestProgress()
     if not JustLevel.steps or not JustLevelData.SyncProgress then
@@ -1078,8 +1105,9 @@ function JustLevel.SyncQuestProgress()
     if (changed or completed) and JustLevelUI and JustLevelUI.RefreshProgress then
         painted = JustLevelUI.RefreshProgress(changed, completed) and true or false
     end
-    if finished and not (JustLevel.RoutingPaused and JustLevel.RoutingPaused()) then
-        if JustLevel.RecalcBlocked and JustLevel.RecalcBlocked() then
+    if finished then
+        local routingPaused = JustLevel.RoutingPaused and JustLevel.RoutingPaused()
+        if not routingPaused and JustLevel.RecalcBlocked and JustLevel.RecalcBlocked() then
             if scheduleRecalcResume then
                 scheduleRecalcResume()
             end
@@ -1089,6 +1117,10 @@ function JustLevel.SyncQuestProgress()
         local serial = completionSerial
         local function rebuild()
             if serial ~= completionSerial then
+                return
+            end
+            if routingPaused then
+                advanceFinishedSteps()
                 return
             end
             routeKey = nil
@@ -1964,6 +1996,7 @@ frame:RegisterEvent("QUEST_ACCEPTED")
 frame:RegisterEvent("QUEST_REMOVED")
 frame:RegisterEvent("QUEST_TURNED_IN")
 frame:RegisterEvent("QUEST_LOG_UPDATE")
+frame:RegisterEvent("QUEST_WATCH_UPDATE")
 frame:RegisterEvent("ZONE_CHANGED_NEW_AREA")
 frame:RegisterEvent("SKILL_LINES_CHANGED")
 frame:RegisterEvent("NAME_PLATE_UNIT_ADDED")
@@ -2107,10 +2140,9 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         JustLevelUI.RefreshTargetState()
         return
     end
-    if event == "QUEST_LOG_UPDATE" then
-        if noteInstancePause() then
-            return
-        end
+    if event == "QUEST_LOG_UPDATE" or event == "QUEST_WATCH_UPDATE" then
+        -- Entering still drops the live path. Objective counts still update.
+        noteInstancePause()
         JustLevel.SyncQuestProgress()
         return
     end

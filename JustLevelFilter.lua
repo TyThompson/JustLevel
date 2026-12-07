@@ -1708,6 +1708,29 @@ function JustLevelFilter.PausesRouting(kind)
     return kind == "party" or kind == "raid" or kind == "pvp"
 end
 
+-- A finished objective leaves the list already on screen. The turn-in and any
+-- objective still open stay, in the same order. A skipped row stays so it can
+-- be restored. Returns the kept steps and whether anything left.
+function JustLevelFilter.DropFinishedObjectives(steps)
+    if type(steps) ~= "table" then
+        return steps, false
+    end
+    local kept = {}
+    local dropped = false
+    for i = 1, #steps do
+        local step = steps[i]
+        if type(step) == "table" and step.objectiveDone and not step.skipped then
+            dropped = true
+        else
+            kept[#kept + 1] = step
+        end
+    end
+    if not dropped then
+        return steps, false
+    end
+    return kept, true
+end
+
 local function isTurnin(step)
     return type(step) == "table" and step.kind == "turnin"
 end

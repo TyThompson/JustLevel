@@ -1791,6 +1791,19 @@ check("a raid pauses routing", JustLevelFilter.PausesRouting("raid"))
 check("a battleground pauses routing", JustLevelFilter.PausesRouting("pvp"))
 check("the open world keeps routing", not JustLevelFilter.PausesRouting("none") and not JustLevelFilter.PausesRouting(nil))
 check("an arena keeps routing", not JustLevelFilter.PausesRouting("arena"))
+local collected = {
+    { questId = 1, kind = "item", objectiveDone = true },
+    { questId = 1, kind = "item", detail = "1/4 Wolf Meat" },
+    { questId = 1, kind = "turnin" },
+    { questId = 2, kind = "kill", objectiveDone = true, skipped = true },
+}
+local keptLog, droppedLog = JustLevelFilter.DropFinishedObjectives(collected)
+check("a collected objective leaves the quest log", droppedLog and #keptLog == 3 and keptLog[1].detail == "1/4 Wolf Meat" and keptLog[2].kind == "turnin")
+check("a skipped objective stays in the quest log", keptLog[3].skipped and keptLog[3].questId == 2)
+local sameLog, stillThere = JustLevelFilter.DropFinishedObjectives(keptLog)
+check("an open objective stays in the quest log", not stillThere and sameLog == keptLog)
+local _, missingDrop = JustLevelFilter.DropFinishedObjectives(nil)
+check("a missing list drops nothing", missingDrop == false)
 check("scoring keeps eight steps at a time", JustLevelFilter.SCORE_STEPS == 8)
 check("a hub handoff waits five seconds", JustLevelFilter.HUB_PAUSE_SECONDS == 5)
 check("a finished recalculation waits five seconds", JustLevelFilter.RECALC_COOLDOWN_SECONDS == 5)
