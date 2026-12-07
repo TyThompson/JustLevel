@@ -2664,7 +2664,30 @@ local function buildDungeonGuide(dungeon, settings, origin, travel, playerLevel)
     end
     -- A quest in the log is not turned in yet. Outside work is finished before
     -- the door. A finished quest is handed to its NPC instead of walked back inside.
+    -- Work that happens in the instance is the entrance: the route is the player
+    -- and that door, not a path to each interior pin.
     local pendingInside = false
+    local alreadyInside = playerInsideDungeon(dungeon)
+    local function asInstance(step, questId)
+        if alreadyInside or step.kind == "turnin" or step.beforeDungeon or step.activateItem then
+            return false
+        end
+        if dungeon.outside and dungeon.outside[questId] then
+            return false
+        end
+        if step.map and not step.insideDungeon then
+            return false
+        end
+        return true
+    end
+    local function groupAsInstance(step, questId)
+        if not asInstance(step, questId) then
+            return false
+        end
+        step.insideDungeon = true
+        step.map, step.x, step.y = nil, nil, nil
+        return true
+    end
     local function ownsQuest(questId)
         if dungeon.outside and dungeon.outside[questId] then
             return true
@@ -2710,19 +2733,22 @@ local function buildDungeonGuide(dungeon, settings, origin, travel, playerLevel)
         local steps = (boards and #boards > 0) and boards or objectiveSteps(questId, name, level, origin, logIndex)
         if not steps or #steps == 0 then
             local step = newStep(questId, name, level, "explore", "Finish " .. (name or "the quest"))
+            if groupAsInstance(step, questId) then
+                pendingInside = true
+            end
             rememberStep(step, questId)
             return
         end
         for i = 1, #steps do
             local step = steps[i]
-            local insideWork = step.insideDungeon
+            local insideWork = step.insideDungeon or groupAsInstance(step, questId)
             rememberStep(step, questId)
             if insideWork and not (dungeon.outside and dungeon.outside[questId]) then
                 pendingInside = true
             end
         end
     end)
-    local inside = playerInsideDungeon(dungeon)
+    local inside = alreadyInside
     local steps = JustLevelGuides.DungeonRoute(dungeon, picks, origin, travel, settings.skip, inside)
     if settings.skip then
         for i = 1, #picks do

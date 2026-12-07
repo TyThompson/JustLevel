@@ -971,7 +971,8 @@ end
 -- A quest item already in the bags is used first, wherever you are. A chain
 -- that leads into the dungeon comes next, even when another turn-in is closer.
 -- Other turn-ins follow, nearest first, then the other outdoor pickups. The
--- closest entrance follows, then quest items that still have to drop inside.
+-- closest entrance follows. Quests you finish inside are that entrance: they
+-- are listed after it and are not separate places to path to.
 -- skip[key] drops a step until reload, the same as the other guides.
 -- omitEntrance is set once the player is already inside.
 function JustLevelGuides.DungeonRoute(dungeon, pickups, origin, travel, skip, omitEntrance)
@@ -1004,6 +1005,7 @@ function JustLevelGuides.DungeonRoute(dungeon, pickups, origin, travel, skip, om
         appendSteps(path, picked)
         return path[#path] or from
     end
+    -- Outside, inside work is the entrance. Once you are in, the pins are the work.
     if omitEntrance then
         local from = appendNearest(inside, origin)
         from = appendNearest(chainHands, from)
@@ -1021,11 +1023,9 @@ function JustLevelGuides.DungeonRoute(dungeon, pickups, origin, travel, skip, om
         local step = JustLevelGuides.EntranceStep(dungeon, entrance)
         if not JustLevelFilter.IsSkipped(step, skip) then
             path[#path + 1] = step
-            from = step
         end
     end
-    local rest = JustLevelFilter.NearestPath(inside, from, travel, #inside)
-    appendSteps(path, rest)
+    appendSteps(path, inside)
     return path
 end
 
