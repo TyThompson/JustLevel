@@ -889,6 +889,16 @@ function JustLevelGuides.DefineDungeon(def)
             areas[#areas + 1] = areaId
         end
     end
+    -- Quests finished in the world before the entrance. The instance comes after.
+    local outsideSet = {}
+    local outsideQuests = {}
+    for i = 1, #(def.outside or {}) do
+        local questId = def.outside[i]
+        if type(questId) == "number" and questId > 0 and not outsideSet[questId] then
+            outsideSet[questId] = true
+            outsideQuests[#outsideQuests + 1] = questId
+        end
+    end
     local record = {
         id = def.id,
         name = def.name,
@@ -898,6 +908,8 @@ function JustLevelGuides.DefineDungeon(def)
         areas = areas,
         areaSet = areaSet,
         entrances = entrances,
+        outside = outsideSet,
+        outsideQuests = outsideQuests,
     }
     JustLevelGuides.BY_DUNGEON[def.id] = record
     JustLevelGuides.DUNGEON_LIST[#JustLevelGuides.DUNGEON_LIST + 1] = record
