@@ -607,6 +607,125 @@ local function objectivesDone(questId)
     return JustLevelFilter.ObjectivesComplete(clientObjectives(questId))
 end
 
+local function progressChanged(before, after)
+    local bc = before and tonumber(before.cur)
+    local bm = before and tonumber(before.max)
+    local ac = after and tonumber(after.cur)
+    local am = after and tonumber(after.max)
+    if not ac or not am then
+        return false
+    end
+    return bc ~= ac or bm ~= am
+end
+
+local function matchProgressObjective(step, objectives, used)
+    if type(objectives) ~= "table" then
+        return nil, nil
+    end
+    local want = JustLevelFilter.KillTargetName(step and step.detail)
+        or JustLevelFilter.ObjectiveLabel(step and step.detail)
+    if want then
+        for i = 1, #objectives do
+            if not used[i] and type(objectives[i]) == "table" then
+                local obj = objectives[i]
+                local have = JustLevelFilter.KillTargetName(obj.text)
+                    or JustLevelFilter.ObjectiveLabel(obj.text)
+                if have and have == want then
+                    return i, obj
+                end
+            end
+        end
+    end
+    for i = 1, #objectives do
+        if not used[i] and type(objectives[i]) == "table" then
+            local obj = objectives[i]
+            local progress = JustLevelFilter.ObjectiveProgress(obj.numFulfilled, obj.numRequired, obj.text)
+            if progress then
+                return i, obj
+            end
+        end
+    end
+    return nil, nil
+end
+
+-- Update counts on the listed steps from the quest log. Does not rebuild the route.
+-- Returns a set of changed step indexes, and whether an objective just finished.
+function JustLevelData.SyncProgress(steps)
+    if type(steps) ~= "table" then
+        return nil, false
+    end
+    local changed = {}
+    local any = false
+    local finished = false
+    local byQuest = {}
+    for i = 1, #steps do
+        local step = steps[i]
+        if type(step) == "table" and type(step.questId) == "number" and not step.skipped
+            and step.kind ~= "pickup" and step.kind ~= "turnin" and step.kind ~= "enter" then
+            local list = byQuest[step.questId]
+            if not list then
+                list = {}
+                byQuest[step.questId] = list
+            end
+            list[#list + 1] = { index = i, step = step }
+        end
+    end
+    for questId, list in pairs(byQuest) do
+        local objectives = clientObjectives(questId)
+        if type(objectives) == "table" then
+            local used = {}
+            local wasComplete = true
+            for i = 1, #list do
+                local before = list[i].step.progress
+                if not before or (tonumber(before.cur) or 0) < (tonumber(before.max) or 0) then
+                    wasComplete = false
+                end
+            end
+            for i = 1, #list do
+                local step = list[i].step
+                local index = list[i].index
+                local at, obj = matchProgressObjective(step, objectives, used)
+                if at and obj then
+                    used[at] = true
+                    local before = step.progress
+                    local beforeDetail = step.detail
+                    local progress = JustLevelFilter.ObjectiveProgress(obj.numFulfilled, obj.numRequired, obj.text)
+                    if progress then
+                        step.progress = progress
+                        if progressChanged(before, progress) then
+                            changed[index] = true
+                            any = true
+                            if (not before or (tonumber(before.cur) or 0) < (tonumber(before.max) or 0))
+                                and progress.cur >= progress.max then
+                                finished = true
+                            end
+                        end
+                    end
+                    if type(obj.text) == "string" and obj.text ~= "" then
+                        local detail = JustLevelFilter.ObjectiveDetail(obj.text, progress or step.progress)
+                        if detail then
+                            step.detail = detail
+                        elseif not step.detail or step.detail == "" then
+                            step.detail = obj.text
+                        end
+                        if step.detail ~= beforeDetail then
+                            changed[index] = true
+                            any = true
+                        end
+                    end
+                end
+            end
+            if not wasComplete and objectivesDone(questId) then
+                finished = true
+            end
+        end
+    end
+    if not any then
+        return nil, finished
+    end
+    return changed, finished
+end
+
 local function triggerPlaces(questId)
     local quest = dbQuest()
     local trigger = call(quest.triggerEnd, questId)

@@ -1482,6 +1482,65 @@ function JustLevelUI.RefreshRanges()
     end
 end
 
+local function rowBasePaint(index)
+    if index == 1 then
+        return 0.18, 0.14, 0.07, 0.96
+    end
+    return 0.1, 0.1, 0.11, 0.9
+end
+
+local function stepDetailText(step)
+    if not step then
+        return ""
+    end
+    if step.progress then
+        return JustLevelFilter.ObjectiveDetail(step.detail, step.progress) or step.detail or ""
+    end
+    return step.detail or ""
+end
+
+-- Quest-log progress only. Counts and a short green flash; no route rebuild.
+function JustLevelUI.RefreshProgress(changedIndexes)
+    if not pane or not db or not db.enabled or not pane:IsShown() then
+        return
+    end
+    local flash = type(changedIndexes) == "table" and changedIndexes or nil
+    for i = 1, #shown do
+        local step = shown[i]
+        local row = rows[i]
+        if step and row and row:IsShown() and not step.skipped then
+            local detail = stepDetailText(step)
+            if row.detail:GetText() ~= detail then
+                row.detail:SetText(detail)
+            end
+            row.tip = step.detail
+            if i == 1 and step.chainPreview and step.chainPreview ~= "" then
+                if row.tip and row.tip ~= "" then
+                    row.tip = row.tip .. "\n" .. step.chainPreview
+                else
+                    row.tip = step.chainPreview
+                end
+            end
+            if flash and flash[i] then
+                paint(row, 0.22, 0.42, 0.24, 0.96)
+                local serial = (row.progressFlash or 0) + 1
+                row.progressFlash = serial
+                if C_Timer and C_Timer.After then
+                    C_Timer.After(0.7, function()
+                        if row.progressFlash ~= serial then
+                            return
+                        end
+                        local r, g, b, a = rowBasePaint(i)
+                        paint(row, r, g, b, a)
+                    end)
+                end
+            end
+        end
+    end
+    killSigCache = nil
+    JustLevelUI.RefreshKillWindow()
+end
+
 function JustLevelUI.RefreshKillWindow()
     if not pane or not db or not db.enabled or not pane:IsShown() then
         return
@@ -2697,6 +2756,9 @@ function JustLevelUI.Init(saved, callbacks)
             return
         end
         elapsed = 0
+        if JustLevel and JustLevel.CheckRelocation and JustLevel.CheckRelocation() then
+            return
+        end
         if not (JustLevel and JustLevel.SyncFront and JustLevel.SyncFront()) then
             JustLevelUI.RefreshKillWindow()
             JustLevelUI.RefreshRanges()
@@ -2774,7 +2836,7 @@ function JustLevelUI.Show(steps, meta)
                 else
                     local r, g, b = levelColor(step.questLevel, shownMeta.playerLevel)
                     row.title:SetTextColor(r, g, b)
-                    row.detail:SetText(step.detail or "")
+                    row.detail:SetText(stepDetailText(step))
                     row.kind:SetText(JustLevelFilter.KindLabel(step.kind, step.dungeonPickup))
                     if step.dungeonPickup or step.kind == "enter" then
                         row.kind:SetTextColor(0.55, 0.75, 1)
