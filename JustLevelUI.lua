@@ -1,12 +1,16 @@
--- Leveling pane, guide tabs, guide window, kill/collect target rows, quest item, and options.
+-- Leveling pane, guide tabs, guide window, movable kill/collect target
+-- window, quest item, and options.
 
 JustLevelUI = JustLevelUI or {}
 
 local db
 local onGuide, onSkip, onChanged
-local pane, picker, itemButton
+local pane, picker, itemButton, targetPane
 local rows = {}
 local targetButtons = {}
+local TARGET_PANE_WIDTH = 240
+local TARGET_PANE_PAD = 8
+local TARGET_TITLE_H = 22
 local tabButtons = {}
 local tabClip
 local tabScroll = 0
@@ -125,6 +129,29 @@ local function restorePoint(frame)
     else
         frame:SetPoint("TOP", UIParent, "TOP", 0, -80)
     end
+end
+
+local function saveTargetPoint()
+    if not targetPane or not db then
+        return
+    end
+    local point, _, relativePoint, x, y = targetPane:GetPoint(1)
+    db.targetPoint = { point = point, relativePoint = relativePoint, x = x, y = y }
+end
+
+local function restoreTargetPoint()
+    if not targetPane then
+        return
+    end
+    targetPane:ClearAllPoints()
+    local point = db and db.targetPoint
+    if type(point) == "table" and point.point and point.x and point.y then
+        targetPane:SetPoint(point.point, UIParent, point.relativePoint or point.point, point.x, point.y)
+        return
+    end
+    -- Default sits beside the leveling pane, same band Polestar uses for its
+    -- target button, so it is not stacked on the quest list.
+    targetPane:SetPoint("CENTER", UIParent, "CENTER", 260, -80)
 end
 
 local function hidePicker()
@@ -843,8 +870,8 @@ local function sayReopen()
     end
 end
 
--- Target buttons use SecureActionButtonTemplate and are parented to the pane,
--- so pane:Show and pane:Hide are protected while in combat.
+-- Target buttons are SecureActionButtonTemplate on their own window, so the
+-- leveling pane can show and hide in combat. The target window still waits.
 local function applyPaneVisibility()
     if not pane or not db then
         return
@@ -865,6 +892,9 @@ local function applyPaneVisibility()
         pane:Hide()
         if itemButton then
             itemButton:Hide()
+        end
+        if targetPane then
+            targetPane:Hide()
         end
     end
 end
@@ -1043,22 +1073,42 @@ local function canMove(frame)
     return true
 end
 
+local function layoutTargets()
+    if not targetPane then
+        return
+    end
+    local anchorY = -TARGET_TITLE_H - 4
+    local any = false
+    for i = 1, #targetButtons do
+        local button = targetButtons[i]
+        if button:IsShown() then
+            any = true
+            if canMove(button) then
+                button:ClearAllPoints()
+                button:SetPoint("TOPLEFT", targetPane, "TOPLEFT", TARGET_PANE_PAD, anchorY)
+                button:SetPoint("TOPRIGHT", targetPane, "TOPRIGHT", -TARGET_PANE_PAD, anchorY)
+            end
+            anchorY = anchorY - (button:GetHeight() or 36) - 4
+        end
+    end
+    local height = math.max(TARGET_TITLE_H + TARGET_PANE_PAD * 2, -anchorY + TARGET_PANE_PAD)
+    if canMove(targetPane) then
+        targetPane:SetHeight(height)
+        if any and db and db.enabled and pane and pane:IsShown() then
+            targetPane:Show()
+        else
+            targetPane:Hide()
+        end
+    elseif any and db and db.enabled then
+        secureDirty = true
+    end
+end
+
 local function layout()
     if not pane then
         return
     end
     local anchorY = -48
-    for i = 1, #targetButtons do
-        local button = targetButtons[i]
-        if button:IsShown() then
-            if canMove(button) then
-                button:ClearAllPoints()
-                button:SetPoint("TOPLEFT", pane, "TOPLEFT", 8, anchorY)
-                button:SetPoint("TOPRIGHT", pane, "TOPRIGHT", -26, anchorY)
-            end
-            anchorY = anchorY - (button:GetHeight() or 36) - 4
-        end
-    end
     if questScroll then
         questScroll:ClearAllPoints()
         questScroll:SetPoint("TOPLEFT", pane, "TOPLEFT", 8, anchorY)
@@ -1087,6 +1137,7 @@ local function layout()
         itemButton:ClearAllPoints()
         itemButton:SetPoint("TOPLEFT", pane, "TOPRIGHT", 8, -50)
     end
+    layoutTargets()
 end
 
 local function livingName(name)
@@ -1190,6 +1241,9 @@ local function applySecure()
         end
         if itemButton then
             itemButton:Hide()
+        end
+        if targetPane then
+            targetPane:Hide()
         end
         killSigCache = nil
         return
@@ -2034,6 +2088,13 @@ local function buildTabBar()
     end)
 end
 
+local function wireSecureClick(button)
+    -- Forever follows ActionButtonUseKeyDown. Register both edges and force
+    -- mouse clicks onto the release, or the secure action never runs.
+    button:RegisterForClicks("AnyUp", "AnyDown")
+    button:SetAttribute("useOnKeyDown", false)
+end
+
 local function buildItemButton()
     itemButton = CreateFrame("Button", "JustLevelItemButton", UIParent, "SecureActionButtonTemplate,BackdropTemplate")
     itemButton:SetSize(52, 52)
@@ -2041,7 +2102,7 @@ local function buildItemButton()
     itemButton.icon = itemButton:CreateTexture(nil, "ARTWORK")
     itemButton.icon:SetPoint("TOPLEFT", 6, -6)
     itemButton.icon:SetPoint("BOTTOMRIGHT", -6, 6)
-    itemButton:RegisterForClicks("AnyUp")
+    wireSecureClick(itemButton)
     itemButton:SetScript("OnEnter", function(self)
         local step = shown[1]
         if not step or not step.item then
@@ -2063,8 +2124,57 @@ local function buildItemButton()
 end
 
 local function buildTargets()
+    targetPane = CreateFrame("Frame", "JustLevelTargetPane", UIParent, "BackdropTemplate")
+    paint(targetPane, 0.07, 0.07, 0.08, 0.94)
+    targetPane:SetSize(TARGET_PANE_WIDTH, TARGET_TITLE_H + TARGET_PANE_PAD * 2)
+    targetPane:SetClampedToScreen(true)
+    targetPane:SetMovable(true)
+    targetPane:EnableMouse(true)
+    targetPane:SetFrameStrata("MEDIUM")
+    targetPane:SetFrameLevel((pane and pane:GetFrameLevel() or 10) + 5)
+    targetPane:RegisterForDrag("LeftButton")
+    targetPane:SetScript("OnDragStart", function(self)
+        if combatLocked() then
+            return
+        end
+        self:StartMoving()
+    end)
+    targetPane:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        saveTargetPoint()
+        nudgeOnScreen(self)
+    end)
+    targetPane:SetScript("OnMouseUp", function(_, button)
+        if button ~= "RightButton" or combatLocked() then
+            return
+        end
+        if db then
+            db.targetPoint = nil
+        end
+        restoreTargetPoint()
+        nudgeOnScreen(targetPane)
+        saveTargetPoint()
+    end)
+    targetPane.title = targetPane:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    targetPane.title:SetPoint("TOPLEFT", TARGET_PANE_PAD, -6)
+    targetPane.title:SetPoint("TOPRIGHT", -TARGET_PANE_PAD, -6)
+    targetPane.title:SetJustifyH("LEFT")
+    targetPane.title:SetText("Targets")
+    targetPane.title:SetTextColor(1, 0.82, 0)
+    targetPane:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Targets", 1, 0.82, 0)
+        GameTooltip:AddLine("Drag to move. Right-click to reset.", 0.8, 0.8, 0.8, true)
+        GameTooltip:Show()
+    end)
+    targetPane:SetScript("OnLeave", function()
+        GameTooltip:Hide()
+    end)
+    restoreTargetPoint()
+    targetPane:Hide()
+
     for i = 1, 4 do
-        local button = CreateFrame("Button", "JustLevelTarget" .. i, pane, "SecureActionButtonTemplate,BackdropTemplate")
+        local button = CreateFrame("Button", "JustLevelTarget" .. i, targetPane, "SecureActionButtonTemplate,BackdropTemplate")
         button:SetHeight(36)
         paint(button, 0.1, 0.1, 0.11, 0.94)
         button.icon = button:CreateTexture(nil, "ARTWORK")
@@ -2081,7 +2191,7 @@ local function buildTargets()
         button.countText = button:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         button.countText:SetPoint("RIGHT", -8, 0)
         button.countText:Hide()
-        button:RegisterForClicks("AnyUp")
+        wireSecureClick(button)
         button:SetScript("PreClick", function(self)
             if self.mode ~= "kill" or combatLocked() then
                 return

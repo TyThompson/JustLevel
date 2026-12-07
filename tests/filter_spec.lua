@@ -1219,6 +1219,7 @@ check("a talk step is not a kill area", not JustLevelFilter.InKillArea("talk", t
 local named = JustLevelFilter.KillTargetMacro("Kurzen Commando", false)
 check("kill macro targets the name", named and named:find("/targetexact Kurzen Commando", 1, true) and named:find("/tm [@target,harm,nodead] !8", 1, true))
 check("kill macro clears a corpse first", named and named:find("/cleartarget [nocombat][dead]", 1, true) == 1)
+check("kill macro stays under the secure limit", named and #named <= 255)
 local again = JustLevelFilter.KillTargetMacro("Kurzen Commando", true)
 check("a second press keeps the target so it can move on", again and not again:find("/cleartarget [nocombat]", 1, true) and again:find("/targetexact Kurzen Commando", 1, true))
 local plate = JustLevelFilter.KillPlateMacro("nameplate3")
@@ -1226,6 +1227,9 @@ check("a scanned mob is targeted directly", plate and plate:find("/target namepl
 check("a bad token is refused", JustLevelFilter.KillPlateMacro("nameplate3; /quit") == nil)
 local safe = JustLevelFilter.KillClick('Say "hi"; /quit', nil, false)
 check("a name cannot add a macro line", safe and safe:find("/targetexact Say hi quit", 1, true) and not safe:find("/quit", 1, true) and #safe <= 255)
+local longName = string.rep("A", 80)
+local longMacro = JustLevelFilter.KillTargetMacro(longName, false)
+check("a long name drops the retry line to fit", longMacro and #longMacro <= 255 and longMacro:find("/targetexact " .. longName, 1, true) and not longMacro:find("[noexists]", 1, true))
 check("the stored click stays on the name", JustLevelFilter.KillClick("Kurzen Commando", "nameplate4", true):find("/targetexact Kurzen Commando", 1, true))
 check("the precise click uses the nameplate", JustLevelFilter.KillClick("Kurzen Commando", "nameplate4", false):find("/target nameplate4", 1, true))
 

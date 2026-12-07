@@ -653,21 +653,37 @@ function JustLevelFilter.NpcTargetMacro(name)
     return "/targetexact " .. name
 end
 
+-- Secure macros are capped at 255 characters. Drop the retry line when a long
+-- name would overflow, and refuse anything that still does not fit.
+local MACRO_LIMIT = 255
+
 function JustLevelFilter.KillTargetMacro(name, keep)
     name = macroName(name)
     if not name then
         return nil
     end
-    local lines = {}
-    if not keep then
-        lines[#lines + 1] = "/cleartarget [nocombat][dead]"
+    local function build(retry)
+        local lines = {}
+        if not keep then
+            lines[#lines + 1] = "/cleartarget [nocombat][dead]"
+        end
+        lines[#lines + 1] = "/targetexact " .. name
+        lines[#lines + 1] = "/cleartarget [dead]"
+        if retry then
+            lines[#lines + 1] = "/targetexact [noexists] " .. name
+            lines[#lines + 1] = "/cleartarget [dead]"
+        end
+        lines[#lines + 1] = SKULL_MARK
+        return table.concat(lines, "\n")
     end
-    lines[#lines + 1] = "/targetexact " .. name
-    lines[#lines + 1] = "/cleartarget [dead]"
-    lines[#lines + 1] = "/targetexact [noexists] " .. name
-    lines[#lines + 1] = "/cleartarget [dead]"
-    lines[#lines + 1] = SKULL_MARK
-    return table.concat(lines, "\n")
+    local text = build(true)
+    if #text > MACRO_LIMIT then
+        text = build(false)
+    end
+    if #text > MACRO_LIMIT then
+        return nil
+    end
+    return text
 end
 
 -- A nameplate token is only valid for the click that read it. The stored
@@ -676,7 +692,11 @@ function JustLevelFilter.KillPlateMacro(unit)
     if type(unit) ~= "string" or not unit:match("^nameplate%d+$") then
         return nil
     end
-    return "/cleartarget [nocombat][dead]\n/target " .. unit .. "\n/cleartarget [dead]\n" .. SKULL_MARK
+    local text = "/cleartarget [nocombat][dead]\n/target " .. unit .. "\n/cleartarget [dead]\n" .. SKULL_MARK
+    if #text > MACRO_LIMIT then
+        return nil
+    end
+    return text
 end
 
 function JustLevelFilter.KillClick(name, unit, keep)
