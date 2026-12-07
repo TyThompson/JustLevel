@@ -1396,6 +1396,10 @@ local GUIDE_ALIAS = {
 }
 
 local function setGuide(id)
+    local requested = id
+    if JustLevelGuides.Canonical then
+        id = JustLevelGuides.Canonical(id)
+    end
     local guide = JustLevelGuides.ById(id)
     if type(id) ~= "string" or guide.id ~= id then
         id = JustLevelGuides.DYNAMIC
@@ -1404,6 +1408,13 @@ local function setGuide(id)
     if type(tabs) ~= "table" then
         tabs = {}
         JustLevelDB.tabs = tabs
+    end
+    if type(requested) == "string" and requested ~= id then
+        for i = #tabs, 1, -1 do
+            if tabs[i] == requested then
+                table.remove(tabs, i)
+            end
+        end
     end
     local seen = false
     for i = 1, #tabs do

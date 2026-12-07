@@ -3,6 +3,9 @@
 -- shows the chains for the character's class, faction, and race.
 -- Each chain carries that class's icon. The guide list and the tab draw it
 -- on the left of the name, the same place a profession icon sits.
+-- A quest that cannot be picked up until the previous one is turned in
+-- shares that quest's card. A spell or item the chain hands out is drawn
+-- to the right of the class icon.
 
 JustLevelGuides = JustLevelGuides or {}
 
@@ -12661,4 +12664,1139 @@ for class in pairs(CLASS_ICON) do
     if not seenClass[class] then
         error("JustLevel has an icon for an unused class " .. class)
     end
+end
+
+-- Quests that cannot start until an earlier class quest is turned in share
+-- one card. The link is the 1.12 PrevQuestId: a positive id has to be
+-- finished, a negative id only has to be in the log. A card that only
+-- needs the parent in the log stays separate. Two rewards that exclude
+-- each other each keep that lead-in instead of becoming one list.
+do
+local CHAIN_PREV = {
+    [28] = 26,
+    [29] = 27,
+    [30] = 28,
+    [31] = 30,
+    [63] = 220,
+    [96] = 100,
+    [100] = 63,
+    [220] = 1534,
+    [272] = 29,
+    [972] = -1103,
+    [1103] = 100,
+    [1442] = 1653,
+    [1462] = -1520,
+    [1463] = -1517,
+    [1464] = -1526,
+    [1471] = 1473,
+    [1474] = 1476,
+    [1476] = 1472,
+    [1498] = 1505,
+    [1499] = 1485,
+    [1502] = 1498,
+    [1503] = 1502,
+    [1504] = 1501,
+    [1508] = 1507,
+    [1509] = 1508,
+    [1510] = 1509,
+    [1511] = 1510,
+    [1512] = 1515,
+    [1513] = 1512,
+    [1515] = 1511,
+    [1517] = 1516,
+    [1518] = 1517,
+    [1520] = 1519,
+    [1521] = 1520,
+    [1525] = 1524,
+    [1526] = 1525,
+    [1527] = 1526,
+    [1534] = 1536,
+    [1535] = 1530,
+    [1536] = 1535,
+    [1639] = 1638,
+    [1640] = 1639,
+    [1643] = 1642,
+    [1644] = 1643,
+    [1647] = 1646,
+    [1648] = 1647,
+    [1650] = 1649,
+    [1651] = 1650,
+    [1652] = 1651,
+    [1653] = 1652,
+    [1654] = 1653,
+    [1665] = 1640,
+    [1666] = 1665,
+    [1667] = 1666,
+    [1678] = 1679,
+    [1680] = 1678,
+    [1681] = 1680,
+    [1682] = 1681,
+    [1683] = 1684,
+    [1686] = 1683,
+    [1689] = 1688,
+    [1692] = 1686,
+    [1693] = 1692,
+    [1700] = 1701,
+    [1701] = 1702,
+    [1702] = 1699,
+    [1703] = 1701,
+    [1704] = 1701,
+    [1706] = 1705,
+    [1709] = 1708,
+    [1711] = 1710,
+    [1712] = 1791,
+    [1713] = 1712,
+    [1714] = -1712,
+    [1719] = 1718,
+    [1738] = 1716,
+    [1739] = 1738,
+    [1778] = 1648,
+    [1779] = 1778,
+    [1780] = 1644,
+    [1781] = 1780,
+    [1783] = 1779,
+    [1784] = 1783,
+    [1785] = 1784,
+    [1786] = 1781,
+    [1787] = 1786,
+    [1788] = 1787,
+    [1791] = 1719,
+    [1792] = 1713,
+    [1795] = 1805,
+    [1802] = 1758,
+    [1803] = 1801,
+    [1804] = 1802,
+    [1805] = 1803,
+    [1806] = 1654,
+    [1819] = 1818,
+    [1820] = 1819,
+    [1821] = 1820,
+    [1822] = 1821,
+    [1825] = 1824,
+    [1838] = 1825,
+    [1839] = 1838,
+    [1840] = 1838,
+    [1841] = 1838,
+    [1843] = 1842,
+    [1845] = 1844,
+    [1847] = 1846,
+    [1848] = 1838,
+    [1858] = 1963,
+    [1861] = 1860,
+    [1880] = 1879,
+    [1886] = 1885,
+    [1898] = 1886,
+    [1899] = 1898,
+    [1921] = 1920,
+    [1940] = 1938,
+    [1941] = 1921,
+    [1942] = 1940,
+    [1945] = 1944,
+    [1946] = 1945,
+    [1949] = 1947,
+    [1950] = 1949,
+    [1951] = 1950,
+    [1952] = 1951,
+    [1954] = 1953,
+    [1955] = 1954,
+    [1956] = 1955,
+    [1957] = 1956,
+    [1958] = 1957,
+    [1961] = 1960,
+    [1962] = 1961,
+    [1963] = 1859,
+    [1978] = 1899,
+    [1999] = 1998,
+    [2239] = 2238,
+    [2282] = 2281,
+    [2359] = 2360,
+    [2381] = 2382,
+    [2382] = 2379,
+    [2458] = 2460,
+    [2478] = 2458,
+    [2479] = 2478,
+    [2480] = 2479,
+    [2607] = 2359,
+    [2608] = 2607,
+    [2609] = 2608,
+    [4781] = 1796,
+    [4782] = 4781,
+    [4783] = 4782,
+    [4784] = 4783,
+    [4785] = 4783,
+    [4786] = 4784,
+    [4961] = 1799,
+    [4962] = -1799,
+    [4963] = -1799,
+    [4964] = 4976,
+    [4975] = 4976,
+    [4976] = 4961,
+    [5061] = 272,
+    [5621] = 5622,
+    [5624] = 5623,
+    [5625] = 5626,
+    [5648] = 5649,
+    [5650] = 5651,
+    [5929] = 5921,
+    [5930] = 5922,
+    [5931] = 5929,
+    [5932] = 5930,
+    [6001] = 5931,
+    [6002] = 5932,
+    [6081] = 6082,
+    [6082] = 6083,
+    [6083] = 6062,
+    [6084] = 6064,
+    [6085] = 6084,
+    [6086] = 6085,
+    [6087] = 6061,
+    [6088] = 6087,
+    [6089] = 6088,
+    [6101] = 6063,
+    [6102] = 6101,
+    [6103] = 6102,
+    [6122] = 6121,
+    [6123] = 6122,
+    [6124] = 6123,
+    [6125] = 6124,
+    [6127] = 6126,
+    [6128] = 6127,
+    [6129] = 6128,
+    [6130] = 6129,
+    [6701] = 6681,
+    [7563] = 7562,
+    [7564] = 7563,
+    [7602] = 7601,
+    [7603] = 7602,
+    [7624] = 7623,
+    [7625] = 7624,
+    [7639] = 7637,
+    [7640] = 7639,
+    [7641] = 7640,
+    [7642] = 7641,
+    [7643] = 7642,
+    [7644] = 7643,
+    [7645] = -7643,
+    [7646] = 7644,
+    [7647] = 7646,
+    [7648] = 7642,
+    [7666] = 7647,
+    [8042] = 8041,
+    [8043] = 8042,
+    [8044] = 8043,
+    [8046] = 8045,
+    [8047] = 8046,
+    [8048] = 8047,
+    [8050] = 8049,
+    [8051] = 8050,
+    [8052] = 8051,
+    [8102] = 8101,
+    [8103] = 8102,
+    [8104] = 8103,
+    [8107] = 8106,
+    [8108] = 8107,
+    [8109] = 8108,
+    [8111] = 8110,
+    [8112] = 8111,
+    [8113] = 8112,
+    [8117] = 8116,
+    [8118] = 8117,
+    [8119] = 8118,
+    [8142] = 8141,
+    [8143] = 8142,
+    [8144] = 8143,
+    [8146] = 8145,
+    [8147] = 8146,
+    [8148] = 8147,
+    [8153] = 8151,
+    [8231] = 8153,
+    [8232] = 8231,
+    [8234] = 8233,
+    [8235] = 8234,
+    [8236] = 8235,
+    [8251] = 8250,
+    [8252] = 8251,
+    [8253] = 8252,
+    [8255] = 8254,
+    [8256] = 8255,
+    [8257] = 8256,
+    [8258] = 7667,
+    [8412] = 8410,
+    [8413] = 8412,
+    [8416] = 8414,
+    [8418] = 8416,
+    [8422] = 8421,
+    [8424] = 8423,
+    [8425] = 8424,
+    [9051] = 9052,
+    [9053] = 9051,
+    [9364] = 9362,
+}
+
+local CHAIN_EXCL = {
+    [96] = 96,
+    [972] = 96,
+    [1472] = 1472,
+    [1478] = 1478,
+    [1505] = 1505,
+    [1506] = 1506,
+    [1507] = 1472,
+    [1522] = 1522,
+    [1523] = 1522,
+    [1528] = 1528,
+    [1529] = 1528,
+    [1531] = 1531,
+    [1532] = 1531,
+    [1638] = 1638,
+    [1679] = 1638,
+    [1684] = 1638,
+    [1685] = 1715,
+    [1715] = 1715,
+    [1793] = 1793,
+    [1794] = 1793,
+    [1818] = 1505,
+    [1859] = 1859,
+    [1860] = 1860,
+    [1879] = 1860,
+    [1881] = 1881,
+    [1883] = 1881,
+    [1885] = 1859,
+    [2205] = 2205,
+    [2218] = 2205,
+    [2241] = 2205,
+    [2378] = 2378,
+    [2380] = 2378,
+    [2983] = 1522,
+    [2984] = 1522,
+    [2985] = 1528,
+    [2986] = 1528,
+    [2996] = 2996,
+    [2997] = 2997,
+    [2998] = 2998,
+    [2999] = 2997,
+    [3000] = 2997,
+    [3001] = 2996,
+    [3631] = 4487,
+    [3681] = 2998,
+    [4485] = 4485,
+    [4486] = 4485,
+    [4487] = 4487,
+    [4488] = 4487,
+    [4489] = 4487,
+    [4736] = 4737,
+    [4737] = 4737,
+    [4738] = 4737,
+    [4739] = 4737,
+    [4962] = 4962,
+    [4963] = 4962,
+    [4964] = 4964,
+    [4965] = 4965,
+    [4967] = 4965,
+    [4968] = 4965,
+    [4969] = 4965,
+    [4975] = 4964,
+    [5628] = 5631,
+    [5629] = 5631,
+    [5630] = 5631,
+    [5631] = 5631,
+    [5632] = 5631,
+    [5633] = 5631,
+    [5634] = 5634,
+    [5635] = 5634,
+    [5636] = 5634,
+    [5637] = 5634,
+    [5638] = 5634,
+    [5639] = 5634,
+    [5641] = 5641,
+    [5642] = 5642,
+    [5643] = 5642,
+    [5644] = 5644,
+    [5645] = 5641,
+    [5646] = 5644,
+    [5647] = 5641,
+    [5652] = 5652,
+    [5654] = 5652,
+    [5655] = 5652,
+    [5656] = 5652,
+    [5657] = 5652,
+    [5658] = 5658,
+    [5660] = 5658,
+    [5661] = 5658,
+    [5662] = 5658,
+    [5663] = 5658,
+    [5672] = 5672,
+    [5673] = 5672,
+    [5674] = 5672,
+    [5675] = 5672,
+    [5676] = 5676,
+    [5677] = 5676,
+    [5679] = 5644,
+    [5680] = 5642,
+    [5923] = 5923,
+    [5924] = 5923,
+    [5925] = 5923,
+    [5926] = 5926,
+    [5927] = 5926,
+    [5928] = 5926,
+    [6065] = 6065,
+    [6066] = 6065,
+    [6067] = 6065,
+    [6068] = 6068,
+    [6069] = 6068,
+    [6070] = 6068,
+    [6071] = 6071,
+    [6072] = 6071,
+    [6073] = 6071,
+    [6074] = 6074,
+    [6075] = 6074,
+    [6076] = 6074,
+    [6721] = 6071,
+    [6722] = 6071,
+    [7638] = 7638,
+    [8419] = 8419,
+    [8420] = 8419,
+    [9257] = 9257,
+    [9269] = 9257,
+    [9270] = 9257,
+    [9271] = 9257,
+}
+
+local CHAIN_REWARD = {
+    [31] = { kind = "spell", id = 1066, icon = "Interface\\Icons\\ability_druid_aquaticform" },
+    [96] = { kind = "spell", id = 5394, icon = "Interface\\Icons\\inv_spear_04" },
+    [220] = { kind = "item", id = 6637, icon = "Interface\\Icons\\inv_potion_13" },
+    [397] = { kind = "item", id = 3556, icon = "Interface\\Icons\\inv_helmet_14" },
+    [972] = { kind = "item", id = 6637, icon = "Interface\\Icons\\inv_potion_13" },
+    [1442] = { kind = "item", id = 7083, icon = "Interface\\Icons\\inv_misc_gem_sapphire_02" },
+    [1462] = { kind = "item", id = 6635, icon = "Interface\\Icons\\inv_potion_12" },
+    [1463] = { kind = "item", id = 6635, icon = "Interface\\Icons\\inv_potion_12" },
+    [1464] = { kind = "item", id = 6636, icon = "Interface\\Icons\\inv_potion_11" },
+    [1470] = { kind = "spell", id = 688, icon = "Interface\\Icons\\spell_shadow_summonimp" },
+    [1471] = { kind = "spell", id = 697, icon = "Interface\\Icons\\spell_shadow_summonvoidwalker" },
+    [1474] = { kind = "spell", id = 712, icon = "Interface\\Icons\\spell_shadow_summonsuccubus" },
+    [1485] = { kind = "spell", id = 688, icon = "Interface\\Icons\\spell_shadow_summonimp" },
+    [1503] = { kind = "spell", id = 71, icon = "Interface\\Icons\\ability_warrior_defensivestance" },
+    [1504] = { kind = "spell", id = 697, icon = "Interface\\Icons\\spell_shadow_summonvoidwalker" },
+    [1513] = { kind = "spell", id = 712, icon = "Interface\\Icons\\spell_shadow_summonsuccubus" },
+    [1518] = { kind = "spell", id = 8071, icon = "Interface\\Icons\\spell_nature_stoneskintotem" },
+    [1521] = { kind = "spell", id = 8071, icon = "Interface\\Icons\\spell_nature_stoneskintotem" },
+    [1525] = { kind = "item", id = 6636, icon = "Interface\\Icons\\inv_potion_11" },
+    [1526] = { kind = "item", id = 6654, icon = "Interface\\Icons\\inv_torch_lit" },
+    [1527] = { kind = "spell", id = 3599, icon = "Interface\\Icons\\spell_fire_searingtotem" },
+    [1531] = { kind = "item", id = 5178, icon = "Interface\\Icons\\spell_totem_wardofdraining" },
+    [1532] = { kind = "item", id = 5178, icon = "Interface\\Icons\\spell_totem_wardofdraining" },
+    [1598] = { kind = "spell", id = 688, icon = "Interface\\Icons\\spell_shadow_summonimp" },
+    [1599] = { kind = "spell", id = 688, icon = "Interface\\Icons\\spell_shadow_summonimp" },
+    [1641] = { kind = "item", id = 6775, icon = "Interface\\Icons\\inv_misc_book_07" },
+    [1645] = { kind = "item", id = 6916, icon = "Interface\\Icons\\inv_misc_book_07" },
+    [1652] = { kind = "spell", id = 5502, icon = "Interface\\Icons\\spell_holy_senseundead" },
+    [1655] = { kind = "item", id = 6993, icon = "Interface\\Icons\\inv_crate_01" },
+    [1661] = { kind = "spell", id = 13819, icon = "Interface\\Icons\\spell_nature_swiftness" },
+    [1667] = { kind = "spell", id = 71, icon = "Interface\\Icons\\ability_warrior_defensivestance" },
+    [1682] = { kind = "spell", id = 71, icon = "Interface\\Icons\\ability_warrior_defensivestance" },
+    [1689] = { kind = "spell", id = 697, icon = "Interface\\Icons\\spell_shadow_summonvoidwalker" },
+    [1693] = { kind = "spell", id = 71, icon = "Interface\\Icons\\ability_warrior_defensivestance" },
+    [1702] = { kind = "item", id = 6970, icon = "Interface\\Icons\\inv_shield_05" },
+    [1706] = { kind = "item", id = 6971, icon = "Interface\\Icons\\inv_helmet_39" },
+    [1709] = { kind = "item", id = 6974, icon = "Interface\\Icons\\inv_gauntlets_04" },
+    [1711] = { kind = "item", id = 6973, icon = "Interface\\Icons\\inv_pants_03" },
+    [1714] = { kind = "item", id = 6851, icon = "Interface\\Icons\\inv_stone_01" },
+    [1719] = { kind = "spell", id = 2458, icon = "Interface\\Icons\\ability_racial_avatar" },
+    [1739] = { kind = "spell", id = 712, icon = "Interface\\Icons\\spell_shadow_summonsuccubus" },
+    [1785] = { kind = "spell", id = 7328, icon = "Interface\\Icons\\spell_holy_resurrection" },
+    [1788] = { kind = "spell", id = 7328, icon = "Interface\\Icons\\spell_holy_resurrection" },
+    [1789] = { kind = "item", id = 6866, icon = "Interface\\Icons\\inv_jewelry_talisman_06" },
+    [1790] = { kind = "item", id = 6866, icon = "Interface\\Icons\\inv_jewelry_talisman_06" },
+    [1793] = { kind = "item", id = 6776, icon = "Interface\\Icons\\inv_misc_book_07" },
+    [1794] = { kind = "item", id = 6776, icon = "Interface\\Icons\\inv_misc_book_07" },
+    [1795] = { kind = "spell", id = 691, icon = "Interface\\Icons\\spell_shadow_summonfelhunter" },
+    [1806] = { kind = "item", id = 6953, icon = "Interface\\Icons\\inv_hammer_05" },
+    [1822] = { kind = "spell", id = 71, icon = "Interface\\Icons\\ability_warrior_defensivestance" },
+    [1824] = { kind = "item", id = 7120, icon = "Interface\\Icons\\inv_shield_14" },
+    [1843] = { kind = "item", id = 7129, icon = "Interface\\Icons\\inv_gauntlets_04" },
+    [1845] = { kind = "item", id = 7130, icon = "Interface\\Icons\\inv_helmet_02" },
+    [1847] = { kind = "item", id = 7132, icon = "Interface\\Icons\\inv_pants_03" },
+    [1848] = { kind = "item", id = 7133, icon = "Interface\\Icons\\inv_chest_chain_07" },
+    [1858] = { kind = "item", id = 7298, icon = "Interface\\Icons\\inv_weapon_shortblade_26" },
+    [1941] = { kind = "item", id = 7509, icon = "Interface\\Icons\\inv_chest_cloth_36" },
+    [1962] = { kind = "item", id = 7510, icon = "Interface\\Icons\\inv_chest_cloth_18" },
+    [1978] = { kind = "item", id = 7298, icon = "Interface\\Icons\\inv_weapon_shortblade_26" },
+    [2206] = { kind = "item", id = 7298, icon = "Interface\\Icons\\inv_weapon_shortblade_26" },
+    [2239] = { kind = "item", id = 7298, icon = "Interface\\Icons\\inv_weapon_shortblade_26" },
+    [2242] = { kind = "item", id = 7298, icon = "Interface\\Icons\\inv_weapon_shortblade_26" },
+    [2282] = { kind = "item", id = 7907, icon = "Interface\\Icons\\inv_misc_note_02" },
+    [2358] = { kind = "item", id = 7676, icon = "Interface\\Icons\\inv_drink_milk_05" },
+    [2359] = { kind = "spell", id = 2842, icon = "Interface\\Icons\\trade_brewpoison" },
+    [2381] = { kind = "item", id = 7676, icon = "Interface\\Icons\\inv_drink_milk_05" },
+    [2458] = { kind = "item", id = 8066, icon = "Interface\\Icons\\inv_misc_pipe_01" },
+    [2478] = { kind = "item", id = 18160, icon = "Interface\\Icons\\inv_scroll_03" },
+    [2480] = { kind = "spell", id = 2842, icon = "Interface\\Icons\\trade_brewpoison" },
+    [2609] = { kind = "item", id = 8432, icon = "Interface\\Icons\\inv_potion_27" },
+    [4490] = { kind = "spell", id = 5784, icon = "Interface\\Icons\\spell_nature_swiftness" },
+    [4785] = { kind = "item", id = 12293, icon = "Interface\\Icons\\inv_fabric_linen_02" },
+    [4786] = { kind = "item", id = 6900, icon = "Interface\\Icons\\inv_chest_cloth_25" },
+    [4961] = { kind = "item", id = 12642, icon = "Interface\\Icons\\inv_misc_orb_04" },
+    [5061] = { kind = "spell", id = 1066, icon = "Interface\\Icons\\ability_druid_aquaticform" },
+    [5621] = { kind = "item", id = 16604, icon = "Interface\\Icons\\inv_chest_cloth_36" },
+    [5624] = { kind = "item", id = 16605, icon = "Interface\\Icons\\inv_chest_cloth_04" },
+    [5625] = { kind = "item", id = 16605, icon = "Interface\\Icons\\inv_chest_cloth_04" },
+    [5627] = { kind = "spell", id = 10797, icon = "Interface\\Icons\\spell_arcane_starfire" },
+    [5628] = { kind = "spell", id = 19350, icon = "Interface\\Icons\\spell_arcane_starfire" },
+    [5629] = { kind = "spell", id = 19350, icon = "Interface\\Icons\\spell_arcane_starfire" },
+    [5630] = { kind = "spell", id = 19350, icon = "Interface\\Icons\\spell_arcane_starfire" },
+    [5631] = { kind = "spell", id = 19350, icon = "Interface\\Icons\\spell_arcane_starfire" },
+    [5632] = { kind = "spell", id = 19350, icon = "Interface\\Icons\\spell_arcane_starfire" },
+    [5633] = { kind = "spell", id = 19350, icon = "Interface\\Icons\\spell_arcane_starfire" },
+    [5634] = { kind = "spell", id = 19338, icon = "Interface\\Icons\\spell_holy_restoration" },
+    [5635] = { kind = "spell", id = 19338, icon = "Interface\\Icons\\spell_holy_restoration" },
+    [5636] = { kind = "spell", id = 19338, icon = "Interface\\Icons\\spell_holy_restoration" },
+    [5637] = { kind = "spell", id = 19338, icon = "Interface\\Icons\\spell_holy_restoration" },
+    [5638] = { kind = "spell", id = 19338, icon = "Interface\\Icons\\spell_holy_restoration" },
+    [5639] = { kind = "spell", id = 19338, icon = "Interface\\Icons\\spell_holy_restoration" },
+    [5641] = { kind = "spell", id = 19337, icon = "Interface\\Icons\\spell_holy_excorcism" },
+    [5642] = { kind = "spell", id = 19331, icon = "Interface\\Icons\\spell_nature_lightningshield" },
+    [5643] = { kind = "spell", id = 19331, icon = "Interface\\Icons\\spell_nature_lightningshield" },
+    [5644] = { kind = "spell", id = 2946, icon = "Interface\\Icons\\spell_shadow_blackplague" },
+    [5645] = { kind = "spell", id = 19337, icon = "Interface\\Icons\\spell_holy_excorcism" },
+    [5646] = { kind = "spell", id = 2946, icon = "Interface\\Icons\\spell_shadow_blackplague" },
+    [5647] = { kind = "spell", id = 19337, icon = "Interface\\Icons\\spell_holy_excorcism" },
+    [5648] = { kind = "item", id = 16606, icon = "Interface\\Icons\\inv_chest_cloth_04" },
+    [5650] = { kind = "item", id = 16607, icon = "Interface\\Icons\\inv_chest_cloth_19" },
+    [5652] = { kind = "spell", id = 19325, icon = "Interface\\Icons\\spell_shadow_fingerofdeath" },
+    [5654] = { kind = "spell", id = 19325, icon = "Interface\\Icons\\spell_shadow_fingerofdeath" },
+    [5655] = { kind = "spell", id = 19325, icon = "Interface\\Icons\\spell_shadow_fingerofdeath" },
+    [5656] = { kind = "spell", id = 19325, icon = "Interface\\Icons\\spell_shadow_fingerofdeath" },
+    [5657] = { kind = "spell", id = 19325, icon = "Interface\\Icons\\spell_shadow_fingerofdeath" },
+    [5658] = { kind = "spell", id = 19318, icon = "Interface\\Icons\\spell_shadow_animatedead" },
+    [5660] = { kind = "spell", id = 19318, icon = "Interface\\Icons\\spell_shadow_animatedead" },
+    [5661] = { kind = "spell", id = 19318, icon = "Interface\\Icons\\spell_shadow_animatedead" },
+    [5662] = { kind = "spell", id = 19318, icon = "Interface\\Icons\\spell_shadow_animatedead" },
+    [5663] = { kind = "spell", id = 19318, icon = "Interface\\Icons\\spell_shadow_animatedead" },
+    [5672] = { kind = "spell", id = 19357, icon = "Interface\\Icons\\spell_holy_elunesgrace" },
+    [5673] = { kind = "spell", id = 19357, icon = "Interface\\Icons\\spell_holy_elunesgrace" },
+    [5674] = { kind = "spell", id = 19357, icon = "Interface\\Icons\\spell_holy_elunesgrace" },
+    [5675] = { kind = "spell", id = 19357, icon = "Interface\\Icons\\spell_holy_elunesgrace" },
+    [5676] = { kind = "spell", id = 19345, icon = "Interface\\Icons\\spell_shadow_ritualofsacrifice" },
+    [5677] = { kind = "spell", id = 19338, icon = "Interface\\Icons\\spell_holy_restoration" },
+    [5679] = { kind = "spell", id = 2946, icon = "Interface\\Icons\\spell_shadow_blackplague" },
+    [5680] = { kind = "spell", id = 19331, icon = "Interface\\Icons\\spell_nature_lightningshield" },
+    [6001] = { kind = "spell", id = 19179, icon = "Interface\\Icons\\ability_racial_bearform" },
+    [6002] = { kind = "spell", id = 19179, icon = "Interface\\Icons\\ability_racial_bearform" },
+    [6081] = { kind = "spell", id = 23357, icon = "Interface\\Icons\\ability_hunter_beastcall02" },
+    [6082] = { kind = "spell", id = 23356, icon = "Interface\\Icons\\ability_hunter_beasttaming" },
+    [6085] = { kind = "spell", id = 23356, icon = "Interface\\Icons\\ability_hunter_beasttaming" },
+    [6086] = { kind = "spell", id = 23357, icon = "Interface\\Icons\\ability_hunter_beastcall02" },
+    [6088] = { kind = "spell", id = 23356, icon = "Interface\\Icons\\ability_hunter_beasttaming" },
+    [6089] = { kind = "spell", id = 23357, icon = "Interface\\Icons\\ability_hunter_beastcall02" },
+    [6102] = { kind = "spell", id = 23356, icon = "Interface\\Icons\\ability_hunter_beasttaming" },
+    [6103] = { kind = "spell", id = 23357, icon = "Interface\\Icons\\ability_hunter_beastcall02" },
+    [6124] = { kind = "item", id = 15866, icon = "Interface\\Icons\\inv_misc_bag_10" },
+    [6125] = { kind = "spell", id = 8946, icon = "Interface\\Icons\\spell_nature_nullifypoison" },
+    [6129] = { kind = "item", id = 15866, icon = "Interface\\Icons\\inv_misc_bag_10" },
+    [6130] = { kind = "spell", id = 8946, icon = "Interface\\Icons\\spell_nature_nullifypoison" },
+    [7583] = { kind = "spell", id = 18540, icon = "Interface\\Icons\\spell_shadow_antimagicshell" },
+    [7603] = { kind = "spell", id = 1122, icon = "Interface\\Icons\\spell_shadow_summoninfernal" },
+    [7622] = { kind = "item", id = 18659, icon = "Interface\\Icons\\inv_staff_15" },
+    [7631] = { kind = "spell", id = 23161, icon = "Interface\\Icons\\ability_mount_dreadsteed" },
+    [7645] = { kind = "item", id = 18775, icon = "Interface\\Icons\\inv_misc_food_wheat_01" },
+    [7647] = { kind = "spell", id = 23215, icon = "Interface\\Icons\\spell_nature_swiftness" },
+    [7666] = { kind = "item", id = 18746, icon = "Interface\\Icons\\inv_misc_enggizmos_08" },
+    [8041] = { kind = "item", id = 19574, icon = "Interface\\Icons\\inv_jewelry_necklace_23" },
+    [8042] = { kind = "item", id = 19575, icon = "Interface\\Icons\\inv_jewelry_necklace_24" },
+    [8043] = { kind = "item", id = 19576, icon = "Interface\\Icons\\inv_jewelry_necklace_25" },
+    [8044] = { kind = "item", id = 19577, icon = "Interface\\Icons\\inv_jewelry_necklace_26" },
+    [8045] = { kind = "item", id = 19579, icon = "Interface\\Icons\\inv_jewelry_necklace_23" },
+    [8046] = { kind = "item", id = 19585, icon = "Interface\\Icons\\inv_jewelry_necklace_24" },
+    [8047] = { kind = "item", id = 19586, icon = "Interface\\Icons\\inv_jewelry_necklace_25" },
+    [8048] = { kind = "item", id = 19588, icon = "Interface\\Icons\\inv_jewelry_necklace_26" },
+    [8049] = { kind = "item", id = 19591, icon = "Interface\\Icons\\inv_jewelry_necklace_23" },
+    [8050] = { kind = "item", id = 19592, icon = "Interface\\Icons\\inv_jewelry_necklace_24" },
+    [8051] = { kind = "item", id = 19593, icon = "Interface\\Icons\\inv_jewelry_necklace_25" },
+    [8052] = { kind = "item", id = 19594, icon = "Interface\\Icons\\inv_jewelry_necklace_26" },
+    [8053] = { kind = "item", id = 19827, icon = "Interface\\Icons\\inv_bracer_14" },
+    [8054] = { kind = "item", id = 19826, icon = "Interface\\Icons\\inv_belt_32" },
+    [8055] = { kind = "item", id = 19825, icon = "Interface\\Icons\\inv_chest_plate07" },
+    [8056] = { kind = "item", id = 19830, icon = "Interface\\Icons\\inv_bracer_15" },
+    [8057] = { kind = "item", id = 19840, icon = "Interface\\Icons\\inv_bracer_08" },
+    [8058] = { kind = "item", id = 19824, icon = "Interface\\Icons\\inv_bracer_14" },
+    [8059] = { kind = "item", id = 19848, icon = "Interface\\Icons\\inv_bracer_07" },
+    [8060] = { kind = "item", id = 19846, icon = "Interface\\Icons\\inv_bracer_07" },
+    [8061] = { kind = "item", id = 19843, icon = "Interface\\Icons\\inv_bracer_07" },
+    [8062] = { kind = "item", id = 19833, icon = "Interface\\Icons\\inv_bracer_18" },
+    [8063] = { kind = "item", id = 19836, icon = "Interface\\Icons\\inv_bracer_14" },
+    [8064] = { kind = "item", id = 19839, icon = "Interface\\Icons\\inv_belt_01" },
+    [8065] = { kind = "item", id = 19838, icon = "Interface\\Icons\\inv_chest_leather_06" },
+    [8066] = { kind = "item", id = 19832, icon = "Interface\\Icons\\inv_belt_19" },
+    [8067] = { kind = "item", id = 19831, icon = "Interface\\Icons\\inv_shoulder_22" },
+    [8068] = { kind = "item", id = 19845, icon = "Interface\\Icons\\inv_shoulder_17" },
+    [8069] = { kind = "item", id = 20034, icon = "Interface\\Icons\\inv_chest_cloth_12" },
+    [8070] = { kind = "item", id = 19842, icon = "Interface\\Icons\\inv_belt_08" },
+    [8071] = { kind = "item", id = 19841, icon = "Interface\\Icons\\inv_shoulder_01" },
+    [8072] = { kind = "item", id = 19835, icon = "Interface\\Icons\\inv_shoulder_29" },
+    [8073] = { kind = "item", id = 19834, icon = "Interface\\Icons\\inv_chest_leather_10" },
+    [8074] = { kind = "item", id = 19829, icon = "Interface\\Icons\\inv_belt_19" },
+    [8075] = { kind = "item", id = 19828, icon = "Interface\\Icons\\inv_chest_fur" },
+    [8076] = { kind = "item", id = 19849, icon = "Interface\\Icons\\inv_shoulder_17" },
+    [8077] = { kind = "item", id = 20033, icon = "Interface\\Icons\\inv_chest_cloth_12" },
+    [8078] = { kind = "item", id = 19823, icon = "Interface\\Icons\\inv_belt_32" },
+    [8079] = { kind = "item", id = 19822, icon = "Interface\\Icons\\inv_chest_plate07" },
+    [8101] = { kind = "item", id = 19598, icon = "Interface\\Icons\\inv_jewelry_necklace_23" },
+    [8102] = { kind = "item", id = 19599, icon = "Interface\\Icons\\inv_jewelry_necklace_24" },
+    [8103] = { kind = "item", id = 19600, icon = "Interface\\Icons\\inv_jewelry_necklace_25" },
+    [8104] = { kind = "item", id = 19601, icon = "Interface\\Icons\\inv_jewelry_necklace_26" },
+    [8106] = { kind = "item", id = 19602, icon = "Interface\\Icons\\inv_jewelry_necklace_23" },
+    [8107] = { kind = "item", id = 19603, icon = "Interface\\Icons\\inv_jewelry_necklace_24" },
+    [8108] = { kind = "item", id = 19604, icon = "Interface\\Icons\\inv_jewelry_necklace_25" },
+    [8109] = { kind = "item", id = 19605, icon = "Interface\\Icons\\inv_jewelry_necklace_26" },
+    [8110] = { kind = "item", id = 19610, icon = "Interface\\Icons\\inv_jewelry_necklace_23" },
+    [8111] = { kind = "item", id = 19611, icon = "Interface\\Icons\\inv_jewelry_necklace_24" },
+    [8112] = { kind = "item", id = 19612, icon = "Interface\\Icons\\inv_jewelry_necklace_25" },
+    [8113] = { kind = "item", id = 19613, icon = "Interface\\Icons\\inv_jewelry_necklace_26" },
+    [8116] = { kind = "item", id = 19606, icon = "Interface\\Icons\\inv_jewelry_necklace_23" },
+    [8117] = { kind = "item", id = 19607, icon = "Interface\\Icons\\inv_jewelry_necklace_24" },
+    [8118] = { kind = "item", id = 19608, icon = "Interface\\Icons\\inv_jewelry_necklace_25" },
+    [8119] = { kind = "item", id = 19609, icon = "Interface\\Icons\\inv_jewelry_necklace_26" },
+    [8141] = { kind = "item", id = 19614, icon = "Interface\\Icons\\inv_jewelry_necklace_23" },
+    [8142] = { kind = "item", id = 19615, icon = "Interface\\Icons\\inv_jewelry_necklace_24" },
+    [8143] = { kind = "item", id = 19616, icon = "Interface\\Icons\\inv_jewelry_necklace_25" },
+    [8144] = { kind = "item", id = 19617, icon = "Interface\\Icons\\inv_jewelry_necklace_26" },
+    [8145] = { kind = "item", id = 19618, icon = "Interface\\Icons\\inv_jewelry_necklace_23" },
+    [8146] = { kind = "item", id = 19619, icon = "Interface\\Icons\\inv_jewelry_necklace_24" },
+    [8147] = { kind = "item", id = 19620, icon = "Interface\\Icons\\inv_jewelry_necklace_25" },
+    [8148] = { kind = "item", id = 19621, icon = "Interface\\Icons\\inv_jewelry_necklace_26" },
+    [8250] = { kind = "spell", id = 12510, icon = "Interface\\Icons\\spell_nature_earthbind" },
+    [8258] = { kind = "item", id = 20134, icon = "Interface\\Icons\\inv_helmet_57" },
+    [8556] = { kind = "item", id = 21393, icon = "Interface\\Icons\\inv_jewelry_ring_ahnqiraj_03" },
+    [8557] = { kind = "item", id = 21394, icon = "Interface\\Icons\\inv_misc_cape_20" },
+    [8558] = { kind = "item", id = 21392, icon = "Interface\\Icons\\inv_axe_15" },
+    [8689] = { kind = "item", id = 21412, icon = "Interface\\Icons\\inv_misc_cape_16" },
+    [8690] = { kind = "item", id = 21400, icon = "Interface\\Icons\\inv_misc_cape_16" },
+    [8691] = { kind = "item", id = 21415, icon = "Interface\\Icons\\inv_misc_cape_19" },
+    [8692] = { kind = "item", id = 21409, icon = "Interface\\Icons\\inv_misc_cape_15" },
+    [8693] = { kind = "item", id = 21406, icon = "Interface\\Icons\\inv_misc_cape_19" },
+    [8694] = { kind = "item", id = 21418, icon = "Interface\\Icons\\inv_misc_cape_20" },
+    [8695] = { kind = "item", id = 21397, icon = "Interface\\Icons\\inv_misc_cape_14" },
+    [8696] = { kind = "item", id = 21403, icon = "Interface\\Icons\\inv_misc_cape_15" },
+    [8697] = { kind = "item", id = 21411, icon = "Interface\\Icons\\inv_jewelry_ring_ahnqiraj_03" },
+    [8698] = { kind = "item", id = 21399, icon = "Interface\\Icons\\inv_jewelry_ring_ahnqiraj_03" },
+    [8699] = { kind = "item", id = 21414, icon = "Interface\\Icons\\inv_jewelry_ring_ahnqiraj_03" },
+    [8700] = { kind = "item", id = 21408, icon = "Interface\\Icons\\inv_jewelry_ring_ahnqiraj_03" },
+    [8701] = { kind = "item", id = 21405, icon = "Interface\\Icons\\inv_jewelry_ring_ahnqiraj_03" },
+    [8702] = { kind = "item", id = 21417, icon = "Interface\\Icons\\inv_jewelry_ring_ahnqiraj_03" },
+    [8703] = { kind = "item", id = 21396, icon = "Interface\\Icons\\inv_jewelry_ring_ahnqiraj_03" },
+    [8704] = { kind = "item", id = 21402, icon = "Interface\\Icons\\inv_jewelry_ring_ahnqiraj_03" },
+    [8705] = { kind = "item", id = 21410, icon = "Interface\\Icons\\inv_mace22" },
+    [8706] = { kind = "item", id = 21398, icon = "Interface\\Icons\\inv_mace22" },
+    [8707] = { kind = "item", id = 21413, icon = "Interface\\Icons\\inv_sword_57" },
+    [8708] = { kind = "item", id = 21407, icon = "Interface\\Icons\\inv_mace22" },
+    [8709] = { kind = "item", id = 21404, icon = "Interface\\Icons\\inv_weapon_shortblade_27" },
+    [8710] = { kind = "item", id = 21416, icon = "Interface\\Icons\\inv_weapon_shortblade_27" },
+    [8711] = { kind = "item", id = 21395, icon = "Interface\\Icons\\inv_sword_57" },
+    [8712] = { kind = "item", id = 21401, icon = "Interface\\Icons\\inv_axe_15" },
+    [8905] = { kind = "item", id = 22108, icon = "Interface\\Icons\\inv_bracer_09" },
+    [8906] = { kind = "item", id = 22011, icon = "Interface\\Icons\\inv_bracer_17" },
+    [8907] = { kind = "item", id = 22063, icon = "Interface\\Icons\\inv_jewelry_ring_23" },
+    [8908] = { kind = "item", id = 22088, icon = "Interface\\Icons\\inv_bracer_14" },
+    [8909] = { kind = "item", id = 22079, icon = "Interface\\Icons\\inv_belt_31" },
+    [8910] = { kind = "item", id = 22004, icon = "Interface\\Icons\\inv_bracer_07" },
+    [8911] = { kind = "item", id = 22071, icon = "Interface\\Icons\\inv_bracer_13" },
+    [8912] = { kind = "item", id = 21996, icon = "Interface\\Icons\\inv_bracer_18" },
+    [8913] = { kind = "item", id = 22108, icon = "Interface\\Icons\\inv_bracer_09" },
+    [8914] = { kind = "item", id = 22011, icon = "Interface\\Icons\\inv_bracer_17" },
+    [8915] = { kind = "item", id = 22063, icon = "Interface\\Icons\\inv_jewelry_ring_23" },
+    [8916] = { kind = "item", id = 22079, icon = "Interface\\Icons\\inv_belt_31" },
+    [8917] = { kind = "item", id = 22004, icon = "Interface\\Icons\\inv_bracer_07" },
+    [8918] = { kind = "item", id = 22095, icon = "Interface\\Icons\\inv_bracer_02" },
+    [8919] = { kind = "item", id = 22071, icon = "Interface\\Icons\\inv_bracer_13" },
+    [8920] = { kind = "item", id = 21996, icon = "Interface\\Icons\\inv_bracer_18" },
+    [9034] = { kind = "item", id = 22416, icon = "Interface\\Icons\\inv_chest_plate02" },
+    [9036] = { kind = "item", id = 22417, icon = "Interface\\Icons\\inv_pants_plate_05" },
+    [9037] = { kind = "item", id = 22418, icon = "Interface\\Icons\\inv_helmet_58" },
+    [9038] = { kind = "item", id = 22419, icon = "Interface\\Icons\\inv_shoulder_29" },
+    [9039] = { kind = "item", id = 22420, icon = "Interface\\Icons\\inv_boots_plate_06" },
+    [9040] = { kind = "item", id = 22421, icon = "Interface\\Icons\\inv_gauntlets_28" },
+    [9041] = { kind = "item", id = 22422, icon = "Interface\\Icons\\inv_belt_27" },
+    [9042] = { kind = "item", id = 22423, icon = "Interface\\Icons\\inv_bracer_15" },
+    [9043] = { kind = "item", id = 22425, icon = "Interface\\Icons\\inv_chest_chain_15" },
+    [9044] = { kind = "item", id = 22427, icon = "Interface\\Icons\\inv_pants_mail_15" },
+    [9045] = { kind = "item", id = 22428, icon = "Interface\\Icons\\inv_helmet_15" },
+    [9046] = { kind = "item", id = 22429, icon = "Interface\\Icons\\inv_shoulder_14" },
+    [9047] = { kind = "item", id = 22430, icon = "Interface\\Icons\\inv_boots_chain_05" },
+    [9048] = { kind = "item", id = 22426, icon = "Interface\\Icons\\inv_gauntlets_25" },
+    [9049] = { kind = "item", id = 22431, icon = "Interface\\Icons\\inv_belt_22" },
+    [9050] = { kind = "item", id = 22424, icon = "Interface\\Icons\\inv_bracer_02" },
+    [9052] = { kind = "item", id = 13446, icon = "Interface\\Icons\\inv_potion_54" },
+    [9054] = { kind = "item", id = 22436, icon = "Interface\\Icons\\inv_chest_chain_15" },
+    [9055] = { kind = "item", id = 22437, icon = "Interface\\Icons\\inv_pants_mail_15" },
+    [9056] = { kind = "item", id = 22438, icon = "Interface\\Icons\\inv_helmet_15" },
+    [9057] = { kind = "item", id = 22439, icon = "Interface\\Icons\\inv_shoulder_14" },
+    [9058] = { kind = "item", id = 22440, icon = "Interface\\Icons\\inv_boots_chain_05" },
+    [9059] = { kind = "item", id = 22441, icon = "Interface\\Icons\\inv_gauntlets_25" },
+    [9060] = { kind = "item", id = 22442, icon = "Interface\\Icons\\inv_belt_22" },
+    [9061] = { kind = "item", id = 22443, icon = "Interface\\Icons\\inv_bracer_02" },
+    [9068] = { kind = "item", id = 22464, icon = "Interface\\Icons\\inv_chest_chain_15" },
+    [9069] = { kind = "item", id = 22465, icon = "Interface\\Icons\\inv_pants_mail_15" },
+    [9070] = { kind = "item", id = 22466, icon = "Interface\\Icons\\inv_helmet_15" },
+    [9071] = { kind = "item", id = 22467, icon = "Interface\\Icons\\inv_shoulder_14" },
+    [9072] = { kind = "item", id = 22468, icon = "Interface\\Icons\\inv_boots_chain_05" },
+    [9073] = { kind = "item", id = 22469, icon = "Interface\\Icons\\inv_gauntlets_25" },
+    [9074] = { kind = "item", id = 22470, icon = "Interface\\Icons\\inv_belt_22" },
+    [9075] = { kind = "item", id = 22471, icon = "Interface\\Icons\\inv_bracer_02" },
+    [9077] = { kind = "item", id = 22476, icon = "Interface\\Icons\\inv_chest_plate02" },
+    [9078] = { kind = "item", id = 22477, icon = "Interface\\Icons\\inv_pants_plate_05" },
+    [9079] = { kind = "item", id = 22478, icon = "Interface\\Icons\\inv_helmet_58" },
+    [9080] = { kind = "item", id = 22479, icon = "Interface\\Icons\\inv_shoulder_29" },
+    [9081] = { kind = "item", id = 22480, icon = "Interface\\Icons\\inv_boots_plate_06" },
+    [9082] = { kind = "item", id = 22481, icon = "Interface\\Icons\\inv_gauntlets_28" },
+    [9083] = { kind = "item", id = 22482, icon = "Interface\\Icons\\inv_belt_27" },
+    [9084] = { kind = "item", id = 22483, icon = "Interface\\Icons\\inv_bracer_15" },
+    [9086] = { kind = "item", id = 22488, icon = "Interface\\Icons\\inv_chest_chain_15" },
+    [9087] = { kind = "item", id = 22489, icon = "Interface\\Icons\\inv_pants_mail_15" },
+    [9088] = { kind = "item", id = 22490, icon = "Interface\\Icons\\inv_helmet_15" },
+    [9089] = { kind = "item", id = 22491, icon = "Interface\\Icons\\inv_shoulder_14" },
+    [9090] = { kind = "item", id = 22492, icon = "Interface\\Icons\\inv_boots_chain_05" },
+    [9091] = { kind = "item", id = 22493, icon = "Interface\\Icons\\inv_gauntlets_25" },
+    [9092] = { kind = "item", id = 22494, icon = "Interface\\Icons\\inv_belt_22" },
+    [9093] = { kind = "item", id = 22495, icon = "Interface\\Icons\\inv_bracer_02" },
+    [9095] = { kind = "item", id = 22496, icon = "Interface\\Icons\\inv_chest_cloth_43" },
+    [9096] = { kind = "item", id = 22497, icon = "Interface\\Icons\\inv_pants_cloth_05" },
+    [9097] = { kind = "item", id = 22498, icon = "Interface\\Icons\\inv_crown_01" },
+    [9098] = { kind = "item", id = 22499, icon = "Interface\\Icons\\inv_shoulder_25" },
+    [9099] = { kind = "item", id = 22500, icon = "Interface\\Icons\\inv_boots_fabric_01" },
+    [9100] = { kind = "item", id = 22501, icon = "Interface\\Icons\\inv_gauntlets_17" },
+    [9101] = { kind = "item", id = 22502, icon = "Interface\\Icons\\inv_belt_03" },
+    [9102] = { kind = "item", id = 22503, icon = "Interface\\Icons\\inv_bracer_13" },
+    [9103] = { kind = "item", id = 22504, icon = "Interface\\Icons\\inv_chest_cloth_43" },
+    [9104] = { kind = "item", id = 22505, icon = "Interface\\Icons\\inv_pants_cloth_05" },
+    [9105] = { kind = "item", id = 22506, icon = "Interface\\Icons\\inv_crown_01" },
+    [9106] = { kind = "item", id = 22507, icon = "Interface\\Icons\\inv_shoulder_25" },
+    [9107] = { kind = "item", id = 22508, icon = "Interface\\Icons\\inv_boots_fabric_01" },
+    [9108] = { kind = "item", id = 22509, icon = "Interface\\Icons\\inv_gauntlets_17" },
+    [9109] = { kind = "item", id = 22510, icon = "Interface\\Icons\\inv_belt_03" },
+    [9110] = { kind = "item", id = 22511, icon = "Interface\\Icons\\inv_bracer_13" },
+    [9111] = { kind = "item", id = 22512, icon = "Interface\\Icons\\inv_chest_cloth_43" },
+    [9112] = { kind = "item", id = 22513, icon = "Interface\\Icons\\inv_pants_cloth_05" },
+    [9113] = { kind = "item", id = 22514, icon = "Interface\\Icons\\inv_crown_01" },
+    [9114] = { kind = "item", id = 22515, icon = "Interface\\Icons\\inv_shoulder_25" },
+    [9115] = { kind = "item", id = 22516, icon = "Interface\\Icons\\inv_boots_fabric_01" },
+    [9116] = { kind = "item", id = 22517, icon = "Interface\\Icons\\inv_gauntlets_17" },
+    [9117] = { kind = "item", id = 22518, icon = "Interface\\Icons\\inv_belt_08" },
+    [9118] = { kind = "item", id = 22519, icon = "Interface\\Icons\\inv_bracer_13" },
+    [9257] = { kind = "item", id = 22631, icon = "Interface\\Icons\\inv_staff_medivh" },
+    [9269] = { kind = "item", id = 22632, icon = "Interface\\Icons\\inv_staff_medivh" },
+    [9270] = { kind = "item", id = 22589, icon = "Interface\\Icons\\inv_staff_medivh" },
+    [9271] = { kind = "item", id = 22630, icon = "Interface\\Icons\\inv_staff_medivh" },
+    [9364] = { kind = "spell", id = 28272, icon = "Interface\\Icons\\spell_magic_polymorphpig" },
+}
+local function chainIdsOf(quest)
+    if type(quest.ids) == "table" and quest.ids[1] then
+        return quest.ids
+    end
+    return { quest.id }
+end
+
+local function indexQuests(guide)
+    local set = {}
+    local quests = guide.quests or {}
+    for q = 1, #quests do
+        local ids = chainIdsOf(quests[q])
+        for n = 1, #ids do
+            set[ids[n]] = true
+        end
+    end
+    return set
+end
+
+local function racesOverlap(a, b)
+    local left, right = a.races, b.races
+    if type(left) ~= "table" or type(right) ~= "table" or #left == 0 or #right == 0 then
+        return true
+    end
+    for i = 1, #left do
+        for j = 1, #right do
+            if left[i] == right[j] then
+                return true
+            end
+        end
+    end
+    return false
+end
+
+local function sameAudience(a, b)
+    if a.class ~= b.class then
+        return false
+    end
+    if a.faction and b.faction and a.faction ~= b.faction then
+        return false
+    end
+    return racesOverlap(a, b)
+end
+
+local function addSearch(guide, text)
+    if type(text) ~= "string" or text == "" then
+        return
+    end
+    local search = guide.search or ""
+    if search == "" then
+        guide.search = text
+        return
+    end
+    if not string.find(search, text, 1, true) then
+        guide.search = search .. " " .. text
+    end
+end
+
+local function lowerLevel(guide, other)
+    local level = other.level
+    if type(level) == "number" and (type(guide.level) ~= "number" or level < guide.level) then
+        guide.level = level
+    end
+end
+
+-- A lead-in that names a race and a follow-up that names another race only
+-- stays available to the races that can do both.
+local function keepRaces(guide, other)
+    local races, extra = guide.races, other.races
+    local has = type(races) == "table" and #races > 0
+    local hasExtra = type(extra) == "table" and #extra > 0
+    if has and hasExtra then
+        local keep = {}
+        for i = 1, #races do
+            for j = 1, #extra do
+                if races[i] == extra[j] then
+                    keep[#keep + 1] = races[i]
+                end
+            end
+        end
+        if #keep > 0 then
+            guide.races = keep
+        end
+    elseif hasExtra then
+        guide.races = extra
+    end
+end
+
+local function keepFaction(guide, other)
+    if not guide.faction and other.faction then
+        guide.faction = other.faction
+    end
+end
+
+local function absorb(guide, other)
+    addSearch(guide, other.name)
+    addSearch(guide, other.search)
+    lowerLevel(guide, other)
+    keepRaces(guide, other)
+    keepFaction(guide, other)
+end
+
+local guides = JustLevelGuides.CLASS
+local info = {}
+for i = 1, #guides do
+    info[i] = { guide = guides[i], set = indexQuests(guides[i]) }
+end
+
+local nextOf, prevOf = {}, {}
+for i = 1, #info do
+    nextOf[i] = {}
+    prevOf[i] = {}
+end
+for i = 1, #info do
+    local dest = info[i]
+    for id in pairs(dest.set) do
+        local prev = CHAIN_PREV[id]
+        if type(prev) == "number" and prev > 0 and not dest.set[prev] then
+            for j = 1, #info do
+                if j ~= i and info[j].set[prev] and sameAudience(dest.guide, info[j].guide) then
+                    nextOf[j][i] = true
+                    prevOf[i][j] = true
+                end
+            end
+        end
+    end
+end
+
+local seen = {}
+local function walk(index, bucket)
+    if seen[index] then
+        return
+    end
+    seen[index] = true
+    bucket[#bucket + 1] = index
+    for other in pairs(nextOf[index]) do
+        walk(other, bucket)
+    end
+    for other in pairs(prevOf[index]) do
+        walk(other, bucket)
+    end
+end
+
+local components = {}
+for i = 1, #info do
+    if not seen[i] and (next(nextOf[i]) or next(prevOf[i])) then
+        local bucket = {}
+        walk(i, bucket)
+        components[#components + 1] = bucket
+    end
+end
+
+-- A card whose own quests only need the parent in the log is a side errand.
+-- The step list finishes each quest before the next, so that errand would be
+-- offered after the parent is already turned in.
+local function isSide(index, members)
+    local unique = false
+    local onlySide = true
+    for id in pairs(info[index].set) do
+        local elsewhere = false
+        for n = 1, #members do
+            local other = members[n]
+            if other ~= index and info[other].set[id] then
+                elsewhere = true
+                break
+            end
+        end
+        if not elsewhere then
+            unique = true
+            local prev = CHAIN_PREV[id]
+            if not (type(prev) == "number" and prev < 0) then
+                onlySide = false
+            end
+        end
+    end
+    return unique and onlySide
+end
+
+local function orderedQuests(indexes)
+    local inSet = {}
+    for n = 1, #indexes do
+        inSet[indexes[n]] = true
+    end
+    local indeg, outgoing = {}, {}
+    for n = 1, #indexes do
+        local index = indexes[n]
+        indeg[index] = 0
+        outgoing[index] = {}
+    end
+    for n = 1, #indexes do
+        local index = indexes[n]
+        for other in pairs(nextOf[index]) do
+            if inSet[other] then
+                outgoing[index][#outgoing[index] + 1] = other
+                indeg[other] = indeg[other] + 1
+            end
+        end
+    end
+    local ready = {}
+    for n = 1, #indexes do
+        local index = indexes[n]
+        if indeg[index] == 0 then
+            ready[#ready + 1] = index
+        end
+    end
+    table.sort(ready)
+    local order = {}
+    while #ready > 0 do
+        local index = table.remove(ready, 1)
+        order[#order + 1] = index
+        local outs = outgoing[index]
+        table.sort(outs)
+        for k = 1, #outs do
+            local other = outs[k]
+            indeg[other] = indeg[other] - 1
+            if indeg[other] == 0 then
+                ready[#ready + 1] = other
+                table.sort(ready)
+            end
+        end
+    end
+    local cycled = #order < #indexes
+    local seenOrder = {}
+    for n = 1, #order do
+        seenOrder[order[n]] = true
+    end
+    for n = 1, #indexes do
+        if not seenOrder[indexes[n]] then
+            order[#order + 1] = indexes[n]
+        end
+    end
+    local quests, have = {}, {}
+    for n = 1, #order do
+        local list = info[order[n]].guide.quests or {}
+        for q = 1, #list do
+            local quest = list[q]
+            if not have[quest.id] then
+                have[quest.id] = true
+                quests[#quests + 1] = quest
+            end
+        end
+    end
+    return quests, order[#order], cycled
+end
+
+-- A shard that has to be done while its parent is in the log sits immediately
+-- after that parent. The reward quest stays at the end of the shared lead-in.
+local function spliceAfter(prefix, extra)
+    local have = {}
+    for i = 1, #prefix do
+        have[prefix[i].id] = true
+    end
+    local after, tail = {}, {}
+    for i = 1, #extra do
+        local quest = extra[i]
+        if not have[quest.id] then
+            have[quest.id] = true
+            local prev = CHAIN_PREV[quest.id]
+            if type(prev) == "number" and prev < 0 and have[-prev] then
+                local parent = -prev
+                local list = after[parent]
+                if not list then
+                    list = {}
+                    after[parent] = list
+                end
+                list[#list + 1] = quest
+            else
+                tail[#tail + 1] = quest
+            end
+        end
+    end
+    local result = {}
+    for i = 1, #prefix do
+        local quest = prefix[i]
+        result[#result + 1] = quest
+        local list = after[quest.id]
+        if list then
+            for n = 1, #list do
+                result[#result + 1] = list[n]
+            end
+        end
+    end
+    for i = 1, #tail do
+        result[#result + 1] = tail[i]
+    end
+    return result
+end
+
+local function exclusiveBranches(members)
+    local groups = {}
+    for n = 1, #members do
+        local index = members[n]
+        for id in pairs(info[index].set) do
+            local excl = CHAIN_EXCL[id]
+            if type(excl) == "number" and excl > 0 then
+                local bucket = groups[excl]
+                if not bucket then
+                    bucket = {}
+                    groups[excl] = bucket
+                end
+                bucket[index] = true
+            end
+        end
+    end
+    local branchSet = {}
+    for _, guidesIn in pairs(groups) do
+        local count = 0
+        for _ in pairs(guidesIn) do
+            count = count + 1
+        end
+        if count >= 2 then
+            for index in pairs(guidesIn) do
+                branchSet[index] = true
+            end
+        end
+    end
+    local branches, shared = {}, {}
+    for n = 1, #members do
+        local index = members[n]
+        if branchSet[index] then
+            branches[#branches + 1] = index
+        else
+            shared[#shared + 1] = index
+        end
+    end
+    return branches, shared
+end
+
+local removed, alias = {}, {}
+
+local function mergeLinear(members)
+    local quests, sink, cycled = orderedQuests(members)
+    -- A loop means the template links disagree with each other. Leave those
+    -- cards alone instead of forcing both endings into one list.
+    if cycled or not sink then
+        return
+    end
+    local survivor = info[sink].guide
+    survivor.quests = quests
+    for n = 1, #members do
+        local index = members[n]
+        if index ~= sink then
+            absorb(survivor, info[index].guide)
+            removed[index] = true
+            alias[info[index].guide.id] = survivor.id
+        end
+    end
+end
+
+for c = 1, #components do
+    local bucket = components[c]
+    local members = {}
+    for n = 1, #bucket do
+        if not isSide(bucket[n], bucket) then
+            members[#members + 1] = bucket[n]
+        end
+    end
+    if #members >= 2 then
+        local branches, shared = exclusiveBranches(members)
+        if #branches >= 2 and #shared >= 1 then
+            local prefix, _, sharedCycle = orderedQuests(shared)
+            if not sharedCycle then
+                table.sort(branches)
+                local target = info[branches[1]].guide.id
+                for n = 1, #branches do
+                    local guide = info[branches[n]].guide
+                    guide.quests = spliceAfter(prefix, guide.quests)
+                    for s = 1, #shared do
+                        absorb(guide, info[shared[s]].guide)
+                    end
+                end
+                for s = 1, #shared do
+                    local index = shared[s]
+                    removed[index] = true
+                    alias[info[index].guide.id] = target
+                end
+            end
+        else
+            mergeLinear(members)
+        end
+    end
+end
+
+local kept = {}
+for i = 1, #guides do
+    if not removed[i] then
+        kept[#kept + 1] = guides[i]
+    end
+end
+JustLevelGuides.CLASS = kept
+JustLevelGuides.CLASS_ALIAS = alias
+
+for i = 1, #JustLevelGuides.CLASS do
+    local guide = JustLevelGuides.CLASS[i]
+    local spell, item
+    local list = guide.quests or {}
+    for q = 1, #list do
+        local ids = chainIdsOf(list[q])
+        for n = 1, #ids do
+            local reward = CHAIN_REWARD[ids[n]]
+            if reward then
+                if reward.kind == "spell" then
+                    spell = reward
+                else
+                    item = reward
+                end
+            end
+        end
+    end
+    guide.reward = spell or item
+end
 end
