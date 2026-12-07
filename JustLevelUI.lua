@@ -447,6 +447,19 @@ function JustLevelUI.ThemeBorder(id)
     return r * 0.5, g * 0.48, b * 0.35
 end
 
+-- Quest-log task name. When showLevel is on and the step has a level, append " (N)".
+function JustLevelUI.QuestTitle(title, questLevel, showLevel)
+    title = title or "Quest"
+    if not showLevel then
+        return title
+    end
+    local level = tonumber(questLevel)
+    if not level then
+        return title
+    end
+    return title .. " (" .. tostring(math.floor(level)) .. ")"
+end
+
 function JustLevelUI.LevelRangePlain(below, above)
     below = JustLevelFilter.ClampLevelOffset(below)
     above = JustLevelFilter.ClampLevelOffset(above)
@@ -567,7 +580,7 @@ end
 -- How tall the AddOns options page is. The Settings canvas is shorter than this
 -- page, so BuildOptions puts the controls in a scroll child of this height.
 function JustLevelUI.OptionsContentHeight()
-    return 1140
+    return 1190
 end
 
 -- How far the options page can scroll. content is the page height; view is the
@@ -3147,7 +3160,8 @@ function JustLevelUI.Show(steps, meta)
             else
                 row:Show()
                 placeRowText(row, step.skipped, rangeLabel(step))
-                row.title:SetText(i .. "  " .. (step.title or "Quest"))
+                local label = JustLevelUI.QuestTitle(step.title, step.questLevel, db.showQuestLevel)
+                row.title:SetText(i .. "  " .. label)
                 if step.skipped then
                     row.title:SetTextColor(0.45, 0.45, 0.45)
                     paint(row, 0.08, 0.08, 0.09, 0.75)
@@ -3172,7 +3186,7 @@ function JustLevelUI.Show(steps, meta)
                         paint(row, 0.1, 0.1, 0.11, 0.9)
                     end
                 end
-                row.tipTitle = step.title
+                row.tipTitle = label
                 row.tip = stepTipText(step)
             end
         end
@@ -3995,6 +4009,9 @@ function JustLevelUI.BuildOptions()
     themeChoiceRefresh = themeRow.Refresh
     local themeHint = hintUnder(themeRow, "Colors the open tab, its close mark, and the + , gear, and close buttons at the top of the quest log. Class colors are free picks; you are not locked to your own class.", 4, -2)
 
+    local levelCheck = placeCheck(themeHint, "Show quest level on tasks", "showQuestLevel", -8)
+    local levelHint = hintUnder(levelCheck, "Appends the quest level in parentheses after each task name, like Gather Boar Meat (5).", 28, -2)
+
     local fadeBox
     local function syncFadeBox()
         if not fadeBox or (fadeBox.HasFocus and fadeBox:HasFocus()) then
@@ -4027,7 +4044,7 @@ function JustLevelUI.BuildOptions()
         end,
     })
     fade:ClearAllPoints()
-    fade:SetPoint("TOPLEFT", themeHint, "BOTTOMLEFT", 4, -16)
+    fade:SetPoint("TOPLEFT", levelHint, "BOTTOMLEFT", 4, -16)
     local targetFade = addSlider(page, "Target window transparency", "targetTransparency", 0, {
         min = 0,
         max = 100,
