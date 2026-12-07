@@ -1068,6 +1068,12 @@ grouped = JustLevelGuides.QuestsByDungeon({
 check("an item drop area claims its dungeon", #grouped["hall-of-thanes"] == 1 and grouped["hall-of-thanes"][1] == 96391)
 check("another instance claims its own drop", #grouped.deadmines == 1 and grouped.deadmines[1] == 3000)
 check("a world drop claims no dungeon", #grouped["hall-of-thanes"] == 1 and #grouped.deadmines == 1)
+grouped = JustLevelGuides.QuestsByDungeon({
+    { id = 96392, zone = 1, work = { 16919 } },
+    { id = 3001, zone = 12, work = { 12 } },
+})
+check("work inside a dungeon claims it", #grouped["hall-of-thanes"] == 1 and grouped["hall-of-thanes"][1] == 96392)
+check("work outside a dungeon claims none", #grouped["hall-of-thanes"] == 1 and #grouped.deadmines == 0)
 check("slash finds ragefire", JustLevelGuides.Find("rfc").id == "rfc")
 check("dungeon quests is not a guide name", JustLevelGuides.Find("dungeon") == nil and JustLevelGuides.Find("dungeon quests") == nil)
 check("slash finds the deadmines", JustLevelGuides.Find("the deadmines").id == "deadmines")
@@ -2582,6 +2588,13 @@ function checkDungeonDrops()
             end
         end
     end
+    local function indexOf(steps, questId)
+        for i = 1, #steps do
+            if steps[i].questId == questId then
+                return i
+            end
+        end
+    end
 
     JustLevelData.Invalidate()
     local quests = {
@@ -2607,14 +2620,21 @@ function checkDungeonDrops()
             zone = 0,
             startedBy = { {}, {}, { 88 } },
         },
+        [96392] = {
+            name = "The Dark Iron Map",
+            zone = 1,
+            startedBy = { { 80 }, {}, { 274269 } },
+            objectives = { { { 6123, 1 } } },
+        },
     }
     local items = {
         [274268] = { name = "Underground Map", quest = 96391, npcs = { 6123, 6124 } },
         [555] = { name = "Defias Orders", quest = 3000, objects = { 77 } },
         [9] = { name = "Westfall Letter", quest = 4000, npcs = { 15 } },
         [88] = { name = "Sealed Tablet", quest = 7000, npcs = { 90 } },
+        [274269] = { name = "Dark Iron Map", quest = 96392, npcs = { 81 } },
     }
-    local itemIds = { 274268, 555, 9, 88 }
+    local itemIds = { 274268, 555, 9, 88, 274269 }
     local npcSpawns = {
         [6123] = { [16919] = { { 40, 50 } } },
         [6124] = { [16919] = { { 42, 50 } } },
@@ -2622,6 +2642,7 @@ function checkDungeonDrops()
         [80] = { [1] = { { 30, 40 } } },
         [15] = { [12] = { { 20, 20 } } },
         [90] = { [50001] = { { 80, 80 } } },
+        [81] = { [1] = { { 25, 35 } } },
     }
     local npcNames = {
         [6123] = "Shadowforge Surveyor",
@@ -2630,6 +2651,7 @@ function checkDungeonDrops()
         [80] = "Prospector",
         [15] = "Defias Messenger",
         [90] = "Stone Keeper",
+        [81] = "Dark Iron Courier",
     }
     QuestieLoader = {
         ImportModule = function(_, name)
@@ -2662,7 +2684,11 @@ function checkDungeonDrops()
     LibQuestieDB = {
         Quest = {
             GetAllIds = function()
-                return { 96391, 3000, 111, 222, 4000, 7000 }
+                return { 96391, 3000, 111, 222, 4000, 7000, 96392 }
+            end,
+            objectives = function(id)
+                local row = quests[id]
+                return row and row.objectives
             end,
             name = function(id)
                 local row = quests[id]
@@ -2728,7 +2754,14 @@ function checkDungeonDrops()
     check("hall lists the underground map drop", underground and underground.kind == "item" and underground.detail == "Loot Underground Map" and underground.insideDungeon and idsOf(underground) == "6123,6124")
     check("a subzone drop in the same instance is listed", tablet and tablet.kind == "item" and tablet.detail == "Loot Sealed Tablet" and tablet.insideDungeon and tablet.targets[1].npcId == 90)
     check("an outdoor giver still leads the hall guide", summons and summons.kind == "pickup" and summons.map == 1426 and not summons.insideDungeon)
-    check("inside drops come after the entrance", door and at(hall, 222) and door < kindAt(hall, "item"))
+    local darkMap = at(hall, 96392)
+    check("inside drops come after the entrance",
+        door and indexOf(hall, 222) and indexOf(hall, 222) < door
+        and door < indexOf(hall, 96391) and door < indexOf(hall, 7000))
+    check("a starter that drops outside is gathered before the door",
+        darkMap and indexOf(hall, 96392) < door and darkMap.kind == "item"
+        and darkMap.detail == "Loot Dark Iron Map" and not darkMap.insideDungeon
+        and darkMap.map == 1426 and darkMap.targets[1].npcId == 81)
     check("an inside giver is left out", at(hall, 111) == nil)
     check("a world drop and another instance stay out of hall", at(hall, 4000) == nil and at(hall, 3000) == nil)
     check("hall still has quests to do", not (select(2, JustLevelData.Build(settings)).note or ""):find("No quests", 1, true))
@@ -2739,12 +2772,12 @@ function checkDungeonDrops()
             sentInside = true
         end
     end
-    check("the world route stops at the door", not sentInside and #sent == 2 and sent[2].map == 1455)
+    check("the world route stops at the door", not sentInside and sent[#sent] and sent[#sent].map == 1455)
 
     local mines = JustLevelData.Build({ guide = "deadmines", levelsBelow = 10, levelsAbove = 10 })
     local orders = at(mines, 3000)
     check("deadmines lists an object drop that only startQuest names", orders and orders.kind == "item" and orders.detail == "Loot Defias Orders" and orders.insideDungeon and orders.map == 1581 and math.abs(orders.x - 0.5) < 0.001 and #(orders.targets or {}) == 0)
-    check("the hall drop is not a deadmines quest", at(mines, 96391) == nil and at(mines, 4000) == nil and kindAt(mines, "enter") == 1 and kindAt(mines, "enter") < kindAt(mines, "item"))
+    check("the hall drop is not a deadmines quest", at(mines, 96391) == nil and at(mines, 96392) == nil and at(mines, 4000) == nil and kindAt(mines, "enter") == 1 and kindAt(mines, "enter") < kindAt(mines, "item"))
 
     IsInInstance = function()
         return true
@@ -2782,8 +2815,35 @@ function checkDungeonDrops()
     check("a map in bags is used before the hall door",
         useMap and useMap.activateItem and useMap.kind == "pickup" and useMap.detail == "Use Underground Map"
         and useMap.item.id == 274268 and not useMap.insideDungeon and useMap.dungeonPickup
-        and useAt == 1 and useAt < kindAt(carried, "enter") and kindAt(carried, "item") > kindAt(carried, "enter"))
+        and useAt == 1 and useAt < kindAt(carried, "enter") and indexOf(carried, 7000) > kindAt(carried, "enter"))
     check("holding the map removes the inside loot step", at(carried, 96391).kind ~= "item")
+    check("a missing map is still gathered while another is used",
+        indexOf(carried, 96392) < kindAt(carried, "enter")
+        and at(carried, 96392).kind == "item" and at(carried, 96392).detail == "Loot Dark Iron Map")
+    bags[0] = { 274269 }
+    JustLevelData.Invalidate()
+    local darkHeld = JustLevelData.Build(settings)
+    local useDark = at(darkHeld, 96392)
+    check("the hall guide uses the map once it is in your bags",
+        useDark and useDark.activateItem and useDark.kind == "pickup" and useDark.detail == "Use Dark Iron Map"
+        and useDark.item.id == 274269 and not useDark.insideDungeon
+        and indexOf(darkHeld, 96392) < kindAt(darkHeld, "enter") and at(darkHeld, 96392).kind ~= "item")
+    local importForDark = QuestieLoader.ImportModule
+    Questie = { API = { isReady = true } }
+    QuestieLoader.ImportModule = function(self, name)
+        if name == "AvailableQuests" then
+            return { __availableQuests = { [222] = true } }
+        end
+        return importForDark(self, name)
+    end
+    JustLevelData.Invalidate()
+    local darkMissed = JustLevelData.Build(settings)
+    check("a held map is used when questie has not listed the dungeon quest",
+        at(darkMissed, 96392) and at(darkMissed, 96392).activateItem and at(darkMissed, 96392).detail == "Use Dark Iron Map")
+    Questie = nil
+    QuestieLoader.ImportModule = importForDark
+    bags[0] = { 274268 }
+    JustLevelData.Invalidate()
     local carriedStops = JustLevelFilter.RouteStops(carried, 8)
     local doorSent = false
     for i = 1, #carriedStops do
@@ -2823,6 +2883,9 @@ function checkDungeonDrops()
     local missed = JustLevelData.Build(settings)
     check("a held map is still accepted when questie has not listed it",
         at(missed, 96391) and at(missed, 96391).activateItem and at(missed, 222))
+    check("a missing starter is gathered when questie has not listed it",
+        at(missed, 96392) and at(missed, 96392).kind == "item"
+        and at(missed, 96392).detail == "Loot Dark Iron Map" and not at(missed, 96392).insideDungeon)
     Questie = nil
     QuestieLoader.ImportModule = importModule
 

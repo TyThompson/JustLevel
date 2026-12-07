@@ -738,8 +738,9 @@ local function zoneOwnerMap()
     return owners
 end
 
--- Group quest ids by the dungeon whose areas contain the zone or its parent.
--- Each quest is listed once per dungeon. entries are { id, zone, parent }.
+-- Group quest ids by the dungeon whose areas contain the zone, its parent,
+-- where a starter item drops, or where the quest is completed.
+-- Each quest is listed once per dungeon. entries are { id, zone, parent, drops, work }.
 function JustLevelGuides.QuestsByDungeon(entries)
     local owners = zoneOwnerMap()
     local grouped = {}
@@ -779,6 +780,13 @@ function JustLevelGuides.QuestsByDungeon(entries)
             if type(drops) == "table" then
                 for d = 1, #drops do
                     claim(drops[d], questId)
+                end
+            end
+            -- Where the quest is completed, when the starter itself drops outside.
+            local work = entry.work
+            if type(work) == "table" then
+                for w = 1, #work do
+                    claim(work[w], questId)
                 end
             end
         end
