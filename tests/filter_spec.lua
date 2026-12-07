@@ -1810,9 +1810,8 @@ function checkRouteStops()
 end
 checkRouteStops()
 
-check("pathing addons are optional dependencies", toc:find("## OptionalDeps: EasyFind, EasyFind_GPS, ShortestPathForever", 1, true) ~= nil)
-check("questie is required", toc:find("## Dependencies: Questie, QuestieDB", 1, true) ~= nil)
-check("shortest path is not required", (toc:match("## Dependencies: ([^\r\n]+)") or ""):find("ShortestPathForever", 1, true) == nil)
+check("questie and pathing addons are optional", toc:find("## OptionalDeps: Questie, EasyFind, EasyFind_GPS, ShortestPathForever", 1, true) ~= nil)
+check("only questiedb is required", toc:find("## Dependencies: QuestieDB", 1, true) ~= nil and (toc:match("## Dependencies: ([^\r\n]+)") or "") == "QuestieDB")
 check("pathing loads with the addon", toc:find("\nJustLevelPath.lua\n", 1, true) ~= nil)
 check("the pathing arrow loads with the addon", toc:find("\nJustLevelArrow.lua\n", 1, true) ~= nil)
 
