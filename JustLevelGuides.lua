@@ -1333,11 +1333,15 @@ end
 -- A chain is finished when every quest the character has to turn in is turned in.
 -- Faction splits count the side this character walks, which is the same end
 -- the step list uses. done is a questId set, a function, or nil to ask the log.
--- A profession is finished once its skill cap is 300. Guides without a fixed
--- chain, such as Leveling, stay unfinished.
+-- A profession is finished once its skill cap is 300. A dungeon is finished once
+-- its guide has cleared its quests. Guides without a fixed chain, such as
+-- Leveling, stay unfinished.
 function JustLevelGuides.IsFinished(guide, player, done)
     if type(guide) ~= "table" then
         return false
+    end
+    if guide.dungeon then
+        return JustLevelData and JustLevelData.DungeonFinished and JustLevelData.DungeonFinished(guide.id) or false
     end
     if guide.profession then
         local known = type(player) == "table" and player.professions

@@ -27,8 +27,14 @@ local dropCache = {}
 local workCache = {}
 local claimMemo = {}
 local pickupCache = {}
+local finishedDungeons = {}
 local itemStartByQuest
 local itemQuestByItem
+
+-- True once a dungeon guide has handed in its quests and has nothing left.
+function JustLevelData.DungeonFinished(id)
+    return type(id) == "string" and finishedDungeons[id] and true or false
+end
 
 function JustLevelData.Invalidate()
     guideGeneration = guideGeneration + 1
@@ -2578,7 +2584,8 @@ end
 -- next, objectives and turn-in, before the door. Other outdoor pickups follow.
 -- Then the closest entrance. A quest item that only drops inside is listed
 -- after the door. A quest from this dungeon that is already complete is a
--- turn-in, and the door stays off the route once nothing is left to do inside.
+-- turn-in. Once every quest is turned in, the guide is finished and the door
+-- stays off.
 local metaFor
 local function buildDungeonGuide(dungeon, settings, origin, travel, playerLevel)
     local inLog = {}
@@ -2782,7 +2789,39 @@ local function buildDungeonGuide(dungeon, settings, origin, travel, playerLevel)
             end
         end
     end
-    if not inside and readyTurnin and not hasInsideWork then
+    -- Quests this dungeon already handed in. Empty data is not finished; that still
+    -- points at the door. Once something from here is done and nothing remains, stop.
+    local function questDoneHere(questId)
+        return type(questId) == "number" and isCompleted(questId)
+    end
+    local cleared = false
+    for i = 1, #discovered do
+        if questDoneHere(discovered[i]) then
+            cleared = true
+            break
+        end
+    end
+    if not cleared then
+        for i = 1, #preludes do
+            if questDoneHere(preludes[i]) then
+                cleared = true
+                break
+            end
+        end
+    end
+    if not cleared then
+        local memo = claimMemo[dungeon.id]
+        if type(memo) == "table" then
+            for questId, owns in pairs(memo) do
+                if owns and questDoneHere(questId) then
+                    cleared = true
+                    break
+                end
+            end
+        end
+    end
+    -- Turn-ins leave the door off. A cleared dungeon does too: the guide is done.
+    if not inside and not hasInsideWork and (readyTurnin or cleared) then
         local kept = {}
         for i = 1, #steps do
             if steps[i].kind ~= "enter" then
@@ -2792,6 +2831,7 @@ local function buildDungeonGuide(dungeon, settings, origin, travel, playerLevel)
         steps = kept
     end
     local note
+    local finished = false
     local listed = 0
     for i = 1, #steps do
         local step = steps[i]
@@ -2800,16 +2840,25 @@ local function buildDungeonGuide(dungeon, settings, origin, travel, playerLevel)
         end
     end
     if listed == 0 then
-        if inside then
+        if cleared then
+            note = dungeon.name .. " is finished."
+            finished = true
+            finishedDungeons[dungeon.id] = true
+            steps = {}
+        elseif inside then
+            finishedDungeons[dungeon.id] = nil
             note = "You are inside."
         else
+            finishedDungeons[dungeon.id] = nil
             note = "No quests to pick up. Go to the entrance."
         end
+    else
+        finishedDungeons[dungeon.id] = nil
     end
-    return steps, metaFor(dungeon.id, nil, note, playerLevel)
+    return steps, metaFor(dungeon.id, nil, note, playerLevel, finished)
 end
 
-function metaFor(guideId, rate, note, playerLevel)
+function metaFor(guideId, rate, note, playerLevel, finished)
     local guide = JustLevelGuides.ById(guideId)
     local missing, missingText = pathMissing()
     return {
@@ -2818,6 +2867,7 @@ function metaFor(guideId, rate, note, playerLevel)
         blurb = guide.blurb,
         rate = rate,
         note = note,
+        finished = finished and true or nil,
         playerLevel = playerLevel,
         missingPath = missing,
         missingPathText = missingText,

@@ -3070,8 +3070,37 @@ function checkDungeonDrops()
         #handedStops == 1 and handedStops[1].map == 1426 and (handedNote == nil or not handedNote:find("entrance", 1, true)))
     local aimedHand = JustLevelArrow.AimPlace(handedOnly, "spf")
     check("the arrow aims at the turn-in", aimedHand and aimedHand.map == 1426)
-    C_QuestLog = nil
 
+    local turnedIn = {
+        [96391] = true,
+        [111] = true,
+        [222] = true,
+        [7000] = true,
+        [96392] = true,
+    }
+    C_QuestLog = {
+        GetNumQuestLogEntries = function()
+            return 0
+        end,
+        GetInfo = function()
+            return nil
+        end,
+        IsQuestFlaggedCompleted = function(id)
+            return turnedIn[id] and true or false
+        end,
+    }
+    JustLevelGuides.ForgetQuestCache()
+    JustLevelData.Invalidate()
+    local clearedSteps, clearedMeta = JustLevelData.Build(settings)
+    check("a cleared hall guide has no entrance", #clearedSteps == 0)
+    check("a cleared hall guide is finished",
+        clearedMeta.finished and clearedMeta.note == "The Hall of Thanes is finished.")
+    check("a cleared hall guide is marked done", JustLevelData.DungeonFinished("hall-of-thanes"))
+    check("a cleared hall guide sits under Completed",
+        JustLevelGuides.IsFinished(JustLevelGuides.ById("hall-of-thanes"), { faction = "Alliance" }, nil))
+
+    C_QuestLog = nil
+    JustLevelGuides.ForgetQuestCache()
     IsInInstance = function()
         return true
     end
