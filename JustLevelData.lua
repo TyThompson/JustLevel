@@ -18,6 +18,9 @@ local rowGrouped
 local rowGroupedSource
 local parentCache = {}
 local routeJob
+local areaToUiCache
+local parentZoneCache
+local giverCache = {}
 
 function JustLevelData.Invalidate()
     guideGeneration = guideGeneration + 1
@@ -28,6 +31,9 @@ function JustLevelData.Invalidate()
     availableGroupedGeneration = -1
     parentCache = {}
     routeJob = nil
+    areaToUiCache = nil
+    parentZoneCache = nil
+    giverCache = {}
 end
 
 
@@ -74,6 +80,120 @@ local function Zone()
         return zoneDB
     end
     return nil
+end
+
+-- QuestieDB ships area→uiMap tables as loadable strings. Questie's ZoneDB module
+-- is optional; without it, turn-ins still get NPC names but never a map pin.
+local function loadDataTable(value)
+    if type(value) == "table" then
+        return value
+    end
+    if type(value) ~= "string" or value == "" then
+        return nil
+    end
+    local loader = loadstring or load
+    if not loader then
+        return nil
+    end
+    local chunk = loader(value)
+    if type(chunk) ~= "function" then
+        return nil
+    end
+    if setfenv then
+        pcall(setfenv, chunk, {})
+    end
+    local ran, tableValue = pcall(chunk)
+    if ran and type(tableValue) == "table" then
+        return tableValue
+    end
+    return nil
+end
+
+local function zonePrivate()
+    if LibQuestieDB and LibQuestieDB.Support and LibQuestieDB.Support.Get then
+        local ok, mod = pcall(LibQuestieDB.Support.Get, "ZoneDB")
+        if ok and type(mod) == "table" and type(mod.private) == "table" then
+            return mod.private
+        end
+    end
+    local zone = Zone()
+    if zone and type(zone.private) == "table" then
+        return zone.private
+    end
+    return nil
+end
+
+local function zoneMaps()
+    if areaToUiCache then
+        return areaToUiCache, parentZoneCache
+    end
+    areaToUiCache = {}
+    parentZoneCache = {}
+    local private = zonePrivate()
+    if not private then
+        return areaToUiCache, parentZoneCache
+    end
+    local base = loadDataTable(private.areaIdToUiMapId) or {}
+    local over = loadDataTable(private.areaIdToUiMapIdOverride) or {}
+    for areaId, uiMap in pairs(base) do
+        areaToUiCache[areaId] = uiMap
+    end
+    for areaId, uiMap in pairs(over) do
+        areaToUiCache[areaId] = uiMap
+    end
+    local parents = loadDataTable(private.subZoneToParentZone) or {}
+    local parentOver = loadDataTable(private.subZoneToParentZoneOverride) or {}
+    for areaId, parent in pairs(parents) do
+        parentZoneCache[areaId] = parent
+    end
+    for areaId, parent in pairs(parentOver) do
+        parentZoneCache[areaId] = parent
+    end
+    return areaToUiCache, parentZoneCache
+end
+
+local function positiveUiMap(value)
+    return type(value) == "number" and value > 0 and value or nil
+end
+
+local function uiMapForArea(areaId)
+    local id = tonumber(areaId) or areaId
+    if not id then
+        return nil
+    end
+    local zone = Zone()
+    if zone and zone.GetUiMapIdByAreaId then
+        local ok, mapped = pcall(function()
+            return zone:GetUiMapIdByAreaId(id)
+        end)
+        local uiMap = ok and positiveUiMap(mapped) or nil
+        if uiMap then
+            return uiMap
+        end
+        if zone.GetParentZoneId then
+            local parentOk, parent = pcall(function()
+                return zone:GetParentZoneId(id)
+            end)
+            if parentOk and parent then
+                ok, mapped = pcall(function()
+                    return zone:GetUiMapIdByAreaId(parent)
+                end)
+                uiMap = ok and positiveUiMap(mapped) or nil
+                if uiMap then
+                    return uiMap
+                end
+            end
+        end
+    end
+    local maps, parents = zoneMaps()
+    local uiMap = positiveUiMap(maps[id])
+    if not uiMap then
+        local parent = parents[id]
+        if parent then
+            uiMap = positiveUiMap(maps[parent])
+        end
+    end
+    return uiMap
 end
 
 local questXP
@@ -233,18 +353,9 @@ local function placesFromSpawns(spawns)
     if type(spawns) ~= "table" then
         return list
     end
-    local zone = Zone()
     for areaId, coords in pairs(spawns) do
         local id = tonumber(areaId) or areaId
-        local uiMap
-        if zone and zone.GetUiMapIdByAreaId then
-            local ok, mapped = pcall(function()
-                return zone:GetUiMapIdByAreaId(id)
-            end)
-            if ok then
-                uiMap = mapped
-            end
-        end
+        local uiMap = uiMapForArea(id)
         if uiMap and type(coords) == "table" then
             for _, coord in ipairs(coords) do
                 if type(coord) == "table" then
@@ -347,7 +458,6 @@ local function idsOf(givers, slot)
     return ids
 end
 
-local giverCache = {}
 local function giverPlaces(questId, role)
     local key = tostring(questId) .. ":" .. role
     local cached = giverCache[key]
@@ -639,6 +749,65 @@ local function applyPlace(step, place, inside)
     if place.npcId then
         step.npcId = place.npcId
     end
+end
+
+local function stepTitle(step)
+    local title = step and (step.routeTitle or step.title)
+    if type(title) == "string" and title ~= "" then
+        return title
+    end
+    return "Step"
+end
+
+-- Resolve a map pin for a listed step. The pane can show NPC targets with no
+-- coordinates; the arrow and pathing addons need map/x/y.
+function JustLevelData.PlaceOf(step, origin)
+    if type(step) ~= "table" or step.skipped then
+        return nil
+    end
+    if type(step.map) == "number" and step.map > 0
+        and type(step.x) == "number" and type(step.y) == "number" then
+        return {
+            map = step.map,
+            x = step.x,
+            y = step.y,
+            title = stepTitle(step),
+            source = "step",
+            npcId = step.npcId,
+        }
+    end
+    origin = origin or playerOrigin()
+    local npcId = step.npcId
+    if type(npcId) ~= "number" or npcId <= 0 then
+        local target = step.targets and step.targets[1]
+        npcId = target and target.npcId
+    end
+    local place, inside
+    local source
+    if type(npcId) == "number" and npcId > 0 then
+        place, inside = choosePlace(npcPlaces({ npcId }), origin)
+        source = "npc"
+    end
+    if not place and type(step.questId) == "number" then
+        local role = step.kind
+        if role == "turnin" or role == "pickup" then
+            local places = giverPlaces(step.questId, role)
+            place, inside = choosePlace(places, origin)
+            source = "giver"
+        end
+    end
+    if not place then
+        return nil
+    end
+    applyPlace(step, place, inside)
+    return {
+        map = step.map,
+        x = step.x,
+        y = step.y,
+        title = stepTitle(step),
+        source = source or "resolved",
+        npcId = step.npcId,
+    }
 end
 
 local function finishStep(step, count)

@@ -864,6 +864,9 @@ function JustLevelFilter.RouteStop(step)
     if type(step) ~= "table" or step.skipped then
         return nil
     end
+    if not wholeId(step.map) and JustLevelData and JustLevelData.PlaceOf then
+        JustLevelData.PlaceOf(step)
+    end
     if not wholeId(step.map) then
         return nil
     end

@@ -1915,6 +1915,134 @@ ShortestPathForever = nil
 end
 checkPathing()
 
+dofile("JustLevelData.lua")
+
+local function checkPlaceOf()
+    JustLevelData.Invalidate()
+    LibQuestieDB = {
+        Support = {
+            Get = function(name)
+                if name ~= "ZoneDB" then
+                    return nil
+                end
+                return {
+                    private = {
+                        areaIdToUiMapId = "return { [38] = 1432, [925] = 0 }",
+                        areaIdToUiMapIdOverride = "return {}",
+                        subZoneToParentZone = "return { [925] = 38 }",
+                        subZoneToParentZoneOverride = "return {}",
+                    },
+                }
+            end,
+        },
+        Npc = {
+            spawns = function(id)
+                if id == 1343 then
+                    return { [925] = { { 24.0, 18.0 } } }
+                end
+                return nil
+            end,
+            name = function()
+                return "Mountaineer Stormpike"
+            end,
+        },
+        Quest = {
+            finishedBy = function(id)
+                if id == 353 then
+                    return { { 1343 }, {} }
+                end
+                return nil
+            end,
+            startedBy = function()
+                return nil
+            end,
+        },
+    }
+    NpcDB = nil
+    QuestDB = nil
+    QuestieLoader = nil
+
+    local step = {
+        kind = "turnin",
+        questId = 353,
+        title = "Stormpike's Delivery",
+        targets = { { npcId = 1343, name = "Mountaineer Stormpike" } },
+    }
+    local place = JustLevelData.PlaceOf(step)
+    check("a turn-in with no map gets a pin from the NPC", place and place.map == 1432 and math.abs(place.x - 0.24) < 0.0001 and place.source == "npc")
+    check("the resolved pin is written back onto the step", step.map == 1432 and math.abs(step.x - 0.24) < 0.0001 and step.npcId == 1343)
+
+    ShortestPathForever = {
+        API = {
+            version = 2,
+            Guidance = function()
+                return nil
+            end,
+        },
+    }
+    local aim = JustLevelArrow.AimPlace({
+        {
+            kind = "turnin",
+            questId = 353,
+            title = "Stormpike's Delivery",
+            targets = { { npcId = 1343, name = "Mountaineer Stormpike" } },
+        },
+    }, "spf")
+    check("the arrow aims at a listed step that had no map", aim and aim.map == 1432 and aim.source == "npc")
+
+    local stop = JustLevelFilter.RouteStop({
+        kind = "turnin",
+        questId = 353,
+        title = "Stormpike's Delivery",
+        targets = { { npcId = 1343, name = "Mountaineer Stormpike" } },
+    })
+    check("route stops resolve the same pin", stop and stop.map == 1432 and math.abs(stop.x - 0.24) < 0.0001)
+
+    JustLevel = {
+        steps = {
+            {
+                kind = "turnin",
+                questId = 353,
+                title = "Stormpike's Delivery",
+                targets = { { npcId = 1343, name = "Mountaineer Stormpike" } },
+            },
+            {
+                kind = "turnin",
+                questId = 65,
+                title = "The Defias Brotherhood",
+                targets = { { npcId = 266, name = "Wiley the Black" } },
+            },
+        },
+    }
+    JustLevelDB = { enabled = true, arrow = true, pathing = "spf" }
+    local status = JustLevelArrow.Status()
+    check("status can aim once PlaceOf fills the first step", status.aim and status.aim.map == 1432)
+
+    JustLevelData.Invalidate()
+    LibQuestieDB.Npc.spawns = function()
+        return nil
+    end
+    JustLevel.steps = {
+        {
+            kind = "turnin",
+            questId = 999,
+            title = "Nowhere",
+            targets = { { npcId = 1, name = "Missing" } },
+        },
+    }
+    ShortestPathForever.API.Guidance = function()
+        return nil
+    end
+    local blank = JustLevelArrow.Status()
+    check("status explains listed steps with no map pin", blank.aim == nil and blank.steps == 1 and blank.mapped == 0 and type(blank.reason) == "string" and blank.reason:find("no map pin", 1, true))
+
+    JustLevel = nil
+    JustLevelDB = nil
+    LibQuestieDB = nil
+    ShortestPathForever = nil
+end
+checkPlaceOf()
+
 if fails > 0 then
     io.write(string.format("%d failed\n", fails))
     os.exit(1)
