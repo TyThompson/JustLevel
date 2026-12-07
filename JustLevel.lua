@@ -567,6 +567,10 @@ function JustLevel.RecalcBlocked()
     if JustLevel.RecalcCooling() then
         return true
     end
+    -- A quest-log change is queued. It does not wait until you walk away.
+    if scoreQueued then
+        return false
+    end
     if lastRouteOrigin and not movedFromRecalc() then
         return true
     end
@@ -671,6 +675,39 @@ function JustLevel.SyncFront()
     return true
 end
 
+local function routeSettings()
+    return {
+        levelsBelow = JustLevelDB.levelsBelow,
+        levelsAbove = JustLevelDB.levelsAbove,
+        hideEscorts = JustLevelDB.hideEscorts and true or false,
+        hideRepeatable = JustLevelDB.hideRepeatable and true or false,
+        hidePvp = JustLevelDB.hidePvp and true or false,
+        hideElite = JustLevelDB.hideElite and true or false,
+        instancePickups = JustLevelDB.instancePickups,
+        attunePickups = JustLevelDB.attunePickups,
+        guide = JustLevelDB.guide,
+        skip = JustLevel.skip,
+        scoreFar = scoreFarPending and true or false,
+    }
+end
+
+local function continueRebuild()
+    if not (C_Timer and C_Timer.After) or routeContinue then
+        return
+    end
+    routeContinue = true
+    C_Timer.After(0, function()
+        routeContinue = false
+        if JustLevel.RoutingPaused() or JustLevel.HubPaused() then
+            if JustLevelData.Invalidate then
+                JustLevelData.Invalidate()
+            end
+            return
+        end
+        JustLevel.Rebuild()
+    end)
+end
+
 function JustLevel.Rebuild()
     if not JustLevelDB then
         return
@@ -691,22 +728,22 @@ function JustLevel.Rebuild()
         sayRecalc(started, "no guide")
         return
     end
-    local settings = {
-        levelsBelow = JustLevelDB.levelsBelow,
-        levelsAbove = JustLevelDB.levelsAbove,
-        hideEscorts = JustLevelDB.hideEscorts and true or false,
-        hideRepeatable = JustLevelDB.hideRepeatable and true or false,
-        hidePvp = JustLevelDB.hidePvp and true or false,
-        hideElite = JustLevelDB.hideElite and true or false,
-        instancePickups = JustLevelDB.instancePickups,
-        attunePickups = JustLevelDB.attunePickups,
-        guide = JustLevelDB.guide,
-        skip = JustLevel.skip,
-        scoreFar = scoreFarPending and true or false,
-    }
-    local steps, meta = JustLevelData.Build(settings)
+    -- This slice is the queued score. A quest change during it sets the flag again.
+    scoreQueued = false
+    local steps, meta = JustLevelData.Build(routeSettings())
     if meta and meta.scoredFar then
         scoreFarPending = false
+    end
+    if meta and meta.scanning then
+        -- The quest scan is still queued. Leave the list on screen.
+        if not (JustLevel.steps and JustLevel.steps[1]) then
+            JustLevel.steps = steps or {}
+            JustLevel.meta = meta
+            JustLevelUI.Show(JustLevel.steps, meta)
+        end
+        continueRebuild()
+        sayRecalc(started, "still scanning")
+        return
     end
     if steps and meta and meta.guide == JustLevelGuides.DYNAMIC then
         orderFront(steps)
@@ -728,17 +765,7 @@ function JustLevel.Rebuild()
         end
     elseif C_Timer and C_Timer.After and not routeContinue then
         -- The beam still owes the pathing addon some travel times. One slice per frame.
-        routeContinue = true
-        C_Timer.After(0, function()
-            routeContinue = false
-            if JustLevel.RoutingPaused() or JustLevel.HubPaused() then
-                if JustLevelData.Invalidate then
-                    JustLevelData.Invalidate()
-                end
-                return
-            end
-            JustLevel.Rebuild()
-        end)
+        continueRebuild()
         note = "still routing"
     elseif routing then
         note = "still routing"
@@ -820,7 +847,7 @@ scheduleRecalcResume = function()
     end
     local wait = math.max(hubLeft, recalcCooldownLeft())
     if wait <= 0 then
-        if lastRouteOrigin and not movedFromRecalc() then
+        if not scoreQueued and lastRouteOrigin and not movedFromRecalc() then
             return
         end
         invalidateGuideData()
@@ -843,7 +870,7 @@ scheduleRecalcResume = function()
             scheduleRecalcResume()
             return
         end
-        if lastRouteOrigin and not movedFromRecalc() then
+        if not scoreQueued and lastRouteOrigin and not movedFromRecalc() then
             return
         end
         invalidateGuideData()
@@ -2028,6 +2055,47 @@ local function considerAutomationSoon(event)
     considerAutomation(event)
 end
 
+-- One new quest per frame, so accepting a hub does not build every
+-- objective list in the same hitch. The full route score stays queued.
+local function patchQuestPane()
+    if not JustLevelDB or JustLevelDB.guide ~= JustLevelGuides.DYNAMIC then
+        return false
+    end
+    if type(JustLevel.steps) ~= "table" or not (JustLevelData and JustLevelData.PatchLog) then
+        return false
+    end
+    local patched, more = JustLevelData.PatchLog(JustLevel.steps, routeSettings())
+    if patched then
+        JustLevel.steps = patched
+        local meta = JustLevel.meta
+        if meta and meta.guide == JustLevelGuides.DYNAMIC then
+            orderFront(patched)
+        end
+        if JustLevelUI and JustLevelUI.Show then
+            JustLevelUI.Show(patched, meta)
+        end
+        if JustLevelArrow and JustLevelArrow.Refresh then
+            JustLevelArrow.Refresh()
+        end
+    end
+    if more and C_Timer and C_Timer.After then
+        C_Timer.After(0, patchQuestPane)
+    end
+    return patched and true or false
+end
+
+local function enqueueScore()
+    scoreQueued = true
+    invalidateGuideData()
+    if JustLevel.RecalcBlocked() then
+        if scheduleRecalcResume then
+            scheduleRecalcResume()
+        end
+        return
+    end
+    JustLevel.Refresh()
+end
+
 local frame = CreateFrame("Frame")
 frame:RegisterEvent("ADDON_LOADED")
 frame:RegisterEvent("PLAYER_LOGIN")
@@ -2214,20 +2282,37 @@ frame:SetScript("OnEvent", function(_, event, arg1)
     end
     if event == "QUEST_LOG_UPDATE" or event == "QUEST_WATCH_UPDATE" then
         -- Entering still drops the live path. Objective counts still update.
+        -- A quest whose objectives were not published yet is filled in here,
+        -- without waiting for the next full score.
         noteInstancePause()
         JustLevel.SyncQuestProgress()
+        if patchQuestPane() and not JustLevel.HubPaused() and not JustLevel.RoutingPaused() then
+            scoreFarPending = true
+            enqueueScore()
+        end
+        return
+    end
+    if event == "QUEST_REMOVED" then
+        local inside = noteInstancePause()
+        patchQuestPane()
+        if inside then
+            return
+        end
+        enqueueScore()
         return
     end
     if event == "QUEST_ACCEPTED" or event == "QUEST_TURNED_IN" then
-        if noteInstancePause() then
+        local inside = noteInstancePause()
+        -- The pane shows the new objectives now. The route score waits out
+        -- the hub handoff, then runs one slice at a time.
+        patchQuestPane()
+        if inside then
             return
         end
-        -- Keep the current list while the hub handoff finishes. Each accept
-        -- or turn-in starts the wait over at five seconds. Accepting also
-        -- scores quests outside the nearby range once that wait ends.
         if event == "QUEST_ACCEPTED" then
             scoreFarPending = true
         end
+        scoreQueued = true
         invalidateGuideData()
         pauseHubRouting(JustLevelFilter.HUB_PAUSE_SECONDS)
         return

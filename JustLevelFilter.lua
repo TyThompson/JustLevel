@@ -1788,6 +1788,81 @@ local function cheapestInsert(path, origin, detour, travel)
     return bestExtra, bestPos
 end
 
+-- A quest left the log, or it should leave the pane.
+-- "logged" drops in-log rows and leaves a pickup you have not accepted.
+-- "all" drops every row of that quest that is not skipped.
+function JustLevelFilter.DropQuestSteps(steps, questId, mode)
+    questId = tonumber(questId) or 0
+    if questId <= 0 or type(steps) ~= "table" then
+        return steps or {}, false
+    end
+    local kept = {}
+    local dropped = false
+    for i = 1, #steps do
+        local step = steps[i]
+        local match = type(step) == "table" and step.questId == questId and not step.skipped
+        if match and mode == "logged" then
+            match = step.inLog and true or false
+        end
+        if match then
+            dropped = true
+        else
+            kept[#kept + 1] = step
+        end
+    end
+    if not dropped then
+        return steps, false
+    end
+    return kept, true
+end
+
+-- The log gained a quest. The pickup row leaves. Each new stop, already in
+-- quest order, sits where it adds the least walk and never ahead of the
+-- previous stop of that quest. Skipped rows stay at the end.
+function JustLevelFilter.SpliceLoggedQuest(steps, stops, origin, travel)
+    if type(stops) ~= "table" or #stops == 0 then
+        return steps or {}
+    end
+    if type(travel) ~= "function" then
+        travel = function()
+            return 2400
+        end
+    end
+    if type(origin) ~= "table" then
+        origin = {}
+    end
+    local questId = tonumber(stops[1] and stops[1].questId) or 0
+    local active, held = {}, {}
+    for i = 1, #(steps or {}) do
+        local step = steps[i]
+        if type(step) == "table" and step.skipped then
+            held[#held + 1] = step
+        elseif questId > 0 and type(step) == "table" and step.questId == questId then
+            -- The new stops replace the pickup and any earlier rows.
+        else
+            active[#active + 1] = step
+        end
+    end
+    local floorAt = 1
+    for s = 1, #stops do
+        local _, pos = cheapestInsert(active, origin, stops[s], travel)
+        if pos < floorAt then
+            pos = floorAt
+        end
+        if pos < 1 then
+            pos = 1
+        elseif pos > #active + 1 then
+            pos = #active + 1
+        end
+        table.insert(active, pos, stops[s])
+        floorAt = pos + 1
+    end
+    for i = 1, #held do
+        active[#active + 1] = held[i]
+    end
+    return active
+end
+
 -- Shortest Path Forever refuses the whole route when one stop is not a place
 -- it can draw. A held stop that names its quest also arrives on the client's
 -- quest blob, which is the whole objective area, so the arrow hides while the
@@ -2001,7 +2076,9 @@ JustLevelFilter.LOOKAHEAD_TURNINS = 3
 JustLevelFilter.BEAM_WIDTH = 8
 JustLevelFilter.BEAM_WIDTH_MIN = 6
 JustLevelFilter.BEAM_WIDTH_MAX = 10
--- One slice of matrix fill or search. WoW's Lua budget is about 3–5 ms a frame.
+-- One slice of the quest scan, the travel matrix, or the search.
+-- WoW's Lua budget is about 3–5 ms a frame. A newer request waits
+-- until the slice already running finishes, then takes its place.
 JustLevelFilter.FRAME_BUDGET_MS = 4
 -- Only the next few stops are scored. Farther ones wait until they are close.
 JustLevelFilter.SCORE_STEPS = 8
