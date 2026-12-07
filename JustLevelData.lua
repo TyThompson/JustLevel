@@ -354,7 +354,9 @@ local function makeTravel()
             return 2400
         end
         local paused = JustLevel and type(JustLevel.RoutingPaused) == "function" and JustLevel.RoutingPaused()
-        if not inCombat and not paused then
+        -- A hop onto another map is a long search. Scoring uses the
+        -- straight-line fallback for those, and still asks for a same-map path.
+        if from.map == to.map and not inCombat and not paused then
             local seconds = JustLevelPath.Estimate(id, from, to)
             if type(seconds) == "number" and seconds >= 0 then
                 return seconds
@@ -788,6 +790,53 @@ local function npcIdsByName(name)
         nameCache[name] = ids
     end
     return ids
+end
+
+local function idsNamed(ids, name)
+    local matched = {}
+    for i = 1, #(ids or {}) do
+        local id = ids[i]
+        if type(id) == "number" and id > 0 and npcName(id) == name then
+            matched[#matched + 1] = id
+            if #matched >= 3 then
+                break
+            end
+        end
+    end
+    return matched
+end
+
+-- "Speak with" names one NPC. That id is already on the quest's objectives
+-- or its giver. IdsByName walks the whole NPC table, so it stays the fallback.
+local function speakIds(questId, name, buckets)
+    if type(buckets) == "table" and type(buckets.monster) == "table" then
+        local pool = {}
+        for i = 1, #buckets.monster do
+            local row = buckets.monster[i]
+            local ids = row and row.ids
+            if type(ids) == "table" then
+                for j = 1, #ids do
+                    pool[#pool + 1] = ids[j]
+                end
+            end
+        end
+        local matched = idsNamed(pool, name)
+        if #matched > 0 then
+            return matched
+        end
+    end
+    local quest = dbQuest()
+    if type(quest) == "table" then
+        local finished = idsNamed(idsOf(call(quest.finishedBy, questId), 1), name)
+        if #finished > 0 then
+            return finished
+        end
+        local started = idsNamed(idsOf(call(quest.startedBy, questId), 1), name)
+        if #started > 0 then
+            return started
+        end
+    end
+    return npcIdsByName(name)
 end
 
 local function rowsOf(group)
@@ -1437,7 +1486,7 @@ local function stepFromClientObj(questId, name, level, origin, obj, buckets, cur
     local step
 
     if speak then
-        local ids = npcIdsByName(speak)
+        local ids = speakIds(questId, speak, buckets)
         step = newStep(questId, name, level, "talk", "Talk to " .. speak)
         step.targets = (#ids > 0) and targetsFrom(ids) or { { name = speak } }
         local place, inside = choosePlace(npcPlaces(ids), origin)
@@ -1565,7 +1614,10 @@ local function objectiveSteps(questId, name, level, origin, logIndex)
             local text = nextText()
             local speak = speakName(text)
             if speak then
-                local ids = npcIdsByName(speak)
+                local ids = row.ids or {}
+                if #ids == 0 then
+                    ids = speakIds(questId, speak, buckets)
+                end
                 push("talk", "Talk to " .. speak, npcPlaces(ids),
                     (#ids > 0) and targetsFrom(ids) or { { name = speak } }, 1)
             else
