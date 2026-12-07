@@ -1216,6 +1216,15 @@ check("nameplate means a collect camp", JustLevelFilter.InKillArea("item", false
 check("still traveling is outside", not JustLevelFilter.InKillArea("kill", true, 400, 150, false))
 check("a talk step is not a kill area", not JustLevelFilter.InKillArea("talk", true, 0, 150, true))
 
+local mergedNames, mergedProgress, mergedDone = JustLevelFilter.MergeCampNames({
+    { names = { "Boar", "Wolf" }, progress = { cur = 2, max = 10 } },
+    { names = { "Wolf", "Bear" }, progress = { cur = 5, max = 5 } },
+})
+check("overlapping camps keep every mob", #mergedNames == 3 and mergedNames[1] == "Boar" and mergedNames[2] == "Wolf" and mergedNames[3] == "Bear")
+check("the first camp keeps a shared mob's progress", mergedProgress.Wolf == "2/10" and not mergedDone.Wolf)
+check("a finished camp marks its own mob done", mergedProgress.Bear == "5/5" and mergedDone.Bear)
+check("an empty camp list merges to nothing", select(1, JustLevelFilter.MergeCampNames({}))[1] == nil)
+
 local named = JustLevelFilter.KillTargetMacro("Kurzen Commando", false)
 check("kill macro targets the name", named and named:find("/targetexact Kurzen Commando", 1, true) and named:find("/tm [@target,harm,nodead] !8", 1, true))
 check("kill macro clears a corpse first", named and named:find("/cleartarget [nocombat][dead]", 1, true) == 1)

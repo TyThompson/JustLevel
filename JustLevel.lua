@@ -13,6 +13,7 @@ local DEFAULTS = {
     pathing = "spf",
     arrow = true,
     transparency = 0,
+    targetTransparency = 0,
     guide = JustLevelGuides.DYNAMIC,
     enabled = true,
 }
@@ -59,6 +60,8 @@ local function copyDefaults()
     JustLevelDB.pathing = JustLevelPath.Normalize(JustLevelDB.pathing)
     local transparency = tonumber(JustLevelDB.transparency) or DEFAULTS.transparency
     JustLevelDB.transparency = math.max(0, math.min(100, math.floor(transparency + 0.5)))
+    local targetTransparency = tonumber(JustLevelDB.targetTransparency) or DEFAULTS.targetTransparency
+    JustLevelDB.targetTransparency = math.max(0, math.min(100, math.floor(targetTransparency + 0.5)))
     local tabs, active = JustLevelGuides.NormalizeTabs(JustLevelDB.tabs, JustLevelDB.guide)
     JustLevelDB.tabs = tabs
     JustLevelDB.guide = active
@@ -1038,6 +1041,44 @@ function JustLevel.KillTargetState(step)
         byName = byName,
         seen = seen,
         progress = step.progress,
+    }
+end
+
+-- Every kill/collect camp you are standing in, including overlapping quests:
+-- one shared target list with each mob's progress from the first camp that
+-- named it.
+function JustLevel.CampTargetBoard(steps)
+    if not JustLevelFilter.MergeCampNames then
+        return nil
+    end
+    local entries, byName = {}, {}
+    for i = 1, #(steps or {}) do
+        local step = steps[i]
+        if step and not step.skipped then
+            local state = JustLevel.KillTargetState(step)
+            if state and state.inArea then
+                entries[#entries + 1] = {
+                    names = state.names,
+                    progress = state.progress,
+                }
+                for name, row in pairs(state.byName or {}) do
+                    if not byName[name] then
+                        byName[name] = row
+                    end
+                end
+            end
+        end
+    end
+    local names, progressByName, doneByName = JustLevelFilter.MergeCampNames(entries)
+    if #names == 0 then
+        return nil
+    end
+    return {
+        inArea = true,
+        names = names,
+        byName = byName,
+        progressByName = progressByName,
+        doneByName = doneByName,
     }
 end
 

@@ -424,7 +424,7 @@ end
 local function targetsFrom(ids)
     local list = {}
     for i = 1, #ids do
-        if #list >= 4 then
+        if #list >= 8 then
             break
         end
         list[#list + 1] = { npcId = ids[i], name = npcName(ids[i]) }
