@@ -16,6 +16,7 @@ local DEFAULTS = {
     targetTransparency = 0,
     guide = JustLevelGuides.DYNAMIC,
     enabled = true,
+    debug = false,
 }
 
 JustLevel = JustLevel or {}
@@ -72,6 +73,32 @@ end
 
 local function say(text)
     DEFAULT_CHAT_FRAME:AddMessage("|cffd4b44aJustLevel|r  " .. text)
+end
+
+local function nowMs()
+    if type(debugprofilestop) == "function" then
+        return debugprofilestop()
+    end
+    if GetTime then
+        return GetTime() * 1000
+    end
+    return nil
+end
+
+local function sayRecalc(started, note)
+    if not started then
+        return
+    end
+    local finished = nowMs()
+    if not finished then
+        return
+    end
+    local ms = finished - started
+    if note then
+        say(string.format("Recalculation took %.1f ms (%s).", ms, note))
+    else
+        say(string.format("Recalculation took %.1f ms.", ms))
+    end
 end
 
 local function pathApi()
@@ -574,6 +601,7 @@ function JustLevel.Rebuild()
     if not JustLevelDB then
         return
     end
+    local started = JustLevelDB.debug and nowMs() or nil
     if not JustLevelDB.guide then
         JustLevel.steps = {}
         JustLevel.meta = {
@@ -586,6 +614,7 @@ function JustLevel.Rebuild()
         if JustLevelArrow and JustLevelArrow.Refresh then
             JustLevelArrow.Refresh()
         end
+        sayRecalc(started, "no guide")
         return
     end
     local settings = {
@@ -605,10 +634,12 @@ function JustLevel.Rebuild()
     JustLevel.meta = meta
     JustLevelUI.Show(steps, meta)
     local routing = meta and meta.routing
+    local note
     if JustLevel.RoutingPaused() or JustLevel.HubPaused() then
         if routing and JustLevelData.Invalidate then
             JustLevelData.Invalidate()
         end
+        note = "paused"
     elseif not routing then
         submitRoute(steps, true)
         if noteRouteOrigin then
@@ -627,10 +658,14 @@ function JustLevel.Rebuild()
             end
             JustLevel.Rebuild()
         end)
+        note = "still routing"
+    elseif routing then
+        note = "still routing"
     end
     if JustLevelArrow and JustLevelArrow.Refresh then
         JustLevelArrow.Refresh()
     end
+    sayRecalc(started, note)
 end
 
 -- A click updates the tab immediately. The route waits until the clicks pause,
@@ -1399,6 +1434,11 @@ function JustLevel.Slash(text)
         say(JustLevelDB.dungeonPickups and "Every dungeon quest in range is picked up on the dynamic route." or "Dungeon quests stay off the dynamic route.")
         return
     end
+    if command == "debug" then
+        JustLevelDB.debug = not JustLevelDB.debug
+        say(JustLevelDB.debug and "Debug is on. Recalculations print timing in chat." or "Debug is off.")
+        return
+    end
     local named = JustLevelGuides.Find(text) or JustLevelGuides.Find(command)
     if named then
         setGuide(named.id)
@@ -1413,6 +1453,7 @@ function JustLevel.Slash(text)
         say("/jl route cycles the route. /jl route least sets one.")
         say("/jl path cycles the pathing addon. /jl path easyfind sets one.")
         say("/jl arrow toggles the pathing arrow. /jl arrow status explains it.")
+        say("/jl debug toggles recalculation timing in chat.")
 end
 
 local frame = CreateFrame("Frame")
