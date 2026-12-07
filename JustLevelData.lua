@@ -2355,7 +2355,9 @@ end
 -- entrance. A quest item that only drops inside is listed after the door.
 -- Givers who only stand inside the instance are left out: you meet them
 -- after you enter. A quest finished in the instance counts even when the
--- starter drops somewhere else.
+-- starter drops somewhere else. A quest from this dungeon that is already
+-- complete in the log is a turn-in, ahead of the door. The door stays off
+-- the route once nothing is left to do inside.
 local metaFor
 local function buildDungeonGuide(dungeon, settings, origin, travel, playerLevel)
     local inLog = {}
@@ -2438,6 +2440,35 @@ local function buildDungeonGuide(dungeon, settings, origin, travel, playerLevel)
             end
         end
     end
+    -- Quests you finished in here still need to be handed in. An unfinished
+    -- one keeps the door, because the rest of the work is inside.
+    local pendingInside = false
+    eachLog(function(questId, info)
+        if type(questId) ~= "number" or picked[questId] or isFailed(info) or isCompleted(questId) then
+            return
+        end
+        if not dungeonClaims(questId, dungeon) then
+            return
+        end
+        local name = questName(questId, info and info.title)
+        if questAvoided(settings, questId, name) then
+            return
+        end
+        if not (isReady(info, questId) or objectivesDone(questId)) then
+            pendingInside = true
+            return
+        end
+        local level = questLevelOf(questId, info and info.level)
+        local step = giverStep(questId, name, level, "turnin", origin)
+        local named = step and step.targets and step.targets[1]
+        if not step or not (step.map or named) then
+            return
+        end
+        step.inLog = true
+        step.xp = questXp(questId, level, playerLevel)
+        picked[questId] = true
+        picks[#picks + 1] = step
+    end)
     local inside = playerInsideDungeon(dungeon)
     local steps = JustLevelGuides.DungeonRoute(dungeon, picks, origin, travel, settings.skip, inside)
     if settings.skip then
@@ -2456,6 +2487,30 @@ local function buildDungeonGuide(dungeon, settings, origin, travel, playerLevel)
             end
         end
         steps = JustLevelFilter.WithSkipped(steps, settings.skip)
+    end
+    local hasInsideWork = pendingInside
+    local readyTurnin = false
+    if not hasInsideWork then
+        for i = 1, #picks do
+            local step = picks[i]
+            if not JustLevelFilter.IsSkipped(step, settings.skip) then
+                if step.kind == "turnin" and not step.insideDungeon then
+                    readyTurnin = true
+                end
+                if step.insideDungeon or step.kind ~= "turnin" then
+                    hasInsideWork = true
+                end
+            end
+        end
+    end
+    if not inside and readyTurnin and not hasInsideWork then
+        local kept = {}
+        for i = 1, #steps do
+            if steps[i].kind ~= "enter" then
+                kept[#kept + 1] = steps[i]
+            end
+        end
+        steps = kept
     end
     local note
     local listed = 0
