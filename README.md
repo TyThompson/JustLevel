@@ -20,15 +20,15 @@ The leveling pane opens on a **dynamic** path: every quest in your log, in the o
 
 ## Filters
 
-Options live under Options → AddOns → JustLevel, or `/jl options`. Scroll that page when the pathing and transparency filters sit below the window.
+Options live under Options → AddOns → JustLevel, or `/jl options`. Scroll that page when the later sections sit below the window.
 
-- Pathing. **Shortest Path Forever** plans the route by default. **EasyFind** plans it through EasyFind's GPS extension. `/jl path` cycles them. `/jl path easyfind` sets one. The list still shows when the one you pick is not installed.
+- Visible level range. One track sets how many levels below you and how many above you are still offered, from -10 to +10. The line names that window, and the badge names the quest levels it covers. Quests you have not picked up are left out when they sit outside it. Quests already in your log stay, so a kill goal still shows its target row while you are in the area.
+- Instances. **Select All** and **Select None** set every dungeon. Or tick the ones you want. Unchecked dungeons stay off the dynamic route. **Include Attunement Chains** adds Onyxia and Molten Core key quests. Off by default. A dungeon guide still gathers that instance's quests, then walks you to the entrance.
+- Avoid. **Escort Quests** starts off. **Repeatable Quests** and **PvP Quests** start on. A checked quest stays off the route, including one already in your log. Repeatable quests include dailies and weeklies.
+- Automation. **Automatically grab recommended quests** and **Automatically complete recommended quests** start off. Grab accepts a recommended pickup when its window opens. Complete turns a recommended quest in once it is ready. A reward with more than one choice waits for you.
+- Pathing. One list: **Shortest Path Forever** or **EasyFind**. Shortest Path Forever plans the route by default. EasyFind plans it through EasyFind's GPS extension. `/jl path` cycles them. `/jl path easyfind` sets one. The list still shows when the one you pick is not installed.
 - Pathing arrow. JustLevel draws a directional arrow under your character from Shortest Path Forever's guidance or EasyFind's destination, and from the current step when those stay quiet. On by default. `/jl arrow` toggles it. `/jl arrow status` says what it is aiming at. Drag to move; right-click resets.
-- Levels below you, and levels above you. Quests you have not picked up are left out when they sit outside that window. Quests already in your log stay, so a kill goal still shows its target row while you are in the area.
-- Filter out escort quests.
-- Pick up every dungeon quest in range. Givers in your level window are added to the dynamic route. A dungeon guide still gathers that instance's quests, then walks you to the entrance.
-- Quest log transparency, from solid to clear. The background and border fade. The text stays.
-- Target window transparency, from solid to clear. The Targets window background and border fade. The text stays.
+- UI. Theme colors the open tab, its close mark, and the buttons at the top of the quest log. Gold is the default. Quest log transparency and target window transparency fade each window from solid to clear. The text stays. Type a number next to **Both windows** to set both at once.
 
 The window opens at a third of the screen. Drag the triangle in the bottom right to resize it, and scroll the list when it is longer than the window. The guide window uses that same scrollbar and corner grip. The first row is the current step. The distance to the objective or the item sits on the right of the row. Right-click a row and choose **Skip** to shrink that step to one line until you choose **Unskip** or reload. The same menu shares a quest you have when the quest log will share it, or abandons it. Targets live in their own window, separate from the quest list: drag it to move, right-click to reset. A talk step shows a target button. A turn-in shows one for the NPC you hand the quest to. Click it to target them and mark a friendly with a star. On a kill or collect-from-mob step, once you are in the objective area, that goal moves to the front and a target row shows the mob and how far the quest is (2/10). Overlapping camps list every mob from every in-area quest you already have; a camp still waiting on its pickup stays off the Targets window. Click a row to target the nearest untapped one and mark it with a skull. Click again to take the next. A quest item you have to use shows beside the leveling pane.
 
@@ -37,9 +37,12 @@ The window opens at a third of the screen. Drag the triangle in the bottom right
 - `/jl` shows or hides the pane
 - `/jl options`
 - `/jl dynamic`, `/jl prof`, `/jl alchemy`, `/jl class`, `/jl onyxia`, `/jl mc`, `/jl rfc`, `/jl deadmines`, and the other dungeon and profession names
-- `/jl below N` and `/jl above N` (0–20)
+- `/jl below N` and `/jl above N` (0–10)
 - `/jl path` cycles the pathing addon. `/jl path easyfind` sets one. `/jl path shortest` sets Shortest Path Forever.
 - `/jl arrow` toggles the pathing arrow. `/jl arrow status` says why it is hidden.
-- `/jl escort` toggles escorts. `/jl dungeon` toggles picking up every dungeon quest in range.
+- `/jl escort`, `/jl repeat`, and `/jl pvp` toggle those quests. `/jl dungeon` selects every instance or none. `/jl attune` toggles attunement chains.
+- `/jl grab` and `/jl complete` toggle accepting and turning in recommended quests.
+- `/jl theme` lists the quest log colors. `/jl theme horde` sets one.
+- `/jl fade N` sets both window transparencies (0–100).
 
 Requires QuestieDB. Questie, Shortest Path Forever, EasyFind, and EasyFind's GPS extension are optional. Pick the pathing addon under Options or with `/jl path`. The pane still lists steps if the one you picked is missing; it just does not draw the route. The pathing arrow still points at the current step.

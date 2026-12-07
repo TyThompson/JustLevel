@@ -123,6 +123,22 @@ check("escort name", JustLevelFilter.IsEscort({ name = "The Escort" }))
 check("escort objective", JustLevelFilter.IsEscort({ texts = { "Escort Miran to the excavation site" } }))
 check("kill is not an escort", not JustLevelFilter.IsEscort({ name = "Riverpaw Gnoll Bounty", texts = { "Kill 8 Riverpaw Gnolls" } }))
 
+check("the level window stops at ten", JustLevelFilter.LEVEL_SPAN == 10)
+check("a level offset stays inside the window", JustLevelFilter.ClampLevelOffset(4) == 4 and JustLevelFilter.ClampLevelOffset(0) == 0)
+check("a wide level offset is cut to the track", JustLevelFilter.ClampLevelOffset(15) == 10 and JustLevelFilter.ClampLevelOffset(-3) == 0)
+check("a missing level offset is the player's level", JustLevelFilter.ClampLevelOffset(nil) == 0)
+check("repeatable special flag", JustLevelFilter.IsRepeatable({ specialFlags = 1 }))
+check("monthly special flag is repeatable", JustLevelFilter.IsRepeatable({ specialFlags = 4 }))
+check("an event flag is not repeatable", not JustLevelFilter.IsRepeatable({ specialFlags = 2 }))
+check("a daily quest flag is repeatable", JustLevelFilter.IsRepeatable({ flags = 0x1000 }))
+check("a weekly quest flag is repeatable", JustLevelFilter.IsRepeatable({ questFlags = 0x8000 }))
+check("a pvp flag is not repeatable", not JustLevelFilter.IsRepeatable({ flags = 0x2000 }))
+check("a plain quest is not repeatable", not JustLevelFilter.IsRepeatable({ name = "Kobold Candles" }))
+check("pvp tag", JustLevelFilter.IsPvP({ tagId = 41 }) and JustLevelFilter.IsPvP({ tagName = "PvP" }))
+check("pvp quest flag", JustLevelFilter.IsPvP({ flags = 0x2000 }))
+check("a daily quest is not pvp", not JustLevelFilter.IsPvP({ flags = 0x1000, tagName = "Daily" }))
+check("a missing quest is neither", not JustLevelFilter.IsRepeatable(nil) and not JustLevelFilter.IsPvP("pvp"))
+
 check("dungeon label", JustLevelFilter.KindLabel("pickup", true) == "Dungeon")
 check("kill label", JustLevelFilter.KindLabel("kill", false) == "Kill")
 check("enter label", JustLevelFilter.KindLabel("enter", false) == "Enter")
@@ -903,6 +919,19 @@ for i = 1, #JustLevelGuides.DUNGEON_LIST do
 end
 check("dungeon guides are unique, leveled, and have an entrance", levelOrder)
 
+do
+local dungeonIds = JustLevelGuides.DungeonIdList()
+check("dungeon ids match the registered list", #dungeonIds == #JustLevelGuides.DUNGEON_LIST and dungeonIds[1] == JustLevelGuides.DUNGEON_LIST[1].id)
+local choices = JustLevelGuides.DungeonChoices()
+check("instance choices cover every dungeon", #choices == #JustLevelGuides.DUNGEON_LIST)
+check("instance choices start in the first bracket", choices[1].band == "1-19" and choices[1].id ~= nil)
+local rfcOwners = JustLevelGuides.DungeonsOwning(2437)
+check("ragefire owns its area", #rfcOwners == 1 and rfcOwners[1] == "rfc")
+check("an outdoor zone owns no dungeon", #JustLevelGuides.DungeonsOwning(12) == 0)
+check("molten core attune is an attune quest", JustLevelGuides.IsAttuneQuest(7848) and JustLevelGuides.IsAttuneQuest(7487))
+check("a normal dungeon quest is not attune", not JustLevelGuides.IsAttuneQuest(109) and not JustLevelGuides.IsAttuneQuest(nil))
+end
+
 check("a dungeon enters its decade", JustLevelGuides.LevelBracket(1) == "1-19" and JustLevelGuides.LevelBracket(19) == "1-19" and JustLevelGuides.LevelBracket(20) == "20-29")
 check("endgame dungeons share 50-60", JustLevelGuides.LevelBracket(50) == "50-60" and JustLevelGuides.LevelBracket(60) == "50-60")
 
@@ -1561,6 +1590,25 @@ check("a clear quest log drops the background", JustLevelUI.BackdropAlpha(0.94, 
 check("transparency below zero stays solid", JustLevelUI.BackdropAlpha(0.8, -10) == 0.8)
 check("transparency above 100 is clear", JustLevelUI.BackdropAlpha(0.8, 140) == 0)
 check("a missing transparency is solid", JustLevelUI.BackdropAlpha(0.95) == 0.95)
+check("a typed transparency is clamped", JustLevelUI.ClampTransparency("40") == 40 and JustLevelUI.ClampTransparency(140) == 100 and JustLevelUI.ClampTransparency(-4) == 0)
+check("a blank transparency is ignored", JustLevelUI.ClampTransparency("") == nil and JustLevelUI.ClampTransparency("nope") == nil)
+check("the range reads below and above", JustLevelUI.LevelRangePlain(3, 4) == "-3 to +4 levels")
+check("the range colors the two ends", JustLevelUI.LevelRangeColored(3, 4):find("-3", 1, true) ~= nil and JustLevelUI.LevelRangeColored(3, 4):find("+4", 1, true) ~= nil)
+check("absolute levels follow the player", JustLevelUI.AbsoluteLevelText(35, 3, 4) == "(Levels 32 - 39)")
+check("absolute levels do not go below 1", JustLevelUI.AbsoluteLevelText(2, 10, 1) == "(Levels 1 - 3)")
+check("the legend names the player level", JustLevelUI.LevelLegend(35) == "Your level (35)")
+check("the track ends are the span", JustLevelUI.LevelTickLabel(-10) == "-10" and JustLevelUI.LevelTickLabel(0) == "Current (0)" and JustLevelUI.LevelTickLabel(5) == "+5")
+check("the center of the track is the player", math.abs(JustLevelUI.LevelTrackFraction(0) - 0.5) < 0.001)
+check("ten below sits on the left end", JustLevelUI.LevelTrackFraction(-10) == 0 and JustLevelUI.LevelTrackFraction(10) == 1)
+check("a low drag cannot cross the player", JustLevelUI.HandleOffset("below", 0.8) == 0 and JustLevelUI.HandleOffset("below", 0.35) == 3)
+check("a high drag cannot cross the player", JustLevelUI.HandleOffset("above", 0.2) == 0 and JustLevelUI.HandleOffset("above", 0.7) == 4)
+check("gold is the default theme", JustLevelUI.NormalizeTheme(nil) == "gold" and JustLevelUI.NormalizeTheme("nope") == "gold")
+check("a theme name finds its color", JustLevelUI.ThemeById("Horde").id == "horde" and JustLevelUI.ThemeLabel("alliance") == "Alliance")
+check("an unknown theme is not a choice", JustLevelUI.ThemeById("pink") == nil)
+local goldR, goldG, goldB = JustLevelUI.ThemeColor("gold")
+check("gold matches the old header color", goldR == 1 and goldG == 0.82 and goldB == 0)
+local washR = JustLevelUI.ThemeWash("gold")
+check("the gold tab wash stays dark", washR > 0.15 and washR < 0.25)
 check("the options page is taller than the AddOns canvas", JustLevelUI.OptionsContentHeight() > 600)
 check("a short options page does not scroll", JustLevelUI.OptionsScrollRange(400, 500) == 0)
 check("a tall options page scrolls the overflow", JustLevelUI.OptionsScrollRange(900, 500) == 400)
@@ -1568,6 +1616,51 @@ check("a missing options view does not scroll past the page", JustLevelUI.Option
 check("scroll stays inside the list", JustLevelFilter.ScrollBy(10, 1, 100, 36) == 0)
 check("scroll moves down the list", JustLevelFilter.ScrollBy(0, -1, 100, 36) == 36)
 check("scroll stops at the end", JustLevelFilter.ScrollBy(90, -1, 100, 36) == 100)
+
+local offered = {
+    { index = 1, title = "Riverpaw Gnoll Bounty" },
+    { index = 2, questId = 18, title = "Brotherhood of Thieves" },
+}
+local wanted = {
+    { questId = 18, title = "Brotherhood of Thieves" },
+    { questId = 7, title = "Kobold Camp Cleanup" },
+}
+local picked = JustLevelFilter.PickOffered(offered, wanted)
+check("the offered recommended quest is the one on the route", picked and picked.questId == 18 and picked.index == 2)
+check("a title match covers a gossip row with no id", JustLevelFilter.PickOffered({ { index = 1, title = "kobold camp cleanup" } }, wanted).index == 1)
+check("an unrelated offer is left alone", JustLevelFilter.PickOffered({ { title = "The Barrens" } }, wanted) == nil)
+local classicGossip = JustLevelFilter.GossipQuests("Riverpaw Gnoll Bounty", 8, false, false, false, false, "The Fargodeep Mine", 6, false, false, false, false)
+check("classic gossip keeps the quest titles in order", #classicGossip == 2 and classicGossip[1].title == "Riverpaw Gnoll Bounty" and classicGossip[2].index == 2)
+local modernGossip = JustLevelFilter.GossipQuests({ { questID = 18, title = "Brotherhood of Thieves" } })
+check("modern gossip keeps the quest id", #modernGossip == 1 and modernGossip[1].questId == 18)
+local steps = {
+    { questId = 7, kind = "pickup", title = "Kobold Camp Cleanup" },
+    { questId = 7, kind = "kill", title = "Kobold Camp Cleanup" },
+    { questId = 7, kind = "turnin", title = "Kobold Camp Cleanup" },
+    { questId = 18, kind = "turnin", title = "Brotherhood of Thieves" },
+    { questId = 40, kind = "pickup", title = "A Fishy Peril", skipped = true },
+}
+local grab, complete = JustLevelFilter.RecommendedLists(steps)
+check("a pickup is recommended to grab", #grab == 1 and grab[1].questId == 7)
+check("a turn-in with work left is not ready", complete[1].questId == 18 and #complete == 1)
+check("one reward is taken", JustLevelFilter.AutoRewardChoice(0) == 1 and JustLevelFilter.AutoRewardChoice(1) == 1)
+check("several rewards wait", JustLevelFilter.AutoRewardChoice(3) == nil)
+
+local none = JustLevelFilter.NormalizeInstancePickups(false, { "rfc", "wc" })
+check("false instance pickups are none", next(none) == nil)
+local all = JustLevelFilter.NormalizeInstancePickups(true, { "rfc", "wc" })
+check("true instance pickups are every dungeon", all.rfc and all.wc and not all.deadmines)
+local kept = JustLevelFilter.NormalizeInstancePickups({ rfc = true, gone = true }, { "rfc", "wc" })
+check("unknown instance ids are dropped", kept.rfc and not kept.gone and not kept.wc)
+check("select all fills the list", JustLevelFilter.AllInstancesSelected(JustLevelFilter.SelectAllInstances({ "rfc", "wc" }), { "rfc", "wc" }))
+check("select none clears the list", not JustLevelFilter.AnyInstanceSelected(JustLevelFilter.SelectNoInstances(), { "rfc" }))
+check("an attune pickup needs the attune toggle", JustLevelFilter.AllowInstancePickup({ attune = true, attunePickups = true }) and not JustLevelFilter.AllowInstancePickup({ attune = true, attunePickups = false }))
+check("a dungeon pickup needs that instance", JustLevelFilter.AllowInstancePickup({ dungeonIds = { "rfc" }, instancePickups = { rfc = true } }))
+check("an unselected dungeon is ignored", not JustLevelFilter.AllowInstancePickup({ dungeonIds = { "rfc" }, instancePickups = { wc = true } }))
+check("an unknown dungeon owner is ignored", not JustLevelFilter.AllowInstancePickup({ dungeonIds = {}, instancePickups = { rfc = true } }))
+check("attune wins over dungeon ownership", not JustLevelFilter.AllowInstancePickup({ attune = true, dungeonIds = { "brd" }, instancePickups = { brd = true }, attunePickups = false }))
+check("the instance stamp names the selection", JustLevelFilter.InstancePickupStamp({ wc = true, rfc = true }, true) == "rfc,wc|attune")
+check("an empty instance stamp is blank", JustLevelFilter.InstancePickupStamp({}, false) == "")
 end
 finishedChainChecks()
 
@@ -1917,6 +2010,8 @@ check("easyfind is a pathing choice", JustLevelPath.Normalize("EasyFind") == "ea
 check("shortest path aliases stay on shortest path", JustLevelPath.ByName("shortest path forever").id == "spf")
 check("pathing cycles between the two", JustLevelPath.Next("spf") == "easyfind" and JustLevelPath.Next("easyfind") == "spf")
 check("there are two pathing addons", #JustLevelPath.Choices() == 2)
+check("a missing pathing addon stays in the list", JustLevelPath.MenuLabel("easyfind", false) == "EasyFind (not installed)")
+check("an installed pathing addon is named plain", JustLevelPath.MenuLabel("spf", true) == "Shortest Path Forever")
 check("missing easyfind names easyfind", JustLevelPath.MissingText("easyfind") == "no EasyFind")
 check("missing shortest path names shortest path", JustLevelPath.MissingText("spf") == "no Shortest Path")
 check("nothing is ready until an addon is there", JustLevelPath.Ready("spf") == false and JustLevelPath.Ready("easyfind") == false)

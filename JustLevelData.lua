@@ -1000,19 +1000,35 @@ local function questIsDungeon(questId)
     return false
 end
 
-local function isEscortQuest(settings, questId, name)
-    if not settings or not settings.hideEscorts then
-        return false
-    end
+local function questInfo(questId, name)
     local tagId, tagName = questTag(questId)
     local quest = dbQuest()
-    local texts = call(quest.objectivesText, questId)
-    return JustLevelFilter.IsEscort({
+    return {
         tagId = tagId,
         tagName = tagName,
         name = name,
-        texts = texts,
-    })
+        texts = call(quest.objectivesText, questId),
+        specialFlags = call(quest.specialFlags, questId),
+        flags = call(quest.questFlags, questId),
+    }
+end
+
+-- Avoid drops the quest from the route, including one already in the log.
+local function questAvoided(settings, questId, name)
+    if not settings then
+        return false
+    end
+    local info = questInfo(questId, name)
+    if settings.hideEscorts and JustLevelFilter.IsEscort(info) then
+        return true
+    end
+    if settings.hideRepeatable and JustLevelFilter.IsRepeatable(info) then
+        return true
+    end
+    if settings.hidePvp and JustLevelFilter.IsPvP(info) then
+        return true
+    end
+    return false
 end
 
 local function applyPlace(step, place, inside)
@@ -1841,7 +1857,7 @@ local function buildDungeonGuide(dungeon, settings, origin, travel, playerLevel)
             return
         end
         local name = questName(questId)
-        if isEscortQuest(settings, questId, name) then
+        if questAvoided(settings, questId, name) then
             return
         end
         local level = questLevelOf(questId)
@@ -2079,7 +2095,9 @@ local function guideCacheKey(settings, guide, origin, faction, skillStamp)
         tostring(settings.levelsBelow),
         tostring(settings.levelsAbove),
         settings.hideEscorts and "1" or "0",
-        settings.dungeonPickups and "1" or "0",
+        settings.hideRepeatable and "1" or "0",
+        settings.hidePvp and "1" or "0",
+        JustLevelFilter.InstancePickupStamp(settings.instancePickups, settings.attunePickups),
         tostring(settings.playerLevel),
         settings.scoreFar and "far" or "near",
         (JustLevelPath and JustLevelPath.Normalize and JustLevelPath.Normalize(JustLevelDB and JustLevelDB.pathing)) or "spf",
@@ -2379,9 +2397,32 @@ function JustLevelData.Build(settings)
         return continentA == continentB
     end
 
+    local function questDungeonIds(questId)
+        local zone = questZone(questId)
+        return JustLevelGuides.DungeonsOwning(zone, parentZone(zone))
+    end
+
+    local function pickupAllowed(questId, dungeon)
+        local attune = JustLevelGuides.IsAttuneQuest(questId)
+        if attune or dungeon then
+            return JustLevelFilter.AllowInstancePickup({
+                attune = attune,
+                dungeonIds = dungeon and questDungeonIds(questId) or nil,
+                attunePickups = settings.attunePickups,
+                instancePickups = settings.instancePickups,
+            })
+        end
+        return true
+    end
+
     local function addPickup(questId, name, level)
         local step = giverStep(questId, name, level, "pickup", origin)
         if not pickupUsable(step, origin) then
+            return
+        end
+        local dungeon = step.dungeonPickup and true or false
+        local attune = JustLevelGuides.IsAttuneQuest(questId)
+        if not pickupAllowed(questId, dungeon) then
             return
         end
         stubs[#stubs + 1] = {
@@ -2389,7 +2430,8 @@ function JustLevelData.Build(settings)
             name = name,
             level = level,
             start = step,
-            dungeon = step.dungeonPickup and true or false,
+            dungeon = dungeon,
+            attune = attune and true or false,
             hop = rankHop(origin, step),
         }
     end
@@ -2400,7 +2442,7 @@ function JustLevelData.Build(settings)
             return
         end
         local name = questName(questId, info.title)
-        if isEscortQuest(settings, questId, name) then
+        if questAvoided(settings, questId, name) then
             return
         end
         local level = questLevelOf(questId, info.level)
@@ -2420,7 +2462,7 @@ function JustLevelData.Build(settings)
             if type(questId) == "number" and not inLog[questId] and not isCompleted(questId)
                 and JustLevelFilter.QuestAcceptable(acceptFacts(questId), ctx) then
                 local name = questName(questId)
-                if not isEscortQuest(settings, questId, name) then
+                if not questAvoided(settings, questId, name) then
                     local level = questLevelOf(questId)
                     if passesLevel(questId, level, playerLevel, settings, true) then
                         addPickup(questId, name, level)
@@ -2439,7 +2481,7 @@ function JustLevelData.Build(settings)
                     and not isCompleted(row.id)
                     and JustLevelFilter.QuestAcceptable(acceptFacts(row.id), ctx) then
                     local name = questName(row.id)
-                    if not isEscortQuest(settings, row.id, name) then
+                    if not questAvoided(settings, row.id, name) then
                         addPickup(row.id, name, level)
                     end
                 end
@@ -2451,9 +2493,7 @@ function JustLevelData.Build(settings)
     for i = 1, #stubs do
         local stub = stubs[i]
         if stub.dungeon then
-            if settings.dungeonPickups then
-                dungeonStubs[#dungeonStubs + 1] = stub
-            end
+            dungeonStubs[#dungeonStubs + 1] = stub
         else
             worldStubs[#worldStubs + 1] = stub
         end
@@ -2517,11 +2557,11 @@ function JustLevelData.Build(settings)
         if type(level) == "number" and level > playerLevel + 1 then
             return false
         end
-        if questIsDungeon(questId) and not settings.dungeonPickups then
+        if not pickupAllowed(questId, questIsDungeon(questId)) then
             return false
         end
         local name = questName(questId)
-        if isEscortQuest(settings, questId, name) then
+        if questAvoided(settings, questId, name) then
             return false
         end
         local step = giverStep(questId, name, level, "pickup", origin)

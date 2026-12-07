@@ -596,6 +596,305 @@ function JustLevelFilter.IsEscort(info)
     return false
 end
 
+-- The visible level window, in levels below and above the player.
+-- The settings track draws this same span, from -LEVEL_SPAN to +LEVEL_SPAN.
+JustLevelFilter.LEVEL_SPAN = 10
+
+function JustLevelFilter.ClampLevelOffset(value)
+    value = math.floor((tonumber(value) or 0) + 0.5)
+    local span = JustLevelFilter.LEVEL_SPAN
+    if value < 0 then
+        value = 0
+    elseif value > span then
+        value = span
+    end
+    return value
+end
+
+local function flagBit(value, mask)
+    value = tonumber(value) or 0
+    mask = tonumber(mask) or 0
+    if value < 0 or mask <= 0 then
+        return false
+    end
+    return math.floor(value / mask) % 2 == 1
+end
+
+-- Questie specialFlags: 1 repeatable, 4 monthly. Daily and weekly live on
+-- questFlags (0x1000 and 0x8000) and count here too: a leveling route skips
+-- quests you can do again.
+function JustLevelFilter.IsRepeatable(info)
+    if type(info) ~= "table" then
+        return false
+    end
+    local special = tonumber(info.specialFlags) or 0
+    if flagBit(special, 1) or flagBit(special, 4) then
+        return true
+    end
+    local flags = tonumber(info.flags) or tonumber(info.questFlags) or 0
+    if flagBit(flags, 0x1000) or flagBit(flags, 0x8000) then
+        return true
+    end
+    local tag = info.tagName
+    return tag == "Daily" or tag == "Weekly" or tag == "Repeatable"
+end
+
+-- Tag 41 and questFlags 0x2000 are the PvP marks. A battleground pause is a
+-- different check and does not make a quest a PvP quest.
+function JustLevelFilter.IsPvP(info)
+    if type(info) ~= "table" then
+        return false
+    end
+    if info.tagId == 41 or info.tagName == "PvP" then
+        return true
+    end
+    local flags = tonumber(info.flags) or tonumber(info.questFlags) or 0
+    return flagBit(flags, 0x2000)
+end
+
+local function titleKey(text)
+    if type(text) ~= "string" then
+        return nil
+    end
+    text = text:lower():match("^%s*(.-)%s*$")
+    if not text or text == "" then
+        return nil
+    end
+    return text
+end
+
+function JustLevelFilter.QuestTitleKey(text)
+    return titleKey(text)
+end
+
+-- Gossip and greeting lists. A table is the modern C_GossipInfo row list.
+-- Classic returns a flat sequence whose only strings are the quest titles.
+function JustLevelFilter.GossipQuests(first, ...)
+    local list = {}
+    if type(first) == "table" then
+        local rows = first
+        if first.questID or first.questId or first.title or first.name then
+            rows = { first }
+        end
+        for i = 1, #rows do
+            local row = rows[i]
+            if type(row) == "table" then
+                local title = row.title or row.name
+                if type(title) ~= "string" then
+                    title = type(row[2]) == "string" and row[2] or nil
+                end
+                local questId = tonumber(row.questID or row.questId)
+                if not questId and type(row[1]) == "number" then
+                    questId = row[1]
+                end
+                list[#list + 1] = {
+                    index = #list + 1,
+                    questId = questId,
+                    title = title,
+                }
+            end
+        end
+        return list
+    end
+    local flat = { first, ... }
+    for i = 1, #flat do
+        local title = flat[i]
+        if type(title) == "string" and title ~= "" then
+            list[#list + 1] = { index = #list + 1, title = title }
+        end
+    end
+    return list
+end
+
+-- offered and wanted are arrays of { questId, title, index }.
+-- The earliest wanted row that is on offer wins.
+function JustLevelFilter.PickOffered(offered, wanted)
+    if type(offered) ~= "table" or type(wanted) ~= "table" then
+        return nil
+    end
+    local byId, byTitle = {}, {}
+    for i = 1, #wanted do
+        local row = wanted[i]
+        if type(row) == "table" then
+            local id = tonumber(row.questId)
+            if id and id > 0 and not byId[id] then
+                byId[id] = i
+            end
+            local key = titleKey(row.title)
+            if key and not byTitle[key] then
+                byTitle[key] = i
+            end
+        end
+    end
+    local best, bestRank
+    for i = 1, #offered do
+        local row = offered[i]
+        if type(row) == "table" then
+            local rank
+            local id = tonumber(row.questId)
+            if id and byId[id] then
+                rank = byId[id]
+            else
+                local key = titleKey(row.title)
+                if key then
+                    rank = byTitle[key]
+                end
+            end
+            if rank and (not bestRank or rank < bestRank) then
+                best = row
+                bestRank = rank
+            end
+        end
+    end
+    return best
+end
+
+-- Pickups on the open guide, and turn-ins whose objectives are already gone.
+-- A turn-in that still has a kill or collect step ahead of it is not ready.
+function JustLevelFilter.RecommendedLists(steps)
+    local grab, complete, pending = {}, {}, {}
+    if type(steps) ~= "table" then
+        return grab, complete
+    end
+    for i = 1, #steps do
+        local step = steps[i]
+        if type(step) == "table" then
+            local id = tonumber(step.questId) or 0
+            if id > 0 then
+                local row = { questId = id, title = step.title }
+                if not step.skipped and step.kind == "pickup" then
+                    grab[#grab + 1] = row
+                elseif not step.skipped and step.kind == "turnin" then
+                    if not pending[id] then
+                        complete[#complete + 1] = row
+                    end
+                elseif step.kind ~= "pickup" and step.kind ~= "turnin" and step.kind ~= "enter" then
+                    pending[id] = true
+                end
+            end
+        end
+    end
+    return grab, complete
+end
+
+-- One reward, or none, is taken automatically. Several choices wait.
+function JustLevelFilter.AutoRewardChoice(count)
+    count = tonumber(count) or 0
+    if count > 1 then
+        return nil
+    end
+    return 1
+end
+
+-- Saved instance pickups: true is every dungeon, false or nil is none,
+-- and a table keeps only ids that still exist.
+function JustLevelFilter.NormalizeInstancePickups(value, dungeonIds)
+    local selected = {}
+    if type(dungeonIds) ~= "table" then
+        return selected
+    end
+    if value == true then
+        for i = 1, #dungeonIds do
+            local id = dungeonIds[i]
+            if type(id) == "string" and id ~= "" then
+                selected[id] = true
+            end
+        end
+        return selected
+    end
+    if type(value) ~= "table" then
+        return selected
+    end
+    local known = {}
+    for i = 1, #dungeonIds do
+        local id = dungeonIds[i]
+        if type(id) == "string" and id ~= "" then
+            known[id] = true
+        end
+    end
+    for id, on in pairs(value) do
+        if on and known[id] then
+            selected[id] = true
+        end
+    end
+    return selected
+end
+
+function JustLevelFilter.SelectAllInstances(dungeonIds)
+    return JustLevelFilter.NormalizeInstancePickups(true, dungeonIds)
+end
+
+function JustLevelFilter.SelectNoInstances()
+    return {}
+end
+
+function JustLevelFilter.InstanceSelected(selected, dungeonId)
+    return type(selected) == "table" and type(dungeonId) == "string" and selected[dungeonId] and true or false
+end
+
+function JustLevelFilter.AnyInstanceSelected(selected, dungeonIds)
+    if type(selected) ~= "table" or type(dungeonIds) ~= "table" then
+        return false
+    end
+    for i = 1, #dungeonIds do
+        if selected[dungeonIds[i]] then
+            return true
+        end
+    end
+    return false
+end
+
+function JustLevelFilter.AllInstancesSelected(selected, dungeonIds)
+    if type(dungeonIds) ~= "table" or #dungeonIds == 0 then
+        return false
+    end
+    if type(selected) ~= "table" then
+        return false
+    end
+    for i = 1, #dungeonIds do
+        if not selected[dungeonIds[i]] then
+            return false
+        end
+    end
+    return true
+end
+
+-- Attune chains win over dungeon ownership. A dungeon quest with no known
+-- owner stays out until the player can name it in the Instances list.
+function JustLevelFilter.AllowInstancePickup(info)
+    if type(info) ~= "table" then
+        return false
+    end
+    if info.attune then
+        return info.attunePickups and true or false
+    end
+    local ids = info.dungeonIds
+    if type(ids) ~= "table" or #ids == 0 then
+        return false
+    end
+    local selected = info.instancePickups
+    for i = 1, #ids do
+        if JustLevelFilter.InstanceSelected(selected, ids[i]) then
+            return true
+        end
+    end
+    return false
+end
+
+-- Stable cache key for which instances are on.
+function JustLevelFilter.InstancePickupStamp(selected, attunePickups)
+    local parts = {}
+    if type(selected) == "table" then
+        for id, on in pairs(selected) do
+            if on and type(id) == "string" then
+                parts[#parts + 1] = id
+            end
+        end
+        table.sort(parts)
+    end
+    return table.concat(parts, ",") .. (attunePickups and "|attune" or "")
+end
+
 function JustLevelFilter.KindLabel(kind, dungeonPickup)
     if dungeonPickup then
         return "Dungeon"
