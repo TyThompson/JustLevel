@@ -1376,7 +1376,7 @@ local function attachPanelScrollBar(parent, scroll, name, onWheel, onValue)
     return bar
 end
 
-local function attachResizeGrip(frame, onDown, onUp)
+local function attachResizeGrip(frame, onDown, onUp, holdInCombat)
     local grip = CreateFrame("Button", nil, frame)
     grip:SetSize(16, 16)
     grip:SetPoint("BOTTOMRIGHT", -2, 2)
@@ -1404,6 +1404,15 @@ local function attachResizeGrip(frame, onDown, onUp)
         if button ~= "LeftButton" then
             return
         end
+        -- The quest log cannot StopMovingOrSizing in combat. A resize that
+        -- started beforehand finishes once combat ends.
+        if holdInCombat and combatLocked() then
+            if frame.justLevelSizing then
+                frame.justLevelStopSizing = true
+            end
+            return
+        end
+        frame.justLevelSizing = nil
         frame:StopMovingOrSizing()
         if onUp then
             onUp()
@@ -3301,11 +3310,12 @@ syncCycleTarget = function(rows)
     end
 end
 
--- The target window's rows are secure buttons. StartMoving and
--- StopMovingOrSizing on that window are protected in combat and raise
--- ADDON_ACTION_BLOCKED, so a drag leaves those calls alone. Out of
--- combat the window follows the cursor. In combat an outline follows
--- instead, and the window moves to that outline once combat ends.
+-- The target rows are secure buttons, and the quest item is a secure
+-- button anchored to the quest log. StartMoving and StopMovingOrSizing
+-- on either window are protected in combat and raise ADDON_ACTION_BLOCKED,
+-- so a drag leaves those calls alone. Out of combat the window follows
+-- the cursor. In combat an outline follows instead, and the window moves
+-- to that outline once combat ends.
 -- Positions are UI units from the bottom-left of the screen. grab is the
 -- cursor's offset inside the window when the drag began, so that spot
 -- stays under the pointer. The rect is clamped to the screen.
@@ -3368,121 +3378,237 @@ function JustLevelUI.TargetDragAction(phase, inCombat)
     return "wait"
 end
 
-local targetDrag = {
-    active = false,
-    pending = false,
-    grabX = 0,
-    grabY = 0,
-    left = 0,
-    bottom = 0,
-    width = TARGET_PANE_WIDTH,
-    height = TARGET_TITLE_H + TARGET_PANE_PAD * 2,
-}
+local function makeWindowDrag(spec)
+    local drag = {
+        active = false,
+        pending = false,
+        grabX = 0,
+        grabY = 0,
+        left = 0,
+        bottom = 0,
+        width = spec.width,
+        height = spec.height,
+    }
 
-function targetDrag.cursor()
-    if type(GetCursorPosition) ~= "function" then
-        return nil
+    function drag.frame()
+        return spec.frame()
     end
-    local x, y = GetCursorPosition()
-    if type(x) ~= "number" or type(y) ~= "number" then
-        return nil
-    end
-    local scale = 1
-    if targetPane and targetPane.GetEffectiveScale then
-        scale = targetPane:GetEffectiveScale() or 1
-    elseif UIParent and UIParent.GetEffectiveScale then
-        scale = UIParent:GetEffectiveScale() or 1
-    end
-    if not scale or scale == 0 then
-        scale = 1
-    end
-    return x / scale, y / scale
-end
 
-function targetDrag.box(frame)
-    local left, bottom = 0, 0
-    local width = TARGET_PANE_WIDTH
-    local height = TARGET_TITLE_H + TARGET_PANE_PAD * 2
-    if not frame then
+    function drag.cursor()
+        if type(GetCursorPosition) ~= "function" then
+            return nil
+        end
+        local x, y = GetCursorPosition()
+        if type(x) ~= "number" or type(y) ~= "number" then
+            return nil
+        end
+        local scale = 1
+        local frame = drag.frame()
+        if frame and frame.GetEffectiveScale then
+            scale = frame:GetEffectiveScale() or 1
+        elseif UIParent and UIParent.GetEffectiveScale then
+            scale = UIParent:GetEffectiveScale() or 1
+        end
+        if not scale or scale == 0 then
+            scale = 1
+        end
+        return x / scale, y / scale
+    end
+
+    function drag.box(frame)
+        local left, bottom = 0, 0
+        local width = spec.width
+        local height = spec.height
+        if not frame then
+            return left, bottom, width, height
+        end
+        if frame.GetLeft then
+            left = frame:GetLeft() or 0
+        end
+        if frame.GetBottom then
+            bottom = frame:GetBottom() or 0
+        end
+        if frame.GetWidth then
+            local w = frame:GetWidth()
+            if type(w) == "number" and w >= 1 then
+                width = w
+            end
+        end
+        if frame.GetHeight then
+            local h = frame:GetHeight()
+            if type(h) == "number" and h >= 1 then
+                height = h
+            end
+        end
         return left, bottom, width, height
     end
-    if frame.GetLeft then
-        left = frame:GetLeft() or 0
+
+    function drag.ensureGhost()
+        if drag.ghost or type(CreateFrame) ~= "function" then
+            return drag.ghost
+        end
+        local ghost = CreateFrame("Frame", spec.outline, UIParent, "BackdropTemplate")
+        ghost:SetFrameStrata("HIGH")
+        ghost:SetClampedToScreen(true)
+        ghost:EnableMouse(false)
+        ghost.justLevelBorder = { 1, 0.82, 0 }
+        paint(ghost, 1, 0.82, 0, 0.15)
+        ghost.label = ghost:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        ghost.label:SetPoint("CENTER")
+        ghost.label:SetJustifyH("CENTER")
+        ghost.label:SetJustifyV("MIDDLE")
+        ghost.label:SetWordWrap(true)
+        ghost.label:SetTextColor(1, 0.82, 0)
+        ghost.label:SetText("Moves after combat")
+        ghost:Hide()
+        drag.ghost = ghost
+        return ghost
     end
-    if frame.GetBottom then
-        bottom = frame:GetBottom() or 0
-    end
-    if frame.GetWidth then
-        local w = frame:GetWidth()
-        if type(w) == "number" and w >= 1 then
-            width = w
+
+    function drag.hideOutline()
+        if drag.ghost then
+            drag.ghost:Hide()
         end
     end
-    if frame.GetHeight then
-        local h = frame:GetHeight()
-        if type(h) == "number" and h >= 1 then
-            height = h
+
+    function drag.showOutline(left, bottom, width, height)
+        local ghost = drag.ensureGhost()
+        if not ghost then
+            return
+        end
+        local w = width or 0
+        local h = height or 0
+        if w < 1 then
+            w = 1
+        end
+        if h < 1 then
+            h = 1
+        end
+        ghost:SetSize(w, h)
+        ghost:ClearAllPoints()
+        ghost:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", left or 0, bottom or 0)
+        if ghost.label then
+            ghost.label:SetWidth(math.max(1, w - 24))
+            ghost.label:Show()
+        end
+        ghost:Show()
+    end
+
+    function drag.move(left, bottom, save)
+        local frame = drag.frame()
+        if not frame or combatLocked() then
+            return false
+        end
+        frame:ClearAllPoints()
+        frame:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", left or 0, bottom or 0)
+        if save then
+            spec.save()
+        end
+        return true
+    end
+
+    function drag.follow()
+        if not drag.active then
+            return
+        end
+        local cx, cy = drag.cursor()
+        if not cx then
+            return
+        end
+        local frame = drag.frame()
+        if frame and not combatLocked() then
+            local _, _, width, height = drag.box(frame)
+            drag.width = width
+            drag.height = height
+        end
+        local sw, sh = screenSize()
+        local left, bottom, width, height = JustLevelUI.TargetDragRect(
+            cx, cy,
+            drag.grabX, drag.grabY,
+            drag.width, drag.height,
+            sw, sh
+        )
+        drag.left = left
+        drag.bottom = bottom
+        drag.width = width
+        drag.height = height
+        local action = JustLevelUI.TargetDragAction("move", combatLocked())
+        if action == "frame" and drag.move(left, bottom, false) then
+            drag.hideOutline()
+            return
+        end
+        drag.showOutline(left, bottom, width, height)
+    end
+
+    function drag.begin(frame)
+        if spec.onBegin then
+            spec.onBegin()
+        end
+        local cx, cy = drag.cursor()
+        if not cx then
+            return
+        end
+        local left, bottom, width, height = drag.box(frame)
+        drag.active = true
+        drag.pending = false
+        drag.grabX = cx - left
+        drag.grabY = cy - bottom
+        drag.left = left
+        drag.bottom = bottom
+        drag.width = width
+        drag.height = height
+        if spec.ownsUpdate and frame and frame.SetScript then
+            frame:SetScript("OnUpdate", drag.follow)
+        end
+        drag.follow()
+    end
+
+    function drag.stop()
+        if not drag.active then
+            return
+        end
+        drag.follow()
+        drag.active = false
+        if spec.ownsUpdate then
+            local frame = drag.frame()
+            if frame and frame.SetScript then
+                frame:SetScript("OnUpdate", nil)
+            end
+        end
+        local action = JustLevelUI.TargetDragAction("stop", combatLocked())
+        if action == "place" and drag.move(drag.left, drag.bottom, true) then
+            drag.pending = false
+            drag.hideOutline()
+            return
+        end
+        drag.pending = true
+        spec.remember(drag.left, drag.bottom)
+        drag.showOutline(drag.left, drag.bottom, drag.width, drag.height)
+    end
+
+    function drag.dismiss()
+        drag.active = false
+        drag.pending = false
+        if spec.ownsUpdate then
+            local frame = drag.frame()
+            if frame and frame.SetScript then
+                frame:SetScript("OnUpdate", nil)
+            end
+        end
+        drag.hideOutline()
+        if drag.frame() then
+            spec.save()
         end
     end
-    return left, bottom, width, height
+
+    return drag
 end
 
-function targetDrag.ensureGhost()
-    if targetDrag.ghost or type(CreateFrame) ~= "function" then
-        return targetDrag.ghost
-    end
-    local ghost = CreateFrame("Frame", "JustLevelTargetOutline", UIParent, "BackdropTemplate")
-    ghost:SetFrameStrata("HIGH")
-    ghost:SetClampedToScreen(true)
-    ghost:EnableMouse(false)
-    ghost.justLevelBorder = { 1, 0.82, 0 }
-    paint(ghost, 1, 0.82, 0, 0.15)
-    ghost.label = ghost:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    ghost.label:SetPoint("CENTER")
-    ghost.label:SetJustifyH("CENTER")
-    ghost.label:SetJustifyV("MIDDLE")
-    ghost.label:SetWordWrap(true)
-    ghost.label:SetTextColor(1, 0.82, 0)
-    ghost.label:SetText("Moves after combat")
-    ghost:Hide()
-    targetDrag.ghost = ghost
-    return ghost
-end
-
-function targetDrag.hideOutline()
-    if targetDrag.ghost then
-        targetDrag.ghost:Hide()
-    end
-end
-
-function targetDrag.showOutline(left, bottom, width, height)
-    local ghost = targetDrag.ensureGhost()
-    if not ghost then
-        return
-    end
-    local w = width or 0
-    local h = height or 0
-    if w < 1 then
-        w = 1
-    end
-    if h < 1 then
-        h = 1
-    end
-    ghost:SetSize(w, h)
-    ghost:ClearAllPoints()
-    ghost:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", left or 0, bottom or 0)
-    if ghost.label then
-        ghost.label:SetWidth(math.max(1, w - 24))
-        ghost.label:Show()
-    end
-    ghost:Show()
-end
-
-function targetDrag.remember(left, bottom)
+local function rememberScreenPoint(key, left, bottom)
     if not db then
         return
     end
-    db.targetPoint = {
+    db[key] = {
         point = "BOTTOMLEFT",
         relativePoint = "BOTTOMLEFT",
         x = left,
@@ -3490,89 +3616,41 @@ function targetDrag.remember(left, bottom)
     }
 end
 
-function targetDrag.move(left, bottom, save)
-    if not targetPane or combatLocked() then
-        return false
-    end
-    targetPane:ClearAllPoints()
-    targetPane:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", left or 0, bottom or 0)
-    if save then
+local targetDrag = makeWindowDrag({
+    width = TARGET_PANE_WIDTH,
+    height = TARGET_TITLE_H + TARGET_PANE_PAD * 2,
+    outline = "JustLevelTargetOutline",
+    ownsUpdate = true,
+    frame = function()
+        return targetPane
+    end,
+    remember = function(left, bottom)
+        rememberScreenPoint("targetPoint", left, bottom)
+    end,
+    save = function()
         saveTargetPoint()
-    end
-    return true
-end
+    end,
+})
 
-function targetDrag.follow()
-    if not targetDrag.active then
-        return
-    end
-    local cx, cy = targetDrag.cursor()
-    if not cx then
-        return
-    end
-    if targetPane and not combatLocked() then
-        local _, _, width, height = targetDrag.box(targetPane)
-        targetDrag.width = width
-        targetDrag.height = height
-    end
-    local sw, sh = screenSize()
-    local left, bottom, width, height = JustLevelUI.TargetDragRect(
-        cx, cy,
-        targetDrag.grabX, targetDrag.grabY,
-        targetDrag.width, targetDrag.height,
-        sw, sh
-    )
-    targetDrag.left = left
-    targetDrag.bottom = bottom
-    targetDrag.width = width
-    targetDrag.height = height
-    local action = JustLevelUI.TargetDragAction("move", combatLocked())
-    if action == "frame" and targetDrag.move(left, bottom, false) then
-        targetDrag.hideOutline()
-        return
-    end
-    targetDrag.showOutline(left, bottom, width, height)
-end
-
-function targetDrag.begin(frame)
-    local cx, cy = targetDrag.cursor()
-    if not cx then
-        return
-    end
-    local left, bottom, width, height = targetDrag.box(frame)
-    targetDrag.active = true
-    targetDrag.pending = false
-    targetDrag.grabX = cx - left
-    targetDrag.grabY = cy - bottom
-    targetDrag.left = left
-    targetDrag.bottom = bottom
-    targetDrag.width = width
-    targetDrag.height = height
-    if frame and frame.SetScript then
-        frame:SetScript("OnUpdate", targetDrag.follow)
-    end
-    targetDrag.follow()
-end
-
-function targetDrag.stop()
-    if not targetDrag.active then
-        return
-    end
-    targetDrag.follow()
-    targetDrag.active = false
-    if targetPane and targetPane.SetScript then
-        targetPane:SetScript("OnUpdate", nil)
-    end
-    local action = JustLevelUI.TargetDragAction("stop", combatLocked())
-    if action == "place" and targetDrag.move(targetDrag.left, targetDrag.bottom, true) then
-        targetDrag.pending = false
-        targetDrag.hideOutline()
-        return
-    end
-    targetDrag.pending = true
-    targetDrag.remember(targetDrag.left, targetDrag.bottom)
-    targetDrag.showOutline(targetDrag.left, targetDrag.bottom, targetDrag.width, targetDrag.height)
-end
+local paneDrag = makeWindowDrag({
+    width = 240,
+    height = 160,
+    outline = "JustLevelPaneOutline",
+    frame = function()
+        return pane
+    end,
+    onBegin = function()
+        hideOverflow()
+    end,
+    remember = function(left, bottom)
+        rememberScreenPoint("point", left, bottom)
+    end,
+    save = function()
+        if pane and db then
+            savePoint(pane)
+        end
+    end,
+})
 
 function JustLevelUI.TargetDragPending()
     return targetDrag.pending or targetDrag.active or false
@@ -3592,6 +3670,34 @@ function JustLevelUI.ApplyTargetDrag()
     if targetDrag.move(targetDrag.left, targetDrag.bottom, true) then
         targetDrag.pending = false
         targetDrag.hideOutline()
+    end
+end
+
+function JustLevelUI.PaneDragPending()
+    return paneDrag.pending or paneDrag.active or (pane and pane.justLevelStopSizing) or false
+end
+
+function JustLevelUI.ApplyPaneDrag()
+    if paneDrag.active then
+        paneDrag.follow()
+    elseif paneDrag.pending and JustLevelUI.TargetDragAction("apply", combatLocked()) == "place" then
+        if paneDrag.move(paneDrag.left, paneDrag.bottom, true) then
+            paneDrag.pending = false
+            paneDrag.hideOutline()
+        end
+    end
+    if not pane or not pane.justLevelStopSizing or combatLocked() then
+        return
+    end
+    pane:StopMovingOrSizing()
+    pane.justLevelStopSizing = nil
+    pane.justLevelSizing = nil
+    saveSize()
+    savePoint(pane)
+    nudgeOnScreen(pane)
+    layout()
+    if refreshTabs then
+        refreshTabs()
     end
 end
 
@@ -3645,11 +3751,7 @@ local function buildTargets()
         end
         if combatLocked() then
             if targetDrag.pending or targetDrag.active then
-                targetDrag.active = false
-                targetDrag.pending = false
-                targetPane:SetScript("OnUpdate", nil)
-                targetDrag.hideOutline()
-                saveTargetPoint()
+                targetDrag.dismiss()
             end
             return
         end
@@ -4090,18 +4192,21 @@ local function buildQuestScroll()
 
     attachResizeGrip(pane, function()
         if combatLocked() then
+            pane.justLevelSizing = nil
             return
         end
+        pane.justLevelSizing = true
         hideOverflow()
         setResizeBounds()
         pane:StartSizing("BOTTOMRIGHT")
     end, function()
+        pane.justLevelSizing = nil
         saveSize()
         savePoint(pane)
         nudgeOnScreen(pane)
         layout()
         refreshTabs()
-    end)
+    end, true)
 end
 
 function skip.build()
@@ -4159,15 +4264,27 @@ function JustLevelUI.Init(saved, callbacks)
     end)
     pane:RegisterForDrag("LeftButton")
     pane:SetScript("OnDragStart", function(self)
-        hideOverflow()
-        self:StartMoving()
+        paneDrag.begin(self)
     end)
-    pane:SetScript("OnDragStop", function(self)
-        self:StopMovingOrSizing()
-        savePoint(self)
+    pane:SetScript("OnDragStop", function()
+        paneDrag.stop()
+    end)
+    pane:SetScript("OnMouseUp", function(_, button)
+        if button ~= "RightButton" or not combatLocked() then
+            return
+        end
+        if paneDrag.pending or paneDrag.active then
+            paneDrag.dismiss()
+        end
     end)
     pane:SetScript("OnHide", function()
         hideOverflow()
+        paneDrag.hideOutline()
+    end)
+    pane:SetScript("OnShow", function()
+        if paneDrag.pending and combatLocked() then
+            paneDrag.showOutline(paneDrag.left, paneDrag.bottom, paneDrag.width, paneDrag.height)
+        end
     end)
     pane:SetFrameStrata("MEDIUM")
     restorePoint(pane)
@@ -4194,6 +4311,9 @@ function JustLevelUI.Init(saved, callbacks)
     applyPaneSize()
     local elapsed = 0
     pane:SetScript("OnUpdate", function(_, delta)
+        if paneDrag.active then
+            paneDrag.follow()
+        end
         elapsed = elapsed + delta
         if elapsed < 0.25 then
             return
