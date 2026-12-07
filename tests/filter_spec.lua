@@ -1424,9 +1424,11 @@ check("an open objective is not ready to turn in", not JustLevelFilter.Objective
     { text = "Riverpaw Gnoll slain: 2/8", numRequired = 8 },
 }))
 check("no objectives yet is not a turn-in", not JustLevelFilter.ObjectivesComplete({}))
-check("turn-in macro targets the npc", JustLevelFilter.NpcTargetMacro("Marshal McBride") == "/targetexact Marshal McBride")
+local turnin = JustLevelFilter.NpcTargetMacro("Marshal McBride")
+check("turn-in macro targets the npc", turnin and turnin:find("/targetexact Marshal McBride", 1, true) == 1)
+check("turn-in macro marks a friendly with a star", turnin and turnin:find("/tm [@target,noharm,nodead] !1", 1, true))
 local injected = JustLevelFilter.NpcTargetMacro('McBride; /quit')
-check("a turn-in name cannot add a macro line", injected == "/targetexact McBride quit" and not injected:find("/quit", 1, true))
+check("a turn-in name cannot add a macro line", injected and injected:find("/targetexact McBride quit", 1, true) == 1 and not injected:find("/quit", 1, true))
 
 paneW, paneH = JustLevelFilter.DefaultPaneSize(1920, 1080)
 check("the window starts at a third of the screen", paneW == 640 and paneH == 360)

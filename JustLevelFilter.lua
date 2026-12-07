@@ -668,25 +668,30 @@ function JustLevelFilter.KillProgressText(progress)
     return string.format("%d/%d", math.floor(cur), math.floor(max))
 end
 
--- Skull is raid icon 8. /tm is the client's marker command, and !8 puts the
--- skull on without toggling it off. The harm,nodead conditions leave a corpse
--- or a friendly unmarked. `keep` is a second press on a living one of this
--- name: /targetexact then walks to the next, which is how a tagged mob gets
--- skipped.
-local SKULL_MARK = "/tm [@target,harm,nodead] !8"
+-- Secure macros are capped at 255 characters. Drop the retry line when a long
+-- name would overflow, and refuse anything that still does not fit.
+local MACRO_LIMIT = 255
 
--- Click the turn-in, pickup, or talk row to select that NPC.
+-- Skull is raid icon 8; star is 1. /tm is the client's marker command, and
+-- !n puts the icon on without toggling it off. harm marks a kill; noharm
+-- marks a friendly turn-in, pickup, or talk NPC.
+local SKULL_MARK = "/tm [@target,harm,nodead] !8"
+local STAR_MARK = "/tm [@target,noharm,nodead] !1"
+
+-- Click the turn-in, pickup, or talk row to select that NPC and mark a
+-- living friendly with a star.
 function JustLevelFilter.NpcTargetMacro(name)
     name = macroName(name)
     if not name then
         return nil
     end
-    return "/targetexact " .. name
+    local text = "/targetexact " .. name .. "\n" .. STAR_MARK
+    if #text > MACRO_LIMIT then
+        return "/targetexact " .. name
+    end
+    return text
 end
 
--- Secure macros are capped at 255 characters. Drop the retry line when a long
--- name would overflow, and refuse anything that still does not fit.
-local MACRO_LIMIT = 255
 
 function JustLevelFilter.KillTargetMacro(name, keep)
     name = macroName(name)

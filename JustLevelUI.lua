@@ -2289,6 +2289,9 @@ local function buildTargets()
             local action = self.actionText and self.actionText:GetText()
             if action and action ~= "" then
                 GameTooltip:AddLine("Target " .. name .. " to " .. action:lower() .. ".", 0.8, 0.8, 0.8, true)
+                if action == "Turn in" or action == "Pick up" or action == "Talk" then
+                    GameTooltip:AddLine("Marks a friendly with a star.", 0.8, 0.8, 0.8, true)
+                end
             end
             GameTooltip:Show()
         end)
