@@ -57,6 +57,9 @@ local scheduleRecalcResume
 local lastRouteOrigin
 local lastRecalcAt = 0
 local scoreFarPending = false
+local recalcSerial = 0
+local recalcName
+local recalcSame = false
 local noteRouteOrigin
 local invalidateGuideData
 local considerHeldStarter
@@ -118,7 +121,7 @@ local function nowMs()
     return nil
 end
 
-local function sayRecalc(started, note)
+local function sayRecalc(started, note, name)
     if not started then
         return
     end
@@ -126,12 +129,29 @@ local function sayRecalc(started, note)
     if not finished then
         return
     end
+    local who = name
+    if type(who) ~= "string" or who == "" then
+        who = "Recalculation"
+    end
     local ms = finished - started
     if note then
-        say(string.format("Recalculation took %.1f ms (%s).", ms, note))
+        say(string.format("%s took %.1f ms (%s).", who, ms, note))
     else
-        say(string.format("Recalculation took %.1f ms.", ms))
+        say(string.format("%s took %.1f ms.", who))
     end
+end
+
+-- One nickname per score. Later slices of that score keep it, so a hitch
+-- on the scan and the beam that follows it share a name in chat.
+local function recalcLabel()
+    if recalcSame and type(recalcName) == "string" then
+        recalcSame = false
+        return recalcName
+    end
+    recalcSame = false
+    recalcSerial = recalcSerial + 1
+    recalcName = JustLevelFilter.RecalcName(recalcSerial)
+    return recalcName
 end
 
 local function pathApi()
@@ -704,15 +724,18 @@ local function continueRebuild()
             end
             return
         end
+        recalcSame = true
         JustLevel.Rebuild()
     end)
 end
 
 function JustLevel.Rebuild()
     if not JustLevelDB then
+        recalcSame = false
         return
     end
     local started = JustLevelDB.debug and nowMs() or nil
+    local label = recalcLabel()
     if not JustLevelDB.guide then
         JustLevel.steps = {}
         JustLevel.meta = {
@@ -725,7 +748,7 @@ function JustLevel.Rebuild()
         if JustLevelArrow and JustLevelArrow.Refresh then
             JustLevelArrow.Refresh()
         end
-        sayRecalc(started, "no guide")
+        sayRecalc(started, "no guide", label)
         return
     end
     -- This slice is the queued score. A quest change during it sets the flag again.
@@ -742,7 +765,7 @@ function JustLevel.Rebuild()
             JustLevelUI.Show(JustLevel.steps, meta)
         end
         continueRebuild()
-        sayRecalc(started, "still scanning")
+        sayRecalc(started, "still scanning", label)
         return
     end
     if steps and meta and meta.guide == JustLevelGuides.DYNAMIC then
@@ -776,7 +799,7 @@ function JustLevel.Rebuild()
     if considerHeldStarter then
         considerHeldStarter()
     end
-    sayRecalc(started, note)
+    sayRecalc(started, note, label)
 end
 
 -- A click updates the tab immediately. The route waits until the clicks pause,
@@ -1735,7 +1758,7 @@ function JustLevel.Slash(text)
     end
     if command == "debug" then
         JustLevelDB.debug = not JustLevelDB.debug
-        say(JustLevelDB.debug and "Debug is on. Recalculations print timing in chat." or "Debug is off.")
+        say(JustLevelDB.debug and "Debug is on. Each recalculation prints its name and timing in chat." or "Debug is off.")
         return
     end
     if command == "recalc" or command == "rebuild" then
@@ -1758,7 +1781,7 @@ function JustLevel.Slash(text)
     say("/jl path cycles the pathing addon. /jl path easyfind sets one.")
     say("/jl arrow toggles the pathing arrow. /jl arrow status explains it.")
     say("/jl theme lists the quest log colors. /jl fade N sets both windows.")
-    say("/jl debug toggles recalculation timing in chat.")
+    say("/jl debug toggles recalculation timing in chat. Each score prints its name beside the time.")
     say("/jl recalc scores the route now. Set that key under Key Bindings, JustLevel.")
     say("Key Bindings, Cycle targets, steps through the Targets window.")
 end
