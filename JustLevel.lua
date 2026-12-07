@@ -9,7 +9,6 @@ local DEFAULTS = {
     levelsAbove = 2,
     hideEscorts = false,
     dungeonPickups = false,
-    route = "least",
     pathing = "spf",
     arrow = true,
     transparency = 0,
@@ -43,6 +42,7 @@ local recalcResumeArmed = false
 local scheduleRecalcResume
 local lastRouteOrigin
 local lastRecalcAt = 0
+local scoreFarPending = false
 local noteRouteOrigin
 local invalidateGuideData
 local playerWorldSpot
@@ -63,7 +63,6 @@ local function copyDefaults()
     local above = tonumber(JustLevelDB.levelsAbove) or DEFAULTS.levelsAbove
     JustLevelDB.levelsBelow = math.max(0, math.min(20, math.floor(below)))
     JustLevelDB.levelsAbove = math.max(0, math.min(20, math.floor(above)))
-    JustLevelDB.route = JustLevelFilter.NormalizeRoute(JustLevelDB.route)
     JustLevelDB.pathing = JustLevelPath.Normalize(JustLevelDB.pathing)
     local transparency = tonumber(JustLevelDB.transparency) or DEFAULTS.transparency
     JustLevelDB.transparency = math.max(0, math.min(100, math.floor(transparency + 0.5)))
@@ -653,11 +652,14 @@ function JustLevel.Rebuild()
         levelsAbove = JustLevelDB.levelsAbove,
         hideEscorts = JustLevelDB.hideEscorts and true or false,
         dungeonPickups = JustLevelDB.dungeonPickups and true or false,
-        route = JustLevelDB.route,
         guide = JustLevelDB.guide,
         skip = JustLevel.skip,
+        scoreFar = scoreFarPending and true or false,
     }
     local steps, meta = JustLevelData.Build(settings)
+    if meta and meta.scoredFar then
+        scoreFarPending = false
+    end
     if steps and meta and meta.guide == JustLevelGuides.DYNAMIC then
         orderFront(steps)
     end
@@ -1415,33 +1417,6 @@ function JustLevel.Slash(text)
         say(JustLevelDB.hideEscorts and "Escort quests are hidden." or "Escort quests are included.")
         return
     end
-    if command == "route" then
-        local name = (rest or ""):match("^%s*(.-)%s*$")
-        local pick
-        if name == "" then
-            local options = JustLevelFilter.RouteOptions()
-            local current = JustLevelFilter.NormalizeRoute(JustLevelDB.route)
-            pick = options[1].id
-            for i = 1, #options do
-                if options[i].id == current then
-                    pick = options[(i % #options) + 1].id
-                    break
-                end
-            end
-        else
-            local opt = JustLevelFilter.RouteById(name)
-            if not opt then
-                say("Routes: best path, finish the area, one return, on the way, turn in first.")
-                return
-            end
-            pick = opt.id
-        end
-        JustLevelDB.route = pick
-        routeKey = nil
-        JustLevel.Refresh(true)
-        say("Route is " .. JustLevelFilter.RouteLabel(pick) .. ".")
-        return
-    end
     if command == "path" or command == "pathing" then
         local name = (rest or ""):match("^%s*(.-)%s*$")
         local pick
@@ -1545,11 +1520,10 @@ function JustLevel.Slash(text)
     say("/jl prof opens the profession list. /jl <profession> opens that profession.")
     say("/jl onyxia and /jl mc open the attunement chains.")
     say("/jl below N and /jl above N set the level window. /jl escort toggles escorts.")
-        say("/jl route cycles the route. /jl route least sets one.")
-        say("/jl path cycles the pathing addon. /jl path easyfind sets one.")
-        say("/jl arrow toggles the pathing arrow. /jl arrow status explains it.")
-        say("/jl debug toggles recalculation timing in chat.")
-        say("/jl recalc scores the route now.")
+    say("/jl path cycles the pathing addon. /jl path easyfind sets one.")
+    say("/jl arrow toggles the pathing arrow. /jl arrow status explains it.")
+    say("/jl debug toggles recalculation timing in chat.")
+    say("/jl recalc scores the route now.")
 end
 
 local frame = CreateFrame("Frame")
@@ -1685,7 +1659,11 @@ frame:SetScript("OnEvent", function(_, event, arg1)
             return
         end
         -- Keep the current list while the hub handoff finishes. Each accept
-        -- or turn-in starts the wait over at five seconds.
+        -- or turn-in starts the wait over at five seconds. Accepting also
+        -- scores quests outside the nearby range once that wait ends.
+        if event == "QUEST_ACCEPTED" then
+            scoreFarPending = true
+        end
         invalidateGuideData()
         pauseHubRouting(JustLevelFilter.HUB_PAUSE_SECONDS)
         return
