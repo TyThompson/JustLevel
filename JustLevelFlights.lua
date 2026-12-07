@@ -4,11 +4,15 @@
 -- only answers while a flight master is open, so that answer is cached per
 -- character the moment the taxi map says so. Nothing is assumed before then.
 -- A druid-only node (Nighthaven) stays off every other class.
+-- While that map is open, the hop that shortens the walk to the next step
+-- is marked. A taxi already in the air keeps the score from the ground.
 
 JustLevelFlights = JustLevelFlights or {}
 
 -- Extra walk, in seconds, still worth stopping for a flight path.
 JustLevelFlights.DETOUR_SECONDS = 120
+-- A flight has to save at least this much walking before the map marks it.
+JustLevelFlights.SAVINGS_YARDS = 800
 -- A node this close to the player is considered, even on another zone map.
 -- The detour cap still drops a long round trip.
 JustLevelFlights.NEAR_YARDS = 4000
@@ -427,6 +431,168 @@ function JustLevelFlights.Store(cache)
     return true
 end
 
+-- TaxiNodeGetType answers CURRENT, REACHABLE, or DISTANT. The map pin's
+-- state number is the same answer when that call is missing.
+function JustLevelFlights.NodeKind(kind, state)
+    if kind == "CURRENT" or kind == "REACHABLE" or kind == "DISTANT" or kind == "NONE" then
+        return kind
+    end
+    if state == 0 or state == "Current" then
+        return "CURRENT"
+    end
+    if state == 1 or state == "Reachable" then
+        return "REACHABLE"
+    end
+    if state == 2 or state == "Unreachable" then
+        return "DISTANT"
+    end
+    return nil
+end
+
+-- True while this character is riding a taxi. An open flight map on the
+-- ground still has a place to score from.
+function JustLevelFlights.OnTaxi()
+    if type(UnitOnTaxi) ~= "function" then
+        return false
+    end
+    local ok, on = pcall(UnitOnTaxi, "player")
+    return ok and on and true or false
+end
+
+local function catalogNode(row)
+    if type(row) ~= "table" then
+        return nil
+    end
+    local id = tonumber(row.id)
+    if id and BY_ID[id] then
+        return BY_ID[id]
+    end
+    local name = JustLevelFlights.NormalizeName(row.name)
+    if name == "" then
+        return nil
+    end
+    for i = 1, #NODES do
+        if JustLevelFlights.NormalizeName(NODES[i].name) == name then
+            return NODES[i]
+        end
+    end
+    return nil
+end
+
+local function placeOf(step)
+    if type(step) ~= "table" then
+        return nil
+    end
+    local node = step.kind == "flight" and BY_ID[tonumber(step.flightNode)]
+    if node then
+        return { wx = node.wx, wy = node.wy, continent = node.continent, map = node.map }
+    end
+    local continent = JustLevelFlights.ContinentOf(step.map, step.continent)
+    local wx, wy = step.wx, step.wy
+    if type(wx) ~= "number" or type(wy) ~= "number" then
+        if step.map and type(step.x) == "number" and type(step.y) == "number"
+            and C_Map and C_Map.GetWorldPosFromMapPos and CreateVector2D then
+            local ok, reported, world = pcall(C_Map.GetWorldPosFromMapPos, step.map, CreateVector2D(step.x, step.y))
+            if ok and type(world) == "table" then
+                wx, wy = world.x or world[1], world.y or world[2]
+                if continent == nil then
+                    continent = JustLevelFlights.ContinentOf(step.map, reported)
+                end
+            end
+        end
+    end
+    if type(wx) ~= "number" or type(wy) ~= "number" then
+        return nil
+    end
+    return { wx = wx, wy = wy, continent = continent, map = step.map }
+end
+
+local function flightYards(from, to)
+    if not from or not to then
+        return nil
+    end
+    if from.continent == nil or to.continent == nil or from.continent ~= to.continent then
+        return nil
+    end
+    if type(from.wx) ~= "number" or type(from.wy) ~= "number"
+        or type(to.wx) ~= "number" or type(to.wy) ~= "number" then
+        return nil
+    end
+    local dx = from.wx - to.wx
+    local dy = from.wy - to.wy
+    return math.sqrt(dx * dx + dy * dy)
+end
+
+-- The reachable hop that leaves the shortest walk to the next step.
+-- Nil when this flight master is already as close, the hop is still unknown,
+-- or the savings stay under SAVINGS_YARDS. Learning the path you are standing
+-- at is not a flight; the step after it is.
+function JustLevelFlights.Suggest(observations, steps)
+    local current
+    local reachable = {}
+    for i = 1, #(observations or {}) do
+        local row = observations[i]
+        if type(row) == "table" then
+            local kind = JustLevelFlights.NodeKind(row.kind, row.state)
+            if kind == "CURRENT" and not current then
+                current = row
+            elseif kind == "REACHABLE" then
+                local node = catalogNode(row)
+                if node and node ~= catalogNode(current) then
+                    reachable[#reachable + 1] = { row = row, node = node }
+                end
+            end
+        end
+    end
+    local here = catalogNode(current)
+    local step
+    for i = 1, #(steps or {}) do
+        local candidate = steps[i]
+        if type(candidate) == "table" and not candidate.skipped
+            and (candidate.map or candidate.flightNode) then
+            if not (here and candidate.kind == "flight" and tonumber(candidate.flightNode) == here.id) then
+                step = candidate
+                break
+            end
+        end
+    end
+    if not step then
+        return nil
+    end
+    local place = placeOf(step)
+    if not place then
+        return nil
+    end
+    local best, bestWalk
+    for i = 1, #reachable do
+        local walk = flightYards(reachable[i].node, place)
+        if walk and (not bestWalk or walk < bestWalk) then
+            best = reachable[i]
+            bestWalk = walk
+        end
+    end
+    if not best then
+        return nil
+    end
+    local hereWalk = flightYards(here, place)
+    if not hereWalk or (hereWalk - bestWalk) < JustLevelFlights.SAVINGS_YARDS then
+        return nil
+    end
+    local title = step.title
+    if type(title) ~= "string" or title == "" then
+        title = step.detail
+    end
+    if type(title) ~= "string" or title == "" then
+        title = "Next"
+    end
+    return {
+        id = best.node.id,
+        slot = tonumber(best.row.slot),
+        name = best.node.name,
+        title = title,
+    }
+end
+
 local function readOpenTaxi()
     local list = {}
     local seenSlot = {}
@@ -456,7 +622,12 @@ local function readOpenTaxi()
                                 kind = value
                             end
                         end
-                        list[#list + 1] = { id = tonumber(node.nodeID), name = name, kind = kind }
+                        list[#list + 1] = {
+                            id = tonumber(node.nodeID),
+                            name = name,
+                            kind = JustLevelFlights.NodeKind(kind, node.state),
+                            slot = slot,
+                        }
                         if slot then
                             seenSlot[slot] = true
                         end
@@ -475,7 +646,8 @@ local function readOpenTaxi()
                 if named and type(name) == "string" then
                     list[#list + 1] = {
                         name = name,
-                        kind = typed and kind or nil,
+                        kind = JustLevelFlights.NodeKind(typed and kind or nil, nil),
+                        slot = slot,
                     }
                 end
             end
@@ -512,4 +684,243 @@ function JustLevelFlights.Detours(faction, class, origin, path)
     end
     local unknown = JustLevelFlights.Unknown(faction, class, JustLevelFlights.Saved())
     return JustLevelFlights.CloseEnough(unknown, origin, path)
+end
+
+local markedSlot
+local markedTitle
+local markedButton
+local markFrame
+local taxiHooked
+
+local function buttonSlot(button)
+    if type(button) ~= "table" then
+        return nil
+    end
+    local data = button.taxiNodeData
+    if type(data) == "table" then
+        local slot = tonumber(data.slotIndex)
+        if slot then
+            return slot
+        end
+    end
+    if type(button.GetID) ~= "function" then
+        return nil
+    end
+    local ok, id = pcall(button.GetID, button)
+    if ok then
+        return tonumber(id)
+    end
+    return nil
+end
+
+local function childButtons(frame)
+    if type(frame) ~= "table" or type(frame.GetChildren) ~= "function" then
+        return nil
+    end
+    local ok, children = pcall(function()
+        return { frame:GetChildren() }
+    end)
+    if ok and type(children) == "table" then
+        return children
+    end
+    return nil
+end
+
+local function findButton(slot)
+    slot = tonumber(slot)
+    if not slot then
+        return nil
+    end
+    local named = _G["TaxiButton" .. slot]
+    if type(named) == "table" then
+        return named
+    end
+    if FlightMapFrame then
+        local found
+        local function take(pin)
+            if buttonSlot(pin) == slot then
+                found = pin
+                return true
+            end
+            return false
+        end
+        if type(FlightMapFrame.EnumeratePinsByTemplate) == "function" then
+            pcall(function()
+                for pin in FlightMapFrame:EnumeratePinsByTemplate("FlightMap_FlightPointPinTemplate") do
+                    if take(pin) then
+                        break
+                    end
+                end
+            end)
+        end
+        if not found and type(FlightMapFrame.EnumerateAllPins) == "function" then
+            pcall(function()
+                for pin in FlightMapFrame:EnumerateAllPins() do
+                    if take(pin) then
+                        break
+                    end
+                end
+            end)
+        end
+        if found then
+            return found
+        end
+    end
+    local frames = { TaxiFrame, TaxiRouteMap, TaxiMap, FlightMapFrame }
+    for f = 1, #frames do
+        local pending = { frames[f] }
+        local depth = 0
+        while pending[1] and depth < 4 do
+            depth = depth + 1
+            local nextPending = {}
+            for i = 1, #pending do
+                local children = childButtons(pending[i])
+                for c = 1, #(children or {}) do
+                    local child = children[c]
+                    if buttonSlot(child) == slot then
+                        return child
+                    end
+                    nextPending[#nextPending + 1] = child
+                end
+            end
+            pending = nextPending
+        end
+    end
+    return nil
+end
+
+local function restoreRoute()
+    if markedSlot and TaxiNodeSetCurrent then
+        pcall(TaxiNodeSetCurrent, markedSlot)
+    end
+end
+
+local function hookTaxiMap()
+    if taxiHooked or type(hooksecurefunc) ~= "function" then
+        return
+    end
+    taxiHooked = true
+    if type(TaxiNodeOnButtonLeave) == "function" then
+        hooksecurefunc("TaxiNodeOnButtonLeave", restoreRoute)
+    end
+    if type(TaxiButton_OnLeave) == "function" then
+        hooksecurefunc("TaxiButton_OnLeave", restoreRoute)
+    end
+    if type(TaxiNodeOnButtonEnter) == "function" then
+        hooksecurefunc("TaxiNodeOnButtonEnter", function(button)
+            if not markedSlot or not GameTooltip or type(GameTooltip.AddLine) ~= "function" then
+                return
+            end
+            if buttonSlot(button) ~= markedSlot then
+                return
+            end
+            GameTooltip:AddLine(markedTitle or "Next", 1, 0.82, 0)
+            if GameTooltip.Show then
+                GameTooltip:Show()
+            end
+        end)
+    end
+end
+
+local function ensureMark(parent)
+    if markFrame then
+        return markFrame
+    end
+    if not CreateFrame or not parent then
+        return nil
+    end
+    local frame = CreateFrame("Frame", "JustLevelTaxiMark", parent)
+    frame:EnableMouse(false)
+    frame:SetSize(32, 32)
+    local ring = frame:CreateTexture(nil, "OVERLAY")
+    ring:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+    ring:SetBlendMode("ADD")
+    ring:SetVertexColor(1, 0.82, 0)
+    ring:SetPoint("CENTER")
+    frame.ring = ring
+    local label = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    label:SetPoint("BOTTOM", frame, "TOP", 0, -2)
+    label:SetTextColor(1, 0.82, 0)
+    label:SetText("Next")
+    frame.label = label
+    frame:Hide()
+    markFrame = frame
+    return frame
+end
+
+local function showMark(pick)
+    markedSlot = pick.slot
+    markedTitle = pick.title
+    if TaxiNodeSetCurrent then
+        pcall(TaxiNodeSetCurrent, pick.slot)
+    end
+    hookTaxiMap()
+    if markedButton and markedButton.UnlockHighlight then
+        pcall(markedButton.UnlockHighlight, markedButton)
+    end
+    markedButton = nil
+    local button = findButton(pick.slot)
+    if not button then
+        if markFrame then
+            markFrame:Hide()
+        end
+        return false
+    end
+    local frame = ensureMark(button)
+    if not frame then
+        return false
+    end
+    frame:SetParent(button)
+    frame:ClearAllPoints()
+    frame:SetPoint("CENTER", button, "CENTER", 0, 0)
+    local w, h = 16, 16
+    if type(button.GetSize) == "function" then
+        local ok, bw, bh = pcall(button.GetSize, button)
+        if ok and type(bw) == "number" and bw >= 8 then
+            w = bw
+            h = type(bh) == "number" and bh or bw
+        end
+    end
+    frame:SetSize(w + 14, h + 14)
+    if frame.ring then
+        frame.ring:SetSize((w + 14) * 1.6, (h + 14) * 1.6)
+    end
+    if type(button.GetFrameLevel) == "function" and frame.SetFrameLevel then
+        local ok, level = pcall(button.GetFrameLevel, button)
+        if ok and type(level) == "number" then
+            frame:SetFrameLevel(level + 5)
+        end
+    end
+    if frame.label then
+        frame.label:SetText("Next")
+    end
+    if button.LockHighlight then
+        pcall(button.LockHighlight, button)
+    end
+    markedButton = button
+    frame:Show()
+    return true
+end
+
+function JustLevelFlights.ClearSuggestion()
+    markedSlot = nil
+    markedTitle = nil
+    if markedButton and markedButton.UnlockHighlight then
+        pcall(markedButton.UnlockHighlight, markedButton)
+    end
+    markedButton = nil
+    if markFrame then
+        markFrame:Hide()
+    end
+end
+
+-- Mark the suggested hop on the open flight map. False when the pin is not
+-- drawn yet, so the caller can try again once the map finishes laying out.
+function JustLevelFlights.PaintSuggestion(steps)
+    local pick = JustLevelFlights.Suggest(readOpenTaxi(), steps)
+    if not pick or not pick.slot then
+        JustLevelFlights.ClearSuggestion()
+        return false
+    end
+    return showMark(pick)
 end

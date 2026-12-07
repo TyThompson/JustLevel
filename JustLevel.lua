@@ -68,6 +68,7 @@ local bagStamp
 local playerWorldSpot
 local movedFromRecalc
 local flightsDirty
+local airborne
 
 local RETRY_LIMIT = 6
 local SUBMIT_BURST = 4
@@ -556,6 +557,33 @@ function JustLevel.RoutingPaused()
     return JustLevelFilter.PausesRouting(instanceKind())
 end
 
+-- A taxi ride is not a new place. Zone lines and the relocate check would
+-- otherwise rescore from the air on the way to the hop you already took.
+function JustLevel.InFlight()
+    if not (JustLevelFlights and JustLevelFlights.OnTaxi and JustLevelFlights.OnTaxi()) then
+        return false
+    end
+    airborne = true
+    return true
+end
+
+local function resumeAfterFlight()
+    if not airborne or JustLevel.InFlight() then
+        return false
+    end
+    airborne = false
+    lastRouteOrigin = nil
+    lastRecalcAt = 0
+    routeKey = nil
+    if JustLevelData and JustLevelData.DropBuiltGuides then
+        JustLevelData.DropBuiltGuides()
+    elseif invalidateGuideData then
+        invalidateGuideData()
+    end
+    JustLevel.Refresh()
+    return true
+end
+
 function JustLevel.HubPaused()
     return ((GetTime and GetTime()) or 0) < hubPauseUntil
 end
@@ -573,9 +601,13 @@ function JustLevel.RecalcCooling()
     return recalcCooldownLeft() > 0
 end
 
--- Automatic recalculation waits for the hub pause, the post-recalc cooldown,
--- and about RELOCATE_YARDS from the last finished score.
+-- Automatic recalculation waits out a flight already in the air, the hub
+-- pause, the post-recalc cooldown, and about RELOCATE_YARDS from the last
+-- finished score.
 function JustLevel.RecalcBlocked()
+    if JustLevel.InFlight() then
+        return true
+    end
     if JustLevel.HubPaused() then
         return true
     end
@@ -632,6 +664,9 @@ local function noteInstancePause()
 end
 
 submitRoute = function(steps, resetBurst)
+    if JustLevel.InFlight() then
+        return
+    end
     if noteInstancePause() then
         JustLevel.routePending = true
         return
@@ -669,6 +704,9 @@ end
 -- The pane tick calls this so a kill or collect camp you walk into leads,
 -- and its target row shows, without waiting for a quest event.
 function JustLevel.SyncFront()
+    if JustLevel.InFlight() then
+        return false
+    end
     local steps = JustLevel.steps
     local meta = JustLevel.meta
     if type(steps) ~= "table" or type(meta) ~= "table" or meta.guide ~= JustLevelGuides.DYNAMIC then
@@ -713,7 +751,7 @@ local function continueRebuild()
     routeContinue = true
     C_Timer.After(0, function()
         routeContinue = false
-        if JustLevel.RoutingPaused() or JustLevel.HubPaused() then
+        if JustLevel.InFlight() or JustLevel.RoutingPaused() or JustLevel.HubPaused() then
             if JustLevelData.Invalidate then
                 JustLevelData.Invalidate()
             end
@@ -725,6 +763,10 @@ local function continueRebuild()
 end
 
 function JustLevel.Rebuild()
+    if JustLevel.InFlight() then
+        recalcSame = false
+        return
+    end
     if not JustLevelDB then
         recalcSame = false
         return
@@ -800,6 +842,9 @@ end
 -- A click updates the tab immediately. The route waits until the clicks pause,
 -- and a stream of updates still rebuilds within half a second.
 function JustLevel.Refresh(force)
+    if JustLevel.InFlight() then
+        return
+    end
     if noteInstancePause() and not force then
         return
     end
@@ -856,6 +901,9 @@ end
 -- Hub handoffs and the post-recalc cooldown use a timer. Distance waits for
 -- CheckRelocation once the timers are clear.
 scheduleRecalcResume = function()
+    if JustLevel.InFlight and JustLevel.InFlight() then
+        return
+    end
     if JustLevel.RoutingPaused and JustLevel.RoutingPaused() then
         return
     end
@@ -881,6 +929,9 @@ scheduleRecalcResume = function()
     recalcResumeArmed = true
     C_Timer.After(wait, function()
         recalcResumeArmed = false
+        if JustLevel.InFlight and JustLevel.InFlight() then
+            return
+        end
         if JustLevel.RoutingPaused and JustLevel.RoutingPaused() then
             return
         end
@@ -1094,6 +1145,12 @@ end
 function JustLevel.CheckRelocation()
     if not JustLevelDB or not JustLevelDB.enabled then
         return false
+    end
+    if JustLevel.InFlight() then
+        return false
+    end
+    if resumeAfterFlight() then
+        return true
     end
     if JustLevel.RoutingPaused and JustLevel.RoutingPaused() then
         return false
@@ -2169,6 +2226,8 @@ frame:RegisterEvent("QUEST_FINISHED")
 frame:RegisterEvent("BAG_UPDATE")
 frame:RegisterEvent("TAXIMAP_OPENED")
 frame:RegisterEvent("TAXIMAP_CLOSED")
+frame:RegisterEvent("PLAYER_CONTROL_LOST")
+frame:RegisterEvent("PLAYER_CONTROL_GAINED")
 frame:RegisterEvent("SPELLS_CHANGED")
 
 local function learnFlights()
@@ -2183,14 +2242,25 @@ end
 frame:SetScript("OnEvent", function(_, event, arg1)
     if event == "TAXIMAP_OPENED" then
         -- The node list is filled in this same event. Read now, and once more
-        -- after the client finishes laying the map out.
-        learnFlights()
+        -- after the client finishes laying the map out. The suggested hop is
+        -- marked the same way, once the pins exist.
+        local function paintFlight()
+            learnFlights()
+            if JustLevelFlights and JustLevelFlights.PaintSuggestion then
+                JustLevelFlights.PaintSuggestion(JustLevel and JustLevel.steps)
+            end
+        end
+        paintFlight()
         if C_Timer and C_Timer.After then
-            C_Timer.After(0, learnFlights)
+            C_Timer.After(0, paintFlight)
+            C_Timer.After(0.2, paintFlight)
         end
         return
     end
     if event == "TAXIMAP_CLOSED" then
+        if JustLevelFlights and JustLevelFlights.ClearSuggestion then
+            JustLevelFlights.ClearSuggestion()
+        end
         if flightsDirty then
             flightsDirty = false
             if JustLevelData and JustLevelData.DropBuiltGuides then
@@ -2375,8 +2445,28 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         pauseHubRouting(JustLevelFilter.HUB_PAUSE_SECONDS)
         return
     end
+    if event == "PLAYER_CONTROL_LOST" then
+        if not JustLevel.InFlight() and C_Timer and C_Timer.After then
+            C_Timer.After(0, function()
+                JustLevel.InFlight()
+            end)
+        end
+        return
+    end
+    if event == "PLAYER_CONTROL_GAINED" then
+        -- UnitOnTaxi can still read true on the same frame the client gives
+        -- control back. A short retry scores from the landing spot.
+        if not resumeAfterFlight() and airborne and C_Timer and C_Timer.After then
+            C_Timer.After(0, resumeAfterFlight)
+            C_Timer.After(0.5, resumeAfterFlight)
+        end
+        return
+    end
     if event == "ZONE_CHANGED_NEW_AREA" then
         if noteInstancePause() then
+            return
+        end
+        if JustLevel.InFlight() then
             return
         end
         -- Hearthstones and zone portals leave the old score behind.
