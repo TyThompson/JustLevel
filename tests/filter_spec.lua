@@ -2129,6 +2129,26 @@ check("questie and pathing addons are optional", toc:find("## OptionalDeps: Ques
 check("only questiedb is required", toc:find("## Dependencies: QuestieDB", 1, true) ~= nil and (toc:match("## Dependencies: ([^\r\n]+)") or "") == "QuestieDB")
 check("pathing loads with the addon", toc:find("\nJustLevelPath.lua\n", 1, true) ~= nil)
 check("the pathing arrow loads with the addon", toc:find("\nJustLevelArrow.lua\n", 1, true) ~= nil)
+check("the binding file stays out of the toc", not toc:find("Bindings.xml", 1, true))
+
+function checkRecalcBinding()
+    local bindingsFile = io.open("Bindings.xml", "r")
+    local bindings = bindingsFile:read("*a")
+    bindingsFile:close()
+    local _, bindingHeaders = bindings:gsub('header="JUSTLEVEL"', "")
+    check("the recalc binding is its own key bindings section", bindings:find('<Binding name="JUSTLEVEL_RECALCULATE" header="JUSTLEVEL">', 1, true) ~= nil)
+    check("the key bindings section is declared once", bindingHeaders == 1)
+    check("the recalc binding presses JustLevelBindingRecalculate", bindings:find("JustLevelBindingRecalculate();", 1, true) ~= nil)
+
+    local mainFile = io.open("JustLevel.lua", "r")
+    local main = mainFile:read("*a")
+    mainFile:close()
+    check("the key bindings menu names JustLevel", main:find('_G["BINDING_HEADER_JUSTLEVEL"] = "JustLevel"', 1, true) ~= nil)
+    check("the key bindings menu names the recalc key", main:find('_G["BINDING_NAME_JUSTLEVEL_RECALCULATE"] = "Recalculate route"', 1, true) ~= nil)
+    check("the binding handler is global", main:find("function JustLevelBindingRecalculate()", 1, true) ~= nil)
+    check("slash recalc uses the binding action", main:find("JustLevel.Recalculate()", 1, true) ~= nil)
+end
+checkRecalcBinding()
 
 function checkPathing()
 dofile("JustLevelPath.lua")

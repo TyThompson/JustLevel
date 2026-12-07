@@ -26,6 +26,10 @@ local DEFAULTS = {
 JustLevel = JustLevel or {}
 JustLevel.skip = {}
 
+-- Key Bindings UI labels (Bindings.xml). Assign the key under Key Bindings → JustLevel.
+_G["BINDING_HEADER_JUSTLEVEL"] = "JustLevel"
+_G["BINDING_NAME_JUSTLEVEL_RECALCULATE"] = "Recalculate route"
+
 local routeKey
 local clearedKey
 local blockedKey
@@ -1676,17 +1680,7 @@ function JustLevel.Slash(text)
         return
     end
     if command == "recalc" or command == "rebuild" then
-        -- Score where you are now. Which quests belong to the dungeon is unchanged,
-        -- and a path already drawn to the same door stays put.
-        lastRouteOrigin = nil
-        lastRecalcAt = 0
-        if JustLevelData.DropBuiltGuides then
-            JustLevelData.DropBuiltGuides()
-        else
-            invalidateGuideData()
-        end
-        JustLevel.Refresh(true)
-        say("Recalculating.")
+        JustLevel.Recalculate()
         return
     end
     local named = JustLevelGuides.Find(text) or JustLevelGuides.Find(command)
@@ -1706,7 +1700,26 @@ function JustLevel.Slash(text)
     say("/jl arrow toggles the pathing arrow. /jl arrow status explains it.")
     say("/jl theme lists the quest log colors. /jl fade N sets both windows.")
     say("/jl debug toggles recalculation timing in chat.")
-    say("/jl recalc scores the route now.")
+    say("/jl recalc scores the route now. Set that key under Key Bindings, JustLevel.")
+end
+
+-- Scores the route from where you are now. /jl recalc and the key binding
+-- both call this. Which quests belong to the dungeon stays as it is, and a
+-- path already drawn to the same door stays put.
+function JustLevel.Recalculate()
+    lastRouteOrigin = nil
+    lastRecalcAt = 0
+    if JustLevelData.DropBuiltGuides then
+        JustLevelData.DropBuiltGuides()
+    else
+        invalidateGuideData()
+    end
+    JustLevel.Refresh(true)
+    say("Recalculating.")
+end
+
+function JustLevelBindingRecalculate()
+    JustLevel.Recalculate()
 end
 
 -- Automation only touches a quest the open guide is recommending.
