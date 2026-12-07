@@ -32,6 +32,8 @@ publish({
     blurb = "Level 48 · Alliance · Drakefire Amulet",
     search = "Onyxia Drakefire Amulet attune key Blackrock",
     aliases = { "onyxia", "ony" },
+    icon = "Interface\\Icons\\INV_Jewelry_Talisman_11",
+    item = 16309,
     faction = "Alliance",
     level = 48,
     quests = {
@@ -101,6 +103,8 @@ publish({
     name = "Onyxia",
     blurb = "Level 55 · Horde · Drakefire Amulet",
     search = "Onyxia Drakefire Amulet attune key Blackrock Rexxar",
+    icon = "Interface\\Icons\\INV_Jewelry_Talisman_11",
+    item = 16309,
     faction = "Horde",
     level = 55,
     quests = {

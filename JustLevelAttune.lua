@@ -1,7 +1,8 @@
 -- Attunement chains. Same quest shape as a class chain: ClassChain walks every
 -- unfinished quest, and the pane keeps the first eight steps.
--- Each chain is a file in Attune/. Onyxia ends when the Drakefire Amulet is
--- earned. Molten Core ends at Attunement to the Core.
+-- Each chain is a file in Attune/. Onyxia carries the Drakefire Amulet icon and
+-- item id for its guide card, and ends when that amulet is earned. Molten Core
+-- ends at Attunement to the Core.
 
 JustLevelAttune = JustLevelAttune or {}
 JustLevelGuides = JustLevelGuides or {}
