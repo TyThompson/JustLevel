@@ -44,4 +44,4 @@ The window opens at a third of the screen. Drag the triangle in the bottom right
 - `/jl arrow` toggles the pathing arrow. `/jl arrow status` says why it is hidden.
 - `/jl escort` toggles escorts. `/jl dungeon` toggles picking up every dungeon quest in range.
 
-Requires Questie (and QuestieDB) and Shortest Path Forever. EasyFind and its GPS extension are optional. Pick the pathing addon under Options or with `/jl path`. The pane still lists steps if the one you picked is missing; it just does not draw the route. The pathing arrow still points at the current step.
+Requires Questie (and QuestieDB). Shortest Path Forever, EasyFind, and EasyFind's GPS extension are optional. Pick the pathing addon under Options or with `/jl path`. The pane still lists steps if the one you picked is missing; it just does not draw the route. The pathing arrow still points at the current step.
