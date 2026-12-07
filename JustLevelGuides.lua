@@ -1510,12 +1510,62 @@ local function completionSet(done, ids)
     return set
 end
 
+-- Answers from the client, kept until the spellbook changes. Opening the
+-- guide list asks once per spell instead of once per card.
+local knownSpells = {}
+
+function JustLevelGuides.ForgetSpells()
+    knownSpells = {}
+end
+
+local function askSpellKnown(spellId)
+    if C_SpellBook and C_SpellBook.IsSpellKnown then
+        local ok, known = pcall(C_SpellBook.IsSpellKnown, spellId)
+        if ok then
+            return true, known and true or false
+        end
+    end
+    if IsPlayerSpell then
+        local ok, known = pcall(IsPlayerSpell, spellId)
+        if ok then
+            return true, known and true or false
+        end
+    end
+    return false, false
+end
+
+function JustLevelGuides.KnowsSpell(spellId)
+    if type(spellId) ~= "number" or spellId <= 0 then
+        return false
+    end
+    local cached = knownSpells[spellId]
+    if cached ~= nil then
+        return cached
+    end
+    local asked, known = askSpellKnown(spellId)
+    if not asked then
+        return false
+    end
+    knownSpells[spellId] = known
+    return known
+end
+
+-- The spell drawn beside the class icon. Already knowing it finishes the card.
+function JustLevelGuides.SpellFinished(guide)
+    local reward = type(guide) == "table" and guide.reward
+    if type(reward) ~= "table" or reward.kind ~= "spell" then
+        return false
+    end
+    return JustLevelGuides.KnowsSpell(reward.id)
+end
+
 -- A chain is finished when every quest the character has to turn in is turned in.
--- Faction splits count the side this character walks, which is the same end
--- the step list uses. done is a questId set, a function, or nil to ask the log.
--- A profession is finished once its skill cap is 300. A dungeon is finished once
--- its guide has cleared its quests. Guides without a fixed chain, such as
--- Leveling, stay unfinished.
+-- A class card is also finished when the character already knows the spell it
+-- teaches. Faction splits count the side this character walks, which is the
+-- same end the step list uses. done is a questId set, a function, or nil to
+-- ask the log. A profession is finished once its skill cap is 300. A dungeon
+-- is finished once its guide has cleared its quests. Guides without a fixed
+-- chain, such as Leveling, stay unfinished.
 function JustLevelGuides.IsFinished(guide, player, done)
     if type(guide) ~= "table" then
         return false
@@ -1535,6 +1585,9 @@ function JustLevelGuides.IsFinished(guide, player, done)
         return (tonumber(skill.maxRank) or 0) >= 300
     end
     if type(guide.quests) == "table" and #guide.quests > 0 then
+        if JustLevelGuides.SpellFinished(guide) then
+            return true
+        end
         local ids = {}
         for q = 1, #guide.quests do
             local group = chainIds(guide.quests[q])

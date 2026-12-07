@@ -2064,6 +2064,7 @@ frame:RegisterEvent("QUEST_FINISHED")
 frame:RegisterEvent("BAG_UPDATE")
 frame:RegisterEvent("TAXIMAP_OPENED")
 frame:RegisterEvent("TAXIMAP_CLOSED")
+frame:RegisterEvent("SPELLS_CHANGED")
 
 local function learnFlights()
     if not (JustLevelFlights and JustLevelFlights.ObserveOpen) then
@@ -2146,6 +2147,9 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         hookQuestie()
         if JustLevelProfessions.Invalidate then
             JustLevelProfessions.Invalidate()
+        end
+        if JustLevelGuides.ForgetSpells then
+            JustLevelGuides.ForgetSpells()
         end
         -- Zoning into an instance keeps the list already on screen. A reload
         -- inside one still builds that list, without asking the pathing addon.
@@ -2251,6 +2255,29 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         lastRouteOrigin = nil
         lastRecalcAt = 0
         routeKey = nil
+    end
+    if event == "SPELLS_CHANGED" then
+        -- Rebuild the open chain only when its spell was gained or lost.
+        -- The guide list still rereads, and those answers stay cached.
+        local current = JustLevelDB and JustLevelGuides.ById(JustLevelDB.guide)
+        local reward = current and current.reward
+        local spellId = type(reward) == "table" and reward.kind == "spell" and reward.id or nil
+        local wasKnown = spellId and JustLevelGuides.KnowsSpell and JustLevelGuides.KnowsSpell(spellId)
+        if JustLevelGuides.ForgetSpells then
+            JustLevelGuides.ForgetSpells()
+        end
+        local nowKnown = spellId and JustLevelGuides.KnowsSpell and JustLevelGuides.KnowsSpell(spellId)
+        if spellId and wasKnown ~= nowKnown then
+            if JustLevelData and JustLevelData.DropBuiltGuides then
+                JustLevelData.DropBuiltGuides()
+            end
+            routeKey = nil
+            JustLevel.Refresh(true)
+        end
+        if JustLevelUI.RefreshGuides then
+            JustLevelUI.RefreshGuides()
+        end
+        return
     end
     if event == "SKILL_LINES_CHANGED" then
         if JustLevelProfessions.Scanning and JustLevelProfessions.Scanning() then

@@ -2892,6 +2892,12 @@ function JustLevelUI.RefreshChrome()
     end
 end
 
+function JustLevelUI.RefreshGuides()
+    if picker and picker.IsShown and picker:IsShown() then
+        refreshPicker()
+    end
+end
+
 local function savePickerPoint(frame)
     local point, _, relativePoint, x, y = frame:GetPoint(1)
     if point and x and y then
