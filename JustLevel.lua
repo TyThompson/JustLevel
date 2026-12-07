@@ -14,6 +14,7 @@ local DEFAULTS = {
     autoComplete = false,
     pathing = "spf",
     arrow = true,
+    showQuestLevel = true,
     transparency = 0,
     targetTransparency = 0,
     theme = "gold",
