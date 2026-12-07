@@ -116,12 +116,29 @@ local function placeFromStep(step)
     }
 end
 
+-- JustLevel's owner id for Shortest Path Forever. Guidance is only trusted
+-- while that route is still on the first stop; a later stop would pull the
+-- arrow off step 1 in the quest log.
+local SPF_OWNER = "JustLevel"
+
 local function placeFromGuidance()
     local api = ShortestPathForever and ShortestPathForever.API
     if type(api) ~= "table" or type(api.Guidance) ~= "function" then
         return nil
     end
     if type(api.version) ~= "number" or api.version < 1 or api.version > 2 then
+        return nil
+    end
+    -- Without CurrentStop, Guidance may belong to another route. Stay on the step.
+    if type(api.CurrentStop) ~= "function" then
+        return nil
+    end
+    local stopOk, index = pcall(api.CurrentStop, SPF_OWNER)
+    if not (stopOk and type(index) == "number") then
+        return nil
+    end
+    -- SPF advanced past the first submitted stop; the quest log's step 1 leads.
+    if index ~= 1 then
         return nil
     end
     local ok, point = pcall(api.Guidance)

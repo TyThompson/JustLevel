@@ -1260,7 +1260,7 @@ end
 
 -- Every kill/collect camp you are standing in, including overlapping quests:
 -- one shared target list with each mob's progress from the first camp that
--- named it.
+-- named it. Camps for a quest still waiting on its pickup stay off the board.
 function JustLevel.CampTargetBoard(steps)
     if not JustLevelFilter.MergeCampNames then
         return nil
@@ -1268,7 +1268,8 @@ function JustLevel.CampTargetBoard(steps)
     local entries, byName = {}, {}
     for i = 1, #(steps or {}) do
         local step = steps[i]
-        if step and not step.skipped then
+        if step and not step.skipped
+            and not (JustLevelFilter.PendingPickup and JustLevelFilter.PendingPickup(steps, step.questId)) then
             local state = JustLevel.KillTargetState(step)
             if state and state.inArea then
                 entries[#entries + 1] = {

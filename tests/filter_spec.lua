@@ -802,7 +802,8 @@ local function hasIndex(list, value)
     return false
 end
 
-check("a short tab stays at the floor", JustLevelUI.TabWidth("Dynamic") == 78)
+check("a short tab stays at the floor", JustLevelUI.TabWidth("Leveling") == 84)
+check("the leveling guide keeps its tab name", JustLevelGuides.ById("dynamic").name == "Leveling")
 check("a profession tab keeps room beside its icon", JustLevelUI.TabWidth("Leatherworking", "Interface\\Icons\\Trade_LeatherWorking") == JustLevelUI.TabWidth("Leatherworking") + 18)
 check("an empty icon does not widen the tab", JustLevelUI.TabWidth("Alchemy", "") == JustLevelUI.TabWidth("Alchemy"))
 check("a long tab grows by the icon and still caps", JustLevelUI.TabWidth(string.rep("W", 30), "icon") == JustLevelUI.TabWidth(string.rep("W", 30)) + 18)
@@ -1215,6 +1216,10 @@ local blockedSame = JustLevelFilter.PreferKillArea({ sameQuestPickup, sameQuestC
 end)
 check("a collect stays behind its own quest's pickup",
     blockedSame[1] == sameQuestPickup and blockedSame[2] == sameQuestCollect)
+check("a pending pickup is detected for that quest",
+    JustLevelFilter.PendingPickup({ sameQuestPickup, sameQuestCollect }, 2098))
+check("an owned camp has no pending pickup",
+    not JustLevelFilter.PendingPickup({ otherCamp }, 986))
 local pulledOther = JustLevelFilter.PreferKillArea({ sameQuestPickup, sameQuestCollect, otherCamp }, function(step)
     return step == sameQuestCollect or step == otherCamp
 end)
@@ -1975,9 +1980,16 @@ GetTime = nil
 check("turn delta takes the short way round", math.abs(JustLevelArrow.TurnDelta(0.1, math.pi * 2 - 0.1) - 0.2) < 0.0001)
 check("bearing faces the pin", math.abs(JustLevelArrow.Bearing(0, 0, 1, 0)) < 0.0001)
 
+local spfStop = 1
 ShortestPathForever = {
     API = {
         version = 2,
+        CurrentStop = function(owner)
+            if owner == "JustLevel" then
+                return spfStop
+            end
+            return nil
+        end,
         Guidance = function()
             return { map = 1429, x = 0.55, y = 0.44, title = "Bend" }
         end,
@@ -1985,6 +1997,13 @@ ShortestPathForever = {
 }
 local guided = JustLevelArrow.AimPlace({ { map = 1429, x = 0.1, y = 0.2, title = "Step" } }, "spf")
 check("shortest path aims at guidance", guided and guided.source == "spf" and guided.x == 0.55 and guided.title == "Bend")
+spfStop = 3
+local ahead = JustLevelArrow.AimPlace({
+    { map = 1429, x = 0.1, y = 0.2, title = "Blackwood", routeTitle = "Blackwood" },
+    { map = 1429, x = 0.4, y = 0.5, title = "Gyromast's Retrieval" },
+}, "spf")
+check("a later SPF stop keeps the arrow on step 1", ahead and ahead.source == "step" and ahead.title == "Blackwood" and ahead.x == 0.1)
+spfStop = 1
 ShortestPathForever.API.Guidance = function()
     return nil, "paused"
 end
@@ -1995,6 +2014,12 @@ local afterSkip = JustLevelArrow.AimPlace({
     { map = 1429, x = 0.1, y = 0.2, title = "Next", routeTitle = "Next" },
 }, "spf")
 check("a skipped step is not the aim", afterSkip and afterSkip.title == "Next")
+ShortestPathForever.API.CurrentStop = nil
+ShortestPathForever.API.Guidance = function()
+    return { map = 1429, x = 0.55, y = 0.44, title = "Stray" }
+end
+local unowned = JustLevelArrow.AimPlace({ { map = 1429, x = 0.1, y = 0.2, title = "Step", routeTitle = "Owned" } }, "spf")
+check("guidance without ownership falls back to the step", unowned and unowned.source == "step" and unowned.title == "Owned")
 
 gpsDest = { mapID = 1431, x = 0.7, y = 0.8, name = "GPS" }
 local gpsAim = JustLevelArrow.AimPlace({ { map = 1429, x = 0.1, y = 0.2, title = "Step" } }, "easyfind")

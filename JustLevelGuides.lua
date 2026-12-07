@@ -26,7 +26,7 @@ JustLevelGuides.BY_DUNGEON = {}
 JustLevelGuides.LIST = {
     {
         id = "dynamic",
-        name = "Dynamic",
+        name = "Leveling",
         blurb = "Shortest route that still finishes every objective",
         group = "Leveling",
     },
@@ -150,7 +150,7 @@ function JustLevelGuides.NormalizeTabs(tabs, active)
 end
 
 -- "Dungeon quests" used to be its own guide. A saved copy becomes the pickup
--- setting, and that tab becomes Dynamic.
+-- setting, and that tab becomes Leveling.
 function JustLevelGuides.MigrateSaved(db)
     if type(db) ~= "table" then
         return
@@ -1122,7 +1122,7 @@ end
 -- Faction splits count the side this character walks, which is the same end
 -- the step list uses. done is a questId set, a function, or nil to ask the log.
 -- A profession is finished once its skill cap is 300. Guides without a fixed
--- chain, such as Dynamic, stay unfinished.
+-- chain, such as Leveling, stay unfinished.
 function JustLevelGuides.IsFinished(guide, player, done)
     if type(guide) ~= "table" then
         return false
