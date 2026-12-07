@@ -4014,7 +4014,7 @@ function JustLevelUI.BuildOptions()
         row:SetSize(TRACK_W, 36)
         row:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -6)
         local label = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-        label:SetPoint("LEFT", 4, 0)
+        label:SetPoint("LEFT", 0, 0)
         label:SetJustifyH("LEFT")
         label:SetText(labelText)
         local useModern = (MenuUtil ~= nil) and (WowStyle1DropdownMixin ~= nil)
@@ -4128,10 +4128,10 @@ function JustLevelUI.BuildOptions()
         end
         onChanged()
     end)
-    local pathHint = hintUnder(pathRow, "Shortest Path Forever is the default. EasyFind walks the route through its GPS extension. The list still shows when the one you pick is not installed.", 4, -2)
+    local pathHint = hintUnder(pathRow, "Shortest Path Forever is the default. EasyFind walks the route through its GPS extension. The list still shows when the one you pick is not installed.", 0, -2)
 
     local pathConflict = page:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    pathConflict:SetPoint("TOPLEFT", pathHint, "BOTTOMLEFT", 4, -6)
+    pathConflict:SetPoint("TOPLEFT", pathHint, "BOTTOMLEFT", 0, -6)
     pathConflict:SetWidth(480)
     pathConflict:SetJustifyH("LEFT")
     pathConflict:SetTextColor(1, 0.45, 0.4)
@@ -4152,8 +4152,8 @@ function JustLevelUI.BuildOptions()
     end
     refreshPathConflict()
 
-    -- The route hint and the conflict line each sit 4px right of the section.
-    local arrowCheck = placeCheck(pathConflict, "Show the pathing arrow", "arrow", -8, JustLevelUI.CheckBackset(8, CHECK_NUDGE))
+    -- The route row, its note, and the conflict line share the section's left edge.
+    local arrowCheck = placeCheck(pathConflict, "Show the pathing arrow", "arrow", -8, CHECK_NUDGE)
     local arrowHint = hintUnder(arrowCheck, "JustLevel draws the arrow under your character along the next bend of the path, from Shortest Path Forever or EasyFind, and from the current step when those stay quiet. Drag to move it. Right-click to reset. /jl arrow status explains a missing arrow.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
 
     local uiLabel = sectionUnder(arrowHint, "UI")
@@ -4177,9 +4177,9 @@ function JustLevelUI.BuildOptions()
         JustLevelUI.ApplyTheme()
     end)
     themeChoiceRefresh = themeRow.Refresh
-    local themeHint = hintUnder(themeRow, "Colors the open tab, its close mark, and the + , gear, and close buttons at the top of the quest log. Class colors are free picks; you are not locked to your own class.", 4, -2)
+    local themeHint = hintUnder(themeRow, "Colors the open tab, its close mark, and the + , gear, and close buttons at the top of the quest log. Class colors are free picks; you are not locked to your own class.", 0, -2)
 
-    local levelCheck = placeCheck(themeHint, "Show quest level on tasks", "showQuestLevel", -8, JustLevelUI.CheckBackset(4, CHECK_NUDGE))
+    local levelCheck = placeCheck(themeHint, "Show quest level on tasks", "showQuestLevel", -8, CHECK_NUDGE)
     local levelHint = hintUnder(levelCheck, "Appends the quest level in parentheses after each task name, like Gather Boar Meat (5). An elite quest adds a plus, like The Legend of Stalvan (19)+.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
 
     local fadeBox
@@ -4230,7 +4230,9 @@ function JustLevelUI.BuildOptions()
     targetFade:SetPoint("TOPLEFT", fade, "BOTTOMLEFT", 0, -36)
 
     local matchLabel = page:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-    matchLabel:SetPoint("TOPLEFT", targetFade, "BOTTOMLEFT", 0, -16)
+    -- The slider frame sits 4px right of the section so its low label, drawn
+    -- 4px left of the frame, meets that edge. This label uses the same inset.
+    matchLabel:SetPoint("TOPLEFT", targetFade, "BOTTOMLEFT", -4, -16)
     matchLabel:SetText("Both windows")
     fadeBox = CreateFrame("EditBox", "JustLevelFadeBoth", page, "InputBoxTemplate")
     fadeBox:SetSize(48, 20)
