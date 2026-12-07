@@ -24,6 +24,7 @@ local areaToUiCache
 local parentZoneCache
 local giverCache = {}
 local dropCache = {}
+local workCache = {}
 local itemStartByQuest
 local itemQuestByItem
 
@@ -40,6 +41,10 @@ function JustLevelData.Invalidate()
     parentZoneCache = nil
     giverCache = {}
     dropCache = {}
+    workCache = {}
+    rowGrouped = nil
+    rowGroupedSource = nil
+    rowGroupedReady = false
 end
 
 
@@ -1972,8 +1977,9 @@ local function appendDropIds(list, seen, raw)
 end
 
 -- Quest items that start a quest by dropping. Nil when an NPC or object
--- gives the quest, or when the item has no drop. zones are the spawn areas
--- plus their parents, so a subzone still claims the instance.
+-- gives the quest and no item starts it, or when the item has no drop.
+-- An item start still counts when an NPC is also listed. zones are the spawn
+-- areas plus their parents, so a subzone still claims the instance.
 local function starterDrop(questId)
     local cached = dropCache[questId]
     if cached ~= nil then
@@ -1981,11 +1987,14 @@ local function starterDrop(questId)
     end
     local quest = dbQuest()
     local givers = call(quest.startedBy, questId)
-    if #idsOf(givers, 1) > 0 or #idsOf(givers, 2) > 0 then
+    ensureItemStarts()
+    local listed = idsOf(givers, 3)
+    local indexed = itemStartByQuest and itemStartByQuest[questId]
+    local hasItem = #listed > 0 or (type(indexed) == "table" and #indexed > 0)
+    if (#idsOf(givers, 1) > 0 or #idsOf(givers, 2) > 0) and not hasItem then
         dropCache[questId] = false
         return nil
     end
-    ensureItemStarts()
     local seenItem = {}
     local itemIds = {}
     local function addItem(id)
@@ -2072,9 +2081,20 @@ local function starterDrop(questId)
     return info
 end
 
--- A loot step for a starter item that drops in this instance. The pin stays
--- insideDungeon so the world route stops at the entrance.
-local function dropStep(questId, name, level, origin, dungeon)
+local function placeInDungeon(place, dungeon)
+    if type(place) ~= "table" or not dungeon or not dungeon.areaSet then
+        return false
+    end
+    local parent = areaParent(place.areaId)
+    if dungeon.areaSet[place.areaId] or (parent and dungeon.areaSet[parent]) then
+        return true
+    end
+    return false
+end
+
+-- A loot step for the item that starts the quest. Inside drops stay behind
+-- the door. A drop out in the world is gathered before the entrance.
+local function starterLootStep(questId, name, level, origin, dungeon, wantInside)
     local info = starterDrop(questId)
     if not info then
         return nil
@@ -2082,8 +2102,7 @@ local function dropStep(questId, name, level, origin, dungeon)
     local mine = {}
     for i = 1, #info.places do
         local place = info.places[i]
-        local parent = areaParent(place.areaId)
-        if dungeon.areaSet[place.areaId] or (parent and dungeon.areaSet[parent]) then
+        if placeInDungeon(place, dungeon) == wantInside then
             mine[#mine + 1] = place
         end
     end
@@ -2105,9 +2124,17 @@ local function dropStep(questId, name, level, origin, dungeon)
         end
     end
     step.targets = targetsFrom(ids)
-    applyPlace(step, place, true)
-    step.insideDungeon = true
+    applyPlace(step, place, wantInside)
+    step.insideDungeon = wantInside and true or false
     return finishStep(step, 1)
+end
+
+local function dropStep(questId, name, level, origin, dungeon)
+    return starterLootStep(questId, name, level, origin, dungeon, true)
+end
+
+local function outsideDropStep(questId, name, level, origin, dungeon)
+    return starterLootStep(questId, name, level, origin, dungeon, false)
 end
 
 -- Use a quest item you already hold. It has no pin: you do it where you stand,
@@ -2154,6 +2181,97 @@ local function playerInsideDungeon(dungeon)
         or string.find(want, inst, 1, true) ~= nil
 end
 
+-- Areas where the quest is completed: objective spawns, the trigger, and the
+-- turn-in. Parents are included so a subzone still claims the instance. The
+-- starter's own drop is not work; that lives on the drop list.
+local function workZones(questId)
+    local cached = workCache[questId]
+    if cached ~= nil then
+        return cached or nil
+    end
+    local zones, seen = {}, {}
+    local function rememberArea(areaId)
+        areaId = tonumber(areaId) or areaId
+        if type(areaId) ~= "number" or areaId <= 0 or seen[areaId] then
+            return
+        end
+        seen[areaId] = true
+        zones[#zones + 1] = areaId
+        local parent = areaParent(areaId)
+        if parent and parent ~= areaId then
+            rememberArea(parent)
+        end
+    end
+    local function rememberSpawns(spawns)
+        if type(spawns) ~= "table" then
+            return
+        end
+        for areaId in pairs(spawns) do
+            rememberArea(areaId)
+        end
+    end
+    local buckets = bucketsFor(questId)
+    local npc = dbNpc()
+    local object = dbObject()
+    local item = dbItem()
+    local function addNpc(npcId)
+        rememberSpawns(npc and call(npc.spawns, npcId))
+    end
+    local function addObject(objectId)
+        rememberSpawns(object and call(object.spawns, objectId))
+    end
+    for i = 1, #buckets.monster do
+        local ids = buckets.monster[i].ids or {}
+        for j = 1, #ids do
+            addNpc(ids[j])
+        end
+    end
+    for i = 1, #buckets.object do
+        local ids = buckets.object[i].ids or {}
+        for j = 1, #ids do
+            addObject(ids[j])
+        end
+    end
+    for i = 1, #buckets.item do
+        local ids = buckets.item[i].ids or {}
+        for j = 1, #ids do
+            local itemId = ids[j]
+            local drops = item and call(item.npcDrops, itemId)
+            if type(drops) == "table" then
+                for _, npcId in ipairs(drops) do
+                    addNpc(npcId)
+                end
+            end
+            local objects = item and call(item.objectDrops, itemId)
+            if type(objects) == "table" then
+                for _, objectId in ipairs(objects) do
+                    addObject(objectId)
+                end
+            end
+        end
+    end
+    local quest = dbQuest()
+    local trigger = call(quest.triggerEnd, questId)
+    if type(trigger) == "table" then
+        rememberSpawns(trigger[2])
+    end
+    local turnin = call(quest.finishedBy, questId)
+    local turnNpcs = idsOf(turnin, 1)
+    for i = 1, #turnNpcs do
+        addNpc(turnNpcs[i])
+    end
+    local turnObjects = idsOf(turnin, 2)
+    for i = 1, #turnObjects do
+        addObject(turnObjects[i])
+    end
+    if #zones == 0 then
+        workCache[questId] = false
+        return nil
+    end
+    workCache[questId] = zones
+    return zones
+end
+
 -- One pass over every available quest, then each dungeon guide reads its own ids.
 -- The available set is edited in place, so a quest-log change drops this index.
 local function questEntry(questId, zone)
@@ -2161,6 +2279,10 @@ local function questEntry(questId, zone)
     local info = starterDrop(questId)
     if info and type(info.zones) == "table" then
         entry.drops = info.zones
+    end
+    local work = workZones(questId)
+    if work then
+        entry.work = work
     end
     return entry
 end
@@ -2228,10 +2350,12 @@ local function rowsByDungeon(rows)
 end
 
 -- A quest item you already hold is used first, so the quest is accepted
--- before you go in. Outdoor pickups follow, nearest first, then the closest
--- entrance. A quest item that still has to drop inside is listed after the
--- door. Givers who only stand inside the instance are left out: you meet
--- them after you enter.
+-- before you go in. Outdoor pickups follow, nearest first, including a
+-- starter that still has to be looted outside the instance. Then the closest
+-- entrance. A quest item that only drops inside is listed after the door.
+-- Givers who only stand inside the instance are left out: you meet them
+-- after you enter. A quest finished in the instance counts even when the
+-- starter drops somewhere else.
 local metaFor
 local function buildDungeonGuide(dungeon, settings, origin, travel, playerLevel)
     local inLog = {}
@@ -2256,6 +2380,9 @@ local function buildDungeonGuide(dungeon, settings, origin, travel, playerLevel)
             step = useStarterStep(questId, name, level, item, true)
         else
             step = dropStep(questId, name, level, origin, dungeon)
+            if not (step and step.map) then
+                step = outsideDropStep(questId, name, level, origin, dungeon)
+            end
             if not (step and step.map) then
                 step = giverStep(questId, name, level, "pickup", origin)
                 if not (step and step.map and not step.insideDungeon) then
@@ -2289,17 +2416,22 @@ local function buildDungeonGuide(dungeon, settings, origin, travel, playerLevel)
             end
         end
     end
-    -- Questie can miss an item you already hold. If it starts a quest for
-    -- this dungeon and the quest is in the level window, use it before the door.
+    -- Questie's available list often leaves out a quest you start from an item.
+    -- When the work is in this dungeon, gather the item if it is still out in
+    -- the world, or use it when it is already in your bags.
+    ensureItemStarts()
     local extra = {}
-    for questId in pairs(held) do
-        extra[#extra + 1] = questId
+    if type(itemStartByQuest) == "table" then
+        for questId in pairs(itemStartByQuest) do
+            extra[#extra + 1] = questId
+        end
     end
     table.sort(extra)
     for i = 1, #extra do
         local questId = extra[i]
-        if not picked[questId] and dungeonClaims(questId, dungeon)
-            and JustLevelFilter.QuestAcceptable(acceptFacts(questId), ctx) then
+        if not picked[questId]
+            and JustLevelFilter.QuestAcceptable(acceptFacts(questId), ctx)
+            and dungeonClaims(questId, dungeon) then
             local level = questLevelOf(questId)
             if passesLevel(questId, level, playerLevel, settings, true) then
                 addPick(questId)
