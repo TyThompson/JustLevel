@@ -64,6 +64,7 @@ Attune/Onyxia.lua
 Attune/MoltenCore.lua
 JustLevelPath.lua
 JustLevelArrow.lua
+JustLevelFlights.lua
 JustLevelData.lua
 JustLevelUI.lua
 JustLevel.lua

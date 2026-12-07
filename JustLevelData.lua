@@ -2965,6 +2965,8 @@ local function guideCacheKey(settings, guide, origin, faction, skillStamp)
         tostring(y),
         skillStamp or "",
         table.concat(skipped, ","),
+        (guide == JustLevelGuides.DYNAMIC and JustLevelFlights and JustLevelFlights.Stamp)
+            and JustLevelFlights.Stamp(JustLevelFlights.Saved()) or "",
     }, "|")
 end
 
@@ -3006,6 +3008,16 @@ local function continueBest(job)
     local ordered = path or {}
     if done then
         ordered = JustLevelFilter.SpliceQuestChains(ordered, job.optional or {}, job.origin, travel, 4)
+        -- An unlearned flight path joins the route when the extra walk is short.
+        -- Known paths stay out; those are cached once a flight master is opened.
+        if JustLevelFlights and JustLevelFlights.Detours then
+            local detours = JustLevelFlights.Detours(job.faction, job.class, job.origin, ordered)
+            if #detours > 0 then
+                ordered = JustLevelFilter.SpliceDetours(
+                    ordered, detours, job.origin, travel, JustLevelFlights.DETOUR_SECONDS
+                )
+            end
+        end
         routeJob = nil
     end
     local steps = {}
@@ -3571,6 +3583,8 @@ function JustLevelData.Build(settings)
         guide = guide,
         playerLevel = playerLevel,
         mandatoryCount = #mandatory,
+        faction = faction,
+        class = player.class,
     }
     return continueBest(routeJob)
 end
