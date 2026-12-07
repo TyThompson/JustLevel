@@ -371,7 +371,8 @@ function JustLevelUI.ClampTransparency(value)
 end
 
 -- Colors for the open tab, its close mark, and the buttons at the top of the
--- quest log. Gold is the color those items used before themes.
+-- quest log. Gold is the color those items used before themes. Class colors
+-- match the Classic raid roster; any character can pick any of them.
 JustLevelUI.THEMES = {
     { id = "gold", label = "Gold", r = 1, g = 0.82, b = 0 },
     { id = "silver", label = "Silver", r = 0.78, g = 0.82, b = 0.9 },
@@ -380,6 +381,15 @@ JustLevelUI.THEMES = {
     { id = "fel", label = "Fel", r = 0.3, g = 0.86, b = 0.28 },
     { id = "arcane", label = "Arcane", r = 0.68, g = 0.42, b = 1 },
     { id = "frost", label = "Frost", r = 0.45, g = 0.84, b = 1 },
+    { id = "warrior", label = "Warrior", r = 0.78, g = 0.61, b = 0.43 },
+    { id = "paladin", label = "Paladin", r = 0.96, g = 0.55, b = 0.73 },
+    { id = "hunter", label = "Hunter", r = 0.67, g = 0.83, b = 0.45 },
+    { id = "rogue", label = "Rogue", r = 1, g = 0.96, b = 0.41 },
+    { id = "priest", label = "Priest", r = 1, g = 1, b = 1 },
+    { id = "shaman", label = "Shaman", r = 0, g = 0.44, b = 0.87 },
+    { id = "mage", label = "Mage", r = 0.41, g = 0.8, b = 0.94 },
+    { id = "warlock", label = "Warlock", r = 0.58, g = 0.51, b = 0.79 },
+    { id = "druid", label = "Druid", r = 1, g = 0.49, b = 0.04 },
 }
 
 function JustLevelUI.ThemeById(id)
@@ -3962,7 +3972,7 @@ function JustLevelUI.BuildOptions()
         JustLevelUI.ApplyTheme()
     end)
     themeChoiceRefresh = themeRow.Refresh
-    local themeHint = hintUnder(themeRow, "Colors the open tab, its close mark, and the + , gear, and close buttons at the top of the quest log.", 4, -2)
+    local themeHint = hintUnder(themeRow, "Colors the open tab, its close mark, and the + , gear, and close buttons at the top of the quest log. Class colors are free picks; you are not locked to your own class.", 4, -2)
 
     local fadeBox
     local function syncFadeBox()
