@@ -29,6 +29,8 @@ JustLevel.skip = {}
 -- Key Bindings UI labels (Bindings.xml). Assign the key under Key Bindings → JustLevel.
 _G["BINDING_HEADER_JUSTLEVEL"] = "JustLevel"
 _G["BINDING_NAME_JUSTLEVEL_RECALCULATE"] = "Recalculate route"
+_G["BINDING_NAME_CLICK JustLevelCycleTarget:LeftButton"] = "Cycle targets"
+_G["BINDING_NAME_CLICK_JustLevelCycleTarget_LeftButton"] = "Cycle targets"
 
 local routeKey
 local clearedKey
@@ -1701,6 +1703,7 @@ function JustLevel.Slash(text)
     say("/jl theme lists the quest log colors. /jl fade N sets both windows.")
     say("/jl debug toggles recalculation timing in chat.")
     say("/jl recalc scores the route now. Set that key under Key Bindings, JustLevel.")
+    say("Key Bindings, Cycle targets, steps through the Targets window.")
 end
 
 -- Scores the route from where you are now. /jl recalc and the key binding

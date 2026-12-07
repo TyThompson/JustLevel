@@ -1229,6 +1229,81 @@ function JustLevelFilter.KillClick(name, unit, keep)
     return JustLevelFilter.KillPlateMacro(unit) or JustLevelFilter.KillTargetMacro(name, false)
 end
 
+-- Macros for one Targets-window row. The first press clears a dead body.
+-- A later press of that same name keeps the body so the client can move on.
+function JustLevelFilter.CycleTargetMacros(name, kill)
+    if kill then
+        local fresh = JustLevelFilter.KillTargetMacro(name, false)
+        if not fresh then
+            return nil
+        end
+        return fresh, JustLevelFilter.KillTargetMacro(name, true) or fresh
+    end
+    local macro = JustLevelFilter.NpcTargetMacro(name)
+    if not macro then
+        return nil
+    end
+    return macro, macro
+end
+
+-- The press at `index` targets that row. `previous` is the name the last
+-- press targeted. The same name keeps the current body. `nextIndex` is the
+-- following press, wrapping to the first row.
+function JustLevelFilter.CycleTarget(names, index, previous)
+    if type(names) ~= "table" or #names == 0 then
+        return nil
+    end
+    index = math.floor(tonumber(index) or 1)
+    if index < 1 or index > #names then
+        index = 1
+    end
+    local name = names[index]
+    if type(name) ~= "string" or name == "" then
+        return nil
+    end
+    local nextIndex = index + 1
+    if nextIndex > #names then
+        nextIndex = 1
+    end
+    return {
+        index = index,
+        name = name,
+        keep = previous == name,
+        nextIndex = nextIndex,
+    }
+end
+
+-- Runs after the secure click, once the current macro has fired. Prepares
+-- the following row. A repeated name uses the keep macro.
+JustLevelFilter.CYCLE_TARGET_AFTER = [[
+if down and not self:GetAttribute("useOnKeyDown") then
+    return
+end
+local count = self:GetAttribute("count") or 0
+if count < 1 then
+    return
+end
+local index = self:GetAttribute("index") or 1
+if index < 1 or index > count then
+    index = 1
+end
+local name = self:GetAttribute("name" .. index)
+local nextIndex = index + 1
+if nextIndex > count then
+    nextIndex = 1
+end
+local nextName = self:GetAttribute("name" .. nextIndex)
+local which = "fresh"
+if name and name ~= "" and name == nextName then
+    which = "keep"
+end
+local macro = self:GetAttribute(which .. nextIndex)
+if macro and macro ~= "" then
+    self:SetAttribute("macrotext", macro)
+end
+self:SetAttribute("index", nextIndex)
+]]
+
 local function hopSeconds(travel, from, to)
     local hop = travel(from, to)
     if type(hop) ~= "number" or hop < 0 then
