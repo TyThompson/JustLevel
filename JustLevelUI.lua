@@ -2154,6 +2154,24 @@ function card.glyph(tex, scale)
     tex:SetPoint("BOTTOMRIGHT", -inset, inset)
 end
 
+-- WoW draws a texture's vertex-color alpha. SetAlpha(0) and then
+-- SetVertexColor(..., 1) puts the check back on a card that is not done.
+function card.tint(tex, color, alpha)
+    if not tex then
+        return
+    end
+    alpha = tonumber(alpha) or 0
+    if alpha <= 0.001 then
+        tex:Hide()
+        return
+    end
+    if alpha > 1 then
+        alpha = 1
+    end
+    tex:Show()
+    tex:SetVertexColor(color[1], color[2], color[3], alpha)
+end
+
 function card.stop(row)
     if not row then
         return
@@ -2176,12 +2194,11 @@ function card.stop(row)
         end
     end
     if row.icon and row.icon.task then
-        row.icon.task:SetAlpha(1)
-        row.icon.task:SetVertexColor(card.amber[1], card.amber[2], card.amber[3], 1)
+        card.tint(row.icon.task, card.amber, 1)
         card.glyph(row.icon.task, 1)
     end
     if row.icon and row.icon.check then
-        row.icon.check:SetAlpha(0)
+        card.tint(row.icon.check, card.emerald, 0)
         card.glyph(row.icon.check, 1)
     end
 end
@@ -2198,12 +2215,11 @@ function card.apply(row, elapsed)
         row.detail:SetAlpha(0.4 + 0.6 * sample.check)
     end
     if row.icon and row.icon.task then
-        row.icon.task:SetAlpha(1 - sample.check)
+        card.tint(row.icon.task, card.amber, 1 - sample.check)
         card.glyph(row.icon.task, 1 - 0.28 * sample.check)
     end
     if row.icon and row.icon.check then
-        row.icon.check:SetAlpha(sample.check)
-        row.icon.check:SetVertexColor(card.emerald[1], card.emerald[2], card.emerald[3], 1)
+        card.tint(row.icon.check, card.emerald, sample.check)
         card.glyph(row.icon.check, sample.scale)
     end
     return sample.phase ~= "done"
@@ -2247,12 +2263,10 @@ function card.showIcon(row, kind, dungeonPickup)
     end
     local left, right, top, bottom = JustLevelUI.TaskIconCoords(JustLevelUI.TaskIcon(kind, dungeonPickup))
     row.icon.task:SetTexCoord(left, right, top, bottom)
-    row.icon.task:SetVertexColor(card.amber[1], card.amber[2], card.amber[3], 1)
-    row.icon.task:SetAlpha(1)
+    card.tint(row.icon.task, card.amber, 1)
     card.glyph(row.icon.task, 1)
     if row.icon.check then
-        row.icon.check:SetAlpha(0)
-        row.icon.check:SetVertexColor(card.emerald[1], card.emerald[2], card.emerald[3], 1)
+        card.tint(row.icon.check, card.emerald, 0)
         card.glyph(row.icon.check, 1)
     end
     row.icon:Show()
@@ -2344,7 +2358,7 @@ local function ensureRows(count)
         row.icon.check:SetTexture(card.path)
         local checkL, checkR, checkT, checkB = JustLevelUI.TaskIconCoords(JustLevelUI.ICON_CHECK)
         row.icon.check:SetTexCoord(checkL, checkR, checkT, checkB)
-        row.icon.check:SetAlpha(0)
+        card.tint(row.icon.check, card.emerald, 0)
         card.glyph(row.icon.check, 1)
         row.icon:Hide()
         row.title = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")

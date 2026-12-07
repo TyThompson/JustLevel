@@ -256,6 +256,8 @@ check("completion holds after the blink", JustLevelUI.CompletePhase(JustLevelUI.
 check("completion fades after the hold", JustLevelUI.CompletePhase(JustLevelUI.COMPLETE_BLINK + JustLevelUI.COMPLETE_BEAT + 0.01) == "fade")
 check("completion finishes when the fade ends", JustLevelUI.CompletePhase(JustLevelUI.CompleteSequenceDuration()) == "done")
 do
+    local idle = JustLevelUI.CompleteSample(0)
+    check("an open card keeps the check hidden", idle.check == 0 and idle.alpha == 1)
     local mid = JustLevelUI.CompleteSample(JustLevelUI.COMPLETE_POP * 0.5)
     check("the task icon is halfway to the check", mid.phase == "blink" and math.abs(mid.check - 0.5) < 1e-6 and mid.alpha == 1)
     local flashed = JustLevelUI.CompleteSample(JustLevelUI.COMPLETE_BLINK * 0.18)
