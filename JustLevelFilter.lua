@@ -1,5 +1,6 @@
 -- Pure leveling rules: level window, escort checks, XP-per-hour paths, and route order.
--- No WoW calls. The game files pass in travel times and quest facts.
+-- Travel times and quest facts are passed in. Map parent and kind are read from
+-- C_Map when the client has it, so a cave stays in the zone around it.
 
 JustLevelFilter = JustLevelFilter or {}
 
@@ -357,6 +358,148 @@ function JustLevelFilter.SameZone(stepMap, playerMap, parentOf, typeOf)
         return true
     end
     return false
+end
+
+-- Run speed used when a yard penalty is added to a route scored in seconds.
+JustLevelFilter.RUN_YARDS_PER_SECOND = 7
+-- Extra yards charged each time a step leaves one zone for another.
+-- 0 adds nothing. The slider and /jl tax share this range and step.
+JustLevelFilter.CONTEXT_SWITCH_MAX = 3000
+JustLevelFilter.CONTEXT_SWITCH_STEP = 50
+
+function JustLevelFilter.ClampContextSwitch(value)
+    local step = JustLevelFilter.CONTEXT_SWITCH_STEP
+    local maxYards = JustLevelFilter.CONTEXT_SWITCH_MAX
+    value = tonumber(value) or 0
+    if step > 1 then
+        value = math.floor((value / step) + 0.5) * step
+    else
+        value = math.floor(value + 0.5)
+    end
+    if value < 0 then
+        value = 0
+    elseif value > maxYards then
+        value = maxYards
+    end
+    return value
+end
+
+function JustLevelFilter.MapInfo(mapId)
+    mapId = tonumber(mapId)
+    if not mapId or mapId <= 0 or not (C_Map and C_Map.GetMapInfo) then
+        return nil
+    end
+    local ok, info = pcall(C_Map.GetMapInfo, mapId)
+    if not ok or type(info) ~= "table" then
+        return nil
+    end
+    return info
+end
+
+function JustLevelFilter.MapParent(mapId)
+    local info = JustLevelFilter.MapInfo(mapId)
+    if not info then
+        return nil
+    end
+    return info.parentMapID or info.parentMapId
+end
+
+function JustLevelFilter.MapKind(mapId)
+    local info = JustLevelFilter.MapInfo(mapId)
+    if not info then
+        return nil
+    end
+    local kind = info.mapType
+    if kind == 2 or kind == "Continent" then
+        return "continent"
+    end
+    if kind == 3 or kind == "Zone" then
+        return "zone"
+    end
+    if kind == 4 or kind == "Dungeon" then
+        return "dungeon"
+    end
+    if kind == 5 or kind == "Micro" then
+        return "micro"
+    end
+    if kind == 6 or kind == "Orphan" then
+        return "orphan"
+    end
+    return nil
+end
+
+-- True when the step is outside the zone `from` is in. A cave matches that
+-- zone. A missing map is not a change, so an unknown pin is not taxed.
+function JustLevelFilter.LeavesZone(from, to, parentOf, typeOf)
+    if type(from) ~= "table" or type(to) ~= "table" then
+        return false
+    end
+    local fromMap = tonumber(from.map)
+    local toMap = tonumber(to.map)
+    if not fromMap or not toMap or fromMap <= 0 or toMap <= 0 then
+        return false
+    end
+    if type(parentOf) ~= "function" then
+        parentOf = JustLevelFilter.MapParent
+    end
+    if type(typeOf) ~= "function" then
+        typeOf = JustLevelFilter.MapKind
+    end
+    return not JustLevelFilter.SameZone(toMap, fromMap, parentOf, typeOf)
+end
+
+local function contextYards(yards)
+    if type(yards) == "function" then
+        yards = yards()
+    end
+    return JustLevelFilter.ClampContextSwitch(yards)
+end
+
+-- Yards added to a hop that leaves the zone. `yards` is the setting, or a
+-- function that returns it. Same-zone hops, including caves, add 0.
+function JustLevelFilter.ContextSwitchYards(from, to, yards, parentOf, typeOf)
+    yards = contextYards(yards)
+    if yards <= 0 or not JustLevelFilter.LeavesZone(from, to, parentOf, typeOf) then
+        return 0
+    end
+    return yards
+end
+
+-- The same tax, in seconds, so it adds to a path scored by travel time.
+function JustLevelFilter.ContextSwitchSeconds(from, to, yards, parentOf, typeOf)
+    local extra = JustLevelFilter.ContextSwitchYards(from, to, yards, parentOf, typeOf)
+    if extra <= 0 then
+        return 0
+    end
+    return extra / JustLevelFilter.RUN_YARDS_PER_SECOND
+end
+
+-- Wrap a travel function that returns seconds. Each zone change adds the tax.
+function JustLevelFilter.TaxedSeconds(travel, yards, parentOf, typeOf)
+    return function(from, to)
+        local hop
+        if type(travel) == "function" then
+            hop = travel(from, to)
+        end
+        if type(hop) ~= "number" or hop < 0 then
+            hop = 2400
+        end
+        return hop + JustLevelFilter.ContextSwitchSeconds(from, to, yards, parentOf, typeOf)
+    end
+end
+
+-- Wrap a travel function that returns yards. Dungeon lists score in yards.
+function JustLevelFilter.TaxedYards(travel, yards, parentOf, typeOf)
+    return function(from, to)
+        local hop
+        if type(travel) == "function" then
+            hop = travel(from, to)
+        end
+        if type(hop) ~= "number" or hop < 0 then
+            hop = 0
+        end
+        return hop + JustLevelFilter.ContextSwitchYards(from, to, yards, parentOf, typeOf)
+    end
 end
 
 -- One row per manually skipped quest whose work is in this zone, in list
@@ -2561,8 +2704,9 @@ function JustLevelFilter.SplitQuest(quest, limit)
 end
 
 -- Cheap order for stops the pathing addon is not scoring. Chain order stays,
--- and a follow-up stays behind the turn-in that unlocks it.
-function JustLevelFilter.OrderByYards(quests)
+-- and a follow-up stays behind the turn-in that unlocks it. A stop outside
+-- the zone `origin` is in pays `taxYards` on top of its distance.
+function JustLevelFilter.OrderByYards(quests, origin, taxYards, parentOf, typeOf)
     local chains = {}
     for i = 1, #(quests or {}) do
         local quest = quests[i]
@@ -2607,6 +2751,9 @@ function JustLevelFilter.OrderByYards(quests)
             local step = chain.stops[chain.at]
             if step and not blocked(chain) then
                 local yards = tonumber(step.yards) or 1e9
+                if origin then
+                    yards = yards + JustLevelFilter.ContextSwitchYards(origin, step, taxYards, parentOf, typeOf)
+                end
                 local better = not best
                     or yards < bestYards - 1e-9
                     or (math.abs(yards - bestYards) <= 1e-9 and chain.id < bestId)

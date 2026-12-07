@@ -342,10 +342,14 @@ local function pathMissing()
     return not JustLevelPath.Ready(id), JustLevelPath.MissingText(id)
 end
 
+local function contextSwitchYards()
+    return JustLevelDB and JustLevelDB.contextSwitchYards
+end
+
 local function makeTravel()
     local id = selectedPath()
     local inCombat = InCombatLockdown and InCombatLockdown()
-    return function(from, to)
+    local function raw(from, to)
         if not from or not to or not from.map or not to.map or not from.x or not to.x then
             return 2400
         end
@@ -369,7 +373,7 @@ local function makeTravel()
         end
         local yards = yardsApart(from, to)
         if type(yards) == "number" then
-            return yards / 7.0
+            return yards / JustLevelFilter.RUN_YARDS_PER_SECOND
         end
         local toPoint = worldPoint(to.map, to.x, to.y)
         if toPoint and from.continent and toPoint.continent and from.continent ~= toPoint.continent then
@@ -377,11 +381,17 @@ local function makeTravel()
         end
         return 1500
     end
+    return JustLevelFilter.TaxedSeconds(
+        raw,
+        contextSwitchYards,
+        JustLevelFilter.MapParent,
+        JustLevelFilter.MapKind
+    )
 end
 
 -- Dungeon lists are a handful of stops. Ordering them by world yards avoids
 -- asking the pathing addon to search a route for every pair.
-local function listTravel(from, to)
+local function rawListTravel(from, to)
     if not from or not to or not from.map or not to.map or not from.x or not to.x then
         return 2400
     end
@@ -396,6 +406,13 @@ local function listTravel(from, to)
     end
     return 100000
 end
+
+local listTravel = JustLevelFilter.TaxedYards(
+    rawListTravel,
+    contextSwitchYards,
+    JustLevelFilter.MapParent,
+    JustLevelFilter.MapKind
+)
 
 local tagCache = {}
 local logFactCache
@@ -3186,6 +3203,7 @@ local function guideCacheKey(settings, guide, origin, faction, skillStamp)
         tostring(settings.playerLevel),
         settings.scoreFar and "far" or "near",
         (JustLevelPath and JustLevelPath.Normalize and JustLevelPath.Normalize(JustLevelDB and JustLevelDB.pathing)) or "spf",
+        tostring(JustLevelFilter.ClampContextSwitch(JustLevelDB and JustLevelDB.contextSwitchYards)),
         tostring(faction),
         tostring((origin and origin.map) or 0),
         tostring(x),
@@ -4174,7 +4192,13 @@ function JustLevelData.Build(settings)
     job.held = held
     job.activate = activate
     job.optional = optional
-    job.far = JustLevelFilter.OrderByYards(farPlans)
+    job.far = JustLevelFilter.OrderByYards(
+        farPlans,
+        origin,
+        contextSwitchYards,
+        JustLevelFilter.MapParent,
+        JustLevelFilter.MapKind
+    )
     job.scoreFar = scoreFar
     job.skip = settings.skip
     job.origin = origin

@@ -19,6 +19,7 @@ local DEFAULTS = {
     transparency = 0,
     targetTransparency = 0,
     theme = "gold",
+    contextSwitchYards = 0,
     guide = JustLevelGuides.DYNAMIC,
     enabled = true,
     debug = false,
@@ -103,6 +104,9 @@ local function copyDefaults()
     JustLevelDB.transparency = math.max(0, math.min(100, math.floor(transparency + 0.5)))
     local targetTransparency = tonumber(JustLevelDB.targetTransparency) or DEFAULTS.targetTransparency
     JustLevelDB.targetTransparency = math.max(0, math.min(100, math.floor(targetTransparency + 0.5)))
+    JustLevelDB.contextSwitchYards = JustLevelFilter.ClampContextSwitch(
+        JustLevelDB.contextSwitchYards or DEFAULTS.contextSwitchYards
+    )
     -- Open guides are saved for this character. The account fields are the live copy.
     JustLevelGuides.UseCharacterGuides(JustLevelDB)
 end
@@ -1625,6 +1629,24 @@ function JustLevel.Slash(text)
         say("Theme is " .. theme.label .. ".")
         return
     end
+    if command == "tax" or command == "context" then
+        local maxYards = JustLevelFilter.CONTEXT_SWITCH_MAX
+        local step = JustLevelFilter.CONTEXT_SWITCH_STEP
+        local value = tonumber(rest)
+        if not value then
+            say("Context switch is " .. JustLevelDB.contextSwitchYards .. " yards. Use /jl tax 0-" .. maxYards .. ", in steps of " .. step .. ".")
+            return
+        end
+        local yards = JustLevelFilter.ClampContextSwitch(value)
+        JustLevelDB.contextSwitchYards = yards
+        routeKey = nil
+        JustLevel.Refresh(true)
+        if JustLevelUI.SyncOptions then
+            JustLevelUI.SyncOptions()
+        end
+        say("Leaving a zone adds " .. yards .. " yards.")
+        return
+    end
     if command == "fade" then
         local value = JustLevelUI.ClampTransparency(rest)
         if not value then
@@ -1770,6 +1792,7 @@ function JustLevel.Slash(text)
     say("/jl escort, /jl repeat, and /jl pvp toggle those quests.")
     say("/jl grab and /jl complete toggle accepting and turning in recommended quests.")
     say("/jl path cycles the pathing addon. /jl path easyfind sets one.")
+    say("/jl tax N adds that many yards when a step leaves the zone (0-" .. JustLevelFilter.CONTEXT_SWITCH_MAX .. ").")
     say("/jl arrow toggles the pathing arrow. /jl arrow status explains it.")
     say("/jl theme lists the quest log colors. /jl fade N sets both windows.")
     say("/jl debug toggles recalculation timing in chat. The Debug section of the options does the same.")
