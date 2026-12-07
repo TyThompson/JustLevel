@@ -762,6 +762,7 @@ local function closeTab(id)
     if wasActive then
         db.guide = kept[removedAt] or kept[removedAt - 1]
     end
+    JustLevelGuides.StoreCharacter(db)
     refreshTabs()
     if paintPickerSelection then
         paintPickerSelection()
@@ -2485,7 +2486,7 @@ local function buildTabBar()
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         local r, g, b = chromeColor()
         GameTooltip:SetText("Open a guide", r, g, b)
-        GameTooltip:AddLine("Pick a guide from the list. Folders open and close. Dungeon brackets sit under Dungeons. Professions lists the ones you have, and Inactive holds the rest. Each guide you open stays as a tab.", 1, 1, 1, true)
+        GameTooltip:AddLine("Pick a guide from the list. Folders open and close. Dungeon brackets sit under Dungeons. Professions lists the ones you have, and Inactive holds the rest. Each guide you open stays as a tab on this character.", 1, 1, 1, true)
         GameTooltip:Show()
     end)
     pane.plus:SetScript("OnLeave", function()
