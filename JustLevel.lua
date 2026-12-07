@@ -1320,14 +1320,20 @@ end
 
 -- UnitIsTapDenied is the tap check. The older UnitIsTapped helpers are not
 -- used. Combat stands in only when that call cannot be read.
-local function untapped(unit)
-    local denied
-    if UnitIsTapDenied then
-        local ok, value = pcall(UnitIsTapDenied, unit)
-        if ok then
-            denied = value and true or false
-        end
+-- true: tagged by someone else. false: still ours. nil: the call failed.
+local function readTap(unit)
+    if not UnitIsTapDenied then
+        return nil
     end
+    local ok, value = pcall(UnitIsTapDenied, unit)
+    if not ok then
+        return nil
+    end
+    return value and true or false
+end
+
+local function untapped(unit)
+    local denied = readTap(unit)
     local fighting
     if denied == nil and UnitAffectingCombat then
         local ok, value = pcall(UnitAffectingCombat, unit)
@@ -1336,6 +1342,61 @@ local function untapped(unit)
         end
     end
     return JustLevelFilter.Untapped(denied, fighting)
+end
+
+function JustLevel.TargetIsTapDenied(name)
+    if type(name) ~= "string" or name == "" then
+        return false
+    end
+    if not UnitExists or not UnitExists("target") or not UnitName or UnitName("target") ~= name then
+        return false
+    end
+    return readTap("target") == true
+end
+
+-- A tagged camp mob stays selected and keeps the skull. Drop the mark while
+-- it is still the target, then drop the target. Both calls are locked in combat.
+local clearingTarget = false
+function JustLevel.ClearTapDeniedTarget(names)
+    if clearingTarget or type(names) ~= "table" then
+        return false
+    end
+    if InCombatLockdown and InCombatLockdown() then
+        return false
+    end
+    if not UnitExists or not UnitExists("target") or not UnitName then
+        return false
+    end
+    local name = UnitName("target")
+    local listed = false
+    for i = 1, #names do
+        if names[i] == name then
+            listed = true
+            break
+        end
+    end
+    if not listed or readTap("target") ~= true then
+        return false
+    end
+    clearingTarget = true
+    if SetRaidTarget then
+        -- Skull is icon 8, the mark this addon puts on a kill. Leave any other icon.
+        local clearMark = true
+        if GetRaidTargetIndex then
+            local ok, index = pcall(GetRaidTargetIndex, "target")
+            if ok and index ~= 8 then
+                clearMark = false
+            end
+        end
+        if clearMark then
+            pcall(SetRaidTarget, "target", 0)
+        end
+    end
+    if ClearTarget then
+        pcall(ClearTarget)
+    end
+    clearingTarget = false
+    return true
 end
 
 local function exactDistance(unit)
@@ -1403,6 +1464,7 @@ function JustLevel.KillTargetState(step)
         return nil
     end
     local buckets = {}
+    local seenByName = {}
     local seen = false
     eachNameplate(function(unit)
         if deadUnit(unit) or (UnitIsPlayer and UnitIsPlayer(unit)) then
@@ -1416,6 +1478,7 @@ function JustLevel.KillTargetState(step)
             return
         end
         seen = true
+        seenByName[name] = true
         if not untapped(unit) then
             return
         end
@@ -1446,6 +1509,7 @@ function JustLevel.KillTargetState(step)
         inArea = JustLevelFilter.InKillArea(step.kind, sameMap, distance, limit, seen),
         names = names,
         byName = byName,
+        seenByName = seenByName,
         seen = seen,
         progress = step.progress,
     }
@@ -1459,7 +1523,7 @@ function JustLevel.CampTargetBoard(steps)
     if not JustLevelFilter.MergeCampNames then
         return nil
     end
-    local entries, byName = {}, {}
+    local entries, byName, seenByName = {}, {}, {}
     for i = 1, #(steps or {}) do
         local step = steps[i]
         if JustLevelFilter.StepNeedsTarget(step)
@@ -1475,6 +1539,9 @@ function JustLevel.CampTargetBoard(steps)
                         byName[name] = row
                     end
                 end
+                for name in pairs(state.seenByName or {}) do
+                    seenByName[name] = true
+                end
             end
         end
     end
@@ -1486,6 +1553,7 @@ function JustLevel.CampTargetBoard(steps)
         inArea = true,
         names = names,
         byName = byName,
+        seenByName = seenByName,
         progressByName = progressByName,
         doneByName = doneByName,
     }
@@ -2386,6 +2454,9 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         end
         if considerHeldStarter then
             considerHeldStarter()
+        end
+        if JustLevelUI.RefreshKillWindow then
+            JustLevelUI.RefreshKillWindow()
         end
         return
     end
