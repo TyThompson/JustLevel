@@ -1391,6 +1391,11 @@ function JustLevelFilter.RouteStop(step)
     if type(step) ~= "table" or step.skipped then
         return nil
     end
+    -- A pin inside an instance is not a world stop. One of those makes
+    -- Shortest Path Forever refuse the whole route. The guide still lists it.
+    if step.insideDungeon then
+        return nil
+    end
     if not wholeId(step.map) and JustLevelData and JustLevelData.PlaceOf then
         JustLevelData.PlaceOf(step)
     end
