@@ -1,7 +1,7 @@
 -- Where to raise a profession's skill cap on WoW Forever.
--- One stop per profession: the nearest trainer, book vendor, or rank quest.
--- Each profession is its own guide. Learned ones sit in Professions. Maxed ones
--- sit in Completed. The rest sit in Inactive.
+-- One stop per profession: the closest viable trainer, book vendor, or rank quest
+-- for the player's faction. Each profession is its own guide. Learned ones sit in
+-- Professions. Maxed ones sit in Completed. The rest sit in Inactive.
 -- Coordinates are uiMapID and 0-1, the same shape the pathing addons expect.
 -- Trainer ranks and pins follow the Warcraft Tavern Forever trainer list.
 -- Expert Cooking, Fishing, and First Aid are books. Artisan for those three is a quest.
@@ -47,6 +47,49 @@ local MAP = {
     Hyjal = 2482,
     Zephras = 2521,
     Riverglades = 2548,
+}
+
+-- Continent 0 = Eastern Kingdoms, 1 = Kalimdor. hub is the capital or town that
+-- zone feeds into, so a Goldshire player prefers Stormwind over Darnassus when
+-- C_Map world yards are unavailable.
+local LAND = {
+    [MAP.Elwynn] = { continent = 0, hub = MAP.Stormwind },
+    [MAP.Redridge] = { continent = 0, hub = MAP.Stormwind },
+    [MAP.Duskwood] = { continent = 0, hub = MAP.Stormwind },
+    [MAP.Stormwind] = { continent = 0, hub = MAP.Stormwind },
+    [MAP.Stranglethorn] = { continent = 0, hub = MAP.Stranglethorn },
+    [MAP.Swamp] = { continent = 0, hub = MAP.Swamp },
+    [MAP.Badlands] = { continent = 0, hub = MAP.Ironforge },
+    [MAP.DunMorogh] = { continent = 0, hub = MAP.Ironforge },
+    [MAP.LochModan] = { continent = 0, hub = MAP.Ironforge },
+    [MAP.Wetlands] = { continent = 0, hub = MAP.Ironforge },
+    [MAP.Ironforge] = { continent = 0, hub = MAP.Ironforge },
+    [MAP.Tirisfal] = { continent = 0, hub = MAP.Undercity },
+    [MAP.Silverpine] = { continent = 0, hub = MAP.Undercity },
+    [MAP.Undercity] = { continent = 0, hub = MAP.Undercity },
+    [MAP.Hillsbrad] = { continent = 0, hub = MAP.Hillsbrad },
+    [MAP.Alterac] = { continent = 0, hub = MAP.Alterac },
+    [MAP.Arathi] = { continent = 0, hub = MAP.Arathi },
+    [MAP.Hinterlands] = { continent = 0, hub = MAP.Hinterlands },
+    [MAP.Teldrassil] = { continent = 1, hub = MAP.Darnassus },
+    [MAP.Darkshore] = { continent = 1, hub = MAP.Darnassus },
+    [MAP.Ashenvale] = { continent = 1, hub = MAP.Ashenvale },
+    [MAP.Darnassus] = { continent = 1, hub = MAP.Darnassus },
+    [MAP.Durotar] = { continent = 1, hub = MAP.Orgrimmar },
+    [MAP.Barrens] = { continent = 1, hub = MAP.Orgrimmar },
+    [MAP.Orgrimmar] = { continent = 1, hub = MAP.Orgrimmar },
+    [MAP.Mulgore] = { continent = 1, hub = MAP.ThunderBluff },
+    [MAP.ThunderBluff] = { continent = 1, hub = MAP.ThunderBluff },
+    [MAP.Stonetalon] = { continent = 1, hub = MAP.Stonetalon },
+    [MAP.Desolace] = { continent = 1, hub = MAP.Desolace },
+    [MAP.Feralas] = { continent = 1, hub = MAP.Feralas },
+    [MAP.Dustwallow] = { continent = 1, hub = MAP.Dustwallow },
+    [MAP.Tanaris] = { continent = 1, hub = MAP.Tanaris },
+    [MAP.Felwood] = { continent = 1, hub = MAP.Felwood },
+    [MAP.Moonglade] = { continent = 1, hub = MAP.Moonglade },
+    [MAP.Hyjal] = { continent = 1, hub = MAP.Hyjal },
+    [MAP.Zephras] = { continent = 1, hub = MAP.Zephras },
+    [MAP.Riverglades] = { continent = 1, hub = MAP.Riverglades },
 }
 
 -- up: this trainer can open every bracket through that cap.
@@ -166,24 +209,89 @@ local function teaches(source, cap)
     return source.up ~= nil and source.up >= cap
 end
 
-local function hopSeconds(travel, from, to)
-    local hop = travel(from, to)
-    if type(hop) ~= "number" or hop < 0 then
-        return 2400
-    end
-    return hop
+local function sameMapSeconds(from, to)
+    local dx = (from.x or 0) - (to.x or 0)
+    local dy = (from.y or 0) - (to.y or 0)
+    return math.sqrt(dx * dx + dy * dy) * 600
 end
 
-local function defaultTravel(from, to)
-    if not from or not to or not from.map or not to.map or not from.x or not to.x then
+local function worldSeconds(from, to)
+    if not (C_Map and C_Map.GetWorldPosFromMapPos and CreateVector2D) then
+        return nil
+    end
+    local fromWx, fromWy, fromCont = from.wx, from.wy, from.continent
+    if type(fromWx) ~= "number" or type(fromWy) ~= "number" then
+        local ok, continent, world = pcall(C_Map.GetWorldPosFromMapPos, from.map, CreateVector2D(from.x or 0.5, from.y or 0.5))
+        if not ok or type(world) ~= "table" then
+            return nil
+        end
+        fromWx, fromWy = world.x or world[1], world.y or world[2]
+        fromCont = continent
+        if type(fromWx) ~= "number" or type(fromWy) ~= "number" then
+            return nil
+        end
+    end
+    local ok, continent, world = pcall(C_Map.GetWorldPosFromMapPos, to.map, CreateVector2D(to.x or 0.5, to.y or 0.5))
+    if not ok or type(world) ~= "table" then
+        return nil
+    end
+    local toWx, toWy = world.x or world[1], world.y or world[2]
+    if type(toWx) ~= "number" or type(toWy) ~= "number" then
+        return nil
+    end
+    if fromCont and continent and fromCont ~= continent then
+        return 4800
+    end
+    local dx = fromWx - toWx
+    local dy = fromWy - toWy
+    return math.sqrt(dx * dx + dy * dy) / 7.0
+end
+
+local function landSeconds(from, to)
+    if not from or not to or not from.map or not to.map then
         return 2400
     end
     if from.map == to.map then
-        local dx = from.x - to.x
-        local dy = (from.y or 0) - (to.y or 0)
-        return math.sqrt(dx * dx + dy * dy) * 600
+        return sameMapSeconds(from, to)
+    end
+    local world = worldSeconds(from, to)
+    if world then
+        return world
+    end
+    local fa = LAND[from.map]
+    local ta = LAND[to.map]
+    if fa and ta then
+        if fa.continent ~= ta.continent then
+            return 4800
+        end
+        local fromHub = fa.hub or from.map
+        local toHub = ta.hub or to.map
+        if fromHub == to.map or from.map == toHub or fromHub == toHub then
+            return 450
+        end
+        return 1200
     end
     return 1500
+end
+
+-- Geographic seconds to a trainer pin. Profession guides use this so the closest
+-- viable faction trainer wins even when a pathing addon has no travel estimate.
+function JustLevelProfessions.LandSeconds(from, to)
+    return landSeconds(from, to)
+end
+
+local function hopSeconds(travel, from, to)
+    if travel then
+        local hop = travel(from, to)
+        if type(hop) == "number" and hop >= 0 then
+            return hop
+        end
+    end
+    return landSeconds(from, to)
+end
+
+local function defaultTravel(from, to)
+    return landSeconds(from, to)
 end
 
 local function nearer(hop, name, bestHop, bestName)

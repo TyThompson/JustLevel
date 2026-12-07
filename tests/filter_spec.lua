@@ -305,19 +305,9 @@ check("train and buy labels", JustLevelFilter.KindLabel("train") == "Train" and 
 local profTabs, profActive = JustLevelGuides.NormalizeTabs(nil, "prof-alchemy")
 check("a profession opens as its own tab", #profTabs == 1 and profTabs[1] == "prof-alchemy" and profActive == "prof-alchemy")
 
-local function hop(from, to)
-    if not from or not to or not from.map or not to.map or not from.x or not to.x then
-        return 2400
-    end
-    if from.map ~= to.map then
-        return 1500
-    end
-    local dx = from.x - to.x
-    local dy = (from.y or 0) - (to.y or 0)
-    if dx < 0 then dx = -dx end
-    if dy < 0 then dy = -dy end
-    return (dx + dy) * 600
-end
+-- Profession guides score trainers with LandSeconds: same hub / continent beats a
+-- flat cross-map cost, so Goldshire prefers Stormwind over Darnassus.
+local hop = JustLevelProfessions.LandSeconds
 
 local stormwind = { map = 1453, x = 0.555, y = 0.854 }
 local goldshire = { map = 1429, x = 0.443, y = 0.660 }
@@ -398,17 +388,39 @@ local aidArtisan = JustLevelProfessions.Steps({ skill("First Aid", 225, 225) }, 
 check("alliance triage is the Theramore doctor", aidArtisan[1].npcName == "Doctor Gustaf VanHowzen")
 
 local function checkOneProfession()
+    local senjin = { map = 1411, x = 0.554, y = 0.751 }
+    local dolanaar = { map = 1438, x = 0.577, y = 0.606 }
+
+    local goldshireAlchemy = JustLevelProfessions.Steps({ skill("Alchemy", 60, 75) }, "Alliance", 20, goldshire, hop)
+    check("goldshire alchemy prefers Stormwind over Darnassus", goldshireAlchemy[1].npcName == "Lilyssia Nightbreeze" and goldshireAlchemy[1].map == 1453)
+
+    local senjinHerb = JustLevelProfessions.Guide("Herbalism", skill("Herbalism", 40, 75), "Horde", 20, senjin, hop)
+    check("sen'jin herbalism uses the local trainer", senjinHerb[1].npcName == "Mishiki" and senjinHerb[1].map == 1411)
+
+    local dolanaarHerb = JustLevelProfessions.Guide("Herbalism", skill("Herbalism", 40, 75), "Alliance", 20, dolanaar, hop)
+    check("dolanaar herbalism uses the local trainer", dolanaarHerb[1].npcName == "Malorne Bladeleaf" and dolanaarHerb[1].map == 1438)
+
+    local allianceRanks = JustLevelProfessions.Guide("Alchemy", skill("Alchemy", 60, 75), "Alliance", 20, goldshire, hop)
+    check("alliance alchemy never picks a horde trainer", allianceRanks[1].npcName == "Lilyssia Nightbreeze")
+    for i = 1, #allianceRanks do
+        local npc = allianceRanks[i].npcName
+        check("alliance alchemy rank stays alliance or both", npc ~= "Yelmak" and npc ~= "Rogvar" and npc ~= "Doctor Herbert Halsey" and npc ~= "Bena Winterhoof")
+    end
+
     local learn = JustLevelProfessions.Guide("Alchemy", nil, "Alliance", 20, stormwind, hop)
     check("an unlearned profession points at the nearest trainer", learn[1].npcName == "Lilyssia Nightbreeze" and learn[1].guide == "prof-alchemy")
     check("the learn sentence names the profession", learn[1].detail == "Train with Lilyssia Nightbreeze here in Stormwind to learn Alchemy")
     check("an unlearned profession lists every rank", #learn == 4 and learn[4].title == "Alchemy 225 - 300" and learn[4].npcName == "Kylanna Windwhisper")
-    check("the ranks after learning say when they open", learn[2].detail:find("Opens at 50", 1, true) ~= nil and learn[3].npcName == "Ainethil")
+    check("the ranks after learning say when they open", learn[2].detail:find("Opens at 50", 1, true) ~= nil and learn[3].npcName == "Linzy Blackbolt")
 
     local one, oneNote = JustLevelProfessions.Guide("Alchemy", skill("Alchemy", 60, 75), "Alliance", 20, stormwind, hop)
     check("one profession trains on its own", one[1].npcName == "Lilyssia Nightbreeze" and one[1].guide == "prof-alchemy" and oneNote == nil)
     check("alchemy lists the ranks through 300", #one == 3 and one[1].detail:find("Opens at", 1, true) == nil)
-    check("alchemy expert is Ainethil", one[2].npcName == "Ainethil" and one[2].detail:find("Opens at 125", 1, true) ~= nil)
+    check("alchemy expert is the closest EK trainer", one[2].npcName == "Linzy Blackbolt" and one[2].map == 1416 and one[2].detail:find("Opens at 125", 1, true) ~= nil)
     check("alchemy artisan is Kylanna and needs level 35", one[3].npcName == "Kylanna Windwhisper" and one[3].detail:find("Opens at 200. Requires level 35", 1, true) ~= nil)
+
+    local darnassusAlchemy = JustLevelProfessions.Guide("Alchemy", skill("Alchemy", 130, 150), "Alliance", 25, dolanaar, hop)
+    check("kalimdor alchemy expert stays in Darnassus", darnassusAlchemy[1].npcName == "Ainethil" and darnassusAlchemy[1].map == 1457)
 
     local waitingOne, waitingText = JustLevelProfessions.Guide("First Aid", skill("First Aid", 80, 150), "Horde", 20, { map = 1454, x = 0.34, y = 0.84 }, hop)
     check("one profession says when the next rank opens", waitingText == "First Aid is 80 / 150. The next rank opens at 125.")

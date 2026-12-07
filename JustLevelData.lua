@@ -329,6 +329,20 @@ local function makeTravel()
             local dy = (from.y or 0) - (to.y or 0)
             return math.sqrt(dx * dx + dy * dy) * 600
         end
+        if JustLevelProfessions and JustLevelProfessions.LandSeconds then
+            local seconds = JustLevelProfessions.LandSeconds(from, to)
+            if type(seconds) == "number" and seconds >= 0 then
+                return seconds
+            end
+        end
+        local yards = yardsApart(from, to)
+        if type(yards) == "number" then
+            return yards / 7.0
+        end
+        local toPoint = worldPoint(to.map, to.x, to.y)
+        if toPoint and from.continent and toPoint.continent and from.continent ~= toPoint.continent then
+            return 4800
+        end
         return 1500
     end
 end
@@ -2187,7 +2201,8 @@ function JustLevelData.Build(settings)
 
     if selected.profession then
         local origin = playerOrigin()
-        local travel = makeTravel(origin)
+        -- Profession guides always pick the closest viable trainer for this faction.
+        local travel = JustLevelProfessions.LandSeconds
         local skills = JustLevelProfessions.Scan()
         local skill
         for i = 1, #skills do
