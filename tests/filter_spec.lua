@@ -2641,6 +2641,13 @@ function checkDungeonDrops()
             startedBy = { { 80 }, {}, { 274269 } },
             objectives = { { { 6123, 1 } } },
         },
+        [8000] = {
+            name = "A Later Dungeon",
+            level = 60,
+            zone = 1,
+            startedBy = { {}, {}, { 8000 } },
+            objectives = { { { 9999, 1 } } },
+        },
     }
     local items = {
         [274268] = { name = "Underground Map", quest = 96391, npcs = { 82 } },
@@ -2648,8 +2655,9 @@ function checkDungeonDrops()
         [9] = { name = "Westfall Letter", quest = 4000, npcs = { 15 } },
         [88] = { name = "Sealed Tablet", quest = 7000, npcs = { 90 } },
         [274269] = { name = "Dark Iron Map", quest = 96392, npcs = { 81 } },
+        [8000] = { name = "Later Map", quest = 8000, npcs = { 9999 } },
     }
-    local itemIds = { 274268, 555, 9, 88, 274269 }
+    local itemIds = { 274268, 555, 9, 88, 274269, 8000 }
     local npcSpawns = {
         [6123] = { [16919] = { { 40, 50 } } },
         [6124] = { [16919] = { { 42, 50 } } },
@@ -2660,6 +2668,7 @@ function checkDungeonDrops()
         [81] = { [1] = { { 25, 35 } } },
         [82] = { [1] = { { 28, 36 } } },
         [3515] = { [1] = { { 55, 48 } } },
+        [9999] = { [16919] = { { 10, 10 } } },
     }
     local npcNames = {
         [6123] = "Shadowforge Surveyor",
@@ -2700,10 +2709,11 @@ function checkDungeonDrops()
             }
         end,
     }
+    local spawnReads = 0
     LibQuestieDB = {
         Quest = {
             GetAllIds = function()
-                return { 96391, 3000, 111, 222, 4000, 7000, 96392 }
+                return { 96391, 3000, 111, 222, 4000, 7000, 96392, 8000 }
             end,
             objectives = function(id)
                 local row = quests[id]
@@ -2713,8 +2723,9 @@ function checkDungeonDrops()
                 local row = quests[id]
                 return row and row.name
             end,
-            questLevel = function()
-                return 1
+            questLevel = function(id)
+                local row = quests[id]
+                return (row and row.level) or 1
             end,
             zoneOrSort = function(id)
                 local row = quests[id]
@@ -2755,6 +2766,9 @@ function checkDungeonDrops()
                 return npcNames[id]
             end,
             spawns = function(id)
+                if id == 9999 then
+                    spawnReads = spawnReads + 1
+                end
                 return npcSpawns[id]
             end,
         },
@@ -2790,6 +2804,11 @@ function checkDungeonDrops()
         and darkMap.map == 1426 and darkMap.targets[1].npcId == 81)
     check("an inside giver is left out", at(hall, 111) == nil)
     check("a world drop and another instance stay out of hall", at(hall, 4000) == nil and at(hall, 3000) == nil)
+    check("a quest above the level window is not scanned for this dungeon", at(hall, 8000) == nil and spawnReads == 0)
+    local reads = spawnReads
+    JustLevelData.DropBuiltGuides()
+    JustLevelData.Build(settings)
+    check("walking refreshes the three steps without reading spawns again", spawnReads == reads)
     check("hall still has quests to do", not (select(2, JustLevelData.Build(settings)).note or ""):find("No quests", 1, true))
     local sent = JustLevelFilter.RouteStops(hall, 8)
     local sentInside = false

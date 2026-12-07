@@ -25,6 +25,8 @@ local parentZoneCache
 local giverCache = {}
 local dropCache = {}
 local workCache = {}
+local claimMemo = {}
+local pickupCache = {}
 local itemStartByQuest
 local itemQuestByItem
 
@@ -42,9 +44,19 @@ function JustLevelData.Invalidate()
     giverCache = {}
     dropCache = {}
     workCache = {}
+    claimMemo = {}
+    pickupCache = {}
     rowGrouped = nil
     rowGroupedSource = nil
     rowGroupedReady = false
+end
+
+-- The ordered list depends on where you stand. Which quests belong to a
+-- dungeon does not, so a short walk reuses that scan.
+function JustLevelData.DropBuiltGuides()
+    guideCache = {}
+    guideCacheCount = 0
+    routeJob = nil
 end
 
 
@@ -355,6 +367,24 @@ local function makeTravel()
         end
         return 1500
     end
+end
+
+-- Dungeon lists are a handful of stops. Ordering them by world yards avoids
+-- asking the pathing addon to search a route for every pair.
+local function listTravel(from, to)
+    if not from or not to or not from.map or not to.map or not from.x or not to.x then
+        return 2400
+    end
+    local yards = yardsApart(from, to)
+    if type(yards) == "number" then
+        return yards
+    end
+    if from.map == to.map then
+        local dx = from.x - to.x
+        local dy = (from.y or 0) - (to.y or 0)
+        return math.sqrt(dx * dx + dy * dy) * 10000
+    end
+    return 100000
 end
 
 local tagCache = {}
@@ -2328,13 +2358,131 @@ local function questEntry(questId, zone)
     return entry
 end
 
-local function dungeonClaims(questId, dungeon)
+local function areaClaims(dungeon, areaId)
+    local areas = dungeon and dungeon.areaSet
+    if not areas or type(areaId) ~= "number" or areaId <= 0 then
+        return false
+    end
+    if areas[areaId] then
+        return true
+    end
+    local parent = areaParent(areaId)
+    return parent and areas[parent] and true or false
+end
+
+-- Zone, starter drop, then the places the quest is finished. The answer is
+-- kept until quest data is invalidated, so a refresh does not read it again.
+local function claimsDungeon(questId, dungeon)
     if not dungeon then
         return false
     end
-    local grouped = JustLevelGuides.QuestsByDungeon({ questEntry(questId, questZone(questId)) })
-    local ids = grouped[dungeon.id]
-    return type(ids) == "table" and #ids > 0
+    local memo = claimMemo[dungeon.id]
+    if not memo then
+        memo = {}
+        claimMemo[dungeon.id] = memo
+    end
+    local known = memo[questId]
+    if known ~= nil then
+        return known
+    end
+    local owns = areaClaims(dungeon, questZone(questId))
+    if not owns then
+        local info = starterDrop(questId)
+        local drops = info and info.zones
+        if type(drops) == "table" then
+            for i = 1, #drops do
+                if areaClaims(dungeon, drops[i]) then
+                    owns = true
+                    break
+                end
+            end
+        end
+    end
+    if not owns then
+        local work = workZones(questId)
+        if type(work) == "table" then
+            for i = 1, #work do
+                if areaClaims(dungeon, work[i]) then
+                    owns = true
+                    break
+                end
+            end
+        end
+    end
+    memo[questId] = owns and true or false
+    return memo[questId]
+end
+
+local function dungeonClaims(questId, dungeon)
+    return claimsDungeon(questId, dungeon)
+end
+
+local function setStamp(set)
+    local count, sum = 0, 0
+    for questId in pairs(set) do
+        if type(questId) == "number" and questId > 0 then
+            count = count + 1
+            sum = sum + questId
+        end
+    end
+    return count .. ":" .. sum
+end
+
+-- Quest ids this dungeon can offer. Reused until the available set or the
+-- level window changes. Acceptance still depends on the quest log.
+local function discoverPickups(dungeon, settings, playerLevel, set)
+    local stamp = set and setStamp(set) or "index"
+    local key = table.concat({
+        dungeon.id,
+        tostring(playerLevel),
+        tostring(settings.levelsBelow),
+        tostring(settings.levelsAbove),
+        stamp,
+    }, "|")
+    local cached = pickupCache[key]
+    if cached then
+        return cached
+    end
+    local ids, seen = {}, {}
+    local function keep(questId)
+        if type(questId) ~= "number" or questId <= 0 or seen[questId] then
+            return
+        end
+        if not claimsDungeon(questId, dungeon) then
+            return
+        end
+        seen[questId] = true
+        ids[#ids + 1] = questId
+    end
+    local function inWindow(questId)
+        return passesLevel(questId, questLevelOf(questId), playerLevel, settings, true)
+    end
+    if set then
+        for questId in pairs(set) do
+            keep(questId)
+        end
+    else
+        local rows = questIndex()
+        if rows then
+            for i = 1, #rows do
+                local questId = rows[i].id
+                if inWindow(questId) then
+                    keep(questId)
+                end
+            end
+        end
+    end
+    ensureItemStarts()
+    if type(itemStartByQuest) == "table" then
+        for questId in pairs(itemStartByQuest) do
+            if not seen[questId] and inWindow(questId) then
+                keep(questId)
+            end
+        end
+    end
+    table.sort(ids)
+    pickupCache[key] = ids
+    return ids
 end
 
 local function heldForDungeon(questId)
@@ -2496,44 +2644,13 @@ local function buildDungeonGuide(dungeon, settings, origin, travel, playerLevel)
     end
     local set = questieAvailable()
     local ctx = acceptContext(playerLevel, inLog)
-    if set then
-        local ids = availableByDungeon(set)[dungeon.id] or {}
-        for i = 1, #ids do
-            if JustLevelFilter.QuestAcceptable(acceptFacts(ids[i]), ctx) then
-                addPick(ids[i])
-            end
-        end
-    else
-        local rows = questIndex()
-        if rows then
-            local ids = rowsByDungeon(rows)[dungeon.id] or {}
-            for i = 1, #ids do
-                if JustLevelFilter.QuestAcceptable(acceptFacts(ids[i]), ctx) then
-                    addPick(ids[i])
-                end
-            end
-        end
-    end
     -- Questie's available list often leaves out a quest you start from an item.
-    -- When the work is in this dungeon, gather the item if it is still out in
-    -- the world, or use it when it is already in your bags.
-    ensureItemStarts()
-    local extra = {}
-    if type(itemStartByQuest) == "table" then
-        for questId in pairs(itemStartByQuest) do
-            extra[#extra + 1] = questId
-        end
-    end
-    table.sort(extra)
-    for i = 1, #extra do
-        local questId = extra[i]
-        if not picked[questId]
-            and JustLevelFilter.QuestAcceptable(acceptFacts(questId), ctx)
-            and dungeonClaims(questId, dungeon) then
-            local level = questLevelOf(questId)
-            if passesLevel(questId, level, playerLevel, settings, true) then
-                addPick(questId)
-            end
+    -- The id list is cached. Acceptance is checked again because the log changes.
+    local discovered = discoverPickups(dungeon, settings, playerLevel, set)
+    for i = 1, #discovered do
+        local questId = discovered[i]
+        if JustLevelFilter.QuestAcceptable(acceptFacts(questId), ctx) then
+            addPick(questId)
         end
     end
     -- An outside quest belongs to this guide even when its zone is not the instance.
@@ -3023,7 +3140,7 @@ function JustLevelData.Build(settings)
     local travel = makeTravel(origin)
     local dungeon = JustLevelGuides.DungeonById(guide)
     if dungeon then
-        return finishGuide(cacheKey, buildDungeonGuide(dungeon, settings, origin, travel, playerLevel))
+        return finishGuide(cacheKey, buildDungeonGuide(dungeon, settings, origin, listTravel, playerLevel))
     end
     local mandatory, stubs, held = {}, {}, {}
     local inLog = {}
