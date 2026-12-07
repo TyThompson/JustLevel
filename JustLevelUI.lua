@@ -1,4 +1,4 @@
--- Leveling pane, guide tabs, guide window, target rows, quest item, and options.
+-- Leveling pane, guide tabs, guide window, kill/collect target rows, quest item, and options.
 
 JustLevelUI = JustLevelUI or {}
 
@@ -1199,7 +1199,8 @@ local function applySecure()
         step = nil
     end
     local killState
-    if step and step.kind == "kill" and JustLevel and JustLevel.KillTargetState then
+    local camp = step and JustLevelFilter.IsMobCamp and JustLevelFilter.IsMobCamp(step.kind)
+    if camp and JustLevel and JustLevel.KillTargetState then
         killState = JustLevel.KillTargetState(step)
     end
     if killState and killState.inArea then
@@ -1231,7 +1232,7 @@ local function applySecure()
         end
     else
         local wants = step and step.targets and (
-            step.kind == "kill" or step.kind == "talk" or step.kind == "pickup" or step.kind == "turnin"
+            step.kind == "kill" or step.kind == "item" or step.kind == "talk" or step.kind == "pickup" or step.kind == "turnin"
             or step.kind == "train" or step.kind == "buy" or step.kind == "use" or step.kind == "escort"
         )
         for i = 1, #targetButtons do
@@ -1246,6 +1247,8 @@ local function applySecure()
                 local action = "Talk"
                 if step.kind == "kill" then
                     action = "Kill"
+                elseif step.kind == "item" then
+                    action = "Collect"
                 elseif step.kind == "turnin" then
                     action = "Turn in"
                 elseif step.kind == "pickup" then
@@ -1383,7 +1386,10 @@ function JustLevelUI.RefreshKillWindow()
         return
     end
     local step = shown[1]
-    if not step or step.skipped or step.kind ~= "kill" or not JustLevel or not JustLevel.KillTargetState then
+    if not step or step.skipped or not JustLevel or not JustLevel.KillTargetState then
+        return
+    end
+    if not JustLevelFilter.IsMobCamp or not JustLevelFilter.IsMobCamp(step.kind) then
         return
     end
     local state = JustLevel.KillTargetState(step)

@@ -1166,7 +1166,12 @@ check("progress clamps a surplus", JustLevelFilter.KillProgressText(JustLevelFil
 check("progress ignores a goal of none", JustLevelFilter.ObjectiveProgress(nil, nil, "Go to the camp") == nil)
 check("slain line names the mob", JustLevelFilter.KillTargetName("Kurzen Commando slain: 2/10") == "Kurzen Commando")
 check("kill count line names the mob", JustLevelFilter.KillTargetName("Kill 8 Riverpaw Gnolls") == "Riverpaw Gnolls")
+check("slay count line names the mob", JustLevelFilter.KillTargetName("Slay 8 Riverpaw Gnolls") == "Riverpaw Gnolls")
+check("defeat count line names the mob", JustLevelFilter.KillTargetName("Defeat 5 Defias Pillagers") == "Defias Pillagers")
 check("an item line is not a kill target", JustLevelFilter.KillTargetName("Lean Wolf Flank: 0/8") == nil)
+check("a kill step is a mob camp", JustLevelFilter.IsMobCamp("kill"))
+check("a collect-from-mob step is a mob camp", JustLevelFilter.IsMobCamp("item"))
+check("a talk step is not a mob camp", not JustLevelFilter.IsMobCamp("talk"))
 
 camp = { key = "camp", kind = "kill", title = "Camp" }
 ride = { key = "ride", kind = "pickup", title = "Ride" }
@@ -1181,6 +1186,11 @@ check("an in-area first step stays first", stay[1] == camp and stay[2] == ride)
 check("a route with no camp is unchanged", JustLevelFilter.PreferKillArea({ ride }, function()
     return false
 end)[1] == ride)
+collectCamp = { key = "flank", kind = "item", title = "Lean Wolf Flank", targets = { { name = "Lean Wolf" } } }
+pulledCollect = JustLevelFilter.PreferKillArea({ ride, collectCamp }, function(step)
+    return step == collectCamp
+end)
+check("the collect camp you are standing in comes first", pulledCollect[1] == collectCamp and pulledCollect[2] == ride)
 
 local nearer = JustLevelFilter.PickKillTarget({
     { unit = "nameplate1", name = "Boar", distance = 30 },
@@ -1200,7 +1210,9 @@ check("a measured mob beats one with only a band", measured and measured.unit ==
 check("no mobs picks none", JustLevelFilter.PickKillTarget({}) == nil)
 
 check("in the kill area by distance", JustLevelFilter.InKillArea("kill", true, 40, 150, false))
+check("a collect camp is in by distance", JustLevelFilter.InKillArea("item", true, 40, 150, false))
 check("nameplate means the camp", JustLevelFilter.InKillArea("kill", false, nil, nil, true))
+check("nameplate means a collect camp", JustLevelFilter.InKillArea("item", false, nil, nil, true))
 check("still traveling is outside", not JustLevelFilter.InKillArea("kill", true, 400, 150, false))
 check("a talk step is not a kill area", not JustLevelFilter.InKillArea("talk", true, 0, 150, true))
 

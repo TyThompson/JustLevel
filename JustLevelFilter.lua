@@ -57,8 +57,9 @@ function JustLevelFilter.IncludeQuest(inLog, level, playerLevel, below, above)
     return JustLevelFilter.InLevelWindow(level, playerLevel, below, above)
 end
 
--- "Kurzen Commando slain: 2/10" and "Kill 8 Riverpaw Gnolls" name the mob.
--- Item lines such as "Lean Wolf Flank: 0/8" do not.
+-- "Kurzen Commando slain: 2/10", "Kill 8 Riverpaw Gnolls", and
+-- "Slay 8 Riverpaw Gnolls" name the mob. Item lines such as
+-- "Lean Wolf Flank: 0/8" do not.
 function JustLevelFilter.KillTargetName(text)
     if type(text) ~= "string" then
         return nil
@@ -66,6 +67,12 @@ function JustLevelFilter.KillTargetName(text)
     local name = text:match("^(.-)%s+slain%s*:")
     if not name then
         name = text:match("^[Kk]ill%s+%d+%s+(.-)%s*$")
+    end
+    if not name then
+        name = text:match("^[Ss]lay%s+%d+%s+(.-)%s*$")
+    end
+    if not name then
+        name = text:match("^[Dd]efeat%s+%d+%s+(.-)%s*$")
     end
     if name then
         name = name:gsub("%.$", ""):gsub("^%s+", ""):gsub("%s+$", "")
@@ -76,19 +83,25 @@ function JustLevelFilter.KillTargetName(text)
     return name
 end
 
--- The kill you are already among becomes the current step, so its target row shows.
--- A skipped quest stays where it was put, at the bottom of the list.
+-- Kill steps and collect-from-mob item steps farm named creatures in a camp.
+function JustLevelFilter.IsMobCamp(kind)
+    return kind == "kill" or kind == "item"
+end
+
+-- The kill or collect camp you are already among becomes the current step,
+-- so its target row shows. A skipped quest stays where it was put, at the
+-- bottom of the list.
 function JustLevelFilter.PreferKillArea(steps, inArea)
     if type(steps) ~= "table" or type(inArea) ~= "function" then
         return steps or {}
     end
     local first = steps[1]
-    if first and not first.skipped and first.kind == "kill" and inArea(first) then
+    if first and not first.skipped and JustLevelFilter.IsMobCamp(first.kind) and inArea(first) then
         return steps
     end
     for i = 1, #steps do
         local step = steps[i]
-        if step and not step.skipped and step.kind == "kill" and inArea(step) then
+        if step and not step.skipped and JustLevelFilter.IsMobCamp(step.kind) and inArea(step) then
             if i ~= 1 then
                 table.remove(steps, i)
                 table.insert(steps, 1, step)
@@ -559,9 +572,10 @@ function JustLevelFilter.PickKillTarget(candidates)
 end
 
 -- `distance` and `limit` share a unit: yards, or a map fraction when yards are unavailable.
--- A matching nameplate means you are already among the mobs.
+-- A matching nameplate means you are already among the mobs. Kill and
+-- collect-from-mob item steps both count as a camp.
 function JustLevelFilter.InKillArea(kind, sameMap, distance, limit, nameplateSeen)
-    if kind ~= "kill" then
+    if not JustLevelFilter.IsMobCamp(kind) then
         return false
     end
     if nameplateSeen then
