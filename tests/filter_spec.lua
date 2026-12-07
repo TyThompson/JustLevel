@@ -3800,6 +3800,101 @@ local withoutFlight = JustLevelFilter.SpliceDetours(
     westfallPath, knownNearby, westfall, flightAlong, JustLevelFlights.DETOUR_SECONDS
 )
 check("a cached flight path is not gathered again", flightById(withoutFlight, 4) == nil and #withoutFlight == 2)
+
+check("a current pin is the flight master you are at", JustLevelFlights.NodeKind(nil, 0) == "CURRENT")
+check("a reachable pin can be taken", JustLevelFlights.NodeKind(nil, 1) == "REACHABLE")
+check("an unreachable pin is still unknown", JustLevelFlights.NodeKind(nil, 2) == "DISTANT")
+check("a named taxi type wins over the pin state", JustLevelFlights.NodeKind("REACHABLE", 2) == "REACHABLE")
+check("standing at a flight master is not a flight", not JustLevelFlights.OnTaxi())
+UnitOnTaxi = function()
+    return true
+end
+check("a taxi ride is a flight", JustLevelFlights.OnTaxi())
+UnitOnTaxi = function()
+    error("taxi query failed")
+end
+check("a failed taxi query is not a flight", not JustLevelFlights.OnTaxi())
+UnitOnTaxi = nil
+
+local stormwindOpen = {
+    { id = 2, name = "Stormwind, Elwynn", kind = "CURRENT", slot = 1 },
+    { id = 4, name = "Sentinel Hill, Westfall", kind = "REACHABLE", slot = 2 },
+    { id = 5, name = "Lakeshire, Redridge", kind = "REACHABLE", slot = 3 },
+    { id = 6, name = "Ironforge, Dun Morogh", kind = "DISTANT", slot = 4 },
+}
+local westfallStep = {
+    map = 1436, continent = 0, wx = -10628.9, wy = 1036.7, title = "Defias",
+}
+local toSentinel = JustLevelFlights.Suggest(stormwindOpen, { westfallStep })
+check("the flight map suggests Sentinel Hill for a Westfall step",
+    toSentinel and toSentinel.id == 4 and toSentinel.slot == 2 and toSentinel.title == "Defias")
+local lakeshireStep = {
+    map = 1433, continent = 0, wx = -9429.1, wy = -2231.4, title = "Redridge",
+}
+local toLakeshire = JustLevelFlights.Suggest(stormwindOpen, { lakeshireStep })
+check("the closer flight is the one the map suggests",
+    toLakeshire and toLakeshire.id == 5 and toLakeshire.slot == 3)
+local inStormwind = JustLevelFlights.Suggest(stormwindOpen, {
+    { map = 1453, continent = 0, wx = -8840.6, wy = 489.7, title = "Stormwind" },
+})
+check("a step at this flight master is not a flight", inStormwind == nil)
+local shortHop = JustLevelFlights.Suggest(stormwindOpen, {
+    { map = 1436, continent = 0, wx = -10003.0, wy = 845.25, title = "Between" },
+})
+check("a hop that saves little walking stays off the map", shortHop == nil)
+local unknownIronforge = JustLevelFlights.Suggest(stormwindOpen, {
+    { map = 1455, continent = 0, wx = -4821.8, wy = -1155.4, title = "Ironforge" },
+})
+check("an unknown flight path is not offered", unknownIronforge == nil)
+local afterThisStop = JustLevelFlights.Suggest(stormwindOpen, {
+    { kind = "flight", flightNode = 2, map = 1453, title = "Stormwind flight path" },
+    westfallStep,
+})
+check("learning the path you are at defers to the next step",
+    afterThisStop and afterThisStop.id == 4)
+local skipped = JustLevelFlights.Suggest(stormwindOpen, {
+    { map = 1436, continent = 0, wx = -10628.9, wy = 1036.7, title = "Skipped", skipped = true },
+    lakeshireStep,
+})
+check("a skipped step does not pick the flight", skipped and skipped.id == 5)
+local crossroads = JustLevelFlights.Suggest(stormwindOpen, {
+    { map = 1413, continent = 1, wx = -441.8, wy = -2596.1, title = "Crossroads" },
+})
+check("the other continent is not a flight from here", crossroads == nil)
+local byName = JustLevelFlights.Suggest({
+    { name = "Stormwind, Elwynn", kind = "CURRENT", slot = 1 },
+    { name = "Sentinel Hill, Westfall", kind = "REACHABLE", slot = 7 },
+}, { westfallStep })
+check("a flight pin matched by name keeps its slot",
+    byName and byName.id == 4 and byName.slot == 7)
+local noHere = JustLevelFlights.Suggest({
+    { id = 4, name = "Sentinel Hill, Westfall", kind = "REACHABLE", slot = 2 },
+}, { westfallStep })
+check("a map with no current pin does not guess a flight", noHere == nil)
+
+GetTaxiMapID = function()
+    return 1436
+end
+C_TaxiMap = {
+    GetAllTaxiNodes = function()
+        return {
+            { nodeID = 2, slotIndex = 1, name = "Stormwind, Elwynn", state = 0 },
+            { nodeID = 4, slotIndex = 2, name = "Sentinel Hill, Westfall", state = 1 },
+        }
+    end,
+}
+check("the suggested hop waits until its pin is drawn", JustLevelFlights.PaintSuggestion({ westfallStep }) == false)
+JustLevelFlights.ClearSuggestion()
+GetTaxiMapID = nil
+C_TaxiMap = nil
+
+local mainFile = io.open("JustLevel.lua", "r")
+local main = mainFile:read("*a")
+mainFile:close()
+local _, flightGates = main:gsub("JustLevel%.InFlight%(", "")
+check("recalculation waits while a flight is underway", flightGates >= 6)
+check("landing scores from the ground", main:find("function resumeAfterFlight()", 1, true) ~= nil)
+check("an open flight map paints the suggested hop", main:find("PaintSuggestion", 1, true) ~= nil)
 end
 checkFlights()
 
