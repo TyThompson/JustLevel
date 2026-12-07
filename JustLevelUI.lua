@@ -3939,7 +3939,7 @@ function JustLevelUI.BuildOptions()
     local pathHint = hintUnder(pathRow, "Shortest Path Forever is the default. EasyFind walks the route through its GPS extension. The list still shows when the one you pick is not installed.", 4, -2)
 
     local arrowCheck = placeCheck(pathHint, "Show the pathing arrow", "arrow", -8)
-    local arrowHint = hintUnder(arrowCheck, "JustLevel draws the arrow under your character from Shortest Path Forever's guidance or EasyFind's destination, and from the current step when those stay quiet. Drag to move it. Right-click to reset. /jl arrow status explains a missing arrow.", 28, -2)
+    local arrowHint = hintUnder(arrowCheck, "JustLevel draws the arrow under your character along the next bend of the path, from Shortest Path Forever or EasyFind, and from the current step when those stay quiet. Drag to move it. Right-click to reset. /jl arrow status explains a missing arrow.", 28, -2)
 
     local uiLabel = sectionUnder(arrowHint, "UI")
     local themeRow = addChoice(uiLabel, "JustLevelThemeDropdown", "Theme", 160, function()

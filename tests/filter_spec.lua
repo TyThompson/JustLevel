@@ -2140,6 +2140,15 @@ GetTime = nil
 
 check("turn delta takes the short way round", math.abs(JustLevelArrow.TurnDelta(0.1, math.pi * 2 - 0.1) - 0.2) < 0.0001)
 check("bearing faces the pin", math.abs(JustLevelArrow.Bearing(0, 0, 1, 0)) < 0.0001)
+local bendX, bendY = JustLevelArrow.NextBend({ 0, 0, 8, 0, 8, 12, 30, 12 }, { 0, 8, 20, 42 }, 0)
+check("a bend inside the lookahead is the aim", bendX == 8 and bendY == 0)
+local straightX, straightY = JustLevelArrow.NextBend({ 0, 0, 5, 0, 10, 0, 15, 0, 25, 0, 40, 0 }, { 0, 5, 10, 15, 25, 40 }, 0)
+check("a straight path aims ahead along it", straightX == 15 and straightY == 0)
+local nextX, nextY = JustLevelArrow.NextBend({ 0, 0, 8, 0, 8, 12, 30, 12 }, { 0, 8, 20, 42 }, 8)
+check("a reached bend hands the arrow to the next one", nextX == 8 and nextY == 12)
+local bareX, bareY = JustLevelArrow.NextBend({ 0, 0, 20, 0, 20, 20 }, nil, 0)
+check("a path without yard marks still aims at the first bend", bareX == 20 and bareY == 0)
+check("an empty path has no bend", JustLevelArrow.NextBend({}, nil, 0) == nil)
 
 local spfStop = 1
 ShortestPathForever = {
@@ -2158,6 +2167,37 @@ ShortestPathForever = {
 }
 local guided = JustLevelArrow.AimPlace({ { map = 1429, x = 0.1, y = 0.2, title = "Step" } }, "spf")
 check("shortest path aims at guidance", guided and guided.source == "spf" and guided.x == 0.55 and guided.title == "Bend")
+ShortestPathForever.API.Guidance = function()
+    return {
+        leg = 1,
+        point = { map = 1429, x = 0.40, y = 0.30 },
+        waypoints = {
+            { map = 1429, x = 0.10, y = 0.20 },
+            { map = 1429, x = 0.40, y = 0.30 },
+            { map = 1429, x = 0.90, y = 0.80 },
+        },
+        index = 3,
+    }
+end
+local curved = JustLevelArrow.AimPlace({
+    { map = 1429, x = 0.90, y = 0.80, title = "Wolves", routeTitle = "Wolves" },
+}, "spf")
+check("a curved path aims at the next bend", curved and curved.source == "spf" and curved.x == 0.40 and curved.y == 0.30 and curved.title == "Wolves")
+ShortestPathForever.API.Guidance = function()
+    return {
+        waypoints = {
+            { map = 1429, x = 0.20, y = 0.20 },
+            { map = 1429, x = 0.50, y = 0.20 },
+            { map = 1429, x = 0.90, y = 0.90 },
+        },
+        index = 2,
+    }
+end
+local indexed = JustLevelArrow.AimPlace({ { map = 1429, x = 0.90, y = 0.90, title = "Camp" } }, "spf")
+check("a bend index is used when the point is missing", indexed and indexed.x == 0.50 and indexed.y == 0.20 and indexed.title == "Camp")
+ShortestPathForever.API.Guidance = function()
+    return { map = 1429, x = 0.55, y = 0.44, title = "Bend" }
+end
 spfStop = 3
 local ahead = JustLevelArrow.AimPlace({
     { map = 1429, x = 0.1, y = 0.2, title = "Blackwood", routeTitle = "Blackwood" },
@@ -2185,6 +2225,44 @@ check("guidance without ownership falls back to the step", unowned and unowned.s
 gpsDest = { mapID = 1431, x = 0.7, y = 0.8, name = "GPS" }
 local gpsAim = JustLevelArrow.AimPlace({ { map = 1429, x = 0.1, y = 0.2, title = "Step" } }, "easyfind")
 check("easyfind aims at its destination", gpsAim and gpsAim.source == "easyfind" and gpsAim.map == 1431 and gpsAim.title == "GPS")
+
+local previousMap = C_Map
+local previousVector = CreateVector2D
+C_Map = {
+    GetMapPosFromWorldPos = function(_, vec)
+        return 1431, { x = vec.x / 100, y = vec.y / 100 }
+    end,
+}
+CreateVector2D = function(x, y)
+    return { x = x, y = y }
+end
+EasyFind._ns = {
+    GPSFollow = {
+        Now = function()
+            return {
+                ci = 1415,
+                along = 0,
+                path = {
+                    pts = { 0, 0, 10, 0, 10, 40 },
+                    cum = { 0, 10, 50 },
+                },
+                tx = 10,
+                ty = 40,
+            }
+        end,
+    },
+}
+local alongPath = JustLevelArrow.AimPlace({ { map = 1429, x = 0.1, y = 0.2, title = "Step" } }, "easyfind")
+check("a curved easyfind path aims at the next bend",
+    alongPath and alongPath.source == "easyfind" and alongPath.map == 1431 and alongPath.title == "GPS"
+    and math.abs(alongPath.x - 0.10) < 0.0001 and math.abs(alongPath.y - 0) < 0.0001)
+EasyFind._ns.GPSFollow.Now = function()
+    error("follow down")
+end
+local fallen = JustLevelArrow.AimPlace({ { map = 1429, x = 0.1, y = 0.2, title = "Step" } }, "easyfind")
+check("a missing walk still aims at the destination", fallen and fallen.x == 0.7 and fallen.y == 0.8)
+C_Map = previousMap
+CreateVector2D = previousVector
 
 EasyFind = nil
 ShortestPathForever = nil

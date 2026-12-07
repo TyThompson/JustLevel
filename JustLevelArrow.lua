@@ -1,7 +1,7 @@
 -- Directional arrow for the current pathing stop.
 -- Shortest Path Forever and EasyFind plan the route. This frame points at the
--- next bend or step so there is always a visible arrow, even when those
--- addons keep theirs hidden.
+-- next bend on that path, so a curve is followed instead of a straight line
+-- to the stop at the end. The current step is the aim when those addons stay quiet.
 
 JustLevelArrow = JustLevelArrow or {}
 
@@ -47,6 +47,88 @@ end
 -- Counter-clockwise from north: world x grows north, world y grows west.
 function JustLevelArrow.Bearing(fromX, fromY, toX, toY)
     return math.atan2(toY - fromY, toX - fromX)
+end
+
+-- How far along a straight stretch the arrow may look, in yards. A turn
+-- inside that window is the aim: looking past it cuts the corner.
+local AHEAD = 20
+local TURN = 0.70710678118
+
+-- The point to walk toward on a path. pts is x,y pairs. cum[v] is yards at
+-- vertex v; along is how far the player already is. The last vertex is the
+-- stop, and it leads only once every earlier bend is behind.
+function JustLevelArrow.NextBend(pts, cum, along)
+    if type(pts) ~= "table" then
+        return nil
+    end
+    local n = math.floor(#pts / 2)
+    if n < 1 then
+        return nil
+    end
+    along = type(along) == "number" and along or 0
+    if along < 0 then
+        along = 0
+    end
+    if type(cum) ~= "table" then
+        cum = { 0 }
+        for v = 2, n do
+            local x1, y1 = pts[2 * v - 3], pts[2 * v - 2]
+            local x2, y2 = pts[2 * v - 1], pts[2 * v]
+            if type(x1) ~= "number" or type(y1) ~= "number" or type(x2) ~= "number" or type(y2) ~= "number" then
+                return nil
+            end
+            local dx, dy = x2 - x1, y2 - y1
+            cum[v] = cum[v - 1] + math.sqrt(dx * dx + dy * dy)
+        end
+    end
+    local function vertex(v)
+        local x, y = pts[2 * v - 1], pts[2 * v]
+        local yards = cum[v]
+        if type(x) ~= "number" or type(y) ~= "number" or type(yards) ~= "number" then
+            return nil
+        end
+        return x, y, yards
+    end
+    local aim
+    for v = 1, n do
+        local x, _, yards = vertex(v)
+        if not x then
+            return nil
+        end
+        if yards > along then
+            aim = v
+            break
+        end
+    end
+    if not aim then
+        return vertex(n)
+    end
+    if aim == 1 or aim >= n then
+        return vertex(aim)
+    end
+    local ax, ay = vertex(aim)
+    local px, py = vertex(aim - 1)
+    local hx, hy = ax - px, ay - py
+    local hlen = math.sqrt(hx * hx + hy * hy)
+    if hlen <= 0 then
+        return ax, ay
+    end
+    local limit = along + AHEAD
+    for v = aim + 1, n do
+        local x, y, yards = vertex(v)
+        if not x or yards > limit then
+            break
+        end
+        local bx, by = vertex(v - 1)
+        local dx, dy = x - bx, y - by
+        local dlen = math.sqrt(dx * dx + dy * dy)
+        if dlen <= 0 or (dx * hx + dy * hy) / (dlen * hlen) < TURN then
+            break
+        end
+        aim = v
+        ax, ay = x, y
+    end
+    return ax, ay
 end
 
 local function worldOf(map, x, y)
@@ -141,59 +223,147 @@ local function placeFromGuidance()
     if index ~= 1 then
         return nil
     end
-    local ok, point = pcall(api.Guidance)
-    if not ok or type(point) ~= "table" then
+    local ok, guidance = pcall(api.Guidance)
+    if not ok or type(guidance) ~= "table" then
         return nil
     end
-    if type(point.map) ~= "number" or type(point.x) ~= "number" or type(point.y) ~= "number" then
+    -- Guidance is the leg under way: point is the next bend, waypoints are
+    -- every bend, and index says which one point is. An older answer was
+    -- the bend itself. The last waypoint is the stop.
+    local point = guidance.point
+    if type(point) ~= "table" or type(point.map) ~= "number"
+        or type(point.x) ~= "number" or type(point.y) ~= "number" then
+        local waypoints = guidance.waypoints
+        local at = guidance.index
+        if type(waypoints) == "table" and type(at) == "number" then
+            point = waypoints[at]
+        end
+    end
+    if (type(point) ~= "table" or type(point.map) ~= "number")
+        and guidance.point == nil and guidance.waypoints == nil then
+        point = guidance
+    end
+    if type(point) ~= "table" or type(point.map) ~= "number"
+        or type(point.x) ~= "number" or type(point.y) ~= "number" then
         return nil
+    end
+    local title = point.title
+    if type(title) ~= "string" then
+        title = guidance.title
     end
     return {
         map = point.map,
         x = point.x,
         y = point.y,
-        title = type(point.title) == "string" and point.title or nil,
+        title = type(title) == "string" and title or nil,
         source = "spf",
     }
 end
 
+local function projectWorld(continent, wx, wy)
+    if not (C_Map and C_Map.GetMapPosFromWorldPos and CreateVector2D) then
+        return nil
+    end
+    if type(continent) ~= "number" or type(wx) ~= "number" or type(wy) ~= "number" then
+        return nil
+    end
+    local ok, map, pos = pcall(C_Map.GetMapPosFromWorldPos, continent, CreateVector2D(wx, wy))
+    if not ok or type(map) ~= "number" or map <= 0 or type(pos) ~= "table" then
+        return nil
+    end
+    local x, y
+    if pos.GetXY then
+        x, y = pos:GetXY()
+    else
+        x, y = pos.x, pos.y
+    end
+    if type(x) ~= "number" or type(y) ~= "number" then
+        return nil
+    end
+    return map, x, y
+end
+
+-- EasyFind's destination action is the end of the trip. The walk itself is
+-- the follower's path, in world yards, when that addon is drawing one.
+local function easyFollowPoint()
+    local ns = EasyFind and EasyFind._ns
+    local follow = ns and ns.GPSFollow
+    if type(follow) ~= "table" or type(follow.Now) ~= "function" then
+        return nil
+    end
+    local ok, now = pcall(follow.Now)
+    if not ok or type(now) ~= "table" or type(now.ci) ~= "number" then
+        return nil
+    end
+    local wx, wy
+    local path = now.path
+    if type(path) == "table" then
+        wx, wy = JustLevelArrow.NextBend(path.pts, path.cum, now.along)
+    end
+    if type(wx) ~= "number" then
+        wx, wy = now.tx, now.ty
+    end
+    return projectWorld(now.ci, wx, wy)
+end
+
 local function placeFromEasyFind()
     local api = EasyFind and EasyFind.API
-    if type(api) ~= "table" or type(api.CallAction) ~= "function" or type(api.HasAction) ~= "function" then
+    local dest
+    if type(api) == "table" and type(api.CallAction) == "function" and type(api.HasAction) == "function" then
+        local hasOk, has = pcall(api.HasAction, "gps", "destination")
+        if hasOk and has then
+            local foundOk, found = pcall(api.CallAction, "gps", "destination")
+            if foundOk and type(found) == "table"
+                and type(found.mapID) == "number" and type(found.x) == "number" and type(found.y) == "number" then
+                dest = {
+                    map = found.mapID,
+                    x = found.x,
+                    y = found.y,
+                    title = type(found.name) == "string" and found.name or nil,
+                    source = "easyfind",
+                }
+            end
+        end
+    end
+    local map, x, y = easyFollowPoint()
+    if map then
+        return {
+            map = map,
+            x = x,
+            y = y,
+            title = dest and dest.title or nil,
+            source = "easyfind",
+        }
+    end
+    return dest
+end
+
+local function titleFromSteps(steps)
+    if type(steps) ~= "table" then
         return nil
     end
-    local hasOk, has = pcall(api.HasAction, "gps", "destination")
-    if not (hasOk and has) then
-        return nil
+    for i = 1, #steps do
+        local place = placeFromStep(steps[i])
+        if place and place.title then
+            return place.title
+        end
     end
-    local ok, dest = pcall(api.CallAction, "gps", "destination")
-    if not ok or type(dest) ~= "table" then
-        return nil
-    end
-    if type(dest.mapID) ~= "number" or type(dest.x) ~= "number" or type(dest.y) ~= "number" then
-        return nil
-    end
-    return {
-        map = dest.mapID,
-        x = dest.x,
-        y = dest.y,
-        title = type(dest.name) == "string" and dest.name or nil,
-        source = "easyfind",
-    }
+    return nil
 end
 
 function JustLevelArrow.AimPlace(steps, pathing)
     pathing = pathing or pathingId()
+    local place
     if pathing == "spf" then
-        local guided = placeFromGuidance()
-        if guided then
-            return guided
-        end
+        place = placeFromGuidance()
     elseif pathing == "easyfind" then
-        local dest = placeFromEasyFind()
-        if dest then
-            return dest
+        place = placeFromEasyFind()
+    end
+    if place then
+        if not place.title then
+            place.title = titleFromSteps(steps)
         end
+        return place
     end
     if type(steps) ~= "table" then
         return nil
