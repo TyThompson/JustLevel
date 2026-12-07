@@ -1231,7 +1231,7 @@ end
 -- Avoid drops the quest from the route, including one already in the log.
 -- Elite and group quests are filtered on the dynamic route only, and only
 -- when the work is out in the world. A dungeon guide still lists its own.
-local function questAvoided(settings, questId, name)
+local function questAvoided(settings, questId, name, keepRepeatable)
     if not settings then
         return false
     end
@@ -1239,7 +1239,7 @@ local function questAvoided(settings, questId, name)
     if settings.hideEscorts and JustLevelFilter.IsEscort(info) then
         return true
     end
-    if settings.hideRepeatable and JustLevelFilter.IsRepeatable(info) then
+    if settings.hideRepeatable and not keepRepeatable and JustLevelFilter.IsRepeatable(info) then
         return true
     end
     if settings.hidePvp and JustLevelFilter.IsPvP(info) then
@@ -1874,6 +1874,7 @@ local function acceptFacts(questId)
         minRep = type(minRep) == "table" and minRep or nil,
         maxRep = type(maxRep) == "table" and maxRep or nil,
     }
+    facts = JustLevelFilter.WithExtraPrequests(questId, facts)
     factCache[questId] = facts
     return facts
 end
@@ -3554,19 +3555,70 @@ function JustLevelData.Build(settings)
     end)
 
     local ctx = acceptContext(playerLevel, inLog)
+    local queued = {}
+    -- A repeatable gate such as the Applejack Still stays eligible when it is
+    -- the only way onto a normal follow-up. Other avoid rules still apply.
+    local function prequestReachable(questId)
+        questId = tonumber(questId) or 0
+        if questId <= 0 or inLog[questId] or isCompleted(questId) then
+            return false
+        end
+        if not JustLevelFilter.QuestAcceptable(acceptFacts(questId), ctx) then
+            return false
+        end
+        local name = questName(questId)
+        if questAvoided(settings, questId, name, true) then
+            return false
+        end
+        local level = questLevelOf(questId)
+        if not passesLevel(questId, level, playerLevel, settings, true) then
+            return false
+        end
+        local step = giverStep(questId, name, level, "pickup", origin)
+        return pickupUsable(step, origin)
+    end
+    local function offerPickup(questId, asGate)
+        if type(questId) ~= "number" or queued[questId] or inLog[questId] or isCompleted(questId) then
+            return
+        end
+        local name = questName(questId)
+        local level = questLevelOf(questId)
+        if asGate then
+            if not prequestReachable(questId) then
+                return
+            end
+        else
+            if questAvoided(settings, questId, name) then
+                return
+            end
+            if not passesLevel(questId, level, playerLevel, settings, true) then
+                return
+            end
+        end
+        queued[questId] = true
+        addPickup(questId, name, level)
+    end
+    local function considerAvailable(questId)
+        if type(questId) ~= "number" or inLog[questId] or isCompleted(questId) then
+            return
+        end
+        local facts = acceptFacts(questId)
+        if JustLevelFilter.QuestAcceptable(facts, ctx) then
+            offerPickup(questId, false)
+            return
+        end
+        local instead = JustLevelFilter.PrerequisitePickups(facts, ctx, prequestReachable)
+        if not instead then
+            return
+        end
+        for i = 1, #instead do
+            offerPickup(instead[i], true)
+        end
+    end
     local set = questieAvailable()
     if set then
         for questId in pairs(set) do
-            if type(questId) == "number" and not inLog[questId] and not isCompleted(questId)
-                and JustLevelFilter.QuestAcceptable(acceptFacts(questId), ctx) then
-                local name = questName(questId)
-                if not questAvoided(settings, questId, name) then
-                    local level = questLevelOf(questId)
-                    if passesLevel(questId, level, playerLevel, settings, true) then
-                        addPickup(questId, name, level)
-                    end
-                end
-            end
+            considerAvailable(questId)
         end
     else
         local rows = questIndex()
@@ -3574,14 +3626,8 @@ function JustLevelData.Build(settings)
             for i = 1, #rows do
                 local row = rows[i]
                 local level = catalogLevel(row)
-                if not inLog[row.id]
-                    and JustLevelFilter.InLevelWindow(level, playerLevel, settings.levelsBelow, settings.levelsAbove)
-                    and not isCompleted(row.id)
-                    and JustLevelFilter.QuestAcceptable(acceptFacts(row.id), ctx) then
-                    local name = questName(row.id)
-                    if not questAvoided(settings, row.id, name) then
-                        addPickup(row.id, name, level)
-                    end
+                if JustLevelFilter.InLevelWindow(level, playerLevel, settings.levelsBelow, settings.levelsAbove) then
+                    considerAvailable(row.id)
                 end
             end
         end
