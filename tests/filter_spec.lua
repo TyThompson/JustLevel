@@ -1613,6 +1613,21 @@ local goldR, goldG, goldB = JustLevelUI.ThemeColor("gold")
 check("gold matches the old header color", goldR == 1 and goldG == 0.82 and goldB == 0)
 local washR = JustLevelUI.ThemeWash("gold")
 check("the gold tab wash stays dark", washR > 0.15 and washR < 0.25)
+local classThemes = { "warrior", "paladin", "hunter", "rogue", "priest", "shaman", "mage", "warlock", "druid" }
+local classThemeOk = true
+for i = 1, #classThemes do
+    local theme = JustLevelUI.ThemeById(classThemes[i])
+    if not theme or theme.id ~= classThemes[i] then
+        classThemeOk = false
+        break
+    end
+end
+check("every class color is a theme", classThemeOk)
+check("a mage theme is still available by name", JustLevelUI.ThemeLabel("MAGE") == "Mage")
+local shamanR, shamanG, shamanB = JustLevelUI.ThemeColor("shaman")
+check("shaman uses the classic blue", shamanR == 0 and shamanG == 0.44 and shamanB == 0.87)
+local priestR, priestG, priestB = JustLevelUI.ThemeColor("priest")
+check("priest is white", priestR == 1 and priestG == 1 and priestB == 1)
 check("the options page is taller than the AddOns canvas", JustLevelUI.OptionsContentHeight() > 600)
 check("a short options page does not scroll", JustLevelUI.OptionsScrollRange(400, 500) == 0)
 check("a tall options page scrolls the overflow", JustLevelUI.OptionsScrollRange(900, 500) == 400)
