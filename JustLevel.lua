@@ -40,6 +40,9 @@ local ignorePathClear = false
 local hubPauseUntil = 0
 local hubPauseArmed = false
 local scheduleHubResume
+local lastRouteOrigin
+local noteRouteOrigin
+local invalidateGuideData
 
 local RETRY_LIMIT = 6
 local SUBMIT_BURST = 4
@@ -608,6 +611,9 @@ function JustLevel.Rebuild()
         end
     elseif not routing then
         submitRoute(steps, true)
+        if noteRouteOrigin then
+            noteRouteOrigin()
+        end
     elseif C_Timer and C_Timer.After and not routeContinue then
         -- The beam still owes the pathing addon some travel times. One slice per frame.
         routeContinue = true
@@ -674,7 +680,7 @@ function JustLevel.Refresh(force)
     end
 end
 
-local function invalidateGuideData()
+invalidateGuideData = function()
     if JustLevelGuides.ForgetQuestCache then
         JustLevelGuides.ForgetQuestCache()
     end
@@ -850,6 +856,91 @@ function JustLevel.StepYards(step)
         return nil
     end
     return yards
+end
+
+local function playerWorldSpot()
+    local map, x, y, pos = playerMapPosition()
+    if not map or type(x) ~= "number" or type(y) ~= "number" then
+        return nil
+    end
+    local spot = { map = map, x = x, y = y }
+    if not (C_Map and C_Map.GetWorldPosFromMapPos and pos and CreateVector2D) then
+        return spot
+    end
+    local ok, continent, world = pcall(C_Map.GetWorldPosFromMapPos, map, pos)
+    if not ok or not world then
+        return spot
+    end
+    spot.continent = continent
+    spot.wx = world.x or world[1]
+    spot.wy = world.y or world[2]
+    return spot
+end
+
+noteRouteOrigin = function()
+    lastRouteOrigin = playerWorldSpot()
+end
+
+-- Hearthstones and long runs leave the scored origin behind. Rescore once the
+-- player is about RELOCATE_YARDS away, or on another continent.
+function JustLevel.CheckRelocation()
+    if not JustLevelDB or not JustLevelDB.enabled then
+        return false
+    end
+    if JustLevel.RoutingPaused and JustLevel.RoutingPaused() then
+        return false
+    end
+    if JustLevel.HubPaused and JustLevel.HubPaused() then
+        return false
+    end
+    local spot = playerWorldSpot()
+    if not spot then
+        return false
+    end
+    if not lastRouteOrigin then
+        lastRouteOrigin = spot
+        return false
+    end
+    local limit = JustLevelFilter.RELOCATE_YARDS or 300
+    local far = false
+    if lastRouteOrigin.continent and spot.continent and lastRouteOrigin.continent ~= spot.continent then
+        far = true
+    elseif type(lastRouteOrigin.wx) == "number" and type(spot.wx) == "number"
+        and type(lastRouteOrigin.wy) == "number" and type(spot.wy) == "number" then
+        local dx = spot.wx - lastRouteOrigin.wx
+        local dy = spot.wy - lastRouteOrigin.wy
+        far = math.sqrt(dx * dx + dy * dy) >= limit
+    elseif lastRouteOrigin.map and spot.map and lastRouteOrigin.map ~= spot.map then
+        far = true
+    end
+    if not far then
+        return false
+    end
+    lastRouteOrigin = spot
+    routeKey = nil
+    invalidateGuideData()
+    JustLevel.Refresh()
+    return true
+end
+
+-- Quest-log ticks only refresh counts. A finished objective rebuilds the route.
+function JustLevel.SyncQuestProgress()
+    if not JustLevel.steps or not JustLevelData.SyncProgress then
+        return false
+    end
+    local changed, finished = JustLevelData.SyncProgress(JustLevel.steps)
+    if finished and not (JustLevel.HubPaused and JustLevel.HubPaused())
+        and not (JustLevel.RoutingPaused and JustLevel.RoutingPaused()) then
+        routeKey = nil
+        invalidateGuideData()
+        JustLevel.Refresh()
+        return true
+    end
+    if changed and JustLevelUI.RefreshProgress then
+        JustLevelUI.RefreshProgress(changed)
+        return true
+    end
+    return false
 end
 
 local function plateUnit(plate)
@@ -1331,6 +1422,7 @@ frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 frame:RegisterEvent("QUEST_ACCEPTED")
 frame:RegisterEvent("QUEST_REMOVED")
 frame:RegisterEvent("QUEST_TURNED_IN")
+frame:RegisterEvent("QUEST_LOG_UPDATE")
 frame:RegisterEvent("ZONE_CHANGED_NEW_AREA")
 frame:RegisterEvent("SKILL_LINES_CHANGED")
 frame:RegisterEvent("NAME_PLATE_UNIT_ADDED")
@@ -1444,6 +1536,13 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         JustLevelUI.RefreshTargetState()
         return
     end
+    if event == "QUEST_LOG_UPDATE" then
+        if noteInstancePause() then
+            return
+        end
+        JustLevel.SyncQuestProgress()
+        return
+    end
     if event == "QUEST_ACCEPTED" or event == "QUEST_TURNED_IN" then
         if noteInstancePause() then
             return
@@ -1458,6 +1557,8 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         if noteInstancePause() then
             return
         end
+        -- Hearthstones and zone portals leave the old score behind.
+        lastRouteOrigin = nil
         routeKey = nil
     end
     if event == "SKILL_LINES_CHANGED" then
