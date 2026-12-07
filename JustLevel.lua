@@ -148,11 +148,12 @@ local function routeSignature(stops)
         local stop = stops[i]
         local handins = stop.handins and table.concat(stop.handins, ",") or ""
         parts[#parts + 1] = string.format(
-            "%d:%.4f:%.4f:%s:%s:%s:%s:%s:%s:%s",
+            "%d:%.4f:%.4f:%s:%s:%s:%s:%s:%s:%s:%s",
             stop.map,
             stop.x,
             stop.y,
             stop.title or "",
+            stop.tooltip or "",
             stop.kind or "",
             stop.hold and "1" or "0",
             tostring(stop.radius or ""),
@@ -271,7 +272,8 @@ end
 
 -- EasyFind's target button wants the creature's name. Shortest Path uses the npc id.
 local function namedStops(steps)
-    local stops = JustLevelFilter.RouteStops(steps, routeStopLimit())
+    local showLevel = JustLevelDB and JustLevelDB.showQuestLevel and true or false
+    local stops = JustLevelFilter.RouteStops(steps, routeStopLimit(), showLevel)
     if selectedPath() ~= "easyfind" or type(steps) ~= "table" then
         return stops
     end
