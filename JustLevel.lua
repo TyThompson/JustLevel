@@ -1548,15 +1548,24 @@ frame:SetScript("OnEvent", function(_, event, arg1)
             JustLevelUI.Init(JustLevelDB, {
                 onGuide = setGuide,
                 onSkip = function(step)
-                    if step and step.key then
-                        if JustLevel.skip[step.key] then
-                            JustLevel.skip[step.key] = nil
-                        else
-                            JustLevel.skip[step.key] = true
-                        end
-                        routeKey = nil
-                        JustLevel.Refresh(true)
+                    if not step or not (step.key or step.questId) then
+                        return
                     end
+                    local on = not JustLevelFilter.IsSkipped(step, JustLevel.skip)
+                    local nextOf
+                    if JustLevelData and JustLevelData.NextInChain then
+                        nextOf = JustLevelData.NextInChain
+                    end
+                    JustLevelFilter.SetQuestSkipped(
+                        JustLevel.skip,
+                        step.questId,
+                        step.key,
+                        on,
+                        nextOf,
+                        JustLevel.steps
+                    )
+                    routeKey = nil
+                    JustLevel.Refresh(true)
                 end,
                 onChanged = function()
                     routeKey = nil

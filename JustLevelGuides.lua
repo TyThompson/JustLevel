@@ -801,7 +801,7 @@ function JustLevelGuides.DungeonRoute(dungeon, pickups, origin, travel, skip, om
     local pool = {}
     for i = 1, #pickups do
         local step = pickups[i]
-        if not (skip and step.key and skip[step.key]) then
+        if not JustLevelFilter.IsSkipped(step, skip) then
             pool[#pool + 1] = step
         end
     end
@@ -810,7 +810,7 @@ function JustLevelGuides.DungeonRoute(dungeon, pickups, origin, travel, skip, om
     local entrance = JustLevelGuides.ClosestEntrance(dungeon, from, travel)
     if entrance and not omitEntrance then
         local step = JustLevelGuides.EntranceStep(dungeon, entrance)
-        if not (skip and skip[step.key]) then
+        if not JustLevelFilter.IsSkipped(step, skip) then
             path[#path + 1] = step
         end
     end

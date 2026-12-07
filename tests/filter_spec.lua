@@ -1441,6 +1441,31 @@ keptSteps = JustLevelFilter.WithSkipped({
 }, skipBag)
 check("a skipped quest stays, after the ones still to do", #keptSteps == 2 and keptSteps[1].key == "b:turnin" and keptSteps[2].skipped)
 check("clearing skip drops the flag", not JustLevelFilter.WithSkipped(keptSteps, nil)[2].skipped)
+check("a quest id skip covers every step of that quest",
+    JustLevelFilter.IsSkipped({ key = "9:kill", questId = 9 }, { [9] = true }))
+check("a step key skip still matches that step",
+    JustLevelFilter.IsSkipped({ key = "a:kill", questId = 1 }, { ["a:kill"] = true }))
+local chainMap = { [10] = 11, [11] = 12, [12] = 13 }
+local dependents = JustLevelFilter.DependentQuestIds(10, function(id)
+    return chainMap[id]
+end, { { questId = 99, afterQuest = 10 } })
+check("skip dependents follow the chain", dependents[1] == 11 and dependents[2] == 12 and dependents[3] == 13)
+check("skip dependents include afterQuest links", (function()
+    for i = 1, #dependents do
+        if dependents[i] == 99 then return true end
+    end
+    return false
+end)())
+local cascadeSkip = {}
+JustLevelFilter.SetQuestSkipped(cascadeSkip, 10, "10:kill", true, function(id)
+    return chainMap[id]
+end)
+check("skipping a quest marks its id", cascadeSkip[10] == true and cascadeSkip["10:kill"] == true)
+check("skipping a quest marks the next in chain", cascadeSkip[11] == true and cascadeSkip[12] == true and cascadeSkip[13] == true)
+JustLevelFilter.SetQuestSkipped(cascadeSkip, 10, "10:kill", false, function(id)
+    return chainMap[id]
+end)
+check("unskip clears the chain", cascadeSkip[10] == nil and cascadeSkip[11] == nil and cascadeSkip["10:kill"] == nil)
 
 parkedKill = { key = "parked", kind = "kill", skipped = true }
 openTalk = { key = "open", kind = "talk" }
@@ -1533,6 +1558,16 @@ local function logged(id, objX, turnX, ready)
     return quest
 end
 local here = { map = 1, x = 0, y = 0 }
+
+local scoredSkip = JustLevelFilter.PlanRoute({
+    {
+        questId = 1, inLog = true, skipped = true,
+        objectives = { spot(1, "kill", 0) },
+        turnin = spot(1, "turnin", 0),
+    },
+    logged(2, 5, 0, false),
+}, here, alongX)
+check("pathing ignores a skipped quest", #scoredSkip >= 1 and scoredSkip[1].questId == 2)
 
 check("a dungeon pauses routing", JustLevelFilter.PausesRouting("party"))
 check("a raid pauses routing", JustLevelFilter.PausesRouting("raid"))
