@@ -219,6 +219,52 @@ check("dungeon label", JustLevelFilter.KindLabel("pickup", true) == "Dungeon")
 check("kill label", JustLevelFilter.KindLabel("kill", false) == "Kill")
 check("enter label", JustLevelFilter.KindLabel("enter", false) == "Enter")
 
+do
+    local kinds = {
+        "pickup", "turnin", "kill", "talk", "item", "object", "use",
+        "explore", "escort", "enter", "train", "buy", "flight",
+    }
+    local seen = {}
+    for i = 1, #kinds do
+        local icon = JustLevelUI.TaskIcon(kinds[i])
+        check(kinds[i] .. " has its own icon", icon and not seen[icon] and icon ~= JustLevelUI.ICON_CHECK)
+        seen[icon] = true
+    end
+end
+check("talk is the chat bubble", JustLevelUI.TaskIcon("talk") == JustLevelUI.ICON_TALK)
+check("kill is the crossed swords", JustLevelUI.TaskIcon("kill") == JustLevelUI.ICON_KILL)
+check("a dungeon pickup is the gate", JustLevelUI.TaskIcon("pickup", true) == JustLevelUI.ICON_DUNGEON)
+check("a dungeon kill still uses the gate", JustLevelUI.TaskIcon("kill", true) == JustLevelUI.ICON_DUNGEON)
+check("a world pickup stays the scroll", JustLevelUI.TaskIcon("pickup") == JustLevelUI.ICON_PICKUP)
+check("an unknown task is the go mark", JustLevelUI.TaskIcon(nil) == JustLevelUI.ICON_GO and JustLevelUI.TaskIcon("nope") == JustLevelUI.ICON_GO)
+do
+    local left, right, top, bottom = JustLevelUI.TaskIconCoords(JustLevelUI.ICON_CHECK)
+    local killL, killR = JustLevelUI.TaskIconCoords(JustLevelUI.ICON_KILL)
+    local talkL = JustLevelUI.TaskIconCoords(JustLevelUI.ICON_TALK)
+    check("the check opens the icon strip", left == 0 and top == 0 and bottom == 1 and right > left)
+    check("swords sit beside the check", math.abs(killL - right) < 1e-9)
+    check("the chat bubble sits beside the swords", math.abs(talkL - killR) < 1e-9)
+end
+check("the check starts small", math.abs(JustLevelUI.IconPopScale(0) - 0.75) < 1e-9)
+check("the check overshoots", math.abs(JustLevelUI.IconPopScale(0.55) - 1.24) < 1e-9)
+check("the check settles", math.abs(JustLevelUI.IconPopScale(1) - 1) < 1e-9)
+check("the blink rests at both ends", JustLevelUI.BlinkAlpha(0) == 0 and JustLevelUI.BlinkAlpha(1) == 0)
+check("the first flash peaks", math.abs(JustLevelUI.BlinkAlpha(0.18) - 0.72) < 1e-9)
+check("the blink dips between flashes", JustLevelUI.BlinkAlpha(0.38) < 0.1 and JustLevelUI.BlinkAlpha(0.62) > 0.5)
+check("completion opens on the blink", JustLevelUI.CompletePhase(0) == "blink")
+check("completion holds after the blink", JustLevelUI.CompletePhase(JustLevelUI.COMPLETE_BLINK + 0.01) == "hold")
+check("completion fades after the hold", JustLevelUI.CompletePhase(JustLevelUI.COMPLETE_BLINK + JustLevelUI.COMPLETE_BEAT + 0.01) == "fade")
+check("completion finishes when the fade ends", JustLevelUI.CompletePhase(JustLevelUI.CompleteSequenceDuration()) == "done")
+do
+    local mid = JustLevelUI.CompleteSample(JustLevelUI.COMPLETE_POP * 0.5)
+    check("the task icon is halfway to the check", mid.phase == "blink" and math.abs(mid.check - 0.5) < 1e-6 and mid.alpha == 1)
+    local flashed = JustLevelUI.CompleteSample(JustLevelUI.COMPLETE_BLINK * 0.18)
+    check("the first blink is bright", flashed.blink > 0.5 and flashed.alpha == 1)
+    local faded = JustLevelUI.CompleteSample(JustLevelUI.COMPLETE_BLINK + JustLevelUI.COMPLETE_BEAT + JustLevelUI.COMPLETE_FADE * 0.5)
+    check("the card is half gone halfway through the fade", faded.phase == "fade" and math.abs(faded.alpha - 0.5) < 1e-6 and faded.check == 1)
+end
+check("the route waits for the fade", JustLevelUI.CompleteSequenceDuration() > JustLevelUI.PROGRESS_HOLD)
+
 local function alongX(from, to)
     if not from or not to or not from.x or not to.x then
         return 2400

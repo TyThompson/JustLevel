@@ -1104,9 +1104,9 @@ local function advanceFinishedSteps()
 end
 
 -- Quest-log ticks refresh counts, including inside an instance where routing
--- stays paused. The last item of an objective updates that card and turns it
--- light green, then the route rebuilds once the color lands. Inside an
--- instance the finished card leaves the list and the pathing addon stays quiet.
+-- stays paused. The last item of an objective plays that card's completion,
+-- then the route rebuilds once the fade finishes. Inside an instance the
+-- finished card leaves the list and the pathing addon stays quiet.
 -- A blocked recalc still paints the card and waits for the existing resume.
 function JustLevel.SyncQuestProgress()
     if not JustLevel.steps or not JustLevelData.SyncProgress then
@@ -1139,7 +1139,13 @@ function JustLevel.SyncQuestProgress()
             invalidateGuideData()
             JustLevel.Refresh()
         end
-        local hold = painted and JustLevelUI and tonumber(JustLevelUI.PROGRESS_HOLD) or nil
+        local hold = nil
+        if painted and JustLevelUI and JustLevelUI.CompleteSequenceDuration then
+            hold = tonumber(JustLevelUI.CompleteSequenceDuration())
+        end
+        if not hold and painted and JustLevelUI then
+            hold = tonumber(JustLevelUI.PROGRESS_HOLD)
+        end
         if hold and hold > 0 and C_Timer and C_Timer.After then
             C_Timer.After(hold, rebuild)
         else
