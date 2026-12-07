@@ -39,11 +39,14 @@ local routeContinue = false
 local instancePaused = false
 local ignorePathClear = false
 local hubPauseUntil = 0
-local hubPauseArmed = false
-local scheduleHubResume
+local recalcResumeArmed = false
+local scheduleRecalcResume
 local lastRouteOrigin
+local lastRecalcAt = 0
 local noteRouteOrigin
 local invalidateGuideData
+local playerWorldSpot
+local movedFromRecalc
 
 local RETRY_LIMIT = 6
 local SUBMIT_BURST = 4
@@ -499,15 +502,43 @@ function JustLevel.HubPaused()
     return ((GetTime and GetTime()) or 0) < hubPauseUntil
 end
 
+local function recalcCooldownLeft()
+    local cooldown = JustLevelFilter.RECALC_COOLDOWN_SECONDS or 5
+    local left = (lastRecalcAt + cooldown) - ((GetTime and GetTime()) or 0)
+    if left < 0 then
+        return 0
+    end
+    return left
+end
+
+function JustLevel.RecalcCooling()
+    return recalcCooldownLeft() > 0
+end
+
+-- Automatic recalculation waits for the hub pause, the post-recalc cooldown,
+-- and about RELOCATE_YARDS from the last finished score.
+function JustLevel.RecalcBlocked()
+    if JustLevel.HubPaused() then
+        return true
+    end
+    if JustLevel.RecalcCooling() then
+        return true
+    end
+    if lastRouteOrigin and not movedFromRecalc() then
+        return true
+    end
+    return false
+end
+
 -- Accepting or turning in waits so a hub stop is not rescored mid-handoff.
 local function pauseHubRouting(seconds)
-    seconds = tonumber(seconds) or JustLevelFilter.HUB_PAUSE_SECONDS or 10
+    seconds = tonumber(seconds) or JustLevelFilter.HUB_PAUSE_SECONDS or 5
     if seconds < 0 then
         seconds = 0
     end
     hubPauseUntil = ((GetTime and GetTime()) or 0) + seconds
-    if scheduleHubResume then
-        scheduleHubResume()
+    if scheduleRecalcResume then
+        scheduleRecalcResume()
     end
 end
 
@@ -674,9 +705,9 @@ function JustLevel.Refresh(force)
     if noteInstancePause() and not force then
         return
     end
-    if not force and JustLevel.HubPaused() then
-        if scheduleHubResume then
-            scheduleHubResume()
+    if not force and JustLevel.RecalcBlocked() then
+        if scheduleRecalcResume then
+            scheduleRecalcResume()
         end
         return
     end
@@ -699,9 +730,9 @@ function JustLevel.Refresh(force)
         if not force and noteInstancePause() then
             return
         end
-        if not force and JustLevel.HubPaused() then
-            if scheduleHubResume then
-                scheduleHubResume()
+        if not force and JustLevel.RecalcBlocked() then
+            if scheduleRecalcResume then
+                scheduleRecalcResume()
             end
             return
         end
@@ -724,30 +755,42 @@ invalidateGuideData = function()
     end
 end
 
--- Another accept during the wait pushes the timer out; the resume follows it.
-scheduleHubResume = function()
-    if not (C_Timer and C_Timer.After) then
-        if not JustLevel.HubPaused() then
-            invalidateGuideData()
-            JustLevel.Refresh()
-        end
+-- Hub handoffs and the post-recalc cooldown use a timer. Distance waits for
+-- CheckRelocation once the timers are clear.
+scheduleRecalcResume = function()
+    if JustLevel.RoutingPaused and JustLevel.RoutingPaused() then
         return
     end
-    if hubPauseArmed then
-        return
+    local hubLeft = hubPauseUntil - ((GetTime and GetTime()) or 0)
+    if hubLeft < 0 then
+        hubLeft = 0
     end
-    local wait = hubPauseUntil - ((GetTime and GetTime()) or 0)
-    if wait < 0 then
-        wait = 0
-    end
-    hubPauseArmed = true
-    C_Timer.After(wait, function()
-        hubPauseArmed = false
-        if JustLevel.HubPaused() then
-            scheduleHubResume()
+    local wait = math.max(hubLeft, recalcCooldownLeft())
+    if wait <= 0 then
+        if lastRouteOrigin and not movedFromRecalc() then
             return
         end
+        invalidateGuideData()
+        JustLevel.Refresh()
+        return
+    end
+    if not (C_Timer and C_Timer.After) then
+        return
+    end
+    if recalcResumeArmed then
+        return
+    end
+    recalcResumeArmed = true
+    C_Timer.After(wait, function()
+        recalcResumeArmed = false
         if JustLevel.RoutingPaused and JustLevel.RoutingPaused() then
+            return
+        end
+        if JustLevel.HubPaused() or JustLevel.RecalcCooling() then
+            scheduleRecalcResume()
+            return
+        end
+        if lastRouteOrigin and not movedFromRecalc() then
             return
         end
         invalidateGuideData()
@@ -761,7 +804,10 @@ local function hookQuestie()
     end
     questieHooked = true
     Questie.API.RegisterOnReady(function()
-        if JustLevel.RoutingPaused() or JustLevel.HubPaused() then
+        if JustLevel.RoutingPaused() or JustLevel.RecalcBlocked() then
+            if scheduleRecalcResume then
+                scheduleRecalcResume()
+            end
             return
         end
         invalidateGuideData()
@@ -769,9 +815,9 @@ local function hookQuestie()
     end)
     if Questie.API.RegisterForQuestUpdates then
         Questie.API.RegisterForQuestUpdates(function()
-            if JustLevel.RoutingPaused() or JustLevel.HubPaused() then
-                if JustLevel.HubPaused() and scheduleHubResume then
-                    scheduleHubResume()
+            if JustLevel.RoutingPaused() or JustLevel.RecalcBlocked() then
+                if scheduleRecalcResume then
+                    scheduleRecalcResume()
                 end
                 return
             end
@@ -893,7 +939,7 @@ function JustLevel.StepYards(step)
     return yards
 end
 
-local function playerWorldSpot()
+playerWorldSpot = function()
     local map, x, y, pos = playerMapPosition()
     if not map or type(x) ~= "number" or type(y) ~= "number" then
         return nil
@@ -912,20 +958,42 @@ local function playerWorldSpot()
     return spot
 end
 
-noteRouteOrigin = function()
-    lastRouteOrigin = playerWorldSpot()
+movedFromRecalc = function(spot)
+    if not lastRouteOrigin then
+        return true
+    end
+    spot = spot or playerWorldSpot()
+    if not spot then
+        return false
+    end
+    local limit = JustLevelFilter.RELOCATE_YARDS or 100
+    if lastRouteOrigin.continent and spot.continent and lastRouteOrigin.continent ~= spot.continent then
+        return true
+    end
+    if type(lastRouteOrigin.wx) == "number" and type(spot.wx) == "number"
+        and type(lastRouteOrigin.wy) == "number" and type(spot.wy) == "number" then
+        local dx = spot.wx - lastRouteOrigin.wx
+        local dy = spot.wy - lastRouteOrigin.wy
+        return math.sqrt(dx * dx + dy * dy) >= limit
+    end
+    if lastRouteOrigin.map and spot.map and lastRouteOrigin.map ~= spot.map then
+        return true
+    end
+    return false
 end
 
--- Hearthstones and long runs leave the scored origin behind. Rescore once the
--- player is about RELOCATE_YARDS away, or on another continent.
+noteRouteOrigin = function()
+    lastRouteOrigin = playerWorldSpot()
+    lastRecalcAt = (GetTime and GetTime()) or 0
+end
+
+-- Rescore once the player is about RELOCATE_YARDS from the last finished score,
+-- the post-recalc cooldown has passed, and no hub handoff is waiting.
 function JustLevel.CheckRelocation()
     if not JustLevelDB or not JustLevelDB.enabled then
         return false
     end
     if JustLevel.RoutingPaused and JustLevel.RoutingPaused() then
-        return false
-    end
-    if JustLevel.HubPaused and JustLevel.HubPaused() then
         return false
     end
     local spot = playerWorldSpot()
@@ -936,22 +1004,15 @@ function JustLevel.CheckRelocation()
         lastRouteOrigin = spot
         return false
     end
-    local limit = JustLevelFilter.RELOCATE_YARDS or 300
-    local far = false
-    if lastRouteOrigin.continent and spot.continent and lastRouteOrigin.continent ~= spot.continent then
-        far = true
-    elseif type(lastRouteOrigin.wx) == "number" and type(spot.wx) == "number"
-        and type(lastRouteOrigin.wy) == "number" and type(spot.wy) == "number" then
-        local dx = spot.wx - lastRouteOrigin.wx
-        local dy = spot.wy - lastRouteOrigin.wy
-        far = math.sqrt(dx * dx + dy * dy) >= limit
-    elseif lastRouteOrigin.map and spot.map and lastRouteOrigin.map ~= spot.map then
-        far = true
-    end
-    if not far then
+    if not movedFromRecalc(spot) then
         return false
     end
-    lastRouteOrigin = spot
+    if JustLevel.HubPaused() or JustLevel.RecalcCooling() then
+        if scheduleRecalcResume then
+            scheduleRecalcResume()
+        end
+        return false
+    end
     routeKey = nil
     invalidateGuideData()
     JustLevel.Refresh()
@@ -964,8 +1025,13 @@ function JustLevel.SyncQuestProgress()
         return false
     end
     local changed, finished = JustLevelData.SyncProgress(JustLevel.steps)
-    if finished and not (JustLevel.HubPaused and JustLevel.HubPaused())
-        and not (JustLevel.RoutingPaused and JustLevel.RoutingPaused()) then
+    if finished and not (JustLevel.RoutingPaused and JustLevel.RoutingPaused()) then
+        if JustLevel.RecalcBlocked and JustLevel.RecalcBlocked() then
+            if scheduleRecalcResume then
+                scheduleRecalcResume()
+            end
+            return false
+        end
         routeKey = nil
         invalidateGuideData()
         JustLevel.Refresh()
@@ -1439,6 +1505,15 @@ function JustLevel.Slash(text)
         say(JustLevelDB.debug and "Debug is on. Recalculations print timing in chat." or "Debug is off.")
         return
     end
+    if command == "recalc" or command == "rebuild" then
+        routeKey = nil
+        lastRouteOrigin = nil
+        lastRecalcAt = 0
+        invalidateGuideData()
+        JustLevel.Refresh(true)
+        say("Recalculating.")
+        return
+    end
     local named = JustLevelGuides.Find(text) or JustLevelGuides.Find(command)
     if named then
         setGuide(named.id)
@@ -1454,6 +1529,7 @@ function JustLevel.Slash(text)
         say("/jl path cycles the pathing addon. /jl path easyfind sets one.")
         say("/jl arrow toggles the pathing arrow. /jl arrow status explains it.")
         say("/jl debug toggles recalculation timing in chat.")
+        say("/jl recalc scores the route now.")
 end
 
 local frame = CreateFrame("Frame")
@@ -1589,7 +1665,7 @@ frame:SetScript("OnEvent", function(_, event, arg1)
             return
         end
         -- Keep the current list while the hub handoff finishes. Each accept
-        -- or turn-in starts the wait over at ten seconds.
+        -- or turn-in starts the wait over at five seconds.
         invalidateGuideData()
         pauseHubRouting(JustLevelFilter.HUB_PAUSE_SECONDS)
         return
@@ -1600,6 +1676,7 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         end
         -- Hearthstones and zone portals leave the old score behind.
         lastRouteOrigin = nil
+        lastRecalcAt = 0
         routeKey = nil
     end
     if event == "SKILL_LINES_CHANGED" then
@@ -1613,8 +1690,8 @@ frame:SetScript("OnEvent", function(_, event, arg1)
     if noteInstancePause() then
         return
     end
-    if JustLevel.HubPaused() then
-        scheduleHubResume()
+    if JustLevel.RecalcBlocked() then
+        scheduleRecalcResume()
         return
     end
     invalidateGuideData()
