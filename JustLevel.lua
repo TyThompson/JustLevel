@@ -923,21 +923,41 @@ function JustLevel.CheckRelocation()
     return true
 end
 
--- Quest-log ticks only refresh counts. A finished objective rebuilds the route.
+local completionSerial = 0
+
+-- Quest-log ticks refresh counts. The last item of an objective updates that
+-- card and turns it light green, then the route rebuilds once the color lands.
 function JustLevel.SyncQuestProgress()
     if not JustLevel.steps or not JustLevelData.SyncProgress then
         return false
     end
-    local changed, finished = JustLevelData.SyncProgress(JustLevel.steps)
-    if finished and not (JustLevel.HubPaused and JustLevel.HubPaused())
-        and not (JustLevel.RoutingPaused and JustLevel.RoutingPaused()) then
-        routeKey = nil
-        invalidateGuideData()
-        JustLevel.Refresh()
+    local changed, finished, completed = JustLevelData.SyncProgress(JustLevel.steps)
+    local painted = false
+    if (changed or completed) and JustLevelUI and JustLevelUI.RefreshProgress then
+        painted = JustLevelUI.RefreshProgress(changed, completed) and true or false
+    end
+    local paused = (JustLevel.HubPaused and JustLevel.HubPaused())
+        or (JustLevel.RoutingPaused and JustLevel.RoutingPaused())
+    if finished and not paused then
+        completionSerial = completionSerial + 1
+        local serial = completionSerial
+        local function rebuild()
+            if serial ~= completionSerial then
+                return
+            end
+            routeKey = nil
+            invalidateGuideData()
+            JustLevel.Refresh()
+        end
+        local hold = painted and JustLevelUI and tonumber(JustLevelUI.PROGRESS_HOLD) or nil
+        if hold and hold > 0 and C_Timer and C_Timer.After then
+            C_Timer.After(hold, rebuild)
+        else
+            rebuild()
+        end
         return true
     end
-    if changed and JustLevelUI.RefreshProgress then
-        JustLevelUI.RefreshProgress(changed)
+    if changed or completed then
         return true
     end
     return false
