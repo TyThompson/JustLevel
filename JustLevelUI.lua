@@ -1837,14 +1837,309 @@ local function showRowTip(self)
     GameTooltip:Show()
 end
 
--- How long a finished objective stays light green before the route moves on.
--- A mid-objective tick uses the same wait, then fades back.
+-- How long a mid-objective tick stays light green before the card fades back.
 JustLevelUI.PROGRESS_HOLD = 0.7
 
-local COMPLETE_GREEN = { 0.36, 0.62, 0.40, 0.96 }
+-- Finished-objective sequence, in seconds. The icon pop overlaps the blink.
+-- The route waits through the fade, then paints the next step.
+JustLevelUI.COMPLETE_POP = 0.26
+JustLevelUI.COMPLETE_BLINK = 0.46
+JustLevelUI.COMPLETE_BEAT = 0.34
+JustLevelUI.COMPLETE_FADE = 0.55
 
--- Quest-log progress only. Counts, a short green flash, and a held light green
--- on the objective that just finished. The route rebuild is separate.
+function JustLevelUI.CompleteSequenceDuration()
+    return JustLevelUI.COMPLETE_BLINK + JustLevelUI.COMPLETE_BEAT + JustLevelUI.COMPLETE_FADE
+end
+
+-- One horizontal strip, 16 cells. White line art, tinted on the card.
+-- 0 check, 1 swords, 2 chat, 3 scroll, 4 turn-in, 5 sack, 6 pointer,
+-- 7 spark, 8 pin, 9 footprints, 10 door, 11 book, 12 coin, 13 wing,
+-- 14 gate, 15 chevron.
+JustLevelUI.ICON_COUNT = 16
+JustLevelUI.ICON_CHECK = 0
+JustLevelUI.ICON_KILL = 1
+JustLevelUI.ICON_TALK = 2
+JustLevelUI.ICON_PICKUP = 3
+JustLevelUI.ICON_TURNIN = 4
+JustLevelUI.ICON_ITEM = 5
+JustLevelUI.ICON_OBJECT = 6
+JustLevelUI.ICON_USE = 7
+JustLevelUI.ICON_EXPLORE = 8
+JustLevelUI.ICON_ESCORT = 9
+JustLevelUI.ICON_ENTER = 10
+JustLevelUI.ICON_TRAIN = 11
+JustLevelUI.ICON_BUY = 12
+JustLevelUI.ICON_FLIGHT = 13
+JustLevelUI.ICON_DUNGEON = 14
+JustLevelUI.ICON_GO = 15
+
+function JustLevelUI.TaskIcon(kind, dungeonPickup)
+    if dungeonPickup then
+        return JustLevelUI.ICON_DUNGEON
+    end
+    local icons = {
+        kill = JustLevelUI.ICON_KILL,
+        talk = JustLevelUI.ICON_TALK,
+        pickup = JustLevelUI.ICON_PICKUP,
+        turnin = JustLevelUI.ICON_TURNIN,
+        item = JustLevelUI.ICON_ITEM,
+        object = JustLevelUI.ICON_OBJECT,
+        use = JustLevelUI.ICON_USE,
+        explore = JustLevelUI.ICON_EXPLORE,
+        escort = JustLevelUI.ICON_ESCORT,
+        enter = JustLevelUI.ICON_ENTER,
+        train = JustLevelUI.ICON_TRAIN,
+        buy = JustLevelUI.ICON_BUY,
+        flight = JustLevelUI.ICON_FLIGHT,
+    }
+    return icons[kind] or JustLevelUI.ICON_GO
+end
+
+function JustLevelUI.TaskIconCoords(index)
+    local count = JustLevelUI.ICON_COUNT
+    index = math.floor(tonumber(index) or 0)
+    if index < 0 then
+        index = 0
+    end
+    if index > count - 1 then
+        index = count - 1
+    end
+    local span = 1 / count
+    return index * span, (index + 1) * span, 0, 1
+end
+
+-- Checkmark scale through the pop: small, past full size, then settled.
+function JustLevelUI.IconPopScale(progress)
+    progress = tonumber(progress) or 0
+    if progress < 0 then
+        progress = 0
+    end
+    if progress > 1 then
+        progress = 1
+    end
+    if progress <= 0.55 then
+        return 0.75 + (1.24 - 0.75) * (progress / 0.55)
+    end
+    return 1.24 + (1 - 1.24) * ((progress - 0.55) / 0.45)
+end
+
+-- Double flash on the card. Progress is 0 to 1 across the blink.
+function JustLevelUI.BlinkAlpha(progress)
+    local keys = {
+        { 0, 0 },
+        { 0.18, 0.72 },
+        { 0.38, 0.08 },
+        { 0.62, 0.58 },
+        { 1, 0 },
+    }
+    progress = tonumber(progress) or 0
+    if progress <= 0 or progress >= 1 then
+        return 0
+    end
+    for i = 2, #keys do
+        local earlier = keys[i - 1]
+        local later = keys[i]
+        if progress <= later[1] then
+            local span = later[1] - earlier[1]
+            local t = (progress - earlier[1]) / span
+            return earlier[2] + (later[2] - earlier[2]) * t
+        end
+    end
+    return 0
+end
+
+function JustLevelUI.CompletePhase(elapsed)
+    elapsed = tonumber(elapsed) or 0
+    if elapsed < 0 then
+        elapsed = 0
+    end
+    local blinkEnd = JustLevelUI.COMPLETE_BLINK
+    local holdEnd = blinkEnd + JustLevelUI.COMPLETE_BEAT
+    local fadeEnd = holdEnd + JustLevelUI.COMPLETE_FADE
+    if elapsed < blinkEnd then
+        if blinkEnd <= 0 then
+            return "blink", 1
+        end
+        return "blink", elapsed / blinkEnd
+    end
+    if elapsed < holdEnd then
+        return "hold", (elapsed - blinkEnd) / JustLevelUI.COMPLETE_BEAT
+    end
+    if elapsed < fadeEnd then
+        return "fade", (elapsed - holdEnd) / JustLevelUI.COMPLETE_FADE
+    end
+    return "done", 1
+end
+
+-- phase, how far the task icon has become the check, check scale, flash, card alpha.
+function JustLevelUI.CompleteSample(elapsed)
+    elapsed = tonumber(elapsed) or 0
+    if elapsed < 0 then
+        elapsed = 0
+    end
+    local phase, phaseP = JustLevelUI.CompletePhase(elapsed)
+    local pop = JustLevelUI.COMPLETE_POP
+    if not pop or pop <= 0 then
+        pop = 0.26
+    end
+    local check = elapsed / pop
+    if check < 0 then
+        check = 0
+    end
+    if check > 1 then
+        check = 1
+    end
+    local blink = 0
+    if phase == "blink" then
+        blink = JustLevelUI.BlinkAlpha(phaseP)
+    end
+    local alpha = 1
+    if phase == "fade" then
+        alpha = 1 - phaseP
+    elseif phase == "done" then
+        alpha = 0
+    end
+    return {
+        phase = phase,
+        check = check,
+        scale = JustLevelUI.IconPopScale(check),
+        blink = blink,
+        alpha = alpha,
+    }
+end
+
+-- One table. This file is at Lua's limit of 200 locals in the main chunk.
+local card = {
+    green = { 0.36, 0.62, 0.40, 0.96 },
+    fill = { 0.07, 0.22, 0.17, 0.96 },
+    border = { 0.31, 0.78, 0.58 },
+    detail = { 0.55, 0.55, 0.55 },
+    amber = { 1, 0.75, 0.28 },
+    emerald = { 0.45, 0.93, 0.72 },
+    path = "Interface\\AddOns\\JustLevel\\JustLevelIcons",
+    size = 20,
+    center = 16,
+    textLeft = 32,
+}
+
+function card.glyph(tex, scale)
+    if not tex then
+        return
+    end
+    scale = tonumber(scale) or 1
+    local inset = (1 - scale) * (card.size * 0.5)
+    tex:ClearAllPoints()
+    tex:SetPoint("TOPLEFT", inset, -inset)
+    tex:SetPoint("BOTTOMRIGHT", -inset, inset)
+end
+
+function card.stop(row)
+    if not row then
+        return
+    end
+    row.completeToken = (row.completeToken or 0) + 1
+    row.completing = nil
+    if row.SetScript then
+        row:SetScript("OnUpdate", nil)
+    end
+    if row.SetAlpha then
+        row:SetAlpha(1)
+    end
+    if row.flash then
+        row.flash:SetAlpha(0)
+    end
+    if row.detail then
+        row.detail:SetTextColor(card.detail[1], card.detail[2], card.detail[3])
+        if row.detail.SetAlpha then
+            row.detail:SetAlpha(1)
+        end
+    end
+    if row.icon and row.icon.task then
+        row.icon.task:SetAlpha(1)
+        row.icon.task:SetVertexColor(card.amber[1], card.amber[2], card.amber[3], 1)
+        card.glyph(row.icon.task, 1)
+    end
+    if row.icon and row.icon.check then
+        row.icon.check:SetAlpha(0)
+        card.glyph(row.icon.check, 1)
+    end
+end
+
+function card.apply(row, elapsed)
+    local sample = JustLevelUI.CompleteSample(elapsed)
+    if row.SetAlpha then
+        row:SetAlpha(sample.alpha)
+    end
+    if row.flash then
+        row.flash:SetAlpha(sample.blink)
+    end
+    if row.detail and row.detail.SetAlpha then
+        row.detail:SetAlpha(0.4 + 0.6 * sample.check)
+    end
+    if row.icon and row.icon.task then
+        row.icon.task:SetAlpha(1 - sample.check)
+        card.glyph(row.icon.task, 1 - 0.28 * sample.check)
+    end
+    if row.icon and row.icon.check then
+        row.icon.check:SetAlpha(sample.check)
+        row.icon.check:SetVertexColor(card.emerald[1], card.emerald[2], card.emerald[3], 1)
+        card.glyph(row.icon.check, sample.scale)
+    end
+    return sample.phase ~= "done"
+end
+
+function card.begin(row)
+    if not row or not row.SetScript then
+        return
+    end
+    row.completeToken = (row.completeToken or 0) + 1
+    local token = row.completeToken
+    row.completing = true
+    local elapsed = 0
+    card.apply(row, 0)
+    row:SetScript("OnUpdate", function(self, delta)
+        if self.completeToken ~= token then
+            return
+        end
+        elapsed = elapsed + (tonumber(delta) or 0)
+        if not card.apply(self, elapsed) then
+            self:SetScript("OnUpdate", nil)
+            self.completing = nil
+        end
+    end)
+end
+
+function card.paintDone(row)
+    row.justLevelBorder = { card.border[1], card.border[2], card.border[3] }
+    paint(row, card.fill[1], card.fill[2], card.fill[3], card.fill[4])
+    if row.detail then
+        row.detail:SetTextColor(0.55, 0.93, 0.75)
+    end
+    if row.kind then
+        row.kind:SetTextColor(card.emerald[1], card.emerald[2], card.emerald[3])
+    end
+end
+
+function card.showIcon(row, kind, dungeonPickup)
+    if not row.icon or not row.icon.task then
+        return
+    end
+    local left, right, top, bottom = JustLevelUI.TaskIconCoords(JustLevelUI.TaskIcon(kind, dungeonPickup))
+    row.icon.task:SetTexCoord(left, right, top, bottom)
+    row.icon.task:SetVertexColor(card.amber[1], card.amber[2], card.amber[3], 1)
+    row.icon.task:SetAlpha(1)
+    card.glyph(row.icon.task, 1)
+    if row.icon.check then
+        row.icon.check:SetAlpha(0)
+        row.icon.check:SetVertexColor(card.emerald[1], card.emerald[2], card.emerald[3], 1)
+        card.glyph(row.icon.check, 1)
+    end
+    row.icon:Show()
+end
+
+-- Quest-log progress only. A tick flashes light green. The objective that just
+-- finished turns emerald, swaps its task icon for a check, blinks, and fades.
+-- The route rebuild is separate.
 function JustLevelUI.RefreshProgress(changedIndexes, completedIndexes)
     if not pane or not db or not db.enabled or not pane:IsShown() then
         return false
@@ -1861,9 +2156,9 @@ function JustLevelUI.RefreshProgress(changedIndexes, completedIndexes)
             end
             row.tip = stepTipText(step)
             if done and done[i] then
-                -- Stay green. The route rebuild paints the next step over this.
-                paint(row, COMPLETE_GREEN[1], COMPLETE_GREEN[2], COMPLETE_GREEN[3], COMPLETE_GREEN[4])
                 row.progressFlash = (row.progressFlash or 0) + 1
+                card.paintDone(row)
+                card.begin(row)
             elseif flash and flash[i] then
                 paint(row, 0.22, 0.42, 0.24, 0.96)
                 local serial = (row.progressFlash or 0) + 1
@@ -1912,6 +2207,25 @@ local function ensureRows(count)
         local row = CreateFrame("Frame", nil, questContent or pane, "BackdropTemplate")
         row:SetHeight(36)
         paint(row, 0.11, 0.11, 0.12, 0.9)
+        row.flash = row:CreateTexture(nil, "ARTWORK")
+        row.flash:SetAllPoints()
+        row.flash:SetTexture("Interface\\ChatFrame\\ChatFrameBackground")
+        row.flash:SetBlendMode("ADD")
+        row.flash:SetVertexColor(0.65, 0.95, 0.82, 1)
+        row.flash:SetAlpha(0)
+        row.icon = CreateFrame("Frame", nil, row)
+        row.icon:SetSize(card.size, card.size)
+        row.icon:SetPoint("CENTER", row, "LEFT", card.center, 0)
+        row.icon.task = row.icon:CreateTexture(nil, "OVERLAY")
+        row.icon.task:SetTexture(card.path)
+        card.glyph(row.icon.task, 1)
+        row.icon.check = row.icon:CreateTexture(nil, "OVERLAY")
+        row.icon.check:SetTexture(card.path)
+        local checkL, checkR, checkT, checkB = JustLevelUI.TaskIconCoords(JustLevelUI.ICON_CHECK)
+        row.icon.check:SetTexCoord(checkL, checkR, checkT, checkB)
+        row.icon.check:SetAlpha(0)
+        card.glyph(row.icon.check, 1)
+        row.icon:Hide()
         row.title = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         row.title:SetPoint("TOPLEFT", 8, -4)
         row.title:SetPoint("RIGHT", row, "RIGHT", -64, 0)
@@ -1949,9 +2263,12 @@ local function ensureRows(count)
     end
 end
 
-local function placeRowText(row, skipped, yards)
+local function placeRowText(row, skipped, yards, withIcon)
     row.title:ClearAllPoints()
     row.detail:ClearAllPoints()
+    if row.icon and not withIcon then
+        row.icon:Hide()
+    end
     if skipped then
         row:SetHeight(18)
         row.title:SetPoint("LEFT", 8, 0)
@@ -1964,9 +2281,10 @@ local function placeRowText(row, skipped, yards)
     end
     row:SetHeight(36)
     placeRange(row, yards)
-    row.title:SetPoint("TOPLEFT", 8, -4)
+    local left = withIcon and card.textLeft or 8
+    row.title:SetPoint("TOPLEFT", left, -4)
     row.title:SetPoint("RIGHT", row.kind, "LEFT", -8, 0)
-    row.detail:SetPoint("BOTTOMLEFT", 8, 4)
+    row.detail:SetPoint("BOTTOMLEFT", left, 4)
     row.detail:SetPoint("RIGHT", row.kind, "LEFT", -8, 0)
     row.detail:Show()
     row.kind:Show()
@@ -3252,6 +3570,8 @@ function JustLevelUI.Show(steps, meta)
     ensureRows(count)
     if #shown == 0 then
         rows[1]:Show()
+        card.stop(rows[1])
+        rows[1].justLevelBorder = nil
         if not shownMeta.guide then
             rows[1].title:SetText("No guide open")
             rows[1].detail:SetText("Use + to open one.")
@@ -3263,7 +3583,7 @@ function JustLevelUI.Show(steps, meta)
             rows[1].detail:SetText(shownMeta.note or ((shownMeta.title or "Guide") .. " is finished."))
             rows[1].title:SetTextColor(0.45, 0.85, 0.45)
             rows[1].kind:SetText("")
-            paint(rows[1], COMPLETE_GREEN[1], COMPLETE_GREEN[2], COMPLETE_GREEN[3], COMPLETE_GREEN[4])
+            paint(rows[1], card.green[1], card.green[2], card.green[3], card.green[4])
         else
             rows[1].title:SetText("Nothing to do")
             rows[1].detail:SetText(shownMeta.note or shownMeta.blurb or "Change the level range, or pick another guide.")
@@ -3275,6 +3595,7 @@ function JustLevelUI.Show(steps, meta)
         rows[1].xp:SetText("")
         rows[1].tip = nil
         for i = 2, #rows do
+            card.stop(rows[i])
             rows[i]:Hide()
         end
     else
@@ -3282,10 +3603,13 @@ function JustLevelUI.Show(steps, meta)
             local step = shown[i]
             local row = rows[i]
             if not step then
+                card.stop(row)
                 row:Hide()
             else
                 row:Show()
-                placeRowText(row, step.skipped, rangeLabel(step))
+                card.stop(row)
+                row.justLevelBorder = nil
+                placeRowText(row, step.skipped, rangeLabel(step), not step.skipped)
                 local elite = step.elite
                 if elite == nil and JustLevelData and JustLevelData.IsQuestElite then
                     elite = JustLevelData.IsQuestElite(step.questId)
@@ -3296,6 +3620,7 @@ function JustLevelUI.Show(steps, meta)
                     row.title:SetTextColor(0.45, 0.45, 0.45)
                     paint(row, 0.08, 0.08, 0.09, 0.75)
                 else
+                    card.showIcon(row, step.kind, step.dungeonPickup)
                     local r, g, b = levelColor(step.questLevel, shownMeta.playerLevel)
                     row.title:SetTextColor(r, g, b)
                     row.detail:SetText(stepDetailText(step))
