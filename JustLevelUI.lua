@@ -1715,6 +1715,24 @@ local function livingName(name)
     return UnitName("target") == name
 end
 
+local function killPressMacro(name)
+    local board = campBoard
+    local row = board and board.byName and board.byName[name]
+    local plate = row and row.unit
+    local denied = JustLevel and JustLevel.TargetIsTapDenied and JustLevel.TargetIsTapDenied(name)
+    local seen = board and board.seenByName and board.seenByName[name] and true or false
+    return JustLevelFilter.KillPress(name, plate, denied and true or false, seen, livingName(name))
+end
+
+local function releaseDeniedTarget()
+    if combatLocked() or not campBoard or not campBoard.names then
+        return
+    end
+    if JustLevel and JustLevel.ClearTapDeniedTarget then
+        JustLevel.ClearTapDeniedTarget(campBoard.names)
+    end
+end
+
 local function killProgressText(step)
     return JustLevelFilter.KillProgressText(step and step.progress)
 end
@@ -1985,6 +2003,7 @@ end
 
 function JustLevelUI.RefreshTargetState()
     if not (InCombatLockdown and InCombatLockdown()) then
+        releaseDeniedTarget()
         applySecure()
     end
 end
@@ -2550,6 +2569,9 @@ function JustLevelUI.RefreshKillWindow()
         return
     end
     local board = JustLevel.CampTargetBoard(shown)
+    if board and not combatLocked() and JustLevel.ClearTapDeniedTarget then
+        JustLevel.ClearTapDeniedTarget(board.names)
+    end
     local sig = killSignature(board)
     if sig == killSigCache then
         return
@@ -3283,6 +3305,22 @@ local function ensureCycleButton()
     if type(SecureHandlerWrapScript) == "function" then
         SecureHandlerWrapScript(cycleButton, "OnClick", cycleButton, "--", JustLevelFilter.CYCLE_TARGET_AFTER)
     end
+    cycleButton:SetScript("PreClick", function(self)
+        if combatLocked() then
+            return
+        end
+        local index = self:GetAttribute("index") or 1
+        if self:GetAttribute("kill" .. index) ~= "1" then
+            return
+        end
+        local name = self:GetAttribute("name" .. index)
+        local macro = killPressMacro(name)
+        if not macro then
+            return
+        end
+        self:SetAttribute("type", "macro")
+        self:SetAttribute("macrotext", macro)
+    end)
     return cycleButton
 end
 
@@ -3297,7 +3335,12 @@ syncCycleTarget = function(rows)
         local name = row and row.name
         local fresh, keep = JustLevelFilter.CycleTargetMacros(name, row and row.kill)
         if fresh then
-            entries[#entries + 1] = { name = name, fresh = fresh, keep = keep or fresh }
+            entries[#entries + 1] = {
+                name = name,
+                fresh = fresh,
+                keep = keep or fresh,
+                kill = row.kill and true or false,
+            }
             parts[#parts + 1] = (row.kill and "k:" or "n:") .. name
         end
     end
@@ -3326,10 +3369,12 @@ syncCycleTarget = function(rows)
             button:SetAttribute("name" .. i, entry.name)
             button:SetAttribute("fresh" .. i, entry.fresh)
             button:SetAttribute("keep" .. i, entry.keep)
+            button:SetAttribute("kill" .. i, entry.kill and "1" or nil)
         else
             button:SetAttribute("name" .. i, nil)
             button:SetAttribute("fresh" .. i, nil)
             button:SetAttribute("keep" .. i, nil)
+            button:SetAttribute("kill" .. i, nil)
         end
     end
 end
@@ -3838,9 +3883,7 @@ local function buildTargets()
             if not name or not board or not board.inArea then
                 return
             end
-            local keep = livingName(name)
-            local row = board.byName and board.byName[name]
-            local macro = JustLevelFilter.KillClick(name, (not keep) and row and row.unit or nil, keep)
+            local macro = killPressMacro(name)
             if not macro then
                 return
             end
@@ -3870,6 +3913,7 @@ local function buildTargets()
                     GameTooltip:AddLine(progress, 1, 1, 1)
                 end
                 GameTooltip:AddLine("Target the nearest untapped one and mark it with a skull.", 0.8, 0.8, 0.8, true)
+                GameTooltip:AddLine("A tagged one is dropped, and its mark is cleared.", 0.8, 0.8, 0.8, true)
                 GameTooltip:Show()
                 return
             end

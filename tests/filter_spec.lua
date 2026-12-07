@@ -1738,6 +1738,28 @@ function checkCycleTarget()
     check("the cycle click keeps a repeated name", snippet:find("name == nextName", 1, true) and snippet:find('which = "keep"', 1, true))
     check("the cycle click advances to the next row", snippet:find('self:SetAttribute("index", nextIndex)', 1, true) ~= nil)
     check("the cycle click is valid lua", loadstring(snippet) ~= nil)
+    local dropped = JustLevelFilter.ReleaseTargetMacro()
+    check("a tagged target drops its mark, then the target",
+        dropped and dropped:find("/tm [@target,harm,exists] 0", 1, true) == 1
+        and dropped:find("/cleartarget [@target,exists]", 1, true)
+        and #dropped <= 255)
+    local retake = JustLevelFilter.RetakeTargetMacro("nameplate2")
+    check("a tagged target is dropped before the next plate",
+        retake and retake:find("/tm [@target,harm,exists] 0", 1, true) == 1
+        and retake:find("/target nameplate2", 1, true)
+        and retake:find("/tm [@target,harm,nodead] !8", 1, true)
+        and #retake <= 255)
+    check("a bad plate is not retaken", JustLevelFilter.RetakeTargetMacro("target") == nil)
+    check("a held click does not take a target", JustLevelFilter.HoldTargetMacro() == "/cleartarget [noexists]")
+    local deniedPress = JustLevelFilter.KillPress("Boar", nil, true, true, true)
+    check("a denied target is released", deniedPress == JustLevelFilter.ReleaseTargetMacro())
+    local swap = JustLevelFilter.KillPress("Boar", "nameplate2", true, true, true)
+    check("a denied target gives way to a free plate", swap and swap:find("/target nameplate2", 1, true) and swap:find("/tm [@target,harm,exists] 0", 1, true) == 1)
+    check("a seen tagged name is not targeted by name", JustLevelFilter.KillPress("Boar", nil, false, true, false) == JustLevelFilter.HoldTargetMacro())
+    check("an unseen name still targets by name", JustLevelFilter.KillPress("Boar", nil, false, false, false):find("/targetexact Boar", 1, true) ~= nil)
+    check("a free plate is targeted directly", JustLevelFilter.KillPress("Boar", "nameplate4", false, true, false):find("/target nameplate4", 1, true) ~= nil)
+    local kept = JustLevelFilter.KillPress("Boar", "nameplate4", false, true, true)
+    check("a living free target is kept", kept and not kept:find("/cleartarget [nocombat]", 1, true) and kept:find("/targetexact Boar", 1, true))
 end
 checkCycleTarget()
 

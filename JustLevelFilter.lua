@@ -1809,6 +1809,52 @@ function JustLevelFilter.KillClick(name, unit, keep)
     return JustLevelFilter.KillPlateMacro(unit) or JustLevelFilter.KillTargetMacro(name, false)
 end
 
+-- A tagged mob keeps the skull until something clears it. Drop the mark
+-- first, while it is still the target, then drop the target.
+function JustLevelFilter.ReleaseTargetMacro()
+    local text = "/tm [@target,harm,exists] 0\n/cleartarget [@target,exists]"
+    if #text > MACRO_LIMIT then
+        return nil
+    end
+    return text
+end
+
+-- Leave a tagged mob, then take a scanned plate and mark that one.
+function JustLevelFilter.RetakeTargetMacro(unit)
+    local plate = JustLevelFilter.KillPlateMacro(unit)
+    local drop = JustLevelFilter.ReleaseTargetMacro()
+    if not plate or not drop then
+        return plate
+    end
+    local text = drop .. "\n" .. plate
+    if #text > MACRO_LIMIT then
+        return plate
+    end
+    return text
+end
+
+-- The secure button has to run something. This leaves the current target
+-- alone, so a click does not pick a mob the scan already rejected.
+function JustLevelFilter.HoldTargetMacro()
+    return "/cleartarget [noexists]"
+end
+
+-- `plate` is a scanned unit that is still free to credit.
+-- `denied` means the current target is this name and someone else tagged it.
+-- `seen` means a nameplate of this name was up, even if none of them were free.
+function JustLevelFilter.KillPress(name, plate, denied, seen, keep)
+    if denied then
+        if type(plate) == "string" and plate ~= "" then
+            return JustLevelFilter.RetakeTargetMacro(plate) or JustLevelFilter.ReleaseTargetMacro()
+        end
+        return JustLevelFilter.ReleaseTargetMacro()
+    end
+    if seen and (type(plate) ~= "string" or plate == "") then
+        return JustLevelFilter.HoldTargetMacro()
+    end
+    return JustLevelFilter.KillClick(name, (not keep) and plate or nil, keep and true or false)
+end
+
 -- Macros for one Targets-window row. The first press clears a dead body.
 -- A later press of that same name keeps the body so the client can move on.
 function JustLevelFilter.CycleTargetMacros(name, kill)
