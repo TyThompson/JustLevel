@@ -1537,12 +1537,20 @@ local function showRowTip(self)
     GameTooltip:Show()
 end
 
--- Quest-log progress only. Counts and a short green flash; no route rebuild.
-function JustLevelUI.RefreshProgress(changedIndexes)
+-- How long a finished objective stays light green before the route moves on.
+-- A mid-objective tick uses the same wait, then fades back.
+JustLevelUI.PROGRESS_HOLD = 0.7
+
+local COMPLETE_GREEN = { 0.36, 0.62, 0.40, 0.96 }
+
+-- Quest-log progress only. Counts, a short green flash, and a held light green
+-- on the objective that just finished. The route rebuild is separate.
+function JustLevelUI.RefreshProgress(changedIndexes, completedIndexes)
     if not pane or not db or not db.enabled or not pane:IsShown() then
-        return
+        return false
     end
     local flash = type(changedIndexes) == "table" and changedIndexes or nil
+    local done = type(completedIndexes) == "table" and completedIndexes or nil
     for i = 1, #shown do
         local step = shown[i]
         local row = rows[i]
@@ -1552,12 +1560,16 @@ function JustLevelUI.RefreshProgress(changedIndexes)
                 row.detail:SetText(detail)
             end
             row.tip = stepTipText(step, i == 1)
-            if flash and flash[i] then
+            if done and done[i] then
+                -- Stay green. The route rebuild paints the next step over this.
+                paint(row, COMPLETE_GREEN[1], COMPLETE_GREEN[2], COMPLETE_GREEN[3], COMPLETE_GREEN[4])
+                row.progressFlash = (row.progressFlash or 0) + 1
+            elseif flash and flash[i] then
                 paint(row, 0.22, 0.42, 0.24, 0.96)
                 local serial = (row.progressFlash or 0) + 1
                 row.progressFlash = serial
                 if C_Timer and C_Timer.After then
-                    C_Timer.After(0.7, function()
+                    C_Timer.After(JustLevelUI.PROGRESS_HOLD, function()
                         if row.progressFlash ~= serial then
                             return
                         end
@@ -1570,6 +1582,7 @@ function JustLevelUI.RefreshProgress(changedIndexes)
     end
     killSigCache = nil
     JustLevelUI.RefreshKillWindow()
+    return true
 end
 
 function JustLevelUI.RefreshKillWindow()

@@ -2107,6 +2107,80 @@ local function checkPlaceOf()
 end
 checkPlaceOf()
 
+local function checkSyncProgress()
+    local previous = C_QuestLog
+    local quests = {}
+    local complete = {}
+    C_QuestLog = {
+        GetQuestObjectives = function(id)
+            return quests[id]
+        end,
+        IsComplete = function(id)
+            return complete[id] and true or false
+        end,
+    }
+
+    local function sync(steps)
+        return JustLevelData.SyncProgress(steps)
+    end
+
+    quests[10] = {
+        { text = "Boar Meat: 5/6", type = "item", numFulfilled = 5, numRequired = 6, finished = false },
+    }
+    local partial = {
+        { questId = 10, kind = "item", detail = "4/6 Boar Meat", progress = { cur = 4, max = 6 } },
+    }
+    local changed, finished, completed = sync(partial)
+    check("a later item updates the card count", changed and changed[1] and partial[1].progress.cur == 5 and partial[1].detail == "5/6 Boar Meat")
+    check("a later item is not the finished objective", not finished and not (completed and completed[1]) and not partial[1].objectiveDone)
+
+    quests[10] = {
+        { text = "Boar Meat: 5/6", type = "item", numFulfilled = 5, numRequired = 6, finished = true },
+    }
+    local last = {
+        { questId = 10, kind = "item", detail = "5/6 Boar Meat", progress = { cur = 5, max = 6 } },
+    }
+    changed, finished, completed = sync(last)
+    check("the final item fills the card to done", last[1].progress.cur == 6 and last[1].progress.max == 6 and last[1].detail == "6/6 Boar Meat")
+    check("the final item is the card that turns green", finished and completed and completed[1] and changed and changed[1])
+    changed, finished, completed = sync(last)
+    check("the same finished item does not complete again", not finished and not (completed and completed[1]))
+
+    quests[11] = {
+        { text = "Use the beacon", type = "event", finished = true },
+    }
+    local used = {
+        { questId = 11, kind = "use", detail = "Use the beacon" },
+    }
+    changed, finished, completed = sync(used)
+    check("using the quest item completes that objective", finished and completed and completed[1] and used[1].objectiveDone)
+    changed, finished, completed = sync(used)
+    check("the used quest item stays completed", not finished and not (completed and completed[1]))
+
+    quests[12] = {}
+    complete[12] = true
+    local ready = {
+        { questId = 12, kind = "item", detail = "5/6 Buzzard Wing", progress = { cur = 5, max = 6 } },
+    }
+    changed, finished, completed = sync(ready)
+    check("a completed quest with no objective lines still fills the card", finished and completed and completed[1] and ready[1].progress.cur == 6 and ready[1].detail == "6/6 Buzzard Wing")
+
+    quests[30] = {
+        { text = "Boar Meat: 6/6", type = "item", numFulfilled = 6, numRequired = 6, finished = true },
+        { text = "Wolf Meat: 1/4", type = "item", numFulfilled = 1, numRequired = 4, finished = false },
+    }
+    local both = {
+        { questId = 30, kind = "item", detail = "5/6 Boar Meat", progress = { cur = 5, max = 6 } },
+        { questId = 30, kind = "item", detail = "1/4 Wolf Meat", progress = { cur = 1, max = 4 } },
+    }
+    changed, finished, completed = sync(both)
+    check("only the finished objective turns green", finished and completed and completed[1] and not completed[2])
+    check("the open objective keeps its count", both[1].detail == "6/6 Boar Meat" and both[2].progress.cur == 1 and both[2].detail == "1/4 Wolf Meat")
+
+    C_QuestLog = previous
+end
+checkSyncProgress()
+
 if fails > 0 then
     io.write(string.format("%d failed\n", fails))
     os.exit(1)

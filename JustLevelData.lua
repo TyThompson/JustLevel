@@ -619,6 +619,56 @@ local function progressChanged(before, after)
     return bc ~= ac or bm ~= am
 end
 
+local function stepSatisfied(step)
+    if type(step) ~= "table" then
+        return false
+    end
+    if step.objectiveDone then
+        return true
+    end
+    local progress = step.progress
+    local cur = progress and tonumber(progress.cur)
+    local max = progress and tonumber(progress.max)
+    if not cur or not max or max <= 0 then
+        return false
+    end
+    return cur >= max
+end
+
+-- The last item often arrives as finished=true while the count is still one short,
+-- or with no count at all (use the quest item). Show the objective as full.
+local function fulfilledProgress(obj, step)
+    local progress = JustLevelFilter.ObjectiveProgress(obj.numFulfilled, obj.numRequired, obj.text)
+    if type(obj) ~= "table" or not obj.finished then
+        return progress
+    end
+    if progress and progress.cur < progress.max then
+        progress.cur = progress.max
+        return progress
+    end
+    if progress then
+        return progress
+    end
+    local max = step and step.progress and tonumber(step.progress.max)
+    if max and max > 0 then
+        return { cur = max, max = max }
+    end
+    return nil
+end
+
+local function questObjectivesReady(questId)
+    if objectivesDone(questId) then
+        return true
+    end
+    if C_QuestLog and C_QuestLog.IsComplete then
+        local ok, result = pcall(C_QuestLog.IsComplete, questId)
+        if ok and result then
+            return true
+        end
+    end
+    return false
+end
+
 local function matchProgressObjective(step, objectives, used)
     if type(objectives) ~= "table" then
         return nil, nil
@@ -650,13 +700,16 @@ local function matchProgressObjective(step, objectives, used)
 end
 
 -- Update counts on the listed steps from the quest log. Does not rebuild the route.
--- Returns a set of changed step indexes, and whether an objective just finished.
+-- Returns changed step indexes, whether an objective just finished, and the
+-- indexes that just finished so those cards can turn light green.
 function JustLevelData.SyncProgress(steps)
     if type(steps) ~= "table" then
-        return nil, false
+        return nil, false, nil
     end
     local changed = {}
+    local completed = {}
     local any = false
+    local anyCompleted = false
     local finished = false
     local byQuest = {}
     for i = 1, #steps do
@@ -671,14 +724,37 @@ function JustLevelData.SyncProgress(steps)
             list[#list + 1] = { index = i, step = step }
         end
     end
+
+    local function noteFinished(step, index)
+        if step.objectiveDone then
+            return
+        end
+        local max = step.progress and tonumber(step.progress.max)
+        local cur = step.progress and tonumber(step.progress.cur)
+        if max and max > 0 and (not cur or cur < max) then
+            step.progress = { cur = max, max = max }
+        end
+        if step.progress and type(step.detail) == "string" then
+            local detail = JustLevelFilter.ObjectiveDetail(step.detail, step.progress)
+            if detail then
+                step.detail = detail
+            end
+        end
+        step.objectiveDone = true
+        completed[index] = true
+        anyCompleted = true
+        changed[index] = true
+        any = true
+        finished = true
+    end
+
     for questId, list in pairs(byQuest) do
         local objectives = clientObjectives(questId)
         if type(objectives) == "table" then
             local used = {}
             local wasComplete = true
             for i = 1, #list do
-                local before = list[i].step.progress
-                if not before or (tonumber(before.cur) or 0) < (tonumber(before.max) or 0) then
+                if not stepSatisfied(list[i].step) then
                     wasComplete = false
                 end
             end
@@ -688,18 +764,15 @@ function JustLevelData.SyncProgress(steps)
                 local at, obj = matchProgressObjective(step, objectives, used)
                 if at and obj then
                     used[at] = true
+                    local wasSatisfied = stepSatisfied(step)
                     local before = step.progress
                     local beforeDetail = step.detail
-                    local progress = JustLevelFilter.ObjectiveProgress(obj.numFulfilled, obj.numRequired, obj.text)
+                    local progress = fulfilledProgress(obj, step)
                     if progress then
                         step.progress = progress
                         if progressChanged(before, progress) then
                             changed[index] = true
                             any = true
-                            if (not before or (tonumber(before.cur) or 0) < (tonumber(before.max) or 0))
-                                and progress.cur >= progress.max then
-                                finished = true
-                            end
                         end
                     end
                     if type(obj.text) == "string" and obj.text ~= "" then
@@ -714,17 +787,22 @@ function JustLevelData.SyncProgress(steps)
                             any = true
                         end
                     end
+                    if not wasSatisfied and (obj.finished or stepSatisfied(step)) then
+                        noteFinished(step, index)
+                    end
                 end
             end
-            if not wasComplete and objectivesDone(questId) then
-                finished = true
+            if not wasComplete and questObjectivesReady(questId) then
+                for i = 1, #list do
+                    noteFinished(list[i].step, list[i].index)
+                end
             end
         end
     end
     if not any then
-        return nil, finished
+        return nil, finished, nil
     end
-    return changed, finished
+    return changed, finished, anyCompleted and completed or nil
 end
 
 local function triggerPlaces(questId)
