@@ -1,5 +1,5 @@
 -- Named guides the leveling pane can switch to.
--- Places are uiMapID and 0-1 coordinates, the same shape Shortest Path expects.
+-- Places are uiMapID and 0-1 coordinates, the same shape the pathing addons expect.
 -- Extra guides live in Extra/. Profession guides live in Professions/. Attune guides live in Attune/.
 -- Extra holds toys and the quest chains that award a bag of 14 slots or more.
 -- Each of those guides carries the reward item's icon for the list and its tab.

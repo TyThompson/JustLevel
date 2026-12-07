@@ -7,7 +7,7 @@
 ## Version: @project-version@
 ## SavedVariables: JustLevelDB
 ## Dependencies: QuestieDB, ShortestPathForever
-## OptionalDeps: Questie
+## OptionalDeps: Questie, EasyFind, EasyFind_GPS
 
 JustLevelFilter.lua
 JustLevelGuides.lua
@@ -62,6 +62,7 @@ Dungeons/50-60/Stratholme.lua
 JustLevelAttune.lua
 Attune/Onyxia.lua
 Attune/MoltenCore.lua
+JustLevelPath.lua
 JustLevelData.lua
 JustLevelUI.lua
 JustLevel.lua

@@ -2,7 +2,7 @@
 -- One stop per profession: the nearest trainer, book vendor, or rank quest.
 -- Each profession is its own guide. Learned ones sit in Professions. Maxed ones
 -- sit in Completed. The rest sit in Inactive.
--- Coordinates are uiMapID and 0-1, the same shape Shortest Path expects.
+-- Coordinates are uiMapID and 0-1, the same shape the pathing addons expect.
 -- Trainer ranks and pins follow the Warcraft Tavern Forever trainer list.
 -- Expert Cooking, Fishing, and First Aid are books. Artisan for those three is a quest.
 -- Each profession's trainers live in Professions/.
