@@ -2106,6 +2106,24 @@ function JustLevelFilter.RecalcName(index)
     end
     return name .. " " .. tostring(round)
 end
+
+-- "Bramble took 49.2 ms." A slice note is added in parentheses.
+-- The time is always printed, including when a score finishes with no note.
+function JustLevelFilter.RecalcLine(name, ms, note)
+    local who = name
+    if type(who) ~= "string" or who == "" then
+        who = "Recalculation"
+    end
+    local taken = tonumber(ms)
+    if not taken then
+        taken = 0
+    end
+    if note then
+        return string.format("%s took %.1f ms (%s).", who, taken, note)
+    end
+    return string.format("%s took %.1f ms.", who, taken)
+end
+
 -- Only the next few stops are scored. Farther ones wait until they are close.
 JustLevelFilter.SCORE_STEPS = 8
 -- Accepting or turning in waits this long before the route is scored again.

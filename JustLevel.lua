@@ -129,16 +129,7 @@ local function sayRecalc(started, note, name)
     if not finished then
         return
     end
-    local who = name
-    if type(who) ~= "string" or who == "" then
-        who = "Recalculation"
-    end
-    local ms = finished - started
-    if note then
-        say(string.format("%s took %.1f ms (%s).", who, ms, note))
-    else
-        say(string.format("%s took %.1f ms.", who))
-    end
+    say(JustLevelFilter.RecalcLine(name, finished - started, note))
 end
 
 -- One nickname per score. Later slices of that score keep it, so a hitch
