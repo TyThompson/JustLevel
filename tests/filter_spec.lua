@@ -2489,6 +2489,20 @@ local function clock()
 end
 local paced = JustLevelFilter.StartBestPath(beside, camp, alongX)
 local _, _, pacedDone = JustLevelFilter.StepBestPath(paced, 1, clock)
+check("the first recalculation is Bramble", JustLevelFilter.RecalcName(1) == "Bramble")
+check("recalculation names stay in order", JustLevelFilter.RecalcName(2) == "Cedar" and JustLevelFilter.RecalcName(20) == "Copper")
+check("recalculation names repeat with a number", JustLevelFilter.RecalcName(21) == "Bramble 2" and JustLevelFilter.RecalcName(41) == "Bramble 3")
+check("a missing recalculation index still has a name", JustLevelFilter.RecalcName(nil) == "Bramble" and JustLevelFilter.RecalcName(0) == "Bramble")
+local seenName = {}
+local namesUnique = true
+for i = 1, #JustLevelFilter.RECALC_NAMES do
+    local nick = JustLevelFilter.RecalcName(i)
+    if seenName[nick] then
+        namesUnique = false
+    end
+    seenName[nick] = true
+end
+check("recalculation nicknames do not repeat in one pass", namesUnique and #JustLevelFilter.RECALC_NAMES == 20)
 check("a frame budget stops the search", pacedDone == false)
 local pacedGuard = 0
 local pacedPath

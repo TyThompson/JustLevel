@@ -2080,6 +2080,32 @@ JustLevelFilter.BEAM_WIDTH_MAX = 10
 -- WoW's Lua budget is about 3–5 ms a frame. A newer request waits
 -- until the slice already running finishes, then takes its place.
 JustLevelFilter.FRAME_BUDGET_MS = 4
+-- Debug prints one of these beside the timing, so a hitch has a name.
+-- The same score keeps its name across slices. The list repeats with a number.
+JustLevelFilter.RECALC_NAMES = {
+    "Bramble", "Cedar", "Flint", "Moss", "Pebble",
+    "Lark", "Thistle", "Otter", "Quartz", "Yarrow",
+    "Badger", "Spruce", "Cinder", "Willow", "Heron",
+    "Moth", "Brook", "Aspen", "Newt", "Copper",
+}
+
+function JustLevelFilter.RecalcName(index)
+    local names = JustLevelFilter.RECALC_NAMES
+    local count = type(names) == "table" and #names or 0
+    if count < 1 then
+        return "Recalc"
+    end
+    index = math.floor(tonumber(index) or 1)
+    if index < 1 then
+        index = 1
+    end
+    local name = names[((index - 1) % count) + 1]
+    local round = math.floor((index - 1) / count) + 1
+    if round == 1 then
+        return name
+    end
+    return name .. " " .. tostring(round)
+end
 -- Only the next few stops are scored. Farther ones wait until they are close.
 JustLevelFilter.SCORE_STEPS = 8
 -- Accepting or turning in waits this long before the route is scored again.
