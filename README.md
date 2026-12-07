@@ -1,6 +1,6 @@
 # JustLevel
 
-Minimalist WoW Forever leveling addon. Questie supplies the quests. Shortest Path Forever walks the route, or EasyFind's GPS when you pick it.
+Minimalist WoW Forever leveling addon. QuestieDB supplies the quests. Shortest Path Forever walks the route, or EasyFind's GPS when you pick it.
 
 The leveling pane opens on a **dynamic** path: every quest in your log, in the order the pathing addon scores. Shortest Path Forever reports the travel time (EasyFind draws the route and the score falls back to a straight line). A beam search, six to ten routes wide, looks three turn-ins ahead so handing one quest in can unlock the next stop before you leave. A quest is its start, its objectives, and its turn-in, and that order stays fixed. A few quests you can still pick up are woven in where they add the least walking. The distance to each one sits on the right of its row. Open guides sit in tabs along the top of the pane, and you switch them the way you switch browser tabs. **+** opens the guide window. Each section is a folder: `-` is open, `+` is closed, and a click toggles it.
 
@@ -44,4 +44,4 @@ The window opens at a third of the screen. Drag the triangle in the bottom right
 - `/jl arrow` toggles the pathing arrow. `/jl arrow status` says why it is hidden.
 - `/jl escort` toggles escorts. `/jl dungeon` toggles picking up every dungeon quest in range.
 
-Requires Questie (and QuestieDB). Shortest Path Forever, EasyFind, and EasyFind's GPS extension are optional. Pick the pathing addon under Options or with `/jl path`. The pane still lists steps if the one you picked is missing; it just does not draw the route. The pathing arrow still points at the current step.
+Requires QuestieDB. Questie, Shortest Path Forever, EasyFind, and EasyFind's GPS extension are optional. Pick the pathing addon under Options or with `/jl path`. The pane still lists steps if the one you picked is missing; it just does not draw the route. The pathing arrow still points at the current step.
