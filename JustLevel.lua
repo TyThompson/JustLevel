@@ -12,7 +12,6 @@ local DEFAULTS = {
     hidePvp = true,
     autoGrab = false,
     autoComplete = false,
-    attunePickups = false,
     pathing = "spf",
     arrow = true,
     transparency = 0,
@@ -63,6 +62,7 @@ local function copyDefaults()
     if legacyInstances == nil then
         legacyInstances = JustLevelDB.dungeonPickups
     end
+    local legacyAttune = JustLevelDB.attunePickups
     for key, value in pairs(DEFAULTS) do
         if JustLevelDB[key] == nil then
             JustLevelDB[key] = value
@@ -77,7 +77,10 @@ local function copyDefaults()
         legacyInstances,
         JustLevelGuides.DungeonIdList()
     )
-    JustLevelDB.attunePickups = JustLevelDB.attunePickups and true or false
+    JustLevelDB.attunePickups = JustLevelFilter.NormalizeInstancePickups(
+        legacyAttune,
+        JustLevelGuides.AttuneIdList()
+    )
     JustLevelDB.pathing = JustLevelPath.Normalize(JustLevelDB.pathing)
     JustLevelDB.theme = JustLevelUI.NormalizeTheme(JustLevelDB.theme)
     local transparency = tonumber(JustLevelDB.transparency) or DEFAULTS.transparency
@@ -670,7 +673,7 @@ function JustLevel.Rebuild()
         hideRepeatable = JustLevelDB.hideRepeatable and true or false,
         hidePvp = JustLevelDB.hidePvp and true or false,
         instancePickups = JustLevelDB.instancePickups,
-        attunePickups = JustLevelDB.attunePickups and true or false,
+        attunePickups = JustLevelDB.attunePickups,
         guide = JustLevelDB.guide,
         skip = JustLevel.skip,
         scoreFar = scoreFarPending and true or false,
@@ -1598,13 +1601,20 @@ function JustLevel.Slash(text)
         return
     end
     if command == "attune" or command == "attunement" then
-        JustLevelDB.attunePickups = not JustLevelDB.attunePickups
+        local ids = JustLevelGuides.AttuneIdList()
+        local selected = JustLevelDB.attunePickups
+        if JustLevelFilter.AnyInstanceSelected(selected, ids) then
+            JustLevelDB.attunePickups = JustLevelFilter.SelectNoInstances()
+            say("Attunement chains stay off the dynamic route.")
+        else
+            JustLevelDB.attunePickups = JustLevelFilter.SelectAllInstances(ids)
+            say("Attunement chains are picked up on the dynamic route.")
+        end
         routeKey = nil
         JustLevel.Refresh(true)
         if JustLevelUI.SyncOptions then
             JustLevelUI.SyncOptions()
         end
-        say(JustLevelDB.attunePickups and "Attunement chains are picked up on the dynamic route." or "Attunement chains stay off the dynamic route.")
         return
     end
     if command == "debug" then
