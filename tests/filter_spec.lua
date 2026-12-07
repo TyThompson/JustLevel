@@ -2283,6 +2283,15 @@ check("the score cap keeps the nearest quests", scored[1].questId == 101 and sco
 check("the score cap fills about eight stops", scoredStops >= 8 and scoredStops <= 10)
 check("a small score list is left alone", #JustLevelFilter.CapScoreQuests({ logged(1, 2, 3, false) }, here, alongX, 8) == 1)
 
+function checkCapHopPauses()
+    local hopPauses = 0
+    JustLevelFilter.CapScoreQuests(scorePool, here, alongX, 8, function()
+        hopPauses = hopPauses + 1
+    end)
+    check("the score cap pauses after each pathing hop", hopPauses == #scorePool)
+end
+checkCapHopPauses()
+
 local function yardStep(id, kind, yards)
     local step = spot(id, kind, 0)
     step.yards = yards

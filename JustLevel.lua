@@ -765,7 +765,7 @@ function JustLevel.Rebuild()
             JustLevelUI.Show(JustLevel.steps, meta)
         end
         continueRebuild()
-        sayRecalc(started, "still scanning", label)
+        sayRecalc(started, (meta and meta.scanNote) or "still scanning", label)
         return
     end
     if steps and meta and meta.guide == JustLevelGuides.DYNAMIC then

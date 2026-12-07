@@ -3286,6 +3286,7 @@ local function scanPreview(job)
     local meta = metaFor(job.guide, nil, "Scoring the best path.", job.playerLevel)
     meta.routing = true
     meta.scanning = true
+    meta.scanNote = job.scanNote
     return {}, meta
 end
 
@@ -3613,6 +3614,7 @@ function JustLevelData.Build(settings)
             coroutine.yield()
         end
     end
+    job.scanNote = "reading the quest log"
     local travel = makeTravel(origin)
     local mandatory, stubs, held = {}, {}, {}
     local inLog = {}
@@ -3855,6 +3857,7 @@ function JustLevelData.Build(settings)
             offerPickup(instead[i], true)
         end
     end
+    job.scanNote = "checking pickups"
     local set = questieAvailable()
     if set then
         local ids = {}
@@ -3915,6 +3918,7 @@ function JustLevelData.Build(settings)
         end
         return a.hop < b.hop
     end)
+    job.scanNote = "placing pickups"
     local optional = {}
     for i = 1, #dungeonStubs do
         local stub = dungeonStubs[i]
@@ -4030,12 +4034,15 @@ function JustLevelData.Build(settings)
     if measured then
         for i = 1, #mandatory do
             stampPlan(mandatory[i])
+            tick()
         end
         for i = 1, #optional do
             stampPlan(optional[i])
+            tick()
         end
         for i = 1, #lookaheadPlans do
             stampPlan(lookaheadPlans[i])
+            tick()
         end
     end
 
@@ -4064,6 +4071,7 @@ function JustLevelData.Build(settings)
             if farQuest then
                 farPlans[#farPlans + 1] = farQuest
             end
+            tick()
         end
         frontier = near
         local nearOptional = {}
@@ -4074,11 +4082,13 @@ function JustLevelData.Build(settings)
             else
                 farPlans[#farPlans + 1] = optional[i]
             end
+            tick()
         end
         optional = nearOptional
     end
+    job.scanNote = scoreFar and "scoring far stops" or "scoring nearby stops"
     local function cappedFrontier(quests)
-        local capped = JustLevelFilter.CapScoreQuests(quests, origin, travel, JustLevelFilter.SCORE_STEPS)
+        local capped = JustLevelFilter.CapScoreQuests(quests, origin, travel, JustLevelFilter.SCORE_STEPS, tick)
         local chosen = {}
         for i = 1, #capped do
             chosen[capped[i]] = true
@@ -4091,7 +4101,8 @@ function JustLevelData.Build(settings)
         return capped
     end
     frontier = cappedFrontier(frontier)
-    job.solver = JustLevelFilter.StartBestPath(frontier, origin, travel, true)
+    tick()
+    job.solver = JustLevelFilter.StartBestPath(frontier, origin, travel, true, tick)
     job.held = held
     job.activate = activate
     job.optional = optional
