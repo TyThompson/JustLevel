@@ -1499,6 +1499,44 @@ local function stepDetailText(step)
     return step.detail or ""
 end
 
+-- Tooltip body for a quest card. Newlines become separate GameTooltip lines.
+local function stepTipText(step, includeChain)
+    if not step then
+        return nil
+    end
+    local tip = stepDetailText(step)
+    if includeChain and step.chainPreview and step.chainPreview ~= "" then
+        if tip ~= "" then
+            tip = tip .. "\n" .. step.chainPreview
+        else
+            tip = step.chainPreview
+        end
+    end
+    if step.xp and step.xp > 0 then
+        if tip ~= "" then
+            tip = tip .. "\n" .. tostring(step.xp) .. " XP"
+        else
+            tip = tostring(step.xp) .. " XP"
+        end
+    end
+    if tip == "" then
+        return nil
+    end
+    return tip
+end
+
+local function showRowTip(self)
+    if not self.tip or self.tip == "" then
+        return
+    end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:SetText(self.tipTitle or "", 1, 0.82, 0)
+    for line in string.gmatch(self.tip, "[^\n]+") do
+        GameTooltip:AddLine(line, 1, 1, 1, true)
+    end
+    GameTooltip:Show()
+end
+
 -- How long a finished objective stays light green before the route moves on.
 -- A mid-objective tick uses the same wait, then fades back.
 JustLevelUI.PROGRESS_HOLD = 0.7
@@ -1521,14 +1559,7 @@ function JustLevelUI.RefreshProgress(changedIndexes, completedIndexes)
             if row.detail:GetText() ~= detail then
                 row.detail:SetText(detail)
             end
-            row.tip = step.detail
-            if i == 1 and step.chainPreview and step.chainPreview ~= "" then
-                if row.tip and row.tip ~= "" then
-                    row.tip = row.tip .. "\n" .. step.chainPreview
-                else
-                    row.tip = step.chainPreview
-                end
-            end
+            row.tip = stepTipText(step, i == 1)
             if done and done[i] then
                 -- Stay green. The route rebuild paints the next step over this.
                 paint(row, COMPLETE_GREEN[1], COMPLETE_GREEN[2], COMPLETE_GREEN[3], COMPLETE_GREEN[4])
@@ -1610,14 +1641,7 @@ local function ensureRows(count)
                 openQuestMenu(shown[index])
             end
         end)
-        row:SetScript("OnEnter", function(self)
-            if self.tip and self.tip ~= "" then
-                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-                GameTooltip:SetText(self.tipTitle or "", 1, 0.82, 0)
-                GameTooltip:AddLine(self.tip, 1, 1, 1, true)
-                GameTooltip:Show()
-            end
-        end)
+        row:SetScript("OnEnter", showRowTip)
         row:SetScript("OnLeave", function()
             GameTooltip:Hide()
         end)
@@ -2868,21 +2892,7 @@ function JustLevelUI.Show(steps, meta)
                     end
                 end
                 row.tipTitle = step.title
-                row.tip = step.detail
-                if i == 1 and step.chainPreview and step.chainPreview ~= "" then
-                    if row.tip and row.tip ~= "" then
-                        row.tip = row.tip .. "\n" .. step.chainPreview
-                    else
-                        row.tip = step.chainPreview
-                    end
-                end
-                if step.xp and step.xp > 0 then
-                    if row.tip and row.tip ~= "" then
-                        row.tip = row.tip .. "\n" .. tostring(step.xp) .. " XP"
-                    else
-                        row.tip = tostring(step.xp) .. " XP"
-                    end
-                end
+                row.tip = stepTipText(step, i == 1)
             end
         end
     end

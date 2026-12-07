@@ -79,6 +79,17 @@ check("an unknown class mask does not hide class quests", accept({ classes = 8 }
 check("a grouped prerequisite must be finished", not accept({ preGroup = { 100, 101 } }))
 check("one finished single prerequisite is enough", accept({ preSingle = { 100, 101 } }))
 check("an unfinished single prerequisite blocks", not accept({ preSingle = { 101 } }))
+check("the red crystal in the log does not unlock as water cascades",
+    not accept({ requiredLevel = 12, preSingle = { 4811 } }, {
+        playerLevel = 20,
+        done = function() return false end,
+        active = function(id) return id == 4811 end,
+    }))
+check("turning in the red crystal unlocks as water cascades",
+    accept({ requiredLevel = 12, preSingle = { 4811 } }, {
+        playerLevel = 20,
+        done = function(id) return id == 4811 end,
+    }))
 check("an exclusive quest in the log blocks", not accept({ exclusive = { 50 } }))
 check("a parent quest must be in the log", not accept({ parent = 77 }))
 check("an active parent allows the child", accept({ parent = 50 }))
@@ -1167,7 +1178,7 @@ check("progress ignores a goal of none", JustLevelFilter.ObjectiveProgress(nil, 
 check("an objective label drops the count", JustLevelFilter.ObjectiveLabel("Fine Crab Chunks: 4/6") == "Fine Crab Chunks")
 check("an objective label drops slain", JustLevelFilter.ObjectiveLabel("Kurzen Commando slain: 2/10") == "Kurzen Commando")
 check("progress detail leads with the count", JustLevelFilter.ObjectiveDetail("Fine Crab Chunks: 3/6", { cur = 4, max = 6 }) == "4/6 Fine Crab Chunks")
-check("relocation waits for a long move", JustLevelFilter.RELOCATE_YARDS == 300)
+check("relocation waits for a hundred yards", JustLevelFilter.RELOCATE_YARDS == 100)
 check("slain line names the mob", JustLevelFilter.KillTargetName("Kurzen Commando slain: 2/10") == "Kurzen Commando")
 check("kill count line names the mob", JustLevelFilter.KillTargetName("Kill 8 Riverpaw Gnolls") == "Riverpaw Gnolls")
 check("slay count line names the mob", JustLevelFilter.KillTargetName("Slay 8 Riverpaw Gnolls") == "Riverpaw Gnolls")
@@ -1511,7 +1522,8 @@ check("a battleground pauses routing", JustLevelFilter.PausesRouting("pvp"))
 check("the open world keeps routing", not JustLevelFilter.PausesRouting("none") and not JustLevelFilter.PausesRouting(nil))
 check("an arena keeps routing", not JustLevelFilter.PausesRouting("arena"))
 check("scoring keeps eight steps at a time", JustLevelFilter.SCORE_STEPS == 8)
-check("a hub handoff waits ten seconds", JustLevelFilter.HUB_PAUSE_SECONDS == 10)
+check("a hub handoff waits five seconds", JustLevelFilter.HUB_PAUSE_SECONDS == 5)
+check("a finished recalculation waits five seconds", JustLevelFilter.RECALC_COOLDOWN_SECONDS == 5)
 
 local scorePool = {}
 for i = 1, 12 do
@@ -1731,7 +1743,7 @@ local preview = JustLevelFilter.RoutePreview({
     { title = "Darkshire", kind = "turnin", unlocksFollowUp = true },
     { title = "Rotting Orchard", kind = "kill" },
 }, 3)
-check("the chain preview names the next stops", preview == "1. Kill worgens → 2. Darkshire (unlocks follow-up) → 3. Rotting Orchard")
+check("the chain preview names the next stops", preview == "1. Kill worgens\n2. Darkshire (unlocks follow-up)\n3. Rotting Orchard")
 
 local matrix = JustLevelFilter.TravelMatrix({
     { map = 1, x = 0, y = 0 },
@@ -1799,7 +1811,8 @@ function checkRouteStops()
 end
 checkRouteStops()
 
-check("easyfind is an optional dependency", toc:find("## OptionalDeps: Questie, EasyFind, EasyFind_GPS", 1, true) ~= nil)
+check("questie and pathing addons are optional", toc:find("## OptionalDeps: Questie, EasyFind, EasyFind_GPS, ShortestPathForever", 1, true) ~= nil)
+check("only questiedb is required", toc:find("## Dependencies: QuestieDB", 1, true) ~= nil and (toc:match("## Dependencies: ([^\r\n]+)") or "") == "QuestieDB")
 check("pathing loads with the addon", toc:find("\nJustLevelPath.lua\n", 1, true) ~= nil)
 check("the pathing arrow loads with the addon", toc:find("\nJustLevelArrow.lua\n", 1, true) ~= nil)
 
