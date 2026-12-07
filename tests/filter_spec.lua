@@ -1129,6 +1129,13 @@ route = JustLevelGuides.DungeonRoute(rfc, {
 check("a held starter is used before the other pickups and the door",
     route[1].key == "use" and route[2].key == "near" and route[3].kind == "enter" and route[4].key == "loot")
 
+route = JustLevelGuides.DungeonRoute(rfc, {
+    { key = "near", map = 1454, x = 0.2, y = 0.5, kind = "pickup" },
+    { key = "hand", map = 1454, x = 0.9, y = 0.5, kind = "turnin" },
+}, origin, hop, nil)
+check("a finished quest turns in before a closer pickup",
+    route[1].key == "hand" and route[2].key == "near" and route[3].kind == "enter")
+
 already = JustLevelGuides.DungeonRoute(rfc, {
     { key = "loot", map = 2437, x = 0.4, y = 0.4, kind = "item", insideDungeon = true },
     { key = "near", map = 1454, x = 0.2, y = 0.5, kind = "pickup" },
@@ -2639,6 +2646,7 @@ function checkDungeonDrops()
         [15] = { [12] = { { 20, 20 } } },
         [90] = { [50001] = { { 80, 80 } } },
         [81] = { [1] = { { 25, 35 } } },
+        [3515] = { [1] = { { 55, 48 } } },
     }
     local npcNames = {
         [6123] = "Shadowforge Surveyor",
@@ -2648,6 +2656,7 @@ function checkDungeonDrops()
         [15] = "Defias Messenger",
         [90] = "Stone Keeper",
         [81] = "Dark Iron Courier",
+        [3515] = "Historian Karnik",
     }
     QuestieLoader = {
         ImportModule = function(_, name)
@@ -2700,6 +2709,10 @@ function checkDungeonDrops()
             startedBy = function(id)
                 local row = quests[id]
                 return row and row.startedBy
+            end,
+            finishedBy = function(id)
+                local row = quests[id]
+                return row and row.finishedBy
             end,
         },
         Item = {
@@ -2900,6 +2913,58 @@ function checkDungeonDrops()
     JustLevelData.Invalidate()
     local logged = JustLevelData.Build(settings)
     check("a map quest already in the log is not used again", at(logged, 96391) == nil)
+
+    quests[96391].finishedBy = { { 3515 }, {} }
+    local function logOf(rows)
+        C_QuestLog = {
+            GetNumQuestLogEntries = function()
+                return #rows
+            end,
+            GetInfo = function(i)
+                return rows[i]
+            end,
+        }
+    end
+    local function doneRow(questId, title)
+        return { questID = questId, isHeader = false, title = title, isComplete = 1 }
+    end
+    logOf({
+        doneRow(96391, "The Underground Map"),
+        doneRow(4000, "Westfall Letter"),
+    })
+    JustLevelData.Invalidate()
+    local handed = JustLevelData.Build(settings)
+    local hand = at(handed, 96391)
+    local handDoor = kindAt(handed, "enter")
+    check("a finished hall quest turns in before the door",
+        hand and hand.kind == "turnin" and hand.detail == "Turn in to Historian Karnik"
+        and hand.map == 1426 and not hand.insideDungeon and hand.inLog
+        and indexOf(handed, 96391) < handDoor)
+    check("a finished quest from elsewhere stays off the hall guide", at(handed, 4000) == nil)
+    check("other hall quests still lead inside", handDoor and indexOf(handed, 222) < handDoor and indexOf(handed, 7000) > handDoor)
+    check("the turn-in leads the other outdoor steps", indexOf(handed, 96391) < indexOf(handed, 222))
+    JustLevelData.Invalidate()
+    local handedMines = JustLevelData.Build({ guide = "deadmines", levelsBelow = 10, levelsAbove = 10 })
+    check("a finished hall quest is not a deadmines turn-in", at(handedMines, 96391) == nil)
+
+    logOf({
+        doneRow(96391, "The Underground Map"),
+        doneRow(222, "Ironforge Summons"),
+        doneRow(7000, "Sealed Tablet"),
+        doneRow(96392, "The Dark Iron Map"),
+    })
+    JustLevelData.Invalidate()
+    local handedOnly = JustLevelData.Build(settings)
+    local handedNote = select(2, JustLevelData.Build(settings)).note
+    local handedStops = JustLevelFilter.RouteStops(handedOnly, 8)
+    check("the hall guide leads to the turn-in once the dungeon quests are done",
+        handedOnly[1] and handedOnly[1].questId == 96391 and handedOnly[1].kind == "turnin"
+        and kindAt(handedOnly, "enter") == nil and kindAt(handedOnly, "item") == nil
+        and kindAt(handedOnly, "pickup") == nil)
+    check("the route leaves the dungeon for the turn-in",
+        #handedStops == 1 and handedStops[1].map == 1426 and (handedNote == nil or not handedNote:find("entrance", 1, true)))
+    local aimedHand = JustLevelArrow.AimPlace(handedOnly, "spf")
+    check("the arrow aims at the turn-in", aimedHand and aimedHand.map == 1426)
     C_QuestLog = nil
 
     IsInInstance = function()
