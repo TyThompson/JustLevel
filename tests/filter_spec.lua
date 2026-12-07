@@ -1142,6 +1142,41 @@ check("options use the old window when the client opener is missing", JustLevelU
 check("options have no opener when the client offers none", JustLevelUI.OptionsOpenPlan({}) == nil)
 check("a missing options plan stays closed", JustLevelUI.OptionsOpenPlan(nil) == nil)
 
+do
+    local left, bottom, width, height = JustLevelUI.TargetDragRect(100, 80, 10, 20, 240, 60, 1920, 1080)
+    check("a drag keeps the grab point under the cursor", left == 90 and bottom == 60 and width == 240 and height == 60)
+end
+do
+    local left, bottom = JustLevelUI.TargetDragRect(0, 0, 30, 40, 240, 60, 1920, 1080)
+    check("a drag stays on the left and bottom edges", left == 0 and bottom == 0)
+end
+do
+    local left, bottom = JustLevelUI.TargetDragRect(5000, 5000, 0, 0, 240, 60, 800, 600)
+    check("a drag stays on the right and top edges", left == 560 and bottom == 540)
+end
+do
+    local left, bottom = JustLevelUI.TargetDragRect(100, 100, 0, 0, 2000, 2000, 800, 600)
+    check("a drag bigger than the screen pins to the origin", left == 0 and bottom == 0)
+end
+do
+    local left, bottom = JustLevelUI.TargetDragRect(nil, nil, nil, nil, 10, 10, 100, 100)
+    check("a missing cursor starts the drag at the origin", left == 0 and bottom == 0)
+end
+do
+    local left, bottom = JustLevelUI.TargetDragRect(40, 25, 10, 5, 20, 10)
+    check("a drag with no screen stays on the grab", left == 30 and bottom == 20)
+end
+check("combat drag draws the outline", JustLevelUI.TargetDragAction("start", true) == "outline")
+check("combat drag keeps the outline moving", JustLevelUI.TargetDragAction("move", true) == "outline")
+check("a combat drop waits for the window", JustLevelUI.TargetDragAction("stop", true) == "defer")
+check("the window stays put until combat ends", JustLevelUI.TargetDragAction("apply", true) == "wait")
+check("a quiet drag moves the window", JustLevelUI.TargetDragAction("start", false) == "frame")
+check("a quiet drag keeps moving the window", JustLevelUI.TargetDragAction("move", false) == "frame")
+check("a quiet drop places the window", JustLevelUI.TargetDragAction("stop", false) == "place")
+check("combat ending places the window", JustLevelUI.TargetDragAction("apply", false) == "place")
+check("an unknown drag phase waits", JustLevelUI.TargetDragAction("nope", false) == "wait")
+check("a missing drag phase waits", JustLevelUI.TargetDragAction(nil, true) == "wait")
+
 local tocFile = io.open("JustLevel.toc", "r")
 local toc = tocFile:read("*a")
 tocFile:close()
