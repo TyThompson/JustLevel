@@ -34,6 +34,8 @@ local refreshSerial = 0
 local refreshArmed = false
 local refreshFirst = 0
 local routeContinue = false
+local instancePaused = false
+local ignorePathClear = false
 
 local RETRY_LIMIT = 6
 local SUBMIT_BURST = 4
@@ -148,6 +150,17 @@ local function watchPath(api)
     end
     local ok, unsub = pcall(api.Subscribe, function(changes)
         if submitting or not JustLevelDB or not JustLevelDB.enabled then
+            return
+        end
+        -- Dropping the route on the way into an instance is our cancel, not the player.
+        if ignorePathClear then
+            local droppedOk, droppedWhy = pcall(api.Ended, OWNER)
+            if droppedOk and droppedWhy == "cleared" then
+                ignorePathClear = false
+                return
+            end
+        end
+        if JustLevel.RoutingPaused and JustLevel.RoutingPaused() then
             return
         end
         if changes and not (changes.ended or changes.stop or changes.changed or changes.started) then
@@ -415,7 +428,69 @@ local function submitEasyFind(steps, resetBurst)
     scheduleRouteRetry()
 end
 
+local function instanceKind()
+    local inside = false
+    local kind
+    if type(IsInInstance) == "function" then
+        local ok, inInstance, instanceType = pcall(IsInInstance)
+        if ok and inInstance then
+            inside = true
+            kind = instanceType
+        end
+    end
+    if type(GetInstanceInfo) == "function" and (not inside or not JustLevelFilter.PausesRouting(kind)) then
+        local ok, _, instanceType = pcall(GetInstanceInfo)
+        if ok and type(instanceType) == "string" and instanceType ~= "" and instanceType ~= "none" then
+            if not inside then
+                inside = JustLevelFilter.PausesRouting(instanceType)
+            end
+            if inside then
+                kind = instanceType
+            end
+        end
+    end
+    if not inside then
+        return nil
+    end
+    return kind
+end
+
+function JustLevel.RoutingPaused()
+    return JustLevelFilter.PausesRouting(instanceKind())
+end
+
+-- Entering a dungeon, raid, or battleground drops the live path once.
+-- Leaving lets the next refresh send it again.
+local function noteInstancePause()
+    local paused = JustLevel.RoutingPaused()
+    if paused == instancePaused then
+        return paused
+    end
+    instancePaused = paused
+    if not paused then
+        return false
+    end
+    -- A best-path slice in progress would keep asking the pathing addon.
+    if JustLevelData and JustLevelData.Invalidate then
+        JustLevelData.Invalidate()
+    end
+    local api = pathApi()
+    if selectedPath() == "easyfind" then
+        JustLevelPath.Release("easyfind")
+    elseif ownsRoute(api) then
+        ignorePathClear = true
+        cancelRoute(api)
+    end
+    routeKey = nil
+    JustLevel.routePending = true
+    return true
+end
+
 submitRoute = function(steps, resetBurst)
+    if noteInstancePause() then
+        JustLevel.routePending = true
+        return
+    end
     if InCombatLockdown and InCombatLockdown() then
         JustLevel.routePending = true
         return
@@ -505,13 +580,23 @@ function JustLevel.Rebuild()
     JustLevel.meta = meta
     JustLevelUI.Show(steps, meta)
     local routing = meta and meta.routing
-    if not routing then
+    if JustLevel.RoutingPaused() then
+        if routing and JustLevelData.Invalidate then
+            JustLevelData.Invalidate()
+        end
+    elseif not routing then
         submitRoute(steps, true)
     elseif C_Timer and C_Timer.After and not routeContinue then
         -- The beam still owes the pathing addon some travel times. One slice per frame.
         routeContinue = true
         C_Timer.After(0, function()
             routeContinue = false
+            if JustLevel.RoutingPaused() then
+                if JustLevelData.Invalidate then
+                    JustLevelData.Invalidate()
+                end
+                return
+            end
             JustLevel.Rebuild()
         end)
     end
@@ -522,7 +607,10 @@ end
 
 -- A click updates the tab immediately. The route waits until the clicks pause,
 -- and a stream of updates still rebuilds within half a second.
-function JustLevel.Refresh()
+function JustLevel.Refresh(force)
+    if noteInstancePause() and not force then
+        return
+    end
     refreshSerial = refreshSerial + 1
     local serial = refreshSerial
     local now = (GetTime and GetTime()) or 0
@@ -539,6 +627,9 @@ function JustLevel.Refresh()
             return
         end
         refreshArmed = false
+        if not force and noteInstancePause() then
+            return
+        end
         JustLevel.Rebuild()
     end
     if C_Timer and C_Timer.After then
@@ -564,11 +655,17 @@ local function hookQuestie()
     end
     questieHooked = true
     Questie.API.RegisterOnReady(function()
+        if JustLevel.RoutingPaused() then
+            return
+        end
         invalidateGuideData()
         JustLevel.Refresh()
     end)
     if Questie.API.RegisterForQuestUpdates then
         Questie.API.RegisterForQuestUpdates(function()
+            if JustLevel.RoutingPaused() then
+                return
+            end
             invalidateGuideData()
             JustLevel.Refresh()
         end)
@@ -908,7 +1005,7 @@ local function setGuide(id)
     if JustLevelUI.RefreshChrome then
         JustLevelUI.RefreshChrome()
     end
-    JustLevel.Refresh()
+    JustLevel.Refresh(true)
 end
 
 function JustLevel.Slash(text)
@@ -989,14 +1086,14 @@ function JustLevel.Slash(text)
             JustLevelDB.levelsAbove = value
         end
         routeKey = nil
-        JustLevel.Refresh()
+        JustLevel.Refresh(true)
         say(command .. " is " .. value .. ".")
         return
     end
     if command == "escort" then
         JustLevelDB.hideEscorts = not JustLevelDB.hideEscorts
         routeKey = nil
-        JustLevel.Refresh()
+        JustLevel.Refresh(true)
         say(JustLevelDB.hideEscorts and "Escort quests are hidden." or "Escort quests are included.")
         return
     end
@@ -1023,7 +1120,7 @@ function JustLevel.Slash(text)
         end
         JustLevelDB.route = pick
         routeKey = nil
-        JustLevel.Refresh()
+        JustLevel.Refresh(true)
         say("Route is " .. JustLevelFilter.RouteLabel(pick) .. ".")
         return
     end
@@ -1044,7 +1141,7 @@ function JustLevel.Slash(text)
         routeKey = nil
         clearedKey = nil
         blockedKey = nil
-        JustLevel.Refresh()
+        JustLevel.Refresh(true)
         local label = JustLevelPath.Label(pick)
         if JustLevelPath.Ready(pick) then
             say("Pathing is " .. label .. ".")
@@ -1101,7 +1198,7 @@ function JustLevel.Slash(text)
     if command == "dungeon" or command == "dungeons" or command == "dungeonpickups" then
         JustLevelDB.dungeonPickups = not JustLevelDB.dungeonPickups
         routeKey = nil
-        JustLevel.Refresh()
+        JustLevel.Refresh(true)
         say(JustLevelDB.dungeonPickups and "Every dungeon quest in range is picked up on the dynamic route." or "Dungeon quests stay off the dynamic route.")
         return
     end
@@ -1125,14 +1222,11 @@ local frame = CreateFrame("Frame")
 frame:RegisterEvent("ADDON_LOADED")
 frame:RegisterEvent("PLAYER_LOGIN")
 frame:RegisterEvent("PLAYER_ENTERING_WORLD")
-frame:RegisterEvent("QUEST_LOG_UPDATE")
 frame:RegisterEvent("QUEST_ACCEPTED")
 frame:RegisterEvent("QUEST_REMOVED")
 frame:RegisterEvent("QUEST_TURNED_IN")
 frame:RegisterEvent("ZONE_CHANGED_NEW_AREA")
-frame:RegisterEvent("PLAYER_LEVEL_UP")
 frame:RegisterEvent("SKILL_LINES_CHANGED")
-frame:RegisterEvent("BAG_UPDATE_DELAYED")
 frame:RegisterEvent("NAME_PLATE_UNIT_ADDED")
 frame:RegisterEvent("NAME_PLATE_UNIT_REMOVED")
 frame:RegisterEvent("PLAYER_TARGET_CHANGED")
@@ -1151,12 +1245,12 @@ frame:SetScript("OnEvent", function(_, event, arg1)
                             JustLevel.skip[step.key] = true
                         end
                         routeKey = nil
-                        JustLevel.Refresh()
+                        JustLevel.Refresh(true)
                     end
                 end,
                 onChanged = function()
                     routeKey = nil
-                    JustLevel.Refresh()
+                    JustLevel.Refresh(true)
                 end,
             })
         elseif arg1 == "Questie" or arg1 == "QuestieDB" or arg1 == "EasyFind" or arg1 == "EasyFind_GPS" then
@@ -1171,14 +1265,20 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         if JustLevelProfessions.Invalidate then
             JustLevelProfessions.Invalidate()
         end
+        -- Zoning into an instance keeps the list already on screen. A reload
+        -- inside one still builds that list, without asking the pathing addon.
+        local enteredInstance = noteInstancePause()
+        if enteredInstance and event == "PLAYER_ENTERING_WORLD" then
+            return
+        end
         invalidateGuideData()
-        JustLevel.Refresh()
+        JustLevel.Refresh(enteredInstance)
         if event == "PLAYER_ENTERING_WORLD" and C_Timer and C_Timer.After then
             -- Shortest Path resumes a kept journey two seconds after the
             -- loading screen. Send again after that, unless the arrow is
             -- already on this route or the player cleared it.
             C_Timer.After(3, function()
-                if not JustLevelDB or not JustLevelDB.enabled then
+                if not JustLevelDB or not JustLevelDB.enabled or JustLevel.RoutingPaused() then
                     return
                 end
                 local id = selectedPath()
@@ -1237,7 +1337,10 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         JustLevelUI.RefreshTargetState()
         return
     end
-    if event == "ZONE_CHANGED_NEW_AREA" or event == "PLAYER_LEVEL_UP" then
+    if event == "ZONE_CHANGED_NEW_AREA" then
+        if noteInstancePause() then
+            return
+        end
         routeKey = nil
     end
     if event == "SKILL_LINES_CHANGED" then
@@ -1247,6 +1350,9 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         if JustLevelProfessions.Invalidate then
             JustLevelProfessions.Invalidate()
         end
+    end
+    if noteInstancePause() then
+        return
     end
     invalidateGuideData()
     JustLevel.Refresh()

@@ -6,7 +6,7 @@
 
 JustLevelData = JustLevelData or {}
 
--- Built guides are kept until a quest, zone, level, skill, or bag change.
+-- Built guides are kept until a quest, zone, or skill change.
 -- Switching guides reuses the list instead of scanning Questie again.
 local guideGeneration = 0
 local guideCache = {}
@@ -252,7 +252,8 @@ local function makeTravel()
         if not from or not to or not from.map or not to.map or not from.x or not to.x then
             return 2400
         end
-        if not inCombat then
+        local paused = JustLevel and type(JustLevel.RoutingPaused) == "function" and JustLevel.RoutingPaused()
+        if not inCombat and not paused then
             local seconds = JustLevelPath.Estimate(id, from, to)
             if type(seconds) == "number" and seconds >= 0 then
                 return seconds
