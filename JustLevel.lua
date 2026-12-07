@@ -252,9 +252,20 @@ local function selectedPath()
     return JustLevelPath.Normalize(JustLevelDB and JustLevelDB.pathing)
 end
 
+-- A dungeon guide is already ordered. Shortest Path reorders a multi-stop
+-- route toward the nearest pin, so the arrow would leave step 1, and the
+-- search is the slow part of a refresh that only has a few steps. Send the
+-- first place. The next refresh sends whatever step 1 is then.
+local function routeStopLimit()
+    local guide = JustLevel.meta and JustLevel.meta.guide
+    if guide and JustLevelGuides.DungeonById and JustLevelGuides.DungeonById(guide) then
+        return 1
+    end
+end
+
 -- EasyFind's target button wants the creature's name. Shortest Path uses the npc id.
 local function namedStops(steps)
-    local stops = JustLevelFilter.RouteStops(steps)
+    local stops = JustLevelFilter.RouteStops(steps, routeStopLimit())
     if selectedPath() ~= "easyfind" or type(steps) ~= "table" then
         return stops
     end
@@ -1044,7 +1055,11 @@ function JustLevel.CheckRelocation()
         return false
     end
     routeKey = nil
-    invalidateGuideData()
+    if JustLevelData.DropBuiltGuides then
+        JustLevelData.DropBuiltGuides()
+    else
+        invalidateGuideData()
+    end
     JustLevel.Refresh()
     return true
 end
