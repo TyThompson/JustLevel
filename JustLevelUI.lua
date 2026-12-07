@@ -39,6 +39,12 @@ local questMenu, questCatcher
 local questMenuButtons = {}
 local openQuestMenu
 local TARGET_ICON = "Interface\\Icons\\Ability_Hunter_SniperShot"
+-- A guide icon sits on the left of a guide card and of its tab.
+-- Professions use the spellbook icon. Class chains use the class icon.
+-- The tab grows by the icon plus the gap so the name keeps its room.
+local GUIDE_ICON_ROW = 16
+local GUIDE_ICON_TAB = 14
+local GUIDE_ICON_GAP = 4
 
 local BACKDROP = {
     bgFile = "Interface/ChatFrame/ChatFrameBackground",
@@ -47,13 +53,49 @@ local BACKDROP = {
     insets = { left = 3, right = 3, top = 3, bottom = 3 },
 }
 
+-- Painted quest-log frames, remembered so the slider can fade them without a rebuild.
+-- The guide window and the right-click menu are left out and stay solid.
+local logPaint = {}
+
+local function partOfQuestLog(frame)
+    local current = frame
+    while current do
+        if current == pane or current == itemButton or current == overflowMenu then
+            return true
+        end
+        if not current.GetParent then
+            return false
+        end
+        current = current:GetParent()
+    end
+    return false
+end
+
 local function paint(frame, r, g, b, a)
     if not frame.justLevelBackdrop then
         frame:SetBackdrop(BACKDROP)
-        frame:SetBackdropBorderColor(0.45, 0.38, 0.22, 0.95)
         frame.justLevelBackdrop = true
     end
+    local border = 0.95
+    if partOfQuestLog(frame) then
+        logPaint[frame] = { r, g, b, a }
+        local transparency = db and db.transparency
+        a = JustLevelUI.BackdropAlpha(a, transparency)
+        border = JustLevelUI.BackdropAlpha(border, transparency)
+    end
     frame:SetBackdropColor(r, g, b, a)
+    frame:SetBackdropBorderColor(0.45, 0.38, 0.22, border)
+end
+
+local function applyTransparency()
+    local transparency = db and db.transparency
+    for frame, color in pairs(logPaint) do
+        frame:SetBackdropColor(color[1], color[2], color[3], JustLevelUI.BackdropAlpha(color[4], transparency))
+        frame:SetBackdropBorderColor(0.45, 0.38, 0.22, JustLevelUI.BackdropAlpha(0.95, transparency))
+    end
+    if questSlider and questSlider.SetAlpha then
+        questSlider:SetAlpha(JustLevelUI.BackdropAlpha(1, transparency))
+    end
 end
 
 local function levelColor(level, player)
@@ -205,6 +247,22 @@ function JustLevelUI.ScrollToReveal(widths, gap, scroll, available, index)
     return scroll
 end
 
+-- Quest log background alpha. transparency is 0 (the color as drawn) through
+-- 100 (no background). Text is not part of this, so the list stays readable.
+function JustLevelUI.BackdropAlpha(base, transparency)
+    base = tonumber(base) or 0
+    transparency = tonumber(transparency) or 0
+    if transparency < 0 then
+        transparency = 0
+    elseif transparency > 100 then
+        transparency = 100
+    end
+    if transparency == 0 then
+        return base
+    end
+    return base * (1 - transparency / 100)
+end
+
 -- Right-hand label on a guide card: the section that guide belongs to.
 -- A finished chain is listed under Completed, and this stays the section it came from.
 function JustLevelUI.GuideSection(guide)
@@ -216,6 +274,45 @@ function JustLevelUI.GuideSection(guide)
         return "Guides"
     end
     return group
+end
+
+-- Width of one guide tab. An icon on the left adds its own width and the gap
+-- after it, and the floor and the cap move with it so the name is unchanged.
+function JustLevelUI.TabWidth(name, icon)
+    local pad = 0
+    if type(icon) == "string" and icon ~= "" then
+        pad = GUIDE_ICON_TAB + GUIDE_ICON_GAP
+    end
+    name = tostring(name or "")
+    local w = 36 + pad + math.min(#name, 22) * 6
+    if w < 78 + pad then
+        w = 78 + pad
+    end
+    if w > 148 + pad then
+        w = 148 + pad
+    end
+    return w
+end
+
+local function makeGuideIcon(parent)
+    local icon = parent:CreateTexture(nil, "ARTWORK")
+    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    icon:Hide()
+    return icon
+end
+
+-- Draws the guide icon on the left. Returns the left inset for the text beside it.
+local function placeGuideIcon(texture, path, left, size)
+    if type(path) ~= "string" or path == "" then
+        texture:Hide()
+        return left
+    end
+    texture:SetTexture(path)
+    texture:ClearAllPoints()
+    texture:SetSize(size, size)
+    texture:SetPoint("LEFT", left, 0)
+    texture:Show()
+    return left + size + GUIDE_ICON_GAP
 end
 
 local refreshTabs
@@ -372,9 +469,8 @@ local function ensureOverflowButton(index)
     end
     button = CreateFrame("Button", nil, overflowMenu, "BackdropTemplate")
     button:SetHeight(22)
+    button.icon = makeGuideIcon(button)
     button.label = button:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    button.label:SetPoint("LEFT", 8, 0)
-    button.label:SetPoint("RIGHT", -8, 0)
     button.label:SetJustifyH("LEFT")
     button.label:SetWordWrap(false)
     button:SetScript("OnClick", function(self)
@@ -432,6 +528,9 @@ local function fillOverflow(side)
         local guide = JustLevelGuides.ById(ids[i])
         local name = guide.name or ids[i]
         local w = 24 + #tostring(name) * 7
+        if type(guide.icon) == "string" and guide.icon ~= "" then
+            w = w + GUIDE_ICON_TAB + GUIDE_ICON_GAP
+        end
         if w > widest then
             widest = w
         end
@@ -444,6 +543,10 @@ local function fillOverflow(side)
         local button = ensureOverflowButton(i)
         local guide = JustLevelGuides.ById(ids[i])
         button.guideId = ids[i]
+        local textLeft = placeGuideIcon(button.icon, guide.icon, 8, GUIDE_ICON_TAB)
+        button.label:ClearAllPoints()
+        button.label:SetPoint("LEFT", textLeft, 0)
+        button.label:SetPoint("RIGHT", -8, 0)
         button.label:SetText(guide.name or ids[i])
         paintOverflowRow(button, db and ids[i] == db.guide, false)
         button:Show()
@@ -510,8 +613,8 @@ local function createTab()
     tab:SetHeight(22)
     tab:RegisterForClicks("LeftButtonUp", "MiddleButtonUp")
     paint(tab, 0.11, 0.11, 0.12, 0.92)
+    tab.icon = makeGuideIcon(tab)
     tab.label = tab:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    tab.label:SetPoint("LEFT", 8, 0)
     tab.label:SetJustifyH("LEFT")
     tab.label:SetWordWrap(false)
     tab.close = CreateFrame("Button", nil, tab)
@@ -520,7 +623,6 @@ local function createTab()
     tab.close.text = tab.close:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     tab.close.text:SetPoint("CENTER", 0, 1)
     tab.close.text:SetText("x")
-    tab.label:SetPoint("RIGHT", tab.close, "LEFT", -2, 0)
     tab.close:SetScript("OnClick", function()
         if tab.guideId then
             closeTab(tab.guideId)
@@ -575,15 +677,8 @@ refreshTabs = function()
     local gap = 3
     local widths = {}
     for i = 1, #tabs do
-        local name = JustLevelGuides.ById(tabs[i]).name or tabs[i]
-        local w = 36 + math.min(#name, 22) * 6
-        if w < 78 then
-            w = 78
-        end
-        if w > 148 then
-            w = 148
-        end
-        widths[i] = w
+        local guide = JustLevelGuides.ById(tabs[i])
+        widths[i] = JustLevelUI.TabWidth(guide.name or tabs[i], guide.icon)
     end
     local activeIndex
     for i = 1, #tabs do
@@ -651,6 +746,10 @@ refreshTabs = function()
         local id = tabs[i]
         local guide = JustLevelGuides.ById(id)
         tab.guideId = id
+        local textLeft = placeGuideIcon(tab.icon, guide.icon, 8, GUIDE_ICON_TAB)
+        tab.label:ClearAllPoints()
+        tab.label:SetPoint("LEFT", textLeft, 0)
+        tab.label:SetPoint("RIGHT", tab.close, "LEFT", -2, 0)
         tab.label:SetText(guide.name)
         paintTabButton(tab)
         tab:Show()
@@ -1077,14 +1176,18 @@ local function applySecure()
             local button = targetButtons[i]
             local target = wants and step.targets[i] or nil
             clearKillRow(button)
-            if target and target.name then
-                local macro = "/targetexact " .. target.name:gsub('"', "")
+            local macro = target and target.name and JustLevelFilter.NpcTargetMacro(target.name)
+            if macro then
                 button:SetAttribute("type", "macro")
                 button:SetAttribute("macrotext", macro)
                 button.nameText:SetText(target.name)
                 local action = "Talk"
                 if step.kind == "kill" then
                     action = "Kill"
+                elseif step.kind == "turnin" then
+                    action = "Turn in"
+                elseif step.kind == "pickup" then
+                    action = "Pick up"
                 elseif step.kind == "buy" then
                     action = "Buy"
                 elseif step.kind == "train" then
@@ -1178,6 +1281,24 @@ local function rangeLabel(step)
     return JustLevelFilter.FormatRange(JustLevel.StepYards(step))
 end
 
+-- Distance sits in the right-hand corner. Kind sits to its left, and XP sits under the kind.
+local function placeRange(row, yards)
+    row.range:ClearAllPoints()
+    row.kind:ClearAllPoints()
+    row.xp:ClearAllPoints()
+    if yards and yards ~= "" then
+        row.range:SetText(yards)
+        row.range:Show()
+        row.range:SetPoint("RIGHT", -6, 6)
+        row.kind:SetPoint("RIGHT", row.range, "LEFT", -8, 0)
+    else
+        row.range:SetText("")
+        row.range:Hide()
+        row.kind:SetPoint("RIGHT", -6, 6)
+    end
+    row.xp:SetPoint("TOPRIGHT", row.kind, "BOTTOMRIGHT", 0, -2)
+end
+
 function JustLevelUI.RefreshRanges()
     if not pane or not db or not db.enabled or not pane:IsShown() then
         return
@@ -1186,9 +1307,10 @@ function JustLevelUI.RefreshRanges()
         local step = shown[i]
         local row = rows[i]
         if step and row and row:IsShown() and not step.skipped then
-            local text = rangeLabel(step)
-            if text then
-                row.xp:SetText(text)
+            local yards = rangeLabel(step)
+            local want = yards or ""
+            if row.range:GetText() ~= want or row.range:IsShown() ~= (want ~= "") then
+                placeRange(row, yards)
             end
         end
     end
@@ -1232,25 +1354,14 @@ local function ensureRows(count)
         row.detail:SetJustifyH("LEFT")
         row.detail:SetWordWrap(false)
         row.kind = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-        row.kind:SetPoint("RIGHT", -36, 6)
+        row.kind:SetPoint("RIGHT", -6, 6)
         row.xp = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        row.xp:SetPoint("RIGHT", -36, -8)
-        row.skip = CreateFrame("Button", nil, row)
-        row.skip:SetSize(28, 14)
-        row.skip:SetPoint("TOPRIGHT", -4, -2)
-        row.skip.text = row.skip:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        row.skip.text:SetPoint("CENTER")
-        row.skip.text:SetText("skip")
-        row.skip:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-        row.skip:SetScript("OnClick", function(_, button)
-            if button == "RightButton" then
-                openQuestMenu(shown[index])
-                return
-            end
-            if onSkip and shown[index] then
-                onSkip(shown[index])
-            end
-        end)
+        row.xp:SetPoint("RIGHT", -6, -8)
+        row.range = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        row.range:SetJustifyH("RIGHT")
+        row.range:SetWordWrap(false)
+        row.range:SetTextColor(0.9, 0.9, 0.85)
+        row.range:Hide()
         row:EnableMouse(true)
         row:EnableMouseWheel(true)
         row:SetScript("OnMouseWheel", function(_, delta)
@@ -1276,34 +1387,27 @@ local function ensureRows(count)
     end
 end
 
-local function placeRowText(row, skipped)
+local function placeRowText(row, skipped, yards)
     row.title:ClearAllPoints()
     row.detail:ClearAllPoints()
-    row.kind:ClearAllPoints()
-    row.xp:ClearAllPoints()
-    row.skip:ClearAllPoints()
     if skipped then
         row:SetHeight(18)
-        row.skip:SetSize(46, 14)
-        row.skip:SetPoint("RIGHT", -6, 0)
         row.title:SetPoint("LEFT", 8, 0)
-        row.title:SetPoint("RIGHT", row.skip, "LEFT", -6, 0)
+        row.title:SetPoint("RIGHT", -8, 0)
         row.detail:Hide()
         row.kind:Hide()
         row.xp:Hide()
+        row.range:Hide()
         return
     end
     row:SetHeight(36)
-    row.skip:SetSize(28, 14)
-    row.skip:SetPoint("TOPRIGHT", -4, -2)
+    placeRange(row, yards)
     row.title:SetPoint("TOPLEFT", 8, -4)
-    row.title:SetPoint("RIGHT", row, "RIGHT", -88, 0)
+    row.title:SetPoint("RIGHT", row.kind, "LEFT", -8, 0)
     row.detail:SetPoint("BOTTOMLEFT", 8, 4)
-    row.detail:SetPoint("RIGHT", row, "RIGHT", -88, 0)
+    row.detail:SetPoint("RIGHT", row.kind, "LEFT", -8, 0)
     row.detail:Show()
-    row.kind:SetPoint("RIGHT", -36, 6)
     row.kind:Show()
-    row.xp:SetPoint("RIGHT", -36, -8)
     row.xp:Show()
 end
 
@@ -1329,9 +1433,8 @@ local function ensurePickerRow(index)
     row.folderHit:SetAllPoints()
     row.folderHit:SetTexture("Interface\\ChatFrame\\ChatFrameBackground")
     row.folderHit:Hide()
+    row.icon = makeGuideIcon(row)
     row.label = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    row.label:SetPoint("TOPLEFT", 8, -3)
-    row.label:SetPoint("RIGHT", -8, 0)
     row.label:SetJustifyH("LEFT")
     row.label:SetWordWrap(false)
     row.blurb = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
@@ -1487,6 +1590,7 @@ refreshPicker = function()
                 row.folderHit:SetVertexColor(0.45, 0.36, 0.16, 0.28)
                 row.folderHit:Show()
             end
+            row.icon:Hide()
             row.label:SetPoint("LEFT", 6, 0)
             row.label:SetPoint("RIGHT", -6, 0)
             row.label:SetText((spec.open and "-  " or "+  ") .. spec.text)
@@ -1516,9 +1620,10 @@ refreshPicker = function()
                 sectionWidth = minWidth
             end
             local inset = -(8 + sectionWidth + 10)
-            row.label:SetPoint("TOPLEFT", 8, -3)
+            local textLeft = placeGuideIcon(row.icon, guide.icon, 8, GUIDE_ICON_ROW)
+            row.label:SetPoint("TOPLEFT", textLeft, -3)
             row.label:SetPoint("TOPRIGHT", inset, -3)
-            row.blurb:SetPoint("BOTTOMLEFT", 8, 4)
+            row.blurb:SetPoint("BOTTOMLEFT", textLeft, 4)
             row.blurb:SetPoint("BOTTOMRIGHT", inset, 4)
             row.label:SetText(guide.name)
             row.baseBlurb = spec.blurb or guide.blurb or ""
@@ -1835,7 +1940,7 @@ local function buildTabBar()
     pane.gear:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText("Options", 1, 0.82, 0)
-        GameTooltip:AddLine("Levels, escorts, and dungeon pickups.", 1, 1, 1, true)
+        GameTooltip:AddLine("Levels, route, escorts, dungeon pickups, and transparency.", 1, 1, 1, true)
         GameTooltip:Show()
     end)
     pane.gear:SetScript("OnLeave", function()
@@ -1944,16 +2049,27 @@ local function buildTargets()
             end
         end)
         button:SetScript("OnEnter", function(self)
-            if self.mode ~= "kill" or not self.killName then
+            if self.mode == "kill" and self.killName then
+                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                GameTooltip:SetText(self.killName, 1, 0.82, 0)
+                local progress = killProgressText(shown[1])
+                if progress then
+                    GameTooltip:AddLine(progress, 1, 1, 1)
+                end
+                GameTooltip:AddLine("Target the nearest untapped one and mark it with a skull.", 0.8, 0.8, 0.8, true)
+                GameTooltip:Show()
+                return
+            end
+            local name = self.nameText and self.nameText:GetText()
+            if not name or name == "" then
                 return
             end
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:SetText(self.killName, 1, 0.82, 0)
-            local progress = killProgressText(shown[1])
-            if progress then
-                GameTooltip:AddLine(progress, 1, 1, 1)
+            GameTooltip:SetText(name, 1, 0.82, 0)
+            local action = self.actionText and self.actionText:GetText()
+            if action and action ~= "" then
+                GameTooltip:AddLine("Target " .. name .. " to " .. action:lower() .. ".", 0.8, 0.8, 0.8, true)
             end
-            GameTooltip:AddLine("Target the nearest untapped one and mark it with a skull.", 0.8, 0.8, 0.8, true)
             GameTooltip:Show()
         end)
         button:SetScript("OnLeave", function()
@@ -2159,42 +2275,52 @@ local function ensureQuestMenu()
             questCatcher:Hide()
         end
     end)
-    for i = 1, 2 do
-        local button = CreateFrame("Button", nil, questMenu, "BackdropTemplate")
-        button:SetHeight(22)
-        button.label = button:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        button.label:SetPoint("LEFT", 10, 0)
-        button.label:SetPoint("RIGHT", -8, 0)
-        button.label:SetJustifyH("LEFT")
-        button:SetScript("OnEnter", function(self)
-            paint(self, 0.18, 0.14, 0.07, 0.98)
-        end)
-        button:SetScript("OnLeave", function(self)
-            paint(self, 0.1, 0.1, 0.11, 0.9)
-        end)
-        button:SetScript("OnClick", function(self)
-            local run = self.run
-            hideQuestMenu()
-            if run then
-                run()
-            end
-        end)
-        questMenuButtons[i] = button
-    end
+end
+
+local function newQuestMenuButton()
+    local button = CreateFrame("Button", nil, questMenu, "BackdropTemplate")
+    button:SetHeight(22)
+    button.label = button:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    button.label:SetPoint("LEFT", 10, 0)
+    button.label:SetPoint("RIGHT", -8, 0)
+    button.label:SetJustifyH("LEFT")
+    button:SetScript("OnEnter", function(self)
+        paint(self, 0.18, 0.14, 0.07, 0.98)
+    end)
+    button:SetScript("OnLeave", function(self)
+        paint(self, 0.1, 0.1, 0.11, 0.9)
+    end)
+    button:SetScript("OnClick", function(self)
+        local run = self.run
+        hideQuestMenu()
+        if run then
+            run()
+        end
+    end)
+    questMenuButtons[#questMenuButtons + 1] = button
+    return button
 end
 
 openQuestMenu = function(step)
-    if not step or type(step.questId) ~= "number" then
+    if type(step) ~= "table" then
         return
     end
-    local inLog = questLogIndex(step.questId) ~= nil
-    local options = JustLevelFilter.QuestMenu(inLog, inLog and questIsPushable(step.questId))
+    local questId = step.questId
+    local inLog = type(questId) == "number" and questLogIndex(questId) ~= nil
+    local options = JustLevelFilter.QuestMenu(
+        inLog,
+        inLog and questIsPushable(questId),
+        step.key and true or false,
+        step.skipped and true or false
+    )
     if #options == 0 then
         hideQuestMenu()
         return
     end
     ensureQuestMenu()
-    local questId = step.questId
+    while #questMenuButtons < #options do
+        newQuestMenuButton()
+    end
     for i = 1, #questMenuButtons do
         local button = questMenuButtons[i]
         local label = options[i]
@@ -2207,6 +2333,17 @@ openQuestMenu = function(step)
                 button.label:SetTextColor(1, 0.45, 0.4)
                 button.run = function()
                     abandonQuest(questId)
+                end
+            elseif label == "Skip" or label == "Unskip" then
+                if label == "Unskip" then
+                    button.label:SetTextColor(1, 0.82, 0)
+                else
+                    button.label:SetTextColor(1, 0.95, 0.8)
+                end
+                button.run = function()
+                    if onSkip then
+                        onSkip(step)
+                    end
                 end
             else
                 button.label:SetTextColor(1, 0.95, 0.8)
@@ -2337,10 +2474,13 @@ function JustLevelUI.Init(saved, callbacks)
             return
         end
         elapsed = 0
-        JustLevelUI.RefreshKillWindow()
-        JustLevelUI.RefreshRanges()
+        if not (JustLevel and JustLevel.SyncFront and JustLevel.SyncFront()) then
+            JustLevelUI.RefreshKillWindow()
+            JustLevelUI.RefreshRanges()
+        end
     end)
     JustLevelUI.BuildOptions()
+    applyTransparency()
 end
 
 function JustLevelUI.Show(steps, meta)
@@ -2390,7 +2530,6 @@ function JustLevelUI.Show(steps, meta)
         rows[1].title:SetTextColor(0.7, 0.7, 0.7)
         rows[1].kind:SetText("")
         rows[1].xp:SetText("")
-        rows[1].skip:Hide()
         rows[1].tip = nil
         paint(rows[1], 0.1, 0.1, 0.11, 0.9)
         for i = 2, #rows do
@@ -2404,12 +2543,10 @@ function JustLevelUI.Show(steps, meta)
                 row:Hide()
             else
                 row:Show()
-                placeRowText(row, step.skipped)
+                placeRowText(row, step.skipped, rangeLabel(step))
                 row.title:SetText(i .. "  " .. (step.title or "Quest"))
                 if step.skipped then
                     row.title:SetTextColor(0.45, 0.45, 0.45)
-                    row.skip.text:SetText("unskip")
-                    row.skip.text:SetTextColor(1, 0.82, 0)
                     paint(row, 0.08, 0.08, 0.09, 0.75)
                 else
                     local r, g, b = levelColor(step.questLevel, shownMeta.playerLevel)
@@ -2421,16 +2558,11 @@ function JustLevelUI.Show(steps, meta)
                     else
                         row.kind:SetTextColor(1, 0.82, 0)
                     end
-                    local yards = rangeLabel(step)
-                    if yards then
-                        row.xp:SetText(yards)
-                    elseif step.xp and step.xp > 0 then
+                    if step.xp and step.xp > 0 then
                         row.xp:SetText(tostring(step.xp) .. " XP")
                     else
                         row.xp:SetText("")
                     end
-                    row.skip.text:SetText("skip")
-                    row.skip.text:SetTextColor(0.5, 0.5, 0.5)
                     if i == 1 then
                         paint(row, 0.18, 0.14, 0.07, 0.96)
                     else
@@ -2445,11 +2577,6 @@ function JustLevelUI.Show(steps, meta)
                     else
                         row.tip = tostring(step.xp) .. " XP"
                     end
-                end
-                if step.key then
-                    row.skip:Show()
-                else
-                    row.skip:Hide()
                 end
             end
         end
@@ -2498,24 +2625,43 @@ local function addCheck(parent, label, key, y)
     return check
 end
 
-local function addSlider(parent, label, key, y)
+local function addSlider(parent, label, key, y, opts)
+    opts = opts or {}
+    local minValue = opts.min or 0
+    local maxValue = opts.max or 20
+    local suffix = opts.suffix or ""
+    local function snap(value)
+        value = math.floor((tonumber(value) or minValue) + 0.5)
+        if value < minValue then
+            value = minValue
+        elseif value > maxValue then
+            value = maxValue
+        end
+        return value
+    end
+    local function caption(value)
+        return label .. ": " .. tostring(value) .. suffix
+    end
     local slider = CreateFrame("Slider", "JustLevelSlider" .. key, parent, "OptionsSliderTemplate")
     slider:SetPoint("TOPLEFT", 24, y)
     slider:SetWidth(280)
-    slider:SetMinMaxValues(0, 20)
+    slider:SetMinMaxValues(minValue, maxValue)
     slider:SetValueStep(1)
     if slider.SetObeyStepOnDrag then
         slider:SetObeyStepOnDrag(true)
     end
-    slider:SetValue(tonumber(db[key]) or 0)
-    _G[slider:GetName() .. "Low"]:SetText("0")
-    _G[slider:GetName() .. "High"]:SetText("20")
-    _G[slider:GetName() .. "Text"]:SetText(label .. ": " .. tostring(math.floor(db[key] or 0)))
+    local initial = snap(db[key])
+    slider:SetValue(initial)
+    _G[slider:GetName() .. "Low"]:SetText(opts.low or tostring(minValue))
+    _G[slider:GetName() .. "High"]:SetText(opts.high or tostring(maxValue))
+    _G[slider:GetName() .. "Text"]:SetText(caption(initial))
     slider:SetScript("OnValueChanged", function(self, value)
-        value = math.floor((tonumber(value) or 0) + 0.5)
+        value = snap(value)
         db[key] = value
-        _G[self:GetName() .. "Text"]:SetText(label .. ": " .. tostring(value))
-        if onChanged then
+        _G[self:GetName() .. "Text"]:SetText(caption(value))
+        if opts.onValue then
+            opts.onValue(value)
+        elseif onChanged then
             onChanged()
         end
     end)
@@ -2541,7 +2687,7 @@ function JustLevelUI.BuildOptions()
     intro:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
     intro:SetWidth(420)
     intro:SetJustifyH("LEFT")
-    intro:SetText("Dynamic lists every quest in your log, with turn-ins first. Pickups outside this level window are left out. Quests already in your log stay.")
+    intro:SetText("Pickups outside this level window are left out. Quests already in your log stay.")
 
     addSlider(panel, "Levels below you", "levelsBelow", -84)
     addSlider(panel, "Levels above you", "levelsAbove", -130)
@@ -2552,6 +2698,58 @@ function JustLevelUI.BuildOptions()
     hint:SetWidth(400)
     hint:SetJustifyH("LEFT")
     hint:SetText("Givers in your level window are added to the dynamic route. A dungeon guide gathers that instance's quests, then walks you to the entrance.")
+
+    local routeLabel = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    routeLabel:SetPoint("TOPLEFT", hint, "BOTTOMLEFT", -28, -18)
+    routeLabel:SetText("Route")
+    local routeChecks = {}
+    local routeOptions = JustLevelFilter.RouteOptions()
+    local function paintRoute()
+        local current = JustLevelFilter.NormalizeRoute(db.route)
+        for i = 1, #routeChecks do
+            routeChecks[i]:SetChecked(routeChecks[i].routeId == current)
+        end
+    end
+    for i = 1, #routeOptions do
+        local opt = routeOptions[i]
+        local check = CreateFrame("CheckButton", "JustLevelRoute" .. opt.id, panel, "InterfaceOptionsCheckButtonTemplate")
+        check.routeId = opt.id
+        check:SetPoint("TOPLEFT", routeLabel, "BOTTOMLEFT", 0, -4 - (i - 1) * 26)
+        local text = _G[check:GetName() .. "Text"]
+        if text then
+            text:SetText(opt.label)
+        end
+        check:SetScript("OnClick", function(self)
+            db.route = self.routeId
+            paintRoute()
+            playCheck(true)
+            if onChanged then
+                onChanged()
+            end
+        end)
+        routeChecks[i] = check
+    end
+    paintRoute()
+    JustLevelUI.syncRoute = paintRoute
+    local routeHint = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+    routeHint:SetPoint("TOPLEFT", routeChecks[#routeChecks], "BOTTOMLEFT", 28, -4)
+    routeHint:SetWidth(400)
+    routeHint:SetJustifyH("LEFT")
+    routeHint:SetText("Least running tries each route and keeps the shortest one that still finishes every objective. A quest goes start, then objectives, then turn-in.")
+
+    local fade = addSlider(panel, "Quest log transparency", "transparency", -280, {
+        min = 0,
+        max = 100,
+        low = "Solid",
+        high = "Clear",
+        suffix = "%",
+        onValue = function()
+            applyTransparency()
+        end,
+    })
+    fade:ClearAllPoints()
+    fade:SetPoint("TOPLEFT", routeHint, "BOTTOMLEFT", -20, -20)
+    panel:SetHeight(600)
 
     local register = InterfaceOptions_AddCategory
     if not register and Settings then
@@ -2567,19 +2765,77 @@ function JustLevelUI.BuildOptions()
     JustLevelUI.optionsPanel = panel
 end
 
-function JustLevelUI.OpenOptions()
-    JustLevelUI.BuildOptions()
-    local panel = JustLevelUI.optionsPanel
-    if Settings and Settings.OpenToCategory and JustLevelUI.optionsCategory then
-        local id = JustLevelUI.optionsCategory.GetID and JustLevelUI.optionsCategory:GetID()
-        if id and pcall(Settings.OpenToCategory, id) then
-            return
-        end
+local optionsAfterCombat = false
+local optionsCombatTold = false
+
+local function optionsCategoryID()
+    local category = JustLevelUI.optionsCategory
+    if type(category) ~= "table" or type(category.GetID) ~= "function" then
+        return nil
     end
-    if Settings and Settings.OpenToCategory and panel and pcall(Settings.OpenToCategory, panel.name) then
+    local id = category:GetID()
+    if type(id) == "number" then
+        return id
+    end
+    return nil
+end
+
+-- How to open the filters. The gear button and /jl options run as addon code,
+-- so they call C_SettingsUtil.OpenSettingsPanel through securecallfunction.
+-- Settings.OpenToCategory is that same C function called directly, which the
+-- client blocks with ADDON_ACTION_BLOCKED. pcall still shows the message.
+-- The call is refused in combat, so that request waits until combat ends.
+function JustLevelUI.OptionsOpenPlan(api)
+    api = type(api) == "table" and api or {}
+    if api.inCombat then
+        return "defer"
+    end
+    if api.securecall and api.clientOpen then
+        return "secure"
+    end
+    if api.legacyOpen then
+        return "legacy"
+    end
+    return nil
+end
+
+function JustLevelUI.OptionsPending()
+    return optionsAfterCombat
+end
+
+local function tellOptionsAfterCombat()
+    if optionsCombatTold or not DEFAULT_CHAT_FRAME then
         return
     end
-    if InterfaceOptionsFrame_OpenToCategory and panel then
+    optionsCombatTold = true
+    DEFAULT_CHAT_FRAME:AddMessage("|cffd4b44aJustLevel|r  Options will open when combat ends.")
+end
+
+function JustLevelUI.OpenOptions()
+    JustLevelUI.BuildOptions()
+    if JustLevelUI.syncRoute then
+        JustLevelUI.syncRoute()
+    end
+    local clientOpen = C_SettingsUtil and C_SettingsUtil.OpenSettingsPanel
+    local plan = JustLevelUI.OptionsOpenPlan({
+        inCombat = combatLocked(),
+        securecall = type(securecallfunction) == "function",
+        clientOpen = type(clientOpen) == "function",
+        legacyOpen = type(InterfaceOptionsFrame_OpenToCategory) == "function",
+    })
+    if plan == "defer" then
+        optionsAfterCombat = true
+        tellOptionsAfterCombat()
+        return
+    end
+    optionsAfterCombat = false
+    optionsCombatTold = false
+    if plan == "secure" then
+        securecallfunction(clientOpen, optionsCategoryID())
+        return
+    end
+    local panel = JustLevelUI.optionsPanel
+    if plan == "legacy" and panel then
         InterfaceOptionsFrame_OpenToCategory(panel)
         InterfaceOptionsFrame_OpenToCategory(panel)
     end

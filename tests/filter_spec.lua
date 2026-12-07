@@ -21,6 +21,7 @@ end
 
 local professionFiles = loadTocFolder("Professions")
 local extraFiles = loadTocFolder("Extra")
+loadTocFolder("Attune")
 JustLevelProfessions.Audit()
 
 local fails = 0
@@ -236,6 +237,7 @@ local knapsack = JustLevelGuides.Knapsack("Alliance", {}, {})
 check("riddle starts in Stranglethorn", knapsack[1].map == 1434 and knapsack[1].kind == "object")
 local holdingRiddle = JustLevelGuides.Knapsack("Alliance", {}, { [624] = true })
 check("accepted riddle goes to the soggy scroll", holdingRiddle[1].map == 1435 and holdingRiddle[1].kind == "turnin")
+check("a scroll turn-in is not an NPC target", not holdingRiddle[1].targets)
 local mustyLeft = JustLevelGuides.Knapsack("Alliance", { [624] = true, [625] = true }, {})
 check("musty scroll is still the pickup", mustyLeft[1].map == 1445)
 local treasure = JustLevelGuides.Knapsack("Alliance", { [624] = true, [625] = true }, { [626] = true })
@@ -247,6 +249,7 @@ check("finished knapsack is empty", #JustLevelGuides.Knapsack("Alliance", {
 local discs = JustLevelGuides.Discs("Alliance", {}, {})
 check("discs start at Uldaman's back door", discs[1].map == 1418)
 check("alliance discs go to Ironforge", discs[2].map == 1455 and discs[3].map == 1455)
+check("the discs turn-in targets Magellas", discs[2].targets and discs[2].targets[1].name == "High Explorer Magellas")
 local hordeDiscs = JustLevelGuides.Discs("Horde", {}, {})
 check("horde discs go to Thunder Bluff", hordeDiscs[2].map == 1456 and hordeDiscs[3].map == 1456)
 check("alliance sack turn-in finishes the discs", #JustLevelGuides.Discs("Alliance", { [2439] = true }, {}) == 0)
@@ -257,6 +260,7 @@ local demon = JustLevelGuides.Demon("Alliance", {}, {})
 check("alliance demon chain starts at Nethergarde", demon[1].map == 1419 and demon[1].questId == 2783)
 local hordeDemon = JustLevelGuides.Demon("Horde", {}, {})
 check("horde demon chain starts at the Fallen Hero", hordeDemon[1].map == 1435 and hordeDemon[1].questId == 2784)
+check("the Fallen Hero is a target", hordeDemon[1].targets and hordeDemon[1].targets[1].name == "Fallen Hero of the Horde")
 check("finished demon chain is empty", #JustLevelGuides.Demon("Alliance", { [3628] = true }, {}) == 0)
 check("horde chain has no Petty Squabbles", (function()
     for i = 1, #hordeDemon do
@@ -386,31 +390,39 @@ local function checkOneProfession()
     local learn = JustLevelProfessions.Guide("Alchemy", nil, "Alliance", 20, stormwind, hop)
     check("an unlearned profession points at the nearest trainer", learn[1].npcName == "Lilyssia Nightbreeze" and learn[1].guide == "prof-alchemy")
     check("the learn sentence names the profession", learn[1].detail == "Train with Lilyssia Nightbreeze here in Stormwind to learn Alchemy")
+    check("an unlearned profession lists every rank", #learn == 4 and learn[4].title == "Alchemy 225 - 300" and learn[4].npcName == "Kylanna Windwhisper")
+    check("the ranks after learning say when they open", learn[2].detail:find("Opens at 50", 1, true) ~= nil and learn[3].npcName == "Ainethil")
 
     local one, oneNote = JustLevelProfessions.Guide("Alchemy", skill("Alchemy", 60, 75), "Alliance", 20, stormwind, hop)
     check("one profession trains on its own", one[1].npcName == "Lilyssia Nightbreeze" and one[1].guide == "prof-alchemy" and oneNote == nil)
+    check("alchemy lists the ranks through 300", #one == 3 and one[1].detail:find("Opens at", 1, true) == nil)
+    check("alchemy expert is Ainethil", one[2].npcName == "Ainethil" and one[2].detail:find("Opens at 125", 1, true) ~= nil)
+    check("alchemy artisan is Kylanna and needs level 35", one[3].npcName == "Kylanna Windwhisper" and one[3].detail:find("Opens at 200. Requires level 35", 1, true) ~= nil)
 
     local waitingOne, waitingText = JustLevelProfessions.Guide("First Aid", skill("First Aid", 80, 150), "Horde", 20, { map = 1454, x = 0.34, y = 0.84 }, hop)
     check("one profession says when the next rank opens", waitingText == "First Aid is 80 / 150. The next rank opens at 125.")
     check("a closed rank still shows the book", waitingOne[1].npcName == "Balai Lok'Wein" and waitingOne[1].kind == "buy")
-    check("the closed rank names the next bracket", waitingOne[1].detail:find("Buy Expert First Aid - Under Wraps from Balai Lok'Wein here in Brackenwall Village to go from 150 - 225 First Aid", 1, true) == 1)
+    check("the closed rank names the next bracket", waitingOne[1].detail:find("Buy Expert First Aid - Under Wraps from Balai Lok'Wein here in Brackenwall Village to go from 150 - 225 First Aid. Opens at 125", 1, true) == 1)
+    check("first aid continues to the artisan quest", #waitingOne == 2 and waitingOne[2].npcName == "Doctor Gregory Victor" and waitingOne[2].detail:find("Opens at 225. Requires level 35", 1, true) ~= nil)
 
     local earlyEnchant, enchantText = JustLevelProfessions.Guide("Enchanting", skill("Enchanting", 189, 225), "Alliance", 40, stormwind, hop)
     check("enchanting names the skill the next rank needs", enchantText == "Enchanting is 189 / 225. The next rank opens at 200.")
-    check("enchanting previews Annora before 200", earlyEnchant[1].npcName == "Annora" and earlyEnchant[1].map == 1418)
-    check("the preview says Annora is inside Uldaman", earlyEnchant[1].detail:find("Train with Annora inside Uldaman to go from 225 - 300 Enchanting", 1, true) == 1)
+    check("enchanting previews Annora before 200", #earlyEnchant == 1 and earlyEnchant[1].npcName == "Annora" and earlyEnchant[1].map == 1418)
+    check("the preview says Annora is inside Uldaman", earlyEnchant[1].detail:find("Train with Annora inside Uldaman to go from 225 - 300 Enchanting. Opens at 200", 1, true) == 1)
 
     local earlyCookGuide, cookText = JustLevelProfessions.Guide("Cooking", skill("Cooking", 100, 150), "Alliance", 20, goldshire, hop)
     check("cooking says the book opens at 125", cookText == "Cooking is 100 / 150. The next rank opens at 125.")
     check("cooking previews the Ashenvale book", earlyCookGuide[1].npcName == "Shandrina" and earlyCookGuide[1].kind == "buy")
+    check("cooking continues to Dirge", #earlyCookGuide == 2 and earlyCookGuide[2].npcName == "Dirge Quikcleave" and earlyCookGuide[2].detail:find("Opens at 225. Requires level 35", 1, true) ~= nil)
 
     local earlySmith, smithText = JustLevelProfessions.Guide("Blacksmithing", skill("Blacksmithing", 180, 225), "Alliance", 20, ironforge, hop)
     check("blacksmithing keeps the level on the skill line", smithText == "Blacksmithing is 180 / 225. The next rank opens at 200. Requires level 35.")
-    check("blacksmithing previews Brikk before 200", earlySmith[1].npcName == "Brikk Keencraft" and earlySmith[1].detail:find("Requires level 35", 1, true) ~= nil)
+    check("blacksmithing previews Brikk before 200", #earlySmith == 1 and earlySmith[1].npcName == "Brikk Keencraft" and earlySmith[1].detail:find("Opens at 200. Requires level 35", 1, true) ~= nil)
 
     local earlyHerb, herbText = JustLevelProfessions.Guide("Herbalism", skill("Herbalism", 40, 75), "Alliance", 20, stormwind, hop)
     check("herbalism says journeyman opens at 50", herbText == "Herbalism is 40 / 75. The next rank opens at 50.")
     check("herbalism previews the nearest trainer", earlyHerb[1].npcName == "Tannysa" and earlyHerb[1].kind == "train")
+    check("herbalism lists the same trainer through 300", #earlyHerb == 3 and earlyHerb[2].npcName == "Tannysa" and earlyHerb[3].npcName == "Tannysa" and earlyHerb[3].title == "Herbalism 225 - 300")
 
     local capped, cappedText = JustLevelProfessions.Guide("Mining", skill("Mining", 300, 300), "Alliance", 60, stormwind, hop)
     check("one finished profession is at 300", #capped == 0 and cappedText == "Mining is already at 300.")
@@ -568,6 +580,32 @@ local function checkProfessionFolders()
         end
     end
     check("twelve professions and no active label", profCount == 12)
+
+    local iconCount = 0
+    local iconsOk = true
+    local seenIcon = {}
+    for i = 1, #JustLevelGuides.LIST do
+        local guide = JustLevelGuides.LIST[i]
+        if guide.profession then
+            local icon = JustLevelProfessions.Icon(guide.profession)
+            if guide.icon ~= icon or type(icon) ~= "string" or seenIcon[icon] then
+                iconsOk = false
+            else
+                iconCount = iconCount + 1
+                seenIcon[icon] = true
+            end
+        elseif guide.icon then
+            iconsOk = false
+        end
+    end
+    check("each profession guide carries its own icon", iconsOk and iconCount == 12)
+    check("profession icons are the spellbook textures",
+        JustLevelGuides.ById("prof-alchemy").icon == "Interface\\Icons\\Trade_Alchemy"
+        and JustLevelGuides.ById("prof-first-aid").icon == "Interface\\Icons\\Spell_Holy_SealOfSacrifice"
+        and JustLevelGuides.ById("prof-herbalism").icon == "Interface\\Icons\\Spell_Nature_NatureTouchGrow"
+        and JustLevelGuides.ById("prof-skinning").icon == "Interface\\Icons\\INV_Misc_Pelt_Wolf_01"
+        and JustLevelProfessions.Icon("Basket Weaving") == nil
+        and JustLevelGuides.ById("dynamic").icon == nil)
     local scanned = JustLevelProfessions.Scan()
     check("skill scan is empty outside the game", #scanned == 0)
     check("a skill scan is reused until skills change", JustLevelProfessions.Scan() == scanned)
@@ -601,6 +639,43 @@ for i = 1, #warriorGuides do
 end
 check("a human warrior gets warrior chains", #warriorGuides > 0 and not foreign)
 check("a mage does not get warrior chains", #classGuides({ class = "MAGE", race = "Human", faction = "Alliance" }, "bartleby") == 0)
+
+local function checkClassIcons()
+    local classIconOk = true
+    local classIconCount = 0
+    local seenClassIcon = {}
+    for i = 1, #JustLevelGuides.CLASS do
+        local guide = JustLevelGuides.CLASS[i]
+        local icon = JustLevelGuides.ClassIcon(guide.class)
+        if guide.icon ~= icon or type(icon) ~= "string" then
+            classIconOk = false
+        else
+            classIconCount = classIconCount + 1
+            seenClassIcon[guide.class] = icon
+        end
+    end
+    local classIconClasses = 0
+    for _ in pairs(seenClassIcon) do
+        classIconClasses = classIconClasses + 1
+    end
+    check("every class chain carries its class icon", classIconOk and classIconCount == #JustLevelGuides.CLASS and classIconClasses == 9)
+    check("class icons are the class crests",
+        JustLevelGuides.ById("class-3100-1").icon == "Interface\\Icons\\ClassIcon_Warrior"
+        and seenClassIcon.WARRIOR == "Interface\\Icons\\ClassIcon_Warrior"
+        and seenClassIcon.PALADIN == "Interface\\Icons\\ClassIcon_Paladin"
+        and seenClassIcon.HUNTER == "Interface\\Icons\\ClassIcon_Hunter"
+        and seenClassIcon.ROGUE == "Interface\\Icons\\ClassIcon_Rogue"
+        and seenClassIcon.PRIEST == "Interface\\Icons\\ClassIcon_Priest"
+        and seenClassIcon.SHAMAN == "Interface\\Icons\\ClassIcon_Shaman"
+        and seenClassIcon.MAGE == "Interface\\Icons\\ClassIcon_Mage"
+        and seenClassIcon.WARLOCK == "Interface\\Icons\\ClassIcon_Warlock"
+        and seenClassIcon.DRUID == "Interface\\Icons\\ClassIcon_Druid"
+        and JustLevelGuides.ClassIcon("DEATHKNIGHT") == nil
+        and JustLevelGuides.ClassIcon(nil) == nil)
+    check("a class tab keeps room beside its icon",
+        JustLevelUI.TabWidth("Simple Letter", JustLevelGuides.ById("class-3100-1").icon) == JustLevelUI.TabWidth("Simple Letter") + 18)
+end
+checkClassIcons()
 
 local bart = classGuides(human, "bartleby")
 check("bartleby is the human defensive chain", #bart == 1 and bart[1].id == "class-1667-all")
@@ -644,6 +719,11 @@ local function hasIndex(list, value)
     return false
 end
 
+check("a short tab stays at the floor", JustLevelUI.TabWidth("Dynamic") == 78)
+check("a profession tab keeps room beside its icon", JustLevelUI.TabWidth("Leatherworking", "Interface\\Icons\\Trade_LeatherWorking") == JustLevelUI.TabWidth("Leatherworking") + 18)
+check("an empty icon does not widen the tab", JustLevelUI.TabWidth("Alchemy", "") == JustLevelUI.TabWidth("Alchemy"))
+check("a long tab grows by the icon and still caps", JustLevelUI.TabWidth(string.rep("W", 30), "icon") == JustLevelUI.TabWidth(string.rep("W", 30)) + 18)
+
 local fit = JustLevelUI.TabOverflow({ 80, 80 }, 4, 0, 300, 20)
 check("tabs that fit show no arrows", not fit.showLeft and not fit.showRight and fit.scroll == 0)
 
@@ -673,6 +753,22 @@ check("the guide at the right edge is not on the right list", not hasIndex(heade
 check("reveal pulls a right-hand tab into view", JustLevelUI.ScrollToReveal({ 100, 100, 100 }, 0, 0, 180, 3) == 120)
 check("reveal pulls a left-hand tab into view", JustLevelUI.ScrollToReveal({ 100, 100, 100 }, 0, 150, 150, 1) == 0)
 check("reveal leaves a visible tab in place", JustLevelUI.ScrollToReveal({ 100, 100, 100 }, 0, 20, 250, 2) == 20)
+
+check("options open through the secure client call", JustLevelUI.OptionsOpenPlan({
+    securecall = true,
+    clientOpen = true,
+    legacyOpen = true,
+}) == "secure")
+check("options wait until combat ends", JustLevelUI.OptionsOpenPlan({
+    inCombat = true,
+    securecall = true,
+    clientOpen = true,
+}) == "defer")
+check("options use the old window when the client opener is missing", JustLevelUI.OptionsOpenPlan({
+    legacyOpen = true,
+}) == "legacy")
+check("options have no opener when the client offers none", JustLevelUI.OptionsOpenPlan({}) == nil)
+check("a missing options plan stays closed", JustLevelUI.OptionsOpenPlan(nil) == nil)
 
 local tocFile = io.open("JustLevel.toc", "r")
 local toc = tocFile:read("*a")
@@ -917,7 +1013,36 @@ for i = 1, #attuneRows do
     end
 end
 check("attune is a guide section", attuneHeader)
-check("toc loads the attune chains", toc:find("JustLevelAttune.lua", 1, true) ~= nil)
+
+do
+    local attuneByFile = {
+        Onyxia = { "onyxia-alliance", "onyxia-horde" },
+        MoltenCore = { "moltencore" },
+    }
+    local names = {}
+    for name in toc:gmatch("Attune/([%w_]+%.lua)") do
+        names[#names + 1] = name
+    end
+    local apiAt = toc:find("JustLevelAttune.lua", 1, true)
+    local onyxiaAt = toc:find("Attune/Onyxia.lua", 1, true)
+    local coreAt = toc:find("Attune/MoltenCore.lua", 1, true)
+    local attuneFilesOk = #names == 2 and apiAt and onyxiaAt and coreAt and apiAt < onyxiaAt and onyxiaAt < coreAt
+    for i = 1, #names do
+        local base = names[i]:match("^([%w_]+)%.lua$")
+        local ids = attuneByFile[base]
+        if not ids then
+            attuneFilesOk = false
+        else
+            for j = 1, #ids do
+                local guide = JustLevelGuides.ById(ids[j])
+                if guide.id ~= ids[j] or guide.group ~= "Attune" or not guide.attune then
+                    attuneFilesOk = false
+                end
+            end
+        end
+    end
+    check("toc loads Onyxia and Molten Core", attuneFilesOk)
+end
 
 local both = guideIds(nil, "onyxia")
 check("both onyxia chains show until a character is known", hasId(both, "onyxia-alliance") and hasId(both, "onyxia-horde"))
@@ -1066,6 +1191,7 @@ for i = 1, #doneRows do
 end
 check("Completed is one section at the end", completedHeaders == 1 and lastHeader == "Completed")
 
+local function finishedChainChecks()
 local partialBart = { [1639] = true, [1640] = true }
 check("a partial chain stays in its section", hasId(sectionIds(human, partialBart, "Warrior"), "class-1667-all"))
 check("a partial chain is not completed", not hasId(sectionIds(human, partialBart, "Completed"), "class-1667-all"))
@@ -1192,6 +1318,18 @@ pulledKill = JustLevelFilter.PreferKillArea({ openTalk, parkedKill, liveKill }, 
     return step.kind == "kill"
 end)
 check("the camp kill comes first and a skipped kill stays back", pulledKill[1] == liveKill and pulledKill[2] == openTalk and pulledKill[3] == parkedKill)
+check("finished objectives are ready to turn in", JustLevelFilter.ObjectivesComplete({
+    { finished = true },
+    { numFulfilled = 8, numRequired = 8 },
+}))
+check("an open objective is not ready to turn in", not JustLevelFilter.ObjectivesComplete({
+    { finished = true },
+    { text = "Riverpaw Gnoll slain: 2/8", numRequired = 8 },
+}))
+check("no objectives yet is not a turn-in", not JustLevelFilter.ObjectivesComplete({}))
+check("turn-in macro targets the npc", JustLevelFilter.NpcTargetMacro("Marshal McBride") == "/targetexact Marshal McBride")
+local injected = JustLevelFilter.NpcTargetMacro('McBride; /quit')
+check("a turn-in name cannot add a macro line", injected == "/targetexact McBride quit" and not injected:find("/quit", 1, true))
 
 paneW, paneH = JustLevelFilter.DefaultPaneSize(1920, 1080)
 check("the window starts at a third of the screen", paneW == 640 and paneH == 360)
@@ -1206,6 +1344,12 @@ check("a shareable quest offers share and abandon", menuBoth[1] == "Share" and m
 menuMine = JustLevelFilter.QuestMenu(true, false)
 check("a quest that cannot be shared only abandons", #menuMine == 1 and menuMine[1] == "Abandon")
 check("a quest you do not have has no menu", #JustLevelFilter.QuestMenu(false, true) == 0)
+menuSkip = JustLevelFilter.QuestMenu(true, true, true, false)
+check("skip sits on the quest menu", menuSkip[1] == "Share" and menuSkip[2] == "Abandon" and menuSkip[3] == "Skip")
+menuHeld = JustLevelFilter.QuestMenu(true, false, true, true)
+check("a skipped quest offers abandon and unskip", menuHeld[1] == "Abandon" and menuHeld[2] == "Unskip")
+menuOnly = JustLevelFilter.QuestMenu(false, false, true, false)
+check("a step you do not have can still be skipped", #menuOnly == 1 and menuOnly[1] == "Skip")
 check("a plain quest is not sharable", JustLevelFilter.QuestSharable(0) == false)
 check("the sharable flag is bit 8", JustLevelFilter.QuestSharable(8) == true and JustLevelFilter.QuestSharable(15) == true)
 check("other flags do not make a quest sharable", JustLevelFilter.QuestSharable(7) == false)
@@ -1227,9 +1371,179 @@ C_QuestLog = nil
 
 check("share stays hidden when you are not in a group", JustLevelFilter.CanShareQuest(true, false) == false)
 check("a missing group check does not hide a share the log allows", JustLevelFilter.CanShareQuest(true, nil) == true)
+check("a solid quest log keeps its background", JustLevelUI.BackdropAlpha(0.94, 0) == 0.94)
+check("halfway transparency halves the background", JustLevelUI.BackdropAlpha(1, 50) == 0.5)
+check("a clear quest log drops the background", JustLevelUI.BackdropAlpha(0.94, 100) == 0)
+check("transparency below zero stays solid", JustLevelUI.BackdropAlpha(0.8, -10) == 0.8)
+check("transparency above 100 is clear", JustLevelUI.BackdropAlpha(0.8, 140) == 0)
+check("a missing transparency is solid", JustLevelUI.BackdropAlpha(0.95) == 0.95)
 check("scroll stays inside the list", JustLevelFilter.ScrollBy(10, 1, 100, 36) == 0)
 check("scroll moves down the list", JustLevelFilter.ScrollBy(0, -1, 100, 36) == 36)
 check("scroll stops at the end", JustLevelFilter.ScrollBy(90, -1, 100, 36) == 100)
+end
+finishedChainChecks()
+
+local function routeStrategyChecks()
+local function spot(id, kind, x)
+    return { questId = id, key = id .. ":" .. kind, kind = kind, map = 1, x = x, y = 0 }
+end
+local function logged(id, objX, turnX, ready)
+    local quest = { questId = id, inLog = true, ready = ready and true or false }
+    if not ready then
+        quest.objectives = { spot(id, "kill", objX) }
+    end
+    quest.turnin = spot(id, "turnin", turnX)
+    return quest
+end
+local here = { map = 1, x = 0, y = 0 }
+
+check("an unknown route is least running", JustLevelFilter.NormalizeRoute("nope") == "least")
+check("a route can be named by its label", JustLevelFilter.RouteById("finish the area").id == "stay")
+check("there are five routes", #JustLevelFilter.RouteOptions() == 5)
+check("camps a short jog apart are one place", JustLevelFilter.SamePlace(spot(1, "turnin", 0), spot(2, "turnin", 4), alongX))
+check("camps a longer jog apart are two places", not JustLevelFilter.SamePlace(spot(1, "turnin", 0), spot(2, "turnin", 5), alongX))
+
+local fresh = {
+    questId = 9,
+    start = spot(9, "pickup", 0),
+    objectives = { spot(9, "kill", 5), spot(9, "object", 8) },
+    turnin = spot(9, "turnin", 0),
+}
+local chain = JustLevelFilter.PlanRoute({ fresh }, here, alongX, "way")
+check("a quest starts before its objectives", chain[1].kind == "pickup" and chain[2].kind == "kill" and chain[3].kind == "object")
+check("the turn-in is after the objectives", chain[4].kind == "turnin" and #chain == 4)
+
+local camp = { map = 1, x = 20, y = 0 }
+local beside = {
+    logged(1, nil, 0, true),
+    logged(2, 22, 0, false),
+}
+local stayed = JustLevelFilter.PlanRoute(beside, camp, alongX, "stay")
+local handed = JustLevelFilter.PlanRoute(beside, camp, alongX, "handin")
+local leastCamp, leastSeconds, leastId = JustLevelFilter.PlanRoute(beside, camp, alongX, "least")
+check("finish the area does the kill you are standing in", stayed[1].kind == "kill" and stayed[1].questId == 2)
+check("turn in first leaves the camp", handed[1].kind == "turnin" and handed[1].questId == 1)
+check("least running stays for the kill", leastCamp[1].questId == 2 and leastId == "stay" and leastSeconds < 300)
+
+local wrongWay = {
+    logged(1, nil, -5, true),
+    logged(2, 30, -5, false),
+    logged(3, 32, 30, false),
+}
+local area, areaSeconds, areaId = JustLevelFilter.PlanRoute(wrongWay, here, alongX, "least")
+local nearestStop = JustLevelFilter.PlanRoute(wrongWay, here, alongX, "way")
+check("least running does not cross the zone to turn in early",
+    areaId == "stay" and area[1].questId == 2 and area[2].questId == 3 and area[3].kind == "turnin")
+check("on the way does take that closer turn-in", nearestStop[1].kind == "turnin" and nearestStop[1].questId == 1)
+check("the area route is the shorter one", areaSeconds == 690)
+
+local hubs = JustLevelFilter.PlanRoute({
+    logged(1, 10, 0, false),
+    logged(2, 12, 70, false),
+}, here, alongX, "hub")
+check("one return hands the first camp in before the next objective",
+    hubs[1].questId == 1 and hubs[2].kind == "turnin" and hubs[3].questId == 2 and hubs[3].kind == "kill")
+
+local feet = JustLevelFilter.PlanRoute({
+    logged(1, nil, 0, true),
+    logged(2, 50, 0, false),
+}, here, alongX, "stay")
+check("a turn-in under your feet happens before you leave", feet[1].kind == "turnin" and feet[1].questId == 1)
+
+local mandatory = JustLevelFilter.PlanRoute({ logged(4, 30, 0, false) }, here, alongX, "way")
+local woven = JustLevelFilter.SpliceQuestChains(mandatory, {
+    {
+        questId = 8,
+        start = spot(8, "pickup", 10),
+        objectives = { spot(8, "kill", 30) },
+        turnin = spot(8, "turnin", 0),
+    },
+}, here, alongX, 4)
+local function indexOf(path, id, kind)
+    for i = 1, #path do
+        if path[i].questId == id and path[i].kind == kind then
+            return i
+        end
+    end
+    return nil
+end
+local startAt = indexOf(woven, 8, "pickup")
+local objAt = indexOf(woven, 8, "kill")
+local handAt = indexOf(woven, 8, "turnin")
+local haveAt = indexOf(woven, 4, "kill")
+check("a pickup on the way is taken before its objective", startAt and objAt and startAt < objAt)
+check("the pickup turn-in stays after its objective", handAt and objAt and objAt < handAt)
+check("the pickup turn-in is not before the objective you already have", handAt and haveAt and haveAt < handAt)
+check("the giver is the first stop when it is on the way out", woven[1].kind == "pickup")
+
+local kept = JustLevelFilter.SpliceQuestChains(mandatory, {
+    {
+        questId = 7,
+        capSeconds = 45,
+        start = spot(7, "pickup", 100),
+        objectives = { spot(7, "kill", 100) },
+        turnin = spot(7, "turnin", 100),
+    },
+}, here, alongX, 4)
+check("a long detour is left out", #kept == #mandatory and indexOf(kept, 7, "pickup") == nil)
+end
+routeStrategyChecks()
+
+function checkRouteStops()
+    local heldStop = JustLevelFilter.RouteStop({
+        map = 1429, x = 0.5, y = 0.4,
+        title = "Wolves", stopKind = "objective",
+        hold = true, radius = 45, questId = 33,
+    })
+    check("a held objective keeps its pin and radius", heldStop.hold == true and heldStop.radius == 45 and heldStop.kind == "objective" and heldStop.title == "Wolves")
+    check("a held objective does not name the quest area", heldStop.questID == nil)
+
+    local turninStop = JustLevelFilter.RouteStop({
+        map = 1429, x = 50, y = 40,
+        title = "Turn in", routeTitle = "Marshal",
+        stopKind = "turnin", hold = false,
+        questId = 33, handins = { 33, "nope" }, npcId = 197,
+    })
+    check("a turn-in uses the route title and the quest", turninStop.title == "Marshal" and turninStop.questID == 33 and turninStop.kind == "turnin")
+    check("a turn-in is not a held stop", turninStop.hold == nil)
+    check("percent coordinates become map fractions", turninStop.x == 0.5 and turninStop.y == 0.4)
+    check("a turn-in keeps the hand-in and the npc", turninStop.handins[1] == 33 and #turninStop.handins == 1 and turninStop.npc == 197)
+
+    local clamped = JustLevelFilter.RouteStop({ map = 1429, x = 101, y = 0, stopKind = "pickup" })
+    check("a coordinate just past the map is kept", clamped and clamped.x == 1 and clamped.y == 0)
+    check("the corner of a map is a real place", JustLevelFilter.RouteStop({ map = 1429, x = 0, y = 0 }).x == 0)
+
+    local sent = JustLevelFilter.RouteStops({
+        { map = 0, x = 0.2, y = 0.2, title = "nope" },
+        { map = 1429, x = 0.2, y = 0.2, title = "yes", stopKind = "pickup", questId = 8 },
+        { skipped = true, map = 1429, x = 0.3, y = 0.3, title = "skip" },
+        { map = 1429, x = 250, y = 0.3, title = "off the map" },
+    }, 8)
+    check("one bad place does not drop the route", #sent == 1 and sent[1].title == "yes" and sent[1].questID == 8)
+
+    local manyStops = {}
+    for i = 1, 9 do
+        manyStops[i] = { map = 1429, x = i / 100, y = 0.1, title = "s" .. i }
+    end
+    local firstEight = JustLevelFilter.RouteStops(manyStops)
+    check("the route keeps the first eight places", #firstEight == 8 and firstEight[8].title == "s8")
+
+    local dirty = JustLevelFilter.RouteStop({
+        map = 1453, x = 0.2, y = 0.2,
+        hold = true, radius = 45,
+        npcId = 0, handins = {},
+        questId = 9, stopKind = "objective",
+    })
+    check("a held place drops fields that would refuse the route", dirty.npc == nil and dirty.handins == nil and dirty.questID == nil and dirty.hold == true)
+
+    local ranks = {
+        { guide = "prof-alchemy", map = 1453, x = 0.2, y = 0.2, title = "next" },
+        { guide = "prof-alchemy", map = 1453, x = 0.3, y = 0.3, title = "later" },
+    }
+    local nextRank = JustLevelFilter.RouteStops(ranks)
+    check("a profession guide points at the next rank only", #nextRank == 1 and nextRank[1].title == "next")
+end
+checkRouteStops()
 
 if fails > 0 then
     io.write(string.format("%d failed\n", fails))

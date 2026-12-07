@@ -80,6 +80,29 @@ local DEFAULT_GATE = {
 
 local PROF_GATE = {}
 
+-- Spellbook icons. The guide list and the open tab draw these on the left of the name.
+local PROFESSION_ICON = {
+    Alchemy = "Interface\\Icons\\Trade_Alchemy",
+    Blacksmithing = "Interface\\Icons\\Trade_BlackSmithing",
+    Enchanting = "Interface\\Icons\\Trade_Engraving",
+    Engineering = "Interface\\Icons\\Trade_Engineering",
+    Herbalism = "Interface\\Icons\\Spell_Nature_NatureTouchGrow",
+    Leatherworking = "Interface\\Icons\\Trade_LeatherWorking",
+    Mining = "Interface\\Icons\\Trade_Mining",
+    Skinning = "Interface\\Icons\\INV_Misc_Pelt_Wolf_01",
+    Tailoring = "Interface\\Icons\\Trade_Tailoring",
+    Cooking = "Interface\\Icons\\INV_Misc_Food_15",
+    Fishing = "Interface\\Icons\\Trade_Fishing",
+    ["First Aid"] = "Interface\\Icons\\Spell_Holy_SealOfSacrifice",
+}
+
+function JustLevelProfessions.Icon(name)
+    if type(name) ~= "string" then
+        return nil
+    end
+    return PROFESSION_ICON[name]
+end
+
 -- sources is the trainer list. gates replaces the default rank gates for that profession.
 function JustLevelProfessions.Define(name, sources, gates)
     if type(name) ~= "string" or name == "" then
@@ -190,7 +213,7 @@ local function nearestSource(name, cap, faction, origin, travel)
     return best, bestHop
 end
 
-local function sentence(source, profession, floor, cap, playerLevel, needLevel)
+local function sentence(source, profession, floor, cap, playerLevel, needLevel, needSkill, rank)
     local range = floor .. " - " .. cap
     local where
     if source.inside then
@@ -206,14 +229,17 @@ local function sentence(source, profession, floor, cap, playerLevel, needLevel)
     else
         line = string.format("Train with %s %s to go from %s %s", source.name, where, range, profession)
     end
+    if needSkill and (tonumber(rank) or 0) < needSkill then
+        line = line .. ". Opens at " .. needSkill
+    end
     if needLevel and playerLevel < needLevel then
         line = line .. ". Requires level " .. needLevel
     end
     return line
 end
 
-local function makeStep(profession, source, floor, cap, playerLevel, needLevel, hop)
-    local detail = sentence(source, profession, floor, cap, playerLevel, needLevel)
+local function makeStep(profession, source, floor, cap, playerLevel, needLevel, hop, needSkill, rank)
+    local detail = sentence(source, profession, floor, cap, playerLevel, needLevel, needSkill, rank)
     return {
         key = "prof-" .. profession .. "-" .. cap,
         title = profession .. " " .. floor .. " - " .. cap,
@@ -474,9 +500,47 @@ local function learnSteps(name, faction, playerLevel, origin, travel)
     return { step }, nil
 end
 
--- One profession's next stop. A missing skill is the trainer who teaches it.
--- skill is { name, rank, maxRank } or nil when the character does not have it.
--- A rank that is still closed still returns that stop, with a note for when it opens.
+local RANK_CAPS = { 150, 225, 300 }
+
+local function capsAbove(maxRank)
+    local caps = {}
+    maxRank = tonumber(maxRank) or 0
+    for i = 1, #RANK_CAPS do
+        if RANK_CAPS[i] > maxRank then
+            caps[#caps + 1] = RANK_CAPS[i]
+        end
+    end
+    return caps
+end
+
+local function rankStep(name, cap, rank, faction, playerLevel, origin, travel)
+    local gate = gateFor(name, cap)
+    if not gate then
+        return nil
+    end
+    local best, bestHop = nearestSource(name, cap, faction, origin, travel)
+    if not best then
+        return nil
+    end
+    return makeStep(name, best, bracketFloor(cap), cap, playerLevel, gate.level, bestHop, gate.skill, rank)
+end
+
+-- Every rank still ahead of maxRank, in order, through 300.
+local function rankSteps(name, rank, maxRank, faction, playerLevel, origin, travel)
+    local caps = capsAbove(maxRank)
+    local steps = {}
+    for i = 1, #caps do
+        local step = rankStep(name, caps[i], rank, faction, playerLevel, origin, travel)
+        if step then
+            steps[#steps + 1] = step
+        end
+    end
+    return steps
+end
+
+-- One profession's remaining ranks, through 300. A missing skill starts with the
+-- trainer who teaches it. A rank that is still closed stays in the list, and the
+-- note says when the next one opens.
 function JustLevelProfessions.Guide(name, skill, faction, playerLevel, origin, travel)
     if not SOURCES[name] then
         return {}, nil
@@ -491,31 +555,33 @@ function JustLevelProfessions.Guide(name, skill, faction, playerLevel, origin, t
     local rank = skill and tonumber(skill.rank) or 0
     local maxRank = skill and tonumber(skill.maxRank) or 0
     if maxRank <= 0 then
-        return learnSteps(name, faction, playerLevel, origin, travel)
-    end
-    local steps, _ = JustLevelProfessions.Steps({
-        { name = name, rank = rank, maxRank = maxRank },
-    }, faction, playerLevel, origin, travel)
-    if #steps > 0 then
-        return steps, nil
+        local learned, missing = learnSteps(name, faction, playerLevel, origin, travel)
+        if missing then
+            return learned, missing
+        end
+        local rest = rankSteps(name, 0, 0, faction, playerLevel, origin, travel)
+        for i = 1, #rest do
+            learned[#learned + 1] = rest[i]
+        end
+        return learned, nil
     end
     if maxRank >= 300 then
-        return steps, name .. " is already at 300."
+        return {}, name .. " is already at 300."
     end
+    local steps = rankSteps(name, rank, maxRank, faction, playerLevel, origin, travel)
     local cap = bracketCap(maxRank)
     local gate = cap and gateFor(name, cap)
+    local note
     if gate and gate.skill and rank < gate.skill then
-        local line = string.format("%s is %d / %d. The next rank opens at %d.", name, rank, maxRank, gate.skill)
+        note = string.format("%s is %d / %d. The next rank opens at %d.", name, rank, maxRank, gate.skill)
         if gate.level and playerLevel < gate.level then
-            line = line .. " Requires level " .. gate.level .. "."
+            note = note .. " Requires level " .. gate.level .. "."
         end
-        local best, bestHop = nearestSource(name, cap, faction, origin, travel)
-        if best then
-            steps = { makeStep(name, best, bracketFloor(cap), cap, playerLevel, gate.level, bestHop) }
-        end
-        return steps, line
     end
-    return steps, name .. " is " .. rank .. " / " .. maxRank .. "."
+    if #steps == 0 then
+        return steps, note or (name .. " is " .. rank .. " / " .. maxRank .. ".")
+    end
+    return steps, note
 end
 
 function JustLevelProfessions.Audit()
@@ -533,11 +599,20 @@ function JustLevelProfessions.Audit()
             if not SOURCES[guide.profession] then
                 error("JustLevel is missing trainers for " .. guide.profession)
             end
+            local icon = PROFESSION_ICON[guide.profession]
+            if type(icon) ~= "string" or guide.icon ~= icon then
+                error("JustLevel is missing an icon for " .. guide.profession)
+            end
         end
     end
     for name in pairs(SOURCES) do
         if not listed[name] then
             error("JustLevel is missing a profession folder entry for " .. name)
+        end
+    end
+    for name in pairs(PROFESSION_ICON) do
+        if not SOURCES[name] then
+            error("JustLevel has an icon for an unknown profession " .. name)
         end
     end
 end

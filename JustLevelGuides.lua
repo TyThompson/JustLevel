@@ -1,6 +1,6 @@
 -- Named guides the leveling pane can switch to.
 -- Places are uiMapID and 0-1 coordinates, the same shape Shortest Path expects.
--- Extra guides live in Extra/. Profession guides live in Professions/.
+-- Extra guides live in Extra/. Profession guides live in Professions/. Attune guides live in Attune/.
 -- Extra holds toys and the quest chains that award a bag of 14 slots or more.
 -- Professions lists the ones this character has. The rest sit in Inactive.
 
@@ -24,7 +24,7 @@ JustLevelGuides.LIST = {
     {
         id = "dynamic",
         name = "Dynamic",
-        blurb = "Maximum experience per hour",
+        blurb = "Shortest route that still finishes every objective",
         group = "Leveling",
     },
 }
@@ -40,6 +40,7 @@ function JustLevelGuides.DefineProfession(name)
         blurb = "Nearest trainer or book",
         group = "Professions",
         profession = name,
+        icon = JustLevelProfessions.Icon(name),
     }
 end
 
@@ -946,7 +947,7 @@ local function classStep(guide, quest, questId, key, title, detail, kind, place)
     if place and place.npcId then
         step.npcId = place.npcId
     end
-    if place and place.where then
+    if place and place.where and place.target ~= false then
         step.targets = { { npcId = place.npcId, name = place.where } }
     end
     if quest.item and (kind == "pickup" or kind == "use") then
@@ -1062,6 +1063,13 @@ function JustLevelGuides.Place(guide, key, questId, title, detail, kind, where, 
     spot.questLevel = level
     spot.workSeconds = 30
     spot.guide = guide
+    if where and where.npcId then
+        spot.npcId = where.npcId
+    end
+    if where and type(where.where) == "string" and where.where ~= "" and where.target ~= false
+        and (kind == "pickup" or kind == "turnin" or kind == "talk" or kind == "kill") then
+        spot.targets = { { npcId = where.npcId, name = where.where } }
+    end
     if kind == "kill" or kind == "item" or kind == "object" then
         spot.hold = true
         spot.radius = 45
