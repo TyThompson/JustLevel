@@ -2084,6 +2084,19 @@ gpsActions.navigate = false
 check("easyfind without navigate is not ready", JustLevelPath.Ready("easyfind") == false)
 gpsActions.navigate = true
 check("easyfind gps is ready", JustLevelPath.Ready("easyfind") == true)
+check("one pathing addon is not a conflict", JustLevelPath.Conflict() == false and JustLevelPath.ConflictText() == nil)
+ShortestPathForever = {
+    API = {
+        version = 2,
+    },
+}
+check("both pathing addons are a conflict", JustLevelPath.Conflict() == true)
+do
+    local warn = JustLevelPath.ConflictText() or ""
+    check("the conflict warning names both addons", warn:find("EasyFind", 1, true) ~= nil and warn:find("Shortest Path Forever", 1, true) ~= nil)
+end
+ShortestPathForever = nil
+check("clearing shortest path clears the conflict", JustLevelPath.Conflict() == false and JustLevelPath.ConflictText() == nil)
 
 local trip = JustLevelPath.Destinations({
     { map = 10, x = 0.2, y = 0.3, title = "Pick up", kind = "pickup", questID = 5, npcName = "Innkeeper" },

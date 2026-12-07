@@ -567,7 +567,7 @@ end
 -- How tall the AddOns options page is. The Settings canvas is shorter than this
 -- page, so BuildOptions puts the controls in a scroll child of this height.
 function JustLevelUI.OptionsContentHeight()
-    return 1100
+    return 1140
 end
 
 -- How far the options page can scroll. content is the page height; view is the
@@ -3945,10 +3945,31 @@ function JustLevelUI.BuildOptions()
         end
         onChanged()
     end)
-    JustLevelUI.syncPath = pathRow.Refresh
     local pathHint = hintUnder(pathRow, "Shortest Path Forever is the default. EasyFind walks the route through its GPS extension. The list still shows when the one you pick is not installed.", 4, -2)
 
-    local arrowCheck = placeCheck(pathHint, "Show the pathing arrow", "arrow", -8)
+    local pathConflict = page:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    pathConflict:SetPoint("TOPLEFT", pathHint, "BOTTOMLEFT", 4, -6)
+    pathConflict:SetWidth(480)
+    pathConflict:SetJustifyH("LEFT")
+    pathConflict:SetTextColor(1, 0.45, 0.4)
+    local function refreshPathConflict()
+        local text = JustLevelPath.ConflictText and JustLevelPath.ConflictText()
+        if text then
+            pathConflict:SetText(text)
+            pathConflict:Show()
+        else
+            pathConflict:SetText("")
+            pathConflict:Hide()
+        end
+    end
+    local refreshPath = pathRow.Refresh
+    JustLevelUI.syncPath = function()
+        refreshPath()
+        refreshPathConflict()
+    end
+    refreshPathConflict()
+
+    local arrowCheck = placeCheck(pathConflict, "Show the pathing arrow", "arrow", -8)
     local arrowHint = hintUnder(arrowCheck, "JustLevel draws the arrow under your character along the next bend of the path, from Shortest Path Forever or EasyFind, and from the current step when those stay quiet. Drag to move it. Right-click to reset. /jl arrow status explains a missing arrow.", 28, -2)
 
     local uiLabel = sectionUnder(arrowHint, "UI")
