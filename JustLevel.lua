@@ -12,7 +12,7 @@ local DEFAULTS = {
     hidePvp = true,
     autoGrab = false,
     autoComplete = false,
-    dungeonPickups = false,
+    attunePickups = false,
     pathing = "spf",
     arrow = true,
     transparency = 0,
@@ -59,6 +59,10 @@ local SUBMIT_BURST = 4
 local function copyDefaults()
     JustLevelDB = JustLevelDB or {}
     JustLevelGuides.MigrateSaved(JustLevelDB)
+    local legacyInstances = JustLevelDB.instancePickups
+    if legacyInstances == nil then
+        legacyInstances = JustLevelDB.dungeonPickups
+    end
     for key, value in pairs(DEFAULTS) do
         if JustLevelDB[key] == nil then
             JustLevelDB[key] = value
@@ -69,6 +73,11 @@ local function copyDefaults()
     local above = tonumber(JustLevelDB.levelsAbove) or DEFAULTS.levelsAbove
     JustLevelDB.levelsBelow = math.max(0, math.min(span, math.floor(below)))
     JustLevelDB.levelsAbove = math.max(0, math.min(span, math.floor(above)))
+    JustLevelDB.instancePickups = JustLevelFilter.NormalizeInstancePickups(
+        legacyInstances,
+        JustLevelGuides.DungeonIdList()
+    )
+    JustLevelDB.attunePickups = JustLevelDB.attunePickups and true or false
     JustLevelDB.pathing = JustLevelPath.Normalize(JustLevelDB.pathing)
     JustLevelDB.theme = JustLevelUI.NormalizeTheme(JustLevelDB.theme)
     local transparency = tonumber(JustLevelDB.transparency) or DEFAULTS.transparency
@@ -660,7 +669,8 @@ function JustLevel.Rebuild()
         hideEscorts = JustLevelDB.hideEscorts and true or false,
         hideRepeatable = JustLevelDB.hideRepeatable and true or false,
         hidePvp = JustLevelDB.hidePvp and true or false,
-        dungeonPickups = JustLevelDB.dungeonPickups and true or false,
+        instancePickups = JustLevelDB.instancePickups,
+        attunePickups = JustLevelDB.attunePickups and true or false,
         guide = JustLevelDB.guide,
         skip = JustLevel.skip,
         scoreFar = scoreFarPending and true or false,
@@ -1570,11 +1580,31 @@ function JustLevel.Slash(text)
         say(JustLevelDB.arrow and "Pathing arrow is on. /jl arrow status explains it." or "Pathing arrow is off.")
         return
     end
-    if command == "dungeon" or command == "dungeons" or command == "dungeonpickups" then
-        JustLevelDB.dungeonPickups = not JustLevelDB.dungeonPickups
+    if command == "dungeon" or command == "dungeons" or command == "dungeonpickups" or command == "instances" then
+        local ids = JustLevelGuides.DungeonIdList()
+        local selected = JustLevelDB.instancePickups
+        if JustLevelFilter.AnyInstanceSelected(selected, ids) then
+            JustLevelDB.instancePickups = JustLevelFilter.SelectNoInstances()
+            say("Instance quests stay off the dynamic route.")
+        else
+            JustLevelDB.instancePickups = JustLevelFilter.SelectAllInstances(ids)
+            say("Every dungeon quest in range is picked up on the dynamic route.")
+        end
         routeKey = nil
         JustLevel.Refresh(true)
-        say(JustLevelDB.dungeonPickups and "Every dungeon quest in range is picked up on the dynamic route." or "Dungeon quests stay off the dynamic route.")
+        if JustLevelUI.SyncOptions then
+            JustLevelUI.SyncOptions()
+        end
+        return
+    end
+    if command == "attune" or command == "attunement" then
+        JustLevelDB.attunePickups = not JustLevelDB.attunePickups
+        routeKey = nil
+        JustLevel.Refresh(true)
+        if JustLevelUI.SyncOptions then
+            JustLevelUI.SyncOptions()
+        end
+        say(JustLevelDB.attunePickups and "Attunement chains are picked up on the dynamic route." or "Attunement chains stay off the dynamic route.")
         return
     end
     if command == "debug" then
@@ -1598,7 +1628,7 @@ function JustLevel.Slash(text)
     end
     say("/jl toggles the pane. /jl options opens the filters.")
     say("/jl dynamic and /jl class switch guides. /jl rfc opens that dungeon.")
-    say("/jl dungeon toggles picking up every dungeon quest in range.")
+    say("/jl dungeon selects every instance, or none. /jl attune toggles attunement chains.")
     say("/jl prof opens the profession list. /jl <profession> opens that profession.")
     say("/jl onyxia and /jl mc open the attunement chains.")
     say("/jl below N and /jl above N set the level window (0-" .. JustLevelFilter.LEVEL_SPAN .. ").")

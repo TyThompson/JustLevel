@@ -558,7 +558,7 @@ end
 -- How tall the AddOns options page is. The Settings canvas is shorter than this
 -- page, so BuildOptions puts the controls in a scroll child of this height.
 function JustLevelUI.OptionsContentHeight()
-    return 1200
+    return 1680
 end
 
 -- How far the options page can scroll. content is the page height; view is the
@@ -2438,7 +2438,7 @@ local function buildTabBar()
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         local r, g, b = chromeColor()
         GameTooltip:SetText("Options", r, g, b)
-        GameTooltip:AddLine("Level range, quests to avoid, automation, pathing, theme, and window transparency.", 1, 1, 1, true)
+        GameTooltip:AddLine("Level range, instances, quests to avoid, automation, pathing, theme, and window transparency.", 1, 1, 1, true)
         GameTooltip:Show()
     end)
     pane.gear:SetScript("OnLeave", function()
@@ -3199,6 +3199,7 @@ local checkGuard = false
 local levelRangeRefresh
 local fadeRefresh
 local themeChoiceRefresh
+local instanceRefresh
 
 local function addCheck(parent, label, key, y)
     local check = CreateFrame("CheckButton", "JustLevelOption" .. key, parent, "InterfaceOptionsCheckButtonTemplate")
@@ -3577,10 +3578,111 @@ function JustLevelUI.BuildOptions()
     end)
     refreshRange()
 
-    local dungeon = placeCheck(widget, "Pick up every dungeon quest in range", "dungeonPickups", -10)
-    local dungeonHint = hintUnder(dungeon, "Givers in your level window are added to the dynamic route. A dungeon guide gathers that instance's quests, then walks you to the entrance.", 28, -2)
+    local instanceLabel = sectionUnder(widget, "Instances")
+    local buttonRow = CreateFrame("Frame", nil, page)
+    buttonRow:SetSize(TRACK_W, 24)
+    buttonRow:SetPoint("TOPLEFT", instanceLabel, "BOTTOMLEFT", 0, -6)
+    local function makeSelectButton(text, x, onClick)
+        local button = CreateFrame("Button", nil, buttonRow, "UIPanelButtonTemplate")
+        button:SetSize(100, 22)
+        button:SetPoint("LEFT", x, 0)
+        button:SetText(text)
+        button:SetScript("OnClick", onClick)
+        return button
+    end
+    local instanceChecks = {}
+    local function selectedInstances()
+        if type(db.instancePickups) ~= "table" then
+            db.instancePickups = {}
+        end
+        return db.instancePickups
+    end
+    local function paintInstanceChecks()
+        local selected = selectedInstances()
+        for id, check in pairs(instanceChecks) do
+            check:SetChecked(selected[id] and true or false)
+        end
+    end
+    makeSelectButton("Select All", 0, function()
+        db.instancePickups = JustLevelFilter.SelectAllInstances(JustLevelGuides.DungeonIdList())
+        paintInstanceChecks()
+        playCheck(true)
+        if onChanged then
+            onChanged()
+        end
+    end)
+    makeSelectButton("Select None", 108, function()
+        db.instancePickups = JustLevelFilter.SelectNoInstances()
+        paintInstanceChecks()
+        playCheck(false)
+        if onChanged then
+            onChanged()
+        end
+    end)
+    local instanceHint = hintUnder(buttonRow, "Checked dungeons add their quests to the dynamic route. Unchecked ones are ignored. A dungeon guide still gathers that instance's quests, then walks you to the entrance.", 0, -4)
 
-    local avoidLabel = sectionUnder(dungeonHint, "Avoid")
+    local instanceAnchor = instanceHint
+    local choices = JustLevelGuides.DungeonChoices()
+    local lastBand
+    local bandIndex = 0
+    for i = 1, #choices do
+        local choice = choices[i]
+        if choice.band ~= lastBand then
+            lastBand = choice.band
+            bandIndex = 0
+            local band = page:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+            band:SetPoint("TOPLEFT", instanceAnchor, "BOTTOMLEFT", 0, -12)
+            band:SetText(choice.band)
+            band:SetTextColor(0.82, 0.75, 0.5)
+            instanceAnchor = band
+        end
+        local check = CreateFrame("CheckButton", "JustLevelInstance" .. choice.id, page, "InterfaceOptionsCheckButtonTemplate")
+        local col = bandIndex % 2
+        local row = math.floor(bandIndex / 2)
+        check:SetPoint("TOPLEFT", instanceAnchor, "BOTTOMLEFT", col * 250, -2 - row * 24)
+        local text = _G[check:GetName() .. "Text"]
+        local label = choice.name
+        if choice.faction == "Alliance" or choice.faction == "Horde" then
+            label = label .. " (" .. choice.faction .. ")"
+        end
+        if text then
+            text:SetText(label)
+        end
+        check.instanceId = choice.id
+        check:SetChecked(JustLevelFilter.InstanceSelected(db.instancePickups, choice.id))
+        check:SetScript("OnClick", function(self)
+            if checkGuard then
+                return
+            end
+            local selected = selectedInstances()
+            if self:GetChecked() then
+                selected[self.instanceId] = true
+            else
+                selected[self.instanceId] = nil
+            end
+            playCheck(selected[self.instanceId] and true or false)
+            if onChanged then
+                onChanged()
+            end
+        end)
+        instanceChecks[choice.id] = check
+        bandIndex = bandIndex + 1
+        if i == #choices or choices[i + 1].band ~= lastBand then
+            local rows = math.floor((bandIndex - 1) / 2) + 1
+            local spacer = CreateFrame("Frame", nil, page)
+            spacer:SetSize(1, rows * 24)
+            spacer:SetPoint("TOPLEFT", instanceAnchor, "BOTTOMLEFT", 0, 0)
+            instanceAnchor = spacer
+        end
+    end
+
+    local attune = placeCheck(instanceAnchor, "Include Attunement Chains", "attunePickups", -8)
+    local attuneHint = hintUnder(attune, "Onyxia and Molten Core key quests join the dynamic route when checked.", 28, -2)
+    instanceRefresh = function()
+        paintInstanceChecks()
+    end
+
+    local avoidLabel = sectionUnder(attuneHint, "Avoid")
     local escort = placeCheck(avoidLabel, "Escort Quests", "hideEscorts", -4)
     local repeatable = placeCheck(escort, "Repeatable Quests", "hideRepeatable", -2)
     local pvp = placeCheck(repeatable, "PvP Quests", "hidePvp", -2)
@@ -3887,6 +3989,9 @@ function JustLevelUI.SyncOptions()
     end
     if themeChoiceRefresh then
         themeChoiceRefresh()
+    end
+    if instanceRefresh then
+        instanceRefresh()
     end
     if fadeRefresh then
         fadeRefresh()

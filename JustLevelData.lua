@@ -2070,7 +2070,7 @@ local function guideCacheKey(settings, guide, origin, faction, skillStamp)
         settings.hideEscorts and "1" or "0",
         settings.hideRepeatable and "1" or "0",
         settings.hidePvp and "1" or "0",
-        settings.dungeonPickups and "1" or "0",
+        JustLevelFilter.InstancePickupStamp(settings.instancePickups, settings.attunePickups),
         tostring(settings.playerLevel),
         settings.scoreFar and "far" or "near",
         (JustLevelPath and JustLevelPath.Normalize and JustLevelPath.Normalize(JustLevelDB and JustLevelDB.pathing)) or "spf",
@@ -2338,9 +2338,32 @@ function JustLevelData.Build(settings)
         return continentA == continentB
     end
 
+    local function questDungeonIds(questId)
+        local zone = questZone(questId)
+        return JustLevelGuides.DungeonsOwning(zone, parentZone(zone))
+    end
+
+    local function pickupAllowed(questId, dungeon)
+        local attune = JustLevelGuides.IsAttuneQuest(questId)
+        if attune or dungeon then
+            return JustLevelFilter.AllowInstancePickup({
+                attune = attune,
+                dungeonIds = dungeon and questDungeonIds(questId) or nil,
+                attunePickups = settings.attunePickups,
+                instancePickups = settings.instancePickups,
+            })
+        end
+        return true
+    end
+
     local function addPickup(questId, name, level)
         local step = giverStep(questId, name, level, "pickup", origin)
         if not pickupUsable(step, origin) then
+            return
+        end
+        local dungeon = step.dungeonPickup and true or false
+        local attune = JustLevelGuides.IsAttuneQuest(questId)
+        if not pickupAllowed(questId, dungeon) then
             return
         end
         stubs[#stubs + 1] = {
@@ -2348,7 +2371,8 @@ function JustLevelData.Build(settings)
             name = name,
             level = level,
             start = step,
-            dungeon = step.dungeonPickup and true or false,
+            dungeon = dungeon,
+            attune = attune and true or false,
             hop = rankHop(origin, step),
         }
     end
@@ -2410,9 +2434,7 @@ function JustLevelData.Build(settings)
     for i = 1, #stubs do
         local stub = stubs[i]
         if stub.dungeon then
-            if settings.dungeonPickups then
-                dungeonStubs[#dungeonStubs + 1] = stub
-            end
+            dungeonStubs[#dungeonStubs + 1] = stub
         else
             worldStubs[#worldStubs + 1] = stub
         end
@@ -2476,7 +2498,7 @@ function JustLevelData.Build(settings)
         if type(level) == "number" and level > playerLevel + 1 then
             return false
         end
-        if questIsDungeon(questId) and not settings.dungeonPickups then
+        if not pickupAllowed(questId, questIsDungeon(questId)) then
             return false
         end
         local name = questName(questId)

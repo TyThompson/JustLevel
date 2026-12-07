@@ -23,7 +23,7 @@ The leveling pane opens on a **dynamic** path: every quest in your log, in the o
 Options live under Options → AddOns → JustLevel, or `/jl options`. Scroll that page when the later sections sit below the window.
 
 - Visible level range. One track sets how many levels below you and how many above you are still offered, from -10 to +10. The line names that window, and the badge names the quest levels it covers. Quests you have not picked up are left out when they sit outside it. Quests already in your log stay, so a kill goal still shows its target row while you are in the area.
-- Pick up every dungeon quest in range. Givers in your level window are added to the dynamic route. A dungeon guide still gathers that instance's quests, then walks you to the entrance.
+- Instances. **Select All** and **Select None** set every dungeon. Or tick the ones you want. Unchecked dungeons stay off the dynamic route. **Include Attunement Chains** adds Onyxia and Molten Core key quests. Off by default. A dungeon guide still gathers that instance's quests, then walks you to the entrance.
 - Avoid. **Escort Quests** starts off. **Repeatable Quests** and **PvP Quests** start on. A checked quest stays off the route, including one already in your log. Repeatable quests include dailies and weeklies.
 - Automation. **Automatically grab recommended quests** and **Automatically complete recommended quests** start off. Grab accepts a recommended pickup when its window opens. Complete turns a recommended quest in once it is ready. A reward with more than one choice waits for you.
 - Pathing. One list: **Shortest Path Forever** or **EasyFind**. Shortest Path Forever plans the route by default. EasyFind plans it through EasyFind's GPS extension. `/jl path` cycles them. `/jl path easyfind` sets one. The list still shows when the one you pick is not installed.
@@ -40,7 +40,7 @@ The window opens at a third of the screen. Drag the triangle in the bottom right
 - `/jl below N` and `/jl above N` (0–10)
 - `/jl path` cycles the pathing addon. `/jl path easyfind` sets one. `/jl path shortest` sets Shortest Path Forever.
 - `/jl arrow` toggles the pathing arrow. `/jl arrow status` says why it is hidden.
-- `/jl escort`, `/jl repeat`, and `/jl pvp` toggle those quests. `/jl dungeon` toggles picking up every dungeon quest in range.
+- `/jl escort`, `/jl repeat`, and `/jl pvp` toggle those quests. `/jl dungeon` selects every instance or none. `/jl attune` toggles attunement chains.
 - `/jl grab` and `/jl complete` toggle accepting and turning in recommended quests.
 - `/jl theme` lists the quest log colors. `/jl theme horde` sets one.
 - `/jl fade N` sets both window transparencies (0–100).

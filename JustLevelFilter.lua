@@ -699,6 +699,115 @@ function JustLevelFilter.AutoRewardChoice(count)
     return 1
 end
 
+-- Saved instance pickups: true is every dungeon, false or nil is none,
+-- and a table keeps only ids that still exist.
+function JustLevelFilter.NormalizeInstancePickups(value, dungeonIds)
+    local selected = {}
+    if type(dungeonIds) ~= "table" then
+        return selected
+    end
+    if value == true then
+        for i = 1, #dungeonIds do
+            local id = dungeonIds[i]
+            if type(id) == "string" and id ~= "" then
+                selected[id] = true
+            end
+        end
+        return selected
+    end
+    if type(value) ~= "table" then
+        return selected
+    end
+    local known = {}
+    for i = 1, #dungeonIds do
+        local id = dungeonIds[i]
+        if type(id) == "string" and id ~= "" then
+            known[id] = true
+        end
+    end
+    for id, on in pairs(value) do
+        if on and known[id] then
+            selected[id] = true
+        end
+    end
+    return selected
+end
+
+function JustLevelFilter.SelectAllInstances(dungeonIds)
+    return JustLevelFilter.NormalizeInstancePickups(true, dungeonIds)
+end
+
+function JustLevelFilter.SelectNoInstances()
+    return {}
+end
+
+function JustLevelFilter.InstanceSelected(selected, dungeonId)
+    return type(selected) == "table" and type(dungeonId) == "string" and selected[dungeonId] and true or false
+end
+
+function JustLevelFilter.AnyInstanceSelected(selected, dungeonIds)
+    if type(selected) ~= "table" or type(dungeonIds) ~= "table" then
+        return false
+    end
+    for i = 1, #dungeonIds do
+        if selected[dungeonIds[i]] then
+            return true
+        end
+    end
+    return false
+end
+
+function JustLevelFilter.AllInstancesSelected(selected, dungeonIds)
+    if type(dungeonIds) ~= "table" or #dungeonIds == 0 then
+        return false
+    end
+    if type(selected) ~= "table" then
+        return false
+    end
+    for i = 1, #dungeonIds do
+        if not selected[dungeonIds[i]] then
+            return false
+        end
+    end
+    return true
+end
+
+-- Attune chains win over dungeon ownership. A dungeon quest with no known
+-- owner stays out until the player can name it in the Instances list.
+function JustLevelFilter.AllowInstancePickup(info)
+    if type(info) ~= "table" then
+        return false
+    end
+    if info.attune then
+        return info.attunePickups and true or false
+    end
+    local ids = info.dungeonIds
+    if type(ids) ~= "table" or #ids == 0 then
+        return false
+    end
+    local selected = info.instancePickups
+    for i = 1, #ids do
+        if JustLevelFilter.InstanceSelected(selected, ids[i]) then
+            return true
+        end
+    end
+    return false
+end
+
+-- Stable cache key for which instances are on.
+function JustLevelFilter.InstancePickupStamp(selected, attunePickups)
+    local parts = {}
+    if type(selected) == "table" then
+        for id, on in pairs(selected) do
+            if on and type(id) == "string" then
+                parts[#parts + 1] = id
+            end
+        end
+        table.sort(parts)
+    end
+    return table.concat(parts, ",") .. (attunePickups and "|attune" or "")
+end
+
 function JustLevelFilter.KindLabel(kind, dungeonPickup)
     if dungeonPickup then
         return "Dungeon"

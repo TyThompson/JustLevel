@@ -592,6 +592,81 @@ function JustLevelGuides.DungeonById(id)
     return JustLevelGuides.BY_DUNGEON[id]
 end
 
+function JustLevelGuides.DungeonIdList()
+    local list = JustLevelGuides.DUNGEON_LIST or {}
+    local ids = {}
+    for i = 1, #list do
+        ids[i] = list[i].id
+    end
+    return ids
+end
+
+-- One row per dungeon for the Instances settings list, grouped by bracket.
+function JustLevelGuides.DungeonChoices()
+    local list = JustLevelGuides.DUNGEON_LIST or {}
+    local rows = {}
+    for i = 1, #list do
+        local dungeon = list[i]
+        rows[i] = {
+            id = dungeon.id,
+            name = dungeon.name,
+            minLevel = dungeon.minLevel,
+            maxLevel = dungeon.maxLevel,
+            faction = dungeon.faction,
+            band = JustLevelGuides.LevelBracket(dungeon.minLevel),
+        }
+    end
+    table.sort(rows, function(a, b)
+        if a.minLevel ~= b.minLevel then
+            return (a.minLevel or 0) < (b.minLevel or 0)
+        end
+        return (a.name or "") < (b.name or "")
+    end)
+    return rows
+end
+
+local attuneQuestCache
+local attuneQuestCount = -1
+
+local function attuneQuestSet()
+    local guides = JustLevelGuides.LIST or {}
+    if attuneQuestCache and attuneQuestCount == #guides then
+        return attuneQuestCache
+    end
+    local set = {}
+    for i = 1, #guides do
+        local guide = guides[i]
+        if guide and guide.attune then
+            local quests = guide.quests
+            if type(quests) == "table" then
+                for q = 1, #quests do
+                    local row = quests[q]
+                    local ids = row and (row.ids or { row.id })
+                    if type(ids) == "table" then
+                        for n = 1, #ids do
+                            local questId = tonumber(ids[n])
+                            if questId and questId > 0 then
+                                set[questId] = true
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    attuneQuestCache = set
+    attuneQuestCount = #guides
+    return set
+end
+
+function JustLevelGuides.IsAttuneQuest(questId)
+    questId = tonumber(questId)
+    if not questId or questId <= 0 then
+        return false
+    end
+    return attuneQuestSet()[questId] and true or false
+end
+
 -- zone id -> dungeon ids that claim it. Rebuilt when a dungeon file registers.
 local zoneOwners
 local zoneOwnerCount = -1
@@ -676,6 +751,30 @@ function JustLevelGuides.Owns(dungeon, zoneId, parentZoneId)
         return true
     end
     return false
+end
+
+-- Dungeon ids that claim this quest's zone. Empty when the zone is unknown.
+function JustLevelGuides.DungeonsOwning(zoneId, parentZoneId)
+    local owners = zoneOwnerMap()
+    local seen, list = {}, {}
+    local function claim(id)
+        local bucket = id and owners[id]
+        if not bucket then
+            return
+        end
+        for i = 1, #bucket do
+            local dungeonId = bucket[i]
+            if not seen[dungeonId] then
+                seen[dungeonId] = true
+                list[#list + 1] = dungeonId
+            end
+        end
+    end
+    claim(zoneId)
+    if parentZoneId and parentZoneId ~= zoneId then
+        claim(parentZoneId)
+    end
+    return list
 end
 
 local function levelBlurb(def)

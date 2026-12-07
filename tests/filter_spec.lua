@@ -907,6 +907,19 @@ for i = 1, #JustLevelGuides.DUNGEON_LIST do
 end
 check("dungeon guides are unique, leveled, and have an entrance", levelOrder)
 
+do
+local dungeonIds = JustLevelGuides.DungeonIdList()
+check("dungeon ids match the registered list", #dungeonIds == #JustLevelGuides.DUNGEON_LIST and dungeonIds[1] == JustLevelGuides.DUNGEON_LIST[1].id)
+local choices = JustLevelGuides.DungeonChoices()
+check("instance choices cover every dungeon", #choices == #JustLevelGuides.DUNGEON_LIST)
+check("instance choices start in the first bracket", choices[1].band == "1-19" and choices[1].id ~= nil)
+local rfcOwners = JustLevelGuides.DungeonsOwning(2437)
+check("ragefire owns its area", #rfcOwners == 1 and rfcOwners[1] == "rfc")
+check("an outdoor zone owns no dungeon", #JustLevelGuides.DungeonsOwning(12) == 0)
+check("molten core attune is an attune quest", JustLevelGuides.IsAttuneQuest(7848) and JustLevelGuides.IsAttuneQuest(7487))
+check("a normal dungeon quest is not attune", not JustLevelGuides.IsAttuneQuest(109) and not JustLevelGuides.IsAttuneQuest(nil))
+end
+
 check("a dungeon enters its decade", JustLevelGuides.LevelBracket(1) == "1-19" and JustLevelGuides.LevelBracket(19) == "1-19" and JustLevelGuides.LevelBracket(20) == "20-29")
 check("endgame dungeons share 50-60", JustLevelGuides.LevelBracket(50) == "50-60" and JustLevelGuides.LevelBracket(60) == "50-60")
 
@@ -1581,6 +1594,22 @@ check("a pickup is recommended to grab", #grab == 1 and grab[1].questId == 7)
 check("a turn-in with work left is not ready", complete[1].questId == 18 and #complete == 1)
 check("one reward is taken", JustLevelFilter.AutoRewardChoice(0) == 1 and JustLevelFilter.AutoRewardChoice(1) == 1)
 check("several rewards wait", JustLevelFilter.AutoRewardChoice(3) == nil)
+
+local none = JustLevelFilter.NormalizeInstancePickups(false, { "rfc", "wc" })
+check("false instance pickups are none", next(none) == nil)
+local all = JustLevelFilter.NormalizeInstancePickups(true, { "rfc", "wc" })
+check("true instance pickups are every dungeon", all.rfc and all.wc and not all.deadmines)
+local kept = JustLevelFilter.NormalizeInstancePickups({ rfc = true, gone = true }, { "rfc", "wc" })
+check("unknown instance ids are dropped", kept.rfc and not kept.gone and not kept.wc)
+check("select all fills the list", JustLevelFilter.AllInstancesSelected(JustLevelFilter.SelectAllInstances({ "rfc", "wc" }), { "rfc", "wc" }))
+check("select none clears the list", not JustLevelFilter.AnyInstanceSelected(JustLevelFilter.SelectNoInstances(), { "rfc" }))
+check("an attune pickup needs the attune toggle", JustLevelFilter.AllowInstancePickup({ attune = true, attunePickups = true }) and not JustLevelFilter.AllowInstancePickup({ attune = true, attunePickups = false }))
+check("a dungeon pickup needs that instance", JustLevelFilter.AllowInstancePickup({ dungeonIds = { "rfc" }, instancePickups = { rfc = true } }))
+check("an unselected dungeon is ignored", not JustLevelFilter.AllowInstancePickup({ dungeonIds = { "rfc" }, instancePickups = { wc = true } }))
+check("an unknown dungeon owner is ignored", not JustLevelFilter.AllowInstancePickup({ dungeonIds = {}, instancePickups = { rfc = true } }))
+check("attune wins over dungeon ownership", not JustLevelFilter.AllowInstancePickup({ attune = true, dungeonIds = { "brd" }, instancePickups = { brd = true }, attunePickups = false }))
+check("the instance stamp names the selection", JustLevelFilter.InstancePickupStamp({ wc = true, rfc = true }, true) == "rfc,wc|attune")
+check("an empty instance stamp is blank", JustLevelFilter.InstancePickupStamp({}, false) == "")
 end
 finishedChainChecks()
 
