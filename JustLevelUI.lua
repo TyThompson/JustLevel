@@ -482,7 +482,7 @@ end
 function JustLevelUI.LevelTickLabel(offset)
     offset = math.floor(tonumber(offset) or 0)
     if offset == 0 then
-        return "Current (0)"
+        return "0"
     end
     if offset > 0 then
         return "+" .. offset
@@ -3372,7 +3372,7 @@ function JustLevelUI.BuildOptions()
 
     local widget = CreateFrame("Frame", "JustLevelRange", page)
     widget:SetPoint("TOPLEFT", intro, "BOTTOMLEFT", 0, -14)
-    widget:SetSize(TRACK_W, 112)
+    widget:SetSize(TRACK_W, 86)
 
     local caption = widget:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
     caption:SetPoint("TOPLEFT", 0, 0)
@@ -3419,33 +3419,20 @@ function JustLevelUI.BuildOptions()
     local ticks = JustLevelUI.LevelTicks(JustLevelFilter.LEVEL_SPAN)
     for i = 1, #ticks do
         local offset = ticks[i]
-        if offset ~= 0 then
-            local label = widget:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-            label:SetText(JustLevelUI.LevelTickLabel(offset))
+        local label = widget:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        label:SetText(JustLevelUI.LevelTickLabel(offset))
+        if offset == 0 then
+            label:SetTextColor(RANGE_YELLOW[1], RANGE_YELLOW[2], RANGE_YELLOW[3])
+        else
             label:SetTextColor(0.62, 0.66, 0.72)
-            label:SetPoint("TOP", track, "BOTTOMLEFT", xFor(offset), -8)
         end
+        label:SetPoint("TOP", track, "BOTTOMLEFT", xFor(offset), -4)
     end
-    local currentBadge = CreateFrame("Frame", nil, widget, "BackdropTemplate")
-    currentBadge:SetSize(84, 16)
-    currentBadge:SetBackdrop({
-        bgFile = "Interface/ChatFrame/ChatFrameBackground",
-        edgeFile = "Interface/Tooltips/UI-Tooltip-Border",
-        tile = true, tileSize = 16, edgeSize = 8,
-        insets = { left = 2, right = 2, top = 2, bottom = 2 },
-    })
-    currentBadge:SetBackdropColor(0.12, 0.1, 0.04, 0.95)
-    currentBadge:SetBackdropBorderColor(0.83, 0.66, 0.22, 0.95)
-    currentBadge:SetPoint("TOP", track, "BOTTOMLEFT", xFor(0), -4)
-    local currentText = currentBadge:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    currentText:SetPoint("CENTER", 0, 0)
-    currentText:SetText(JustLevelUI.LevelTickLabel(0))
-    currentText:SetTextColor(RANGE_YELLOW[1], RANGE_YELLOW[2], RANGE_YELLOW[3])
 
     local function legendDot(x, color, text)
         local dot = widget:CreateTexture(nil, "ARTWORK")
         dot:SetSize(8, 8)
-        dot:SetPoint("BOTTOMLEFT", x, 2)
+        dot:SetPoint("TOPLEFT", track, "BOTTOMLEFT", x, -20)
         colorTexture(dot, color[1], color[2], color[3], 1)
         local label = widget:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
         label:SetPoint("LEFT", dot, "RIGHT", 4, 0)

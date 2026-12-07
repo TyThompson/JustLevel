@@ -1601,7 +1601,7 @@ check("the range colors the two ends", JustLevelUI.LevelRangeColored(3, 4):find(
 check("absolute levels follow the player", JustLevelUI.AbsoluteLevelText(35, 3, 4) == "(Levels 32 - 39)")
 check("absolute levels do not go below 1", JustLevelUI.AbsoluteLevelText(2, 10, 1) == "(Levels 1 - 3)")
 check("the legend names the player level", JustLevelUI.LevelLegend(35) == "Your level (35)")
-check("the track ends are the span", JustLevelUI.LevelTickLabel(-10) == "-10" and JustLevelUI.LevelTickLabel(0) == "Current (0)" and JustLevelUI.LevelTickLabel(5) == "+5")
+check("the track ends are the span", JustLevelUI.LevelTickLabel(-10) == "-10" and JustLevelUI.LevelTickLabel(0) == "0" and JustLevelUI.LevelTickLabel(5) == "+5")
 check("the center of the track is the player", math.abs(JustLevelUI.LevelTrackFraction(0) - 0.5) < 0.001)
 check("ten below sits on the left end", JustLevelUI.LevelTrackFraction(-10) == 0 and JustLevelUI.LevelTrackFraction(10) == 1)
 check("a low drag cannot cross the player", JustLevelUI.HandleOffset("below", 0.8) == 0 and JustLevelUI.HandleOffset("below", 0.35) == 3)
