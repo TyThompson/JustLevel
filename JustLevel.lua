@@ -100,9 +100,8 @@ local function copyDefaults()
     JustLevelDB.transparency = math.max(0, math.min(100, math.floor(transparency + 0.5)))
     local targetTransparency = tonumber(JustLevelDB.targetTransparency) or DEFAULTS.targetTransparency
     JustLevelDB.targetTransparency = math.max(0, math.min(100, math.floor(targetTransparency + 0.5)))
-    local tabs, active = JustLevelGuides.NormalizeTabs(JustLevelDB.tabs, JustLevelDB.guide)
-    JustLevelDB.tabs = tabs
-    JustLevelDB.guide = active
+    -- Open guides are saved for this character. The account fields are the live copy.
+    JustLevelGuides.UseCharacterGuides(JustLevelDB)
 end
 
 local function say(text)
@@ -1416,6 +1415,7 @@ local function setGuide(id)
         tabs[#tabs + 1] = id
     end
     JustLevelDB.guide = id
+    JustLevelGuides.StoreCharacter(JustLevelDB)
     routeKey = nil
     if JustLevelUI.RefreshChrome then
         JustLevelUI.RefreshChrome()

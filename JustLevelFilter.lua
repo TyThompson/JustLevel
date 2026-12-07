@@ -296,6 +296,118 @@ function JustLevelFilter.WithSkipped(steps, skip)
     return active
 end
 
+-- The zone the player is standing in. A cave matches that zone. A dungeon
+-- does not borrow the zone outside its door, and the continent is not a zone.
+-- typeOf returns "zone", "dungeon", "micro", "continent", or nil.
+function JustLevelFilter.SameZone(stepMap, playerMap, parentOf, typeOf)
+    stepMap = tonumber(stepMap)
+    playerMap = tonumber(playerMap)
+    if not stepMap or not playerMap or stepMap <= 0 or playerMap <= 0 then
+        return false
+    end
+    if stepMap == playerMap then
+        return true
+    end
+    if type(parentOf) ~= "function" then
+        return false
+    end
+    local function parent(id)
+        local above = tonumber(parentOf(id))
+        if not above or above <= 0 or above == id then
+            return nil
+        end
+        return above
+    end
+    local function kindOf(id)
+        if type(typeOf) ~= "function" then
+            return nil
+        end
+        return typeOf(id)
+    end
+    local function countsAsZone(id)
+        local kind = kindOf(id)
+        if kind == nil then
+            return true
+        end
+        return kind == "zone" or kind == "dungeon"
+    end
+    local stepParent = parent(stepMap)
+    local playerParent = parent(playerMap)
+    if stepParent == playerMap and countsAsZone(playerMap) then
+        local stepKind = kindOf(stepMap)
+        if stepKind ~= "dungeon" then
+            return true
+        end
+    end
+    if playerParent == stepMap and countsAsZone(stepMap) then
+        if kindOf(playerMap) ~= "dungeon" then
+            return true
+        end
+    end
+    if stepParent and playerParent and stepParent == playerParent and countsAsZone(stepParent) then
+        -- No type: that shared parent is as likely a continent as a zone.
+        if type(typeOf) ~= "function" then
+            return false
+        end
+        local stepKind = kindOf(stepMap)
+        local playerKind = kindOf(playerMap)
+        if stepKind == "dungeon" or playerKind == "dungeon" then
+            return false
+        end
+        return true
+    end
+    return false
+end
+
+-- One row per manually skipped quest whose work is in this zone, in list
+-- order. Those steps, and skipped steps that belong to another zone, leave
+-- the main list. A skipped step with no map at all stays on the list so it
+-- can still be restored. hidden is keyed by the step table.
+function JustLevelFilter.SplitSkipped(steps, playerMap, parentOf, typeOf)
+    local panel, hidden = {}, {}
+    local inZone, hasMap = {}, {}
+    local function token(step, index)
+        local id = tonumber(step.questId) or 0
+        if id > 0 then
+            return "q" .. id
+        end
+        if type(step.key) == "string" and step.key ~= "" then
+            return "k" .. step.key
+        end
+        return "i" .. index
+    end
+    for i = 1, #(steps or {}) do
+        local step = steps[i]
+        if type(step) == "table" and step.skipped then
+            local key = token(step, i)
+            local map = tonumber(step.map)
+            if map and map > 0 then
+                hasMap[key] = true
+                if not inZone[key] and JustLevelFilter.SameZone(map, playerMap, parentOf, typeOf) then
+                    inZone[key] = step
+                end
+            end
+        end
+    end
+    local emitted = {}
+    for i = 1, #(steps or {}) do
+        local step = steps[i]
+        if type(step) == "table" and step.skipped then
+            local key = token(step, i)
+            if inZone[key] then
+                hidden[step] = true
+                if not emitted[key] then
+                    emitted[key] = true
+                    panel[#panel + 1] = inZone[key]
+                end
+            elseif hasMap[key] then
+                hidden[step] = true
+            end
+        end
+    end
+    return panel, hidden
+end
+
 -- The pane opens at a third of the screen, and never smaller than a short list.
 function JustLevelFilter.DefaultPaneSize(screenW, screenH)
     screenW = tonumber(screenW) or 0
@@ -576,6 +688,124 @@ function JustLevelFilter.QuestAcceptable(facts, ctx)
         return false
     end
     return true
+end
+
+-- Prerequisites the game enforces and QuestieDB does not list.
+-- An Apple Treat is accepted only after Applejack Still is flagged complete.
+local EXTRA_PREQUESTS = {
+    [91738] = { 91736 },
+}
+
+function JustLevelFilter.WithExtraPrequests(questId, facts)
+    local extra = EXTRA_PREQUESTS[tonumber(questId) or 0]
+    if type(facts) ~= "table" or not extra then
+        return facts
+    end
+    local single = {}
+    local seen = {}
+    local function add(id)
+        id = tonumber(id) or 0
+        if id > 0 and not seen[id] then
+            seen[id] = true
+            single[#single + 1] = id
+        end
+    end
+    local existing = facts.preSingle
+    if type(existing) == "table" then
+        for i = 1, #existing do
+            add(existing[i])
+        end
+    end
+    local before = #single
+    for i = 1, #extra do
+        add(extra[i])
+    end
+    if #single == before then
+        return facts
+    end
+    local copy = {}
+    for key, value in pairs(facts) do
+        copy[key] = value
+    end
+    copy.preSingle = single
+    return copy
+end
+
+-- A follow-up the player cannot accept yet is replaced by prerequisites they
+-- can be sent to do. Nil keeps the follow-up off the route: another rule
+-- blocks it, or a required prerequisite has no place (canGet is false).
+function JustLevelFilter.PrerequisitePickups(facts, ctx, canGet)
+    if type(facts) ~= "table" or type(ctx) ~= "table" or type(canGet) ~= "function" then
+        return nil
+    end
+    if JustLevelFilter.QuestAcceptable(facts, ctx) then
+        return nil
+    end
+    local open = {}
+    for key, value in pairs(facts) do
+        open[key] = value
+    end
+    open.preGroup = nil
+    open.preSingle = nil
+    if not JustLevelFilter.QuestAcceptable(open, ctx) then
+        return nil
+    end
+    local done = ctx.done or function()
+        return false
+    end
+    local function finished(id)
+        id = tonumber(id) or 0
+        return id > 0 and done(id) and true or false
+    end
+    local group = listed(facts.preGroup)
+    local single = listed(facts.preSingle)
+    local unfinished = {}
+    for i = 1, #group do
+        if not finished(group[i]) then
+            unfinished[#unfinished + 1] = tonumber(group[i])
+        end
+    end
+    local anySingle = false
+    for i = 1, #single do
+        if finished(single[i]) then
+            anySingle = true
+            break
+        end
+    end
+    if #unfinished == 0 and (#single == 0 or anySingle) then
+        return nil
+    end
+    local offer = {}
+    local seen = {}
+    local function take(id)
+        id = tonumber(id) or 0
+        if id <= 0 or seen[id] or not canGet(id) then
+            return false
+        end
+        seen[id] = true
+        offer[#offer + 1] = id
+        return true
+    end
+    for i = 1, #unfinished do
+        if not take(unfinished[i]) then
+            return nil
+        end
+    end
+    if #single > 0 and not anySingle then
+        local found = false
+        for i = 1, #single do
+            if take(single[i]) then
+                found = true
+            end
+        end
+        if not found then
+            return nil
+        end
+    end
+    if #offer == 0 then
+        return nil
+    end
+    return offer
 end
 
 -- info.tagId 84 and the name "Escort" are the client quest tag.

@@ -196,6 +196,135 @@ function JustLevelGuides.MigrateSaved(db)
     table.insert(tabs, 1, JustLevelGuides.DYNAMIC)
 end
 
+-- Open tabs belong to one character. The account list from older versions is
+-- lifted off once and kept by the first character who logs in.
+local activeCharacter
+
+local function copyList(list)
+    if type(list) ~= "table" then
+        return nil
+    end
+    local out = {}
+    for i = 1, #list do
+        out[i] = list[i]
+    end
+    return out
+end
+
+-- Same identity the flight cache uses, so one character keeps one saved list.
+local function characterKey()
+    if UnitGUID then
+        local ok, guid = pcall(UnitGUID, "player")
+        if ok and type(guid) == "string" and guid ~= "" then
+            return guid
+        end
+    end
+    if not UnitName then
+        return nil
+    end
+    local name = UnitName("player")
+    if type(name) ~= "string" or name == "" then
+        return nil
+    end
+    local realm = (GetRealmName and GetRealmName()) or ""
+    return name .. "-" .. realm
+end
+
+-- Take the shared tabs off the account fields once. A later character's list
+-- must not be read as that old shared list.
+local function detachAccountGuides(db)
+    if db.characterGuides then
+        return
+    end
+    db.characterGuides = true
+    if not db.guidesClaimed then
+        db.legacyGuideTabs = copyList(db.tabs)
+        db.legacyGuide = db.guide
+    end
+    db.tabs = nil
+    db.guide = nil
+end
+
+local function bindCharacter(db, key)
+    if type(db.characters) ~= "table" then
+        db.characters = {}
+    end
+    local record = db.characters[key]
+    if type(record) ~= "table" then
+        record = {}
+        if not db.guidesClaimed then
+            record.tabs = copyList(db.legacyGuideTabs)
+            record.guide = db.legacyGuide
+            db.guidesClaimed = true
+            db.legacyGuideTabs = nil
+            db.legacyGuide = nil
+        end
+        db.characters[key] = record
+    end
+    db.tabs = copyList(record.tabs)
+    db.guide = record.guide
+    activeCharacter = key
+end
+
+-- Writes the open tabs and the selected guide back to that character.
+function JustLevelGuides.StoreCharacter(db, key)
+    if type(db) ~= "table" then
+        return false
+    end
+    if type(key) ~= "string" or key == "" then
+        key = activeCharacter
+    end
+    if type(key) ~= "string" or key == "" then
+        key = characterKey()
+    end
+    if type(key) ~= "string" or key == "" then
+        return false
+    end
+    if type(db.characters) ~= "table" then
+        db.characters = {}
+    end
+    local record = db.characters[key]
+    if type(record) ~= "table" then
+        record = {}
+        db.characters[key] = record
+    end
+    record.tabs = copyList(db.tabs)
+    record.guide = db.guide
+    activeCharacter = key
+    return true
+end
+
+-- Puts this character's open guides on db.tabs and db.guide.
+-- A character who has never saved a list starts on Leveling.
+-- The account-wide list from older versions is kept by the first character
+-- who logs in, then dropped, so the rest of the account does not inherit it.
+-- When the character is not known yet, the pane shows Leveling and that list waits.
+-- key nil asks who is logged in. Returns false when nobody is.
+function JustLevelGuides.UseCharacterGuides(db, key)
+    if type(db) ~= "table" then
+        return false
+    end
+    JustLevelGuides.MigrateSaved(db)
+    detachAccountGuides(db)
+    if key == nil then
+        key = characterKey()
+    end
+    if type(key) ~= "string" or key == "" then
+        activeCharacter = nil
+        local tabs, active = JustLevelGuides.NormalizeTabs(nil, nil)
+        db.tabs = tabs
+        db.guide = active
+        return false
+    end
+    bindCharacter(db, key)
+    JustLevelGuides.MigrateSaved(db)
+    local tabs, active = JustLevelGuides.NormalizeTabs(db.tabs, db.guide)
+    db.tabs = tabs
+    db.guide = active
+    JustLevelGuides.StoreCharacter(db, key)
+    return true
+end
+
 local function contains(haystack, needle)
     if needle == "" then
         return true
