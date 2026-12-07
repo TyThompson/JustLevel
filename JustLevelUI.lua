@@ -63,9 +63,10 @@ local questMenuButtons = {}
 local openQuestMenu
 local TARGET_ICON = "Interface\\Icons\\Ability_Hunter_SniperShot"
 -- A guide icon sits on the left of a guide card and of its tab.
--- Professions use the spellbook icon. Class chains use the class icon.
--- Extra and Onyxia use the reward item's icon. Hovering that icon shows the
--- item tooltip. The tab grows by the icon plus the gap so the name keeps its room.
+-- Professions use the spellbook icon. Class chains use the class icon, and a
+-- spell or item that chain hands out sits to the right of it. Extra and
+-- Onyxia use the reward item's icon. Hovering a reward shows its tooltip.
+-- The tab grows by each icon plus the gap so the name keeps its room.
 local GUIDE_ICON_ROW = 16
 local GUIDE_ICON_TAB = 14
 local GUIDE_ICON_GAP = 4
@@ -663,10 +664,13 @@ end
 
 -- Width of one guide tab. An icon on the left adds its own width and the gap
 -- after it, and the floor and the cap move with it so the name is unchanged.
-function JustLevelUI.TabWidth(name, icon)
+function JustLevelUI.TabWidth(name, icon, rewardIcon)
     local pad = 0
     if type(icon) == "string" and icon ~= "" then
-        pad = GUIDE_ICON_TAB + GUIDE_ICON_GAP
+        pad = pad + GUIDE_ICON_TAB + GUIDE_ICON_GAP
+    end
+    if type(rewardIcon) == "string" and rewardIcon ~= "" then
+        pad = pad + GUIDE_ICON_TAB + GUIDE_ICON_GAP
     end
     name = tostring(name or "")
     local w = 36 + pad + math.min(#name, 22) * 6
@@ -690,13 +694,27 @@ local function makeGuideIcon(parent)
     hit.texture:SetAllPoints()
     hit.texture:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     hit:SetScript("OnEnter", function(self)
-        local itemId = self.itemId
-        if type(itemId) ~= "number" or itemId <= 0 or not GameTooltip then
+        local id = self.tipId
+        if type(id) ~= "number" or id <= 0 or not GameTooltip then
             return
         end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetHyperlink("item:" .. itemId)
-        GameTooltip:Show()
+        local shown = false
+        if self.tipKind == "spell" then
+            if GameTooltip.SetSpellByID then
+                shown = pcall(GameTooltip.SetSpellByID, GameTooltip, id)
+            end
+            if not shown then
+                shown = pcall(GameTooltip.SetHyperlink, GameTooltip, "spell:" .. id)
+            end
+        else
+            shown = pcall(GameTooltip.SetHyperlink, GameTooltip, "item:" .. id)
+        end
+        if shown then
+            GameTooltip:Show()
+        else
+            GameTooltip:Hide()
+        end
     end)
     hit:SetScript("OnLeave", function()
         if GameTooltip then
@@ -713,11 +731,17 @@ local function makeGuideIcon(parent)
     return hit
 end
 
--- Draws the guide icon on the left. Returns the left inset for the text beside it.
--- itemId is the reward item; hovering then shows that item's tooltip.
-local function placeGuideIcon(hit, path, left, size, itemId)
+-- Draws one guide icon. Returns the left inset for whatever sits beside it.
+-- tip is an item id, or { kind = "spell"|"item", id = n }. Hovering then
+-- shows that spell or item. The class crest passes no tip.
+local function placeGuideIcon(hit, path, left, size, tip)
+    if not hit then
+        return left
+    end
+    hit.itemId = nil
+    hit.tipKind = nil
+    hit.tipId = nil
     if type(path) ~= "string" or path == "" then
-        hit.itemId = nil
         hit:EnableMouse(false)
         hit:Hide()
         return left
@@ -726,15 +750,45 @@ local function placeGuideIcon(hit, path, left, size, itemId)
     hit:ClearAllPoints()
     hit:SetSize(size, size)
     hit:SetPoint("LEFT", left, 0)
-    if type(itemId) == "number" and itemId > 0 then
-        hit.itemId = itemId
+    local kind, id
+    if type(tip) == "number" and tip > 0 then
+        kind, id = "item", tip
+    elseif type(tip) == "table" and type(tip.id) == "number" and tip.id > 0 then
+        kind = tip.kind == "spell" and "spell" or "item"
+        id = tip.id
+    end
+    if id then
+        hit.tipKind = kind
+        hit.tipId = id
+        hit.itemId = kind == "item" and id or nil
         hit:EnableMouse(true)
     else
-        hit.itemId = nil
         hit:EnableMouse(false)
     end
     hit:Show()
     return left + size + GUIDE_ICON_GAP
+end
+
+-- Class crest, then the spell or item the chain hands out. Extra guides keep
+-- the reward on the single icon via guide.item.
+local function placeGuidePair(iconHit, rewardHit, guide, left, size)
+    local textLeft = placeGuideIcon(iconHit, guide and guide.icon, left, size, guide and guide.item)
+    local reward = guide and guide.reward
+    local rewardPath = type(reward) == "table" and JustLevelGuides.RewardTexture(reward) or nil
+    if type(rewardPath) == "string" and rewardPath ~= "" then
+        textLeft = placeGuideIcon(rewardHit, rewardPath, textLeft, size, reward)
+    else
+        placeGuideIcon(rewardHit, nil, textLeft, size, nil)
+    end
+    return textLeft
+end
+
+local function rewardIcon(guide)
+    local reward = guide and guide.reward
+    if type(reward) ~= "table" then
+        return nil
+    end
+    return JustLevelGuides.RewardTexture(reward)
 end
 
 local refreshTabs
@@ -891,6 +945,7 @@ local function ensureOverflowButton(index)
     button = CreateFrame("Button", nil, overflowMenu, "BackdropTemplate")
     button:SetHeight(22)
     button.icon = makeGuideIcon(button)
+    button.reward = makeGuideIcon(button)
     button.label = button:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     button.label:SetJustifyH("LEFT")
     button.label:SetWordWrap(false)
@@ -952,6 +1007,9 @@ local function fillOverflow(side)
         if type(guide.icon) == "string" and guide.icon ~= "" then
             w = w + GUIDE_ICON_TAB + GUIDE_ICON_GAP
         end
+        if type(rewardIcon(guide)) == "string" then
+            w = w + GUIDE_ICON_TAB + GUIDE_ICON_GAP
+        end
         if w > widest then
             widest = w
         end
@@ -964,7 +1022,7 @@ local function fillOverflow(side)
         local button = ensureOverflowButton(i)
         local guide = JustLevelGuides.ById(ids[i])
         button.guideId = ids[i]
-        local textLeft = placeGuideIcon(button.icon, guide.icon, 8, GUIDE_ICON_TAB, guide.item)
+        local textLeft = placeGuidePair(button.icon, button.reward, guide, 8, GUIDE_ICON_TAB)
         button.label:ClearAllPoints()
         button.label:SetPoint("LEFT", textLeft, 0)
         button.label:SetPoint("RIGHT", -8, 0)
@@ -1039,6 +1097,7 @@ local function createTab()
     tab:RegisterForClicks("LeftButtonUp", "MiddleButtonUp")
     paint(tab, 0.11, 0.11, 0.12, 0.92)
     tab.icon = makeGuideIcon(tab)
+    tab.reward = makeGuideIcon(tab)
     tab.label = tab:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     tab.label:SetJustifyH("LEFT")
     tab.label:SetWordWrap(false)
@@ -1094,6 +1153,30 @@ refreshTabs = function()
         return
     end
     tabsRefreshing = true
+    -- A saved tab for a class card that was folded into a longer chain opens that chain.
+    if JustLevelGuides.Canonical and type(db.tabs) == "table" then
+        local seen, kept = {}, {}
+        local changed = false
+        for i = 1, #db.tabs do
+            local id = JustLevelGuides.Canonical(db.tabs[i])
+            if id ~= db.tabs[i] then
+                changed = true
+            end
+            if type(id) == "string" and not seen[id] then
+                seen[id] = true
+                kept[#kept + 1] = id
+            end
+        end
+        if changed then
+            db.tabs = kept
+        end
+        if type(db.guide) == "string" then
+            local guideId = JustLevelGuides.Canonical(db.guide)
+            if guideId ~= db.guide then
+                db.guide = guideId
+            end
+        end
+    end
     local tabs = db.tabs or {}
     local paneWidth = pane and pane:GetWidth() or 0
     if paneWidth < 40 then
@@ -1104,7 +1187,7 @@ refreshTabs = function()
     local widths = {}
     for i = 1, #tabs do
         local guide = JustLevelGuides.ById(tabs[i])
-        widths[i] = JustLevelUI.TabWidth(guide.name or tabs[i], guide.icon)
+        widths[i] = JustLevelUI.TabWidth(guide.name or tabs[i], guide.icon, rewardIcon(guide))
     end
     local activeIndex
     for i = 1, #tabs do
@@ -1172,7 +1255,7 @@ refreshTabs = function()
         local id = tabs[i]
         local guide = JustLevelGuides.ById(id)
         tab.guideId = id
-        local textLeft = placeGuideIcon(tab.icon, guide.icon, 8, GUIDE_ICON_TAB, guide.item)
+        local textLeft = placeGuidePair(tab.icon, tab.reward, guide, 8, GUIDE_ICON_TAB)
         tab.label:ClearAllPoints()
         tab.label:SetPoint("LEFT", textLeft, 0)
         tab.label:SetPoint("RIGHT", tab.close, "LEFT", -2, 0)
@@ -2452,6 +2535,7 @@ local function ensurePickerRow(index)
     row.folderHit:SetTexture("Interface\\ChatFrame\\ChatFrameBackground")
     row.folderHit:Hide()
     row.icon = makeGuideIcon(row)
+    row.reward = makeGuideIcon(row)
     row.label = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     row.label:SetJustifyH("LEFT")
     row.label:SetWordWrap(false)
@@ -2608,9 +2692,8 @@ refreshPicker = function()
                 row.folderHit:SetVertexColor(0.45, 0.36, 0.16, 0.28)
                 row.folderHit:Show()
             end
-            row.icon.itemId = nil
-            row.icon:EnableMouse(false)
-            row.icon:Hide()
+            placeGuideIcon(row.icon, nil, 8, GUIDE_ICON_ROW, nil)
+            placeGuideIcon(row.reward, nil, 8, GUIDE_ICON_ROW, nil)
             row.label:SetPoint("LEFT", 6, 0)
             row.label:SetPoint("RIGHT", -6, 0)
             row.label:SetText((spec.open and "-  " or "+  ") .. spec.text)
@@ -2640,7 +2723,7 @@ refreshPicker = function()
                 sectionWidth = minWidth
             end
             local inset = -(8 + sectionWidth + 10)
-            local textLeft = placeGuideIcon(row.icon, guide.icon, 8, GUIDE_ICON_ROW, guide.item)
+            local textLeft = placeGuidePair(row.icon, row.reward, guide, 8, GUIDE_ICON_ROW)
             row.label:SetPoint("TOPLEFT", textLeft, -3)
             row.label:SetPoint("TOPRIGHT", inset, -3)
             row.blurb:SetPoint("BOTTOMLEFT", textLeft, 4)

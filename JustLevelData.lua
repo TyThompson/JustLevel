@@ -3294,9 +3294,12 @@ function JustLevelData.Build(settings)
         player.faction = faction
     end
     local guide = settings.guide or JustLevelGuides.DYNAMIC
+    if JustLevelGuides.Canonical then
+        guide = JustLevelGuides.Canonical(guide)
+    end
     local selected = JustLevelGuides.ById(guide)
     local questGuide = (selected.quests and selected.id == guide) and selected or nil
-    if type(settings.guide) ~= "string" or selected.id ~= settings.guide then
+    if type(guide) ~= "string" or selected.id ~= guide then
         guide = JustLevelGuides.DYNAMIC
         questGuide = nil
     end

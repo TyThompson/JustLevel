@@ -76,7 +76,21 @@ local function copyPlace(place)
     return { map = place.map, x = place.x, y = place.y, where = place.where }
 end
 
+-- A class card that was folded into the chain it requires keeps its old id here.
+function JustLevelGuides.Canonical(id)
+    if type(id) ~= "string" then
+        return id
+    end
+    local alias = JustLevelGuides.CLASS_ALIAS
+    local nextId = type(alias) == "table" and alias[id] or nil
+    if type(nextId) == "string" then
+        return nextId
+    end
+    return id
+end
+
 function JustLevelGuides.ById(id)
+    id = JustLevelGuides.Canonical(id)
     for i = 1, #JustLevelGuides.LIST do
         if JustLevelGuides.LIST[i].id == id then
             return JustLevelGuides.LIST[i]
@@ -91,6 +105,42 @@ function JustLevelGuides.ById(id)
         end
     end
     return JustLevelGuides.LIST[1]
+end
+
+-- Texture for a spell or item a class chain hands out. The live client wins
+-- when the icon is cached; the stored path covers the first paint.
+function JustLevelGuides.RewardTexture(reward)
+    if type(reward) ~= "table" or type(reward.id) ~= "number" or reward.id <= 0 then
+        return nil
+    end
+    local texture
+    if reward.kind == "spell" then
+        if GetSpellTexture then
+            local ok, tex = pcall(GetSpellTexture, reward.id)
+            if ok then
+                texture = tex
+            end
+        end
+        if (type(texture) ~= "string" or texture == "") and C_Spell and C_Spell.GetSpellTexture then
+            local ok, tex = pcall(C_Spell.GetSpellTexture, reward.id)
+            if ok then
+                texture = tex
+            end
+        end
+    elseif reward.kind == "item" then
+        if GetItemIcon then
+            texture = GetItemIcon(reward.id)
+        elseif C_Item and C_Item.GetItemIconByID then
+            texture = C_Item.GetItemIconByID(reward.id)
+        end
+    end
+    if type(texture) == "string" and texture ~= "" then
+        return texture
+    end
+    if type(reward.icon) == "string" and reward.icon ~= "" then
+        return reward.icon
+    end
+    return nil
 end
 
 function JustLevelGuides.Note(id, faction, playerLevel, done, logged, count)
@@ -1324,6 +1374,7 @@ end
 -- done[questId] is turned in. logged[questId] is in the log.
 -- ready[questId] is in the log and complete.
 function JustLevelGuides.ClassChain(id, player, done, logged, ready)
+    id = JustLevelGuides.Canonical(id)
     local guide = JustLevelGuides.ById(id)
     if not guide or guide.id ~= id or not guide.quests then
         return {}
