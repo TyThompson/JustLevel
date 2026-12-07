@@ -1823,6 +1823,11 @@ ShortestPathForever.API.Guidance = function()
 end
 local stepped = JustLevelArrow.AimPlace({ { map = 1429, x = 0.1, y = 0.2, title = "Step", routeTitle = "Wolves" } }, "spf")
 check("a quiet guidance falls back to the step", stepped and stepped.source == "step" and stepped.title == "Wolves" and stepped.x == 0.1)
+local afterSkip = JustLevelArrow.AimPlace({
+    { skipped = true, map = 1429, x = 0.9, y = 0.9, title = "Done" },
+    { map = 1429, x = 0.1, y = 0.2, title = "Next", routeTitle = "Next" },
+}, "spf")
+check("a skipped step is not the aim", afterSkip and afterSkip.title == "Next")
 
 gpsDest = { mapID = 1431, x = 0.7, y = 0.8, name = "GPS" }
 local gpsAim = JustLevelArrow.AimPlace({ { map = 1429, x = 0.1, y = 0.2, title = "Step" } }, "easyfind")
