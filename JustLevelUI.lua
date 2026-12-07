@@ -450,8 +450,9 @@ function JustLevelUI.ThemeBorder(id)
     return r * 0.5, g * 0.48, b * 0.35
 end
 
--- Quest-log task name. When showLevel is on and the step has a level, append " (N)".
-function JustLevelUI.QuestTitle(title, questLevel, showLevel)
+-- Quest-log task name. When showLevel is on and the step has a level, append
+-- " (N)". An elite keeps the same level and adds a plus: " (19)+".
+function JustLevelUI.QuestTitle(title, questLevel, showLevel, elite)
     title = title or "Quest"
     if not showLevel then
         return title
@@ -460,7 +461,15 @@ function JustLevelUI.QuestTitle(title, questLevel, showLevel)
     if not level then
         return title
     end
-    return title .. " (" .. tostring(math.floor(level)) .. ")"
+    if level < 0 then
+        elite = true
+        level = -level
+    end
+    local mark = " (" .. tostring(math.floor(level)) .. ")"
+    if elite then
+        mark = mark .. "+"
+    end
+    return title .. mark
 end
 
 function JustLevelUI.LevelRangePlain(below, above)
@@ -583,7 +592,7 @@ end
 -- How tall the AddOns options page is. The Settings canvas is shorter than this
 -- page, so BuildOptions puts the controls in a scroll child of this height.
 function JustLevelUI.OptionsContentHeight()
-    return 1190
+    return 1230
 end
 
 -- The checkbox frame sits a few pixels left of its section header so the
@@ -3271,7 +3280,11 @@ function JustLevelUI.Show(steps, meta)
             else
                 row:Show()
                 placeRowText(row, step.skipped, rangeLabel(step))
-                local label = JustLevelUI.QuestTitle(step.title, step.questLevel, db.showQuestLevel)
+                local elite = step.elite
+                if elite == nil and JustLevelData and JustLevelData.IsQuestElite then
+                    elite = JustLevelData.IsQuestElite(step.questId)
+                end
+                local label = JustLevelUI.QuestTitle(step.title, step.questLevel, db.showQuestLevel, elite)
                 row.title:SetText(i .. "  " .. label)
                 if step.skipped then
                     row.title:SetTextColor(0.45, 0.45, 0.45)
@@ -3943,7 +3956,8 @@ function JustLevelUI.BuildOptions()
     local escort = placeCheck(avoidLabel, "Escort Quests", "hideEscorts", -4, CHECK_NUDGE)
     local repeatable = placeCheck(escort, "Repeatable Quests", "hideRepeatable", -2)
     local pvp = placeCheck(repeatable, "PvP Quests", "hidePvp", -2)
-    local avoidHint = hintUnder(pvp, "Checked quests stay off the route, including ones already in your log. Repeatable quests include dailies and weeklies.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
+    local elite = placeCheck(pvp, "Elite and Group Quests", "hideElite", -2)
+    local avoidHint = hintUnder(elite, "Checked quests stay off the route, including ones already in your log. Elite and group quests are the ones out in the world. Dungeon and raid quests stay with the instance list. Repeatable quests include dailies and weeklies.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
 
     local autoLabel = sectionUnder(avoidHint, "Automation")
     local grab = placeCheck(autoLabel, "Grab recommended quests", "autoGrab", -4, CHECK_NUDGE)
@@ -4136,7 +4150,7 @@ function JustLevelUI.BuildOptions()
     local themeHint = hintUnder(themeRow, "Colors the open tab, its close mark, and the + , gear, and close buttons at the top of the quest log. Class colors are free picks; you are not locked to your own class.", 4, -2)
 
     local levelCheck = placeCheck(themeHint, "Show quest level on tasks", "showQuestLevel", -8, JustLevelUI.CheckBackset(4, CHECK_NUDGE))
-    local levelHint = hintUnder(levelCheck, "Appends the quest level in parentheses after each task name, like Gather Boar Meat (5).", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
+    local levelHint = hintUnder(levelCheck, "Appends the quest level in parentheses after each task name, like Gather Boar Meat (5). An elite quest adds a plus, like The Legend of Stalvan (19)+.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
 
     local fadeBox
     local function syncFadeBox()
