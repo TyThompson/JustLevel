@@ -942,33 +942,43 @@ function JustLevelGuides.EntranceStep(dungeon, entrance)
     }
 end
 
--- Outdoor pickups in nearest order, then the closest entrance, then quest
--- items that drop inside. skip[key] drops a step until reload, the same as
--- the other guides. omitEntrance is set once the player is already inside.
+local function appendSteps(path, list)
+    for i = 1, #list do
+        path[#path + 1] = list[i]
+    end
+end
+
+-- A quest item already in the bags is used first, wherever you are. Outdoor
+-- pickups follow, nearest first, then the closest entrance, then quest items
+-- that still have to drop inside. skip[key] drops a step until reload, the
+-- same as the other guides. omitEntrance is set once the player is already inside.
 function JustLevelGuides.DungeonRoute(dungeon, pickups, origin, travel, skip, omitEntrance)
-    local outside, inside = {}, {}
+    local outside, inside, activate = {}, {}, {}
     for i = 1, #pickups do
         local step = pickups[i]
         if not JustLevelFilter.IsSkipped(step, skip) then
-            if step.insideDungeon then
+            if step.activateItem then
+                activate[#activate + 1] = step
+            elseif step.insideDungeon then
                 inside[#inside + 1] = step
             else
                 outside[#outside + 1] = step
             end
         end
     end
-    local path, from
+    local path = {}
+    appendSteps(path, activate)
     if omitEntrance then
-        path = JustLevelFilter.NearestPath(inside, origin, travel, #inside)
-        from = path[#path] or origin
+        local drops = JustLevelFilter.NearestPath(inside, origin, travel, #inside)
+        appendSteps(path, drops)
+        local from = path[#path] or origin
         local rest = JustLevelFilter.NearestPath(outside, from, travel, #outside)
-        for i = 1, #rest do
-            path[#path + 1] = rest[i]
-        end
+        appendSteps(path, rest)
         return path
     end
-    path = JustLevelFilter.NearestPath(outside, origin, travel, #outside)
-    from = path[#path] or origin
+    local picked = JustLevelFilter.NearestPath(outside, origin, travel, #outside)
+    appendSteps(path, picked)
+    local from = path[#path] or origin
     local entrance = JustLevelGuides.ClosestEntrance(dungeon, from, travel)
     if entrance then
         local step = JustLevelGuides.EntranceStep(dungeon, entrance)
@@ -978,9 +988,7 @@ function JustLevelGuides.DungeonRoute(dungeon, pickups, origin, travel, skip, om
         end
     end
     local rest = JustLevelFilter.NearestPath(inside, from, travel, #inside)
-    for i = 1, #rest do
-        path[#path + 1] = rest[i]
-    end
+    appendSteps(path, rest)
     return path
 end
 

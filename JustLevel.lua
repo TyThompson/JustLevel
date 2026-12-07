@@ -50,6 +50,8 @@ local lastRecalcAt = 0
 local scoreFarPending = false
 local noteRouteOrigin
 local invalidateGuideData
+local considerHeldStarter
+local bagStamp
 local playerWorldSpot
 local movedFromRecalc
 
@@ -720,6 +722,9 @@ function JustLevel.Rebuild()
     end
     if JustLevelArrow and JustLevelArrow.Refresh then
         JustLevelArrow.Refresh()
+    end
+    if considerHeldStarter then
+        considerHeldStarter()
     end
     sayRecalc(started, note)
 end
@@ -1469,7 +1474,7 @@ function JustLevel.Slash(text)
             JustLevelUI.SyncOptions()
         end
         if command == "grab" then
-            say(JustLevelDB.autoGrab and "Recommended pickups are accepted when their window opens." or "Recommended pickups wait for you.")
+            say(JustLevelDB.autoGrab and "Recommended pickups are accepted when their window opens. A quest item in your bags is used first." or "Recommended pickups wait for you.")
         else
             say(JustLevelDB.autoComplete and "Recommended turn-ins complete when their window opens." or "Recommended turn-ins wait for you.")
         end
@@ -1653,8 +1658,9 @@ function JustLevel.Slash(text)
 end
 
 -- Automation only touches a quest the open guide is recommending.
--- Grab accepts a pickup when its window is open. Complete turns a ready
--- quest in. A reward with several choices stays on screen.
+-- Grab uses a quest item in your bags, then accepts that pickup when its
+-- window is open. Complete turns a ready quest in. A reward with several
+-- choices stays on screen.
 local autoTried = {}
 local actionTried = {}
 local automating = false
@@ -1881,6 +1887,48 @@ local function considerAutomation(event)
     automating = false
 end
 
+considerHeldStarter = function()
+    if automating or not JustLevelDB or not JustLevelDB.autoGrab then
+        return
+    end
+    if InCombatLockdown and InCombatLockdown() then
+        return
+    end
+    local step = JustLevelFilter.StarterToActivate(JustLevel.steps)
+    if not step or not (JustLevelData and JustLevelData.FindBagItem) then
+        return
+    end
+    local itemId = step.item.id
+    local key = "item:" .. itemId
+    if autoTried[key] then
+        return
+    end
+    local bag, slot = JustLevelData.FindBagItem(itemId)
+    if type(bag) ~= "number" or type(slot) ~= "number" then
+        return
+    end
+    local fn = (C_Container and C_Container.UseContainerItem) or UseContainerItem
+    if type(fn) ~= "function" then
+        return
+    end
+    autoTried[key] = true
+    -- The quest window opens from this call. Leave automating clear so the
+    -- detail handler can accept the quest it just opened.
+    pcall(fn, bag, slot)
+end
+
+local function noteHeldStarters()
+    if not JustLevelDB or not (JustLevelData and JustLevelData.HeldStarterStamp) then
+        return
+    end
+    local stamp = JustLevelData.HeldStarterStamp()
+    if stamp == bagStamp then
+        return
+    end
+    bagStamp = stamp
+    JustLevel.Refresh(true)
+end
+
 local function considerAutomationSoon(event)
     if event == "GOSSIP_SHOW" or event == "QUEST_GREETING" then
         if C_Timer and C_Timer.After then
@@ -1914,11 +1962,16 @@ frame:RegisterEvent("QUEST_DETAIL")
 frame:RegisterEvent("QUEST_PROGRESS")
 frame:RegisterEvent("QUEST_COMPLETE")
 frame:RegisterEvent("QUEST_FINISHED")
+frame:RegisterEvent("BAG_UPDATE")
 frame:SetScript("OnEvent", function(_, event, arg1)
     if event == "GOSSIP_SHOW" or event == "GOSSIP_CLOSED" or event == "QUEST_GREETING"
         or event == "QUEST_DETAIL" or event == "QUEST_PROGRESS" or event == "QUEST_COMPLETE"
         or event == "QUEST_FINISHED" then
         considerAutomationSoon(event)
+        return
+    end
+    if event == "BAG_UPDATE" then
+        noteHeldStarters()
         return
     end
     if event == "ADDON_LOADED" then
@@ -2016,6 +2069,9 @@ frame:SetScript("OnEvent", function(_, event, arg1)
             retryCount = 0
             routeKey = nil
             submitRoute(JustLevel.steps or {}, true)
+        end
+        if considerHeldStarter then
+            considerHeldStarter()
         end
         return
     end

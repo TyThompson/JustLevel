@@ -368,10 +368,15 @@ function JustLevelArrow.AimPlace(steps, pathing)
     if type(steps) ~= "table" then
         return nil
     end
+    -- The door and the inside pins wait until a quest item in the bags is used.
+    local holding = JustLevelFilter and JustLevelFilter.HoldingStarter and JustLevelFilter.HoldingStarter(steps)
     for i = 1, #steps do
-        local place = placeFromStep(steps[i])
-        if place then
-            return place
+        local step = steps[i]
+        if not (holding and type(step) == "table" and (step.kind == "enter" or step.insideDungeon)) then
+            local place = placeFromStep(step)
+            if place then
+                return place
+            end
         end
     end
     return nil
