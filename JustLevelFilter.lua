@@ -2344,7 +2344,8 @@ end
 
 -- Keep the nearest quests until their remaining stops fill the score budget.
 -- Whole quests stay together so a turn-in is never scored without its work.
-function JustLevelFilter.CapScoreQuests(quests, origin, travel, maxStops)
+-- `onStep` runs after each pathing hop so a far score can yield between them.
+function JustLevelFilter.CapScoreQuests(quests, origin, travel, maxStops, onStep)
     maxStops = math.floor(tonumber(maxStops) or JustLevelFilter.SCORE_STEPS or 8)
     if type(quests) ~= "table" or maxStops < 1 then
         return {}
@@ -2382,6 +2383,9 @@ function JustLevelFilter.CapScoreQuests(quests, origin, travel, maxStops)
     end
     for i = 1, #rows do
         rows[i].hop = hopSeconds(travel, origin, rows[i].first)
+        if type(onStep) == "function" then
+            onStep()
+        end
     end
     table.sort(rows, function(a, b)
         if math.abs(a.hop - b.hop) > 1e-9 then
@@ -2552,7 +2556,7 @@ local function clusterQuestObjectives(quest, travel)
     return copy
 end
 
-local function chainsOf(quests, travel)
+local function chainsOf(quests, travel, onStep)
     local list = {}
     for i = 1, #(quests or {}) do
         local quest = clusterQuestObjectives(quests[i], travel)
@@ -2563,6 +2567,9 @@ local function chainsOf(quests, travel)
                 stops = stops,
                 at = 1,
             }
+        end
+        if type(onStep) == "function" then
+            onStep()
         end
     end
     return list
@@ -2809,7 +2816,7 @@ end
 
 -- Pairwise travel from the pathing addon, then a beam over the next legal stop
 -- of each chain. `afterQuest` is the precedence edge for a follow-up.
-function JustLevelFilter.StartBestPath(quests, origin, travel, skipCap)
+function JustLevelFilter.StartBestPath(quests, origin, travel, skipCap, onStep)
     if type(quests) ~= "table" then
         quests = {}
     end
@@ -2825,7 +2832,7 @@ function JustLevelFilter.StartBestPath(quests, origin, travel, skipCap)
     if not skipCap then
         quests = JustLevelFilter.CapScoreQuests(quests, origin, travel, JustLevelFilter.SCORE_STEPS)
     end
-    local root = chainsOf(quests, travel)
+    local root = chainsOf(quests, travel, onStep)
     local job = {
         travel = travel,
         origin = origin,
