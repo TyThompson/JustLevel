@@ -90,11 +90,11 @@ end
 
 -- True when this quest still has a pickup on the route. Collecting or killing
 -- for it before that stop would ask for objectives you do not have yet.
-local function pendingPickup(steps, questId)
+function JustLevelFilter.PendingPickup(steps, questId)
     if not questId then
         return false
     end
-    for i = 1, #steps do
+    for i = 1, #(steps or {}) do
         local step = steps[i]
         if step and not step.skipped and step.questId == questId and step.kind == "pickup" then
             return true
@@ -113,13 +113,13 @@ function JustLevelFilter.PreferKillArea(steps, inArea)
     end
     local first = steps[1]
     if first and not first.skipped and JustLevelFilter.IsMobCamp(first.kind) and inArea(first)
-        and not pendingPickup(steps, first.questId) then
+        and not JustLevelFilter.PendingPickup(steps, first.questId) then
         return steps
     end
     for i = 1, #steps do
         local step = steps[i]
         if step and not step.skipped and JustLevelFilter.IsMobCamp(step.kind) and inArea(step)
-            and not pendingPickup(steps, step.questId) then
+            and not JustLevelFilter.PendingPickup(steps, step.questId) then
             if i ~= 1 then
                 table.remove(steps, i)
                 table.insert(steps, 1, step)
