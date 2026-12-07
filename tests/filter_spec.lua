@@ -1207,6 +1207,20 @@ pulledCollect = JustLevelFilter.PreferKillArea({ ride, collectCamp }, function(s
 end)
 check("the collect camp you are standing in comes first", pulledCollect[1] == collectCamp and pulledCollect[2] == ride)
 
+local sameQuestPickup = { key = "gyro:pickup", kind = "pickup", questId = 2098, title = "Gyromast's Retrieval" }
+local sameQuestCollect = { key = "gyro:item", kind = "item", questId = 2098, title = "Gyromast's Retrieval" }
+local otherCamp = { key = "pelt", kind = "item", questId = 986, title = "A Lost Master" }
+local blockedSame = JustLevelFilter.PreferKillArea({ sameQuestPickup, sameQuestCollect }, function(step)
+    return step == sameQuestCollect
+end)
+check("a collect stays behind its own quest's pickup",
+    blockedSame[1] == sameQuestPickup and blockedSame[2] == sameQuestCollect)
+local pulledOther = JustLevelFilter.PreferKillArea({ sameQuestPickup, sameQuestCollect, otherCamp }, function(step)
+    return step == sameQuestCollect or step == otherCamp
+end)
+check("another quest's camp can still lead when this pickup is pending",
+    pulledOther[1] == otherCamp and pulledOther[2] == sameQuestPickup and pulledOther[3] == sameQuestCollect)
+
 local nearer = JustLevelFilter.PickKillTarget({
     { unit = "nameplate1", name = "Boar", distance = 30 },
     { unit = "nameplate2", name = "Wolf", distance = 12 },
