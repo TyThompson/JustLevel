@@ -11,6 +11,8 @@ local targetButtons = {}
 local TARGET_PANE_WIDTH = 240
 local TARGET_PANE_PAD = 8
 local TARGET_TITLE_H = 22
+local TARGET_ROWS = 8
+local campBoard
 local tabButtons = {}
 local tabClip
 local tabScroll = 0
@@ -62,11 +64,27 @@ local BACKDROP = {
 -- Painted quest-log frames, remembered so the slider can fade them without a rebuild.
 -- The guide window and the right-click menu are left out and stay solid.
 local logPaint = {}
+-- Target window frames use their own transparency slider.
+local targetPaint = {}
 
 local function partOfQuestLog(frame)
     local current = frame
     while current do
         if current == pane or current == itemButton or current == overflowMenu then
+            return true
+        end
+        if not current.GetParent then
+            return false
+        end
+        current = current:GetParent()
+    end
+    return false
+end
+
+local function partOfTargetWindow(frame)
+    local current = frame
+    while current do
+        if current == targetPane then
             return true
         end
         if not current.GetParent then
@@ -88,6 +106,11 @@ local function paint(frame, r, g, b, a)
         local transparency = db and db.transparency
         a = JustLevelUI.BackdropAlpha(a, transparency)
         border = JustLevelUI.BackdropAlpha(border, transparency)
+    elseif partOfTargetWindow(frame) then
+        targetPaint[frame] = { r, g, b, a }
+        local transparency = db and db.targetTransparency
+        a = JustLevelUI.BackdropAlpha(a, transparency)
+        border = JustLevelUI.BackdropAlpha(border, transparency)
     end
     frame:SetBackdropColor(r, g, b, a)
     frame:SetBackdropBorderColor(0.45, 0.38, 0.22, border)
@@ -101,6 +124,11 @@ local function applyTransparency()
     end
     if questSlider and questSlider.SetAlpha then
         questSlider:SetAlpha(JustLevelUI.BackdropAlpha(1, transparency))
+    end
+    local targetTransparency = db and db.targetTransparency
+    for frame, color in pairs(targetPaint) do
+        frame:SetBackdropColor(color[1], color[2], color[3], JustLevelUI.BackdropAlpha(color[4], targetTransparency))
+        frame:SetBackdropBorderColor(0.45, 0.38, 0.22, JustLevelUI.BackdropAlpha(0.95, targetTransparency))
     end
 end
 
@@ -295,7 +323,7 @@ end
 -- How tall the AddOns options page is. The Settings canvas is shorter than this
 -- page, so BuildOptions puts the controls in a scroll child of this height.
 function JustLevelUI.OptionsContentHeight()
-    return 900
+    return 960
 end
 
 -- How far the options page can scroll. content is the page height; view is the
@@ -1161,7 +1189,7 @@ local function progressDone(step)
     return cur and max and max > 0 and cur >= max or false
 end
 
-local function layoutTargetText(button, kill, progress)
+local function layoutTargetText(button, kill, progress, done)
     button.nameText:ClearAllPoints()
     button.actionText:ClearAllPoints()
     button.countText:ClearAllPoints()
@@ -1178,7 +1206,7 @@ local function layoutTargetText(button, kill, progress)
         if progress and progress ~= "" then
             button.countText:SetText(progress)
             button.countText:Show()
-            if progressDone(shown[1]) then
+            if done then
                 button.countText:SetTextColor(0.55, 0.55, 0.55)
             else
                 button.countText:SetTextColor(1, 1, 1)
@@ -1206,24 +1234,39 @@ end
 local function clearKillRow(button)
     button.mode = nil
     button.killName = nil
+    button.killProgress = nil
+    button.killDone = nil
 end
 
-local function killSignature(state, step)
+local function killSignature(state)
     if not state or not state.inArea then
         return "away"
     end
+    local parts = {}
+    local names = state.names or {}
+    local progressByName = state.progressByName or {}
+    for i = 1, #names do
+        local name = names[i]
+        parts[#parts + 1] = name .. "=" .. (progressByName[name] or "")
+    end
     local targetName = UnitName and UnitName("target") or ""
-    return table.concat(state.names or {}, ",") .. "|" .. (killProgressText(step) or "") .. "|" .. (targetName or "")
+    return table.concat(parts, ",") .. "|" .. (targetName or "")
 end
 
-local function paintKillCounts(step)
-    local text = killProgressText(step) or ""
-    local done = progressDone(step)
+local function paintKillCounts(board)
     for i = 1, #targetButtons do
         local button = targetButtons[i]
-        if button.mode == "kill" and button.countText and text ~= "" then
-            button.countText:SetText(text)
-            button.countText:SetTextColor(done and 0.55 or 1, done and 0.55 or 1, done and 0.55 or 1)
+        if button.mode == "kill" and button.killName then
+            local text = board and board.progressByName and board.progressByName[button.killName]
+            text = text or button.killProgress or ""
+            local done = board and board.doneByName and board.doneByName[button.killName]
+            if done == nil then
+                done = button.killDone
+            end
+            if button.countText and text ~= "" then
+                button.countText:SetText(text)
+                button.countText:SetTextColor(done and 0.55 or 1, done and 0.55 or 1, done and 0.55 or 1)
+            end
         end
     end
 end
@@ -1245,6 +1288,7 @@ local function applySecure()
         if targetPane then
             targetPane:Hide()
         end
+        campBoard = nil
         killSigCache = nil
         return
     end
@@ -1252,14 +1296,13 @@ local function applySecure()
     if step and step.skipped then
         step = nil
     end
-    local killState
-    local camp = step and JustLevelFilter.IsMobCamp and JustLevelFilter.IsMobCamp(step.kind)
-    if camp and JustLevel and JustLevel.KillTargetState then
-        killState = JustLevel.KillTargetState(step)
+    local board
+    if JustLevel and JustLevel.CampTargetBoard then
+        board = JustLevel.CampTargetBoard(shown)
     end
-    if killState and killState.inArea then
-        local progress = killProgressText(step)
-        local names = killState.names or {}
+    campBoard = board
+    if board and board.inArea then
+        local names = board.names or {}
         for i = 1, #targetButtons do
             local button = targetButtons[i]
             local name = names[i]
@@ -1269,10 +1312,14 @@ local function applySecure()
                     button:SetAttribute("type", "macro")
                     button:SetAttribute("macrotext", macro)
                 end
+                local progress = board.progressByName and board.progressByName[name]
+                local done = board.doneByName and board.doneByName[name]
                 button.mode = "kill"
                 button.killName = name
+                button.killProgress = progress
+                button.killDone = done
                 button.nameText:SetText(name)
-                layoutTargetText(button, true, progress)
+                layoutTargetText(button, true, progress, done)
                 if livingName(name) then
                     paint(button, 0.22, 0.16, 0.05, 0.95)
                 else
@@ -1336,7 +1383,7 @@ local function applySecure()
             end
         end
     end
-    killSigCache = killSignature(killState, step)
+    killSigCache = killSignature(board)
     if itemButton then
         if step and step.item and step.item.name then
             itemButton:SetAttribute("type", "item")
@@ -1439,20 +1486,17 @@ function JustLevelUI.RefreshKillWindow()
     if not pane or not db or not db.enabled or not pane:IsShown() then
         return
     end
-    local step = shown[1]
-    if not step or step.skipped or not JustLevel or not JustLevel.KillTargetState then
+    if not JustLevel or not JustLevel.CampTargetBoard then
         return
     end
-    if not JustLevelFilter.IsMobCamp or not JustLevelFilter.IsMobCamp(step.kind) then
-        return
-    end
-    local state = JustLevel.KillTargetState(step)
-    local sig = killSignature(state, step)
+    local board = JustLevel.CampTargetBoard(shown)
+    local sig = killSignature(board)
     if sig == killSigCache then
         return
     end
     if combatLocked() then
-        paintKillCounts(step)
+        campBoard = board
+        paintKillCounts(board)
         secureDirty = true
         return
     end
@@ -2064,7 +2108,7 @@ local function buildTabBar()
     pane.gear:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText("Options", 1, 0.82, 0)
-        GameTooltip:AddLine("Levels, route, escorts, dungeon pickups, and transparency.", 1, 1, 1, true)
+        GameTooltip:AddLine("Levels, route, escorts, dungeon pickups, and window transparency.", 1, 1, 1, true)
         GameTooltip:Show()
     end)
     pane.gear:SetScript("OnLeave", function()
@@ -2173,7 +2217,7 @@ local function buildTargets()
     restoreTargetPoint()
     targetPane:Hide()
 
-    for i = 1, 4 do
+    for i = 1, TARGET_ROWS do
         local button = CreateFrame("Button", "JustLevelTarget" .. i, targetPane, "SecureActionButtonTemplate,BackdropTemplate")
         button:SetHeight(36)
         paint(button, 0.1, 0.1, 0.11, 0.94)
@@ -2197,16 +2241,12 @@ local function buildTargets()
                 return
             end
             local name = self.killName
-            local step = shown[1]
-            if not name or not step or not JustLevel or not JustLevel.KillTargetState then
-                return
-            end
-            local state = JustLevel.KillTargetState(step)
-            if not state or not state.inArea then
+            local board = campBoard
+            if not name or not board or not board.inArea then
                 return
             end
             local keep = livingName(name)
-            local row = state.byName and state.byName[name]
+            local row = board.byName and board.byName[name]
             local macro = JustLevelFilter.KillClick(name, (not keep) and row and row.unit or nil, keep)
             if not macro then
                 return
@@ -2232,7 +2272,7 @@ local function buildTargets()
             if self.mode == "kill" and self.killName then
                 GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
                 GameTooltip:SetText(self.killName, 1, 0.82, 0)
-                local progress = killProgressText(shown[1])
+                local progress = self.killProgress
                 if progress then
                     GameTooltip:AddLine(progress, 1, 1, 1)
                 end
@@ -3000,6 +3040,18 @@ function JustLevelUI.BuildOptions()
     })
     fade:ClearAllPoints()
     fade:SetPoint("TOPLEFT", arrowHint, "BOTTOMLEFT", -20, -20)
+    local targetFade = addSlider(page, "Target window transparency", "targetTransparency", -280, {
+        min = 0,
+        max = 100,
+        low = "Solid",
+        high = "Clear",
+        suffix = "%",
+        onValue = function()
+            applyTransparency()
+        end,
+    })
+    targetFade:ClearAllPoints()
+    targetFade:SetPoint("TOPLEFT", fade, "BOTTOMLEFT", 0, -28)
 
     local register = InterfaceOptions_AddCategory
     if not register and Settings then

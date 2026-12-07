@@ -587,6 +587,37 @@ function JustLevelFilter.InKillArea(kind, sameMap, distance, limit, nameplateSee
     return distance <= limit
 end
 
+-- Merge every in-area camp's mob names into one target list. Earlier entries
+-- keep their order and their progress when the same name shows up twice
+-- (overlapping quests that share a mob).
+-- entries: { { names = { "Boar", ... }, progress = { cur, max } }, ... }
+-- -> names, progressByName (name -> "2/10"), doneByName (name -> bool)
+function JustLevelFilter.MergeCampNames(entries)
+    local set, names, progressByName, doneByName = {}, {}, {}, {}
+    for i = 1, #(entries or {}) do
+        local entry = entries[i]
+        local list = entry and entry.names
+        if type(list) == "table" then
+            local text = JustLevelFilter.KillProgressText(entry.progress)
+            local cur = entry.progress and tonumber(entry.progress.cur)
+            local max = entry.progress and tonumber(entry.progress.max)
+            local done = cur and max and max > 0 and cur >= max or false
+            for j = 1, #list do
+                local name = list[j]
+                if type(name) == "string" and name ~= "" and not set[name] then
+                    set[name] = true
+                    names[#names + 1] = name
+                    if text then
+                        progressByName[name] = text
+                    end
+                    doneByName[name] = done
+                end
+            end
+        end
+    end
+    return names, progressByName, doneByName
+end
+
 -- Have/need for a kill row ("2/10"). Explicit counts win. The objective line
 -- fills whatever the client left out ("Kurzen Commando slain: 2/10").
 function JustLevelFilter.ObjectiveProgress(cur, max, text)
