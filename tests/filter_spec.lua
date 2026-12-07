@@ -1491,6 +1491,21 @@ check("a raid pauses routing", JustLevelFilter.PausesRouting("raid"))
 check("a battleground pauses routing", JustLevelFilter.PausesRouting("pvp"))
 check("the open world keeps routing", not JustLevelFilter.PausesRouting("none") and not JustLevelFilter.PausesRouting(nil))
 check("an arena keeps routing", not JustLevelFilter.PausesRouting("arena"))
+check("scoring keeps eight steps at a time", JustLevelFilter.SCORE_STEPS == 8)
+check("a hub handoff waits ten seconds", JustLevelFilter.HUB_PAUSE_SECONDS == 10)
+
+local scorePool = {}
+for i = 1, 12 do
+    scorePool[i] = logged(100 + i, i * 10, i * 10 + 5, false)
+end
+local scored = JustLevelFilter.CapScoreQuests(scorePool, here, alongX, 8)
+local scoredStops = 0
+for i = 1, #scored do
+    scoredStops = scoredStops + 1 + #(scored[i].objectives or {})
+end
+check("the score cap keeps the nearest quests", scored[1].questId == 101 and scored[#scored].questId < 112)
+check("the score cap fills about eight stops", scoredStops >= 8 and scoredStops <= 10)
+check("a small score list is left alone", #JustLevelFilter.CapScoreQuests({ logged(1, 2, 3, false) }, here, alongX, 8) == 1)
 check("a route can be named by its label", JustLevelFilter.RouteById("finish the area").id == "stay")
 check("there are five routes", #JustLevelFilter.RouteOptions() == 5)
 check("chain lookahead is the best path", JustLevelFilter.RouteById("beam").id == "least")

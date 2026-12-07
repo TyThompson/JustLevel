@@ -36,6 +36,9 @@ local refreshFirst = 0
 local routeContinue = false
 local instancePaused = false
 local ignorePathClear = false
+local hubPauseUntil = 0
+local hubPauseArmed = false
+local scheduleHubResume
 
 local RETRY_LIMIT = 6
 local SUBMIT_BURST = 4
@@ -459,6 +462,22 @@ function JustLevel.RoutingPaused()
     return JustLevelFilter.PausesRouting(instanceKind())
 end
 
+function JustLevel.HubPaused()
+    return ((GetTime and GetTime()) or 0) < hubPauseUntil
+end
+
+-- Accepting or turning in waits so a hub stop is not rescored mid-handoff.
+local function pauseHubRouting(seconds)
+    seconds = tonumber(seconds) or JustLevelFilter.HUB_PAUSE_SECONDS or 10
+    if seconds < 0 then
+        seconds = 0
+    end
+    hubPauseUntil = ((GetTime and GetTime()) or 0) + seconds
+    if scheduleHubResume then
+        scheduleHubResume()
+    end
+end
+
 -- Entering a dungeon, raid, or battleground drops the live path once.
 -- Leaving lets the next refresh send it again.
 local function noteInstancePause()
@@ -580,7 +599,7 @@ function JustLevel.Rebuild()
     JustLevel.meta = meta
     JustLevelUI.Show(steps, meta)
     local routing = meta and meta.routing
-    if JustLevel.RoutingPaused() then
+    if JustLevel.RoutingPaused() or JustLevel.HubPaused() then
         if routing and JustLevelData.Invalidate then
             JustLevelData.Invalidate()
         end
@@ -591,7 +610,7 @@ function JustLevel.Rebuild()
         routeContinue = true
         C_Timer.After(0, function()
             routeContinue = false
-            if JustLevel.RoutingPaused() then
+            if JustLevel.RoutingPaused() or JustLevel.HubPaused() then
                 if JustLevelData.Invalidate then
                     JustLevelData.Invalidate()
                 end
@@ -609,6 +628,12 @@ end
 -- and a stream of updates still rebuilds within half a second.
 function JustLevel.Refresh(force)
     if noteInstancePause() and not force then
+        return
+    end
+    if not force and JustLevel.HubPaused() then
+        if scheduleHubResume then
+            scheduleHubResume()
+        end
         return
     end
     refreshSerial = refreshSerial + 1
@@ -630,6 +655,12 @@ function JustLevel.Refresh(force)
         if not force and noteInstancePause() then
             return
         end
+        if not force and JustLevel.HubPaused() then
+            if scheduleHubResume then
+                scheduleHubResume()
+            end
+            return
+        end
         JustLevel.Rebuild()
     end
     if C_Timer and C_Timer.After then
@@ -649,13 +680,44 @@ local function invalidateGuideData()
     end
 end
 
+-- Another accept during the wait pushes the timer out; the resume follows it.
+scheduleHubResume = function()
+    if not (C_Timer and C_Timer.After) then
+        if not JustLevel.HubPaused() then
+            invalidateGuideData()
+            JustLevel.Refresh()
+        end
+        return
+    end
+    if hubPauseArmed then
+        return
+    end
+    local wait = hubPauseUntil - ((GetTime and GetTime()) or 0)
+    if wait < 0 then
+        wait = 0
+    end
+    hubPauseArmed = true
+    C_Timer.After(wait, function()
+        hubPauseArmed = false
+        if JustLevel.HubPaused() then
+            scheduleHubResume()
+            return
+        end
+        if JustLevel.RoutingPaused and JustLevel.RoutingPaused() then
+            return
+        end
+        invalidateGuideData()
+        JustLevel.Refresh()
+    end)
+end
+
 local function hookQuestie()
     if questieHooked or not (Questie and Questie.API and Questie.API.RegisterOnReady) then
         return
     end
     questieHooked = true
     Questie.API.RegisterOnReady(function()
-        if JustLevel.RoutingPaused() then
+        if JustLevel.RoutingPaused() or JustLevel.HubPaused() then
             return
         end
         invalidateGuideData()
@@ -663,7 +725,10 @@ local function hookQuestie()
     end)
     if Questie.API.RegisterForQuestUpdates then
         Questie.API.RegisterForQuestUpdates(function()
-            if JustLevel.RoutingPaused() then
+            if JustLevel.RoutingPaused() or JustLevel.HubPaused() then
+                if JustLevel.HubPaused() and scheduleHubResume then
+                    scheduleHubResume()
+                end
                 return
             end
             invalidateGuideData()
@@ -1278,7 +1343,8 @@ frame:SetScript("OnEvent", function(_, event, arg1)
             -- loading screen. Send again after that, unless the arrow is
             -- already on this route or the player cleared it.
             C_Timer.After(3, function()
-                if not JustLevelDB or not JustLevelDB.enabled or JustLevel.RoutingPaused() then
+                if not JustLevelDB or not JustLevelDB.enabled
+                    or JustLevel.RoutingPaused() or JustLevel.HubPaused() then
                     return
                 end
                 local id = selectedPath()
@@ -1337,6 +1403,16 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         JustLevelUI.RefreshTargetState()
         return
     end
+    if event == "QUEST_ACCEPTED" or event == "QUEST_TURNED_IN" then
+        if noteInstancePause() then
+            return
+        end
+        -- Keep the current list while the hub handoff finishes. Each accept
+        -- or turn-in starts the wait over at ten seconds.
+        invalidateGuideData()
+        pauseHubRouting(JustLevelFilter.HUB_PAUSE_SECONDS)
+        return
+    end
     if event == "ZONE_CHANGED_NEW_AREA" then
         if noteInstancePause() then
             return
@@ -1352,6 +1428,10 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         end
     end
     if noteInstancePause() then
+        return
+    end
+    if JustLevel.HubPaused() then
+        scheduleHubResume()
         return
     end
     invalidateGuideData()
