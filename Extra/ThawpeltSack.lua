@@ -52,6 +52,7 @@ JustLevelGuides.DefineExtra({
     name = "Thawpelt Sack",
     blurb = "14-slot bag. The Platinum Discs",
     icon = "Interface\\Icons\\INV_Misc_Bag_17",
+    item = 9587,
     slots = 14,
     anchor = { 2278 },
     doneNote = "Thawpelt Sack chain is finished.",

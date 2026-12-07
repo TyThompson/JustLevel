@@ -42,7 +42,8 @@ local TARGET_ICON = "Interface\\Icons\\Ability_Hunter_SniperShot"
 -- A guide icon sits on the left of a guide card and of its tab.
 -- Professions use the spellbook icon. Class chains use the class icon.
 -- Extra guides that award a toy, pet, mount, or bag use that item's icon.
--- The tab grows by the icon plus the gap so the name keeps its room.
+-- Hovering an Extra icon shows the item tooltip. The tab grows by the icon
+-- plus the gap so the name keeps its room.
 local GUIDE_ICON_ROW = 16
 local GUIDE_ICON_TAB = 14
 local GUIDE_ICON_GAP = 4
@@ -296,23 +297,60 @@ function JustLevelUI.TabWidth(name, icon)
 end
 
 local function makeGuideIcon(parent)
-    local icon = parent:CreateTexture(nil, "ARTWORK")
-    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    icon:Hide()
-    return icon
+    -- A button so Extra reward icons can take the mouse and show an item tooltip.
+    -- Without an item id the mouse stays off and clicks pass through to the row or tab.
+    local hit = CreateFrame("Button", nil, parent)
+    hit:Hide()
+    hit:EnableMouse(false)
+    hit:RegisterForClicks("LeftButtonUp", "MiddleButtonUp")
+    hit.texture = hit:CreateTexture(nil, "ARTWORK")
+    hit.texture:SetAllPoints()
+    hit.texture:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    hit:SetScript("OnEnter", function(self)
+        local itemId = self.itemId
+        if type(itemId) ~= "number" or itemId <= 0 or not GameTooltip then
+            return
+        end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetHyperlink("item:" .. itemId)
+        GameTooltip:Show()
+    end)
+    hit:SetScript("OnLeave", function()
+        if GameTooltip then
+            GameTooltip:Hide()
+        end
+    end)
+    hit:SetScript("OnClick", function(self, button)
+        local row = self:GetParent()
+        local click = row and row:GetScript("OnClick")
+        if click then
+            click(row, button)
+        end
+    end)
+    return hit
 end
 
 -- Draws the guide icon on the left. Returns the left inset for the text beside it.
-local function placeGuideIcon(texture, path, left, size)
+-- itemId is the reward for Extra guides; hovering then shows that item's tooltip.
+local function placeGuideIcon(hit, path, left, size, itemId)
     if type(path) ~= "string" or path == "" then
-        texture:Hide()
+        hit.itemId = nil
+        hit:EnableMouse(false)
+        hit:Hide()
         return left
     end
-    texture:SetTexture(path)
-    texture:ClearAllPoints()
-    texture:SetSize(size, size)
-    texture:SetPoint("LEFT", left, 0)
-    texture:Show()
+    hit.texture:SetTexture(path)
+    hit:ClearAllPoints()
+    hit:SetSize(size, size)
+    hit:SetPoint("LEFT", left, 0)
+    if type(itemId) == "number" and itemId > 0 then
+        hit.itemId = itemId
+        hit:EnableMouse(true)
+    else
+        hit.itemId = nil
+        hit:EnableMouse(false)
+    end
+    hit:Show()
     return left + size + GUIDE_ICON_GAP
 end
 
@@ -544,7 +582,7 @@ local function fillOverflow(side)
         local button = ensureOverflowButton(i)
         local guide = JustLevelGuides.ById(ids[i])
         button.guideId = ids[i]
-        local textLeft = placeGuideIcon(button.icon, guide.icon, 8, GUIDE_ICON_TAB)
+        local textLeft = placeGuideIcon(button.icon, guide.icon, 8, GUIDE_ICON_TAB, guide.item)
         button.label:ClearAllPoints()
         button.label:SetPoint("LEFT", textLeft, 0)
         button.label:SetPoint("RIGHT", -8, 0)
@@ -747,7 +785,7 @@ refreshTabs = function()
         local id = tabs[i]
         local guide = JustLevelGuides.ById(id)
         tab.guideId = id
-        local textLeft = placeGuideIcon(tab.icon, guide.icon, 8, GUIDE_ICON_TAB)
+        local textLeft = placeGuideIcon(tab.icon, guide.icon, 8, GUIDE_ICON_TAB, guide.item)
         tab.label:ClearAllPoints()
         tab.label:SetPoint("LEFT", textLeft, 0)
         tab.label:SetPoint("RIGHT", tab.close, "LEFT", -2, 0)
@@ -1591,6 +1629,8 @@ refreshPicker = function()
                 row.folderHit:SetVertexColor(0.45, 0.36, 0.16, 0.28)
                 row.folderHit:Show()
             end
+            row.icon.itemId = nil
+            row.icon:EnableMouse(false)
             row.icon:Hide()
             row.label:SetPoint("LEFT", 6, 0)
             row.label:SetPoint("RIGHT", -6, 0)
@@ -1621,7 +1661,7 @@ refreshPicker = function()
                 sectionWidth = minWidth
             end
             local inset = -(8 + sectionWidth + 10)
-            local textLeft = placeGuideIcon(row.icon, guide.icon, 8, GUIDE_ICON_ROW)
+            local textLeft = placeGuideIcon(row.icon, guide.icon, 8, GUIDE_ICON_ROW, guide.item)
             row.label:SetPoint("TOPLEFT", textLeft, -3)
             row.label:SetPoint("TOPRIGHT", inset, -3)
             row.blurb:SetPoint("BOTTOMLEFT", textLeft, 4)

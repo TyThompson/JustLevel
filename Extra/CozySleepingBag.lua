@@ -138,6 +138,7 @@ JustLevelGuides.DefineExtra({
     name = "Cozy Sleeping Bag",
     blurb = "Toy. The note, the camp, and the bag",
     icon = "Interface\\Icons\\INV_Misc_Bag_BigBagofEnchantments",
+    item = 211527,
     anchor = { 79008, 79007 },
     doneNote = "Sleeping Bag chain is finished.",
     early = JustLevelGuides.LevelNote(14),
