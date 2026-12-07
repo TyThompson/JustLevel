@@ -25,6 +25,7 @@ local parentZoneCache
 local giverCache = {}
 local dropCache = {}
 local itemStartByQuest
+local itemQuestByItem
 
 function JustLevelData.Invalidate()
     guideGeneration = guideGeneration + 1
@@ -1059,7 +1060,7 @@ end
 -- Resolve a map pin for a listed step. The pane can show NPC targets with no
 -- coordinates; the arrow and pathing addons need map/x/y.
 function JustLevelData.PlaceOf(step, origin)
-    if type(step) ~= "table" or step.skipped then
+    if type(step) ~= "table" or step.skipped or step.activateItem then
         return nil
     end
     if type(step.map) == "number" and step.map > 0
@@ -1803,10 +1804,14 @@ local function ensureItemStarts()
         return false
     end
     local index = {}
+    local byItem = {}
     for i = 1, #ids do
         local itemId = ids[i]
         local started = call(item.startQuest, itemId)
         if type(started) == "number" and started > 0 and type(itemId) == "number" and itemId > 0 then
+            if not byItem[itemId] then
+                byItem[itemId] = started
+            end
             local bag = index[started]
             if not bag then
                 bag = {}
@@ -1818,7 +1823,137 @@ local function ensureItemStarts()
         end
     end
     itemStartByQuest = index
+    itemQuestByItem = byItem
     return true
+end
+
+local function bagLimit()
+    local count = NUM_BAG_SLOTS
+    if type(count) ~= "number" or count < 0 then
+        count = 4
+    end
+    if count > 11 then
+        count = 11
+    end
+    return count
+end
+
+local function itemIdFromValues(values)
+    local first = values[1]
+    if type(first) == "table" then
+        local id = tonumber(first.itemID or first.itemId)
+        if id and id > 0 then
+            return id
+        end
+    end
+    for i = 1, #values do
+        local value = values[i]
+        if type(value) == "string" then
+            local id = tonumber(value:match("item:(%d+)"))
+            if id and id > 0 then
+                return id
+            end
+        end
+    end
+    return nil
+end
+
+-- Backpack and equipped bags. Bank slots are not bags you are carrying.
+local function eachHeldItem(fn)
+    local slotsFn = (C_Container and C_Container.GetContainerNumSlots) or GetContainerNumSlots
+    if type(slotsFn) ~= "function" then
+        return
+    end
+    local idFn = (C_Container and C_Container.GetContainerItemID) or GetContainerItemID
+    local linkFn = (C_Container and C_Container.GetContainerItemLink) or GetContainerItemLink
+    local infoFn = (C_Container and C_Container.GetContainerItemInfo) or GetContainerItemInfo
+    for bag = 0, bagLimit() do
+        local okSlots, slots = pcall(slotsFn, bag)
+        slots = okSlots and tonumber(slots) or 0
+        if slots < 0 then
+            slots = 0
+        elseif slots > 40 then
+            slots = 40
+        end
+        for slot = 1, slots do
+            local id
+            if type(idFn) == "function" then
+                local ok, value = pcall(idFn, bag, slot)
+                if ok and type(value) == "number" and value > 0 then
+                    id = value
+                end
+            end
+            if not id and type(linkFn) == "function" then
+                local ok, link = pcall(linkFn, bag, slot)
+                if ok and type(link) == "string" then
+                    id = tonumber(link:match("item:(%d+)"))
+                end
+            end
+            if not id and type(infoFn) == "function" then
+                local packed = { pcall(infoFn, bag, slot) }
+                if packed[1] then
+                    table.remove(packed, 1)
+                    id = itemIdFromValues(packed)
+                end
+            end
+            if id then
+                fn(id, bag, slot)
+            end
+        end
+    end
+end
+
+local function itemNameOf(itemId)
+    local item = dbItem()
+    local name = item and call(item.name, itemId)
+    if type(name) ~= "string" or name == "" then
+        return "Quest item"
+    end
+    return name
+end
+
+-- questId -> { id, name } for a quest-starting item currently in the bags.
+local function heldStarters()
+    local map = {}
+    if not ensureItemStarts() or type(itemQuestByItem) ~= "table" then
+        return map
+    end
+    eachHeldItem(function(itemId)
+        local questId = itemQuestByItem[itemId]
+        if type(questId) == "number" and questId > 0 and not map[questId] then
+            map[questId] = { id = itemId, name = itemNameOf(itemId) }
+        end
+    end)
+    return map
+end
+
+local function stampHeld(held)
+    local ids = {}
+    for _, item in pairs(held) do
+        if type(item) == "table" and type(item.id) == "number" then
+            ids[#ids + 1] = item.id
+        end
+    end
+    table.sort(ids)
+    return table.concat(ids, ",")
+end
+
+function JustLevelData.HeldStarterStamp()
+    return stampHeld(heldStarters())
+end
+
+function JustLevelData.FindBagItem(itemId)
+    itemId = tonumber(itemId)
+    if not itemId or itemId <= 0 then
+        return nil
+    end
+    local foundBag, foundSlot
+    eachHeldItem(function(id, bag, slot)
+        if not foundBag and id == itemId then
+            foundBag, foundSlot = bag, slot
+        end
+    end)
+    return foundBag, foundSlot
 end
 
 local function appendDropIds(list, seen, raw)
@@ -1975,6 +2110,20 @@ local function dropStep(questId, name, level, origin, dungeon)
     return finishStep(step, 1)
 end
 
+-- Use a quest item you already hold. It has no pin: you do it where you stand,
+-- and the route does not walk you into the dungeon until the quest is accepted.
+local function useStarterStep(questId, name, level, item, dungeon)
+    local itemName = item and item.name or "the quest item"
+    local step = newStep(questId, name, level, "pickup", "Use " .. itemName)
+    step.key = questId .. ":itemstart"
+    step.item = { id = item and item.id, name = itemName }
+    step.activateItem = true
+    if dungeon then
+        step.dungeonPickup = true
+    end
+    return finishStep(step, 1)
+end
+
 local function normInstance(name)
     local value = string.lower(name or "")
     value = value:gsub("^%s+", ""):gsub("%s+$", "")
@@ -2014,6 +2163,25 @@ local function questEntry(questId, zone)
         entry.drops = info.zones
     end
     return entry
+end
+
+local function dungeonClaims(questId, dungeon)
+    if not dungeon then
+        return false
+    end
+    local grouped = JustLevelGuides.QuestsByDungeon({ questEntry(questId, questZone(questId)) })
+    local ids = grouped[dungeon.id]
+    return type(ids) == "table" and #ids > 0
+end
+
+local function heldForDungeon(questId)
+    local grouped = JustLevelGuides.QuestsByDungeon({ questEntry(questId, questZone(questId)) })
+    for _, ids in pairs(grouped) do
+        if type(ids) == "table" and #ids > 0 then
+            return true
+        end
+    end
+    return false
 end
 
 local function entriesFromSet(set)
@@ -2059,18 +2227,22 @@ local function rowsByDungeon(rows)
     return grouped
 end
 
--- Outdoor pickups for one dungeon, nearest first, then the closest entrance.
--- A quest item that drops inside is listed after the door. Givers who only
--- stand inside the instance are left out: you meet them after you enter.
+-- A quest item you already hold is used first, so the quest is accepted
+-- before you go in. Outdoor pickups follow, nearest first, then the closest
+-- entrance. A quest item that still has to drop inside is listed after the
+-- door. Givers who only stand inside the instance are left out: you meet
+-- them after you enter.
 local metaFor
 local function buildDungeonGuide(dungeon, settings, origin, travel, playerLevel)
     local inLog = {}
     eachLog(function(questId)
         inLog[questId] = true
     end)
+    local held = heldStarters()
     local picks = {}
+    local picked = {}
     local function addPick(questId)
-        if type(questId) ~= "number" or inLog[questId] or isCompleted(questId) then
+        if type(questId) ~= "number" or picked[questId] or inLog[questId] or isCompleted(questId) then
             return
         end
         local name = questName(questId)
@@ -2078,15 +2250,22 @@ local function buildDungeonGuide(dungeon, settings, origin, travel, playerLevel)
             return
         end
         local level = questLevelOf(questId)
-        local step = dropStep(questId, name, level, origin, dungeon)
-        if not (step and step.map) then
-            step = giverStep(questId, name, level, "pickup", origin)
-            if not (step and step.map and not step.insideDungeon) then
-                return
+        local item = held[questId]
+        local step
+        if item then
+            step = useStarterStep(questId, name, level, item, true)
+        else
+            step = dropStep(questId, name, level, origin, dungeon)
+            if not (step and step.map) then
+                step = giverStep(questId, name, level, "pickup", origin)
+                if not (step and step.map and not step.insideDungeon) then
+                    return
+                end
             end
+            step.dungeonPickup = true
+            step.key = questId .. ":dungeon"
         end
-        step.dungeonPickup = true
-        step.key = questId .. ":dungeon"
+        picked[questId] = true
         step.xp = questXp(questId, level, playerLevel)
         picks[#picks + 1] = step
     end
@@ -2107,6 +2286,23 @@ local function buildDungeonGuide(dungeon, settings, origin, travel, playerLevel)
                 if JustLevelFilter.QuestAcceptable(acceptFacts(ids[i]), ctx) then
                     addPick(ids[i])
                 end
+            end
+        end
+    end
+    -- Questie can miss an item you already hold. If it starts a quest for
+    -- this dungeon and the quest is in the level window, use it before the door.
+    local extra = {}
+    for questId in pairs(held) do
+        extra[#extra + 1] = questId
+    end
+    table.sort(extra)
+    for i = 1, #extra do
+        local questId = extra[i]
+        if not picked[questId] and dungeonClaims(questId, dungeon)
+            and JustLevelFilter.QuestAcceptable(acceptFacts(questId), ctx) then
+            local level = questLevelOf(questId)
+            if passesLevel(questId, level, playerLevel, settings, true) then
+                addPick(questId)
             end
         end
     end
@@ -2373,6 +2569,10 @@ local function continueBest(job)
         routeJob = nil
     end
     local steps = {}
+    local activate = job.activate or {}
+    for i = 1, #activate do
+        steps[#steps + 1] = activate[i]
+    end
     for i = 1, #ordered do
         steps[#steps + 1] = ordered[i]
     end
@@ -2389,7 +2589,7 @@ local function continueBest(job)
     local farCount = #(job.far or {})
     if not done then
         note = "Scoring the best path."
-    elseif (job.mandatoryCount or 0) == 0 and #ordered == 0 and farCount == 0 and #held == 0 then
+    elseif (job.mandatoryCount or 0) == 0 and #ordered == 0 and farCount == 0 and #held == 0 and #activate == 0 then
         note = "No quests in this level range."
     elseif (job.mandatoryCount or 0) == 0 then
         note = "Closest quests you can still pick up."
@@ -2441,7 +2641,7 @@ function JustLevelData.Build(settings)
             end
         end
     end
-    local cacheKey = guideCacheKey(settings, guide, spot, faction, skillStamp)
+    local cacheKey = guideCacheKey(settings, guide, spot, faction, skillStamp) .. "|i:" .. JustLevelData.HeldStarterStamp()
     local cachedSteps, cachedMeta = loadGuide(cacheKey)
     if cachedSteps then
         return cachedSteps, cachedMeta
@@ -2637,7 +2837,11 @@ function JustLevelData.Build(settings)
         return true
     end
 
+    local bagStarters = heldStarters()
     local function addPickup(questId, name, level)
+        if bagStarters[questId] then
+            return
+        end
         local step = giverStep(questId, name, level, "pickup", origin)
         if not pickupUsable(step, origin) then
             return
@@ -2706,6 +2910,27 @@ function JustLevelData.Build(settings)
                     if not questAvoided(settings, row.id, name) then
                         addPickup(row.id, name, level)
                     end
+                end
+            end
+        end
+    end
+
+    local activate = {}
+    local starterIds = {}
+    for questId in pairs(bagStarters) do
+        starterIds[#starterIds + 1] = questId
+    end
+    table.sort(starterIds)
+    for i = 1, #starterIds do
+        local questId = starterIds[i]
+        if not inLog[questId] and not isCompleted(questId)
+            and JustLevelFilter.QuestAcceptable(acceptFacts(questId), ctx) then
+            local name = questName(questId)
+            if not questAvoided(settings, questId, name) then
+                local level = questLevelOf(questId)
+                if passesLevel(questId, level, playerLevel, settings, true) then
+                    local forDungeon = questIsDungeon(questId) or heldForDungeon(questId)
+                    activate[#activate + 1] = useStarterStep(questId, name, level, bagStarters[questId], forDungeon)
                 end
             end
         end
@@ -2897,6 +3122,7 @@ function JustLevelData.Build(settings)
         cacheKey = cacheKey,
         solver = JustLevelFilter.StartBestPath(frontier, origin, travel, true),
         held = held,
+        activate = activate,
         optional = optional,
         far = JustLevelFilter.OrderByYards(farPlans),
         scoreFar = scoreFar,

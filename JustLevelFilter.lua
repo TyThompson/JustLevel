@@ -112,6 +112,11 @@ function JustLevelFilter.PreferKillArea(steps, inArea)
         return steps or {}
     end
     local first = steps[1]
+    -- A quest item in the bags starts its quest where you stand. Leave it in
+    -- front of a camp so the item button stays up until the quest is accepted.
+    if first and not first.skipped and first.activateItem then
+        return steps
+    end
     if first and not first.skipped and JustLevelFilter.IsMobCamp(first.kind) and inArea(first)
         and not JustLevelFilter.PendingPickup(steps, first.questId) then
         return steps
@@ -749,8 +754,33 @@ function JustLevelFilter.PickOffered(offered, wanted)
     return best
 end
 
+-- The first quest-starting item the open guide wants used. Nil when none is waiting.
+function JustLevelFilter.StarterToActivate(steps)
+    if type(steps) ~= "table" then
+        return nil
+    end
+    for i = 1, #steps do
+        local step = steps[i]
+        if type(step) == "table" and not step.skipped and step.activateItem and step.kind == "pickup" then
+            local item = step.item
+            local id = type(item) == "table" and tonumber(item.id) or nil
+            if id and id > 0 then
+                return step
+            end
+        end
+    end
+    return nil
+end
+
+-- True while a quest-starting item is still waiting, so the route stops at
+-- the dungeon door instead of leading inside.
+function JustLevelFilter.HoldingStarter(steps)
+    return JustLevelFilter.StarterToActivate(steps) ~= nil
+end
+
 -- Pickups on the open guide, and turn-ins whose objectives are already gone.
 -- A turn-in that still has a kill or collect step ahead of it is not ready.
+-- Using a quest item counts as a pickup: the quest is accepted from that item.
 function JustLevelFilter.RecommendedLists(steps)
     local grab, complete, pending = {}, {}, {}
     if type(steps) ~= "table" then
@@ -1391,6 +1421,10 @@ function JustLevelFilter.RouteStop(step)
     if type(step) ~= "table" or step.skipped then
         return nil
     end
+    -- Using a quest item happens where you stand. It is not a place to walk to.
+    if step.activateItem then
+        return nil
+    end
     -- A pin inside an instance is not a world stop. One of those makes
     -- Shortest Path Forever refuse the whole route. The guide still lists it.
     if step.insideDungeon then
@@ -1449,8 +1483,15 @@ function JustLevelFilter.RouteStops(steps, limit)
     if limit < 1 then
         return stops
     end
+    -- A quest item you still have to use keeps the door off the route.
+    -- Other pickups stay, so you can gather them, and the entrance waits.
+    local holding = JustLevelFilter.HoldingStarter(steps)
     for i = 1, #steps do
-        local stop = JustLevelFilter.RouteStop(steps[i])
+        local step = steps[i]
+        if holding and type(step) == "table" and step.kind == "enter" then
+            break
+        end
+        local stop = JustLevelFilter.RouteStop(step)
         if stop then
             stops[#stops + 1] = stop
             if #stops >= limit then

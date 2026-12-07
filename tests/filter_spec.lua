@@ -1115,6 +1115,14 @@ route = JustLevelGuides.DungeonRoute(rfc, {
 }, origin, hop, nil)
 check("an inside drop follows the entrance", route[1].key == "near" and route[2].kind == "enter" and route[3].key == "loot")
 
+route = JustLevelGuides.DungeonRoute(rfc, {
+    { key = "loot", map = 2437, x = 0.4, y = 0.4, kind = "item", insideDungeon = true },
+    { key = "use", kind = "pickup", activateItem = true },
+    { key = "near", map = 1454, x = 0.2, y = 0.5, kind = "pickup" },
+}, origin, hop, nil)
+check("a held starter is used before the other pickups and the door",
+    route[1].key == "use" and route[2].key == "near" and route[3].kind == "enter" and route[4].key == "loot")
+
 already = JustLevelGuides.DungeonRoute(rfc, {
     { key = "loot", map = 2437, x = 0.4, y = 0.4, kind = "item", insideDungeon = true },
     { key = "near", map = 1454, x = 0.2, y = 0.5, kind = "pickup" },
@@ -1685,6 +1693,28 @@ local steps = {
 }
 local grab, complete = JustLevelFilter.RecommendedLists(steps)
 check("a pickup is recommended to grab", #grab == 1 and grab[1].questId == 7)
+local starterSteps = {
+    { questId = 96391, kind = "pickup", title = "The Underground Map", activateItem = true, item = { id = 274268, name = "Dark Iron Map" } },
+    { questId = 2, kind = "kill", title = "Camp" },
+}
+local starterGrab = JustLevelFilter.RecommendedLists(starterSteps)
+check("using a quest item is a recommended pickup", #starterGrab == 1 and starterGrab[1].questId == 96391)
+check("the held starter is the one to activate", JustLevelFilter.StarterToActivate(starterSteps).questId == 96391)
+check("a skipped starter is not activated", JustLevelFilter.StarterToActivate({
+    { questId = 96391, kind = "pickup", activateItem = true, skipped = true, item = { id = 274268 } },
+}) == nil)
+local heldRoute = {
+    { questId = 96391, kind = "pickup", activateItem = true, item = { id = 274268 } },
+    { questId = 222, kind = "pickup", map = 1426, x = 0.3, y = 0.4 },
+    { kind = "enter", map = 1455, x = 0.2, y = 0.4 },
+    { questId = 7000, kind = "item", map = 16919, x = 0.5, y = 0.5, insideDungeon = true },
+}
+local heldStops = JustLevelFilter.RouteStops(heldRoute, 8)
+check("the door stays off the route until the quest item is used", #heldStops == 1 and heldStops[1].map == 1426)
+JustLevelFilter.PreferKillArea(starterSteps, function()
+    return true
+end)
+check("a starter item stays in front of a camp", starterSteps[1].activateItem and starterSteps[1].questId == 96391)
 check("a turn-in with work left is not ready", complete[1].questId == 18 and #complete == 1)
 check("one reward is taken", JustLevelFilter.AutoRewardChoice(0) == 1 and JustLevelFilter.AutoRewardChoice(1) == 1)
 check("several rewards wait", JustLevelFilter.AutoRewardChoice(3) == nil)
@@ -2727,6 +2757,102 @@ function checkDungeonDrops()
     local insideHall = JustLevelData.Build(settings)
     check("inside the hall, the drop leads and the door is gone", insideHall[1].questId == 96391 and insideHall[1].kind == "item" and kindAt(insideHall, "enter") == nil)
 
+    IsInInstance = nil
+    GetInstanceInfo = nil
+    local bags = { [0] = { 274268 } }
+    GetContainerNumSlots = function(bag)
+        local slots = bags[bag]
+        if type(slots) ~= "table" then
+            return 0
+        end
+        return #slots
+    end
+    GetContainerItemID = function(bag, slot)
+        local slots = bags[bag]
+        return slots and slots[slot]
+    end
+    JustLevelData.Invalidate()
+    local carried = JustLevelData.Build(settings)
+    local useMap = at(carried, 96391)
+    local useAt = kindAt(carried, "pickup")
+    check("a map in bags is used before the hall door",
+        useMap and useMap.activateItem and useMap.kind == "pickup" and useMap.detail == "Use Underground Map"
+        and useMap.item.id == 274268 and not useMap.insideDungeon and useMap.dungeonPickup
+        and useAt == 1 and useAt < kindAt(carried, "enter") and kindAt(carried, "item") > kindAt(carried, "enter"))
+    check("holding the map removes the inside loot step", at(carried, 96391).kind ~= "item")
+    local carriedStops = JustLevelFilter.RouteStops(carried, 8)
+    local doorSent = false
+    for i = 1, #carriedStops do
+        if carriedStops[i].map == 1455 then
+            doorSent = true
+        end
+    end
+    check("the door waits until the map is used", not doorSent and carriedStops[1].map == 1426)
+    check("the map is used where you stand", JustLevelData.PlaceOf(useMap) == nil and JustLevelFilter.RouteStop(useMap) == nil)
+    local aimed = JustLevelArrow.AimPlace(carried, "spf")
+    check("the arrow gathers the outdoor quest instead of the door", aimed and aimed.map == 1426)
+    check("the bag slot is the one that holds the map", JustLevelData.FindBagItem(274268) == 0 and select(2, JustLevelData.FindBagItem(274268)) == 1)
+
+    local dynamic = JustLevelData.Build({ guide = "dynamic", levelsBelow = 10, levelsAbove = 10 })
+    check("the leveling path uses the map before other pickups",
+        dynamic[1] and dynamic[1].questId == 96391 and dynamic[1].activateItem and dynamic[1].detail == "Use Underground Map")
+    local grabList = JustLevelFilter.RecommendedLists(dynamic)
+    check("the map quest is recommended to grab", grabList[1] and grabList[1].questId == 96391)
+
+    UnitLevel = function()
+        return 60
+    end
+    JustLevelData.Invalidate()
+    local tooHigh = JustLevelData.Build({ guide = "dynamic", levelsBelow = 0, levelsAbove = 0 })
+    check("a starter above the level window stays off the leveling path", at(tooHigh, 96391) == nil)
+    UnitLevel = nil
+
+    local importModule = QuestieLoader.ImportModule
+    Questie = { API = { isReady = true } }
+    QuestieLoader.ImportModule = function(self, name)
+        if name == "AvailableQuests" then
+            return { __availableQuests = { [222] = true } }
+        end
+        return importModule(self, name)
+    end
+    JustLevelData.Invalidate()
+    local missed = JustLevelData.Build(settings)
+    check("a held map is still accepted when questie has not listed it",
+        at(missed, 96391) and at(missed, 96391).activateItem and at(missed, 222))
+    Questie = nil
+    QuestieLoader.ImportModule = importModule
+
+    JustLevelData.Invalidate()
+    local minesHeld = JustLevelData.Build({ guide = "deadmines", levelsBelow = 10, levelsAbove = 10 })
+    check("the hall map is not a deadmines quest", at(minesHeld, 96391) == nil)
+
+    C_QuestLog = {
+        GetNumQuestLogEntries = function()
+            return 1
+        end,
+        GetInfo = function()
+            return { questID = 96391, isHeader = false, title = "The Underground Map" }
+        end,
+    }
+    JustLevelData.Invalidate()
+    local logged = JustLevelData.Build(settings)
+    check("a map quest already in the log is not used again", at(logged, 96391) == nil)
+    C_QuestLog = nil
+
+    IsInInstance = function()
+        return true
+    end
+    GetInstanceInfo = function()
+        return "The Hall of Thanes"
+    end
+    JustLevelData.Invalidate()
+    local insideWithMap = JustLevelData.Build(settings)
+    check("inside the hall, the map in bags is used before the other drops",
+        insideWithMap[1].questId == 96391 and insideWithMap[1].activateItem and kindAt(insideWithMap, "enter") == nil
+        and insideWithMap[1].kind ~= "item")
+
+    GetContainerNumSlots = nil
+    GetContainerItemID = nil
     IsInInstance = nil
     GetInstanceInfo = nil
     C_Map = nil
