@@ -613,7 +613,7 @@ end
 -- How tall the AddOns options page is. The Settings canvas is shorter than this
 -- page, so BuildOptions puts the controls in a scroll child of this height.
 function JustLevelUI.OptionsContentHeight()
-    return 1230
+    return 1340
 end
 
 -- The checkbox frame sits a few pixels left of its section header so the
@@ -4621,7 +4621,7 @@ local fadeRefresh
 local themeChoiceRefresh
 local instanceRefresh
 
-local function addCheck(parent, label, key, y)
+local function addCheck(parent, label, key, y, quiet)
     local check = CreateFrame("CheckButton", "JustLevelOption" .. key, parent, "InterfaceOptionsCheckButtonTemplate")
     check:SetPoint("TOPLEFT", 16, y)
     local text = _G[check:GetName() .. "Text"]
@@ -4635,9 +4635,10 @@ local function addCheck(parent, label, key, y)
         end
         db[key] = self:GetChecked() and true or false
         playCheck(db[key])
-        if onChanged then
-            onChanged()
+        if quiet or not onChanged then
+            return
         end
+        onChanged()
     end)
     optionChecks[key] = check
     return check
@@ -4736,8 +4737,8 @@ function JustLevelUI.BuildOptions()
     -- row steps another 4 pixels left.
     local CHECK_NUDGE = -4
 
-    local function placeCheck(anchor, label, key, y, x)
-        local check = addCheck(page, label, key, 0)
+    local function placeCheck(anchor, label, key, y, x, quiet)
+        local check = addCheck(page, label, key, 0, quiet)
         check:ClearAllPoints()
         check:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", x or 0, y or -2)
         return check
@@ -5546,8 +5547,12 @@ function JustLevelUI.BuildOptions()
         skipFadeApply = false
         syncFadeBox()
     end)
-    hintUnder(matchLabel, "Type a number from 0 to 100 and press Enter. The quest log and the target window both use it.", 0, -8)
+    local fadeHint = hintUnder(matchLabel, "Type a number from 0 to 100 and press Enter. The quest log and the target window both use it.", 0, -8)
     syncFadeBox()
+
+    local debugLabel = sectionUnder(fadeHint, "Debug")
+    local timing = placeCheck(debugLabel, "Recalculation timing", "debug", -4, CHECK_NUDGE, true)
+    hintUnder(timing, "Each score prints its name and how long that slice took. Off until you turn it on here. /jl debug toggles the same switch.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
 
     panel:SetScript("OnShow", function()
         JustLevelUI.SyncOptions()

@@ -1772,7 +1772,7 @@ function JustLevel.Slash(text)
     say("/jl path cycles the pathing addon. /jl path easyfind sets one.")
     say("/jl arrow toggles the pathing arrow. /jl arrow status explains it.")
     say("/jl theme lists the quest log colors. /jl fade N sets both windows.")
-    say("/jl debug toggles recalculation timing in chat. Each score prints its name beside the time.")
+    say("/jl debug toggles recalculation timing in chat. The Debug section of the options does the same.")
     say("/jl recalc scores the route now. Set that key under Key Bindings, JustLevel.")
     say("Key Bindings, Cycle targets, steps through the Targets window.")
 end
