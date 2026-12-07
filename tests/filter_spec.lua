@@ -1956,6 +1956,38 @@ check("without a map type, a shared continent does not match", not JustLevelFilt
 check("without a map type, a cave still matches its zone", JustLevelFilter.SameZone(50, 1429, zoneParent))
 check("a missing map is not this zone", not JustLevelFilter.SameZone(nil, 1429, zoneParent, zoneKind))
 
+check("context switch yards step by fifty", JustLevelFilter.ClampContextSwitch(325) == 350)
+check("context switch yards stay in range",
+    JustLevelFilter.ClampContextSwitch(-10) == 0
+    and JustLevelFilter.ClampContextSwitch(99999) == JustLevelFilter.CONTEXT_SWITCH_MAX)
+check("a cave is not a context switch",
+    JustLevelFilter.ContextSwitchYards({ map = 1429 }, { map = 50 }, 700, zoneParent, zoneKind) == 0)
+check("leaving the zone costs the tax in yards",
+    JustLevelFilter.ContextSwitchYards({ map = 1429 }, { map = 1436 }, 700, zoneParent, zoneKind) == 700)
+check("leaving the zone costs the tax in seconds",
+    JustLevelFilter.ContextSwitchSeconds({ map = 1429 }, { map = 1436 }, 700, zoneParent, zoneKind) == 100)
+check("a dungeon door is a context switch",
+    JustLevelFilter.ContextSwitchYards({ map = 1436 }, { map = 36 }, 700, zoneParent, zoneKind) == 700)
+check("zero yards adds nothing",
+    JustLevelFilter.ContextSwitchSeconds({ map = 1429 }, { map = 1436 }, 0, zoneParent, zoneKind) == 0)
+check("a missing map is not a context switch",
+    not JustLevelFilter.LeavesZone({ map = 1429 }, { x = 1 }, zoneParent, zoneKind))
+local previousMapInfo = C_Map
+C_Map = {
+    GetMapInfo = function(id)
+        if id == 1429 then return { mapType = 3, parentMapID = 1415 } end
+        if id == 50 then return { mapType = 5, parentMapID = 1429 } end
+        if id == 1415 then return { mapType = 2, parentMapID = 0 } end
+        return nil
+    end,
+}
+check("map kind reads the client", JustLevelFilter.MapKind(1429) == "zone" and JustLevelFilter.MapKind(50) == "micro")
+check("the client parent keeps a cave in the zone",
+    JustLevelFilter.ContextSwitchYards({ map = 50 }, { map = 1429 }, 400) == 0)
+check("the client parent still taxes another zone",
+    JustLevelFilter.ContextSwitchYards({ map = 1429 }, { map = 1436 }, 400) == 400)
+C_Map = previousMapInfo
+
 local liveStep = { key = "1:kill", questId = 1, title = "Wolves", map = 1429 }
 local elwynnKill = { key = "2:kill", questId = 2, title = "Kobold Candles", map = 1429, skipped = true }
 local elwynnTurn = { key = "2:turnin", questId = 2, title = "Kobold Candles", map = 1429, skipped = true }
@@ -2366,6 +2398,59 @@ local area, areaSeconds, areaId = JustLevelFilter.PlanRoute(wrongWay, here, alon
 check("the best path does not cross the zone to turn in early",
     areaId == "least" and area[1].questId == 2 and area[2].questId == 3 and area[3].kind == "turnin")
 check("the area route is the shorter one", areaSeconds == 690)
+
+local function secondsX(from, to)
+    if not from or not to or not from.x or not to.x then
+        return 2400
+    end
+    local dx = from.x - to.x
+    if dx < 0 then dx = -dx end
+    return dx * 10
+end
+local function taxedTravel(from, to)
+    return JustLevelFilter.TaxedSeconds(secondsX, 700, zoneParent, zoneKind)(from, to)
+end
+local home = { map = 1429, x = 0, y = 0 }
+local function readyTurn(id, map, x, yards)
+    return {
+        questId = id,
+        inLog = true,
+        ready = true,
+        turnin = { questId = id, key = id .. ":turnin", kind = "turnin", map = map, x = x, y = 0, yards = yards },
+    }
+end
+local plainLeave = JustLevelFilter.PlanRoute({
+    readyTurn(1, 1429, 8),
+    readyTurn(2, 1436, 1),
+}, home, secondsX)
+local stickyLeave = JustLevelFilter.PlanRoute({
+    readyTurn(1, 1429, 8),
+    readyTurn(2, 1436, 1),
+}, home, taxedTravel)
+check("without a tax the closer zone wins", plainLeave[1].questId == 2)
+check("a context switch tax keeps the route in this zone", stickyLeave[1].questId == 1)
+local bounce = {
+    questId = 3,
+    inLog = true,
+    objectives = { { questId = 3, kind = "kill", map = 1436, x = 1, y = 0 } },
+    turnin = { questId = 3, kind = "turnin", map = 1429, x = 2, y = 0 },
+}
+local _, bounceSeconds = JustLevelFilter.PlanRoute({ bounce }, home, taxedTravel)
+check("each zone change pays the tax", bounceSeconds == 220)
+local stayQuest = {
+    questId = 4,
+    inLog = true,
+    objectives = { { questId = 4, kind = "kill", map = 1429, x = 4, y = 0 } },
+    turnin = { questId = 4, kind = "turnin", map = 1429, x = 5, y = 0 },
+}
+local _, staySeconds = JustLevelFilter.PlanRoute({ stayQuest }, home, taxedTravel)
+check("staying in the zone skips the tax", staySeconds == 50)
+local farHome = readyTurn(1, 1429, 0, 180)
+local nearOther = readyTurn(2, 1436, 0, 100)
+local untaxedFar = JustLevelFilter.OrderByYards({ farHome, nearOther }, home)
+local taxedFar = JustLevelFilter.OrderByYards({ farHome, nearOther }, home, 700, zoneParent, zoneKind)
+check("far stops follow yards when the tax is off", untaxedFar[1].questId == 2)
+check("far stops pay the tax for leaving the zone", taxedFar[1].questId == 1)
 
 local mandatory = JustLevelFilter.PlanRoute({ logged(4, 30, 0, false) }, here, alongX)
 local woven = JustLevelFilter.SpliceQuestChains(mandatory, {

@@ -613,7 +613,7 @@ end
 -- How tall the AddOns options page is. The Settings canvas is shorter than this
 -- page, so BuildOptions puts the controls in a scroll child of this height.
 function JustLevelUI.OptionsContentHeight()
-    return 1340
+    return 1480
 end
 
 -- The checkbox frame sits a few pixels left of its section header so the
@@ -4332,46 +4332,15 @@ function JustLevelUI.Init(saved, callbacks)
 end
 
 function skip.mapInfo(mapId)
-    if not (C_Map and C_Map.GetMapInfo) then
-        return nil
-    end
-    local ok, info = pcall(C_Map.GetMapInfo, mapId)
-    if not ok or type(info) ~= "table" then
-        return nil
-    end
-    return info
+    return JustLevelFilter.MapInfo(mapId)
 end
 
 function skip.mapParent(mapId)
-    local info = skip.mapInfo(mapId)
-    if not info then
-        return nil
-    end
-    return info.parentMapID or info.parentMapId
+    return JustLevelFilter.MapParent(mapId)
 end
 
 function skip.mapKind(mapId)
-    local info = skip.mapInfo(mapId)
-    if not info then
-        return nil
-    end
-    local kind = info.mapType
-    if kind == 2 or kind == "Continent" then
-        return "continent"
-    end
-    if kind == 3 or kind == "Zone" then
-        return "zone"
-    end
-    if kind == 4 or kind == "Dungeon" then
-        return "dungeon"
-    end
-    if kind == 5 or kind == "Micro" then
-        return "micro"
-    end
-    if kind == 6 or kind == "Orphan" then
-        return "orphan"
-    end
-    return nil
+    return JustLevelFilter.MapKind(mapId)
 end
 
 function skip.playerMap()
@@ -4618,6 +4587,7 @@ local optionChecks = {}
 local checkGuard = false
 local levelRangeRefresh
 local fadeRefresh
+local taxRefresh
 local themeChoiceRefresh
 local instanceRefresh
 
@@ -4649,8 +4619,13 @@ local function addSlider(parent, label, key, y, opts)
     local minValue = opts.min or 0
     local maxValue = opts.max or 20
     local suffix = opts.suffix or ""
+    local step = tonumber(opts.step) or 1
+    if step < 1 then
+        step = 1
+    end
     local function snap(value)
-        value = math.floor((tonumber(value) or minValue) + 0.5)
+        value = tonumber(value) or minValue
+        value = math.floor((value / step) + 0.5) * step
         if value < minValue then
             value = minValue
         elseif value > maxValue then
@@ -4665,7 +4640,7 @@ local function addSlider(parent, label, key, y, opts)
     slider:SetPoint("TOPLEFT", 24, y)
     slider:SetWidth(280)
     slider:SetMinMaxValues(minValue, maxValue)
-    slider:SetValueStep(1)
+    slider:SetValueStep(step)
     if slider.SetObeyStepOnDrag then
         slider:SetObeyStepOnDrag(true)
     end
@@ -4676,8 +4651,11 @@ local function addSlider(parent, label, key, y, opts)
     _G[slider:GetName() .. "Text"]:SetText(caption(initial))
     slider:SetScript("OnValueChanged", function(self, value)
         value = snap(value)
-        db[key] = value
         _G[self:GetName() .. "Text"]:SetText(caption(value))
+        if db[key] == value then
+            return
+        end
+        db[key] = value
         if opts.onValue then
             opts.onValue(value)
         elseif onChanged then
@@ -5420,8 +5398,26 @@ function JustLevelUI.BuildOptions()
     end
     refreshPathConflict()
 
+    local taxMax = JustLevelFilter.CONTEXT_SWITCH_MAX
+    local tax = addSlider(page, "Context switch", "contextSwitchYards", 0, {
+        min = 0,
+        max = taxMax,
+        step = JustLevelFilter.CONTEXT_SWITCH_STEP,
+        low = "None",
+        high = tostring(taxMax),
+        suffix = " yd",
+    })
+    tax:ClearAllPoints()
+    -- The slider frame sits 4px right of the section so its low label, drawn
+    -- left of the frame, meets that edge.
+    tax:SetPoint("TOPLEFT", pathConflict, "BOTTOMLEFT", 4, -18)
+    local taxHint = hintUnder(tax, "Each time the route leaves one zone for another, that step costs this many extra yards. A cave counts as the zone around it. 0 adds nothing. /jl tax N sets the same number.", -4, -20)
+    taxRefresh = function()
+        tax:SetValue(JustLevelFilter.ClampContextSwitch(db.contextSwitchYards))
+    end
+
     -- The route row, its note, and the conflict line share the section's left edge.
-    local arrowCheck = placeCheck(pathConflict, "Show the pathing arrow", "arrow", -8, CHECK_NUDGE)
+    local arrowCheck = placeCheck(taxHint, "Show the pathing arrow", "arrow", -8, CHECK_NUDGE)
     local arrowHint = hintUnder(arrowCheck, "JustLevel draws the arrow under your character along the next bend of the path, from Shortest Path Forever or EasyFind, and from the current step when those stay quiet. Drag to move it. Right-click to reset. /jl arrow status explains a missing arrow.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
 
     local uiLabel = sectionUnder(arrowHint, "UI")
@@ -5595,6 +5591,9 @@ function JustLevelUI.SyncOptions()
     end
     if fadeRefresh then
         fadeRefresh()
+    end
+    if taxRefresh then
+        taxRefresh()
     end
 end
 

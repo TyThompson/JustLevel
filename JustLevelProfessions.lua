@@ -281,13 +281,23 @@ function JustLevelProfessions.LandSeconds(from, to)
 end
 
 local function hopSeconds(travel, from, to)
+    local hop
     if travel then
-        local hop = travel(from, to)
-        if type(hop) == "number" and hop >= 0 then
-            return hop
-        end
+        hop = travel(from, to)
     end
-    return landSeconds(from, to)
+    if type(hop) ~= "number" or hop < 0 then
+        hop = landSeconds(from, to)
+    end
+    if JustLevelFilter and JustLevelFilter.ContextSwitchSeconds then
+        hop = hop + JustLevelFilter.ContextSwitchSeconds(
+            from,
+            to,
+            JustLevelDB and JustLevelDB.contextSwitchYards,
+            JustLevelFilter.MapParent,
+            JustLevelFilter.MapKind
+        )
+    end
+    return hop
 end
 
 local function defaultTravel(from, to)
