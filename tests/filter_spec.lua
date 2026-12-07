@@ -1056,6 +1056,14 @@ local grouped = JustLevelGuides.QuestsByDungeon({
 check("a zone quest is grouped under its dungeon", #grouped.rfc == 1 and grouped.rfc[1] == 10)
 check("a quest matched by zone and parent is kept once", #grouped.deadmines == 1 and grouped.deadmines[1] == 11)
 check("an unrelated quest is not grouped", #grouped.rfc == 1 and #grouped.deadmines == 1)
+grouped = JustLevelGuides.QuestsByDungeon({
+    { id = 96391, zone = 12, drops = { 16919 } },
+    { id = 3000, zone = 0, drops = { 1581 } },
+    { id = 4000, zone = 12, drops = { 12 } },
+})
+check("an item drop area claims its dungeon", #grouped["hall-of-thanes"] == 1 and grouped["hall-of-thanes"][1] == 96391)
+check("another instance claims its own drop", #grouped.deadmines == 1 and grouped.deadmines[1] == 3000)
+check("a world drop claims no dungeon", #grouped["hall-of-thanes"] == 1 and #grouped.deadmines == 1)
 check("slash finds ragefire", JustLevelGuides.Find("rfc").id == "rfc")
 check("dungeon quests is not a guide name", JustLevelGuides.Find("dungeon") == nil and JustLevelGuides.Find("dungeon quests") == nil)
 check("slash finds the deadmines", JustLevelGuides.Find("the deadmines").id == "deadmines")
@@ -1096,6 +1104,18 @@ local skipped = JustLevelGuides.DungeonRoute(rfc, {
     { key = "near", map = 1454, x = 0.2, y = 0.5, kind = "pickup" },
 }, origin, hop, { ["enter:rfc"] = true, near = true })
 check("skip drops the pickup and the entrance", #skipped == 0)
+
+route = JustLevelGuides.DungeonRoute(rfc, {
+    { key = "loot", map = 2437, x = 0.4, y = 0.4, kind = "item", insideDungeon = true },
+    { key = "near", map = 1454, x = 0.2, y = 0.5, kind = "pickup" },
+}, origin, hop, nil)
+check("an inside drop follows the entrance", route[1].key == "near" and route[2].kind == "enter" and route[3].key == "loot")
+
+already = JustLevelGuides.DungeonRoute(rfc, {
+    { key = "loot", map = 2437, x = 0.4, y = 0.4, kind = "item", insideDungeon = true },
+    { key = "near", map = 1454, x = 0.2, y = 0.5, kind = "pickup" },
+}, { map = 2437, x = 0.4, y = 0.4 }, hop, nil, true)
+check("inside, the drop leads and the entrance is gone", already[1].key == "loot" and already[2].key == "near" and #already == 2)
 
 local brd = JustLevelGuides.DungeonById("brd")
 local gorge = JustLevelGuides.DungeonRoute(brd, {}, { map = 1427, x = 0.3, y = 0.8 }, hop, nil)
@@ -1972,6 +1992,12 @@ function checkRouteStops()
     }, 8)
     check("one bad place does not drop the route", #sent == 1 and sent[1].title == "yes" and sent[1].questID == 8)
 
+    local mixed = JustLevelFilter.RouteStops({
+        { map = 1455, x = 0.27, y = 0.47, title = "Enter", stopKind = "objective" },
+        { map = 16919, x = 0.4, y = 0.5, title = "Underground Map", insideDungeon = true, kind = "item" },
+    }, 8)
+    check("an inside drop is left off the world route", #mixed == 1 and mixed[1].title == "Enter")
+
     local manyStops = {}
     for i = 1, 9 do
         manyStops[i] = { map = 1429, x = i / 100, y = 0.1, title = "s" .. i }
@@ -2387,6 +2413,213 @@ local function checkSyncProgress()
     C_QuestLog = previous
 end
 checkSyncProgress()
+
+function checkDungeonDrops()
+    local function idsOf(step)
+        local list = {}
+        for i = 1, #(step and step.targets or {}) do
+            list[#list + 1] = step.targets[i].npcId
+        end
+        table.sort(list)
+        return table.concat(list, ",")
+    end
+    local function at(steps, questId)
+        return findStep(steps, questId)
+    end
+    local function kindAt(steps, kind)
+        for i = 1, #steps do
+            if steps[i].kind == kind then
+                return i
+            end
+        end
+    end
+
+    JustLevelData.Invalidate()
+    local quests = {
+        [96391] = {
+            name = "The Underground Map",
+            zone = 12,
+            startedBy = { {}, {}, { 274268 } },
+        },
+        [3000] = { name = "Defias Orders", zone = 0 },
+        [111] = {
+            name = "Meet the Thane",
+            zone = 16919,
+            startedBy = { { 6125 }, {}, {} },
+        },
+        [222] = {
+            name = "Ironforge Summons",
+            zone = 16919,
+            startedBy = { { 80 }, {}, {} },
+        },
+        [4000] = { name = "Westfall Letter", zone = 12 },
+        [7000] = {
+            name = "Sealed Tablet",
+            zone = 0,
+            startedBy = { {}, {}, { 88 } },
+        },
+    }
+    local items = {
+        [274268] = { name = "Underground Map", quest = 96391, npcs = { 6123, 6124 } },
+        [555] = { name = "Defias Orders", quest = 3000, objects = { 77 } },
+        [9] = { name = "Westfall Letter", quest = 4000, npcs = { 15 } },
+        [88] = { name = "Sealed Tablet", quest = 7000, npcs = { 90 } },
+    }
+    local itemIds = { 274268, 555, 9, 88 }
+    local npcSpawns = {
+        [6123] = { [16919] = { { 40, 50 } } },
+        [6124] = { [16919] = { { 42, 50 } } },
+        [6125] = { [16919] = { { 30, 30 } } },
+        [80] = { [1] = { { 30, 40 } } },
+        [15] = { [12] = { { 20, 20 } } },
+        [90] = { [50001] = { { 80, 80 } } },
+    }
+    local npcNames = {
+        [6123] = "Shadowforge Surveyor",
+        [6124] = "Shadowforge Digger",
+        [6125] = "Thane",
+        [80] = "Prospector",
+        [15] = "Defias Messenger",
+        [90] = "Stone Keeper",
+    }
+    QuestieLoader = {
+        ImportModule = function(_, name)
+            if name ~= "ZoneDB" then
+                return nil
+            end
+            return {
+                IsDungeonZone = function(areaId)
+                    return areaId == 16919 or areaId == 1581 or areaId == 50001
+                end,
+                GetUiMapIdByAreaId = function(_, id)
+                    local maps = {
+                        [16919] = 16919,
+                        [1581] = 1581,
+                        [1] = 1426,
+                        [12] = 1429,
+                        [50001] = 16919,
+                    }
+                    return maps[id]
+                end,
+                GetParentZoneId = function(_, id)
+                    if id == 50001 then
+                        return 16919
+                    end
+                    return nil
+                end,
+            }
+        end,
+    }
+    LibQuestieDB = {
+        Quest = {
+            GetAllIds = function()
+                return { 96391, 3000, 111, 222, 4000, 7000 }
+            end,
+            name = function(id)
+                local row = quests[id]
+                return row and row.name
+            end,
+            questLevel = function()
+                return 1
+            end,
+            zoneOrSort = function(id)
+                local row = quests[id]
+                return row and row.zone or 0
+            end,
+            startedBy = function(id)
+                local row = quests[id]
+                return row and row.startedBy
+            end,
+        },
+        Item = {
+            GetAllIds = function()
+                return itemIds
+            end,
+            name = function(id)
+                local row = items[id]
+                return row and row.name
+            end,
+            startQuest = function(id)
+                local row = items[id]
+                return row and row.quest
+            end,
+            npcDrops = function(id)
+                local row = items[id]
+                return row and row.npcs
+            end,
+            objectDrops = function(id)
+                local row = items[id]
+                return row and row.objects
+            end,
+        },
+        Npc = {
+            name = function(id)
+                return npcNames[id]
+            end,
+            spawns = function(id)
+                return npcSpawns[id]
+            end,
+        },
+        Object = {
+            spawns = function(id)
+                if id == 77 then
+                    return { [1581] = { { 50, 60 } } }
+                end
+                return nil
+            end,
+        },
+    }
+
+    local settings = { guide = "hall-of-thanes", levelsBelow = 10, levelsAbove = 10 }
+    local hall = JustLevelData.Build(settings)
+    local underground = at(hall, 96391)
+    local tablet = at(hall, 7000)
+    local summons = at(hall, 222)
+    local door = kindAt(hall, "enter")
+    check("hall lists the underground map drop", underground and underground.kind == "item" and underground.detail == "Loot Underground Map" and underground.insideDungeon and idsOf(underground) == "6123,6124")
+    check("a subzone drop in the same instance is listed", tablet and tablet.kind == "item" and tablet.detail == "Loot Sealed Tablet" and tablet.insideDungeon and tablet.targets[1].npcId == 90)
+    check("an outdoor giver still leads the hall guide", summons and summons.kind == "pickup" and summons.map == 1426 and not summons.insideDungeon)
+    check("inside drops come after the entrance", door and at(hall, 222) and door < kindAt(hall, "item"))
+    check("an inside giver is left out", at(hall, 111) == nil)
+    check("a world drop and another instance stay out of hall", at(hall, 4000) == nil and at(hall, 3000) == nil)
+    check("hall still has quests to do", not (select(2, JustLevelData.Build(settings)).note or ""):find("No quests", 1, true))
+    local sent = JustLevelFilter.RouteStops(hall, 8)
+    local sentInside = false
+    for i = 1, #sent do
+        if sent[i].map == 16919 then
+            sentInside = true
+        end
+    end
+    check("the world route stops at the door", not sentInside and #sent == 2 and sent[2].map == 1455)
+
+    local mines = JustLevelData.Build({ guide = "deadmines", levelsBelow = 10, levelsAbove = 10 })
+    local orders = at(mines, 3000)
+    check("deadmines lists an object drop that only startQuest names", orders and orders.kind == "item" and orders.detail == "Loot Defias Orders" and orders.insideDungeon and orders.map == 1581 and math.abs(orders.x - 0.5) < 0.001 and #(orders.targets or {}) == 0)
+    check("the hall drop is not a deadmines quest", at(mines, 96391) == nil and at(mines, 4000) == nil and kindAt(mines, "enter") == 1 and kindAt(mines, "enter") < kindAt(mines, "item"))
+
+    IsInInstance = function()
+        return true
+    end
+    GetInstanceInfo = function()
+        return "The Hall of Thanes"
+    end
+    C_Map = {
+        GetBestMapForUnit = function()
+            return 16919
+        end,
+    }
+    JustLevelData.Invalidate()
+    local insideHall = JustLevelData.Build(settings)
+    check("inside the hall, the drop leads and the door is gone", insideHall[1].questId == 96391 and insideHall[1].kind == "item" and kindAt(insideHall, "enter") == nil)
+
+    IsInInstance = nil
+    GetInstanceInfo = nil
+    C_Map = nil
+    QuestieLoader = nil
+    LibQuestieDB = nil
+    JustLevelData.Invalidate()
+end
+checkDungeonDrops()
 
 if fails > 0 then
     io.write(string.format("%d failed\n", fails))

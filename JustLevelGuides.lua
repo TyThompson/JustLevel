@@ -732,6 +732,12 @@ function JustLevelGuides.QuestsByDungeon(entries)
             if entry.parent and entry.parent ~= entry.zone then
                 claim(entry.parent, questId)
             end
+            local drops = entry.drops
+            if type(drops) == "table" then
+                for d = 1, #drops do
+                    claim(drops[d], questId)
+                end
+            end
         end
     end
     return grouped
@@ -893,25 +899,44 @@ function JustLevelGuides.EntranceStep(dungeon, entrance)
     }
 end
 
--- Pickup steps in nearest order, then the closest entrance.
--- skip[key] drops a step until reload, the same as the other guides.
--- omitEntrance is set once the player is already inside the instance.
+-- Outdoor pickups in nearest order, then the closest entrance, then quest
+-- items that drop inside. skip[key] drops a step until reload, the same as
+-- the other guides. omitEntrance is set once the player is already inside.
 function JustLevelGuides.DungeonRoute(dungeon, pickups, origin, travel, skip, omitEntrance)
-    local pool = {}
+    local outside, inside = {}, {}
     for i = 1, #pickups do
         local step = pickups[i]
         if not JustLevelFilter.IsSkipped(step, skip) then
-            pool[#pool + 1] = step
+            if step.insideDungeon then
+                inside[#inside + 1] = step
+            else
+                outside[#outside + 1] = step
+            end
         end
     end
-    local path = JustLevelFilter.NearestPath(pool, origin, travel, #pool)
-    local from = path[#path] or origin
+    local path, from
+    if omitEntrance then
+        path = JustLevelFilter.NearestPath(inside, origin, travel, #inside)
+        from = path[#path] or origin
+        local rest = JustLevelFilter.NearestPath(outside, from, travel, #outside)
+        for i = 1, #rest do
+            path[#path + 1] = rest[i]
+        end
+        return path
+    end
+    path = JustLevelFilter.NearestPath(outside, origin, travel, #outside)
+    from = path[#path] or origin
     local entrance = JustLevelGuides.ClosestEntrance(dungeon, from, travel)
-    if entrance and not omitEntrance then
+    if entrance then
         local step = JustLevelGuides.EntranceStep(dungeon, entrance)
         if not JustLevelFilter.IsSkipped(step, skip) then
             path[#path + 1] = step
+            from = step
         end
+    end
+    local rest = JustLevelFilter.NearestPath(inside, from, travel, #inside)
+    for i = 1, #rest do
+        path[#path + 1] = rest[i]
     end
     return path
 end
