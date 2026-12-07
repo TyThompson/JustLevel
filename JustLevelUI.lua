@@ -583,13 +583,12 @@ function JustLevelUI.OptionsContentHeight()
     return 1190
 end
 
--- A checkbox hint is indented so it lines up with the label, and the checkbox
--- itself sits a few pixels left of its section header. The next header has to
--- step back by both, or Automation, Pathing, and UI each start further right.
-function JustLevelUI.SectionBackset(hintIndent, checkNudge)
-    hintIndent = tonumber(hintIndent) or 0
+-- The checkbox frame sits a few pixels left of its section header so the
+-- drawn box lines up with the heading. A note anchored to that checkbox
+-- adds the opposite offset and lands on the heading.
+function JustLevelUI.NoteOffset(checkNudge)
     checkNudge = tonumber(checkNudge) or 0
-    return -(hintIndent + checkNudge)
+    return -checkNudge
 end
 
 -- anchorIndent is how far that anchor already sits to the right of the header.
@@ -3352,15 +3351,14 @@ function JustLevelUI.BuildOptions()
         return label
     end
 
-    -- Hints use this so they line up with the checkbox label. Section headers
-    -- that follow a hint step back by it, or the page drifts right.
-    local HINT_INDENT = 28
+    -- First box under a heading. Later boxes in the same list pass 0, or each
+    -- row steps another 4 pixels left.
     local CHECK_NUDGE = -4
 
     local function placeCheck(anchor, label, key, y, x)
         local check = addCheck(page, label, key, 0)
         check:ClearAllPoints()
-        check:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", x or CHECK_NUDGE, y or -2)
+        check:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", x or 0, y or -2)
         return check
     end
 
@@ -3847,15 +3845,15 @@ function JustLevelUI.BuildOptions()
     avoidLabel = page:CreateFontString(nil, "ARTWORK", "GameFontNormal")
     avoidLabel:SetPoint("TOPLEFT", instanceEnd, "BOTTOMLEFT", 0, -18)
     avoidLabel:SetText("Avoid")
-    local escort = placeCheck(avoidLabel, "Escort Quests", "hideEscorts", -4)
+    local escort = placeCheck(avoidLabel, "Escort Quests", "hideEscorts", -4, CHECK_NUDGE)
     local repeatable = placeCheck(escort, "Repeatable Quests", "hideRepeatable", -2)
     local pvp = placeCheck(repeatable, "PvP Quests", "hidePvp", -2)
-    local avoidHint = hintUnder(pvp, "Checked quests stay off the route, including ones already in your log. Repeatable quests include dailies and weeklies.", 28, -2)
+    local avoidHint = hintUnder(pvp, "Checked quests stay off the route, including ones already in your log. Repeatable quests include dailies and weeklies.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
 
-    local autoLabel = sectionUnder(avoidHint, "Automation", JustLevelUI.SectionBackset(HINT_INDENT, CHECK_NUDGE))
-    local grab = placeCheck(autoLabel, "Grab recommended quests", "autoGrab", -4)
+    local autoLabel = sectionUnder(avoidHint, "Automation")
+    local grab = placeCheck(autoLabel, "Grab recommended quests", "autoGrab", -4, CHECK_NUDGE)
     local complete = placeCheck(grab, "Complete recommended quests", "autoComplete", -2)
-    local autoHint = hintUnder(complete, "Grab accepts a recommended pickup when its window opens. Complete turns a recommended quest in once it is ready. A reward with several choices waits for you.", 28, -2)
+    local autoHint = hintUnder(complete, "Grab accepts a recommended pickup when its window opens. Complete turns a recommended quest in once it is ready. A reward with several choices waits for you.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
 
     local function setDropdownText(dropdown, text)
         text = text or ""
@@ -3967,7 +3965,7 @@ function JustLevelUI.BuildOptions()
         return row
     end
 
-    local pathLabel = sectionUnder(autoHint, "Pathing", JustLevelUI.SectionBackset(HINT_INDENT, CHECK_NUDGE))
+    local pathLabel = sectionUnder(autoHint, "Pathing")
     local pathRow = addChoice(pathLabel, "JustLevelPathDropdown", "Route", 250, function()
         local options = JustLevelPath.Choices()
         local entries = {}
@@ -4017,9 +4015,9 @@ function JustLevelUI.BuildOptions()
 
     -- The route hint and the conflict line each sit 4px right of the section.
     local arrowCheck = placeCheck(pathConflict, "Show the pathing arrow", "arrow", -8, JustLevelUI.CheckBackset(8, CHECK_NUDGE))
-    local arrowHint = hintUnder(arrowCheck, "JustLevel draws the arrow under your character along the next bend of the path, from Shortest Path Forever or EasyFind, and from the current step when those stay quiet. Drag to move it. Right-click to reset. /jl arrow status explains a missing arrow.", 28, -2)
+    local arrowHint = hintUnder(arrowCheck, "JustLevel draws the arrow under your character along the next bend of the path, from Shortest Path Forever or EasyFind, and from the current step when those stay quiet. Drag to move it. Right-click to reset. /jl arrow status explains a missing arrow.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
 
-    local uiLabel = sectionUnder(arrowHint, "UI", JustLevelUI.SectionBackset(HINT_INDENT, CHECK_NUDGE))
+    local uiLabel = sectionUnder(arrowHint, "UI")
     local themeRow = addChoice(uiLabel, "JustLevelThemeDropdown", "Theme", 160, function()
         local themes = JustLevelUI.THEMES
         local entries = {}
@@ -4043,7 +4041,7 @@ function JustLevelUI.BuildOptions()
     local themeHint = hintUnder(themeRow, "Colors the open tab, its close mark, and the + , gear, and close buttons at the top of the quest log. Class colors are free picks; you are not locked to your own class.", 4, -2)
 
     local levelCheck = placeCheck(themeHint, "Show quest level on tasks", "showQuestLevel", -8, JustLevelUI.CheckBackset(4, CHECK_NUDGE))
-    local levelHint = hintUnder(levelCheck, "Appends the quest level in parentheses after each task name, like Gather Boar Meat (5).", 28, -2)
+    local levelHint = hintUnder(levelCheck, "Appends the quest level in parentheses after each task name, like Gather Boar Meat (5).", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
 
     local fadeBox
     local function syncFadeBox()
