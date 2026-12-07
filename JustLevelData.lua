@@ -1,7 +1,8 @@
 -- Turns QuestieDB and the quest log into steps the path planner can score.
 -- Quest facts come from QuestieDB. When Questie has finished its own scan, its
 -- available set is used. Until then the database picks the closest quest in range.
--- Travel seconds come from Shortest Path when it can answer.
+-- Travel seconds come from the pathing addon when it can answer.
+-- EasyFind draws the route and does not report a time, so those routes use the straight-line guess.
 
 JustLevelData = JustLevelData or {}
 
@@ -91,27 +92,25 @@ local function playerOrigin()
     return { map = map, x = x or 0, y = y or 0 }
 end
 
-local function pathApi()
-    local api = ShortestPathForever and ShortestPathForever.API
-    if type(api) ~= "table" then
-        return nil
-    end
-    if type(api.version) ~= "number" or api.version < 1 or api.version > 2 then
-        return nil
-    end
-    return api
+local function selectedPath()
+    return JustLevelPath.Normalize(JustLevelDB and JustLevelDB.pathing)
+end
+
+local function pathMissing()
+    local id = selectedPath()
+    return not JustLevelPath.Ready(id), JustLevelPath.MissingText(id)
 end
 
 local function makeTravel()
-    local api = pathApi()
+    local id = selectedPath()
     local inCombat = InCombatLockdown and InCombatLockdown()
     return function(from, to)
         if not from or not to or not from.map or not to.map or not from.x or not to.x then
             return 2400
         end
-        if api and api.Estimate and not inCombat then
-            local ok, seconds = pcall(api.Estimate, from.map, from.x, from.y, to.map, to.x, to.y)
-            if ok and type(seconds) == "number" and seconds >= 0 then
+        if not inCombat then
+            local seconds = JustLevelPath.Estimate(id, from, to)
+            if type(seconds) == "number" and seconds >= 0 then
                 return seconds
             end
         end
@@ -1387,6 +1386,7 @@ end
 
 function metaFor(guideId, rate, note, playerLevel)
     local guide = JustLevelGuides.ById(guideId)
+    local missing, missingText = pathMissing()
     return {
         guide = guide.id,
         title = guide.name,
@@ -1394,7 +1394,8 @@ function metaFor(guideId, rate, note, playerLevel)
         rate = rate,
         note = note,
         playerLevel = playerLevel,
-        missingPath = pathApi() == nil,
+        missingPath = missing,
+        missingPathText = missingText,
     }
 end
 
@@ -1574,13 +1575,15 @@ function JustLevelData.Build(settings)
     end
 
     if not JustLevelData.Ready() then
+        local missing, missingText = pathMissing()
         return {}, {
             guide = guide,
             title = JustLevelGuides.ById(guide).name,
             blurb = "Waiting for QuestieDB",
             waiting = true,
             playerLevel = playerLevel,
-            missingPath = pathApi() == nil,
+            missingPath = missing,
+            missingPathText = missingText,
         }
     end
 

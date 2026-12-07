@@ -1,5 +1,5 @@
 -- JustLevel: one leveling path for WoW Forever.
--- Dynamic scoring uses QuestieDB for the quests and Shortest Path for the travel.
+-- Dynamic scoring uses QuestieDB for the quests and the selected pathing addon for the travel.
 
 local ADDON = "JustLevel"
 local OWNER = "JustLevel"
@@ -10,6 +10,7 @@ local DEFAULTS = {
     hideEscorts = false,
     dungeonPickups = false,
     route = "least",
+    pathing = "spf",
     transparency = 0,
     guide = JustLevelGuides.DYNAMIC,
     enabled = true,
@@ -46,6 +47,7 @@ local function copyDefaults()
     JustLevelDB.levelsBelow = math.max(0, math.min(20, math.floor(below)))
     JustLevelDB.levelsAbove = math.max(0, math.min(20, math.floor(above)))
     JustLevelDB.route = JustLevelFilter.NormalizeRoute(JustLevelDB.route)
+    JustLevelDB.pathing = JustLevelPath.Normalize(JustLevelDB.pathing)
     local transparency = tonumber(JustLevelDB.transparency) or DEFAULTS.transparency
     JustLevelDB.transparency = math.max(0, math.min(100, math.floor(transparency + 0.5)))
     local tabs, active = JustLevelGuides.NormalizeTabs(JustLevelDB.tabs, JustLevelDB.guide)
@@ -167,16 +169,77 @@ local function watchPath(api)
     end
 end
 
+local sentPath
+
+local function selectedPath()
+    return JustLevelPath.Normalize(JustLevelDB and JustLevelDB.pathing)
+end
+
+-- EasyFind's target button wants the creature's name. Shortest Path uses the npc id.
+local function namedStops(steps)
+    local stops = JustLevelFilter.RouteStops(steps)
+    if selectedPath() ~= "easyfind" or type(steps) ~= "table" then
+        return stops
+    end
+    local filled = 0
+    for i = 1, #steps do
+        if JustLevelFilter.RouteStop(steps[i]) then
+            filled = filled + 1
+            local step = steps[i]
+            local who = step.npcName
+            if type(who) ~= "string" or who == "" then
+                local target = step.targets and step.targets[1]
+                who = target and target.name
+            end
+            if type(who) == "string" and who ~= "" and stops[filled] then
+                stops[filled].npcName = who
+            end
+            if filled >= #stops then
+                break
+            end
+        end
+    end
+    return stops
+end
+
+local function stopKey(stops)
+    local key = routeSignature(stops)
+    if selectedPath() ~= "easyfind" then
+        return key
+    end
+    local names = {}
+    for i = 1, #stops do
+        names[i] = stops[i].npcName or ""
+    end
+    return key .. "#" .. table.concat(names, ",")
+end
+
+local function adoptPath(id)
+    if sentPath == id then
+        return
+    end
+    if sentPath == "easyfind" then
+        JustLevelPath.Release("easyfind")
+    elseif sentPath == "spf" then
+        cancelRoute(pathApi())
+    end
+    sentPath = id
+    routeKey = nil
+    clearedKey = nil
+    blockedKey = nil
+    triedKey = nil
+    retryCount = 0
+    submitBurst = 0
+end
+
 -- The arrow is Shortest Path Forever's. A held objective used to carry its
 -- quest id, and the quest blob then counted as arrival, so the arrow never
 -- drew while you were still in that area. RouteStop leaves the quest id off.
-submitRoute = function(steps, resetBurst)
+local function submitShortest(steps, resetBurst)
     local api = pathApi()
-    if not api or (InCombatLockdown and InCombatLockdown()) then
+    if not api then
         JustLevel.routePending = true
-        if not api then
-            scheduleRouteRetry()
-        end
+        scheduleRouteRetry()
         return
     end
     watchPath(api)
@@ -188,8 +251,8 @@ submitRoute = function(steps, resetBurst)
         cancelRoute(api)
         return
     end
-    local stops = JustLevelFilter.RouteStops(steps)
-    local key = routeSignature(stops)
+    local stops = namedStops(steps)
+    local key = stopKey(stops)
     if key ~= triedKey then
         triedKey = key
         retryCount = 0
@@ -239,7 +302,7 @@ submitRoute = function(steps, resetBurst)
                 accepted = true
                 blockedKey = triedKey
                 stops = { stops[1] }
-                key = routeSignature(stops)
+                key = stopKey(stops)
             end
         end
     elseif type(api.Navigate) == "function" then
@@ -267,6 +330,107 @@ submitRoute = function(steps, resetBurst)
         scheduleRouteRetry()
     end
 end
+
+local function markAccepted(key)
+    routeKey = key
+    clearedKey = nil
+    if key == triedKey then
+        blockedKey = nil
+    end
+    JustLevel.routePending = false
+    retryCount = 0
+    submitBurst = 0
+end
+
+-- EasyFind's GPS plans the same stops. It has no owner id, so a route the
+-- player clears stays cleared until the steps change.
+local function submitEasyFind(steps, resetBurst)
+    if not JustLevelPath.Ready("easyfind") then
+        JustLevel.routePending = true
+        scheduleRouteRetry()
+        return
+    end
+    if not JustLevelDB.enabled then
+        routeKey = ""
+        clearedKey = nil
+        blockedKey = nil
+        JustLevel.routePending = false
+        JustLevelPath.Release("easyfind")
+        return
+    end
+    local stops = namedStops(steps)
+    local key = stopKey(stops)
+    if key ~= triedKey then
+        triedKey = key
+        retryCount = 0
+    end
+    if resetBurst then
+        submitBurst = 0
+    end
+    if key == clearedKey then
+        JustLevel.routePending = false
+        return
+    end
+    if key == blockedKey and routeKey and JustLevelPath.Leading() then
+        JustLevel.routePending = false
+        return
+    end
+    if key == routeKey and JustLevelPath.Leading() then
+        JustLevel.routePending = false
+        retryCount = 0
+        submitBurst = 0
+        return
+    end
+    if key == "" then
+        routeKey = ""
+        JustLevel.routePending = false
+        JustLevelPath.Release("easyfind")
+        return
+    end
+    if submitBurst >= SUBMIT_BURST then
+        JustLevel.routePending = true
+        return
+    end
+    submitBurst = submitBurst + 1
+    local accepted = JustLevelPath.Navigate("easyfind", stops)
+    if not accepted and #stops > 1 then
+        -- One place the GPS cannot reach refuses the trip. The current step still goes.
+        accepted = JustLevelPath.Navigate("easyfind", { stops[1] })
+        if accepted then
+            markAccepted(stopKey({ stops[1] }))
+            blockedKey = triedKey
+            return
+        end
+    end
+    if accepted then
+        markAccepted(key)
+        return
+    end
+    routeKey = nil
+    JustLevel.routePending = true
+    scheduleRouteRetry()
+end
+
+submitRoute = function(steps, resetBurst)
+    if InCombatLockdown and InCombatLockdown() then
+        JustLevel.routePending = true
+        return
+    end
+    local id = selectedPath()
+    adoptPath(id)
+    if id == "easyfind" then
+        submitEasyFind(steps, resetBurst)
+        return
+    end
+    submitShortest(steps, resetBurst)
+end
+
+JustLevelPath.OnCleared(function()
+    if sentPath ~= "easyfind" then
+        return
+    end
+    clearedKey = triedKey or routeKey
+end)
 
 function JustLevel.Rebuild()
     if not JustLevelDB then
@@ -786,6 +950,35 @@ function JustLevel.Slash(text)
         say("Route is " .. JustLevelFilter.RouteLabel(pick) .. ".")
         return
     end
+    if command == "path" or command == "pathing" then
+        local name = (rest or ""):match("^%s*(.-)%s*$")
+        local pick
+        if name == "" then
+            pick = JustLevelPath.Next(JustLevelDB.pathing)
+        else
+            local choice = JustLevelPath.ByName(name)
+            if not choice then
+                say("Pathing: Shortest Path Forever or EasyFind.")
+                return
+            end
+            pick = choice.id
+        end
+        JustLevelDB.pathing = pick
+        routeKey = nil
+        clearedKey = nil
+        blockedKey = nil
+        JustLevel.Refresh()
+        local label = JustLevelPath.Label(pick)
+        if JustLevelPath.Ready(pick) then
+            say("Pathing is " .. label .. ".")
+        else
+            say(label .. " is not installed. The list still shows.")
+        end
+        if JustLevelUI.syncPath then
+            JustLevelUI.syncPath()
+        end
+        return
+    end
     if command == "dungeon" or command == "dungeons" or command == "dungeonpickups" then
         JustLevelDB.dungeonPickups = not JustLevelDB.dungeonPickups
         routeKey = nil
@@ -804,7 +997,8 @@ function JustLevel.Slash(text)
     say("/jl prof opens the profession list. /jl <profession> opens that profession.")
     say("/jl onyxia and /jl mc open the attunement chains.")
     say("/jl below N and /jl above N set the level window. /jl escort toggles escorts.")
-    say("/jl route cycles the route. /jl route least sets one.")
+        say("/jl route cycles the route. /jl route least sets one.")
+        say("/jl path cycles the pathing addon. /jl path easyfind sets one.")
 end
 
 local frame = CreateFrame("Frame")
@@ -845,7 +1039,7 @@ frame:SetScript("OnEvent", function(_, event, arg1)
                     JustLevel.Refresh()
                 end,
             })
-        elseif arg1 == "Questie" or arg1 == "QuestieDB" then
+        elseif arg1 == "Questie" or arg1 == "QuestieDB" or arg1 == "EasyFind" or arg1 == "EasyFind_GPS" then
             hookQuestie()
             JustLevel.Refresh()
         end
@@ -863,11 +1057,18 @@ frame:SetScript("OnEvent", function(_, event, arg1)
                 if not JustLevelDB or not JustLevelDB.enabled then
                     return
                 end
-                local api = pathApi()
-                if api and ownsRoute(api) then
-                    return
+                local id = selectedPath()
+                if id == "easyfind" then
+                    if JustLevelPath.Leading() then
+                        return
+                    end
+                else
+                    local api = pathApi()
+                    if api and ownsRoute(api) then
+                        return
+                    end
                 end
-                local key = routeSignature(JustLevelFilter.RouteStops(JustLevel.steps or {}))
+                local key = stopKey(namedStops(JustLevel.steps or {}))
                 if key == clearedKey then
                     return
                 end

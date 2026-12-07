@@ -2437,7 +2437,7 @@ function JustLevelUI.Show(steps, meta)
         sub = shownMeta.note
     end
     if shownMeta.missingPath then
-        sub = sub .. "  ·  no Shortest Path"
+        sub = sub .. "  ·  " .. (shownMeta.missingPathText or "no Shortest Path")
     end
     pane.sub:SetText(sub)
 
@@ -2663,6 +2663,52 @@ function JustLevelUI.BuildOptions()
     routeHint:SetJustifyH("LEFT")
     routeHint:SetText("Least running tries each route and keeps the shortest one that still finishes every objective. A quest goes start, then objectives, then turn-in.")
 
+    local pathLabel = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    pathLabel:SetPoint("TOPLEFT", routeHint, "BOTTOMLEFT", -28, -18)
+    pathLabel:SetText("Pathing")
+    local pathChecks = {}
+    local pathOptions = JustLevelPath.Choices()
+    local function paintPath()
+        local current = JustLevelPath.Normalize(db.pathing)
+        for i = 1, #pathChecks do
+            local check = pathChecks[i]
+            check:SetChecked(check.pathId == current)
+            local text = _G[check:GetName() .. "Text"]
+            if text then
+                local label = check.pathLabel
+                if not JustLevelPath.Ready(check.pathId) then
+                    label = label .. " (not installed)"
+                end
+                text:SetText(label)
+            end
+        end
+    end
+    for i = 1, #pathOptions do
+        local opt = pathOptions[i]
+        local check = CreateFrame("CheckButton", "JustLevelPath" .. opt.id, panel, "InterfaceOptionsCheckButtonTemplate")
+        check.pathId = opt.id
+        check.pathLabel = opt.label
+        check:SetPoint("TOPLEFT", pathLabel, "BOTTOMLEFT", 0, -4 - (i - 1) * 26)
+        check:SetScript("OnClick", function(self)
+            local same = JustLevelPath.Normalize(db.pathing) == self.pathId
+            db.pathing = self.pathId
+            paintPath()
+            playCheck(true)
+            if same or not onChanged then
+                return
+            end
+            onChanged()
+        end)
+        pathChecks[i] = check
+    end
+    paintPath()
+    JustLevelUI.syncPath = paintPath
+    local pathHint = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+    pathHint:SetPoint("TOPLEFT", pathChecks[#pathChecks], "BOTTOMLEFT", 28, -4)
+    pathHint:SetWidth(400)
+    pathHint:SetJustifyH("LEFT")
+    pathHint:SetText("Shortest Path Forever is the default. EasyFind walks the route through its GPS extension. The list still shows when the one you pick is not installed.")
+
     local fade = addSlider(panel, "Quest log transparency", "transparency", -280, {
         min = 0,
         max = 100,
@@ -2674,8 +2720,8 @@ function JustLevelUI.BuildOptions()
         end,
     })
     fade:ClearAllPoints()
-    fade:SetPoint("TOPLEFT", routeHint, "BOTTOMLEFT", -20, -20)
-    panel:SetHeight(600)
+    fade:SetPoint("TOPLEFT", pathHint, "BOTTOMLEFT", -20, -20)
+    panel:SetHeight(760)
 
     local register = InterfaceOptions_AddCategory
     if not register and Settings then
@@ -2741,6 +2787,9 @@ function JustLevelUI.OpenOptions()
     JustLevelUI.BuildOptions()
     if JustLevelUI.syncRoute then
         JustLevelUI.syncRoute()
+    end
+    if JustLevelUI.syncPath then
+        JustLevelUI.syncPath()
     end
     local clientOpen = C_SettingsUtil and C_SettingsUtil.OpenSettingsPanel
     local plan = JustLevelUI.OptionsOpenPlan({

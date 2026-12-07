@@ -1503,6 +1503,132 @@ function checkRouteStops()
 end
 checkRouteStops()
 
+check("easyfind is an optional dependency", toc:find("## OptionalDeps: Questie, EasyFind, EasyFind_GPS", 1, true) ~= nil)
+check("pathing loads with the addon", toc:find("\nJustLevelPath.lua\n", 1, true) ~= nil)
+
+function checkPathing()
+dofile("JustLevelPath.lua")
+
+check("an unknown pathing addon is shortest path", JustLevelPath.Normalize("nope") == "spf" and JustLevelPath.Normalize(nil) == "spf")
+check("easyfind is a pathing choice", JustLevelPath.Normalize("EasyFind") == "easyfind" and JustLevelPath.Normalize("gps") == "easyfind")
+check("shortest path aliases stay on shortest path", JustLevelPath.ByName("shortest path forever").id == "spf")
+check("pathing cycles between the two", JustLevelPath.Next("spf") == "easyfind" and JustLevelPath.Next("easyfind") == "spf")
+check("there are two pathing addons", #JustLevelPath.Choices() == 2)
+check("missing easyfind names easyfind", JustLevelPath.MissingText("easyfind") == "no EasyFind")
+check("missing shortest path names shortest path", JustLevelPath.MissingText("spf") == "no Shortest Path")
+check("nothing is ready until an addon is there", JustLevelPath.Ready("spf") == false and JustLevelPath.Ready("easyfind") == false)
+
+ShortestPathForever = {
+    API = {
+        version = 2,
+        Estimate = function(map, x, y, map2, x2, y2)
+            return map == 1 and map2 == 2 and 40 or -1
+        end,
+    },
+}
+check("shortest path is ready at version 2", JustLevelPath.Ready("spf") == true)
+check("shortest path estimates the trip", JustLevelPath.Estimate("spf", { map = 1, x = 0, y = 0 }, { map = 2, x = 1, y = 1 }) == 40)
+check("a bad estimate is ignored", JustLevelPath.Estimate("spf", { map = 3, x = 0, y = 0 }, { map = 3, x = 1, y = 1 }) == nil)
+check("easyfind does not borrow a shortest path time", JustLevelPath.Estimate("easyfind", { map = 1, x = 0, y = 0 }, { map = 2, x = 1, y = 1 }) == nil)
+ShortestPathForever.API.version = 3
+check("a newer shortest path api is left alone", JustLevelPath.Ready("spf") == false)
+ShortestPathForever = nil
+
+local gpsCalls = {}
+local gpsHandlers = {}
+local gpsDest
+local gpsActions = { navigate = true, navigateTrip = true, clear = true, destination = true }
+EasyFind = {
+    API = {
+        HasAction = function(id, name)
+            return id == "gps" and gpsActions[name] and true or false
+        end,
+        CallAction = function(id, name, a, b)
+            gpsCalls[#gpsCalls + 1] = { name = name, a = a, b = b }
+            if name == "clear" and gpsHandlers.routeCleared then
+                gpsHandlers.routeCleared()
+            end
+            if name == "destination" then
+                return gpsDest
+            end
+            if name == "navigate" or name == "navigateTrip" then
+                return true
+            end
+            return nil
+        end,
+        On = function(id, event, fn)
+            gpsHandlers[event] = fn
+        end,
+    },
+}
+check("easyfind without its gps is named", JustLevelPath.MissingText("easyfind") == "no EasyFind GPS")
+gpsActions.navigate = false
+check("easyfind without navigate is not ready", JustLevelPath.Ready("easyfind") == false)
+gpsActions.navigate = true
+check("easyfind gps is ready", JustLevelPath.Ready("easyfind") == true)
+
+local trip = JustLevelPath.Destinations({
+    { map = 10, x = 0.2, y = 0.3, title = "Pick up", kind = "pickup", questID = 5, npcName = "Innkeeper" },
+    { map = 11, x = 0.4, y = 0.5, title = "Kill", kind = "objective", hold = true },
+})
+check("a pickup is an offer", trip[1].questMark == "offer" and trip[1].questID == 5 and trip[1].npcName == "Innkeeper")
+check("the stop before the last arrives quietly", trip[1].quietArrival == true and trip[1].mapID == 10)
+check("a held objective stays held", trip[2].hold == true and trip[2].quietArrival == nil and trip[2].questMark == nil)
+
+local cleared = 0
+JustLevelPath.OnCleared(function()
+    cleared = cleared + 1
+end)
+gpsCalls = {}
+check("a trip goes to navigateTrip", JustLevelPath.Navigate("easyfind", {
+    { map = 10, x = 0.2, y = 0.3, title = "Pick up", kind = "pickup" },
+    { map = 11, x = 0.4, y = 0.5, title = "Kill", kind = "objective", hold = true },
+}) == true)
+check("the trip stays quiet and keeps the hearthstone", gpsCalls[1].name == "navigateTrip" and gpsCalls[1].b.quiet == true and gpsCalls[1].b.avoid.hearth == true)
+check("the plan counts as leading", JustLevelPath.Leading() == true)
+gpsHandlers.routeStarted({ mapID = 11, x = 0.4, y = 0.5, name = "Kill" })
+gpsDest = { mapID = 11, x = 0.4, y = 0.5 }
+check("the landed route still leads", JustLevelPath.Leading() == true and cleared == 0)
+gpsCalls = {}
+JustLevelPath.Release("easyfind")
+local clearedOurs = false
+for i = 1, #gpsCalls do
+    if gpsCalls[i].name == "clear" then
+        clearedOurs = true
+    end
+end
+check("our route is cleared", clearedOurs and cleared == 0 and JustLevelPath.Leading() == false)
+
+gpsCalls = {}
+JustLevelPath.Navigate("easyfind", { { map = 12, x = 0.1, y = 0.2, title = "One", kind = "turnin", questID = 9 } })
+check("one stop uses navigate", gpsCalls[1].name == "navigate" and gpsCalls[1].a.questMark == "turnin" and gpsCalls[1].a.questID == 9)
+gpsHandlers.routeStarted({ mapID = 12, x = 0.1, y = 0.2 })
+gpsHandlers.routeStarted({ mapID = 99, x = 0.9, y = 0.9 })
+check("someone else's route is left alone", cleared == 1 and JustLevelPath.Leading() == false)
+gpsCalls = {}
+JustLevelPath.Release("easyfind")
+check("a route we do not own is not cleared", #gpsCalls == 0)
+
+JustLevelPath.Navigate("easyfind", { { map = 13, x = 0.5, y = 0.5, title = "Wait" } })
+local before = cleared
+gpsHandlers.routeCleared()
+check("a clear during the plan is the planner", cleared == before and JustLevelPath.Leading() == true)
+gpsHandlers.routeStarted({ mapID = 13, x = 0.5, y = 0.5 })
+gpsDest = { mapID = 13, x = 0.5, y = 0.5 }
+gpsHandlers.routeCleared()
+check("the player putting the arrow away is remembered", cleared == before + 1 and JustLevelPath.Leading() == false)
+
+JustLevelPath.Navigate("easyfind", { { map = 14, x = 0.2, y = 0.2, title = "Drop" } })
+JustLevelPath.Release("easyfind")
+gpsCalls = {}
+gpsHandlers.routeStarted({ mapID = 14, x = 0.2, y = 0.2 })
+check("the dropped plan is cleared when it starts", #gpsCalls == 1 and gpsCalls[1].name == "clear" and JustLevelPath.Leading() == false)
+
+EasyFind = nil
+ShortestPathForever = nil
+end
+checkPathing()
+
 if fails > 0 then
     io.write(string.format("%d failed\n", fails))
     os.exit(1)
