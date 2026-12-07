@@ -1140,6 +1140,13 @@ noteRouteOrigin = function()
     lastRecalcAt = (GetTime and GetTime()) or 0
 end
 
+function JustLevel.PlayerSpot()
+    if not playerWorldSpot then
+        return nil
+    end
+    return playerWorldSpot()
+end
+
 -- Rescore once the player is about RELOCATE_YARDS from the last finished score,
 -- the post-recalc cooldown has passed, and no hub handoff is waiting.
 function JustLevel.CheckRelocation()

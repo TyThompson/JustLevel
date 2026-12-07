@@ -4009,6 +4009,50 @@ JustLevelFlights.ClearSuggestion()
 GetTaxiMapID = nil
 C_TaxiMap = nil
 
+check("a flight clock is minutes and seconds",
+    JustLevelFlights.Clock(134) == "02:14" and JustLevelFlights.Clock(78) == "01:18"
+    and JustLevelFlights.Clock(0) == "00:00" and JustLevelFlights.Clock(nil) == "00:00")
+local knownRoosts = { ids = { [2] = true, [4] = true, [5] = true }, names = {} }
+local atStormwind = { map = 1453, continent = 0, wx = -8840.6, wy = 489.7 }
+local flyWestfall = JustLevelFlights.Hop(atStormwind, { westfallStep }, knownRoosts, "Alliance", "WARRIOR")
+check("the quest log offers the flight to the next step",
+    flyWestfall and flyWestfall.title == "Fly to Sentinel Hill" and flyWestfall.origin == "Stormwind"
+    and flyWestfall.destId == 4 and flyWestfall.clock == JustLevelFlights.Clock(flyWestfall.seconds))
+local flyLakeshire = JustLevelFlights.Hop(atStormwind, { lakeshireStep }, knownRoosts, "Alliance", "WARRIOR")
+check("the quest log offers the closer roost",
+    flyLakeshire and flyLakeshire.title == "Fly to Lakeshire" and flyLakeshire.destId == 5)
+check("a step at this roost has no flight card",
+    JustLevelFlights.Hop(atStormwind, {
+        { map = 1453, continent = 0, wx = -8840.6, wy = 489.7, title = "Stormwind" },
+    }, knownRoosts, "Alliance", "WARRIOR") == nil)
+check("a roost across the zone is not the flight card",
+    JustLevelFlights.Hop({ map = 1453, continent = 0, wx = -7840.6, wy = 489.7 }, { westfallStep }, knownRoosts, "Alliance", "WARRIOR") == nil)
+check("an unlearned network has no flight card",
+    JustLevelFlights.Hop(atStormwind, { westfallStep }, emptyFlights, "Alliance", "WARRIOR") == nil)
+local dx = -10628.9 - (-8840.6)
+local dy = 1036.7 - 489.7
+local expectedSeconds = math.sqrt(dx * dx + dy * dy) / JustLevelFlights.TAXI_YARDS_PER_SECOND
+check("a flight estimate uses taxi speed",
+    flyWestfall and math.abs(flyWestfall.seconds - expectedSeconds) < 0.01)
+
+JustLevelFlights.Note(flyWestfall)
+local taken = JustLevelFlights.Takeoff("Sentinel Hill, Westfall")
+local elapsed = JustLevelFlights.RideProgress((taken and taken.started or 0) + 10)
+check("elapsed time counts up after takeoff",
+    taken and taken.dest == "Sentinel Hill" and elapsed and elapsed.clock == "00:10"
+    and elapsed.progress > 0 and elapsed.progress < 1)
+JustLevelFlights.ClearRide()
+
+local uiFile = io.open("JustLevelUI.lua", "r")
+local ui = uiFile:read("*a")
+uiFile:close()
+check("a quest step stays one row tall", ui:find("row:SetHeight(36)", 1, true) ~= nil)
+local flightsFile = io.open("JustLevelFlights.lua", "r")
+local flights = flightsFile:read("*a")
+flightsFile:close()
+check("the flight card matches a quest step", flights:find("row:SetHeight(36)", 1, true) ~= nil)
+check("the flight card keeps an elapsed clock", flights:find('label = "Elapsed"', 1, true) ~= nil)
+
 local mainFile = io.open("JustLevel.lua", "r")
 local main = mainFile:read("*a")
 mainFile:close()
