@@ -2191,6 +2191,9 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         return
     end
     if event == "PLAYER_REGEN_ENABLED" then
+        if JustLevelUI.TargetDragPending and JustLevelUI.TargetDragPending() then
+            JustLevelUI.ApplyTargetDrag()
+        end
         if JustLevelUI.PaneVisibilityPending() then
             JustLevelUI.ApplyPaneVisibility()
         end

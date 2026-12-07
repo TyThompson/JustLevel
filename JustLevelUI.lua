@@ -3301,6 +3301,300 @@ syncCycleTarget = function(rows)
     end
 end
 
+-- The target window's rows are secure buttons. StartMoving and
+-- StopMovingOrSizing on that window are protected in combat and raise
+-- ADDON_ACTION_BLOCKED, so a drag leaves those calls alone. Out of
+-- combat the window follows the cursor. In combat an outline follows
+-- instead, and the window moves to that outline once combat ends.
+-- Positions are UI units from the bottom-left of the screen. grab is the
+-- cursor's offset inside the window when the drag began, so that spot
+-- stays under the pointer. The rect is clamped to the screen.
+function JustLevelUI.TargetDragRect(cursorX, cursorY, grabX, grabY, width, height, screenW, screenH)
+    local w = width or 0
+    local h = height or 0
+    if w < 0 then
+        w = 0
+    end
+    if h < 0 then
+        h = 0
+    end
+    local left = (cursorX or 0) - (grabX or 0)
+    local bottom = (cursorY or 0) - (grabY or 0)
+    local sw = screenW or 0
+    local sh = screenH or 0
+    if sw > 0 and w > 0 then
+        if w >= sw then
+            left = 0
+        elseif left < 0 then
+            left = 0
+        elseif left + w > sw then
+            left = sw - w
+        end
+    end
+    if sh > 0 and h > 0 then
+        if h >= sh then
+            bottom = 0
+        elseif bottom < 0 then
+            bottom = 0
+        elseif bottom + h > sh then
+            bottom = sh - h
+        end
+    end
+    return left, bottom, w, h
+end
+
+-- "frame" moves the real window. "outline" draws the stand-in.
+-- "place" writes the drop onto the window. "defer" keeps the outline
+-- until combat ends. "wait" does nothing yet.
+function JustLevelUI.TargetDragAction(phase, inCombat)
+    if phase == "start" or phase == "move" then
+        if inCombat then
+            return "outline"
+        end
+        return "frame"
+    end
+    if phase == "stop" then
+        if inCombat then
+            return "defer"
+        end
+        return "place"
+    end
+    if phase == "apply" then
+        if inCombat then
+            return "wait"
+        end
+        return "place"
+    end
+    return "wait"
+end
+
+local targetDrag = {
+    active = false,
+    pending = false,
+    grabX = 0,
+    grabY = 0,
+    left = 0,
+    bottom = 0,
+    width = TARGET_PANE_WIDTH,
+    height = TARGET_TITLE_H + TARGET_PANE_PAD * 2,
+}
+
+function targetDrag.cursor()
+    if type(GetCursorPosition) ~= "function" then
+        return nil
+    end
+    local x, y = GetCursorPosition()
+    if type(x) ~= "number" or type(y) ~= "number" then
+        return nil
+    end
+    local scale = 1
+    if targetPane and targetPane.GetEffectiveScale then
+        scale = targetPane:GetEffectiveScale() or 1
+    elseif UIParent and UIParent.GetEffectiveScale then
+        scale = UIParent:GetEffectiveScale() or 1
+    end
+    if not scale or scale == 0 then
+        scale = 1
+    end
+    return x / scale, y / scale
+end
+
+function targetDrag.box(frame)
+    local left, bottom = 0, 0
+    local width = TARGET_PANE_WIDTH
+    local height = TARGET_TITLE_H + TARGET_PANE_PAD * 2
+    if not frame then
+        return left, bottom, width, height
+    end
+    if frame.GetLeft then
+        left = frame:GetLeft() or 0
+    end
+    if frame.GetBottom then
+        bottom = frame:GetBottom() or 0
+    end
+    if frame.GetWidth then
+        local w = frame:GetWidth()
+        if type(w) == "number" and w >= 1 then
+            width = w
+        end
+    end
+    if frame.GetHeight then
+        local h = frame:GetHeight()
+        if type(h) == "number" and h >= 1 then
+            height = h
+        end
+    end
+    return left, bottom, width, height
+end
+
+function targetDrag.ensureGhost()
+    if targetDrag.ghost or type(CreateFrame) ~= "function" then
+        return targetDrag.ghost
+    end
+    local ghost = CreateFrame("Frame", "JustLevelTargetOutline", UIParent, "BackdropTemplate")
+    ghost:SetFrameStrata("HIGH")
+    ghost:SetClampedToScreen(true)
+    ghost:EnableMouse(false)
+    ghost.justLevelBorder = { 1, 0.82, 0 }
+    paint(ghost, 1, 0.82, 0, 0.15)
+    ghost.label = ghost:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    ghost.label:SetPoint("CENTER")
+    ghost.label:SetJustifyH("CENTER")
+    ghost.label:SetJustifyV("MIDDLE")
+    ghost.label:SetWordWrap(true)
+    ghost.label:SetTextColor(1, 0.82, 0)
+    ghost.label:SetText("Moves after combat")
+    ghost:Hide()
+    targetDrag.ghost = ghost
+    return ghost
+end
+
+function targetDrag.hideOutline()
+    if targetDrag.ghost then
+        targetDrag.ghost:Hide()
+    end
+end
+
+function targetDrag.showOutline(left, bottom, width, height)
+    local ghost = targetDrag.ensureGhost()
+    if not ghost then
+        return
+    end
+    local w = width or 0
+    local h = height or 0
+    if w < 1 then
+        w = 1
+    end
+    if h < 1 then
+        h = 1
+    end
+    ghost:SetSize(w, h)
+    ghost:ClearAllPoints()
+    ghost:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", left or 0, bottom or 0)
+    if ghost.label then
+        ghost.label:SetWidth(math.max(1, w - 24))
+        ghost.label:Show()
+    end
+    ghost:Show()
+end
+
+function targetDrag.remember(left, bottom)
+    if not db then
+        return
+    end
+    db.targetPoint = {
+        point = "BOTTOMLEFT",
+        relativePoint = "BOTTOMLEFT",
+        x = left,
+        y = bottom,
+    }
+end
+
+function targetDrag.move(left, bottom, save)
+    if not targetPane or combatLocked() then
+        return false
+    end
+    targetPane:ClearAllPoints()
+    targetPane:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", left or 0, bottom or 0)
+    if save then
+        saveTargetPoint()
+    end
+    return true
+end
+
+function targetDrag.follow()
+    if not targetDrag.active then
+        return
+    end
+    local cx, cy = targetDrag.cursor()
+    if not cx then
+        return
+    end
+    if targetPane and not combatLocked() then
+        local _, _, width, height = targetDrag.box(targetPane)
+        targetDrag.width = width
+        targetDrag.height = height
+    end
+    local sw, sh = screenSize()
+    local left, bottom, width, height = JustLevelUI.TargetDragRect(
+        cx, cy,
+        targetDrag.grabX, targetDrag.grabY,
+        targetDrag.width, targetDrag.height,
+        sw, sh
+    )
+    targetDrag.left = left
+    targetDrag.bottom = bottom
+    targetDrag.width = width
+    targetDrag.height = height
+    local action = JustLevelUI.TargetDragAction("move", combatLocked())
+    if action == "frame" and targetDrag.move(left, bottom, false) then
+        targetDrag.hideOutline()
+        return
+    end
+    targetDrag.showOutline(left, bottom, width, height)
+end
+
+function targetDrag.begin(frame)
+    local cx, cy = targetDrag.cursor()
+    if not cx then
+        return
+    end
+    local left, bottom, width, height = targetDrag.box(frame)
+    targetDrag.active = true
+    targetDrag.pending = false
+    targetDrag.grabX = cx - left
+    targetDrag.grabY = cy - bottom
+    targetDrag.left = left
+    targetDrag.bottom = bottom
+    targetDrag.width = width
+    targetDrag.height = height
+    if frame and frame.SetScript then
+        frame:SetScript("OnUpdate", targetDrag.follow)
+    end
+    targetDrag.follow()
+end
+
+function targetDrag.stop()
+    if not targetDrag.active then
+        return
+    end
+    targetDrag.follow()
+    targetDrag.active = false
+    if targetPane and targetPane.SetScript then
+        targetPane:SetScript("OnUpdate", nil)
+    end
+    local action = JustLevelUI.TargetDragAction("stop", combatLocked())
+    if action == "place" and targetDrag.move(targetDrag.left, targetDrag.bottom, true) then
+        targetDrag.pending = false
+        targetDrag.hideOutline()
+        return
+    end
+    targetDrag.pending = true
+    targetDrag.remember(targetDrag.left, targetDrag.bottom)
+    targetDrag.showOutline(targetDrag.left, targetDrag.bottom, targetDrag.width, targetDrag.height)
+end
+
+function JustLevelUI.TargetDragPending()
+    return targetDrag.pending or targetDrag.active or false
+end
+
+function JustLevelUI.ApplyTargetDrag()
+    if targetDrag.active then
+        targetDrag.follow()
+        return
+    end
+    if not targetDrag.pending then
+        return
+    end
+    if JustLevelUI.TargetDragAction("apply", combatLocked()) ~= "place" then
+        return
+    end
+    if targetDrag.move(targetDrag.left, targetDrag.bottom, true) then
+        targetDrag.pending = false
+        targetDrag.hideOutline()
+    end
+end
+
 local function buildItemButton()
     itemButton = CreateFrame("Button", "JustLevelItemButton", UIParent, "SecureActionButtonTemplate,BackdropTemplate")
     itemButton:SetSize(52, 52)
@@ -3340,20 +3634,29 @@ local function buildTargets()
     targetPane:SetFrameLevel((pane and pane:GetFrameLevel() or 10) + 5)
     targetPane:RegisterForDrag("LeftButton")
     targetPane:SetScript("OnDragStart", function(self)
-        if combatLocked() then
-            return
-        end
-        self:StartMoving()
+        targetDrag.begin(self)
     end)
-    targetPane:SetScript("OnDragStop", function(self)
-        self:StopMovingOrSizing()
-        saveTargetPoint()
-        nudgeOnScreen(self)
+    targetPane:SetScript("OnDragStop", function()
+        targetDrag.stop()
     end)
     targetPane:SetScript("OnMouseUp", function(_, button)
-        if button ~= "RightButton" or combatLocked() then
+        if button ~= "RightButton" then
             return
         end
+        if combatLocked() then
+            if targetDrag.pending or targetDrag.active then
+                targetDrag.active = false
+                targetDrag.pending = false
+                targetPane:SetScript("OnUpdate", nil)
+                targetDrag.hideOutline()
+                saveTargetPoint()
+            end
+            return
+        end
+        targetDrag.active = false
+        targetDrag.pending = false
+        targetPane:SetScript("OnUpdate", nil)
+        targetDrag.hideOutline()
         if db then
             db.targetPoint = nil
         end
@@ -3371,6 +3674,7 @@ local function buildTargets()
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText("Targets", 1, 0.82, 0)
         GameTooltip:AddLine("Drag to move. Right-click to reset.", 0.8, 0.8, 0.8, true)
+        GameTooltip:AddLine("In combat, an outline follows. The window moves when combat ends. Right-click cancels the outline.", 0.8, 0.8, 0.8, true)
         GameTooltip:AddLine("Key Bindings, Cycle targets, steps through these rows.", 0.8, 0.8, 0.8, true)
         GameTooltip:Show()
     end)
