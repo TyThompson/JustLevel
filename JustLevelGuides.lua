@@ -971,7 +971,8 @@ end
 -- A quest item already in the bags is used first, wherever you are. A chain
 -- that leads into the dungeon comes next, even when another turn-in is closer.
 -- Other turn-ins follow, nearest first, then the other outdoor pickups. The
--- closest entrance follows, then quest items that still have to drop inside.
+-- closest entrance follows. Quests you finish inside are that entrance: they
+-- are listed after it and are not separate places to path to.
 -- skip[key] drops a step until reload, the same as the other guides.
 -- omitEntrance is set once the player is already inside.
 function JustLevelGuides.DungeonRoute(dungeon, pickups, origin, travel, skip, omitEntrance)
@@ -1004,6 +1005,7 @@ function JustLevelGuides.DungeonRoute(dungeon, pickups, origin, travel, skip, om
         appendSteps(path, picked)
         return path[#path] or from
     end
+    -- Outside, inside work is the entrance. Once you are in, the pins are the work.
     if omitEntrance then
         local from = appendNearest(inside, origin)
         from = appendNearest(chainHands, from)
@@ -1021,11 +1023,9 @@ function JustLevelGuides.DungeonRoute(dungeon, pickups, origin, travel, skip, om
         local step = JustLevelGuides.EntranceStep(dungeon, entrance)
         if not JustLevelFilter.IsSkipped(step, skip) then
             path[#path + 1] = step
-            from = step
         end
     end
-    local rest = JustLevelFilter.NearestPath(inside, from, travel, #inside)
-    appendSteps(path, rest)
+    appendSteps(path, inside)
     return path
 end
 
@@ -1333,11 +1333,15 @@ end
 -- A chain is finished when every quest the character has to turn in is turned in.
 -- Faction splits count the side this character walks, which is the same end
 -- the step list uses. done is a questId set, a function, or nil to ask the log.
--- A profession is finished once its skill cap is 300. Guides without a fixed
--- chain, such as Leveling, stay unfinished.
+-- A profession is finished once its skill cap is 300. A dungeon is finished once
+-- its guide has cleared its quests. Guides without a fixed chain, such as
+-- Leveling, stay unfinished.
 function JustLevelGuides.IsFinished(guide, player, done)
     if type(guide) ~= "table" then
         return false
+    end
+    if guide.dungeon then
+        return JustLevelData and JustLevelData.DungeonFinished and JustLevelData.DungeonFinished(guide.id) or false
     end
     if guide.profession then
         local known = type(player) == "table" and player.professions

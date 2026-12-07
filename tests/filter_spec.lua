@@ -1121,6 +1121,18 @@ route = JustLevelGuides.DungeonRoute(rfc, {
 }, origin, hop, nil)
 check("an inside drop follows the entrance", route[1].key == "near" and route[2].kind == "enter" and route[3].key == "loot")
 
+origin.calls = 0
+route = JustLevelGuides.DungeonRoute(rfc, {
+    { key = "one", map = 2437, x = 0.2, y = 0.2, kind = "kill", insideDungeon = true },
+    { key = "two", map = 2437, x = 0.8, y = 0.8, kind = "item", insideDungeon = true },
+}, origin, function(from, to)
+    origin.calls = origin.calls + 1
+    return hop(from, to)
+end, nil)
+check("inside quests are the entrance, not extra hops",
+    route[1].kind == "enter" and route[2].key == "one" and route[3].key == "two" and origin.calls == 1)
+origin.calls = nil
+
 route = JustLevelGuides.DungeonRoute(rfc, {
     { key = "loot", map = 2437, x = 0.4, y = 0.4, kind = "item", insideDungeon = true },
     { key = "use", kind = "pickup", activateItem = true },
@@ -2822,6 +2834,43 @@ function checkDungeonDrops()
     JustLevelData.DropBuiltGuides()
     JustLevelData.Build(settings)
     check("walking refreshes the three steps without reading spawns again", spawnReads == reads)
+
+    C_QuestLog = {
+        GetNumQuestLogEntries = function()
+            return 1
+        end,
+        GetInfo = function()
+            return { questID = 7000, isHeader = false, title = "Sealed Tablet", isComplete = 0 }
+        end,
+    }
+    GetNumQuestLeaderBoards = function()
+        return 1
+    end
+    GetQuestLogLeaderBoard = function()
+        return "Durgen Dirgehammer's Head: 0/1", "item", false
+    end
+    JustLevelData.Invalidate()
+    local oneQuest = JustLevelData.Build(settings)
+    local head = at(oneQuest, 7000)
+    local doorAt = kindAt(oneQuest, "enter")
+    check("a quest done in the instance is the door, not its own path",
+        head and head.insideDungeon and not head.map and doorAt and doorAt < indexOf(oneQuest, 7000))
+    local oneStops = JustLevelFilter.RouteStops(oneQuest, 8)
+    local routedHead = false
+    local routedDoor = false
+    for i = 1, #oneStops do
+        if oneStops[i].questID == 7000 then
+            routedHead = true
+        end
+        if oneStops[i].map == 1455 then
+            routedDoor = true
+        end
+    end
+    check("the route uses the entrance and skips the inside objective", routedDoor and not routedHead)
+    C_QuestLog = nil
+    GetNumQuestLeaderBoards = nil
+    GetQuestLogLeaderBoard = nil
+    JustLevelData.Invalidate()
     check("hall still has quests to do", not (select(2, JustLevelData.Build(settings)).note or ""):find("No quests", 1, true))
     local sent = JustLevelFilter.RouteStops(hall, 8)
     local sentInside = false
@@ -3034,8 +3083,37 @@ function checkDungeonDrops()
         #handedStops == 1 and handedStops[1].map == 1426 and (handedNote == nil or not handedNote:find("entrance", 1, true)))
     local aimedHand = JustLevelArrow.AimPlace(handedOnly, "spf")
     check("the arrow aims at the turn-in", aimedHand and aimedHand.map == 1426)
-    C_QuestLog = nil
 
+    local turnedIn = {
+        [96391] = true,
+        [111] = true,
+        [222] = true,
+        [7000] = true,
+        [96392] = true,
+    }
+    C_QuestLog = {
+        GetNumQuestLogEntries = function()
+            return 0
+        end,
+        GetInfo = function()
+            return nil
+        end,
+        IsQuestFlaggedCompleted = function(id)
+            return turnedIn[id] and true or false
+        end,
+    }
+    JustLevelGuides.ForgetQuestCache()
+    JustLevelData.Invalidate()
+    local clearedSteps, clearedMeta = JustLevelData.Build(settings)
+    check("a cleared hall guide has no entrance", #clearedSteps == 0)
+    check("a cleared hall guide is finished",
+        clearedMeta.finished and clearedMeta.note == "The Hall of Thanes is finished.")
+    check("a cleared hall guide is marked done", JustLevelData.DungeonFinished("hall-of-thanes"))
+    check("a cleared hall guide sits under Completed",
+        JustLevelGuides.IsFinished(JustLevelGuides.ById("hall-of-thanes"), { faction = "Alliance" }, nil))
+
+    C_QuestLog = nil
+    JustLevelGuides.ForgetQuestCache()
     IsInInstance = function()
         return true
     end

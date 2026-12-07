@@ -3154,16 +3154,25 @@ function JustLevelUI.Show(steps, meta)
         if not shownMeta.guide then
             rows[1].title:SetText("No guide open")
             rows[1].detail:SetText("Use + to open one.")
+            rows[1].title:SetTextColor(0.7, 0.7, 0.7)
+            rows[1].kind:SetText("")
+            paint(rows[1], 0.1, 0.1, 0.11, 0.9)
+        elseif shownMeta.finished then
+            rows[1].title:SetText("|TInterface\\RAIDFRAME\\ReadyCheck-Ready:16:16:0:0|t  Completed")
+            rows[1].detail:SetText(shownMeta.note or ((shownMeta.title or "Guide") .. " is finished."))
+            rows[1].title:SetTextColor(0.45, 0.85, 0.45)
+            rows[1].kind:SetText("")
+            paint(rows[1], COMPLETE_GREEN[1], COMPLETE_GREEN[2], COMPLETE_GREEN[3], COMPLETE_GREEN[4])
         else
             rows[1].title:SetText("Nothing to do")
             rows[1].detail:SetText(shownMeta.note or shownMeta.blurb or "Change the level range, or pick another guide.")
+            rows[1].title:SetTextColor(0.7, 0.7, 0.7)
+            rows[1].kind:SetText("")
+            paint(rows[1], 0.1, 0.1, 0.11, 0.9)
         end
         placeRowText(rows[1], false)
-        rows[1].title:SetTextColor(0.7, 0.7, 0.7)
-        rows[1].kind:SetText("")
         rows[1].xp:SetText("")
         rows[1].tip = nil
-        paint(rows[1], 0.1, 0.1, 0.11, 0.9)
         for i = 2, #rows do
             rows[i]:Hide()
         end

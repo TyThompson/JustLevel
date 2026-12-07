@@ -1676,10 +1676,15 @@ function JustLevel.Slash(text)
         return
     end
     if command == "recalc" or command == "rebuild" then
-        routeKey = nil
+        -- Score where you are now. Which quests belong to the dungeon is unchanged,
+        -- and a path already drawn to the same door stays put.
         lastRouteOrigin = nil
         lastRecalcAt = 0
-        invalidateGuideData()
+        if JustLevelData.DropBuiltGuides then
+            JustLevelData.DropBuiltGuides()
+        else
+            invalidateGuideData()
+        end
         JustLevel.Refresh(true)
         say("Recalculating.")
         return
