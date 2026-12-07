@@ -1558,22 +1558,28 @@ local function layout()
         questScroll:SetPoint("BOTTOMRIGHT", pane, "BOTTOMRIGHT", -26, bottom)
     end
     if questContent then
-        local rowY = -2
+        local shownRows, heights, slots = {}, {}, {}
         for i = 1, #rows do
             local row = rows[i]
             if row:IsShown() then
-                row:ClearAllPoints()
-                row:SetPoint("TOPLEFT", questContent, "TOPLEFT", 0, rowY)
-                row:SetPoint("TOPRIGHT", questContent, "TOPRIGHT", 0, rowY)
-                rowY = rowY - row:GetHeight() - 4
+                shownRows[#shownRows + 1] = row
+                heights[#heights + 1] = row:GetHeight() or 0
+                slots[#slots + 1] = row.slot
             end
+        end
+        local tops, endY = JustLevelUI.RowTops(heights, 4, slots)
+        for i = 1, #shownRows do
+            local row = shownRows[i]
+            row:ClearAllPoints()
+            row:SetPoint("TOPLEFT", questContent, "TOPLEFT", 0, tops[i])
+            row:SetPoint("TOPRIGHT", questContent, "TOPRIGHT", 0, tops[i])
         end
         local width = questScroll and questScroll:GetWidth() or 0
         if width < 1 then
             width = 1
         end
         questContent:SetWidth(width)
-        questContent:SetHeight(math.max(1, -rowY))
+        questContent:SetHeight(math.max(1, -(endY or -2)))
         updateQuestScroll()
     end
     if itemButton then
@@ -1709,7 +1715,7 @@ local function applySecure()
         return
     end
     local step = shown[1]
-    if step and step.skipped then
+    if not (JustLevelFilter.StepNeedsTarget and JustLevelFilter.StepNeedsTarget(step)) then
         step = nil
     end
     local board
@@ -1962,14 +1968,53 @@ end
 JustLevelUI.PROGRESS_HOLD = 0.7
 
 -- Finished-objective sequence, in seconds. The icon pop overlaps the blink.
--- The route waits through the fade, then paints the next step.
+-- After the fade, the cards below slide up. The route waits for that slide.
 JustLevelUI.COMPLETE_POP = 0.26
 JustLevelUI.COMPLETE_BLINK = 0.46
 JustLevelUI.COMPLETE_BEAT = 0.34
 JustLevelUI.COMPLETE_FADE = 0.55
+JustLevelUI.COMPLETE_SLIDE = 0.36
 
 function JustLevelUI.CompleteSequenceDuration()
-    return JustLevelUI.COMPLETE_BLINK + JustLevelUI.COMPLETE_BEAT + JustLevelUI.COMPLETE_FADE
+    return JustLevelUI.COMPLETE_BLINK + JustLevelUI.COMPLETE_BEAT + JustLevelUI.COMPLETE_FADE + JustLevelUI.COMPLETE_SLIDE
+end
+
+-- Ease-out so the cards start moving quickly and settle into the gap.
+function JustLevelUI.SlideEase(progress)
+    progress = tonumber(progress) or 0
+    if progress < 0 then
+        progress = 0
+    end
+    if progress > 1 then
+        progress = 1
+    end
+    local remain = 1 - progress
+    return 1 - remain * remain * remain
+end
+
+-- Tops of the visible cards. A slot of 0 is a finished card whose gap has
+-- closed; the next card then shares its top. Returns the tops and the cursor
+-- under the last card.
+function JustLevelUI.RowTops(heights, gap, slots)
+    local y = -2
+    local tops = {}
+    gap = tonumber(gap) or 4
+    for i = 1, #(heights or {}) do
+        tops[i] = y
+        local slot = 1
+        if type(slots) == "table" and slots[i] ~= nil then
+            slot = tonumber(slots[i]) or 0
+        end
+        if slot < 0 then
+            slot = 0
+        end
+        if slot > 1 then
+            slot = 1
+        end
+        local height = tonumber(heights[i]) or 0
+        y = y - (height + gap) * slot
+    end
+    return tops, y
 end
 
 -- One horizontal strip, 16 cells. White line art, tinted on the card.
@@ -2172,14 +2217,38 @@ function card.tint(tex, color, alpha)
     tex:SetVertexColor(color[1], color[2], color[3], alpha)
 end
 
+function card.release(row)
+    if not row then
+        return
+    end
+    if row.EnableMouse then
+        row:EnableMouse(false)
+    end
+    if row.EnableMouseWheel then
+        row:EnableMouseWheel(false)
+    end
+    row.tip = nil
+    if GameTooltip and GameTooltip.GetOwner and GameTooltip:GetOwner() == row and GameTooltip.Hide then
+        GameTooltip:Hide()
+    end
+end
+
 function card.stop(row)
     if not row then
         return
     end
     row.completeToken = (row.completeToken or 0) + 1
     row.completing = nil
+    row.sliding = nil
+    row.slot = nil
     if row.SetScript then
         row:SetScript("OnUpdate", nil)
+    end
+    if row.EnableMouse then
+        row:EnableMouse(true)
+    end
+    if row.EnableMouseWheel then
+        row:EnableMouseWheel(true)
     end
     if row.SetAlpha then
         row:SetAlpha(1)
@@ -2222,7 +2291,47 @@ function card.apply(row, elapsed)
         card.tint(row.icon.check, card.emerald, sample.check)
         card.glyph(row.icon.check, sample.scale)
     end
+    if sample.phase == "fade" or sample.phase == "done" then
+        card.release(row)
+    end
     return sample.phase ~= "done"
+end
+
+function card.closeSlot(row)
+    if not row or not row.SetScript or row.sliding then
+        return
+    end
+    card.release(row)
+    row.completing = nil
+    row.sliding = true
+    row.slot = 1
+    row.slideElapsed = 0
+    local token = row.completeToken
+    row:SetScript("OnUpdate", function(self, delta)
+        if self.completeToken ~= token or not self.sliding then
+            return
+        end
+        self.slideElapsed = (self.slideElapsed or 0) + (tonumber(delta) or 0)
+        local duration = JustLevelUI.COMPLETE_SLIDE
+        if not duration or duration <= 0 then
+            duration = 0.36
+        end
+        local moved = JustLevelUI.SlideEase(self.slideElapsed / duration)
+        self.slot = 1 - moved
+        if layout then
+            layout()
+        end
+        if self.slideElapsed >= duration then
+            self.slot = 0
+            self.sliding = nil
+            self:SetScript("OnUpdate", nil)
+            card.release(self)
+            self:Hide()
+            if layout then
+                layout()
+            end
+        end
+    end)
 end
 
 function card.begin(row)
@@ -2232,6 +2341,8 @@ function card.begin(row)
     row.completeToken = (row.completeToken or 0) + 1
     local token = row.completeToken
     row.completing = true
+    row.sliding = nil
+    row.slot = nil
     local elapsed = 0
     card.apply(row, 0)
     row:SetScript("OnUpdate", function(self, delta)
@@ -2240,8 +2351,8 @@ function card.begin(row)
         end
         elapsed = elapsed + (tonumber(delta) or 0)
         if not card.apply(self, elapsed) then
-            self:SetScript("OnUpdate", nil)
             self.completing = nil
+            card.closeSlot(self)
         end
     end)
 end

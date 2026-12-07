@@ -254,7 +254,14 @@ check("the blink dips between flashes", JustLevelUI.BlinkAlpha(0.38) < 0.1 and J
 check("completion opens on the blink", JustLevelUI.CompletePhase(0) == "blink")
 check("completion holds after the blink", JustLevelUI.CompletePhase(JustLevelUI.COMPLETE_BLINK + 0.01) == "hold")
 check("completion fades after the hold", JustLevelUI.CompletePhase(JustLevelUI.COMPLETE_BLINK + JustLevelUI.COMPLETE_BEAT + 0.01) == "fade")
-check("completion finishes when the fade ends", JustLevelUI.CompletePhase(JustLevelUI.CompleteSequenceDuration()) == "done")
+check("completion finishes when the fade ends", JustLevelUI.CompletePhase(JustLevelUI.COMPLETE_BLINK + JustLevelUI.COMPLETE_BEAT + JustLevelUI.COMPLETE_FADE) == "done")
+check("the route waits while the cards slide up", math.abs(JustLevelUI.CompleteSequenceDuration() - (JustLevelUI.COMPLETE_BLINK + JustLevelUI.COMPLETE_BEAT + JustLevelUI.COMPLETE_FADE + JustLevelUI.COMPLETE_SLIDE)) < 1e-9)
+check("the slide eases out", JustLevelUI.SlideEase(0) == 0 and JustLevelUI.SlideEase(1) == 1 and JustLevelUI.SlideEase(0.5) > 0.5)
+check("a closed card lets the next one take its place", (function()
+    local openTops = JustLevelUI.RowTops({ 36, 36, 36 }, 4, { 1, 1, 1 })
+    local closedTops = JustLevelUI.RowTops({ 36, 36, 36 }, 4, { 0, 1, 1 })
+    return closedTops[1] == closedTops[2] and closedTops[2] == openTops[1] and closedTops[3] == openTops[2]
+end)())
 do
     local idle = JustLevelUI.CompleteSample(0)
     check("an open card keeps the check hidden", idle.check == 0 and idle.alpha == 1)
@@ -1579,6 +1586,11 @@ check("overlapping camps keep every mob", #mergedNames == 3 and mergedNames[1] =
 check("the first camp keeps a shared mob's progress", mergedProgress.Wolf == "2/10" and not mergedDone.Wolf)
 check("a finished camp marks its own mob done", mergedProgress.Bear == "5/5" and mergedDone.Bear)
 check("an empty camp list merges to nothing", select(1, JustLevelFilter.MergeCampNames({}))[1] == nil)
+check("an open kill still needs its target", JustLevelFilter.StepNeedsTarget({ kind = "kill", progress = { cur = 4, max = 8 } }))
+check("a finished kill drops its target", not JustLevelFilter.StepNeedsTarget({ kind = "kill", progress = { cur = 8, max = 8 } }))
+check("a finished objective drops its target", not JustLevelFilter.StepNeedsTarget({ kind = "item", objectiveDone = true, progress = { cur = 3, max = 6 } }))
+check("a turn-in keeps its target", JustLevelFilter.StepNeedsTarget({ kind = "turnin" }))
+check("a skipped step does not keep a target", not JustLevelFilter.StepNeedsTarget({ kind = "kill", skipped = true, progress = { cur = 1, max = 8 } }))
 
 local named = JustLevelFilter.KillTargetMacro("Kurzen Commando", false)
 check("kill macro targets the name", named and named:find("/targetexact Kurzen Commando", 1, true) and named:find("/tm [@target,harm,nodead] !8", 1, true))

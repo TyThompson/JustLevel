@@ -1394,6 +1394,21 @@ function JustLevelFilter.MergeCampNames(entries)
     return names, progressByName, doneByName
 end
 
+-- A finished objective does not keep its mobs or NPC in the target window.
+-- A turn-in still does: handing the quest in is the work that is left.
+function JustLevelFilter.StepNeedsTarget(step)
+    if type(step) ~= "table" or step.skipped or step.objectiveDone then
+        return false
+    end
+    local progress = step.progress
+    local cur = progress and tonumber(progress.cur)
+    local max = progress and tonumber(progress.max)
+    if cur and max and max > 0 and cur >= max then
+        return false
+    end
+    return true
+end
+
 -- Have/need for a kill row ("2/10"). Explicit counts win. The objective line
 -- fills whatever the client left out ("Kurzen Commando slain: 2/10").
 function JustLevelFilter.ObjectiveProgress(cur, max, text)
