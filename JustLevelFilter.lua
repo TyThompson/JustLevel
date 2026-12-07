@@ -626,6 +626,52 @@ local function flagBit(value, mask)
     return math.floor(value / mask) % 2 == 1
 end
 
+-- Cloth turn-ins in the capitals. Wool and the rest drop all over the world,
+-- including inside instances, but the donation itself is not a dungeon quest.
+local CLOTH_DONATIONS = {
+    linen = true,
+    wool = true,
+    silk = true,
+    mageweave = true,
+    runecloth = true,
+    felcloth = true,
+    mooncloth = true,
+}
+
+function JustLevelFilter.IsClothDonation(name)
+    if type(name) ~= "string" then
+        return false
+    end
+    local lower = name:lower()
+    local cloth = lower:match("donation of%s+([%a]+)") or lower:match("^additional%s+([%a]+)$")
+    return cloth ~= nil and CLOTH_DONATIONS[cloth] == true
+end
+
+-- A dungeon pickup joins the leveling route only when the giver is already
+-- nearby. Farther ones stay off that route; the dungeon guide walks you to them.
+function JustLevelFilter.IsFarDungeonPickup(quest, limit)
+    local start = type(quest) == "table" and quest.start
+    if type(start) ~= "table" or not start.dungeonPickup then
+        return false
+    end
+    limit = tonumber(limit) or JustLevelFilter.NEAR_YARDS or 200
+    local yards = tonumber(start.yards)
+    if not yards or yards > limit then
+        return true
+    end
+    return false
+end
+
+function JustLevelFilter.WithoutFarDungeonPickups(quests, limit)
+    local kept = {}
+    for i = 1, #(quests or {}) do
+        if not JustLevelFilter.IsFarDungeonPickup(quests[i], limit) then
+            kept[#kept + 1] = quests[i]
+        end
+    end
+    return kept
+end
+
 -- Questie specialFlags: 1 repeatable, 4 monthly. Daily and weekly live on
 -- questFlags (0x1000 and 0x8000) and count here too: a leveling route skips
 -- quests you can do again.

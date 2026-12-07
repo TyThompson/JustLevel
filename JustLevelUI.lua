@@ -3848,7 +3848,7 @@ function JustLevelUI.BuildOptions()
             onChanged()
         end
     end)
-    instanceHint = hintUnder(buttonRow, "Expand a bracket to unselect specific instances. Checked ones add their quests to the dynamic route. A dungeon guide still gathers that instance's quests, then walks you to the entrance.", 0, -4)
+    instanceHint = hintUnder(buttonRow, "Expand a bracket to unselect specific instances. Checked ones add a pickup to the leveling route when you are already nearby. A dungeon guide gathers that instance's chain and quests, then walks you to the entrance.", 0, -4)
 
     local function makeFolder(key, title)
         local header = CreateFrame("Button", nil, page)

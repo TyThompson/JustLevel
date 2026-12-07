@@ -134,6 +134,29 @@ check("a daily quest flag is repeatable", JustLevelFilter.IsRepeatable({ flags =
 check("a weekly quest flag is repeatable", JustLevelFilter.IsRepeatable({ questFlags = 0x8000 }))
 check("a pvp flag is not repeatable", not JustLevelFilter.IsRepeatable({ flags = 0x2000 }))
 check("a plain quest is not repeatable", not JustLevelFilter.IsRepeatable({ name = "Kobold Candles" }))
+check("wool donation is not a dungeon quest", JustLevelFilter.IsClothDonation("A Donation of Wool"))
+check("silk donation is not a dungeon quest", JustLevelFilter.IsClothDonation("Donation of Silk"))
+check("mageweave donation is not a dungeon quest", JustLevelFilter.IsClothDonation("A Donation of Mageweave"))
+check("runecloth donation is not a dungeon quest", JustLevelFilter.IsClothDonation("A Donation of Runecloth"))
+check("linen donation is not a dungeon quest", JustLevelFilter.IsClothDonation("A Donation of Linen"))
+check("additional runecloth is not a dungeon quest", JustLevelFilter.IsClothDonation("Additional Runecloth"))
+check("red silk bandanas are not a cloth donation", not JustLevelFilter.IsClothDonation("Red Silk Bandanas"))
+check("a far dungeon pickup stays off the leveling route",
+    JustLevelFilter.IsFarDungeonPickup({ start = { dungeonPickup = true, yards = 4000 } }, 200))
+check("a nearby dungeon pickup stays on the leveling route",
+    not JustLevelFilter.IsFarDungeonPickup({ start = { dungeonPickup = true, yards = 2 } }, 200))
+check("a dungeon pickup with no distance stays off the leveling route",
+    JustLevelFilter.IsFarDungeonPickup({ start = { dungeonPickup = true } }, 200))
+check("a world pickup is not a far dungeon pickup",
+    not JustLevelFilter.IsFarDungeonPickup({ start = { yards = 4000 } }, 200))
+check("only the nearby dungeon pickup remains", (function()
+    local kept = JustLevelFilter.WithoutFarDungeonPickups({
+        { questId = 168, start = { dungeonPickup = true, yards = 4000 } },
+        { questId = 167, start = { dungeonPickup = true, yards = 40 } },
+        { questId = 65, start = { yards = 2500 } },
+    }, 200)
+    return #kept == 2 and kept[1].questId == 167 and kept[2].questId == 65
+end)())
 check("pvp tag", JustLevelFilter.IsPvP({ tagId = 41 }) and JustLevelFilter.IsPvP({ tagName = "PvP" }))
 check("pvp quest flag", JustLevelFilter.IsPvP({ flags = 0x2000 }))
 check("a daily quest is not pvp", not JustLevelFilter.IsPvP({ flags = 0x1000, tagName = "Daily" }))
@@ -1096,6 +1119,19 @@ check("work outside a dungeon claims none", #grouped["hall-of-thanes"] == 1 and 
 check("slash finds ragefire", JustLevelGuides.Find("rfc").id == "rfc")
 check("dungeon quests is not a guide name", JustLevelGuides.Find("dungeon") == nil and JustLevelGuides.Find("dungeon quests") == nil)
 check("slash finds the deadmines", JustLevelGuides.Find("the deadmines").id == "deadmines")
+check("the deadmines chain is finished outside", (function()
+    local dead = JustLevelGuides.DungeonById("deadmines")
+    return dead.outside[153] and dead.outside[65] and dead.outside[2041] and dead.outside[92742]
+        and not dead.outside[167] and not dead.outside[168] and not dead.outside[214]
+end)())
+check("the hall chain keeps the underground map", (function()
+    local hall = JustLevelGuides.DungeonById("hall-of-thanes")
+    return hall.outside[96391] and hall.outside[96408]
+end)())
+check("onyxia attunement stays off the dungeon chains",
+    not JustLevelGuides.DungeonById("brd").outside[4182]
+    and not JustLevelGuides.DungeonById("brs").outside[6502]
+    and not JustLevelGuides.DungeonById("brs").outside[4322])
 check("one-off chains have no slash command",
     JustLevelGuides.Find("knapsack") == nil
     and JustLevelGuides.Find("bag") == nil
@@ -2795,6 +2831,11 @@ function checkDungeonDrops()
             startedBy = { {}, {}, { 8000 } },
             objectives = { { { 9999, 1 } } },
         },
+        [7802] = {
+            name = "A Donation of Wool",
+            zone = 1581,
+            startedBy = { { 80 }, {}, {} },
+        },
     }
     local items = {
         [274268] = { name = "Underground Map", quest = 96391, npcs = { 82 } },
@@ -2860,7 +2901,7 @@ function checkDungeonDrops()
     LibQuestieDB = {
         Quest = {
             GetAllIds = function()
-                return { 96391, 3000, 111, 222, 4000, 7000, 96392, 8000 }
+                return { 96391, 3000, 111, 222, 4000, 7000, 96392, 8000, 7802 }
             end,
             objectives = function(id)
                 local row = quests[id]
@@ -3007,6 +3048,7 @@ function checkDungeonDrops()
     local orders = at(mines, 3000)
     check("deadmines lists an object drop that only startQuest names", orders and orders.kind == "item" and orders.detail == "Loot Defias Orders" and orders.insideDungeon and orders.map == 1581 and math.abs(orders.x - 0.5) < 0.001 and #(orders.targets or {}) == 0)
     check("the hall drop is not a deadmines quest", at(mines, 96391) == nil and at(mines, 96392) == nil and at(mines, 4000) == nil and kindAt(mines, "enter") == 1 and kindAt(mines, "enter") < kindAt(mines, "item"))
+    check("a donation of wool is not a deadmines quest", at(mines, 7802) == nil)
 
     IsInInstance = function()
         return true
