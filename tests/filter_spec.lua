@@ -2096,13 +2096,55 @@ function checkRouteStops()
     check("a held objective keeps its pin and radius", heldStop.hold == true and heldStop.radius == 45 and heldStop.kind == "objective" and heldStop.title == "Wolves")
     check("a held objective does not name the quest area", heldStop.questID == nil)
 
+    local worked = JustLevelFilter.RouteStop({
+        map = 1429, x = 0.5, y = 0.4,
+        title = "Gather Boar Meat", questLevel = 5,
+        detail = "Kill 8 Boars",
+        stopKind = "objective", hold = true, questId = 33,
+    }, true)
+    check("a pin is named for the work at that step", worked.title == "Kill 8 Boars")
+    check("the quest task sits on the pin tooltip with its level", worked.tooltip == "Gather Boar Meat (5)")
+
+    local quietLevel = JustLevelFilter.RouteStop({
+        map = 1429, x = 0.5, y = 0.4,
+        title = "Gather Boar Meat", questLevel = 5,
+        detail = "Kill 8 Boars",
+    })
+    check("a pin leaves the level off when tasks hide it", quietLevel.tooltip == "Gather Boar Meat")
+
+    local counted = JustLevelFilter.RouteStop({
+        map = 1429, x = 0.5, y = 0.4,
+        title = "Riverpaw Gnoll Bounty",
+        detail = "Riverpaw Gnoll slain: 2/10",
+        stopKind = "objective", hold = true,
+    })
+    check("a pin keeps the objective and drops the live count", counted.title == "Riverpaw Gnoll")
+    local countedAgain = JustLevelFilter.RouteStop({
+        map = 1429, x = 0.5, y = 0.4,
+        title = "Riverpaw Gnoll Bounty",
+        detail = "8/10 Riverpaw Gnoll",
+        stopKind = "objective", hold = true,
+    })
+    check("a later count keeps the same pin name", countedAgain.title == counted.title)
+
+    local rank = JustLevelFilter.RouteStop({
+        map = 1453, x = 0.2, y = 0.2,
+        title = "Alchemy 1 - 75",
+        detail = "Train with Lilyssia Nightbreeze here in Stormwind to go from 1 - 75 Alchemy",
+        routeTitle = "Lilyssia Nightbreeze",
+        stopKind = "talk",
+    })
+    check("a profession pin is named for the training", rank.title == "Train with Lilyssia Nightbreeze here in Stormwind to go from 1 - 75 Alchemy")
+    check("a profession pin keeps the rank on the tooltip", rank.tooltip == "Alchemy 1 - 75")
+
     local turninStop = JustLevelFilter.RouteStop({
         map = 1429, x = 50, y = 40,
-        title = "Turn in", routeTitle = "Marshal",
+        title = "Kobold Camp Cleanup", routeTitle = "Marshal",
+        detail = "Turn in to Marshal McBride",
         stopKind = "turnin", hold = false,
         questId = 33, handins = { 33, "nope" }, npcId = 197,
     })
-    check("a turn-in uses the route title and the quest", turninStop.title == "Marshal" and turninStop.questID == 33 and turninStop.kind == "turnin")
+    check("a turn-in pin is named for the hand-in", turninStop.title == "Turn in to Marshal McBride" and turninStop.tooltip == "Kobold Camp Cleanup" and turninStop.questID == 33 and turninStop.kind == "turnin")
     check("a turn-in is not a held stop", turninStop.hold == nil)
     check("percent coordinates become map fractions", turninStop.x == 0.5 and turninStop.y == 0.4)
     check("a turn-in keeps the hand-in and the npc", turninStop.handins[1] == 33 and #turninStop.handins == 1 and turninStop.npc == 197)

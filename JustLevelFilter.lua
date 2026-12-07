@@ -1492,7 +1492,47 @@ local function idList(list)
     return copy
 end
 
-function JustLevelFilter.RouteStop(step)
+-- Quest-log task name. A level is appended when the quest-log option is on.
+function JustLevelFilter.TaskName(title, questLevel, showLevel)
+    if type(title) ~= "string" or title == "" then
+        return nil
+    end
+    if not showLevel then
+        return title
+    end
+    local level = tonumber(questLevel)
+    if not level then
+        return title
+    end
+    return title .. " (" .. tostring(math.floor(level)) .. ")"
+end
+
+-- The map pin is named for the work at this step: kill the boars, turn the
+-- quest in, train the rank. The quest-log task name sits on the tooltip.
+-- A live 2/10 is left off, so a kill does not rename the pin. The trainer's
+-- name is not the task.
+function JustLevelFilter.PinLabel(step, showLevel)
+    if type(step) ~= "table" then
+        return nil, nil
+    end
+    local task = JustLevelFilter.TaskName(step.title, step.questLevel, showLevel)
+    local work = JustLevelFilter.ObjectiveLabel(step.detail)
+    if work and task and work == task then
+        work = nil
+    end
+    if work then
+        return work, task
+    end
+    if task then
+        return task, nil
+    end
+    if type(step.routeTitle) == "string" and step.routeTitle ~= "" then
+        return step.routeTitle, nil
+    end
+    return nil, nil
+end
+
+function JustLevelFilter.RouteStop(step, showLevel)
     if type(step) ~= "table" or step.skipped then
         return nil
     end
@@ -1516,9 +1556,12 @@ function JustLevelFilter.RouteStop(step)
         return nil
     end
     local stop = { map = step.map, x = x, y = y }
-    local title = step.routeTitle or step.title
-    if type(title) == "string" and title ~= "" then
+    local title, tooltip = JustLevelFilter.PinLabel(step, showLevel)
+    if title then
         stop.title = title
+    end
+    if tooltip then
+        stop.tooltip = tooltip
     end
     if type(step.stopKind) == "string" and step.stopKind ~= "" then
         stop.kind = step.stopKind
@@ -1541,7 +1584,7 @@ function JustLevelFilter.RouteStop(step)
     return stop
 end
 
-function JustLevelFilter.RouteStops(steps, limit)
+function JustLevelFilter.RouteStops(steps, limit, showLevel)
     local stops = {}
     if type(steps) ~= "table" then
         return stops
@@ -1566,7 +1609,7 @@ function JustLevelFilter.RouteStops(steps, limit)
         if holding and type(step) == "table" and step.kind == "enter" then
             break
         end
-        local stop = JustLevelFilter.RouteStop(step)
+        local stop = JustLevelFilter.RouteStop(step, showLevel)
         if stop then
             stops[#stops + 1] = stop
             if #stops >= limit then
