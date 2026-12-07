@@ -44,6 +44,20 @@ local paneVisibilityDirty = false
 local killSigCache
 local questScroll, questContent, questSlider
 local questSliderGuard = false
+-- Skipped quests in this zone sit in their own list at the bottom of the pane.
+-- One table keeps the chunk under Lua's local limit.
+local skip = {
+    rows = {},
+    list = {},
+    hide = {},
+    stamp = "",
+    header = 20,
+    rowH = 18,
+    gap = 2,
+    pad = 4,
+    maxRows = 4,
+    bottom = 16,
+}
 local questMenu, questCatcher
 local questMenuButtons = {}
 local openQuestMenu
@@ -1427,15 +1441,121 @@ local function layoutTargets()
     end
 end
 
+function skip.rowsFit()
+    local height = pane and pane:GetHeight() or 160
+    -- Tabs, the subtitle, the resize grip, and a short quest list stay put.
+    local room = height - 170
+    local pitch = skip.rowH + skip.gap
+    local fit = math.floor(room / pitch)
+    if fit < 1 then
+        fit = 1
+    end
+    if fit > skip.maxRows then
+        fit = skip.maxRows
+    end
+    return fit
+end
+
+function skip.scrollBy(delta)
+    if not skip.scroll then
+        return
+    end
+    hideQuestMenu()
+    local range = 0
+    if skip.scroll.GetVerticalScrollRange then
+        range = skip.scroll:GetVerticalScrollRange() or 0
+    end
+    local nextScroll = JustLevelFilter.ScrollBy(skip.scroll:GetVerticalScroll(), delta, range, skip.rowH + skip.gap)
+    skip.scroll:SetVerticalScroll(nextScroll)
+end
+
+function skip.layout()
+    if not skip.pane then
+        return 0
+    end
+    if #skip.list == 0 then
+        skip.pane:Hide()
+        return 0
+    end
+    local fit = skip.rowsFit()
+    if #skip.list < fit then
+        fit = #skip.list
+    end
+    local view = fit * skip.rowH + (fit - 1) * skip.gap
+    local height = skip.header + skip.pad + view + skip.pad
+    skip.pane:SetHeight(height)
+    skip.pane:ClearAllPoints()
+    skip.pane:SetPoint("BOTTOMLEFT", pane, "BOTTOMLEFT", 8, skip.bottom)
+    skip.pane:SetPoint("BOTTOMRIGHT", pane, "BOTTOMRIGHT", -8, skip.bottom)
+    if skip.pane.count then
+        if #skip.list > fit then
+            skip.pane.count:SetText(tostring(#skip.list))
+            skip.pane.count:Show()
+        else
+            skip.pane.count:Hide()
+        end
+    end
+    skip.pane:Show()
+    if skip.content then
+        local rowY = 0
+        local pitch = skip.rowH + skip.gap
+        for i = 1, #skip.rows do
+            local row = skip.rows[i]
+            if row:IsShown() then
+                row:ClearAllPoints()
+                row:SetPoint("TOPLEFT", skip.content, "TOPLEFT", 0, -rowY)
+                row:SetPoint("TOPRIGHT", skip.content, "TOPRIGHT", 0, -rowY)
+                rowY = rowY + pitch
+            end
+        end
+        local width = skip.scroll and skip.scroll:GetWidth() or 0
+        if width < 1 and pane then
+            width = (pane:GetWidth() or 0) - 28
+        end
+        if width < 1 then
+            width = 1
+        end
+        skip.content:SetWidth(width)
+        skip.content:SetHeight(math.max(1, rowY - skip.gap))
+    end
+    if skip.scroll then
+        local parts = {}
+        for i = 1, #skip.list do
+            local step = skip.list[i]
+            parts[i] = tostring((step and (step.questId or step.key)) or i)
+        end
+        local stamp = table.concat(parts, ",")
+        if stamp ~= skip.stamp then
+            skip.stamp = stamp
+            skip.scroll:SetVerticalScroll(0)
+        end
+        if skip.scroll.GetVerticalScrollRange then
+            local range = skip.scroll:GetVerticalScrollRange() or 0
+            local cur = skip.scroll:GetVerticalScroll() or 0
+            if cur > range then
+                skip.scroll:SetVerticalScroll(range)
+            elseif cur < 0 then
+                skip.scroll:SetVerticalScroll(0)
+            end
+        end
+    end
+    return height
+end
+
 local function layout()
     if not pane then
         return
     end
     local anchorY = -48
+    local skipH = skip.layout()
+    local bottom = 20
+    if skipH > 0 then
+        bottom = skip.bottom + skipH + 6
+    end
     if questScroll then
         questScroll:ClearAllPoints()
         questScroll:SetPoint("TOPLEFT", pane, "TOPLEFT", 8, anchorY)
-        questScroll:SetPoint("BOTTOMRIGHT", pane, "BOTTOMRIGHT", -26, 20)
+        questScroll:SetPoint("BOTTOMRIGHT", pane, "BOTTOMRIGHT", -26, bottom)
     end
     if questContent then
         local rowY = -2
@@ -1939,7 +2059,10 @@ local function ensureRows(count)
         end)
         row:SetScript("OnMouseUp", function(_, button)
             if button == "RightButton" then
-                openQuestMenu(shown[index])
+                local step = shown[index]
+                if step and not skip.hide[step] then
+                    openQuestMenu(step)
+                end
             end
         end)
         row:SetScript("OnEnter", showRowTip)
@@ -3145,6 +3268,40 @@ local function buildQuestScroll()
     end)
 end
 
+function skip.build()
+    skip.pane = CreateFrame("Frame", "JustLevelSkipped", pane, "BackdropTemplate")
+    paint(skip.pane, 0.09, 0.09, 0.1, 0.96)
+    skip.pane:Hide()
+    skip.pane:EnableMouse(true)
+    skip.pane:EnableMouseWheel(true)
+    skip.pane:SetScript("OnMouseWheel", function(_, delta)
+        skip.scrollBy(delta)
+    end)
+    skip.pane.title = skip.pane:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    skip.pane.title:SetPoint("TOPLEFT", 8, -5)
+    skip.pane.title:SetText("Skipped quests")
+    skip.pane.title:SetTextColor(1, 0.82, 0)
+    skip.pane.count = skip.pane:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    skip.pane.count:SetPoint("TOPRIGHT", -8, -6)
+    skip.pane.count:SetTextColor(0.7, 0.7, 0.7)
+    skip.pane.count:Hide()
+
+    skip.scroll = CreateFrame("ScrollFrame", "JustLevelSkipScroll", skip.pane)
+    skip.scroll:SetPoint("TOPLEFT", 6, -skip.header)
+    skip.scroll:SetPoint("BOTTOMRIGHT", -6, skip.pad)
+    skip.scroll:EnableMouseWheel(true)
+    skip.scroll:SetScript("OnMouseWheel", function(_, delta)
+        skip.scrollBy(delta)
+    end)
+    skip.content = CreateFrame("Frame", nil, skip.scroll)
+    skip.content:SetSize(1, 1)
+    skip.scroll:SetScrollChild(skip.content)
+    skip.content:EnableMouseWheel(true)
+    skip.content:SetScript("OnMouseWheel", function(_, delta)
+        skip.scrollBy(delta)
+    end)
+end
+
 function JustLevelUI.Init(saved, callbacks)
     db = saved
     onGuide = callbacks.onGuide
@@ -3188,6 +3345,7 @@ function JustLevelUI.Init(saved, callbacks)
     pane.sub:SetWordWrap(false)
 
     buildQuestScroll()
+    skip.build()
     buildPicker()
     buildTargets()
     buildItemButton()
@@ -3217,6 +3375,135 @@ function JustLevelUI.Init(saved, callbacks)
     applyTransparency()
 end
 
+function skip.mapInfo(mapId)
+    if not (C_Map and C_Map.GetMapInfo) then
+        return nil
+    end
+    local ok, info = pcall(C_Map.GetMapInfo, mapId)
+    if not ok or type(info) ~= "table" then
+        return nil
+    end
+    return info
+end
+
+function skip.mapParent(mapId)
+    local info = skip.mapInfo(mapId)
+    if not info then
+        return nil
+    end
+    return info.parentMapID or info.parentMapId
+end
+
+function skip.mapKind(mapId)
+    local info = skip.mapInfo(mapId)
+    if not info then
+        return nil
+    end
+    local kind = info.mapType
+    if kind == 2 or kind == "Continent" then
+        return "continent"
+    end
+    if kind == 3 or kind == "Zone" then
+        return "zone"
+    end
+    if kind == 4 or kind == "Dungeon" then
+        return "dungeon"
+    end
+    if kind == 5 or kind == "Micro" then
+        return "micro"
+    end
+    if kind == 6 or kind == "Orphan" then
+        return "orphan"
+    end
+    return nil
+end
+
+function skip.playerMap()
+    if type(shownMeta.zoneMap) == "number" and shownMeta.zoneMap > 0 then
+        return shownMeta.zoneMap
+    end
+    if C_Map and C_Map.GetBestMapForUnit then
+        local ok, map = pcall(C_Map.GetBestMapForUnit, "player")
+        if ok and type(map) == "number" and map > 0 then
+            return map
+        end
+    end
+    return nil
+end
+
+function skip.ensureRows(count)
+    while #skip.rows < count do
+        local row = CreateFrame("Frame", nil, skip.content or skip.pane, "BackdropTemplate")
+        row:SetHeight(skip.rowH)
+        paint(row, 0.1, 0.1, 0.11, 0.9)
+        row.action = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        row.action:SetPoint("RIGHT", -6, 0)
+        row.action:SetText("Unskip")
+        row.action:SetTextColor(1, 0.82, 0)
+        row.title = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        row.title:SetPoint("LEFT", 8, 0)
+        row.title:SetPoint("RIGHT", row.action, "LEFT", -8, 0)
+        row.title:SetJustifyH("LEFT")
+        row.title:SetWordWrap(false)
+        row.title:SetTextColor(0.85, 0.85, 0.82)
+        row:EnableMouse(true)
+        row:EnableMouseWheel(true)
+        row:SetScript("OnMouseWheel", function(_, delta)
+            skip.scrollBy(delta)
+        end)
+        row:SetScript("OnMouseUp", function(self, button)
+            if button == "RightButton" then
+                openQuestMenu(self.step)
+                return
+            end
+            if button == "LeftButton" and self.step and onSkip then
+                hideQuestMenu()
+                onSkip(self.step)
+            end
+        end)
+        row:SetScript("OnEnter", function(self)
+            paint(self, 0.16, 0.14, 0.1, 0.98)
+            showRowTip(self)
+        end)
+        row:SetScript("OnLeave", function(self)
+            paint(self, 0.1, 0.1, 0.11, 0.9)
+            GameTooltip:Hide()
+        end)
+        skip.rows[#skip.rows + 1] = row
+    end
+end
+
+function skip.fill()
+    if not skip.pane then
+        return
+    end
+    skip.ensureRows(#skip.list)
+    for i = 1, #skip.rows do
+        local row = skip.rows[i]
+        local step = skip.list[i]
+        row.step = step
+        if not step then
+            row:Hide()
+        else
+            row:Show()
+            local elite = step.elite
+            if elite == nil and JustLevelData and JustLevelData.IsQuestElite then
+                elite = JustLevelData.IsQuestElite(step.questId)
+            end
+            local label = JustLevelUI.QuestTitle(step.title, step.questLevel, db and db.showQuestLevel, elite)
+            row.title:SetText(label)
+            row.tipTitle = label
+            local tip = stepTipText(step)
+            if tip and tip ~= "" then
+                row.tip = tip .. "\nClick to unskip"
+            else
+                row.tip = "Click to unskip"
+            end
+            paint(row, 0.1, 0.1, 0.11, 0.9)
+        end
+    end
+end
+
 function JustLevelUI.Show(steps, meta)
     if not pane or not db or not db.enabled then
         applyPaneVisibility()
@@ -3224,6 +3511,9 @@ function JustLevelUI.Show(steps, meta)
     end
     shown = steps or {}
     shownMeta = meta or {}
+    local panel, hidden = JustLevelFilter.SplitSkipped(shown, skip.playerMap(), skip.mapParent, skip.mapKind)
+    skip.list = panel or {}
+    skip.hide = hidden or {}
     applyPaneVisibility()
     refreshTabs()
     if picker and picker:IsShown() then
@@ -3249,9 +3539,15 @@ function JustLevelUI.Show(steps, meta)
     end
     pane.sub:SetText(sub)
 
-    local count = math.max(#shown, 1)
-    ensureRows(count)
-    if #shown == 0 then
+    local visible = 0
+    for i = 1, #shown do
+        if not skip.hide[shown[i]] then
+            visible = visible + 1
+        end
+    end
+    local placeholder = visible == 0 and #skip.list == 0
+    ensureRows(math.max(#shown, 1))
+    if placeholder then
         rows[1]:Show()
         if not shownMeta.guide then
             rows[1].title:SetText("No guide open")
@@ -3278,13 +3574,19 @@ function JustLevelUI.Show(steps, meta)
         for i = 2, #rows do
             rows[i]:Hide()
         end
+    elseif visible == 0 then
+        for i = 1, #rows do
+            rows[i]:Hide()
+        end
     else
+        local number = 0
         for i = 1, #rows do
             local step = shown[i]
             local row = rows[i]
-            if not step then
+            if not step or skip.hide[step] then
                 row:Hide()
             else
+                number = number + 1
                 row:Show()
                 placeRowText(row, step.skipped, rangeLabel(step))
                 local elite = step.elite
@@ -3292,7 +3594,7 @@ function JustLevelUI.Show(steps, meta)
                     elite = JustLevelData.IsQuestElite(step.questId)
                 end
                 local label = JustLevelUI.QuestTitle(step.title, step.questLevel, db.showQuestLevel, elite)
-                row.title:SetText(i .. "  " .. label)
+                row.title:SetText(number .. "  " .. label)
                 if step.skipped then
                     row.title:SetTextColor(0.45, 0.45, 0.45)
                     paint(row, 0.08, 0.08, 0.09, 0.75)
@@ -3311,7 +3613,7 @@ function JustLevelUI.Show(steps, meta)
                     else
                         row.xp:SetText("")
                     end
-                    if i == 1 then
+                    if number == 1 then
                         paint(row, 0.18, 0.14, 0.07, 0.96)
                     else
                         paint(row, 0.1, 0.1, 0.11, 0.9)
@@ -3322,6 +3624,7 @@ function JustLevelUI.Show(steps, meta)
             end
         end
     end
+    skip.fill()
     applySecure()
 end
 

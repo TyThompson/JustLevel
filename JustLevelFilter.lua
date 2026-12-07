@@ -296,6 +296,118 @@ function JustLevelFilter.WithSkipped(steps, skip)
     return active
 end
 
+-- The zone the player is standing in. A cave matches that zone. A dungeon
+-- does not borrow the zone outside its door, and the continent is not a zone.
+-- typeOf returns "zone", "dungeon", "micro", "continent", or nil.
+function JustLevelFilter.SameZone(stepMap, playerMap, parentOf, typeOf)
+    stepMap = tonumber(stepMap)
+    playerMap = tonumber(playerMap)
+    if not stepMap or not playerMap or stepMap <= 0 or playerMap <= 0 then
+        return false
+    end
+    if stepMap == playerMap then
+        return true
+    end
+    if type(parentOf) ~= "function" then
+        return false
+    end
+    local function parent(id)
+        local above = tonumber(parentOf(id))
+        if not above or above <= 0 or above == id then
+            return nil
+        end
+        return above
+    end
+    local function kindOf(id)
+        if type(typeOf) ~= "function" then
+            return nil
+        end
+        return typeOf(id)
+    end
+    local function countsAsZone(id)
+        local kind = kindOf(id)
+        if kind == nil then
+            return true
+        end
+        return kind == "zone" or kind == "dungeon"
+    end
+    local stepParent = parent(stepMap)
+    local playerParent = parent(playerMap)
+    if stepParent == playerMap and countsAsZone(playerMap) then
+        local stepKind = kindOf(stepMap)
+        if stepKind ~= "dungeon" then
+            return true
+        end
+    end
+    if playerParent == stepMap and countsAsZone(stepMap) then
+        if kindOf(playerMap) ~= "dungeon" then
+            return true
+        end
+    end
+    if stepParent and playerParent and stepParent == playerParent and countsAsZone(stepParent) then
+        -- No type: that shared parent is as likely a continent as a zone.
+        if type(typeOf) ~= "function" then
+            return false
+        end
+        local stepKind = kindOf(stepMap)
+        local playerKind = kindOf(playerMap)
+        if stepKind == "dungeon" or playerKind == "dungeon" then
+            return false
+        end
+        return true
+    end
+    return false
+end
+
+-- One row per manually skipped quest whose work is in this zone, in list
+-- order. Those steps, and skipped steps that belong to another zone, leave
+-- the main list. A skipped step with no map at all stays on the list so it
+-- can still be restored. hidden is keyed by the step table.
+function JustLevelFilter.SplitSkipped(steps, playerMap, parentOf, typeOf)
+    local panel, hidden = {}, {}
+    local inZone, hasMap = {}, {}
+    local function token(step, index)
+        local id = tonumber(step.questId) or 0
+        if id > 0 then
+            return "q" .. id
+        end
+        if type(step.key) == "string" and step.key ~= "" then
+            return "k" .. step.key
+        end
+        return "i" .. index
+    end
+    for i = 1, #(steps or {}) do
+        local step = steps[i]
+        if type(step) == "table" and step.skipped then
+            local key = token(step, i)
+            local map = tonumber(step.map)
+            if map and map > 0 then
+                hasMap[key] = true
+                if not inZone[key] and JustLevelFilter.SameZone(map, playerMap, parentOf, typeOf) then
+                    inZone[key] = step
+                end
+            end
+        end
+    end
+    local emitted = {}
+    for i = 1, #(steps or {}) do
+        local step = steps[i]
+        if type(step) == "table" and step.skipped then
+            local key = token(step, i)
+            if inZone[key] then
+                hidden[step] = true
+                if not emitted[key] then
+                    emitted[key] = true
+                    panel[#panel + 1] = inZone[key]
+                end
+            elseif hasMap[key] then
+                hidden[step] = true
+            end
+        end
+    end
+    return panel, hidden
+end
+
 -- The pane opens at a third of the screen, and never smaller than a short list.
 function JustLevelFilter.DefaultPaneSize(screenW, screenH)
     screenW = tonumber(screenW) or 0

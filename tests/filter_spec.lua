@@ -1704,6 +1704,50 @@ keptSteps = JustLevelFilter.WithSkipped({
 }, skipBag)
 check("a skipped quest stays, after the ones still to do", #keptSteps == 2 and keptSteps[1].key == "b:turnin" and keptSteps[2].skipped)
 check("clearing skip drops the flag", not JustLevelFilter.WithSkipped(keptSteps, nil)[2].skipped)
+
+local function zoneParent(id)
+    if id == 50 or id == 51 then return 1429 end
+    if id == 36 then return 1436 end
+    if id == 1429 or id == 1436 then return 1415 end
+    return nil
+end
+local function zoneKind(id)
+    if id == 1415 then return "continent" end
+    if id == 1429 or id == 1436 then return "zone" end
+    if id == 36 then return "dungeon" end
+    if id == 50 or id == 51 then return "micro" end
+    return nil
+end
+check("the map you are on is this zone", JustLevelFilter.SameZone(1429, 1429, zoneParent, zoneKind))
+check("another zone is not this one", not JustLevelFilter.SameZone(1436, 1429, zoneParent, zoneKind))
+check("a cave matches the zone you are in", JustLevelFilter.SameZone(50, 1429, zoneParent, zoneKind))
+check("standing in a cave matches the zone step", JustLevelFilter.SameZone(1429, 50, zoneParent, zoneKind))
+check("two caves of one zone match", JustLevelFilter.SameZone(50, 51, zoneParent, zoneKind))
+check("the continent is not every zone", not JustLevelFilter.SameZone(1429, 1415, zoneParent, zoneKind))
+check("a dungeon is not the zone outside", not JustLevelFilter.SameZone(36, 1436, zoneParent, zoneKind))
+check("the zone outside is not the dungeon you are in", not JustLevelFilter.SameZone(1436, 36, zoneParent, zoneKind))
+check("without a map type, a shared continent does not match", not JustLevelFilter.SameZone(1436, 1429, zoneParent))
+check("without a map type, a cave still matches its zone", JustLevelFilter.SameZone(50, 1429, zoneParent))
+check("a missing map is not this zone", not JustLevelFilter.SameZone(nil, 1429, zoneParent, zoneKind))
+
+local liveStep = { key = "1:kill", questId = 1, title = "Wolves", map = 1429 }
+local elwynnKill = { key = "2:kill", questId = 2, title = "Kobold Candles", map = 1429, skipped = true }
+local elwynnTurn = { key = "2:turnin", questId = 2, title = "Kobold Candles", map = 1429, skipped = true }
+local westfall = { key = "3:kill", questId = 3, title = "The Defias", map = 1436, skipped = true }
+local caveStep = { key = "4:kill", questId = 4, title = "Cave", map = 50, skipped = true }
+local mapless = { key = "5:talk", questId = 5, title = "No map", skipped = true }
+local deadmines = { key = "6:kill", questId = 6, title = "Deadmines", map = 36, skipped = true }
+local skipPanel, skipHidden = JustLevelFilter.SplitSkipped({
+    liveStep, elwynnKill, elwynnTurn, westfall, caveStep, mapless, deadmines,
+}, 1429, zoneParent, zoneKind)
+check("a skipped quest in this zone leaves the route", skipHidden[elwynnKill] and skipHidden[elwynnTurn] and not skipHidden[liveStep])
+check("one skipped quest in this zone is one row", #skipPanel == 2 and skipPanel[1] == elwynnKill and skipPanel[2] == caveStep)
+check("a skipped quest in another zone leaves both lists", skipHidden[westfall] and skipPanel[1] ~= westfall and skipPanel[2] ~= westfall)
+check("a dungeon skip stays off the zone outside", skipHidden[deadmines] and skipPanel[1] ~= deadmines and skipPanel[2] ~= deadmines)
+check("a skipped quest with no map stays on the route", not skipHidden[mapless])
+check("no skipped quests in this zone leaves the panel empty", #JustLevelFilter.SplitSkipped({ liveStep }, 1429, zoneParent, zoneKind) == 0)
+local fromCave = JustLevelFilter.SplitSkipped({ elwynnKill, westfall }, 50, zoneParent, zoneKind)
+check("standing in a cave still lists that zone's skips", #fromCave == 1 and fromCave[1] == elwynnKill)
 check("a quest id skip covers every step of that quest",
     JustLevelFilter.IsSkipped({ key = "9:kill", questId = 9 }, { [9] = true }))
 check("a step key skip still matches that step",
