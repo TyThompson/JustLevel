@@ -11,6 +11,7 @@ local DEFAULTS = {
     dungeonPickups = false,
     route = "least",
     pathing = "spf",
+    arrow = true,
     transparency = 0,
     guide = JustLevelGuides.DYNAMIC,
     enabled = true,
@@ -462,6 +463,9 @@ function JustLevel.SyncFront()
     end
     JustLevelUI.Show(steps, meta)
     submitRoute(steps)
+    if JustLevelArrow and JustLevelArrow.Refresh then
+        JustLevelArrow.Refresh()
+    end
     return true
 end
 
@@ -478,6 +482,9 @@ function JustLevel.Rebuild()
             missingPath = false,
         }
         JustLevelUI.Show({}, JustLevel.meta)
+        if JustLevelArrow and JustLevelArrow.Refresh then
+            JustLevelArrow.Refresh()
+        end
         return
     end
     local settings = {
@@ -497,6 +504,9 @@ function JustLevel.Rebuild()
     JustLevel.meta = meta
     JustLevelUI.Show(steps, meta)
     submitRoute(steps, true)
+    if JustLevelArrow and JustLevelArrow.Refresh then
+        JustLevelArrow.Refresh()
+    end
 end
 
 -- A click updates the tab immediately. The route waits until the clicks pause,
@@ -1033,6 +1043,14 @@ function JustLevel.Slash(text)
         end
         return
     end
+    if command == "arrow" then
+        JustLevelDB.arrow = not JustLevelDB.arrow
+        if JustLevelArrow and JustLevelArrow.Refresh then
+            JustLevelArrow.Refresh()
+        end
+        say(JustLevelDB.arrow and "Pathing arrow is on." or "Pathing arrow is off.")
+        return
+    end
     if command == "dungeon" or command == "dungeons" or command == "dungeonpickups" then
         JustLevelDB.dungeonPickups = not JustLevelDB.dungeonPickups
         routeKey = nil
@@ -1053,6 +1071,7 @@ function JustLevel.Slash(text)
     say("/jl below N and /jl above N set the level window. /jl escort toggles escorts.")
         say("/jl route cycles the route. /jl route least sets one.")
         say("/jl path cycles the pathing addon. /jl path easyfind sets one.")
+        say("/jl arrow toggles the pathing arrow.")
 end
 
 local frame = CreateFrame("Frame")
