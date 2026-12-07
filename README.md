@@ -22,7 +22,7 @@ The leveling pane opens on a **dynamic** path: every quest in your log, ordered 
 
 Options live under Options → AddOns → JustLevel, or `/jl options`.
 
-- Route. **Least running** tries the other routes and keeps the shortest one that still finishes every objective. **Finish the area** does the objectives where you are before a turn-in that would send you back. **One return** finishes the objectives for a turn-in, then hands them all in together. **On the way** takes the closest stop the quest is ready for. **Turn in first** hands in what's ready before the other goals. `/jl route` cycles them. `/jl route least` sets one.
+- Route. **Least running** tries the other routes and keeps the shortest one that still finishes every objective. **Finish the area** does the objectives where you are before a turn-in that would send you back. **One return** finishes the objectives for a turn-in, then hands them all in together. **On the way** takes the closest stop the quest is ready for. **Turn in first** hands in what's ready before the other goals. **Chain lookahead** scores the next stops with a short beam search, preferring hub batches and follow-ups up to three turn-ins ahead. `/jl route` cycles them. `/jl route least` sets one.
 - Pathing. **Shortest Path Forever** draws the arrow by default. **EasyFind** draws it through EasyFind's GPS extension. `/jl path` cycles them. `/jl path easyfind` sets one. The list still shows when the one you pick is not installed.
 - Levels below you, and levels above you. Quests you have not picked up are left out when they sit outside that window. Quests already in your log stay, so a kill goal still shows its target row while you are in the area.
 - Filter out escort quests.
