@@ -555,6 +555,71 @@ check("a bag chain stays open as a tab", sameList(bagTabs, { "knapsack" }) and b
 local closed, closedActive = JustLevelGuides.NormalizeTabs({}, "dynamic")
 check("closing every tab stays empty", #closed == 0 and closedActive == nil)
 
+do
+local shared = { guide = "sleepingbag", tabs = { "sleepingbag", "knapsack" } }
+check("a guide list waits until a character is known", not JustLevelGuides.UseCharacterGuides(shared))
+check("an unknown character shows Leveling", sameList(shared.tabs, { "dynamic" }) and shared.guide == "dynamic")
+check("an unknown character does not claim the shared list", shared.guidesClaimed ~= true)
+JustLevelGuides.UseCharacterGuides(shared)
+check("looking again still leaves the shared list for the first character", shared.guidesClaimed ~= true)
+JustLevelGuides.UseCharacterGuides(shared, "Main")
+check("the first character keeps the guides that used to be shared",
+    shared.guide == "sleepingbag" and sameList(shared.tabs, { "sleepingbag", "knapsack" }) and shared.guidesClaimed == true and shared.legacyGuideTabs == nil)
+JustLevelGuides.UseCharacterGuides(shared, "Alt")
+check("another character starts on Leveling", shared.guide == "dynamic" and sameList(shared.tabs, { "dynamic" }))
+shared.tabs[#shared.tabs + 1] = "discs"
+shared.guide = "discs"
+JustLevelGuides.StoreCharacter(shared)
+JustLevelGuides.UseCharacterGuides(shared, "Main")
+check("opening a guide on one character leaves the other character's tabs",
+    shared.guide == "sleepingbag" and sameList(shared.tabs, { "sleepingbag", "knapsack" }))
+JustLevelGuides.UseCharacterGuides(shared, "Alt")
+check("the character who opened a guide keeps it", shared.guide == "discs" and sameList(shared.tabs, { "dynamic", "discs" }))
+
+local owned = {
+    guide = "rfc",
+    tabs = { "rfc" },
+    characterGuides = true,
+    guidesClaimed = true,
+    characters = {
+        Alt = { tabs = { "knapsack" }, guide = "knapsack" },
+    },
+}
+JustLevelGuides.UseCharacterGuides(owned, "Alt")
+check("a saved character keeps their own guides", owned.guide == "knapsack" and sameList(owned.tabs, { "knapsack" }))
+JustLevelGuides.UseCharacterGuides(owned, "New")
+check("a new character does not inherit another character's guides", owned.guide == "dynamic" and sameList(owned.tabs, { "dynamic" }))
+JustLevelGuides.UseCharacterGuides(owned, "Alt")
+check("the saved character still has their guides", owned.guide == "knapsack" and sameList(owned.tabs, { "knapsack" }))
+
+local fresh = {}
+JustLevelGuides.UseCharacterGuides(fresh, "One")
+check("a first character with nothing saved opens Leveling", fresh.guide == "dynamic" and sameList(fresh.tabs, { "dynamic" }))
+fresh.tabs[#fresh.tabs + 1] = "sleepingbag"
+fresh.guide = "sleepingbag"
+JustLevelGuides.StoreCharacter(fresh)
+JustLevelGuides.UseCharacterGuides(fresh, "Two")
+check("a second new character stays on Leveling", fresh.guide == "dynamic" and sameList(fresh.tabs, { "dynamic" }))
+JustLevelGuides.UseCharacterGuides(fresh, "One")
+check("the first character still has the guide they opened", fresh.guide == "sleepingbag" and sameList(fresh.tabs, { "dynamic", "sleepingbag" }))
+
+local shut = { tabs = {}, guide = "dynamic" }
+JustLevelGuides.UseCharacterGuides(shut, "Main")
+check("a character who closed every tab stays closed", #shut.tabs == 0 and shut.guide == nil)
+JustLevelGuides.UseCharacterGuides(shut, "Alt")
+check("a closed list is not how the next character starts", shut.guide == "dynamic" and sameList(shut.tabs, { "dynamic" }))
+JustLevelGuides.UseCharacterGuides(shut, "Main")
+check("the character who closed every tab is still closed", #shut.tabs == 0 and shut.guide == nil)
+
+local legacyDungeon = { guide = "dungeon", tabs = { "dungeon", "sleepingbag" }, dungeonPickups = false }
+JustLevelGuides.UseCharacterGuides(legacyDungeon, "Main")
+check("the character who claims an old dungeon tab gets Leveling",
+    legacyDungeon.dungeonPickups == true and legacyDungeon.guide == "dynamic" and sameList(legacyDungeon.tabs, { "dynamic", "sleepingbag" }))
+JustLevelGuides.UseCharacterGuides(legacyDungeon, "Alt")
+check("the next character does not inherit that old dungeon tab",
+    legacyDungeon.guide == "dynamic" and sameList(legacyDungeon.tabs, { "dynamic" }))
+end
+
 local allRows = JustLevelGuides.Query("")
 local guideRows = 0
 for i = 1, #allRows do
