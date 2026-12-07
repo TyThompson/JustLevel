@@ -557,7 +557,7 @@ end
 -- How tall the AddOns options page is. The Settings canvas is shorter than this
 -- page, so BuildOptions puts the controls in a scroll child of this height.
 function JustLevelUI.OptionsContentHeight()
-    return 1680
+    return 1100
 end
 
 -- How far the options page can scroll. content is the page height; view is the
@@ -3577,6 +3577,8 @@ function JustLevelUI.BuildOptions()
     end)
     refreshRange()
 
+    local COL_W = 240
+    local ROW_H = 28
     local instanceLabel = sectionUnder(widget, "Instances")
     local buttonRow = CreateFrame("Frame", nil, page)
     buttonRow:SetSize(TRACK_W, 24)
@@ -3590,20 +3592,71 @@ function JustLevelUI.BuildOptions()
         return button
     end
     local instanceChecks = {}
+    local attuneChecks = {}
+    local folderBlocks = {}
+    local folderOpen = {}
+    local instanceEnd = CreateFrame("Frame", nil, page)
+    instanceEnd:SetSize(1, 1)
+    local avoidLabel
+    local instanceHint
+
     local function selectedInstances()
         if type(db.instancePickups) ~= "table" then
             db.instancePickups = {}
         end
         return db.instancePickups
     end
+    local function selectedAttunes()
+        if type(db.attunePickups) ~= "table" then
+            db.attunePickups = {}
+        end
+        return db.attunePickups
+    end
     local function paintInstanceChecks()
         local selected = selectedInstances()
         for id, check in pairs(instanceChecks) do
             check:SetChecked(selected[id] and true or false)
         end
+        local attunes = selectedAttunes()
+        for id, check in pairs(attuneChecks) do
+            check:SetChecked(attunes[id] and true or false)
+        end
     end
+
+    local function layoutInstanceFolders()
+        local anchor = instanceHint
+        local extra = 0
+        for i = 1, #folderBlocks do
+            local block = folderBlocks[i]
+            local open = folderOpen[block.key] and true or false
+            block.header:ClearAllPoints()
+            block.header:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -10)
+            block.mark:SetText(open and "-  " or "+  ")
+            block.content:ClearAllPoints()
+            block.content:SetPoint("TOPLEFT", block.header, "BOTTOMLEFT", 16, -2)
+            if open then
+                block.content:Show()
+                block.content:SetHeight(block.contentHeight)
+                extra = extra + block.contentHeight + 4
+                anchor = block.content
+            else
+                block.content:Hide()
+                block.content:SetHeight(1)
+                anchor = block.header
+            end
+        end
+        instanceEnd:ClearAllPoints()
+        instanceEnd:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -4)
+        page:SetHeight(JustLevelUI.OptionsContentHeight() + extra)
+        if avoidLabel then
+            avoidLabel:ClearAllPoints()
+            avoidLabel:SetPoint("TOPLEFT", instanceEnd, "BOTTOMLEFT", 0, -18)
+        end
+    end
+
     makeSelectButton("Select All", 0, function()
         db.instancePickups = JustLevelFilter.SelectAllInstances(JustLevelGuides.DungeonIdList())
+        db.attunePickups = JustLevelFilter.SelectAllInstances(JustLevelGuides.AttuneIdList())
         paintInstanceChecks()
         playCheck(true)
         if onChanged then
@@ -3612,84 +3665,153 @@ function JustLevelUI.BuildOptions()
     end)
     makeSelectButton("Select None", 108, function()
         db.instancePickups = JustLevelFilter.SelectNoInstances()
+        db.attunePickups = JustLevelFilter.SelectNoInstances()
         paintInstanceChecks()
         playCheck(false)
         if onChanged then
             onChanged()
         end
     end)
-    local instanceHint = hintUnder(buttonRow, "Checked dungeons add their quests to the dynamic route. Unchecked ones are ignored. A dungeon guide still gathers that instance's quests, then walks you to the entrance.", 0, -4)
+    instanceHint = hintUnder(buttonRow, "Expand a bracket to unselect specific instances. Checked ones add their quests to the dynamic route. A dungeon guide still gathers that instance's quests, then walks you to the entrance.", 0, -4)
 
-    local instanceAnchor = instanceHint
+    local function makeFolder(key, title)
+        local header = CreateFrame("Button", nil, page)
+        header:SetSize(TRACK_W, 20)
+        local mark = header:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+        mark:SetPoint("LEFT", 0, 0)
+        mark:SetText("+  ")
+        mark:SetTextColor(0.82, 0.75, 0.5)
+        local label = header:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+        label:SetPoint("LEFT", mark, "RIGHT", 0, 0)
+        label:SetText(title)
+        label:SetTextColor(0.82, 0.75, 0.5)
+        header:SetScript("OnClick", function()
+            folderOpen[key] = not folderOpen[key]
+            layoutInstanceFolders()
+        end)
+        local content = CreateFrame("Frame", nil, page)
+        content:SetSize(TRACK_W - 16, 1)
+        content:Hide()
+        local block = {
+            key = key,
+            header = header,
+            mark = mark,
+            content = content,
+            contentHeight = 1,
+        }
+        folderBlocks[#folderBlocks + 1] = block
+        folderOpen[key] = false
+        return block
+    end
+
     local choices = JustLevelGuides.DungeonChoices()
-    local lastBand
-    local bandIndex = 0
+    local bandLists = {}
+    local bandOrder = {}
     for i = 1, #choices do
         local choice = choices[i]
-        if choice.band ~= lastBand then
-            lastBand = choice.band
-            bandIndex = 0
-            local band = page:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
-            band:SetPoint("TOPLEFT", instanceAnchor, "BOTTOMLEFT", 0, -12)
-            band:SetText(choice.band)
-            band:SetTextColor(0.82, 0.75, 0.5)
-            instanceAnchor = band
+        local list = bandLists[choice.band]
+        if not list then
+            list = {}
+            bandLists[choice.band] = list
+            bandOrder[#bandOrder + 1] = choice.band
         end
-        local check = CreateFrame("CheckButton", "JustLevelInstance" .. choice.id, page, "InterfaceOptionsCheckButtonTemplate")
-        local col = bandIndex % 2
-        local row = math.floor(bandIndex / 2)
-        check:SetPoint("TOPLEFT", instanceAnchor, "BOTTOMLEFT", col * 250, -2 - row * 24)
+        list[#list + 1] = choice
+    end
+    for b = 1, #bandOrder do
+        local band = bandOrder[b]
+        local block = makeFolder("band:" .. band, band)
+        local list = bandLists[band]
+        local lastRow = 0
+        for i = 1, #list do
+            local choice = list[i]
+            local check = CreateFrame("CheckButton", "JustLevelInstance" .. choice.id, block.content, "InterfaceOptionsCheckButtonTemplate")
+            local col = (i - 1) % 2
+            local row = math.floor((i - 1) / 2)
+            lastRow = row
+            check:SetPoint("TOPLEFT", block.content, "TOPLEFT", col * COL_W, -row * ROW_H)
+            local text = _G[check:GetName() .. "Text"]
+            local labelText = choice.name
+            if choice.faction == "Alliance" or choice.faction == "Horde" then
+                labelText = labelText .. " (" .. choice.faction .. ")"
+            end
+            if text then
+                text:SetText(labelText)
+            end
+            check.instanceId = choice.id
+            check:SetChecked(JustLevelFilter.InstanceSelected(db.instancePickups, choice.id))
+            check:SetScript("OnClick", function(self)
+                if checkGuard then
+                    return
+                end
+                local selected = selectedInstances()
+                if self:GetChecked() then
+                    selected[self.instanceId] = true
+                else
+                    selected[self.instanceId] = nil
+                end
+                playCheck(selected[self.instanceId] and true or false)
+                if onChanged then
+                    onChanged()
+                end
+            end)
+            instanceChecks[choice.id] = check
+        end
+        block.contentHeight = (lastRow + 1) * ROW_H
+        block.content:SetHeight(block.contentHeight)
+    end
+
+    local attuneBlock = makeFolder("attune", "Attunements")
+    local attuneChoices = JustLevelGuides.AttuneChoices()
+    local attuneLastRow = 0
+    for i = 1, #attuneChoices do
+        local choice = attuneChoices[i]
+        local check = CreateFrame("CheckButton", "JustLevelAttune" .. choice.id, attuneBlock.content, "InterfaceOptionsCheckButtonTemplate")
+        local col = (i - 1) % 2
+        local row = math.floor((i - 1) / 2)
+        attuneLastRow = row
+        check:SetPoint("TOPLEFT", attuneBlock.content, "TOPLEFT", col * COL_W, -row * ROW_H)
         local text = _G[check:GetName() .. "Text"]
-        local label = choice.name
-        if choice.faction == "Alliance" or choice.faction == "Horde" then
-            label = label .. " (" .. choice.faction .. ")"
-        end
         if text then
-            text:SetText(label)
+            text:SetText(choice.name)
         end
-        check.instanceId = choice.id
-        check:SetChecked(JustLevelFilter.InstanceSelected(db.instancePickups, choice.id))
+        check.attuneId = choice.id
+        check:SetChecked(JustLevelFilter.InstanceSelected(db.attunePickups, choice.id))
         check:SetScript("OnClick", function(self)
             if checkGuard then
                 return
             end
-            local selected = selectedInstances()
+            local selected = selectedAttunes()
             if self:GetChecked() then
-                selected[self.instanceId] = true
+                selected[self.attuneId] = true
             else
-                selected[self.instanceId] = nil
+                selected[self.attuneId] = nil
             end
-            playCheck(selected[self.instanceId] and true or false)
+            playCheck(selected[self.attuneId] and true or false)
             if onChanged then
                 onChanged()
             end
         end)
-        instanceChecks[choice.id] = check
-        bandIndex = bandIndex + 1
-        if i == #choices or choices[i + 1].band ~= lastBand then
-            local rows = math.floor((bandIndex - 1) / 2) + 1
-            local spacer = CreateFrame("Frame", nil, page)
-            spacer:SetSize(1, rows * 24)
-            spacer:SetPoint("TOPLEFT", instanceAnchor, "BOTTOMLEFT", 0, 0)
-            instanceAnchor = spacer
-        end
+        attuneChecks[choice.id] = check
     end
+    attuneBlock.contentHeight = (attuneLastRow + 1) * ROW_H
+    attuneBlock.content:SetHeight(attuneBlock.contentHeight)
 
-    local attune = placeCheck(instanceAnchor, "Include Attunement Chains", "attunePickups", -8)
-    local attuneHint = hintUnder(attune, "Onyxia and Molten Core key quests join the dynamic route when checked.", 28, -2)
     instanceRefresh = function()
         paintInstanceChecks()
     end
+    layoutInstanceFolders()
 
-    local avoidLabel = sectionUnder(attuneHint, "Avoid")
+    avoidLabel = page:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    avoidLabel:SetPoint("TOPLEFT", instanceEnd, "BOTTOMLEFT", 0, -18)
+    avoidLabel:SetText("Avoid")
     local escort = placeCheck(avoidLabel, "Escort Quests", "hideEscorts", -4)
     local repeatable = placeCheck(escort, "Repeatable Quests", "hideRepeatable", -2)
     local pvp = placeCheck(repeatable, "PvP Quests", "hidePvp", -2)
     local avoidHint = hintUnder(pvp, "Checked quests stay off the route, including ones already in your log. Repeatable quests include dailies and weeklies.", 28, -2)
 
     local autoLabel = sectionUnder(avoidHint, "Automation")
-    local grab = placeCheck(autoLabel, "Automatically grab recommended quests", "autoGrab", -4)
-    local complete = placeCheck(grab, "Automatically complete recommended quests", "autoComplete", -2)
+    local grab = placeCheck(autoLabel, "Grab recommended quests", "autoGrab", -4)
+    local complete = placeCheck(grab, "Complete recommended quests", "autoComplete", -2)
     local autoHint = hintUnder(complete, "Grab accepts a recommended pickup when its window opens. Complete turns a recommended quest in once it is ready. A reward with several choices waits for you.", 28, -2)
 
     local function setDropdownText(dropdown, text)

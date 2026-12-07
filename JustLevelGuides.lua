@@ -625,10 +625,46 @@ function JustLevelGuides.DungeonChoices()
     return rows
 end
 
+-- Settings list and pickup filter share these chain keys.
+local ATTUNE_CHOICES = {
+    { id = "onyxia", name = "Onyxia" },
+    { id = "moltencore", name = "Molten Core" },
+}
+
+function JustLevelGuides.AttuneChoices()
+    local copy = {}
+    for i = 1, #ATTUNE_CHOICES do
+        copy[i] = ATTUNE_CHOICES[i]
+    end
+    return copy
+end
+
+function JustLevelGuides.AttuneIdList()
+    local ids = {}
+    for i = 1, #ATTUNE_CHOICES do
+        ids[i] = ATTUNE_CHOICES[i].id
+    end
+    return ids
+end
+
+local function attuneChainKey(guideId)
+    if type(guideId) ~= "string" or guideId == "" then
+        return nil
+    end
+    if guideId:find("^onyxia", 1, false) then
+        return "onyxia"
+    end
+    if guideId == "moltencore" then
+        return "moltencore"
+    end
+    return nil
+end
+
 local attuneQuestCache
 local attuneQuestCount = -1
 
-local function attuneQuestSet()
+-- questId -> attune chain id (onyxia, moltencore).
+local function attuneQuestMap()
     local guides = JustLevelGuides.LIST or {}
     if attuneQuestCache and attuneQuestCount == #guides then
         return attuneQuestCache
@@ -637,16 +673,19 @@ local function attuneQuestSet()
     for i = 1, #guides do
         local guide = guides[i]
         if guide and guide.attune then
-            local quests = guide.quests
-            if type(quests) == "table" then
-                for q = 1, #quests do
-                    local row = quests[q]
-                    local ids = row and (row.ids or { row.id })
-                    if type(ids) == "table" then
-                        for n = 1, #ids do
-                            local questId = tonumber(ids[n])
-                            if questId and questId > 0 then
-                                set[questId] = true
+            local chain = attuneChainKey(guide.id)
+            if chain then
+                local quests = guide.quests
+                if type(quests) == "table" then
+                    for q = 1, #quests do
+                        local row = quests[q]
+                        local ids = row and (row.ids or { row.id })
+                        if type(ids) == "table" then
+                            for n = 1, #ids do
+                                local questId = tonumber(ids[n])
+                                if questId and questId > 0 then
+                                    set[questId] = chain
+                                end
                             end
                         end
                     end
@@ -659,12 +698,16 @@ local function attuneQuestSet()
     return set
 end
 
-function JustLevelGuides.IsAttuneQuest(questId)
+function JustLevelGuides.AttuneIdForQuest(questId)
     questId = tonumber(questId)
     if not questId or questId <= 0 then
-        return false
+        return nil
     end
-    return attuneQuestSet()[questId] and true or false
+    return attuneQuestMap()[questId]
+end
+
+function JustLevelGuides.IsAttuneQuest(questId)
+    return JustLevelGuides.AttuneIdForQuest(questId) ~= nil
 end
 
 -- zone id -> dungeon ids that claim it. Rebuilt when a dungeon file registers.

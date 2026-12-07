@@ -865,8 +865,19 @@ function JustLevelFilter.AllowInstancePickup(info)
     if type(info) ~= "table" then
         return false
     end
-    if info.attune then
-        return info.attunePickups and true or false
+    local attuneId = info.attuneId
+    if not attuneId and info.attune then
+        attuneId = true
+    end
+    if attuneId then
+        local selected = info.attunePickups
+        if type(selected) == "boolean" then
+            return selected
+        end
+        if attuneId == true then
+            return JustLevelFilter.AnyInstanceSelected(selected, info.attuneIds)
+        end
+        return JustLevelFilter.InstanceSelected(selected, attuneId)
     end
     local ids = info.dungeonIds
     if type(ids) ~= "table" or #ids == 0 then
@@ -881,8 +892,7 @@ function JustLevelFilter.AllowInstancePickup(info)
     return false
 end
 
--- Stable cache key for which instances are on.
-function JustLevelFilter.InstancePickupStamp(selected, attunePickups)
+local function selectionStamp(selected)
     local parts = {}
     if type(selected) == "table" then
         for id, on in pairs(selected) do
@@ -891,8 +901,15 @@ function JustLevelFilter.InstancePickupStamp(selected, attunePickups)
             end
         end
         table.sort(parts)
+    elseif selected then
+        parts[1] = "all"
     end
-    return table.concat(parts, ",") .. (attunePickups and "|attune" or "")
+    return table.concat(parts, ",")
+end
+
+-- Stable cache key for which instances and attunes are on.
+function JustLevelFilter.InstancePickupStamp(selected, attunePickups)
+    return selectionStamp(selected) .. "|" .. selectionStamp(attunePickups)
 end
 
 function JustLevelFilter.KindLabel(kind, dungeonPickup)

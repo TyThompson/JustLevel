@@ -2403,10 +2403,10 @@ function JustLevelData.Build(settings)
     end
 
     local function pickupAllowed(questId, dungeon)
-        local attune = JustLevelGuides.IsAttuneQuest(questId)
-        if attune or dungeon then
+        local attuneId = JustLevelGuides.AttuneIdForQuest(questId)
+        if attuneId or dungeon then
             return JustLevelFilter.AllowInstancePickup({
-                attune = attune,
+                attuneId = attuneId,
                 dungeonIds = dungeon and questDungeonIds(questId) or nil,
                 attunePickups = settings.attunePickups,
                 instancePickups = settings.instancePickups,
@@ -2421,7 +2421,7 @@ function JustLevelData.Build(settings)
             return
         end
         local dungeon = step.dungeonPickup and true or false
-        local attune = JustLevelGuides.IsAttuneQuest(questId)
+        local attuneId = JustLevelGuides.AttuneIdForQuest(questId)
         if not pickupAllowed(questId, dungeon) then
             return
         end
@@ -2431,7 +2431,7 @@ function JustLevelData.Build(settings)
             level = level,
             start = step,
             dungeon = dungeon,
-            attune = attune and true or false,
+            attune = attuneId and true or false,
             hop = rankHop(origin, step),
         }
     end
