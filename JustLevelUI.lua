@@ -472,16 +472,22 @@ function JustLevelUI.QuestTitle(title, questLevel, showLevel, elite)
     return title .. mark
 end
 
-function JustLevelUI.LevelRangePlain(below, above)
+-- The word "to" is the hinge between the two offsets. The options bar anchors
+-- that word on the yellow 0 line, and the numbers hang off either side.
+function JustLevelUI.LevelRangeParts(below, above)
     below = JustLevelFilter.ClampLevelOffset(below)
     above = JustLevelFilter.ClampLevelOffset(above)
-    return string.format("-%d to +%d levels", below, above)
+    return "-" .. below, "to", "+" .. above, "levels"
+end
+
+function JustLevelUI.LevelRangePlain(below, above)
+    local low, mid, high, word = JustLevelUI.LevelRangeParts(below, above)
+    return string.format("%s %s %s %s", low, mid, high, word)
 end
 
 function JustLevelUI.LevelRangeColored(below, above)
-    below = JustLevelFilter.ClampLevelOffset(below)
-    above = JustLevelFilter.ClampLevelOffset(above)
-    return string.format("|cff3dcc6c-%d|r |cffb4b4b4to|r |cffff8a26+%d|r |cffb4b4b4levels|r", below, above)
+    local low, mid, high, word = JustLevelUI.LevelRangeParts(below, above)
+    return string.format("|cff3dcc6c%s|r |cffb4b4b4%s|r |cffff8a26%s|r |cffb4b4b4%s|r", low, mid, high, word)
 end
 
 -- Quest levels the window covers. The low end stays at 1.
@@ -3526,12 +3532,13 @@ function JustLevelUI.BuildOptions()
     widget:SetPoint("TOPLEFT", intro, "BOTTOMLEFT", 0, -14)
     widget:SetSize(TRACK_W, 86)
 
-    local caption = widget:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-    caption:SetPoint("TOPLEFT", 0, 0)
-    caption:SetText("Visible Level Range:")
+    local PILL_H = 20
+    local PILL_TOP = 2
+    local TRACK_TOP = -34
+    local WORD_GAP = 4
     local pill = CreateFrame("Frame", nil, widget, "BackdropTemplate")
-    pill:SetSize(118, 20)
-    pill:SetPoint("TOPRIGHT", 0, 2)
+    pill:SetSize(118, PILL_H)
+    pill:SetPoint("TOPRIGHT", 0, PILL_TOP)
     pill:SetBackdrop({
         bgFile = "Interface/ChatFrame/ChatFrameBackground",
         edgeFile = "Interface/Tooltips/UI-Tooltip-Border",
@@ -3543,14 +3550,33 @@ function JustLevelUI.BuildOptions()
     local pillText = pill:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     pillText:SetPoint("CENTER")
     pillText:SetTextColor(1, 0.82, 0)
-    local rangeText = widget:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-    rangeText:SetPoint("RIGHT", pill, "LEFT", -12, 0)
-    rangeText:SetJustifyH("RIGHT")
 
     local track = widget:CreateTexture(nil, "BACKGROUND")
-    track:SetPoint("TOPLEFT", 0, -34)
+    track:SetPoint("TOPLEFT", 0, TRACK_TOP)
     track:SetSize(TRACK_W, 8)
     colorTexture(track, RANGE_TRACK[1], RANGE_TRACK[2], RANGE_TRACK[3], 1)
+
+    -- "to" stays on the 0 line while the offsets change width. The numbers
+    -- and the word "levels" hang off that hinge, on the pill's row.
+    local RANGE_MUTED = 180 / 255
+    local belowText = widget:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    local toText = widget:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    local aboveText = widget:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    local levelsText = widget:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    local textLift = (PILL_TOP - PILL_H / 2) - TRACK_TOP
+    toText:SetPoint("CENTER", track, "TOP", 0, textLift)
+    toText:SetJustifyH("CENTER")
+    toText:SetTextColor(RANGE_MUTED, RANGE_MUTED, RANGE_MUTED)
+    belowText:SetPoint("RIGHT", toText, "LEFT", -WORD_GAP, 0)
+    belowText:SetJustifyH("RIGHT")
+    belowText:SetTextColor(RANGE_GREEN[1], RANGE_GREEN[2], RANGE_GREEN[3])
+    aboveText:SetPoint("LEFT", toText, "RIGHT", WORD_GAP, 0)
+    aboveText:SetJustifyH("LEFT")
+    aboveText:SetTextColor(RANGE_ORANGE[1], RANGE_ORANGE[2], RANGE_ORANGE[3])
+    levelsText:SetPoint("LEFT", aboveText, "RIGHT", WORD_GAP, 0)
+    levelsText:SetJustifyH("LEFT")
+    levelsText:SetTextColor(RANGE_MUTED, RANGE_MUTED, RANGE_MUTED)
+
     local lowFill = widget:CreateTexture(nil, "BORDER")
     local highFill = widget:CreateTexture(nil, "BORDER")
     paintGradient(lowFill, RANGE_GREEN[1], RANGE_GREEN[2], RANGE_GREEN[3], RANGE_YELLOW[1], RANGE_YELLOW[2], RANGE_YELLOW[3])
@@ -3625,7 +3651,11 @@ function JustLevelUI.BuildOptions()
         local above = JustLevelFilter.ClampLevelOffset(db.levelsAbove)
         db.levelsBelow = below
         db.levelsAbove = above
-        rangeText:SetText(JustLevelUI.LevelRangeColored(below, above))
+        local low, mid, high, word = JustLevelUI.LevelRangeParts(below, above)
+        belowText:SetText(low)
+        toText:SetText(mid)
+        aboveText:SetText(high)
+        levelsText:SetText(word)
         local level = playerLevelNow()
         pillText:SetText(JustLevelUI.AbsoluteLevelText(level, below, above))
         legendLevel:SetText(JustLevelUI.LevelLegend(level))
