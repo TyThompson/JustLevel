@@ -3097,6 +3097,9 @@ local function classGuideSteps(guide, player, playerLevel, skip)
         local note = "This chain is for " .. classWho(guide) .. "."
         return {}, metaFor(guide.id, nil, note, playerLevel)
     end
+    if JustLevelGuides.SpellFinished and JustLevelGuides.SpellFinished(guide) then
+        return {}, metaFor(guide.id, nil, guide.name .. " is finished.", playerLevel)
+    end
     local done, logged, ready = {}, {}, {}
     local logIndex = {}
     eachLog(function(questId, info, index)

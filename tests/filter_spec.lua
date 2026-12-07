@@ -1752,6 +1752,37 @@ local fullBart = { [1638] = true, [1639] = true, [1640] = true, [1665] = true, [
 check("a finished chain leaves Warrior", not hasId(sectionIds(human, fullBart, "Warrior"), "class-1667-all"))
 check("a finished chain is under Completed", hasId(sectionIds(human, fullBart, "Completed"), "class-1667-all"))
 
+do
+    local savedBook, savedPlayer = C_SpellBook, IsPlayerSpell
+    local calls = 0
+    C_SpellBook = {
+        IsSpellKnown = function(id)
+            calls = calls + 1
+            return id == 71
+        end,
+    }
+    JustLevelGuides.ForgetSpells()
+    check("defensive stance already known finishes the chain", JustLevelGuides.IsFinished(JustLevelGuides.ById("class-1667-all"), human, {}))
+    check("a known stance leaves Warrior", not hasId(sectionIds(human, {}, "Warrior"), "class-1667-all"))
+    check("a known stance is under Completed", hasId(sectionIds(human, {}, "Completed"), "class-1667-all"))
+    check("an item reward stays open when spells are known", not JustLevelGuides.IsFinished(JustLevelGuides.ById("class-9093-all"), human, {}))
+    check("a card with no spell stays open", not JustLevelGuides.IsFinished(JustLevelGuides.ById("class-3100-1"), human, {}))
+    local first = calls
+    check("the known spell is cached", JustLevelGuides.KnowsSpell(71) and calls == first)
+    JustLevelGuides.ForgetSpells()
+    check("forgetting the cache asks the client again", JustLevelGuides.KnowsSpell(71) and calls == first + 1)
+    check("an unknown spell is cached as missing", not JustLevelGuides.KnowsSpell(2458) and calls == first + 2)
+    check("the missing spell is not asked again", not JustLevelGuides.KnowsSpell(2458) and calls == first + 2)
+    C_SpellBook = { IsSpellKnown = function() error("unavailable") end }
+    JustLevelGuides.ForgetSpells()
+    IsPlayerSpell = function(id) return id == 2458 end
+    check("a failed spellbook query uses the older check", JustLevelGuides.KnowsSpell(2458))
+    check("whirlwind finishes once berserker stance is known", JustLevelGuides.IsFinished(JustLevelGuides.ById("class-1792-all"), human, {}))
+    C_SpellBook = savedBook
+    IsPlayerSpell = savedPlayer
+    JustLevelGuides.ForgetSpells()
+end
+
 local namedDone = JustLevelGuides.Query("simple letter", human, letter)
 check("search finds a finished quest under Completed", namedDone[1].text == "Completed" and namedDone[2].guide.id == "class-3100-1")
 check("a guide card names its section", JustLevelUI.GuideSection(JustLevelGuides.ById("class-3100-1")) == "Warrior")
