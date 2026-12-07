@@ -2195,6 +2195,7 @@ check("questie and pathing addons are optional", toc:find("## OptionalDeps: Ques
 check("only questiedb is required", toc:find("## Dependencies: QuestieDB", 1, true) ~= nil and (toc:match("## Dependencies: ([^\r\n]+)") or "") == "QuestieDB")
 check("pathing loads with the addon", toc:find("\nJustLevelPath.lua\n", 1, true) ~= nil)
 check("the pathing arrow loads with the addon", toc:find("\nJustLevelArrow.lua\n", 1, true) ~= nil)
+check("flight paths load with the addon", toc:find("\nJustLevelFlights.lua\n", 1, true) ~= nil)
 check("the binding file stays out of the toc", not toc:find("Bindings.xml", 1, true))
 
 function checkRecalcBinding()
@@ -2500,6 +2501,7 @@ ShortestPathForever = nil
 end
 checkPathing()
 
+dofile("JustLevelFlights.lua")
 dofile("JustLevelData.lua")
 
 local function checkPlaceOf()
@@ -3230,6 +3232,116 @@ function checkDungeonDrops()
     JustLevelData.Invalidate()
 end
 checkDungeonDrops()
+
+function checkFlights()
+local function flightById(list, id)
+    for i = 1, #(list or {}) do
+        if list[i].flightNode == id then
+            return list[i]
+        end
+    end
+    return nil
+end
+
+local flightNodes = JustLevelFlights.Nodes()
+local stormwindNode
+for i = 1, #flightNodes do
+    if flightNodes[i].id == 2 then
+        stormwindNode = flightNodes[i]
+    end
+end
+check("the flight catalog covers both continents", #flightNodes >= 60)
+check("stormwind sits on the era map",
+    stormwindNode and stormwindNode.map == 1453 and stormwindNode.x > 0.6 and stormwindNode.x < 0.7
+    and stormwindNode.faction == "Alliance" and stormwindNode.who == "Dungar Longdrink")
+
+local emptyFlights = { ids = {}, names = {} }
+local allianceFlights = JustLevelFlights.Unknown("Alliance", "WARRIOR", emptyFlights)
+local hordeFlights = JustLevelFlights.Unknown("Horde", "WARRIOR", emptyFlights)
+local sentinel = flightById(allianceFlights, 4)
+check("an unexplored alliance flight path is Sentinel Hill",
+    sentinel and sentinel.kind == "flight" and sentinel.map == 1436
+    and sentinel.detail == "Get the flight path" and sentinel.targets[1].name == "Thor"
+    and sentinel.routeTitle == "Sentinel Hill flight path")
+check("horde flight paths stay off an alliance route", flightById(allianceFlights, 25) == nil)
+check("alliance flight paths stay off a horde route", flightById(hordeFlights, 4) == nil)
+check("the crossroads is a horde flight path", flightById(hordeFlights, 25) ~= nil)
+check("ratchet is open to both factions",
+    flightById(allianceFlights, 80) ~= nil and flightById(hordeFlights, 80) ~= nil)
+check("nighthaven waits for a druid",
+    flightById(allianceFlights, 62) == nil
+    and flightById(JustLevelFlights.Unknown("Alliance", "DRUID", emptyFlights), 62) ~= nil)
+check("a known flight path is left off the route",
+    flightById(JustLevelFlights.Unknown("Alliance", "WARRIOR", { ids = { [4] = true }, names = {} }), 4) == nil)
+check("a flight path label is Flight", JustLevelFilter.KindLabel("flight") == "Flight")
+check("getting a flight path is a short stop", JustLevelFilter.WorkSeconds("flight", 1) == 20)
+
+local sentinelStop = JustLevelFilter.RouteStop(sentinel)
+check("a flight path is a place with no quest",
+    sentinelStop and sentinelStop.map == 1436 and sentinelStop.questID == nil
+    and sentinelStop.title == "Get the flight path" and sentinelStop.tooltip == "Sentinel Hill"
+    and sentinelStop.kind == "talk")
+
+local learned, learnedChanged = JustLevelFlights.Remember(emptyFlights, {
+    { id = 4, name = "Sentinel Hill, Westfall", kind = "REACHABLE" },
+    { id = 2, name = "Stormwind, Elwynn", kind = "CURRENT" },
+    { id = 6, name = "Ironforge, Dun Morogh", kind = "DISTANT" },
+    { id = 12, name = "Darkshire, Duskwood", kind = "NONE" },
+})
+check("an open flight map caches the paths it shows as known",
+    learnedChanged and learned.ids[4] and learned.ids[2] and not learned.ids[6] and not learned.ids[12]
+    and learned.names["sentinel hill, westfall"] and learned.names["stormwind, elwynn"])
+local again, againChanged = JustLevelFlights.Remember(learned, {
+    { id = 4, name = "Sentinel Hill, Westfall", kind = "REACHABLE" },
+})
+check("the same flight map does not rewrite the cache", not againChanged and again.ids[4])
+local forgotten, forgottenChanged = JustLevelFlights.Remember(learned, {
+    { id = 4, name = "Sentinel Hill, Westfall", kind = "DISTANT" },
+})
+check("a distant node clears a path the cache had wrong",
+    forgottenChanged and not forgotten.ids[4] and not forgotten.names["sentinel hill, westfall"] and forgotten.ids[2])
+local byName, byNameChanged = JustLevelFlights.Remember(emptyFlights, {
+    { name = "Sentinel Hill, Westfall", kind = "CURRENT" },
+})
+check("a flight path learned by name is known",
+    byNameChanged and JustLevelFlights.Known(byName, 4, "Sentinel Hill, Westfall")
+    and flightById(JustLevelFlights.Unknown("Alliance", "WARRIOR", byName), 4) == nil)
+local keptIds = JustLevelFlights.Remember({ ids = { ["4"] = true }, names = {} }, {})
+check("a saved flight path id is still a number", keptIds.ids[4] and JustLevelFlights.Stamp(keptIds) ~= "")
+check("no known flight paths leave a blank stamp", JustLevelFlights.Stamp(emptyFlights) == "")
+check("a closed taxi map records nothing", JustLevelFlights.ObserveOpen() == false)
+
+local function flightAlong(from, to)
+    if not from or not to or from.map ~= to.map then
+        return 5000
+    end
+    local dx = (from.x or 0) - (to.x or 0)
+    local dy = (from.y or 0) - (to.y or 0)
+    if dx < 0 then dx = -dx end
+    if dy < 0 then dy = -dy end
+    return (dx + dy) * 200
+end
+local westfall = { map = 1436, x = 0.50, y = 0.50, wx = -10628, wy = 1036, continent = 0 }
+local westfallPath = {
+    { key = "quest", map = 1436, x = 0.40, y = 0.50 },
+    { key = "next", map = 1436, x = 0.80, y = 0.50 },
+}
+local nearbyFlights = JustLevelFlights.CloseEnough(allianceFlights, westfall, westfallPath)
+local withFlight = JustLevelFilter.SpliceDetours(
+    westfallPath, nearbyFlights, westfall, flightAlong, JustLevelFlights.DETOUR_SECONDS
+)
+check("a nearby unexplored flight path joins the route", flightById(withFlight, 4) ~= nil and withFlight[1].key == "quest")
+check("a flight path on the other side of the run stays off", flightById(withFlight, 2) == nil)
+local knownNearby = JustLevelFlights.CloseEnough(
+    JustLevelFlights.Unknown("Alliance", "WARRIOR", { ids = { [4] = true }, names = {} }),
+    westfall, westfallPath
+)
+local withoutFlight = JustLevelFilter.SpliceDetours(
+    westfallPath, knownNearby, westfall, flightAlong, JustLevelFlights.DETOUR_SECONDS
+)
+check("a cached flight path is not gathered again", flightById(withoutFlight, 4) == nil and #withoutFlight == 2)
+end
+checkFlights()
 
 if fails > 0 then
     io.write(string.format("%d failed\n", fails))

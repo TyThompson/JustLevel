@@ -60,6 +60,7 @@ local considerHeldStarter
 local bagStamp
 local playerWorldSpot
 local movedFromRecalc
+local flightsDirty
 
 local RETRY_LIMIT = 6
 local SUBMIT_BURST = 4
@@ -2034,7 +2035,39 @@ frame:RegisterEvent("QUEST_PROGRESS")
 frame:RegisterEvent("QUEST_COMPLETE")
 frame:RegisterEvent("QUEST_FINISHED")
 frame:RegisterEvent("BAG_UPDATE")
+frame:RegisterEvent("TAXIMAP_OPENED")
+frame:RegisterEvent("TAXIMAP_CLOSED")
+
+local function learnFlights()
+    if not (JustLevelFlights and JustLevelFlights.ObserveOpen) then
+        return
+    end
+    if JustLevelFlights.ObserveOpen() then
+        flightsDirty = true
+    end
+end
+
 frame:SetScript("OnEvent", function(_, event, arg1)
+    if event == "TAXIMAP_OPENED" then
+        -- The node list is filled in this same event. Read now, and once more
+        -- after the client finishes laying the map out.
+        learnFlights()
+        if C_Timer and C_Timer.After then
+            C_Timer.After(0, learnFlights)
+        end
+        return
+    end
+    if event == "TAXIMAP_CLOSED" then
+        if flightsDirty then
+            flightsDirty = false
+            if JustLevelData and JustLevelData.DropBuiltGuides then
+                JustLevelData.DropBuiltGuides()
+            end
+            routeKey = nil
+            JustLevel.Refresh(true)
+        end
+        return
+    end
     if event == "GOSSIP_SHOW" or event == "GOSSIP_CLOSED" or event == "QUEST_GREETING"
         or event == "QUEST_DETAIL" or event == "QUEST_PROGRESS" or event == "QUEST_COMPLETE"
         or event == "QUEST_FINISHED" then
