@@ -1105,7 +1105,7 @@ end
 
 -- Quest-log ticks refresh counts, including inside an instance where routing
 -- stays paused. The last item of an objective plays that card's completion,
--- then the route rebuilds once the fade finishes. Inside an instance the
+-- then the cards below slide up and the route rebuilds. Inside an instance the
 -- finished card leaves the list and the pathing addon stays quiet.
 -- A blocked recalc still paints the card and waits for the existing resume.
 function JustLevel.SyncQuestProgress()
@@ -1353,7 +1353,8 @@ end
 
 -- Every kill/collect camp you are standing in, including overlapping quests:
 -- one shared target list with each mob's progress from the first camp that
--- named it. Camps for a quest still waiting on its pickup stay off the board.
+-- named it. A finished objective stays off, and so does a camp whose quest
+-- is still waiting on its pickup.
 function JustLevel.CampTargetBoard(steps)
     if not JustLevelFilter.MergeCampNames then
         return nil
@@ -1361,7 +1362,7 @@ function JustLevel.CampTargetBoard(steps)
     local entries, byName = {}, {}
     for i = 1, #(steps or {}) do
         local step = steps[i]
-        if step and not step.skipped
+        if JustLevelFilter.StepNeedsTarget(step)
             and not (JustLevelFilter.PendingPickup and JustLevelFilter.PendingPickup(steps, step.questId)) then
             local state = JustLevel.KillTargetState(step)
             if state and state.inArea then
