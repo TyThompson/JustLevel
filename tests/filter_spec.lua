@@ -594,7 +594,7 @@ local function checkProfessionFolders()
                 iconCount = iconCount + 1
                 seenIcon[icon] = true
             end
-        elseif guide.icon then
+        elseif guide.group ~= "Extra" and guide.icon then
             iconsOk = false
         end
     end
@@ -609,6 +609,39 @@ local function checkProfessionFolders()
     check("skill scan is empty outside the game", #JustLevelProfessions.Scan() == 0)
 end
 checkProfessionFolders()
+
+do
+    local expected = {
+        sleepingbag = "Interface\\Icons\\INV_Misc_Bag_BigBagofEnchantments",
+        knapsack = "Interface\\Icons\\INV_Misc_Bag_19",
+        discs = "Interface\\Icons\\INV_Misc_Bag_17",
+        demon = "Interface\\Icons\\INV_Misc_Bag_13",
+        redbag = "Interface\\Icons\\INV_Misc_Bag_22",
+        post = "Interface\\Icons\\INV_Misc_Bag_18",
+    }
+    local ok = true
+    local count = 0
+    for i = 1, #JustLevelGuides.LIST do
+        local guide = JustLevelGuides.LIST[i]
+        if guide.group == "Extra" then
+            count = count + 1
+            if guide.icon ~= expected[guide.id] then
+                ok = false
+            end
+        end
+    end
+    check("every Extra guide carries its reward item icon", ok and count == 6)
+    check("Extra icons are the reward item textures",
+        JustLevelGuides.ById("sleepingbag").icon == expected.sleepingbag
+        and JustLevelGuides.ById("knapsack").icon == expected.knapsack
+        and JustLevelGuides.ById("discs").icon == expected.discs
+        and JustLevelGuides.ById("demon").icon == expected.demon
+        and JustLevelGuides.ById("redbag").icon == expected.redbag
+        and JustLevelGuides.ById("post").icon == expected.post)
+    check("an Extra tab keeps room beside its icon",
+        JustLevelUI.TabWidth("Cozy Sleeping Bag", expected.sleepingbag)
+            == JustLevelUI.TabWidth("Cozy Sleeping Bag") + 18)
+end
 
 local function classGuides(player, text)
     local rows = JustLevelGuides.Query(text, player)

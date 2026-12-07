@@ -42,6 +42,7 @@ JustLevelGuides.DefineExtra({
     id = "knapsack",
     name = "Explorer's Knapsack",
     blurb = "14-slot bag. Cortello's Riddle",
+    icon = "Interface\\Icons\\INV_Misc_Bag_19",
     slots = 14,
     anchor = { 624 },
     doneNote = "Explorer's Knapsack chain is finished.",
