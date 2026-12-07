@@ -3,12 +3,17 @@
 	Recalculate route scores the route now.
 	Cycle targets steps through the rows in the Targets window.
 	This file is loaded automatically; do not list it in the TOC.
+
+	category is a global name. BINDING_HEADER_JUSTLEVEL is "JustLevel",
+	set in JustLevel.lua before the keybindings window reads it.
+	header= leaves these keys under Other and adds a row labeled
+	HEADER_JUSTLEVEL. category="HEADER_JUSTLEVEL" prints that token too,
+	because _G["HEADER_JUSTLEVEL"] is missing.
 -->
 <Bindings>
-	<!-- header only on the first binding; repeating it loads JUSTLEVEL twice -->
-	<Binding name="JUSTLEVEL_RECALCULATE" header="JUSTLEVEL">
+	<Binding name="JUSTLEVEL_RECALCULATE" category="BINDING_HEADER_JUSTLEVEL">
 		JustLevelBindingRecalculate();
 	</Binding>
-	<Binding name="CLICK JustLevelCycleTarget:LeftButton">
+	<Binding name="CLICK JustLevelCycleTarget:LeftButton" category="BINDING_HEADER_JUSTLEVEL">
 	</Binding>
 </Bindings>

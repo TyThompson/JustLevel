@@ -26,7 +26,9 @@ local DEFAULTS = {
 JustLevel = JustLevel or {}
 JustLevel.skip = {}
 
--- Key Bindings UI labels (Bindings.xml). Assign the key under Key Bindings → JustLevel.
+-- Key Bindings UI labels (Bindings.xml). The category attribute is the
+-- global name below. This file runs before ADDON_LOADED, which is when
+-- the keybindings window reads it, so the section title is "JustLevel".
 _G["BINDING_HEADER_JUSTLEVEL"] = "JustLevel"
 _G["BINDING_NAME_JUSTLEVEL_RECALCULATE"] = "Recalculate route"
 _G["BINDING_NAME_CLICK JustLevelCycleTarget:LeftButton"] = "Cycle targets"
