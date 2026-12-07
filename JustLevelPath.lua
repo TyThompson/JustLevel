@@ -131,6 +131,18 @@ function JustLevelPath.Ready(id)
     return shortestApi() ~= nil
 end
 
+-- Both pathing addons fight over the route when they are loaded together.
+function JustLevelPath.Conflict()
+    return JustLevelPath.Ready("spf") and JustLevelPath.Ready("easyfind")
+end
+
+function JustLevelPath.ConflictText()
+    if not JustLevelPath.Conflict() then
+        return nil
+    end
+    return "Warning: EasyFind and Shortest Path Forever are both loaded. Disable one — they conflict when both are on."
+end
+
 function JustLevelPath.Estimate(id, from, to)
     if JustLevelPath.Normalize(id) ~= "spf" then
         return nil
