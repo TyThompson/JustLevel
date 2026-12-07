@@ -29,6 +29,7 @@ local claimMemo = {}
 local pickupCache = {}
 local itemStartByQuest
 local itemQuestByItem
+local clearQuestFacts
 
 function JustLevelData.Invalidate()
     guideGeneration = guideGeneration + 1
@@ -49,6 +50,9 @@ function JustLevelData.Invalidate()
     rowGrouped = nil
     rowGroupedSource = nil
     rowGroupedReady = false
+    if clearQuestFacts then
+        clearQuestFacts()
+    end
 end
 
 -- The ordered list depends on where you stand. Which quests belong to a
@@ -388,25 +392,42 @@ local function listTravel(from, to)
 end
 
 local tagCache = {}
+local logFactCache
+local eliteByQuest = {}
+
+local function readQuestTag(a, b, e)
+    if type(a) == "table" then
+        return a.tagID or a.tagId, a.tagName, a.isElite == true
+    end
+    return a, b, e == true
+end
+
 local function questTag(questId)
     local cached = tagCache[questId]
     if cached then
-        return cached[1], cached[2]
+        return cached[1], cached[2], cached[3]
     end
-    local tagId, tagName
-    if C_QuestLog and C_QuestLog.GetQuestTagInfo then
-        local ok, a, b = pcall(C_QuestLog.GetQuestTagInfo, questId)
-        if ok then
-            if type(a) == "table" then
-                tagId = a.tagID or a.tagId
-                tagName = a.tagName
-            else
-                tagId, tagName = a, b
-            end
+    local tagId, tagName, elite
+    local function take(ok, a, b, _, _, e)
+        if not ok or tagId ~= nil or tagName ~= nil or elite then
+            return
         end
+        tagId, tagName, elite = readQuestTag(a, b, e)
     end
-    tagCache[questId] = { tagId, tagName }
-    return tagId, tagName
+    if C_QuestLog and C_QuestLog.GetQuestTagInfo then
+        take(pcall(C_QuestLog.GetQuestTagInfo, questId))
+    end
+    if tagId == nil and tagName == nil and not elite and type(GetQuestTagInfo) == "function" then
+        take(pcall(GetQuestTagInfo, questId))
+    end
+    tagCache[questId] = { tagId, tagName, elite and true or false }
+    return tagId, tagName, elite and true or false
+end
+
+clearQuestFacts = function()
+    tagCache = {}
+    logFactCache = nil
+    eliteByQuest = {}
 end
 
 local function isCompleted(questId)
@@ -428,11 +449,83 @@ local function eachLog(fn)
         return
     end
     for i = 1, GetNumQuestLogEntries() do
-        local title, level, _, _, isHeader, _, isComplete, _, questID = GetQuestLogTitle(i)
+        local title, level, questTagName, suggestedGroup, isHeader, _, isComplete, _, questID = GetQuestLogTitle(i)
         if not isHeader and questID and questID > 0 then
-            fn(questID, { title = title, level = level, isComplete = isComplete }, i)
+            fn(questID, {
+                title = title,
+                level = level,
+                questTag = questTagName,
+                suggestedGroup = tonumber(suggestedGroup),
+                isComplete = isComplete,
+            }, i)
         end
     end
+end
+
+-- Level, party size, and the WotLK quest tag for quests already in the log.
+-- Filled once per refresh. Invalidate drops it when the log changes.
+local function logFacts(questId)
+    if not logFactCache then
+        local found = {}
+        logFactCache = found
+        eachLog(function(id, info)
+            if type(info) ~= "table" then
+                return
+            end
+            local group = tonumber(info.suggestedGroup) or tonumber(info.groupSize)
+            local tag = info.questTag
+            local tagName = type(tag) == "string" and tag or nil
+            found[id] = {
+                level = info.level,
+                suggestedGroup = group,
+                elite = info.isElite == true or tagName == "Elite",
+                tagName = tagName,
+            }
+        end)
+    end
+    return logFactCache[questId]
+end
+
+-- True when Questie stored a negative level, the client tagged it Elite, or
+-- the quest log level is negative. Cached until the next refresh.
+function JustLevelData.IsQuestElite(questId)
+    questId = tonumber(questId) or 0
+    if questId <= 0 then
+        return false
+    end
+    local cached = eliteByQuest[questId]
+    if cached ~= nil then
+        return cached
+    end
+    local _, tagName, elite = questTag(questId)
+    local quest = dbQuest()
+    local logged = logFacts(questId)
+    local result = JustLevelFilter.IsElite({
+        tagName = (type(tagName) == "string" and tagName ~= "" and tagName) or (logged and logged.tagName),
+        elite = elite == true or (logged and logged.elite == true) or false,
+        level = quest and call(quest.questLevel, questId),
+        logLevel = logged and logged.level,
+    })
+    eliteByQuest[questId] = result and true or false
+    return eliteByQuest[questId]
+end
+
+local function suggestedGroupSize(questId)
+    if C_QuestLog and type(C_QuestLog.GetSuggestedGroupSize) == "function" then
+        local ok, size = pcall(C_QuestLog.GetSuggestedGroupSize, questId)
+        size = ok and tonumber(size) or nil
+        if size then
+            return size
+        end
+    end
+    if type(GetSuggestedGroupSize) == "function" then
+        local ok, size = pcall(GetSuggestedGroupSize, questId)
+        size = ok and tonumber(size) or nil
+        if size then
+            return size
+        end
+    end
+    return nil
 end
 
 local function isFailed(info)
@@ -1081,20 +1174,57 @@ local function questIsDungeon(questId)
     return false
 end
 
+local function flagOn(mask, flag)
+    mask = tonumber(mask) or 0
+    flag = tonumber(flag) or 0
+    if mask <= 0 or flag <= 0 then
+        return false
+    end
+    return math.floor(mask / flag) % 2 == 1
+end
+
+local function questIsRaid(tagId, tagName, flags)
+    if tagId == 62 or tagName == "Raid" then
+        return true
+    end
+    return flagOn(flags, 64)
+end
+
 local function questInfo(questId, name)
-    local tagId, tagName = questTag(questId)
+    local tagId, tagName, elite = questTag(questId)
     local quest = dbQuest()
+    local flags = call(quest.questFlags, questId)
+    local logged = logFacts(questId)
+    if (type(tagName) ~= "string" or tagName == "") and logged and type(logged.tagName) == "string" then
+        tagName = logged.tagName
+    end
+    if logged and logged.elite then
+        elite = true
+    end
+    local group = logged and tonumber(logged.suggestedGroup) or nil
+    if not group then
+        group = suggestedGroupSize(questId)
+    end
+    local raid = questIsRaid(tagId, tagName, flags)
     return {
         tagId = tagId,
         tagName = tagName,
         name = name,
         texts = call(quest.objectivesText, questId),
         specialFlags = call(quest.specialFlags, questId),
-        flags = call(quest.questFlags, questId),
+        flags = flags,
+        level = call(quest.questLevel, questId),
+        logLevel = logged and logged.level,
+        elite = elite and true or false,
+        suggestedGroup = group,
+        dungeon = (not raid) and questIsDungeon(questId) or false,
+        raid = raid,
     }
 end
 
 -- Avoid drops the quest from the route, including one already in the log.
+-- Elite and group quests are filtered on the dynamic route only, and only
+-- when the work is out in the world. A dungeon guide still lists its own.
 local function questAvoided(settings, questId, name)
     if not settings then
         return false
@@ -1107,6 +1237,11 @@ local function questAvoided(settings, questId, name)
         return true
     end
     if settings.hidePvp and JustLevelFilter.IsPvP(info) then
+        return true
+    end
+    local guide = settings.guide
+    local onDynamic = type(guide) ~= "string" or guide == JustLevelGuides.DYNAMIC
+    if settings.hideElite and onDynamic and JustLevelFilter.IsWorldEliteOrGroup(info) then
         return true
     end
     return false
@@ -2955,6 +3090,7 @@ local function guideCacheKey(settings, guide, origin, faction, skillStamp)
         settings.hideEscorts and "1" or "0",
         settings.hideRepeatable and "1" or "0",
         settings.hidePvp and "1" or "0",
+        settings.hideElite and "1" or "0",
         JustLevelFilter.InstancePickupStamp(settings.instancePickups, settings.attunePickups),
         tostring(settings.playerLevel),
         settings.scoreFar and "far" or "near",

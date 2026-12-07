@@ -10,6 +10,7 @@ local DEFAULTS = {
     hideEscorts = false,
     hideRepeatable = true,
     hidePvp = true,
+    hideElite = true,
     autoGrab = false,
     autoComplete = false,
     pathing = "spf",
@@ -686,6 +687,7 @@ function JustLevel.Rebuild()
         hideEscorts = JustLevelDB.hideEscorts and true or false,
         hideRepeatable = JustLevelDB.hideRepeatable and true or false,
         hidePvp = JustLevelDB.hidePvp and true or false,
+        hideElite = JustLevelDB.hideElite and true or false,
         instancePickups = JustLevelDB.instancePickups,
         attunePickups = JustLevelDB.attunePickups,
         guide = JustLevelDB.guide,
@@ -1490,7 +1492,8 @@ function JustLevel.Slash(text)
         say(command .. " is " .. value .. ".")
         return
     end
-    if command == "escort" or command == "repeat" or command == "repeatable" or command == "pvp" then
+    if command == "escort" or command == "repeat" or command == "repeatable" or command == "pvp"
+        or command == "elite" or command == "group" or command == "groups" then
         local key, onText, offText
         if command == "escort" then
             key = "hideEscorts"
@@ -1500,6 +1503,10 @@ function JustLevel.Slash(text)
             key = "hidePvp"
             onText = "PvP quests are hidden."
             offText = "PvP quests are included."
+        elseif command == "elite" or command == "group" or command == "groups" then
+            key = "hideElite"
+            onText = "Elite and group quests out in the world are hidden."
+            offText = "Elite and group quests out in the world are included."
         else
             key = "hideRepeatable"
             onText = "Repeatable quests are hidden."

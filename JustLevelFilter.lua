@@ -657,6 +657,53 @@ function JustLevelFilter.IsPvP(info)
     return flagBit(flags, 0x2000)
 end
 
+-- Questie stores an elite as a negative quest level. The client also reports
+-- isElite, the name "Elite", or a negative level on the quest log.
+function JustLevelFilter.IsElite(info)
+    if type(info) ~= "table" then
+        return false
+    end
+    if info.elite == true or info.tagName == "Elite" then
+        return true
+    end
+    local level = tonumber(info.level)
+    if level and level < 0 then
+        return true
+    end
+    local logLevel = tonumber(info.logLevel)
+    return logLevel ~= nil and logLevel < 0
+end
+
+-- Tag 1 is the group quest. A suggested party of two or more is the same mark.
+function JustLevelFilter.IsGroup(info)
+    if type(info) ~= "table" then
+        return false
+    end
+    if info.tagId == 1 or info.tagName == "Group" then
+        return true
+    end
+    local size = tonumber(info.suggestedGroup)
+    return size ~= nil and size >= 2
+end
+
+-- Dungeon and raid quests stay with the instance list. This is an elite or a
+-- group quest whose work is out in the world.
+function JustLevelFilter.IsWorldEliteOrGroup(info)
+    if type(info) ~= "table" then
+        return false
+    end
+    if info.dungeon or info.raid then
+        return false
+    end
+    if info.tagId == 81 or info.tagName == "Dungeon" then
+        return false
+    end
+    if info.tagId == 62 or info.tagName == "Raid" then
+        return false
+    end
+    return JustLevelFilter.IsElite(info) or JustLevelFilter.IsGroup(info)
+end
+
 local function titleKey(text)
     if type(text) ~= "string" then
         return nil
