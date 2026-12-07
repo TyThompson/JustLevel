@@ -63,6 +63,15 @@ function JustLevelPath.Label(id)
     return choice and choice.label or CHOICES[1].label
 end
 
+-- The settings list keeps a missing addon visible, and says so.
+function JustLevelPath.MenuLabel(id, ready)
+    local label = JustLevelPath.Label(id)
+    if ready == false then
+        return label .. " (not installed)"
+    end
+    return label
+end
+
 function JustLevelPath.Next(id)
     local current = JustLevelPath.Normalize(id)
     for i = 1, #CHOICES do

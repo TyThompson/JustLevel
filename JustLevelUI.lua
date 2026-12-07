@@ -95,6 +95,16 @@ local function partOfTargetWindow(frame)
     return false
 end
 
+local GOLD_BORDER_R, GOLD_BORDER_G, GOLD_BORDER_B = 0.45, 0.38, 0.22
+
+local function borderParts(frame)
+    local custom = frame and frame.justLevelBorder
+    if type(custom) == "table" then
+        return custom[1] or GOLD_BORDER_R, custom[2] or GOLD_BORDER_G, custom[3] or GOLD_BORDER_B
+    end
+    return GOLD_BORDER_R, GOLD_BORDER_G, GOLD_BORDER_B
+end
+
 local function paint(frame, r, g, b, a)
     if not frame.justLevelBackdrop then
         frame:SetBackdrop(BACKDROP)
@@ -112,23 +122,50 @@ local function paint(frame, r, g, b, a)
         a = JustLevelUI.BackdropAlpha(a, transparency)
         border = JustLevelUI.BackdropAlpha(border, transparency)
     end
+    local br, bg, bb = borderParts(frame)
     frame:SetBackdropColor(r, g, b, a)
-    frame:SetBackdropBorderColor(0.45, 0.38, 0.22, border)
+    frame:SetBackdropBorderColor(br, bg, bb, border)
 end
 
 local function applyTransparency()
     local transparency = db and db.transparency
     for frame, color in pairs(logPaint) do
+        local br, bg, bb = borderParts(frame)
         frame:SetBackdropColor(color[1], color[2], color[3], JustLevelUI.BackdropAlpha(color[4], transparency))
-        frame:SetBackdropBorderColor(0.45, 0.38, 0.22, JustLevelUI.BackdropAlpha(0.95, transparency))
+        frame:SetBackdropBorderColor(br, bg, bb, JustLevelUI.BackdropAlpha(0.95, transparency))
     end
     if questSlider and questSlider.SetAlpha then
         questSlider:SetAlpha(JustLevelUI.BackdropAlpha(1, transparency))
     end
     local targetTransparency = db and db.targetTransparency
     for frame, color in pairs(targetPaint) do
+        local br, bg, bb = borderParts(frame)
         frame:SetBackdropColor(color[1], color[2], color[3], JustLevelUI.BackdropAlpha(color[4], targetTransparency))
-        frame:SetBackdropBorderColor(0.45, 0.38, 0.22, JustLevelUI.BackdropAlpha(0.95, targetTransparency))
+        frame:SetBackdropBorderColor(br, bg, bb, JustLevelUI.BackdropAlpha(0.95, targetTransparency))
+    end
+end
+
+function JustLevelUI.ApplyTransparency()
+    applyTransparency()
+end
+
+local function themeKey()
+    return db and db.theme
+end
+
+local function chromeColor()
+    return JustLevelUI.ThemeColor(themeKey())
+end
+
+local function paintChrome(frame, active)
+    local r, g, b = JustLevelUI.ThemeBorder(themeKey())
+    frame.justLevelBorder = { r, g, b }
+    if active then
+        local wr, wg, wb = JustLevelUI.ThemeWash(themeKey())
+        paint(frame, wr, wg, wb, 0.98)
+    else
+        local wr, wg, wb = JustLevelUI.ThemeButtonWash(themeKey())
+        paint(frame, wr, wg, wb, 0.95)
     end
 end
 
@@ -320,10 +357,208 @@ function JustLevelUI.BackdropAlpha(base, transparency)
     return base * (1 - transparency / 100)
 end
 
+function JustLevelUI.ClampTransparency(value)
+    value = tonumber(value)
+    if not value then
+        return nil
+    end
+    value = math.floor(value + 0.5)
+    if value < 0 then
+        value = 0
+    elseif value > 100 then
+        value = 100
+    end
+    return value
+end
+
+-- Colors for the open tab, its close mark, and the buttons at the top of the
+-- quest log. Gold is the color those items used before themes.
+JustLevelUI.THEMES = {
+    { id = "gold", label = "Gold", r = 1, g = 0.82, b = 0 },
+    { id = "silver", label = "Silver", r = 0.78, g = 0.82, b = 0.9 },
+    { id = "alliance", label = "Alliance", r = 0.25, g = 0.55, b = 1 },
+    { id = "horde", label = "Horde", r = 0.9, g = 0.22, b = 0.16 },
+    { id = "fel", label = "Fel", r = 0.3, g = 0.86, b = 0.28 },
+    { id = "arcane", label = "Arcane", r = 0.68, g = 0.42, b = 1 },
+    { id = "frost", label = "Frost", r = 0.45, g = 0.84, b = 1 },
+}
+
+function JustLevelUI.ThemeById(id)
+    local key = type(id) == "string" and id:lower():match("^%s*(.-)%s*$") or ""
+    if key == "" then
+        return nil
+    end
+    local themes = JustLevelUI.THEMES
+    for i = 1, #themes do
+        local theme = themes[i]
+        if theme.id == key or theme.label:lower() == key then
+            return theme
+        end
+    end
+    return nil
+end
+
+function JustLevelUI.NormalizeTheme(id)
+    local theme = JustLevelUI.ThemeById(id)
+    return theme and theme.id or JustLevelUI.THEMES[1].id
+end
+
+function JustLevelUI.ThemeLabel(id)
+    local theme = JustLevelUI.ThemeById(id) or JustLevelUI.THEMES[1]
+    return theme.label
+end
+
+function JustLevelUI.ThemeList()
+    local names = {}
+    local themes = JustLevelUI.THEMES
+    for i = 1, #themes do
+        names[i] = themes[i].label
+    end
+    return table.concat(names, ", ")
+end
+
+function JustLevelUI.ThemeColor(id)
+    local theme = JustLevelUI.ThemeById(id) or JustLevelUI.THEMES[1]
+    return theme.r, theme.g, theme.b
+end
+
+-- Dark fill behind an open tab. Gold lands on the brown the tabs already used.
+function JustLevelUI.ThemeWash(id)
+    local r, g, b = JustLevelUI.ThemeColor(id)
+    return 0.08 + r * 0.12, 0.07 + g * 0.11, 0.06 + b * 0.08
+end
+
+function JustLevelUI.ThemeButtonWash(id)
+    local r, g, b = JustLevelUI.ThemeColor(id)
+    return 0.06 + r * 0.08, 0.055 + g * 0.08, 0.045 + b * 0.05
+end
+
+function JustLevelUI.ThemeBorder(id)
+    local r, g, b = JustLevelUI.ThemeColor(id)
+    return r * 0.5, g * 0.48, b * 0.35
+end
+
+function JustLevelUI.LevelRangePlain(below, above)
+    below = JustLevelFilter.ClampLevelOffset(below)
+    above = JustLevelFilter.ClampLevelOffset(above)
+    return string.format("-%d to +%d levels", below, above)
+end
+
+function JustLevelUI.LevelRangeColored(below, above)
+    below = JustLevelFilter.ClampLevelOffset(below)
+    above = JustLevelFilter.ClampLevelOffset(above)
+    return string.format("|cff3dcc6c-%d|r |cffb4b4b4to|r |cffff8a26+%d|r |cffb4b4b4levels|r", below, above)
+end
+
+-- Quest levels the window covers. The low end stays at 1.
+function JustLevelUI.AbsoluteLevelText(playerLevel, below, above)
+    playerLevel = math.floor(tonumber(playerLevel) or 1)
+    if playerLevel < 1 then
+        playerLevel = 1
+    end
+    below = JustLevelFilter.ClampLevelOffset(below)
+    above = JustLevelFilter.ClampLevelOffset(above)
+    local low = playerLevel - below
+    if low < 1 then
+        low = 1
+    end
+    local high = playerLevel + above
+    return string.format("(Levels %d - %d)", low, high)
+end
+
+function JustLevelUI.LevelLegend(playerLevel)
+    playerLevel = math.floor(tonumber(playerLevel) or 1)
+    if playerLevel < 1 then
+        playerLevel = 1
+    end
+    return "Your level (" .. playerLevel .. ")"
+end
+
+function JustLevelUI.LevelTicks(span)
+    span = tonumber(span) or JustLevelFilter.LEVEL_SPAN
+    local half = math.floor(span / 2)
+    return { -span, -half, 0, half, span }
+end
+
+function JustLevelUI.LevelTickLabel(offset)
+    offset = math.floor(tonumber(offset) or 0)
+    if offset == 0 then
+        return "Current (0)"
+    end
+    if offset > 0 then
+        return "+" .. offset
+    end
+    return tostring(offset)
+end
+
+function JustLevelUI.LevelTrackFraction(offset, span)
+    span = tonumber(span) or JustLevelFilter.LEVEL_SPAN
+    if span < 1 then
+        span = 1
+    end
+    offset = tonumber(offset) or 0
+    if offset < -span then
+        offset = -span
+    elseif offset > span then
+        offset = span
+    end
+    return (offset + span) / (span * 2)
+end
+
+function JustLevelUI.OffsetFromFraction(fraction, span)
+    span = tonumber(span) or JustLevelFilter.LEVEL_SPAN
+    if span < 1 then
+        span = 1
+    end
+    fraction = tonumber(fraction) or 0
+    if fraction < 0 then
+        fraction = 0
+    elseif fraction > 1 then
+        fraction = 1
+    end
+    local offset = math.floor(fraction * (span * 2) + 0.5) - span
+    if offset < -span then
+        offset = -span
+    elseif offset > span then
+        offset = span
+    end
+    return offset
+end
+
+-- A drag on the low side cannot cross the player's level, and the high side
+-- cannot cross it the other way. The result is levels below, or levels above.
+function JustLevelUI.HandleOffset(which, fraction, span)
+    local offset = JustLevelUI.OffsetFromFraction(fraction, span)
+    if which == "below" then
+        if offset > 0 then
+            offset = 0
+        end
+        return -offset
+    end
+    if offset < 0 then
+        offset = 0
+    end
+    return offset
+end
+
+function JustLevelUI.TrackFraction(cursor, left, width)
+    width = tonumber(width) or 0
+    if width <= 0 then
+        return 0.5
+    end
+    local fraction = ((tonumber(cursor) or 0) - (tonumber(left) or 0)) / width
+    if fraction < 0 then
+        fraction = 0
+    elseif fraction > 1 then
+        fraction = 1
+    end
+    return fraction
+end
+
 -- How tall the AddOns options page is. The Settings canvas is shorter than this
 -- page, so BuildOptions puts the controls in a scroll child of this height.
 function JustLevelUI.OptionsContentHeight()
-    return 760
+    return 1200
 end
 
 -- How far the options page can scroll. content is the page height; view is the
@@ -487,7 +722,7 @@ end
 
 local function paintArrowIdle(arrow)
     if arrow and arrow:IsShown() then
-        paint(arrow, 0.14, 0.12, 0.08, 0.95)
+        paintChrome(arrow, false)
     end
 end
 
@@ -500,11 +735,7 @@ local function showSideArrow(arrow, side, visible)
         return
     end
     arrow:Show()
-    if overflowSide == side then
-        paint(arrow, 0.22, 0.16, 0.06, 0.98)
-    else
-        paint(arrow, 0.14, 0.12, 0.08, 0.95)
-    end
+    paintChrome(arrow, overflowSide == side)
 end
 
 local function hideQuestMenu()
@@ -553,9 +784,11 @@ end
 
 local function paintOverflowRow(button, active, hover)
     if active or hover then
-        paint(button, 0.20, 0.16, 0.08, 0.98)
-        button.label:SetTextColor(1, 0.82, 0)
+        paintChrome(button, true)
+        local r, g, b = chromeColor()
+        button.label:SetTextColor(r, g, b)
     else
+        button.justLevelBorder = nil
         paint(button, 0.11, 0.11, 0.12, 0.94)
         button.label:SetTextColor(1, 1, 1)
     end
@@ -691,6 +924,8 @@ local function bindArrow(arrow, side, glyph)
     arrow.text = arrow:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     arrow.text:SetPoint("CENTER", 0, 1)
     arrow.text:SetText(glyph)
+    local r, g, b = chromeColor()
+    arrow.text:SetTextColor(r, g, b)
     arrow:RegisterForClicks("LeftButtonUp")
     arrow:SetScript("OnEnter", function()
         overflowToken = nil
@@ -715,10 +950,12 @@ paintTabButton = function(tab)
         return
     end
     if db and tab.guideId == db.guide then
-        paint(tab, 0.20, 0.16, 0.08, 0.98)
-        tab.label:SetTextColor(1, 0.82, 0)
-        tab.close.text:SetTextColor(1, 0.82, 0)
+        paintChrome(tab, true)
+        local r, g, b = chromeColor()
+        tab.label:SetTextColor(r, g, b)
+        tab.close.text:SetTextColor(r, g, b)
     else
+        tab.justLevelBorder = nil
         paint(tab, 0.11, 0.11, 0.12, 0.92)
         tab.label:SetTextColor(0.85, 0.85, 0.85)
         tab.close.text:SetTextColor(0.6, 0.6, 0.6)
@@ -750,7 +987,8 @@ local function createTab()
     end)
     tab.close:SetScript("OnLeave", function(self)
         if tab.guideId and db and tab.guideId == db.guide then
-            self.text:SetTextColor(1, 0.82, 0)
+            local r, g, b = chromeColor()
+            self.text:SetTextColor(r, g, b)
         else
             self.text:SetTextColor(0.6, 0.6, 0.6)
         end
@@ -2131,7 +2369,7 @@ end
 local function finishHeaderButton(button, fromRight)
     button:SetSize(HEADER_BTN, HEADER_BTN)
     button:SetPoint("TOPRIGHT", headerSlot(fromRight), -6)
-    paint(button, 0.14, 0.12, 0.08, 0.95)
+    paintChrome(button, false)
     button:SetFrameLevel((pane:GetFrameLevel() or 0) + 6)
 end
 
@@ -2177,7 +2415,8 @@ local function buildTabBar()
     pane.plus:SetScript("OnClick", togglePicker)
     pane.plus:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText("Open a guide", 1, 0.82, 0)
+        local r, g, b = chromeColor()
+        GameTooltip:SetText("Open a guide", r, g, b)
         GameTooltip:AddLine("Pick a guide from the list. Folders open and close. Dungeon brackets sit under Dungeons. Professions lists the ones you have, and Inactive holds the rest. Each guide you open stays as a tab.", 1, 1, 1, true)
         GameTooltip:Show()
     end)
@@ -2191,14 +2430,15 @@ local function buildTabBar()
     pane.gear.icon:SetTexture("Interface\\AddOns\\JustLevel\\JustLevelGear")
     pane.gear.icon:SetSize(16, 16)
     pane.gear.icon:SetPoint("CENTER")
-    pane.gear.icon:SetVertexColor(1, 0.82, 0)
+    pane.gear.icon:SetVertexColor(chromeColor())
     pane.gear:SetScript("OnClick", function()
         JustLevelUI.OpenOptions()
     end)
     pane.gear:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText("Options", 1, 0.82, 0)
-        GameTooltip:AddLine("Levels, escorts, dungeon pickups, pathing, and window transparency.", 1, 1, 1, true)
+        local r, g, b = chromeColor()
+        GameTooltip:SetText("Options", r, g, b)
+        GameTooltip:AddLine("Level range, quests to avoid, automation, pathing, theme, and window transparency.", 1, 1, 1, true)
         GameTooltip:Show()
     end)
     pane.gear:SetScript("OnLeave", function()
@@ -2213,13 +2453,51 @@ local function buildTabBar()
     pane.dismiss:SetScript("OnClick", closePane)
     pane.dismiss:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText("Close", 1, 0.82, 0)
+        local r, g, b = chromeColor()
+        GameTooltip:SetText("Close", r, g, b)
         GameTooltip:AddLine("/jl opens the window again.", 1, 1, 1, true)
         GameTooltip:Show()
     end)
     pane.dismiss:SetScript("OnLeave", function()
         GameTooltip:Hide()
     end)
+    JustLevelUI.ApplyTheme()
+end
+
+function JustLevelUI.ApplyTheme()
+    if db then
+        db.theme = JustLevelUI.NormalizeTheme(db.theme)
+    end
+    local r, g, b = chromeColor()
+    if pane and pane.plus and pane.plus.text then
+        pane.plus.text:SetTextColor(r, g, b)
+        paintChrome(pane.plus, false)
+    end
+    if pane and pane.dismiss and pane.dismiss.text then
+        pane.dismiss.text:SetTextColor(r, g, b)
+        paintChrome(pane.dismiss, false)
+    end
+    if pane and pane.gear then
+        paintChrome(pane.gear, false)
+        if pane.gear.icon then
+            pane.gear.icon:SetVertexColor(r, g, b)
+        end
+    end
+    if leftArrow and leftArrow.text then
+        leftArrow.text:SetTextColor(r, g, b)
+        if leftArrow:IsShown() then
+            paintChrome(leftArrow, overflowSide == "left")
+        end
+    end
+    if rightArrow and rightArrow.text then
+        rightArrow.text:SetTextColor(r, g, b)
+        if rightArrow:IsShown() then
+            paintChrome(rightArrow, overflowSide == "right")
+        end
+    end
+    if refreshTabs then
+        refreshTabs()
+    end
 end
 
 local function wireSecureClick(button)
@@ -2916,6 +3194,12 @@ local function playCheck(on)
     end
 end
 
+local optionChecks = {}
+local checkGuard = false
+local levelRangeRefresh
+local fadeRefresh
+local themeChoiceRefresh
+
 local function addCheck(parent, label, key, y)
     local check = CreateFrame("CheckButton", "JustLevelOption" .. key, parent, "InterfaceOptionsCheckButtonTemplate")
     check:SetPoint("TOPLEFT", 16, y)
@@ -2925,12 +3209,16 @@ local function addCheck(parent, label, key, y)
     end
     check:SetChecked(db[key] and true or false)
     check:SetScript("OnClick", function(self)
+        if checkGuard then
+            return
+        end
         db[key] = self:GetChecked() and true or false
         playCheck(db[key])
         if onChanged then
             onChanged()
         end
     end)
+    optionChecks[key] = check
     return check
 end
 
@@ -2990,7 +3278,7 @@ function JustLevelUI.BuildOptions()
     local panel = CreateFrame("Frame", "JustLevelOptions")
     panel.name = "JustLevel"
     -- The AddOns canvas is shorter than this page. Put the controls in a
-    -- scroll child so the pathing arrow and transparency stay inside the window.
+    -- scroll child so the later sections stay inside the window.
     local scroll = CreateFrame("ScrollFrame", "JustLevelOptionsScroll", panel, "UIPanelScrollFrameTemplate")
     scroll:SetPoint("TOPLEFT", 0, -2)
     scroll:SetPoint("BOTTOMRIGHT", -28, 4)
@@ -3003,76 +3291,490 @@ function JustLevelUI.BuildOptions()
     title:SetText("JustLevel")
     local intro = page:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
     intro:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
-    intro:SetWidth(420)
+    intro:SetWidth(480)
     intro:SetJustifyH("LEFT")
     intro:SetText("Pickups outside this level window are left out. Quests already in your log stay.")
 
-    addSlider(page, "Levels below you", "levelsBelow", -84)
-    addSlider(page, "Levels above you", "levelsAbove", -130)
-    addCheck(page, "Filter out escort quests", "hideEscorts", -176)
-    local dungeon = addCheck(page, "Pick up every dungeon quest in range", "dungeonPickups", -208)
-    local hint = page:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-    hint:SetPoint("TOPLEFT", dungeon, "BOTTOMLEFT", 28, -2)
-    hint:SetWidth(400)
-    hint:SetJustifyH("LEFT")
-    hint:SetText("Givers in your level window are added to the dynamic route. A dungeon guide gathers that instance's quests, then walks you to the entrance.")
+    local function hintUnder(anchor, text, x, y)
+        local hint = page:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+        hint:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", x or 0, y or -4)
+        hint:SetWidth(480)
+        hint:SetJustifyH("LEFT")
+        hint:SetText(text)
+        return hint
+    end
 
-    local pathLabel = page:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-    pathLabel:SetPoint("TOPLEFT", hint, "BOTTOMLEFT", -28, -18)
-    pathLabel:SetText("Pathing")
-    local pathChecks = {}
-    local pathOptions = JustLevelPath.Choices()
-    local function paintPath()
-        local current = JustLevelPath.Normalize(db.pathing)
-        for i = 1, #pathChecks do
-            local check = pathChecks[i]
-            check:SetChecked(check.pathId == current)
-            local text = _G[check:GetName() .. "Text"]
-            if text then
-                local label = check.pathLabel
-                if not JustLevelPath.Ready(check.pathId) then
-                    label = label .. " (not installed)"
+    local function sectionUnder(anchor, text)
+        local label = page:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+        label:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -18)
+        label:SetText(text)
+        return label
+    end
+
+    local function placeCheck(anchor, label, key, y)
+        local check = addCheck(page, label, key, 0)
+        check:ClearAllPoints()
+        check:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", -4, y or -2)
+        return check
+    end
+
+    local RANGE_GREEN = { 0.24, 0.80, 0.42 }
+    local RANGE_YELLOW = { 1, 0.82, 0 }
+    local RANGE_ORANGE = { 1, 0.54, 0.15 }
+    local RANGE_TRACK = { 0.28, 0.34, 0.46 }
+    local TRACK_W = 480
+
+    local function colorTexture(tex, r, g, b, a)
+        if tex.SetColorTexture then
+            tex:SetColorTexture(r, g, b, a or 1)
+        else
+            tex:SetTexture("Interface\\ChatFrame\\ChatFrameBackground")
+            tex:SetVertexColor(r, g, b, a or 1)
+        end
+    end
+
+    local function paintGradient(tex, r1, g1, b1, r2, g2, b2)
+        colorTexture(tex, 1, 1, 1, 1)
+        if tex.SetGradient and CreateColor then
+            local ok = pcall(function()
+                tex:SetGradient("HORIZONTAL", CreateColor(r1, g1, b1, 1), CreateColor(r2, g2, b2, 1))
+            end)
+            if ok then
+                return
+            end
+        end
+        if tex.SetGradientAlpha then
+            local ok = pcall(tex.SetGradientAlpha, tex, "HORIZONTAL", r1, g1, b1, 1, r2, g2, b2, 1)
+            if ok then
+                return
+            end
+        end
+        colorTexture(tex, (r1 + r2) / 2, (g1 + g2) / 2, (b1 + b2) / 2, 1)
+    end
+
+    local function makeHandle(parent, color)
+        local handle = CreateFrame("Button", nil, parent)
+        handle:SetSize(18, 18)
+        local glow = handle:CreateTexture(nil, "BACKGROUND")
+        glow:SetSize(26, 26)
+        glow:SetPoint("CENTER")
+        colorTexture(glow, color[1], color[2], color[3], 0.35)
+        local knob = handle:CreateTexture(nil, "ARTWORK")
+        knob:SetAllPoints()
+        knob:SetTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
+        knob:SetVertexColor(color[1], color[2], color[3], 1)
+        local mark = handle:CreateTexture(nil, "OVERLAY")
+        mark:SetSize(10, 10)
+        mark:SetPoint("CENTER")
+        colorTexture(mark, color[1], color[2], color[3], 1)
+        return handle
+    end
+
+    local widget = CreateFrame("Frame", "JustLevelRange", page)
+    widget:SetPoint("TOPLEFT", intro, "BOTTOMLEFT", 0, -14)
+    widget:SetSize(TRACK_W, 112)
+
+    local caption = widget:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    caption:SetPoint("TOPLEFT", 0, 0)
+    caption:SetText("Visible Level Range:")
+    local pill = CreateFrame("Frame", nil, widget, "BackdropTemplate")
+    pill:SetSize(118, 20)
+    pill:SetPoint("TOPRIGHT", 0, 2)
+    pill:SetBackdrop({
+        bgFile = "Interface/ChatFrame/ChatFrameBackground",
+        edgeFile = "Interface/Tooltips/UI-Tooltip-Border",
+        tile = true, tileSize = 16, edgeSize = 10,
+        insets = { left = 2, right = 2, top = 2, bottom = 2 },
+    })
+    pill:SetBackdropColor(0.1, 0.09, 0.05, 0.95)
+    pill:SetBackdropBorderColor(0.83, 0.66, 0.22, 1)
+    local pillText = pill:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    pillText:SetPoint("CENTER")
+    pillText:SetTextColor(1, 0.82, 0)
+    local rangeText = widget:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    rangeText:SetPoint("RIGHT", pill, "LEFT", -12, 0)
+    rangeText:SetJustifyH("RIGHT")
+
+    local track = widget:CreateTexture(nil, "BACKGROUND")
+    track:SetPoint("TOPLEFT", 0, -34)
+    track:SetSize(TRACK_W, 8)
+    colorTexture(track, RANGE_TRACK[1], RANGE_TRACK[2], RANGE_TRACK[3], 1)
+    local lowFill = widget:CreateTexture(nil, "BORDER")
+    local highFill = widget:CreateTexture(nil, "BORDER")
+    paintGradient(lowFill, RANGE_GREEN[1], RANGE_GREEN[2], RANGE_GREEN[3], RANGE_YELLOW[1], RANGE_YELLOW[2], RANGE_YELLOW[3])
+    paintGradient(highFill, RANGE_YELLOW[1], RANGE_YELLOW[2], RANGE_YELLOW[3], RANGE_ORANGE[1], RANGE_ORANGE[2], RANGE_ORANGE[3])
+    local center = widget:CreateTexture(nil, "ARTWORK")
+    center:SetSize(2, 16)
+    colorTexture(center, RANGE_YELLOW[1], RANGE_YELLOW[2], RANGE_YELLOW[3], 1)
+
+    local lowHandle = makeHandle(widget, RANGE_GREEN)
+    local highHandle = makeHandle(widget, RANGE_ORANGE)
+    lowHandle:SetFrameLevel(widget:GetFrameLevel() + 3)
+    highHandle:SetFrameLevel(widget:GetFrameLevel() + 3)
+
+    local function xFor(offset)
+        return JustLevelUI.LevelTrackFraction(offset) * TRACK_W
+    end
+
+    local ticks = JustLevelUI.LevelTicks(JustLevelFilter.LEVEL_SPAN)
+    for i = 1, #ticks do
+        local offset = ticks[i]
+        if offset ~= 0 then
+            local label = widget:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+            label:SetText(JustLevelUI.LevelTickLabel(offset))
+            label:SetTextColor(0.62, 0.66, 0.72)
+            label:SetPoint("TOP", track, "BOTTOMLEFT", xFor(offset), -8)
+        end
+    end
+    local currentBadge = CreateFrame("Frame", nil, widget, "BackdropTemplate")
+    currentBadge:SetSize(84, 16)
+    currentBadge:SetBackdrop({
+        bgFile = "Interface/ChatFrame/ChatFrameBackground",
+        edgeFile = "Interface/Tooltips/UI-Tooltip-Border",
+        tile = true, tileSize = 16, edgeSize = 8,
+        insets = { left = 2, right = 2, top = 2, bottom = 2 },
+    })
+    currentBadge:SetBackdropColor(0.12, 0.1, 0.04, 0.95)
+    currentBadge:SetBackdropBorderColor(0.83, 0.66, 0.22, 0.95)
+    currentBadge:SetPoint("TOP", track, "BOTTOMLEFT", xFor(0), -4)
+    local currentText = currentBadge:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    currentText:SetPoint("CENTER", 0, 0)
+    currentText:SetText(JustLevelUI.LevelTickLabel(0))
+    currentText:SetTextColor(RANGE_YELLOW[1], RANGE_YELLOW[2], RANGE_YELLOW[3])
+
+    local function legendDot(x, color, text)
+        local dot = widget:CreateTexture(nil, "ARTWORK")
+        dot:SetSize(8, 8)
+        dot:SetPoint("BOTTOMLEFT", x, 2)
+        colorTexture(dot, color[1], color[2], color[3], 1)
+        local label = widget:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+        label:SetPoint("LEFT", dot, "RIGHT", 4, 0)
+        label:SetText(text)
+        label:SetTextColor(0.78, 0.78, 0.78)
+        return label
+    end
+    legendDot(0, RANGE_GREEN, "Lower-level quests")
+    local legendLevel = legendDot(176, RANGE_YELLOW, JustLevelUI.LevelLegend(1))
+    legendDot(330, RANGE_ORANGE, "Higher-level quests")
+
+    local function placeSpan(tex, fromOff, toOff)
+        local left = xFor(fromOff)
+        local right = xFor(toOff)
+        local width = right - left
+        if width < 1 then
+            tex:Hide()
+            return
+        end
+        tex:Show()
+        tex:ClearAllPoints()
+        tex:SetPoint("LEFT", track, "LEFT", left, 0)
+        tex:SetSize(width, 8)
+    end
+
+    local function playerLevelNow()
+        if type(UnitLevel) == "function" then
+            local level = UnitLevel("player")
+            if type(level) == "number" and level > 0 then
+                return level
+            end
+        end
+        return 1
+    end
+
+    local function refreshRange()
+        local below = JustLevelFilter.ClampLevelOffset(db.levelsBelow)
+        local above = JustLevelFilter.ClampLevelOffset(db.levelsAbove)
+        db.levelsBelow = below
+        db.levelsAbove = above
+        rangeText:SetText(JustLevelUI.LevelRangeColored(below, above))
+        local level = playerLevelNow()
+        pillText:SetText(JustLevelUI.AbsoluteLevelText(level, below, above))
+        legendLevel:SetText(JustLevelUI.LevelLegend(level))
+        placeSpan(lowFill, -below, 0)
+        placeSpan(highFill, 0, above)
+        paintGradient(lowFill, RANGE_GREEN[1], RANGE_GREEN[2], RANGE_GREEN[3], RANGE_YELLOW[1], RANGE_YELLOW[2], RANGE_YELLOW[3])
+        paintGradient(highFill, RANGE_YELLOW[1], RANGE_YELLOW[2], RANGE_YELLOW[3], RANGE_ORANGE[1], RANGE_ORANGE[2], RANGE_ORANGE[3])
+        center:ClearAllPoints()
+        center:SetPoint("CENTER", track, "LEFT", xFor(0), 0)
+        lowHandle:ClearAllPoints()
+        lowHandle:SetPoint("CENTER", track, "LEFT", xFor(-below), 0)
+        highHandle:ClearAllPoints()
+        highHandle:SetPoint("CENTER", track, "LEFT", xFor(above), 0)
+    end
+    levelRangeRefresh = refreshRange
+
+    local dragging
+    local function cursorFraction()
+        if type(GetCursorPosition) ~= "function" or not track:GetLeft() then
+            return nil
+        end
+        local x = GetCursorPosition()
+        local scale = widget.GetEffectiveScale and widget:GetEffectiveScale() or 1
+        if not scale or scale == 0 then
+            scale = 1
+        end
+        return JustLevelUI.TrackFraction(x / scale, track:GetLeft(), TRACK_W)
+    end
+    local function moveHandle(which, fraction, silent)
+        if not fraction then
+            return
+        end
+        local value = JustLevelUI.HandleOffset(which, fraction, JustLevelFilter.LEVEL_SPAN)
+        local key = which == "below" and "levelsBelow" or "levelsAbove"
+        local changed = db[key] ~= value
+        db[key] = value
+        refreshRange()
+        if changed and not silent and onChanged then
+            onChanged()
+        end
+    end
+    local function nearestHandle(fraction)
+        local belowAt = JustLevelUI.LevelTrackFraction(-JustLevelFilter.ClampLevelOffset(db.levelsBelow))
+        local aboveAt = JustLevelUI.LevelTrackFraction(JustLevelFilter.ClampLevelOffset(db.levelsAbove))
+        if math.abs(fraction - belowAt) <= math.abs(fraction - aboveAt) then
+            return "below"
+        end
+        return "above"
+    end
+    local function beginDrag(which, fraction)
+        dragging = which
+        moveHandle(which, fraction, false)
+    end
+    lowHandle:SetScript("OnMouseDown", function()
+        beginDrag("below", cursorFraction())
+    end)
+    highHandle:SetScript("OnMouseDown", function()
+        beginDrag("above", cursorFraction())
+    end)
+    lowHandle:SetScript("OnMouseUp", function()
+        dragging = nil
+    end)
+    highHandle:SetScript("OnMouseUp", function()
+        dragging = nil
+    end)
+    local trackHit = CreateFrame("Button", nil, widget)
+    trackHit:SetPoint("LEFT", track, "LEFT", 0, 0)
+    trackHit:SetSize(TRACK_W, 22)
+    trackHit:SetFrameLevel(widget:GetFrameLevel() + 2)
+    trackHit:SetScript("OnMouseDown", function()
+        local fraction = cursorFraction()
+        if fraction then
+            beginDrag(nearestHandle(fraction), fraction)
+        end
+    end)
+    widget:SetScript("OnUpdate", function()
+        if not dragging then
+            return
+        end
+        if type(IsMouseButtonDown) == "function" and not IsMouseButtonDown("LeftButton") then
+            dragging = nil
+            return
+        end
+        moveHandle(dragging, cursorFraction(), false)
+    end)
+    widget:SetScript("OnMouseUp", function()
+        dragging = nil
+    end)
+    refreshRange()
+
+    local dungeon = placeCheck(widget, "Pick up every dungeon quest in range", "dungeonPickups", -10)
+    local dungeonHint = hintUnder(dungeon, "Givers in your level window are added to the dynamic route. A dungeon guide gathers that instance's quests, then walks you to the entrance.", 28, -2)
+
+    local avoidLabel = sectionUnder(dungeonHint, "Avoid")
+    local escort = placeCheck(avoidLabel, "Escort Quests", "hideEscorts", -4)
+    local repeatable = placeCheck(escort, "Repeatable Quests", "hideRepeatable", -2)
+    local pvp = placeCheck(repeatable, "PvP Quests", "hidePvp", -2)
+    local avoidHint = hintUnder(pvp, "Checked quests stay off the route, including ones already in your log. Repeatable quests include dailies and weeklies.", 28, -2)
+
+    local autoLabel = sectionUnder(avoidHint, "Automation")
+    local grab = placeCheck(autoLabel, "Automatically grab recommended quests", "autoGrab", -4)
+    local complete = placeCheck(grab, "Automatically complete recommended quests", "autoComplete", -2)
+    local autoHint = hintUnder(complete, "Grab accepts a recommended pickup when its window opens. Complete turns a recommended quest in once it is ready. A reward with several choices waits for you.", 28, -2)
+
+    local function setDropdownText(dropdown, text)
+        text = text or ""
+        if dropdown.OverrideText then
+            dropdown:OverrideText(text)
+            return
+        end
+        if not dropdown.fallback and UIDropDownMenu_SetText then
+            UIDropDownMenu_SetText(dropdown, text)
+            return
+        end
+        if dropdown.SetText then
+            dropdown:SetText(text)
+        end
+    end
+
+    local function addChoice(anchor, frameName, labelText, width, entriesFn, getValue, setValue)
+        local row = CreateFrame("Frame", nil, page)
+        row:SetSize(TRACK_W, 36)
+        row:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -6)
+        local label = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+        label:SetPoint("LEFT", 4, 0)
+        label:SetJustifyH("LEFT")
+        label:SetText(labelText)
+        local useModern = (MenuUtil ~= nil) and (WowStyle1DropdownMixin ~= nil)
+        local dropdown
+        if useModern then
+            dropdown = CreateFrame("DropdownButton", frameName, row, "WowStyle1DropdownTemplate")
+            dropdown:SetPoint("RIGHT", row, "RIGHT", -2, 0)
+            dropdown:SetWidth(width)
+        elseif UIDropDownMenu_SetWidth then
+            dropdown = CreateFrame("Frame", frameName, row, "UIDropDownMenuTemplate")
+            dropdown:SetPoint("RIGHT", row, "RIGHT", 16, -2)
+            UIDropDownMenu_SetWidth(dropdown, width)
+        else
+            dropdown = CreateFrame("Button", frameName, row, "UIPanelButtonTemplate")
+            dropdown:SetPoint("RIGHT", row, "RIGHT", -2, 0)
+            dropdown:SetSize(width, 22)
+            dropdown.fallback = true
+        end
+        label:SetPoint("RIGHT", dropdown, "LEFT", -8, 0)
+        local function currentLabel()
+            local value = getValue()
+            local entries = entriesFn()
+            for i = 1, #entries do
+                if entries[i].value == value then
+                    return entries[i].label
                 end
-                text:SetText(label)
+            end
+            return entries[1] and entries[1].label or ""
+        end
+        local function choose(value)
+            setValue(value)
+            setDropdownText(dropdown, currentLabel())
+            if dropdown.CloseMenu then
+                dropdown:CloseMenu()
+            elseif CloseDropDownMenus then
+                CloseDropDownMenus()
+            end
+        end
+        if dropdown.fallback then
+            dropdown:SetScript("OnClick", function()
+                local entries = entriesFn()
+                if #entries == 0 then
+                    return
+                end
+                local value = getValue()
+                local index = 1
+                for i = 1, #entries do
+                    if entries[i].value == value then
+                        index = i
+                        break
+                    end
+                end
+                local nextEntry = entries[(index % #entries) + 1]
+                choose(nextEntry.value)
+            end)
+        elseif useModern then
+            dropdown:SetupMenu(function(_, root)
+                local entries = entriesFn()
+                for i = 1, #entries do
+                    local entry = entries[i]
+                    root:CreateRadio(entry.label, function()
+                        return getValue() == entry.value
+                    end, function()
+                        choose(entry.value)
+                    end)
+                end
+            end)
+        else
+            UIDropDownMenu_Initialize(dropdown, function()
+                local entries = entriesFn()
+                for i = 1, #entries do
+                    local entry = entries[i]
+                    local info = UIDropDownMenu_CreateInfo()
+                    info.text = entry.label
+                    info.checked = getValue() == entry.value
+                    info.func = function()
+                        choose(entry.value)
+                    end
+                    UIDropDownMenu_AddButton(info)
+                end
+            end)
+        end
+        row.Refresh = function()
+            setDropdownText(dropdown, currentLabel())
+        end
+        row:Refresh()
+        return row
+    end
+
+    local pathLabel = sectionUnder(autoHint, "Pathing")
+    local pathRow = addChoice(pathLabel, "JustLevelPathDropdown", "Route", 250, function()
+        local options = JustLevelPath.Choices()
+        local entries = {}
+        for i = 1, #options do
+            local opt = options[i]
+            entries[i] = {
+                value = opt.id,
+                label = JustLevelPath.MenuLabel(opt.id, JustLevelPath.Ready(opt.id)),
+            }
+        end
+        return entries
+    end, function()
+        return JustLevelPath.Normalize(db.pathing)
+    end, function(value)
+        local nextId = JustLevelPath.Normalize(value)
+        local same = JustLevelPath.Normalize(db.pathing) == nextId
+        db.pathing = nextId
+        playCheck(true)
+        if same or not onChanged then
+            return
+        end
+        onChanged()
+    end)
+    JustLevelUI.syncPath = pathRow.Refresh
+    local pathHint = hintUnder(pathRow, "Shortest Path Forever is the default. EasyFind walks the route through its GPS extension. The list still shows when the one you pick is not installed.", 4, -2)
+
+    local arrowCheck = placeCheck(pathHint, "Show the pathing arrow", "arrow", -8)
+    local arrowHint = hintUnder(arrowCheck, "JustLevel draws the arrow under your character from Shortest Path Forever's guidance or EasyFind's destination, and from the current step when those stay quiet. Drag to move it. Right-click to reset. /jl arrow status explains a missing arrow.", 28, -2)
+
+    local uiLabel = sectionUnder(arrowHint, "UI")
+    local themeRow = addChoice(uiLabel, "JustLevelThemeDropdown", "Theme", 160, function()
+        local themes = JustLevelUI.THEMES
+        local entries = {}
+        for i = 1, #themes do
+            entries[i] = { value = themes[i].id, label = themes[i].label }
+        end
+        return entries
+    end, function()
+        return JustLevelUI.NormalizeTheme(db.theme)
+    end, function(value)
+        local theme = JustLevelUI.ThemeById(value)
+        if not theme or theme.id == JustLevelUI.NormalizeTheme(db.theme) then
+            db.theme = JustLevelUI.NormalizeTheme(db.theme)
+            return
+        end
+        db.theme = theme.id
+        playCheck(true)
+        JustLevelUI.ApplyTheme()
+    end)
+    themeChoiceRefresh = themeRow.Refresh
+    local themeHint = hintUnder(themeRow, "Colors the open tab, its close mark, and the + , gear, and close buttons at the top of the quest log.", 4, -2)
+
+    local fadeBox
+    local function syncFadeBox()
+        if not fadeBox or (fadeBox.HasFocus and fadeBox:HasFocus()) then
+            return
+        end
+        if db.transparency == db.targetTransparency then
+            fadeBox:SetText(tostring(db.transparency))
+        else
+            fadeBox:SetText("")
+        end
+        if fadeBox.hint then
+            if fadeBox:GetText() == "" then
+                fadeBox.hint:Show()
+            else
+                fadeBox.hint:Hide()
             end
         end
     end
-    for i = 1, #pathOptions do
-        local opt = pathOptions[i]
-        local check = CreateFrame("CheckButton", "JustLevelPath" .. opt.id, page, "InterfaceOptionsCheckButtonTemplate")
-        check.pathId = opt.id
-        check.pathLabel = opt.label
-        check:SetPoint("TOPLEFT", pathLabel, "BOTTOMLEFT", 0, -4 - (i - 1) * 26)
-        check:SetScript("OnClick", function(self)
-            local same = JustLevelPath.Normalize(db.pathing) == self.pathId
-            db.pathing = self.pathId
-            paintPath()
-            playCheck(true)
-            if same or not onChanged then
-                return
-            end
-            onChanged()
-        end)
-        pathChecks[i] = check
-    end
-    paintPath()
-    JustLevelUI.syncPath = paintPath
-    local pathHint = page:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-    pathHint:SetPoint("TOPLEFT", pathChecks[#pathChecks], "BOTTOMLEFT", 28, -4)
-    pathHint:SetWidth(400)
-    pathHint:SetJustifyH("LEFT")
-    pathHint:SetText("Shortest Path Forever is the default. EasyFind walks the route through its GPS extension. The list still shows when the one you pick is not installed.")
+    fadeRefresh = syncFadeBox
 
-    local arrowCheck = addCheck(page, "Show the pathing arrow", "arrow", -280)
-    arrowCheck:ClearAllPoints()
-    arrowCheck:SetPoint("TOPLEFT", pathHint, "BOTTOMLEFT", -28, -14)
-    local arrowHint = page:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-    arrowHint:SetPoint("TOPLEFT", arrowCheck, "BOTTOMLEFT", 28, -4)
-    arrowHint:SetWidth(400)
-    arrowHint:SetJustifyH("LEFT")
-    arrowHint:SetText("JustLevel draws the arrow under your character from Shortest Path Forever's guidance or EasyFind's destination, and from the current step when those stay quiet. Drag to move it. Right-click to reset. /jl arrow status explains a missing arrow.")
-
-    local fade = addSlider(page, "Quest log transparency", "transparency", -280, {
+    local fade = addSlider(page, "Quest log transparency", "transparency", 0, {
         min = 0,
         max = 100,
         low = "Solid",
@@ -3080,11 +3782,12 @@ function JustLevelUI.BuildOptions()
         suffix = "%",
         onValue = function()
             applyTransparency()
+            syncFadeBox()
         end,
     })
     fade:ClearAllPoints()
-    fade:SetPoint("TOPLEFT", arrowHint, "BOTTOMLEFT", -20, -20)
-    local targetFade = addSlider(page, "Target window transparency", "targetTransparency", -280, {
+    fade:SetPoint("TOPLEFT", themeHint, "BOTTOMLEFT", 4, -16)
+    local targetFade = addSlider(page, "Target window transparency", "targetTransparency", 0, {
         min = 0,
         max = 100,
         low = "Solid",
@@ -3092,10 +3795,66 @@ function JustLevelUI.BuildOptions()
         suffix = "%",
         onValue = function()
             applyTransparency()
+            syncFadeBox()
         end,
     })
     targetFade:ClearAllPoints()
-    targetFade:SetPoint("TOPLEFT", fade, "BOTTOMLEFT", 0, -28)
+    targetFade:SetPoint("TOPLEFT", fade, "BOTTOMLEFT", 0, -36)
+
+    local matchLabel = page:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    matchLabel:SetPoint("TOPLEFT", targetFade, "BOTTOMLEFT", 0, -16)
+    matchLabel:SetText("Both windows")
+    fadeBox = CreateFrame("EditBox", "JustLevelFadeBoth", page, "InputBoxTemplate")
+    fadeBox:SetSize(48, 20)
+    fadeBox:SetPoint("LEFT", matchLabel, "RIGHT", 12, 0)
+    fadeBox:SetAutoFocus(false)
+    fadeBox:SetMaxLetters(3)
+    fadeBox:SetNumeric(false)
+    fadeBox.hint = page:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+    fadeBox.hint:SetPoint("LEFT", fadeBox, "LEFT", 6, 0)
+    fadeBox.hint:SetText("0-100")
+    local function applyBoth(text)
+        local value = JustLevelUI.ClampTransparency(text)
+        if not value then
+            syncFadeBox()
+            return
+        end
+        db.transparency = value
+        db.targetTransparency = value
+        fade:SetValue(value)
+        targetFade:SetValue(value)
+        applyTransparency()
+        syncFadeBox()
+    end
+    fadeBox:SetScript("OnTextChanged", function(self)
+        if self:GetText() == "" then
+            self.hint:Show()
+        else
+            self.hint:Hide()
+        end
+    end)
+    local skipFadeApply = false
+    fadeBox:SetScript("OnEnterPressed", function(self)
+        self:ClearFocus()
+    end)
+    fadeBox:SetScript("OnEditFocusLost", function(self)
+        if skipFadeApply then
+            return
+        end
+        applyBoth(self:GetText())
+    end)
+    fadeBox:SetScript("OnEscapePressed", function(self)
+        skipFadeApply = true
+        self:ClearFocus()
+        skipFadeApply = false
+        syncFadeBox()
+    end)
+    hintUnder(matchLabel, "Type a number from 0 to 100 and press Enter. The quest log and the target window both use it.", 0, -8)
+    syncFadeBox()
+
+    panel:SetScript("OnShow", function()
+        JustLevelUI.SyncOptions()
+    end)
 
     local register = InterfaceOptions_AddCategory
     if not register and Settings then
@@ -3109,6 +3868,29 @@ function JustLevelUI.BuildOptions()
         JustLevelUI.optionsCategory = register(panel)
     end
     JustLevelUI.optionsPanel = panel
+end
+
+function JustLevelUI.SyncOptions()
+    if not db then
+        return
+    end
+    checkGuard = true
+    for key, check in pairs(optionChecks) do
+        check:SetChecked(db[key] and true or false)
+    end
+    checkGuard = false
+    if levelRangeRefresh then
+        levelRangeRefresh()
+    end
+    if JustLevelUI.syncPath then
+        JustLevelUI.syncPath()
+    end
+    if themeChoiceRefresh then
+        themeChoiceRefresh()
+    end
+    if fadeRefresh then
+        fadeRefresh()
+    end
 end
 
 local optionsAfterCombat = false
@@ -3159,7 +3941,9 @@ end
 
 function JustLevelUI.OpenOptions()
     JustLevelUI.BuildOptions()
-    if JustLevelUI.syncPath then
+    if JustLevelUI.SyncOptions then
+        JustLevelUI.SyncOptions()
+    elseif JustLevelUI.syncPath then
         JustLevelUI.syncPath()
     end
     local clientOpen = C_SettingsUtil and C_SettingsUtil.OpenSettingsPanel

@@ -8,11 +8,16 @@ local DEFAULTS = {
     levelsBelow = 4,
     levelsAbove = 2,
     hideEscorts = false,
+    hideRepeatable = true,
+    hidePvp = true,
+    autoGrab = false,
+    autoComplete = false,
     dungeonPickups = false,
     pathing = "spf",
     arrow = true,
     transparency = 0,
     targetTransparency = 0,
+    theme = "gold",
     guide = JustLevelGuides.DYNAMIC,
     enabled = true,
     debug = false,
@@ -59,11 +64,13 @@ local function copyDefaults()
             JustLevelDB[key] = value
         end
     end
+    local span = JustLevelFilter.LEVEL_SPAN
     local below = tonumber(JustLevelDB.levelsBelow) or DEFAULTS.levelsBelow
     local above = tonumber(JustLevelDB.levelsAbove) or DEFAULTS.levelsAbove
-    JustLevelDB.levelsBelow = math.max(0, math.min(20, math.floor(below)))
-    JustLevelDB.levelsAbove = math.max(0, math.min(20, math.floor(above)))
+    JustLevelDB.levelsBelow = math.max(0, math.min(span, math.floor(below)))
+    JustLevelDB.levelsAbove = math.max(0, math.min(span, math.floor(above)))
     JustLevelDB.pathing = JustLevelPath.Normalize(JustLevelDB.pathing)
+    JustLevelDB.theme = JustLevelUI.NormalizeTheme(JustLevelDB.theme)
     local transparency = tonumber(JustLevelDB.transparency) or DEFAULTS.transparency
     JustLevelDB.transparency = math.max(0, math.min(100, math.floor(transparency + 0.5)))
     local targetTransparency = tonumber(JustLevelDB.targetTransparency) or DEFAULTS.targetTransparency
@@ -651,6 +658,8 @@ function JustLevel.Rebuild()
         levelsBelow = JustLevelDB.levelsBelow,
         levelsAbove = JustLevelDB.levelsAbove,
         hideEscorts = JustLevelDB.hideEscorts and true or false,
+        hideRepeatable = JustLevelDB.hideRepeatable and true or false,
+        hidePvp = JustLevelDB.hidePvp and true or false,
         dungeonPickups = JustLevelDB.dungeonPickups and true or false,
         guide = JustLevelDB.guide,
         skip = JustLevel.skip,
@@ -1396,11 +1405,12 @@ function JustLevel.Slash(text)
     end
     if command == "below" or command == "above" then
         local value = tonumber(rest)
+        local span = JustLevelFilter.LEVEL_SPAN
         if not value then
-            say("Use /jl " .. command .. " 0-20.")
+            say("Use /jl " .. command .. " 0-" .. span .. ".")
             return
         end
-        value = math.max(0, math.min(20, math.floor(value)))
+        value = math.max(0, math.min(span, math.floor(value)))
         if command == "below" then
             JustLevelDB.levelsBelow = value
         else
@@ -1408,14 +1418,85 @@ function JustLevel.Slash(text)
         end
         routeKey = nil
         JustLevel.Refresh(true)
+        if JustLevelUI.SyncOptions then
+            JustLevelUI.SyncOptions()
+        end
         say(command .. " is " .. value .. ".")
         return
     end
-    if command == "escort" then
-        JustLevelDB.hideEscorts = not JustLevelDB.hideEscorts
+    if command == "escort" or command == "repeat" or command == "repeatable" or command == "pvp" then
+        local key, onText, offText
+        if command == "escort" then
+            key = "hideEscorts"
+            onText = "Escort quests are hidden."
+            offText = "Escort quests are included."
+        elseif command == "pvp" then
+            key = "hidePvp"
+            onText = "PvP quests are hidden."
+            offText = "PvP quests are included."
+        else
+            key = "hideRepeatable"
+            onText = "Repeatable quests are hidden."
+            offText = "Repeatable quests are included."
+        end
+        JustLevelDB[key] = not JustLevelDB[key]
         routeKey = nil
         JustLevel.Refresh(true)
-        say(JustLevelDB.hideEscorts and "Escort quests are hidden." or "Escort quests are included.")
+        if JustLevelUI.SyncOptions then
+            JustLevelUI.SyncOptions()
+        end
+        say(JustLevelDB[key] and onText or offText)
+        return
+    end
+    if command == "grab" or command == "complete" then
+        local key = command == "grab" and "autoGrab" or "autoComplete"
+        JustLevelDB[key] = not JustLevelDB[key]
+        if JustLevelUI.SyncOptions then
+            JustLevelUI.SyncOptions()
+        end
+        if command == "grab" then
+            say(JustLevelDB.autoGrab and "Recommended pickups are accepted when their window opens." or "Recommended pickups wait for you.")
+        else
+            say(JustLevelDB.autoComplete and "Recommended turn-ins complete when their window opens." or "Recommended turn-ins wait for you.")
+        end
+        return
+    end
+    if command == "theme" then
+        local name = (rest or ""):match("^%s*(.-)%s*$")
+        if name == "" then
+            say("Theme is " .. JustLevelUI.ThemeLabel(JustLevelDB.theme) .. ". Choices: " .. JustLevelUI.ThemeList() .. ".")
+            return
+        end
+        local theme = JustLevelUI.ThemeById(name)
+        if not theme then
+            say("Themes: " .. JustLevelUI.ThemeList() .. ".")
+            return
+        end
+        JustLevelDB.theme = theme.id
+        if JustLevelUI.ApplyTheme then
+            JustLevelUI.ApplyTheme()
+        end
+        if JustLevelUI.SyncOptions then
+            JustLevelUI.SyncOptions()
+        end
+        say("Theme is " .. theme.label .. ".")
+        return
+    end
+    if command == "fade" then
+        local value = JustLevelUI.ClampTransparency(rest)
+        if not value then
+            say("Use /jl fade 0-100. That sets both windows.")
+            return
+        end
+        JustLevelDB.transparency = value
+        JustLevelDB.targetTransparency = value
+        if JustLevelUI.ApplyTransparency then
+            JustLevelUI.ApplyTransparency()
+        end
+        if JustLevelUI.SyncOptions then
+            JustLevelUI.SyncOptions()
+        end
+        say("Both windows are " .. value .. "% transparent.")
         return
     end
     if command == "path" or command == "pathing" then
@@ -1520,11 +1601,255 @@ function JustLevel.Slash(text)
     say("/jl dungeon toggles picking up every dungeon quest in range.")
     say("/jl prof opens the profession list. /jl <profession> opens that profession.")
     say("/jl onyxia and /jl mc open the attunement chains.")
-    say("/jl below N and /jl above N set the level window. /jl escort toggles escorts.")
+    say("/jl below N and /jl above N set the level window (0-" .. JustLevelFilter.LEVEL_SPAN .. ").")
+    say("/jl escort, /jl repeat, and /jl pvp toggle those quests.")
+    say("/jl grab and /jl complete toggle accepting and turning in recommended quests.")
     say("/jl path cycles the pathing addon. /jl path easyfind sets one.")
     say("/jl arrow toggles the pathing arrow. /jl arrow status explains it.")
+    say("/jl theme lists the quest log colors. /jl fade N sets both windows.")
     say("/jl debug toggles recalculation timing in chat.")
     say("/jl recalc scores the route now.")
+end
+
+-- Automation only touches a quest the open guide is recommending.
+-- Grab accepts a pickup when its window is open. Complete turns a ready
+-- quest in. A reward with several choices stays on screen.
+local autoTried = {}
+local actionTried = {}
+local automating = false
+
+local function offerKey(row)
+    if type(row) ~= "table" then
+        return nil
+    end
+    local id = tonumber(row.questId)
+    if id and id > 0 then
+        return "id:" .. id
+    end
+    local title = JustLevelFilter.QuestTitleKey(row.title)
+    if title then
+        return "title:" .. title
+    end
+    return nil
+end
+
+local function untriedOffers(offered)
+    local list = {}
+    if type(offered) ~= "table" then
+        return list
+    end
+    for i = 1, #offered do
+        local row = offered[i]
+        local key = offerKey(row)
+        if key and not autoTried[key] then
+            list[#list + 1] = row
+        end
+    end
+    return list
+end
+
+local function markTried(row)
+    local key = offerKey(row)
+    if key then
+        autoTried[key] = true
+    end
+end
+
+local function callPacked(fn)
+    if type(fn) ~= "function" then
+        return nil
+    end
+    local packed = { pcall(fn) }
+    if not packed[1] then
+        return nil
+    end
+    table.remove(packed, 1)
+    return packed
+end
+
+local function gossipOffers(which)
+    if C_GossipInfo then
+        local fn = which == "active" and C_GossipInfo.GetActiveQuests or C_GossipInfo.GetAvailableQuests
+        if type(fn) == "function" then
+            local packed = callPacked(fn)
+            if packed then
+                return JustLevelFilter.GossipQuests(packed[1]), "cinfo"
+            end
+        end
+    end
+    local fn = which == "active" and GetGossipActiveQuests or GetGossipAvailableQuests
+    local packed = callPacked(fn)
+    if not packed then
+        return {}, "classic"
+    end
+    return JustLevelFilter.GossipQuests(unpack(packed)), "classic"
+end
+
+local function greetingOffers(which)
+    local countFn = which == "active" and GetNumActiveQuests or GetNumAvailableQuests
+    local titleFn = which == "active" and GetActiveTitle or GetAvailableTitle
+    if type(countFn) ~= "function" or type(titleFn) ~= "function" then
+        return {}
+    end
+    local ok, count = pcall(countFn)
+    count = ok and tonumber(count) or 0
+    local list = {}
+    for i = 1, count do
+        local titleOk, title = pcall(titleFn, i)
+        list[i] = { index = i, title = titleOk and title or nil }
+    end
+    return list
+end
+
+local function selectOffer(which, api, row)
+    if not row then
+        return false
+    end
+    markTried(row)
+    if api == "cinfo" and C_GossipInfo then
+        local fn = which == "active" and C_GossipInfo.SelectActiveQuest or C_GossipInfo.SelectAvailableQuest
+        local arg = row.questId or row.index
+        if type(fn) == "function" and arg then
+            return pcall(fn, arg)
+        end
+    end
+    if api == "greeting" then
+        local fn = which == "active" and SelectActiveQuest or SelectAvailableQuest
+        if type(fn) == "function" and row.index then
+            return pcall(fn, row.index)
+        end
+        return false
+    end
+    local fn = which == "active" and SelectGossipActiveQuest or SelectGossipAvailableQuest
+    if type(fn) == "function" and row.index then
+        return pcall(fn, row.index)
+    end
+    return false
+end
+
+local function openQuestIdentity()
+    local id, title
+    if type(GetQuestID) == "function" then
+        local ok, value = pcall(GetQuestID)
+        if ok and type(value) == "number" and value > 0 then
+            id = value
+        end
+    end
+    if not id and C_QuestLog and type(C_QuestLog.GetSelectedQuest) == "function" then
+        local ok, value = pcall(C_QuestLog.GetSelectedQuest)
+        if ok and type(value) == "number" and value > 0 then
+            id = value
+        end
+    end
+    if type(GetTitleText) == "function" then
+        local ok, value = pcall(GetTitleText)
+        if ok and type(value) == "string" then
+            title = value
+        end
+    end
+    return id, title
+end
+
+local function questIsWanted(questId, title, wanted)
+    return JustLevelFilter.PickOffered({ { questId = questId, title = title, index = 1 } }, wanted) ~= nil
+end
+
+local function considerAutomation(event)
+    if automating or not JustLevelDB then
+        return
+    end
+    if InCombatLockdown and InCombatLockdown() then
+        return
+    end
+    if event == "GOSSIP_CLOSED" or event == "QUEST_FINISHED" then
+        autoTried = {}
+        actionTried = {}
+        return
+    end
+    local grabOn = JustLevelDB.autoGrab and true or false
+    local completeOn = JustLevelDB.autoComplete and true or false
+    if not grabOn and not completeOn then
+        return
+    end
+    local grab, complete = JustLevelFilter.RecommendedLists(JustLevel.steps)
+    automating = true
+    if event == "GOSSIP_SHOW" or event == "QUEST_GREETING" then
+        local api = event == "QUEST_GREETING" and "greeting" or nil
+        local active, available
+        if api == "greeting" then
+            active = greetingOffers("active")
+            available = greetingOffers("available")
+        else
+            active, api = gossipOffers("active")
+            available = gossipOffers("available")
+        end
+        if completeOn then
+            local picked = JustLevelFilter.PickOffered(untriedOffers(active), complete)
+            if picked then
+                selectOffer("active", api, picked)
+                automating = false
+                return
+            end
+        end
+        if grabOn then
+            local picked = JustLevelFilter.PickOffered(untriedOffers(available), grab)
+            if picked then
+                selectOffer("available", api, picked)
+            end
+        end
+    elseif event == "QUEST_DETAIL" and grabOn then
+        local questId, title = openQuestIdentity()
+        local key = offerKey({ questId = questId, title = title })
+        key = key and ("detail:" .. key)
+        if key and not actionTried[key] and questIsWanted(questId, title, grab) and type(AcceptQuest) == "function" then
+            actionTried[key] = true
+            pcall(AcceptQuest)
+        end
+    elseif event == "QUEST_PROGRESS" and completeOn then
+        local questId, title = openQuestIdentity()
+        local key = offerKey({ questId = questId, title = title })
+        key = key and ("progress:" .. key)
+        local ready = true
+        if type(IsQuestCompletable) == "function" then
+            local ok, value = pcall(IsQuestCompletable)
+            ready = ok and value and true or false
+        end
+        if key and not actionTried[key] and ready and questIsWanted(questId, title, complete) and type(CompleteQuest) == "function" then
+            actionTried[key] = true
+            pcall(CompleteQuest)
+        end
+    elseif event == "QUEST_COMPLETE" and completeOn then
+        local questId, title = openQuestIdentity()
+        local key = offerKey({ questId = questId, title = title })
+        key = key and ("reward:" .. key)
+        if key and not actionTried[key] and questIsWanted(questId, title, complete) and type(GetQuestReward) == "function" then
+            local count = 0
+            if type(GetNumQuestChoices) == "function" then
+                local ok, value = pcall(GetNumQuestChoices)
+                if ok then
+                    count = tonumber(value) or 0
+                end
+            end
+            local choice = JustLevelFilter.AutoRewardChoice(count)
+            if choice then
+                actionTried[key] = true
+                pcall(GetQuestReward, choice)
+            end
+        end
+    end
+    automating = false
+end
+
+local function considerAutomationSoon(event)
+    if event == "GOSSIP_SHOW" or event == "QUEST_GREETING" then
+        if C_Timer and C_Timer.After then
+            C_Timer.After(0, function()
+                considerAutomation(event)
+            end)
+            return
+        end
+    end
+    considerAutomation(event)
 end
 
 local frame = CreateFrame("Frame")
@@ -1541,7 +1866,20 @@ frame:RegisterEvent("NAME_PLATE_UNIT_ADDED")
 frame:RegisterEvent("NAME_PLATE_UNIT_REMOVED")
 frame:RegisterEvent("PLAYER_TARGET_CHANGED")
 frame:RegisterEvent("PLAYER_REGEN_ENABLED")
+frame:RegisterEvent("GOSSIP_SHOW")
+frame:RegisterEvent("GOSSIP_CLOSED")
+frame:RegisterEvent("QUEST_GREETING")
+frame:RegisterEvent("QUEST_DETAIL")
+frame:RegisterEvent("QUEST_PROGRESS")
+frame:RegisterEvent("QUEST_COMPLETE")
+frame:RegisterEvent("QUEST_FINISHED")
 frame:SetScript("OnEvent", function(_, event, arg1)
+    if event == "GOSSIP_SHOW" or event == "GOSSIP_CLOSED" or event == "QUEST_GREETING"
+        or event == "QUEST_DETAIL" or event == "QUEST_PROGRESS" or event == "QUEST_COMPLETE"
+        or event == "QUEST_FINISHED" then
+        considerAutomationSoon(event)
+        return
+    end
     if event == "ADDON_LOADED" then
         if arg1 == ADDON then
             copyDefaults()
