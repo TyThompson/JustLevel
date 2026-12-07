@@ -1075,6 +1075,14 @@ function JustLevel.Slash(text)
                 ))
                 return
             end
+            if status.aim then
+                say(string.format(
+                    "Arrow on, aiming at %s via %s (waiting to paint).",
+                    status.aim.title or "step",
+                    status.aim.source or "?"
+                ))
+                return
+            end
             say("Arrow is on but hidden: " .. tostring(status.reason or "no step yet") .. ".")
             return
         end

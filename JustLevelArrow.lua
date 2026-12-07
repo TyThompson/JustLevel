@@ -96,7 +96,11 @@ local function placeFromStep(step)
     if type(step) ~= "table" or step.skipped then
         return nil
     end
-    if type(step.map) ~= "number" or type(step.x) ~= "number" or type(step.y) ~= "number" then
+    if JustLevelData and JustLevelData.PlaceOf then
+        return JustLevelData.PlaceOf(step)
+    end
+    if type(step.map) ~= "number" or step.map <= 0
+        or type(step.x) ~= "number" or type(step.y) ~= "number" then
         return nil
     end
     local title = step.routeTitle or step.title
@@ -484,13 +488,36 @@ function JustLevelArrow.CurrentAim()
 end
 
 function JustLevelArrow.Status()
-    local place = JustLevelArrow.AimPlace(JustLevel and JustLevel.steps, pathingId())
+    local steps = JustLevel and JustLevel.steps
+    local place = JustLevelArrow.AimPlace(steps, pathingId())
+    local stepCount = 0
+    local mapped = 0
+    if type(steps) == "table" then
+        for i = 1, #steps do
+            local step = steps[i]
+            if type(step) == "table" and not step.skipped then
+                stepCount = stepCount + 1
+                if type(step.map) == "number" and step.map > 0
+                    and type(step.x) == "number" and type(step.y) == "number" then
+                    mapped = mapped + 1
+                end
+            end
+        end
+    end
+    local reason = hideReason
+    if not place and stepCount > 0 and mapped == 0 then
+        reason = string.format("%d listed steps have no map pin", stepCount)
+    elseif not place and stepCount > 0 then
+        reason = hideReason or "no aimable step"
+    end
     return {
         enabled = enabled(),
         shown = JustLevelArrow.IsShown(),
         art = artKind,
         pathing = pathingId(),
-        reason = hideReason,
+        reason = reason,
         aim = place,
+        steps = stepCount,
+        mapped = mapped,
     }
 end
