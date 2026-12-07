@@ -625,7 +625,7 @@ local function checkProfessionFolders()
                 iconCount = iconCount + 1
                 seenIcon[icon] = true
             end
-        elseif guide.icon then
+        elseif guide.group ~= "Extra" and guide.icon then
             iconsOk = false
         end
     end
@@ -637,9 +637,46 @@ local function checkProfessionFolders()
         and JustLevelGuides.ById("prof-skinning").icon == "Interface\\Icons\\INV_Misc_Pelt_Wolf_01"
         and JustLevelProfessions.Icon("Basket Weaving") == nil
         and JustLevelGuides.ById("dynamic").icon == nil)
-    check("skill scan is empty outside the game", #JustLevelProfessions.Scan() == 0)
+    local scanned = JustLevelProfessions.Scan()
+    check("skill scan is empty outside the game", #scanned == 0)
+    check("a skill scan is reused until skills change", JustLevelProfessions.Scan() == scanned)
+    JustLevelProfessions.Invalidate()
+    check("dropping the skill cache reads them again", JustLevelProfessions.Scan() ~= scanned)
 end
 checkProfessionFolders()
+
+do
+    local expected = {
+        sleepingbag = "Interface\\Icons\\INV_Misc_Bag_BigBagofEnchantments",
+        knapsack = "Interface\\Icons\\INV_Misc_Bag_19",
+        discs = "Interface\\Icons\\INV_Misc_Bag_17",
+        demon = "Interface\\Icons\\INV_Misc_Bag_13",
+        redbag = "Interface\\Icons\\INV_Misc_Bag_22",
+        post = "Interface\\Icons\\INV_Misc_Bag_18",
+    }
+    local ok = true
+    local count = 0
+    for i = 1, #JustLevelGuides.LIST do
+        local guide = JustLevelGuides.LIST[i]
+        if guide.group == "Extra" then
+            count = count + 1
+            if guide.icon ~= expected[guide.id] then
+                ok = false
+            end
+        end
+    end
+    check("every Extra guide carries its reward item icon", ok and count == 6)
+    check("Extra icons are the reward item textures",
+        JustLevelGuides.ById("sleepingbag").icon == expected.sleepingbag
+        and JustLevelGuides.ById("knapsack").icon == expected.knapsack
+        and JustLevelGuides.ById("discs").icon == expected.discs
+        and JustLevelGuides.ById("demon").icon == expected.demon
+        and JustLevelGuides.ById("redbag").icon == expected.redbag
+        and JustLevelGuides.ById("post").icon == expected.post)
+    check("an Extra tab keeps room beside its icon",
+        JustLevelUI.TabWidth("Cozy Sleeping Bag", expected.sleepingbag)
+            == JustLevelUI.TabWidth("Cozy Sleeping Bag") + 18)
+end
 
 local function classGuides(player, text)
     local rows = JustLevelGuides.Query(text, player)
@@ -949,6 +986,15 @@ check("class chains follow the dungeon brackets", warriorHeaders[#warriorHeaders
 
 local rfc = JustLevelGuides.DungeonById("rfc")
 check("ragefire is horde", rfc.faction == "Horde" and rfc.areaSet[2437])
+local grouped = JustLevelGuides.QuestsByDungeon({
+    { id = 10, zone = 2437 },
+    { id = 11, zone = 1, parent = 1581 },
+    { id = 11, zone = 1581 },
+    { id = 12, zone = 99999 },
+})
+check("a zone quest is grouped under its dungeon", #grouped.rfc == 1 and grouped.rfc[1] == 10)
+check("a quest matched by zone and parent is kept once", #grouped.deadmines == 1 and grouped.deadmines[1] == 11)
+check("an unrelated quest is not grouped", #grouped.rfc == 1 and #grouped.deadmines == 1)
 check("slash finds ragefire", JustLevelGuides.Find("rfc").id == "rfc")
 check("dungeon quests is not a guide name", JustLevelGuides.Find("dungeon") == nil and JustLevelGuides.Find("dungeon quests") == nil)
 check("slash finds the deadmines", JustLevelGuides.Find("the deadmines").id == "deadmines")
@@ -1209,6 +1255,7 @@ for i = 1, #doneRows do
 end
 check("Completed is one section at the end", completedHeaders == 1 and lastHeader == "Completed")
 
+local function finishedChainChecks()
 local partialBart = { [1639] = true, [1640] = true }
 check("a partial chain stays in its section", hasId(sectionIds(human, partialBart, "Warrior"), "class-1667-all"))
 check("a partial chain is not completed", not hasId(sectionIds(human, partialBart, "Completed"), "class-1667-all"))
@@ -1375,6 +1422,17 @@ check("the quest log has to allow the share", JustLevelFilter.CanShareQuest(true
 check("the quest log refusing a share hides it", JustLevelFilter.CanShareQuest(false, true) == false)
 check("an unknown share check hides share", JustLevelFilter.CanShareQuest(nil, true) == false)
 check("nothing about the log hides share", JustLevelFilter.CanShareQuest(nil, nil) == false)
+local reads = 0
+C_QuestLog = { IsQuestFlaggedCompleted = function(id)
+    reads = reads + 1
+    return id == 1
+end }
+check("the first completion read asks the log", JustLevelGuides.QuestCompleted(1) == true and reads == 1)
+check("a repeated completion read is remembered", JustLevelGuides.QuestCompleted(1) == true and reads == 1)
+JustLevelGuides.ForgetQuestCache()
+check("forgetting the completion cache asks again", JustLevelGuides.QuestCompleted(1) == true and reads == 2)
+C_QuestLog = nil
+
 check("share stays hidden when you are not in a group", JustLevelFilter.CanShareQuest(true, false) == false)
 check("a missing group check does not hide a share the log allows", JustLevelFilter.CanShareQuest(true, nil) == true)
 check("a solid quest log keeps its background", JustLevelUI.BackdropAlpha(0.94, 0) == 0.94)
@@ -1386,6 +1444,8 @@ check("a missing transparency is solid", JustLevelUI.BackdropAlpha(0.95) == 0.95
 check("scroll stays inside the list", JustLevelFilter.ScrollBy(10, 1, 100, 36) == 0)
 check("scroll moves down the list", JustLevelFilter.ScrollBy(0, -1, 100, 36) == 36)
 check("scroll stops at the end", JustLevelFilter.ScrollBy(90, -1, 100, 36) == 100)
+end
+finishedChainChecks()
 
 local function routeStrategyChecks()
 local function spot(id, kind, x)
