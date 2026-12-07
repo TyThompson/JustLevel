@@ -528,17 +528,20 @@ local function checkProfessionFolders()
             Alchemy = { name = "Alchemy", rank = 60, maxRank = 75, active = true },
             Cooking = { name = "Cooking", rank = 20, maxRank = 75, active = true },
             Mining = { name = "Mining", rank = 40, maxRank = 75, active = false },
+            Enchanting = { name = "Enchanting", rank = 300, maxRank = 300, active = true },
         },
     }
     local tree = JustLevelGuides.Query("", learned)
     local activeNames, profHeader = guidesUntilHeader(tree, "Professions")
     local inactiveNames, inactiveHeader = guidesUntilHeader(tree, "Inactive")
+    local completedNames = guidesUntilHeader(tree, "Completed")
     check("learned professions are listed by name", profHeader and profHeader.open and activeNames[1] == "Alchemy" and activeNames[2] == "Cooking" and #activeNames == 2)
     check("inactive starts closed", inactiveHeader and not inactiveHeader.open and inactiveHeader.depth == 1 and #inactiveNames == 0)
+    check("a maxed profession is listed under Completed", hasName(completedNames, "Enchanting") and not hasName(activeNames, "Enchanting"))
 
     local opened = JustLevelGuides.Query("", learned, nil, { ["Professions/Inactive"] = true })
     local openedInactive = guidesUntilHeader(opened, "Inactive")
-    check("inactive holds the other professions", openedInactive[1] == "Blacksmithing" and hasName(openedInactive, "Mining") and hasName(openedInactive, "First Aid") and not hasName(openedInactive, "Alchemy") and not hasName(openedInactive, "Cooking") and #openedInactive == 10)
+    check("inactive holds the other professions", openedInactive[1] == "Blacksmithing" and hasName(openedInactive, "Mining") and hasName(openedInactive, "First Aid") and not hasName(openedInactive, "Alchemy") and not hasName(openedInactive, "Cooking") and not hasName(openedInactive, "Enchanting") and #openedInactive == 9)
 
     local alchemyRow, miningRow, smithRow
     for i = 1, #opened do
@@ -568,6 +571,34 @@ local function checkProfessionFolders()
         end
     end
     check("a closed folder hides its guides", sawExtra and not sawBag)
+
+    local maxedProf = {
+        class = "WARRIOR",
+        race = "Human",
+        faction = "Alliance",
+        professions = {
+            Alchemy = { name = "Alchemy", rank = 300, maxRank = 300, active = true },
+            Cooking = { name = "Cooking", rank = 200, maxRank = 225, active = true },
+            Mining = { name = "Mining", rank = 300, maxRank = 300, active = false },
+        },
+    }
+    local maxedTree = JustLevelGuides.Query("", maxedProf, {})
+    local maxedActive = guidesUntilHeader(maxedTree, "Professions")
+    local maxedDone = guidesUntilHeader(maxedTree, "Completed")
+    check("a maxed profession leaves Professions", not hasName(maxedActive, "Alchemy") and hasName(maxedActive, "Cooking"))
+    check("a maxed profession is under Completed", hasName(maxedDone, "Alchemy") and hasName(maxedDone, "Mining"))
+    check("a finished profession card keeps Professions", JustLevelUI.GuideSection(JustLevelGuides.ById("prof-alchemy")) == "Professions")
+    local alchemyDoneRow
+    for i = 1, #maxedTree do
+        if maxedTree[i].guide and maxedTree[i].guide.id == "prof-alchemy" then
+            alchemyDoneRow = maxedTree[i]
+            break
+        end
+    end
+    check("a finished profession keeps its rank blurb", alchemyDoneRow and alchemyDoneRow.blurb == "300 / 300")
+    local alchemySearch = JustLevelGuides.Query("alchemy", maxedProf, {})
+    check("search finds a maxed profession under Completed",
+        alchemySearch[1].text == "Completed" and alchemySearch[2].guide.id == "prof-alchemy")
 
     local profCount = 0
     for i = 1, #JustLevelGuides.LIST do
@@ -1297,7 +1328,7 @@ local function everyQuest()
     return true
 end
 check("dynamic stays in Leveling", hasId(sectionIds(human, everyQuest, "Leveling"), "dynamic"))
-check("professions stay put", hasId(sectionIds(human, everyQuest, "Professions"), "prof-alchemy"))
+check("open professions stay put", hasId(sectionIds(human, everyQuest, "Professions"), "prof-alchemy"))
 check("a dungeon guide stays in its bracket", hasId(sectionIds(human, everyQuest, "1-19"), "rfc")
     and not hasId(sectionIds(human, everyQuest, "Completed"), "rfc"))
 check("a fully finished extra list drops the section", #sectionIds(human, everyQuest, "Extra") == 0)

@@ -3,7 +3,8 @@
 -- Extra guides live in Extra/. Profession guides live in Professions/. Attune guides live in Attune/.
 -- Extra holds toys and the quest chains that award a bag of 14 slots or more.
 -- Each of those guides carries the reward item's icon for the list and its tab.
--- Professions lists the ones this character has. The rest sit in Inactive.
+-- Professions lists the ones this character has. A profession at 300 sits in Completed.
+-- The rest sit in Inactive.
 
 JustLevelGuides = JustLevelGuides or {}
 
@@ -485,7 +486,7 @@ end
 -- player limits class chains to that character. Without one, class chains stay hidden.
 -- done is a questId set or a function. Omit it to ask the quest log.
 -- folders remembers which folders are open. Inactive starts closed.
--- A finished chain leaves its section and is listed under Completed.
+-- A finished chain or a maxed profession leaves its section and is listed under Completed.
 function JustLevelGuides.Query(text, player, done, folders)
     local needle = string.lower(text or "")
     local searching = needle ~= ""
@@ -540,7 +541,14 @@ function JustLevelGuides.Query(text, player, done, folders)
     end
     local finished = buckets["Completed"]
     if finished and #finished > 0 and addFolder(rows, "Completed", 0, "Completed", folders, searching) then
-        addGuides(rows, finished, 1)
+        for j = 1, #finished do
+            local guide = finished[j]
+            if guide.profession then
+                addProfession(rows, guide, 1, player)
+            else
+                rows[#rows + 1] = { kind = "guide", guide = guide, depth = 1 }
+            end
+        end
     end
     return rows
 end
@@ -1112,10 +1120,22 @@ end
 -- A chain is finished when every quest the character has to turn in is turned in.
 -- Faction splits count the side this character walks, which is the same end
 -- the step list uses. done is a questId set, a function, or nil to ask the log.
--- Guides without a fixed chain, such as Dynamic, stay unfinished.
+-- A profession is finished once its skill cap is 300. Guides without a fixed
+-- chain, such as Dynamic, stay unfinished.
 function JustLevelGuides.IsFinished(guide, player, done)
     if type(guide) ~= "table" then
         return false
+    end
+    if guide.profession then
+        local known = type(player) == "table" and player.professions
+        if type(known) ~= "table" then
+            return false
+        end
+        local skill = known[guide.profession]
+        if type(skill) ~= "table" then
+            return false
+        end
+        return (tonumber(skill.maxRank) or 0) >= 300
     end
     if type(guide.quests) == "table" and #guide.quests > 0 then
         local ids = {}
