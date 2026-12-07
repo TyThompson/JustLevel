@@ -1,0 +1,10 @@
+<!--
+	Key Bindings → JustLevel
+	Assign a key, then press it to score the route now.
+	This file is loaded automatically; do not list it in the TOC.
+-->
+<Bindings>
+	<Binding name="JUSTLEVEL_RECALCULATE" header="JUSTLEVEL">
+		JustLevelBindingRecalculate();
+	</Binding>
+</Bindings>
