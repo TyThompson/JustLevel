@@ -90,6 +90,40 @@ check("turning in the red crystal unlocks as water cascades",
         playerLevel = 20,
         done = function(id) return id == 4811 end,
     }))
+
+local apple = JustLevelFilter.WithExtraPrequests(91738, { requiredLevel = 7 })
+check("an apple treat records the applejack still", apple.preSingle and apple.preSingle[1] == 91736)
+check("an apple treat stays locked until the still is flagged complete",
+    not accept(apple, { done = function() return false end }))
+check("a finished applejack still unlocks an apple treat",
+    accept(apple, { done = function(id) return id == 91736 end }))
+local function canGetStill(id) return id == 91736 end
+local function cannotGet() return false end
+local locked = { preSingle = { 91736 } }
+local unfinished = {
+    playerLevel = 20,
+    raceMask = 1,
+    classMask = 1,
+    done = function() return false end,
+}
+local stillInstead = JustLevelFilter.PrerequisitePickups(locked, unfinished, canGetStill)
+check("a placeable previous quest replaces an apple treat",
+    stillInstead and stillInstead[1] == 91736 and #stillInstead == 1)
+check("no place for the previous quest hides an apple treat",
+    JustLevelFilter.PrerequisitePickups(locked, unfinished, cannotGet) == nil)
+check("a finished prerequisite does not need a stand-in",
+    JustLevelFilter.PrerequisitePickups(locked, { done = function(id) return id == 91736 end }, canGetStill) == nil)
+check("a race block does not offer the previous quest",
+    JustLevelFilter.PrerequisitePickups({ races = 2, preSingle = { 91736 } }, unfinished, canGetStill) == nil)
+local function canGetBoth(id) return id == 201 or id == 202 end
+local both = JustLevelFilter.PrerequisitePickups({ preGroup = { 201, 202 } }, unfinished, canGetBoth)
+check("every grouped prerequisite must be placeable",
+    both and both[1] == 201 and both[2] == 202)
+check("one unplaceable grouped prerequisite hides the follow-up",
+    JustLevelFilter.PrerequisitePickups({ preGroup = { 201, 202 } }, unfinished, canGetStill) == nil)
+local oneOf = JustLevelFilter.PrerequisitePickups({ preSingle = { 201, 91736 } }, unfinished, canGetStill)
+check("one placeable single prerequisite is enough",
+    oneOf and oneOf[1] == 91736 and #oneOf == 1)
 check("an exclusive quest in the log blocks", not accept({ exclusive = { 50 } }))
 check("a parent quest must be in the log", not accept({ parent = 77 }))
 check("an active parent allows the child", accept({ parent = 50 }))
