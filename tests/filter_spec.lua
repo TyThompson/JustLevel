@@ -1743,7 +1743,7 @@ local preview = JustLevelFilter.RoutePreview({
     { title = "Darkshire", kind = "turnin", unlocksFollowUp = true },
     { title = "Rotting Orchard", kind = "kill" },
 }, 3)
-check("the chain preview names the next stops", preview == "1. Kill worgens → 2. Darkshire (unlocks follow-up) → 3. Rotting Orchard")
+check("the chain preview names the next stops", preview == "1. Kill worgens\n2. Darkshire (unlocks follow-up)\n3. Rotting Orchard")
 
 local matrix = JustLevelFilter.TravelMatrix({
     { map = 1, x = 0, y = 0 },
