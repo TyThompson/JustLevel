@@ -2393,6 +2393,22 @@ check("the pickup turn-in stays after its objective", handAt and objAt and objAt
 check("the pickup turn-in is not before the objective you already have", handAt and haveAt and haveAt < handAt)
 check("the giver is the first stop when it is on the way out", woven[1].kind == "pickup")
 
+function checkWeavePauses()
+    local pauses = 0
+    JustLevelFilter.SpliceQuestChains(mandatory, {
+        {
+            questId = 8,
+            start = spot(8, "pickup", 10),
+            objectives = { spot(8, "kill", 30) },
+            turnin = spot(8, "turnin", 0),
+        },
+    }, here, alongX, 4, nil, function()
+        pauses = pauses + 1
+    end)
+    check("weaving a pickup pauses between pathing hops", pauses > 0)
+end
+checkWeavePauses()
+
 local kept = JustLevelFilter.SpliceQuestChains(mandatory, {
     {
         questId = 7,

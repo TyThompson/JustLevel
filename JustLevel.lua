@@ -780,9 +780,9 @@ function JustLevel.Rebuild()
     elseif C_Timer and C_Timer.After and not routeContinue then
         -- The beam still owes the pathing addon some travel times. One slice per frame.
         continueRebuild()
-        note = "still routing"
+        note = (meta and meta.scanNote) or "still routing"
     elseif routing then
-        note = "still routing"
+        note = (meta and meta.scanNote) or "still routing"
     end
     if JustLevelArrow and JustLevelArrow.Refresh then
         JustLevelArrow.Refresh()

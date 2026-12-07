@@ -1768,7 +1768,7 @@ local function placeAt(path, origin, index)
     return path[index]
 end
 
-local function cheapestInsert(path, origin, detour, travel)
+local function cheapestInsert(path, origin, detour, travel, onStep)
     local bestExtra, bestPos = math.huge, 1
     local n = #path
     for insertAt = 1, n + 1 do
@@ -1783,6 +1783,9 @@ local function cheapestInsert(path, origin, detour, travel)
         if extra < 0 then extra = 0 end
         if extra < bestExtra then
             bestExtra, bestPos = extra, insertAt
+        end
+        if type(onStep) == "function" then
+            onStep()
         end
     end
     return bestExtra, bestPos
@@ -2037,7 +2040,7 @@ end
 
 -- Insert dungeon pickups where the extra travel stays under capSeconds.
 -- The XP-per-hour order of the world steps is kept; pickups are detours.
-function JustLevelFilter.SpliceDetours(path, detours, origin, travel, capSeconds)
+function JustLevelFilter.SpliceDetours(path, detours, origin, travel, capSeconds, onStep)
     local result = {}
     for i = 1, #path do
         result[i] = path[i]
@@ -2052,7 +2055,7 @@ function JustLevelFilter.SpliceDetours(path, detours, origin, travel, capSeconds
         guard = guard - 1
         local bestIndex, bestExtra, bestPos
         for i = 1, #pending do
-            local extra, pos = cheapestInsert(result, origin, pending[i], travel)
+            local extra, pos = cheapestInsert(result, origin, pending[i], travel, onStep)
             if extra <= capSeconds and (not bestExtra or extra < bestExtra) then
                 bestIndex, bestExtra, bestPos = i, extra, pos
             end
@@ -2943,13 +2946,16 @@ function JustLevelFilter.StepBestPath(job, budgetMs, clock)
     return path, job.seconds, true
 end
 
-local function stampHops(path, origin, travel)
+local function stampHops(path, origin, travel, onStep)
     local total, cursor = 0, origin
     for i = 1, #path do
         local hop = hopSeconds(travel, cursor, path[i])
         path[i].hopSeconds = hop
         total = total + hop
         cursor = path[i]
+        if type(onStep) == "function" then
+            onStep()
+        end
     end
     return total
 end
@@ -2975,11 +2981,14 @@ local SEARCH_STOPS = 3
 local SEARCH_STEPS = 12
 local PICKUP_POOL = 16
 
-local function travelOf(nodes, origin, travel)
+local function travelOf(nodes, origin, travel, onStep)
     local total, cursor = 0, origin
     for i = 1, #nodes do
         total = total + hopSeconds(travel, cursor, nodes[i])
         cursor = nodes[i]
+        if type(onStep) == "function" then
+            onStep()
+        end
     end
     return total
 end
@@ -3030,7 +3039,7 @@ local function mergeChain(path, head, slots, tail)
     return withTail
 end
 
-local function bestMerge(path, origin, stops, travel)
+local function bestMerge(path, origin, stops, travel, onStep)
     local headLen = math.min(#path, SEARCH_STEPS)
     local slotMax = headLen + 1
     local limit = math.min(#stops, SEARCH_STOPS)
@@ -3041,13 +3050,13 @@ local function bestMerge(path, origin, stops, travel)
     for i = limit + 1, #stops do
         tail[#tail + 1] = stops[i]
     end
-    local base = travelOf(path, origin, travel)
+    local base = travelOf(path, origin, travel, onStep)
     local bestExtra, bestPath = math.huge, nil
     local slots = {}
     local function walk(idx, minSlot)
         if idx > #head then
             local merged = mergeChain(path, head, slots, tail)
-            local extra = travelOf(merged, origin, travel) - base
+            local extra = travelOf(merged, origin, travel, onStep) - base
             if extra < 0 then
                 extra = 0
             end
@@ -3068,7 +3077,8 @@ end
 -- Weave pickup quests into a route where the extra walk is smallest.
 -- Each pickup keeps start, then objectives, then turn-in.
 -- `limit` is how many quests to add. `capSeconds` drops a detour that is longer.
-function JustLevelFilter.SpliceQuestChains(path, quests, origin, travel, limit, capSeconds)
+-- `onStep` runs after each pathing hop so the weave can yield between them.
+function JustLevelFilter.SpliceQuestChains(path, quests, origin, travel, limit, capSeconds, onStep)
     local result = {}
     for i = 1, #(path or {}) do
         result[i] = path[i]
@@ -3099,6 +3109,9 @@ function JustLevelFilter.SpliceQuestChains(path, quests, origin, travel, limit, 
                 hop = hopSeconds(travel, origin, stops[1]),
                 id = id,
             }
+            if type(onStep) == "function" then
+                onStep()
+            end
         end
     end
     table.sort(ranked, function(a, b)
@@ -3118,7 +3131,7 @@ function JustLevelFilter.SpliceQuestChains(path, quests, origin, travel, limit, 
             local quest = pending[i]
             local stops = stopsOf(quest)
             local cap = tonumber(quest.capSeconds) or capSeconds
-            local extra, merged = bestMerge(result, origin, stops, travel)
+            local extra, merged = bestMerge(result, origin, stops, travel, onStep)
             local id = tonumber(quest.questId) or 0
             if extra and extra <= cap and (not bestExtra or extra < bestExtra - 1e-9
                 or (math.abs(extra - bestExtra) <= 1e-9 and id < bestId)) then
@@ -3132,6 +3145,6 @@ function JustLevelFilter.SpliceQuestChains(path, quests, origin, travel, limit, 
         table.remove(pending, bestAt)
         added = added + 1
     end
-    stampHops(result, origin, travel)
+    stampHops(result, origin, travel, onStep)
     return result
 end

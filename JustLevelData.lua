@@ -1895,7 +1895,7 @@ end
 -- One pass over QuestieDB, cached for the session. Level and zone are enough
 -- to throw out quests before the heavier acceptance reads.
 local questRows
-local function questIndex()
+local function questIndex(tick)
     if questRows then
         return questRows
     end
@@ -1918,6 +1918,9 @@ local function questIndex()
                 level = (type(level) == "number") and level or 0,
                 zone = (type(zone) == "number") and zone or 0,
             }
+        end
+        if type(tick) == "function" then
+            tick()
         end
     end
     if #rows == 0 then
@@ -3228,20 +3231,79 @@ local function continueBest(job)
         budget = JustLevelFilter.FRAME_BUDGET_MS
         clock = debugprofilestop
     end
+    local sliceStarted = type(clock) == "function" and clock() or nil
     local path, _, done = JustLevelFilter.StepBestPath(job.solver, budget, clock)
     local ordered = path or {}
-    if done then
-        ordered = JustLevelFilter.SpliceQuestChains(ordered, job.optional or {}, job.origin, travel, 4)
-        -- An unlearned flight path joins the route when the extra walk is short.
-        -- Known paths stay out; those are cached once a flight master is opened.
-        if JustLevelFlights and JustLevelFlights.Detours then
-            local detours = JustLevelFlights.Detours(job.faction, job.class, job.origin, ordered)
-            if #detours > 0 then
-                ordered = JustLevelFilter.SpliceDetours(
-                    ordered, detours, job.origin, travel, JustLevelFlights.DETOUR_SECONDS
-                )
+    local function sliceSpent()
+        if type(sliceStarted) ~= "number" or type(clock) ~= "function" or type(budget) ~= "number" then
+            return false
+        end
+        local now = clock()
+        return type(now) == "number" and (now - sliceStarted) >= budget
+    end
+    -- The beam is done. Weaving pickups asks the pathing addon again, so that
+    -- waits for its own slices instead of riding the frame that finished the search.
+    if done and not job.spliced then
+        if not job.spliceCo and sliceSpent() then
+            done = false
+            job.weaveNote = "weaving pickups"
+        else
+            if not job.spliceCo then
+                job.splicePath = ordered
+                job.spliceCo = coroutine.create(function()
+                    local function currentTravel(from, to)
+                        local fn = job.weaveTravel
+                        if type(fn) ~= "function" then
+                            return 2400
+                        end
+                        return fn(from, to)
+                    end
+                    local function tick()
+                        if type(job.spliceStarted) ~= "number" or type(job.spliceClock) ~= "function" then
+                            return
+                        end
+                        local now = job.spliceClock()
+                        if type(now) == "number" and (now - job.spliceStarted) >= (job.spliceBudget or JustLevelFilter.FRAME_BUDGET_MS or 4) then
+                            coroutine.yield()
+                        end
+                    end
+                    local woven = JustLevelFilter.SpliceQuestChains(
+                        job.splicePath, job.optional or {}, job.origin, currentTravel, 4, nil, tick
+                    )
+                    -- An unlearned flight path joins the route when the extra walk is short.
+                    -- Known paths stay out; those are cached once a flight master is opened.
+                    if JustLevelFlights and JustLevelFlights.Detours then
+                        local detours = JustLevelFlights.Detours(job.faction, job.class, job.origin, woven)
+                        if #detours > 0 then
+                            woven = JustLevelFilter.SpliceDetours(
+                                woven, detours, job.origin, currentTravel, JustLevelFlights.DETOUR_SECONDS, tick
+                            )
+                        end
+                    end
+                    job.splicePath = woven
+                end)
+            end
+            job.weaveTravel = travel
+            job.spliceClock = clock
+            job.spliceBudget = budget
+            job.spliceStarted = sliceStarted
+            local ok, err = coroutine.resume(job.spliceCo)
+            if not ok then
+                routeJob = nil
+                error(err)
+            end
+            if coroutine.status(job.spliceCo) ~= "dead" then
+                ordered = job.splicePath or ordered
+                done = false
+                job.weaveNote = "weaving pickups"
+            else
+                ordered = job.splicePath or ordered
+                job.spliced = true
+                job.weaveNote = nil
+                routeJob = nil
             end
         end
+    elseif done then
         routeJob = nil
     end
     local steps = {}
@@ -3275,6 +3337,11 @@ local function continueBest(job)
     local meta = metaFor(job.guide, nil, note, job.playerLevel)
     if not done then
         meta.routing = true
+        if job.weaveNote then
+            -- Leave the list on screen while pickups are woven in.
+            meta.scanning = true
+            meta.scanNote = job.weaveNote
+        end
     elseif job.scoreFar then
         meta.scoredFar = true
     end
@@ -3869,7 +3936,7 @@ function JustLevelData.Build(settings)
             tick()
         end
     else
-        local rows = questIndex()
+        local rows = questIndex(tick)
         if rows then
             for i = 1, #rows do
                 local row = rows[i]
@@ -3964,6 +4031,7 @@ function JustLevelData.Build(settings)
         return nil
     end
     local function allowLookahead(questId, depth)
+        tick()
         if known[questId] or inLog[questId] or isCompleted(questId) then
             return false
         end
