@@ -486,7 +486,8 @@ end
 
 -- Share only when the quest can be pushed. Abandon is every quest in the log.
 -- Skip is any step that can be set aside. A step already set aside says Unskip.
-function JustLevelFilter.QuestMenu(inLog, pushable, canSkip, skipped)
+-- Copy Wowhead URL is any step whose quest the site can open.
+function JustLevelFilter.QuestMenu(inLog, pushable, canSkip, skipped, canLink)
     local options = {}
     if inLog then
         if pushable then
@@ -497,7 +498,87 @@ function JustLevelFilter.QuestMenu(inLog, pushable, canSkip, skipped)
     if canSkip then
         options[#options + 1] = skipped and "Unskip" or "Skip"
     end
+    if canLink then
+        options[#options + 1] = "Copy Wowhead URL"
+    end
     return options
+end
+
+-- Wowhead Forever addresses are type=id/slug. Summon Imp is
+-- https://www.wowhead.com/forever/spell=688/summon-imp
+-- The slug is the name in lowercase, apostrophes removed, and every other
+-- gap turned into a single hyphen. A missing name still links the id.
+function JustLevelFilter.WowheadSlug(name)
+    if type(name) ~= "string" then
+        return nil
+    end
+    local slug = name:lower():gsub("'", "")
+    slug = slug:gsub("[^%w]+", "-"):gsub("^-+", ""):gsub("-+$", "")
+    if slug == "" then
+        return nil
+    end
+    return slug
+end
+
+function JustLevelFilter.WowheadUrl(kind, id, name)
+    if type(kind) ~= "string" or not kind:match("^[%a]+$") then
+        return nil
+    end
+    id = tonumber(id)
+    if not id or id <= 0 or id ~= math.floor(id) then
+        return nil
+    end
+    local url = "https://www.wowhead.com/forever/" .. kind .. "=" .. tostring(id)
+    local slug = JustLevelFilter.WowheadSlug(name)
+    if slug then
+        url = url .. "/" .. slug
+    end
+    return url
+end
+
+-- Names the abandon dialog will print. A classic client hands back one string.
+-- A list of names is joined. Blank entries are left out.
+function JustLevelFilter.AbandonItemList(names)
+    if type(names) == "string" then
+        if names == "" then
+            return nil
+        end
+        return names
+    end
+    if type(names) ~= "table" then
+        return nil
+    end
+    local parts = {}
+    for i = 1, #names do
+        local name = names[i]
+        if type(name) == "string" and name ~= "" then
+            parts[#parts + 1] = name
+        end
+    end
+    if #parts == 0 then
+        return nil
+    end
+    return table.concat(parts, ", ")
+end
+
+-- The game's abandon dialog formats the quest name into its text. A missing
+-- name makes that format fail and the popup never appears. Items use the
+-- dialog that warns they will be destroyed. hadItems covers a quest whose
+-- item names are not loaded yet.
+function JustLevelFilter.AbandonPrompt(title, items, hadItems)
+    if type(title) ~= "string" or title == "" then
+        title = "this quest"
+    end
+    if type(items) ~= "string" or items == "" then
+        items = nil
+    end
+    if not items and hadItems then
+        items = "quest items"
+    end
+    if items then
+        return "ABANDON_QUEST_WITH_ITEMS", title, items
+    end
+    return "ABANDON_QUEST", title, nil
 end
 
 function JustLevelFilter.ScrollBy(current, delta, range, step)

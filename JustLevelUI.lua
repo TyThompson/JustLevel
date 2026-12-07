@@ -4028,21 +4028,197 @@ local function shareQuest(questId)
     end
 end
 
-local function abandonQuest(questId)
-    if not selectQuest(questId) then
+-- The quest map selects the quest, marks it for abandon, then opens the
+-- game's confirm dialog with the quest name filled in. The dialog text is a
+-- format string, so a missing name errors inside the popup and the click
+-- looks like it did nothing. SelectQuestLogEntry uses a different index list
+-- and is left out of this path.
+local function abandonQuest(questId, fallbackTitle)
+    if type(questId) ~= "number" or questId <= 0 then
         return
     end
-    if C_QuestLog and C_QuestLog.SetAbandonQuest then
+    local previous
+    local modern = C_QuestLog and C_QuestLog.SetSelectedQuest and C_QuestLog.SetAbandonQuest
+    if modern then
+        if C_QuestLog.GetSelectedQuest then
+            local ok, selected = pcall(C_QuestLog.GetSelectedQuest)
+            if ok and type(selected) == "number" then
+                previous = selected
+            end
+        end
+        pcall(C_QuestLog.SetSelectedQuest, questId)
         pcall(C_QuestLog.SetAbandonQuest)
-    elseif SetAbandonQuest then
-        SetAbandonQuest()
-    end
-    if StaticPopup_Show then
-        pcall(StaticPopup_Show, "ABANDON_QUEST")
+    elseif selectQuest(questId) then
+        if SetAbandonQuest then
+            SetAbandonQuest()
+        end
+    else
         return
     end
-    if AbandonQuest then
-        AbandonQuest()
+
+    local marked = questId
+    if C_QuestLog and C_QuestLog.GetAbandonQuest then
+        local ok, id = pcall(C_QuestLog.GetAbandonQuest)
+        if ok and type(id) == "number" and id > 0 then
+            marked = id
+        end
+    end
+    -- A different quest was marked. Do not open a dialog that would drop that one.
+    if marked ~= questId then
+        if type(previous) == "number" and previous > 0 and C_QuestLog and C_QuestLog.SetSelectedQuest then
+            pcall(C_QuestLog.SetSelectedQuest, previous)
+        end
+        return
+    end
+
+    local function firstText(...)
+        for i = 1, select("#", ...) do
+            local value = select(i, ...)
+            if type(value) == "string" and value ~= "" then
+                return value
+            end
+        end
+        return nil
+    end
+
+    local title
+    if QuestUtils_GetQuestName then
+        local ok, value = pcall(QuestUtils_GetQuestName, marked)
+        if ok then
+            title = firstText(value)
+        end
+    end
+    if not title and C_QuestLog and C_QuestLog.GetTitleForQuestID then
+        local ok, value = pcall(C_QuestLog.GetTitleForQuestID, marked)
+        if ok then
+            title = firstText(value)
+        end
+    end
+    if not title and GetAbandonQuestName then
+        title = firstText(GetAbandonQuestName())
+    end
+    title = title or firstText(fallbackTitle)
+
+    local itemNames
+    local hadItems = false
+    if C_QuestLog and C_QuestLog.GetAbandonQuestItems then
+        local ok, ids = pcall(C_QuestLog.GetAbandonQuestItems)
+        if ok and type(ids) == "table" and #ids > 0 then
+            hadItems = true
+            local names = {}
+            for i = 1, #ids do
+                local name
+                if C_Item and C_Item.GetItemNameByID then
+                    local named, value = pcall(C_Item.GetItemNameByID, ids[i])
+                    if named then
+                        name = firstText(value)
+                    end
+                end
+                if not name and GetItemInfo then
+                    name = firstText(GetItemInfo(ids[i]))
+                end
+                if name then
+                    names[#names + 1] = name
+                end
+            end
+            itemNames = names
+        end
+    end
+    if not hadItems and GetAbandonQuestItems then
+        local listed = GetAbandonQuestItems()
+        if type(listed) == "string" and listed ~= "" then
+            hadItems = true
+            itemNames = listed
+        end
+    end
+
+    local which, promptTitle, extra = JustLevelFilter.AbandonPrompt(
+        title,
+        JustLevelFilter.AbandonItemList(itemNames),
+        hadItems
+    )
+    if StaticPopup_Show then
+        if StaticPopup_Hide then
+            if which == "ABANDON_QUEST" then
+                StaticPopup_Hide("ABANDON_QUEST_WITH_ITEMS")
+            else
+                StaticPopup_Hide("ABANDON_QUEST")
+            end
+        end
+        pcall(StaticPopup_Show, which, promptTitle, extra)
+    end
+    if modern and type(previous) == "number" and previous > 0 and previous ~= questId then
+        pcall(C_QuestLog.SetSelectedQuest, previous)
+    end
+end
+
+local function copyWowheadUrl(step)
+    if type(step) ~= "table" then
+        return
+    end
+    local name = step.title
+    if C_QuestLog and C_QuestLog.GetTitleForQuestID and type(step.questId) == "number" then
+        local ok, title = pcall(C_QuestLog.GetTitleForQuestID, step.questId)
+        if ok and type(title) == "string" and title ~= "" then
+            name = title
+        end
+    end
+    local url = JustLevelFilter.WowheadUrl("quest", step.questId, name)
+    if not url then
+        return
+    end
+    if type(CopyToClipboard) == "function" then
+        local ok, length = pcall(CopyToClipboard, url)
+        if ok and type(length) == "number" and length > 0 then
+            if DEFAULT_CHAT_FRAME then
+                DEFAULT_CHAT_FRAME:AddMessage("|cffd4b44aJustLevel|r  Wowhead URL copied.")
+            end
+            return
+        end
+    end
+    if StaticPopupDialogs and not StaticPopupDialogs["JUSTLEVEL_WOWHEAD_URL"] then
+        StaticPopupDialogs["JUSTLEVEL_WOWHEAD_URL"] = {
+            text = "Press Ctrl+C to copy this Wowhead URL.",
+            button1 = CLOSE or OKAY or "Close",
+            hasEditBox = 1,
+            maxLetters = 256,
+            editBoxWidth = 360,
+            OnShow = function(dialog, data)
+                local box = dialog.GetEditBox and dialog:GetEditBox()
+                if not box then
+                    return
+                end
+                box:SetText(type(data) == "string" and data or "")
+                if box.HighlightText then
+                    box:HighlightText()
+                end
+                box:SetFocus()
+            end,
+            EditBoxOnEscapePressed = function(editBox)
+                local parent = editBox.GetParent and editBox:GetParent()
+                if parent and parent.Hide then
+                    parent:Hide()
+                end
+            end,
+            EditBoxOnEnterPressed = function(editBox)
+                local parent = editBox.GetParent and editBox:GetParent()
+                if parent and parent.Hide then
+                    parent:Hide()
+                end
+            end,
+            timeout = 0,
+            whileDead = 1,
+            hideOnEscape = 1,
+            preferredIndex = 3,
+        }
+    end
+    local shown = false
+    if StaticPopupDialogs and StaticPopupDialogs["JUSTLEVEL_WOWHEAD_URL"] and StaticPopup_Show then
+        local ok, dialog = pcall(StaticPopup_Show, "JUSTLEVEL_WOWHEAD_URL", nil, nil, url)
+        shown = ok and dialog ~= nil
+    end
+    if not shown and DEFAULT_CHAT_FRAME then
+        DEFAULT_CHAT_FRAME:AddMessage("|cffd4b44aJustLevel|r  " .. url)
     end
 end
 
@@ -4103,7 +4279,8 @@ openQuestMenu = function(step)
         inLog,
         inLog and questIsPushable(questId),
         step.key and true or false,
-        step.skipped and true or false
+        step.skipped and true or false,
+        JustLevelFilter.WowheadUrl("quest", questId, step.title) ~= nil
     )
     if #options == 0 then
         hideQuestMenu()
@@ -4113,6 +4290,7 @@ openQuestMenu = function(step)
     while #questMenuButtons < #options do
         newQuestMenuButton()
     end
+    local menuWidth = 148
     for i = 1, #questMenuButtons do
         local button = questMenuButtons[i]
         local label = options[i]
@@ -4121,10 +4299,13 @@ openQuestMenu = function(step)
         else
             button:Show()
             button.label:SetText(label)
+            if label == "Copy Wowhead URL" and menuWidth < 188 then
+                menuWidth = 188
+            end
             if label == "Abandon" then
                 button.label:SetTextColor(1, 0.45, 0.4)
                 button.run = function()
-                    abandonQuest(questId)
+                    abandonQuest(questId, step.title)
                 end
             elseif label == "Skip" or label == "Unskip" then
                 if label == "Unskip" then
@@ -4137,11 +4318,18 @@ openQuestMenu = function(step)
                         onSkip(step)
                     end
                 end
-            else
+            elseif label == "Copy Wowhead URL" then
+                button.label:SetTextColor(1, 0.95, 0.8)
+                button.run = function()
+                    copyWowheadUrl(step)
+                end
+            elseif label == "Share" then
                 button.label:SetTextColor(1, 0.95, 0.8)
                 button.run = function()
                     shareQuest(questId)
                 end
+            else
+                button.run = nil
             end
             paint(button, 0.1, 0.1, 0.11, 0.9)
             button:ClearAllPoints()
@@ -4149,7 +4337,7 @@ openQuestMenu = function(step)
             button:SetPoint("TOPRIGHT", questMenu, "TOPRIGHT", -6, -6 - (i - 1) * 24)
         end
     end
-    questMenu:SetSize(148, 12 + #options * 24)
+    questMenu:SetSize(menuWidth, 12 + #options * 24)
     local x, y = 0, 0
     if GetCursorPosition then
         x, y = GetCursorPosition()
