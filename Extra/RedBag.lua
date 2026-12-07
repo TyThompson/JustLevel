@@ -41,6 +41,7 @@ JustLevelGuides.DefineExtra({
     id = "redbag",
     name = "Red Bag",
     blurb = "16-slot bag. Beach Bot through Red Bag Blues",
+    icon = "Interface\\Icons\\INV_Misc_Bag_22",
     slots = 16,
     anchor = { 84135 },
     doneNote = "Red Bag chain is finished.",

@@ -142,6 +142,7 @@ JustLevelGuides.DefineExtra({
     id = "demon",
     name = "Demon Hide Sack",
     blurb = "16-slot bag. You Are Rakh'likh, Demon",
+    icon = "Interface\\Icons\\INV_Misc_Bag_13",
     slots = 16,
     anchor = { 2783, 2784 },
     doneNote = "Demon Hide Sack chain is finished.",
