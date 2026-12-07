@@ -3281,6 +3281,214 @@ local function continueBest(job)
     return finishGuide(job.cacheKey, steps, meta)
 end
 
+-- The scan has not finished. Keep the list already on screen.
+local function scanPreview(job)
+    local meta = metaFor(job.guide, nil, "Scoring the best path.", job.playerLevel)
+    meta.routing = true
+    meta.scanning = true
+    return {}, meta
+end
+
+-- Resume a queued route calculation. One slice of the quest scan, then the
+-- beam. A slice that already used the frame budget does not start the beam.
+local function continueRoute(job)
+    if type(job) ~= "table" then
+        return {}, nil
+    end
+    if job.phase == "scan" and type(job.co) == "thread" then
+        if coroutine.status(job.co) == "dead" then
+            routeJob = nil
+            return finishGuide(job.cacheKey, {}, metaFor(job.guide, nil, "No quests in this level range.", job.playerLevel))
+        end
+        local budget, clock
+        if type(debugprofilestop) == "function" and C_Timer and C_Timer.After then
+            budget = JustLevelFilter.FRAME_BUDGET_MS
+            clock = debugprofilestop
+        end
+        job.budget = budget
+        job.clock = clock
+        job.started = type(clock) == "function" and clock() or nil
+        local ok, err = coroutine.resume(job.co)
+        if not ok then
+            routeJob = nil
+            error(err)
+        end
+        if job.phase ~= "score" then
+            return scanPreview(job)
+        end
+        if type(job.started) == "number" and type(clock) == "function" and type(budget) == "number" then
+            local now = clock()
+            if type(now) == "number" and (now - job.started) >= budget then
+                return scanPreview(job)
+            end
+        end
+    end
+    return continueBest(job)
+end
+
+-- Objectives and the turn-in for one quest already in the log.
+local function loggedStops(questId, name, level, ready, logIndex, origin, playerLevel)
+    local stops = {}
+    local function take(step)
+        if type(step) ~= "table" then
+            return
+        end
+        step.inLog = true
+        step.yards = yardsApart(origin, step)
+        stops[#stops + 1] = step
+    end
+    if not ready then
+        local objectives = objectiveSteps(questId, name, level, origin, logIndex)
+        for i = 1, #objectives do
+            take(objectives[i])
+        end
+    end
+    take(giverStep(questId, name, level, "turnin", origin))
+    local reward = stops[#stops]
+    if reward then
+        reward.xp = questXp(questId, level, playerLevel)
+    end
+    return stops
+end
+
+-- Put log changes on the list already showing. One new quest per call, so a
+-- hub of accepts is not built in a single frame. Drops are cheap and all go
+-- at once. Returns the new steps (or nil when nothing changed) and whether
+-- another quest is still waiting.
+function JustLevelData.PatchLog(steps, settings)
+    if type(steps) ~= "table" then
+        return nil, false
+    end
+    settings = settings or {}
+    if type(settings.guide) == "string" and settings.guide ~= JustLevelGuides.DYNAMIC then
+        return nil, false
+    end
+    local playerLevel = tonumber(settings.playerLevel)
+    if not playerLevel or playerLevel <= 0 then
+        playerLevel = 1
+        if UnitLevel then
+            local ok, level = pcall(UnitLevel, "player")
+            if ok and type(level) == "number" and level > 0 then
+                playerLevel = level
+            end
+        end
+    end
+    local origin = playerOrigin()
+    local travel = makeTravel(origin)
+    local inLog = {}
+    local rows = {}
+    eachLog(function(questId, info, index)
+        inLog[questId] = true
+        rows[#rows + 1] = { questId = questId, info = info, index = index }
+    end)
+
+    local current = steps
+    local changed = false
+    local leaving = {}
+    local seenLeave = {}
+    for i = 1, #current do
+        local step = current[i]
+        local id = type(step) == "table" and step.questId or nil
+        if type(id) == "number" and step.inLog and not step.skipped and not inLog[id] and not seenLeave[id] then
+            seenLeave[id] = true
+            leaving[#leaving + 1] = id
+        end
+    end
+    for i = 1, #leaving do
+        local nextSteps, dropped = JustLevelFilter.DropQuestSteps(current, leaving[i], "logged")
+        if dropped then
+            current = nextSteps
+            changed = true
+        end
+    end
+
+    local function listed(questId)
+        local count, stamp, hasInLog = 0, nil, false
+        for i = 1, #current do
+            local step = current[i]
+            if type(step) == "table" and step.questId == questId and step.inLog and not step.skipped then
+                hasInLog = true
+                if step.clientOpen ~= nil then
+                    stamp = step.clientOpen
+                end
+                if step.kind ~= "pickup" and step.kind ~= "turnin" and step.kind ~= "enter" then
+                    count = count + 1
+                end
+            end
+        end
+        return count, stamp, hasInLog
+    end
+
+    local added = false
+    local pending = false
+    for i = 1, #rows do
+        local row = rows[i]
+        local questId = row.questId
+        local info = row.info
+        if isFailed(info) then
+            local nextSteps, dropped = JustLevelFilter.DropQuestSteps(current, questId, "all")
+            if dropped then
+                current = nextSteps
+                changed = true
+            end
+        else
+            local name = questName(questId, info.title)
+            local skipped = JustLevelFilter.IsSkipped({ questId = questId }, settings.skip)
+            local level = questLevelOf(questId, info.level)
+            local avoided = questAvoided(settings, questId, name)
+                or not passesLevel(questId, level, playerLevel, settings, false)
+            if skipped or avoided then
+                if not skipped then
+                    local nextSteps, dropped = JustLevelFilter.DropQuestSteps(current, questId, "all")
+                    if dropped then
+                        current = nextSteps
+                        changed = true
+                    end
+                end
+            else
+                local ready = isReady(info, questId, row.index) or objectivesDone(questId)
+                local count, stamp, hasInLog = listed(questId)
+                local client = clientObjectives(questId)
+                local clientOpen = 0
+                local clientKnown = type(client) == "table"
+                if clientKnown then
+                    for c = 1, #client do
+                        local obj = client[c]
+                        if type(obj) == "table" and not obj.finished then
+                            clientOpen = clientOpen + 1
+                        end
+                    end
+                end
+                local need = false
+                if not hasInLog then
+                    need = true
+                elseif not ready and count == 0 and clientKnown and clientOpen > 0 and stamp ~= clientOpen then
+                    need = true
+                end
+                if need then
+                    if added then
+                        pending = true
+                        break
+                    end
+                    local stops = loggedStops(questId, name, level, ready, row.index, origin, playerLevel)
+                    for s = 1, #stops do
+                        stops[s].clientOpen = clientOpen
+                    end
+                    if #stops > 0 then
+                        current = JustLevelFilter.SpliceLoggedQuest(current, stops, origin, travel)
+                        changed = true
+                        added = true
+                    end
+                end
+            end
+        end
+    end
+    if not changed then
+        return nil, false
+    end
+    return current, pending
+end
+
 function JustLevelData.Build(settings)
     settings = settings or {}
     local playerLevel = 1
@@ -3328,7 +3536,7 @@ function JustLevelData.Build(settings)
     if routeJob and routeJob.cacheKey ~= cacheKey then
         routeJob = nil
     elseif routeJob then
-        return continueBest(routeJob)
+        return continueRoute(routeJob)
     end
 
     if selected.profession then
@@ -3376,11 +3584,36 @@ function JustLevelData.Build(settings)
     end
 
     local origin = playerOrigin()
-    local travel = makeTravel(origin)
     local dungeon = JustLevelGuides.DungeonById(guide)
     if dungeon then
         return finishGuide(cacheKey, buildDungeonGuide(dungeon, settings, origin, listTravel, playerLevel))
     end
+    -- The quest scan is one queued calculation. It yields when the frame
+    -- budget is spent, and the next Build call resumes it. A newer score
+    -- drops this job by replacing routeJob.
+    routeJob = {
+        phase = "scan",
+        cacheKey = cacheKey,
+        guide = guide,
+        playerLevel = playerLevel,
+        faction = faction,
+        class = player.class,
+        skip = settings.skip,
+        scoreFar = settings.scoreFar and true or false,
+        origin = origin,
+    }
+    local job = routeJob
+    job.co = coroutine.create(function()
+    local function tick()
+        if type(job.started) ~= "number" or type(job.clock) ~= "function" then
+            return
+        end
+        local now = job.clock()
+        if type(now) == "number" and (now - job.started) >= (job.budget or JustLevelFilter.FRAME_BUDGET_MS or 4) then
+            coroutine.yield()
+        end
+    end
+    local travel = makeTravel(origin)
     local mandatory, stubs, held = {}, {}, {}
     local inLog = {}
 
@@ -3558,6 +3791,7 @@ function JustLevelData.Build(settings)
         if plan then
             mandatory[#mandatory + 1] = plan
         end
+        tick()
     end)
 
     local ctx = acceptContext(playerLevel, inLog)
@@ -3623,8 +3857,13 @@ function JustLevelData.Build(settings)
     end
     local set = questieAvailable()
     if set then
+        local ids = {}
         for questId in pairs(set) do
-            considerAvailable(questId)
+            ids[#ids + 1] = questId
+        end
+        for i = 1, #ids do
+            considerAvailable(ids[i])
+            tick()
         end
     else
         local rows = questIndex()
@@ -3635,6 +3874,7 @@ function JustLevelData.Build(settings)
                 if JustLevelFilter.InLevelWindow(level, playerLevel, settings.levelsBelow, settings.levelsAbove) then
                     considerAvailable(row.id)
                 end
+                tick()
             end
         end
     end
@@ -3682,6 +3922,7 @@ function JustLevelData.Build(settings)
         if plan then
             optional[#optional + 1] = attachChainMeta(plan, stub.questId)
         end
+        tick()
     end
     for i = 1, math.min(16, #worldStubs) do
         local stub = worldStubs[i]
@@ -3689,6 +3930,7 @@ function JustLevelData.Build(settings)
         if plan then
             optional[#optional + 1] = attachChainMeta(plan, stub.questId)
         end
+        tick()
     end
 
     -- Unroll nextQuestInChain up to three turn-ins ahead so the route can
@@ -3772,6 +4014,7 @@ function JustLevelData.Build(settings)
                 -- The follow-up is part of the search, locked until this turn-in.
                 lookaheadPlans[#lookaheadPlans + 1] = attachChainMeta(plan, row.id)
             end
+            tick()
         end
     end
     JustLevelFilter.MarkFollowUps(mandatory)
@@ -3796,6 +4039,7 @@ function JustLevelData.Build(settings)
         end
     end
 
+    tick()
     local frontier = {}
     for i = 1, #mandatory do
         frontier[i] = mandatory[i]
@@ -3847,21 +4091,20 @@ function JustLevelData.Build(settings)
         return capped
     end
     frontier = cappedFrontier(frontier)
-    routeJob = {
-        cacheKey = cacheKey,
-        solver = JustLevelFilter.StartBestPath(frontier, origin, travel, true),
-        held = held,
-        activate = activate,
-        optional = optional,
-        far = JustLevelFilter.OrderByYards(farPlans),
-        scoreFar = scoreFar,
-        skip = settings.skip,
-        origin = origin,
-        guide = guide,
-        playerLevel = playerLevel,
-        mandatoryCount = #mandatory,
-        faction = faction,
-        class = player.class,
-    }
-    return continueBest(routeJob)
+    job.solver = JustLevelFilter.StartBestPath(frontier, origin, travel, true)
+    job.held = held
+    job.activate = activate
+    job.optional = optional
+    job.far = JustLevelFilter.OrderByYards(farPlans)
+    job.scoreFar = scoreFar
+    job.skip = settings.skip
+    job.origin = origin
+    job.guide = guide
+    job.playerLevel = playerLevel
+    job.mandatoryCount = #mandatory
+    job.faction = faction
+    job.class = player.class
+    job.phase = "score"
+    end)
+    return continueRoute(job)
 end

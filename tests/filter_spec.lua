@@ -2229,6 +2229,36 @@ local collected = {
 local keptLog, droppedLog = JustLevelFilter.DropFinishedObjectives(collected)
 check("a collected objective leaves the quest log", droppedLog and #keptLog == 3 and keptLog[1].detail == "1/4 Wolf Meat" and keptLog[2].kind == "turnin")
 check("a skipped objective stays in the quest log", keptLog[3].skipped and keptLog[3].questId == 2)
+local droppedQuest, didDrop = JustLevelFilter.DropQuestSteps({
+    { questId = 1, kind = "kill", inLog = true },
+    { questId = 2, kind = "pickup" },
+    { questId = 1, kind = "kill", inLog = true, skipped = true },
+}, 1, "logged")
+check("turning a quest in drops its logged rows", didDrop and #droppedQuest == 2 and droppedQuest[1].questId == 2)
+check("a skipped row stays when the quest leaves the log", droppedQuest[2].skipped and droppedQuest[2].questId == 1)
+local shownLog = {
+    spot(1, "pickup", 0),
+    spot(2, "kill", 10),
+    spot(2, "turnin", 0),
+    { questId = 3, kind = "kill", skipped = true, map = 1, x = 0, y = 0 },
+}
+local acceptedStops = { spot(1, "kill", 4), spot(1, "turnin", 0) }
+acceptedStops[1].inLog = true
+acceptedStops[2].inLog = true
+local spliced = JustLevelFilter.SpliceLoggedQuest(shownLog, acceptedStops, here, alongX)
+local function atKind(list, id, kind)
+    for i = 1, #list do
+        if list[i].questId == id and list[i].kind == kind then
+            return i
+        end
+    end
+    return nil
+end
+check("accepting removes the pickup", atKind(spliced, 1, "pickup") == nil)
+check("the new objective is on the quest log", atKind(spliced, 1, "kill") ~= nil)
+check("the objective stays ahead of its turn-in", atKind(spliced, 1, "kill") < atKind(spliced, 1, "turnin"))
+check("the quest you already had stays", atKind(spliced, 2, "kill") ~= nil and atKind(spliced, 2, "turnin") ~= nil)
+check("a skipped quest stays at the bottom", spliced[#spliced].skipped and spliced[#spliced].questId == 3)
 local sameLog, stillThere = JustLevelFilter.DropFinishedObjectives(keptLog)
 check("an open objective stays in the quest log", not stillThere and sameLog == keptLog)
 local _, missingDrop = JustLevelFilter.DropFinishedObjectives(nil)
@@ -3743,6 +3773,129 @@ local withoutFlight = JustLevelFilter.SpliceDetours(
 check("a cached flight path is not gathered again", flightById(withoutFlight, 4) == nil and #withoutFlight == 2)
 end
 checkFlights()
+
+function checkQuestPane()
+    local previousLog = C_QuestLog
+    local previousTimer = C_Timer
+    local previousClock = debugprofilestop
+    local previousDb = QuestDB
+    JustLevelData.Invalidate()
+    QuestDB = {
+        name = function()
+            return "Boars"
+        end,
+        objectives = function()
+            return {}
+        end,
+        questLevel = function()
+            return 5
+        end,
+        requiredLevel = function()
+            return 1
+        end,
+        finishedBy = function()
+            return nil
+        end,
+        startedBy = function()
+            return nil
+        end,
+        objectivesText = function()
+            return {}
+        end,
+    }
+    local objectives = {
+        [42] = {
+            { text = "Boar slain: 0/8", type = "monster", numFulfilled = 0, numRequired = 8, finished = false },
+        },
+        [43] = {
+            { text = "Wolf slain: 0/6", type = "monster", numFulfilled = 0, numRequired = 6, finished = false },
+        },
+    }
+    local logRows = {
+        { questID = 42, title = "Boars", isHeader = false, level = 5 },
+        { questID = 43, title = "Wolves", isHeader = false, level = 6 },
+    }
+    C_QuestLog = {
+        GetNumQuestLogEntries = function()
+            return #logRows
+        end,
+        GetInfo = function(index)
+            return logRows[index]
+        end,
+        GetQuestObjectives = function(id)
+            return objectives[id]
+        end,
+    }
+    local settings = { guide = "dynamic", levelsBelow = 10, levelsAbove = 10, playerLevel = 10 }
+    local pane = {
+        { questId = 42, kind = "pickup", title = "Boars", map = 1, x = 0, y = 0 },
+        { questId = 7, kind = "kill", title = "Other", map = 1, x = 0.2, y = 0 },
+    }
+    local patched, more = JustLevelData.PatchLog(pane, settings)
+    local function kindOf(list, id)
+        for i = 1, #(list or {}) do
+            if list[i].questId == id then
+                return list[i].kind
+            end
+        end
+        return nil
+    end
+    check("accepting one quest updates the pane", patched and kindOf(patched, 42) == "kill" and kindOf(patched, 7) == "kill")
+    check("the next accepted quest waits for the following slice", more and kindOf(patched, 43) == nil)
+    local rest = JustLevelData.PatchLog(patched, settings)
+    check("the queued quest is calculated next", rest and kindOf(rest, 43) == "kill" and kindOf(rest, 42) == "kill")
+    check("a settled quest log does not rebuild the pane", JustLevelData.PatchLog(rest, settings) == nil)
+
+    objectives[42] = {}
+    logRows = { { questID = 42, title = "Boars", isHeader = false, level = 5 } }
+    local bare = JustLevelData.PatchLog({
+        { questId = 7, kind = "kill", map = 1, x = 0, y = 0 },
+    }, settings)
+    check("an accepted quest with no objectives yet shows its turn-in", bare and kindOf(bare, 42) == "turnin")
+    objectives[42] = {
+        { text = "Boar slain: 0/8", type = "monster", numFulfilled = 0, numRequired = 8, finished = false },
+    }
+    local filled = JustLevelData.PatchLog(bare, settings)
+    check("objectives show once the log publishes them", filled and kindOf(filled, 42) == "kill")
+    local killAt, handAt
+    for i = 1, #filled do
+        if filled[i].questId == 42 and filled[i].kind == "kill" then
+            killAt = i
+        elseif filled[i].questId == 42 and filled[i].kind == "turnin" then
+            handAt = i
+        end
+    end
+    check("published objectives stay ahead of the turn-in", killAt and handAt and killAt < handAt)
+
+    logRows = {}
+    local cleared = JustLevelData.PatchLog(filled, settings)
+    check("turning the quest in takes it off the pane", cleared and kindOf(cleared, 42) == nil and kindOf(cleared, 7) == "kill")
+
+    logRows = {}
+    for i = 1, 4 do
+        logRows[i] = { questID = 100 + i, title = "Quest " .. i, isHeader = false, level = 5 }
+    end
+    local ticks = 0
+    debugprofilestop = function()
+        ticks = ticks + 1
+        if ticks == 1 then
+            return 0
+        end
+        return 50
+    end
+    C_Timer = { After = function() end }
+    JustLevelData.Invalidate()
+    local _, scanning = JustLevelData.Build({ guide = "dynamic", levelsBelow = 4, levelsAbove = 2, playerLevel = 10 })
+    check("a route score yields before it calculates every quest", scanning and scanning.scanning and scanning.routing)
+    JustLevelData.Invalidate()
+
+    C_QuestLog = previousLog
+    C_Timer = previousTimer
+    debugprofilestop = previousClock
+    QuestDB = previousDb
+    JustLevelData.Invalidate()
+end
+checkQuestPane()
 
 if fails > 0 then
     io.write(string.format("%d failed\n", fails))
