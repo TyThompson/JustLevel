@@ -40,7 +40,7 @@ function JustLevelGuides.DefineProfession(name)
     JustLevelGuides.LIST[#JustLevelGuides.LIST + 1] = {
         id = JustLevelGuides.ProfessionId(name),
         name = name,
-        blurb = "Nearest trainer or book",
+        blurb = "Closest trainer or book",
         group = "Professions",
         profession = name,
         icon = JustLevelProfessions.Icon(name),
