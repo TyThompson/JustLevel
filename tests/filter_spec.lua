@@ -1136,6 +1136,13 @@ route = JustLevelGuides.DungeonRoute(rfc, {
 check("a finished quest turns in before a closer pickup",
     route[1].key == "hand" and route[2].key == "near" and route[3].kind == "enter")
 
+route = JustLevelGuides.DungeonRoute(rfc, {
+    { key = "near", map = 1454, x = 0.2, y = 0.5, kind = "turnin" },
+    { key = "chain", map = 1454, x = 0.9, y = 0.5, kind = "turnin", beforeDungeon = true },
+}, origin, hop, nil)
+check("a dungeon chain turn-in leads a closer unrelated turn-in",
+    route[1].key == "chain" and route[2].key == "near" and route[3].kind == "enter")
+
 already = JustLevelGuides.DungeonRoute(rfc, {
     { key = "loot", map = 2437, x = 0.4, y = 0.4, kind = "item", insideDungeon = true },
     { key = "near", map = 1454, x = 0.2, y = 0.5, kind = "pickup" },
