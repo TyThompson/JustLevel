@@ -1673,9 +1673,11 @@ checkRouteStops()
 
 check("easyfind is an optional dependency", toc:find("## OptionalDeps: Questie, EasyFind, EasyFind_GPS", 1, true) ~= nil)
 check("pathing loads with the addon", toc:find("\nJustLevelPath.lua\n", 1, true) ~= nil)
+check("the pathing arrow loads with the addon", toc:find("\nJustLevelArrow.lua\n", 1, true) ~= nil)
 
 function checkPathing()
 dofile("JustLevelPath.lua")
+dofile("JustLevelArrow.lua")
 
 check("an unknown pathing addon is shortest path", JustLevelPath.Normalize("nope") == "spf" and JustLevelPath.Normalize(nil) == "spf")
 check("easyfind is a pathing choice", JustLevelPath.Normalize("EasyFind") == "easyfind" and JustLevelPath.Normalize("gps") == "easyfind")
@@ -1791,6 +1793,40 @@ JustLevelPath.Release("easyfind")
 gpsCalls = {}
 gpsHandlers.routeStarted({ mapID = 14, x = 0.2, y = 0.2 })
 check("the dropped plan is cleared when it starts", #gpsCalls == 1 and gpsCalls[1].name == "clear" and JustLevelPath.Leading() == false)
+
+gpsDest = nil
+local clock = 100
+GetTime = function()
+    return clock
+end
+JustLevelPath.Navigate("easyfind", { { map = 15, x = 0.3, y = 0.3, title = "Slow" } })
+check("a plan that has not landed yet still leads", JustLevelPath.Leading() == true)
+clock = 109
+check("a plan that never lands stops leading", JustLevelPath.Leading() == false)
+GetTime = nil
+
+check("turn delta takes the short way round", math.abs(JustLevelArrow.TurnDelta(0.1, math.pi * 2 - 0.1) - 0.2) < 0.0001)
+check("bearing faces the pin", math.abs(JustLevelArrow.Bearing(0, 0, 1, 0)) < 0.0001)
+
+ShortestPathForever = {
+    API = {
+        version = 2,
+        Guidance = function()
+            return { map = 1429, x = 0.55, y = 0.44, title = "Bend" }
+        end,
+    },
+}
+local guided = JustLevelArrow.AimPlace({ { map = 1429, x = 0.1, y = 0.2, title = "Step" } }, "spf")
+check("shortest path aims at guidance", guided and guided.source == "spf" and guided.x == 0.55 and guided.title == "Bend")
+ShortestPathForever.API.Guidance = function()
+    return nil, "paused"
+end
+local stepped = JustLevelArrow.AimPlace({ { map = 1429, x = 0.1, y = 0.2, title = "Step", routeTitle = "Wolves" } }, "spf")
+check("a quiet guidance falls back to the step", stepped and stepped.source == "step" and stepped.title == "Wolves" and stepped.x == 0.1)
+
+gpsDest = { mapID = 1431, x = 0.7, y = 0.8, name = "GPS" }
+local gpsAim = JustLevelArrow.AimPlace({ { map = 1429, x = 0.1, y = 0.2, title = "Step" } }, "easyfind")
+check("easyfind aims at its destination", gpsAim and gpsAim.source == "easyfind" and gpsAim.map == 1431 and gpsAim.title == "GPS")
 
 EasyFind = nil
 ShortestPathForever = nil

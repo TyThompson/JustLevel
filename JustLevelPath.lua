@@ -139,10 +139,12 @@ end
 
 local gpsSpot
 local gpsPending = false
+local gpsPendingAt = 0
 local gpsDrop = false
 local dropping = false
 local listened
 local onClearedByPlayer
+local PENDING_SECONDS = 8
 
 local function sameSpot(a, b)
     if type(a) ~= "table" or type(b) ~= "table" or a.mapID ~= b.mapID then
@@ -158,7 +160,15 @@ end
 local function forgetGps()
     gpsSpot = nil
     gpsPending = false
+    gpsPendingAt = 0
     gpsDrop = false
+end
+
+local function pendingTimedOut()
+    if not gpsPending or gpsPendingAt <= 0 or not GetTime then
+        return false
+    end
+    return (GetTime() - gpsPendingAt) >= PENDING_SECONDS
 end
 
 local function tellCleared()
@@ -181,6 +191,7 @@ local function onStarted(dest)
     end
     if gpsSpot and sameSpot(dest, gpsSpot) then
         gpsPending = false
+        gpsPendingAt = 0
         return
     end
     if gpsSpot or gpsPending then
@@ -272,21 +283,33 @@ function JustLevelPath.Destinations(stops)
 end
 
 function JustLevelPath.Leading()
-    if gpsPending and gpsSpot then
-        return true
-    end
     if not gpsSpot then
         return false
     end
     local api = easyApi()
     if not api then
-        return false
+        if gpsPending and pendingTimedOut() then
+            forgetGps()
+        end
+        return gpsPending and not pendingTimedOut()
     end
     local ok, dest = callAction(api, "destination")
-    if not ok then
-        return false
+    if ok and sameSpot(dest, gpsSpot) then
+        gpsPending = false
+        gpsPendingAt = 0
+        return true
     end
-    return sameSpot(dest, gpsSpot)
+    -- navigate() returns before the plan lands. Keep ownership briefly, then
+    -- give up so a failed plan can be sent again and the arrow can still aim
+    -- at the step.
+    if gpsPending then
+        if pendingTimedOut() then
+            forgetGps()
+            return false
+        end
+        return true
+    end
+    return false
 end
 
 function JustLevelPath.Navigate(id, stops)
@@ -316,6 +339,7 @@ function JustLevelPath.Navigate(id, stops)
     local last = list[#list]
     gpsSpot = { mapID = last.mapID, x = last.x, y = last.y }
     gpsPending = true
+    gpsPendingAt = GetTime and GetTime() or 0
     gpsDrop = false
     return true
 end

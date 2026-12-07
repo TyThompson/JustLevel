@@ -2831,6 +2831,15 @@ function JustLevelUI.BuildOptions()
     pathHint:SetJustifyH("LEFT")
     pathHint:SetText("Shortest Path Forever is the default. EasyFind walks the route through its GPS extension. The list still shows when the one you pick is not installed.")
 
+    local arrowCheck = addCheck(panel, "Show the pathing arrow", "arrow", -280)
+    arrowCheck:ClearAllPoints()
+    arrowCheck:SetPoint("TOPLEFT", pathHint, "BOTTOMLEFT", -28, -14)
+    local arrowHint = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+    arrowHint:SetPoint("TOPLEFT", arrowCheck, "BOTTOMLEFT", 28, -4)
+    arrowHint:SetWidth(400)
+    arrowHint:SetJustifyH("LEFT")
+    arrowHint:SetText("JustLevel draws the arrow from Shortest Path Forever's guidance or EasyFind's destination, and from the current step when those stay quiet. Drag to move it. Right-click to reset.")
+
     local fade = addSlider(panel, "Quest log transparency", "transparency", -280, {
         min = 0,
         max = 100,
@@ -2842,8 +2851,8 @@ function JustLevelUI.BuildOptions()
         end,
     })
     fade:ClearAllPoints()
-    fade:SetPoint("TOPLEFT", pathHint, "BOTTOMLEFT", -20, -20)
-    panel:SetHeight(760)
+    fade:SetPoint("TOPLEFT", arrowHint, "BOTTOMLEFT", -20, -20)
+    panel:SetHeight(820)
 
     local register = InterfaceOptions_AddCategory
     if not register and Settings then
