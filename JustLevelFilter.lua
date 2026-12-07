@@ -1533,6 +1533,22 @@ local function macroName(name)
     return name
 end
 
+-- Whether a scanned mob is still worth a kill click.
+-- `denied` is UnitIsTapDenied: true means another group tagged it, false means
+-- it is untagged, tagged by us, or a shared tap. A mob can already be in
+-- combat and still be false, so combat is ignored once the tap is known.
+-- When `denied` is nil the tap could not be read. An idle mob is kept then,
+-- and one already in combat is left alone.
+function JustLevelFilter.Untapped(denied, inCombat)
+    if denied == true then
+        return false
+    end
+    if denied == false then
+        return true
+    end
+    return inCombat ~= true
+end
+
 -- Lower `distance` is closer, in yards when the client could measure it.
 -- `band` is a fallback rank (higher is closer) used only when nobody has a distance.
 function JustLevelFilter.PickKillTarget(candidates)

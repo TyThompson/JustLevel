@@ -1671,6 +1671,13 @@ local measured = JustLevelFilter.PickKillTarget({
 })
 check("a measured mob beats one with only a band", measured and measured.unit == "nameplate1")
 check("no mobs picks none", JustLevelFilter.PickKillTarget({}) == nil)
+check("a tagged mob is left alone", not JustLevelFilter.Untapped(true, false))
+check("a tagged mob in combat is left alone", not JustLevelFilter.Untapped(true, true))
+check("a free mob is taken while it is fighting", JustLevelFilter.Untapped(false, true))
+check("an idle free mob is taken", JustLevelFilter.Untapped(false, false))
+check("an unknown tap in combat is left alone", not JustLevelFilter.Untapped(nil, true))
+check("an unknown idle tap is taken", JustLevelFilter.Untapped(nil, false))
+check("an unknown tap and combat is still taken", JustLevelFilter.Untapped(nil, nil))
 
 check("in the kill area by distance", JustLevelFilter.InKillArea("kill", true, 40, 150, false))
 check("a collect camp is in by distance", JustLevelFilter.InKillArea("item", true, 40, 150, false))
