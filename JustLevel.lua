@@ -26,6 +26,12 @@ local DEFAULTS = {
 JustLevel = JustLevel or {}
 JustLevel.skip = {}
 
+-- Key Bindings UI labels (Bindings.xml). Assign the key under Key Bindings → JustLevel.
+_G["BINDING_HEADER_JUSTLEVEL"] = "JustLevel"
+_G["BINDING_NAME_JUSTLEVEL_RECALCULATE"] = "Recalculate route"
+_G["BINDING_NAME_CLICK JustLevelCycleTarget:LeftButton"] = "Cycle targets"
+_G["BINDING_NAME_CLICK_JustLevelCycleTarget_LeftButton"] = "Cycle targets"
+
 local routeKey
 local clearedKey
 local blockedKey
@@ -143,11 +149,12 @@ local function routeSignature(stops)
         local stop = stops[i]
         local handins = stop.handins and table.concat(stop.handins, ",") or ""
         parts[#parts + 1] = string.format(
-            "%d:%.4f:%.4f:%s:%s:%s:%s:%s:%s:%s",
+            "%d:%.4f:%.4f:%s:%s:%s:%s:%s:%s:%s:%s",
             stop.map,
             stop.x,
             stop.y,
             stop.title or "",
+            stop.tooltip or "",
             stop.kind or "",
             stop.hold and "1" or "0",
             tostring(stop.radius or ""),
@@ -266,7 +273,8 @@ end
 
 -- EasyFind's target button wants the creature's name. Shortest Path uses the npc id.
 local function namedStops(steps)
-    local stops = JustLevelFilter.RouteStops(steps, routeStopLimit())
+    local showLevel = JustLevelDB and JustLevelDB.showQuestLevel and true or false
+    local stops = JustLevelFilter.RouteStops(steps, routeStopLimit(), showLevel)
     if selectedPath() ~= "easyfind" or type(steps) ~= "table" then
         return stops
     end
@@ -1677,12 +1685,7 @@ function JustLevel.Slash(text)
         return
     end
     if command == "recalc" or command == "rebuild" then
-        routeKey = nil
-        lastRouteOrigin = nil
-        lastRecalcAt = 0
-        invalidateGuideData()
-        JustLevel.Refresh(true)
-        say("Recalculating.")
+        JustLevel.Recalculate()
         return
     end
     local named = JustLevelGuides.Find(text) or JustLevelGuides.Find(command)
@@ -1702,7 +1705,27 @@ function JustLevel.Slash(text)
     say("/jl arrow toggles the pathing arrow. /jl arrow status explains it.")
     say("/jl theme lists the quest log colors. /jl fade N sets both windows.")
     say("/jl debug toggles recalculation timing in chat.")
-    say("/jl recalc scores the route now.")
+    say("/jl recalc scores the route now. Set that key under Key Bindings, JustLevel.")
+    say("Key Bindings, Cycle targets, steps through the Targets window.")
+end
+
+-- Scores the route from where you are now. /jl recalc and the key binding
+-- both call this. Which quests belong to the dungeon stays as it is, and a
+-- path already drawn to the same door stays put.
+function JustLevel.Recalculate()
+    lastRouteOrigin = nil
+    lastRecalcAt = 0
+    if JustLevelData.DropBuiltGuides then
+        JustLevelData.DropBuiltGuides()
+    else
+        invalidateGuideData()
+    end
+    JustLevel.Refresh(true)
+    say("Recalculating.")
+end
+
+function JustLevelBindingRecalculate()
+    JustLevel.Recalculate()
 end
 
 -- Automation only touches a quest the open guide is recommending.

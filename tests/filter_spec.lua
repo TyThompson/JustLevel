@@ -1121,6 +1121,18 @@ route = JustLevelGuides.DungeonRoute(rfc, {
 }, origin, hop, nil)
 check("an inside drop follows the entrance", route[1].key == "near" and route[2].kind == "enter" and route[3].key == "loot")
 
+origin.calls = 0
+route = JustLevelGuides.DungeonRoute(rfc, {
+    { key = "one", map = 2437, x = 0.2, y = 0.2, kind = "kill", insideDungeon = true },
+    { key = "two", map = 2437, x = 0.8, y = 0.8, kind = "item", insideDungeon = true },
+}, origin, function(from, to)
+    origin.calls = origin.calls + 1
+    return hop(from, to)
+end, nil)
+check("inside quests are the entrance, not extra hops",
+    route[1].kind == "enter" and route[2].key == "one" and route[3].key == "two" and origin.calls == 1)
+origin.calls = nil
+
 route = JustLevelGuides.DungeonRoute(rfc, {
     { key = "loot", map = 2437, x = 0.4, y = 0.4, kind = "item", insideDungeon = true },
     { key = "use", kind = "pickup", activateItem = true },
@@ -1382,6 +1394,30 @@ local longMacro = JustLevelFilter.KillTargetMacro(longName, false)
 check("a long name drops the retry line to fit", longMacro and #longMacro <= 255 and longMacro:find("/targetexact " .. longName, 1, true) and not longMacro:find("[noexists]", 1, true))
 check("the stored click stays on the name", JustLevelFilter.KillClick("Kurzen Commando", "nameplate4", true):find("/targetexact Kurzen Commando", 1, true))
 check("the precise click uses the nameplate", JustLevelFilter.KillClick("Kurzen Commando", "nameplate4", false):find("/target nameplate4", 1, true))
+
+function checkCycleTarget()
+    local first = JustLevelFilter.CycleTarget({ "Boar", "Wolf" }, 1, nil)
+    check("the first press starts at the first target", first and first.name == "Boar" and not first.keep and first.nextIndex == 2)
+    local second = JustLevelFilter.CycleTarget({ "Boar", "Wolf" }, first.nextIndex, first.name)
+    check("the next press moves to the next target", second and second.name == "Wolf" and not second.keep and second.nextIndex == 1)
+    local wrapped = JustLevelFilter.CycleTarget({ "Boar", "Wolf" }, second.nextIndex, second.name)
+    check("the list wraps back to the first target", wrapped and wrapped.name == "Boar" and not wrapped.keep)
+    local alone = JustLevelFilter.CycleTarget({ "Boar" }, 1, nil)
+    local again = JustLevelFilter.CycleTarget({ "Boar" }, alone.nextIndex, alone.name)
+    check("one target stays on that name so the next mob can be taken", again and again.name == "Boar" and again.keep)
+    check("an empty target list does not cycle", JustLevelFilter.CycleTarget({}, 1, nil) == nil)
+    check("a missing index starts at the first target", JustLevelFilter.CycleTarget({ "Boar", "Wolf" }, nil, nil).name == "Boar")
+    local fresh, keep = JustLevelFilter.CycleTargetMacros("Boar", true)
+    check("a kill row starts by clearing a corpse", fresh and fresh:find("/cleartarget [nocombat][dead]", 1, true) == 1)
+    check("the same kill row keeps the body so the next one can be taken", keep and not keep:find("/cleartarget [nocombat]", 1, true) and keep:find("/targetexact Boar", 1, true))
+    local npcFresh, npcKeep = JustLevelFilter.CycleTargetMacros("Innkeeper", false)
+    check("a friendly row marks a star each time", npcFresh and npcFresh == npcKeep and npcFresh:find("/tm [@target,noharm,nodead] !1", 1, true))
+    local snippet = JustLevelFilter.CYCLE_TARGET_AFTER
+    check("the cycle click keeps a repeated name", snippet:find("name == nextName", 1, true) and snippet:find('which = "keep"', 1, true))
+    check("the cycle click advances to the next row", snippet:find('self:SetAttribute("index", nextIndex)', 1, true) ~= nil)
+    check("the cycle click is valid lua", loadstring(snippet) ~= nil)
+end
+checkCycleTarget()
 
 check("a quest zone can belong to the dungeon", JustLevelGuides.Owns(rfc, 2437, nil))
 check("another zone does not", not JustLevelGuides.Owns(rfc, 40, nil))
@@ -2060,13 +2096,55 @@ function checkRouteStops()
     check("a held objective keeps its pin and radius", heldStop.hold == true and heldStop.radius == 45 and heldStop.kind == "objective" and heldStop.title == "Wolves")
     check("a held objective does not name the quest area", heldStop.questID == nil)
 
+    local worked = JustLevelFilter.RouteStop({
+        map = 1429, x = 0.5, y = 0.4,
+        title = "Gather Boar Meat", questLevel = 5,
+        detail = "Kill 8 Boars",
+        stopKind = "objective", hold = true, questId = 33,
+    }, true)
+    check("a pin is named for the work at that step", worked.title == "Kill 8 Boars")
+    check("the quest task sits on the pin tooltip with its level", worked.tooltip == "Gather Boar Meat (5)")
+
+    local quietLevel = JustLevelFilter.RouteStop({
+        map = 1429, x = 0.5, y = 0.4,
+        title = "Gather Boar Meat", questLevel = 5,
+        detail = "Kill 8 Boars",
+    })
+    check("a pin leaves the level off when tasks hide it", quietLevel.tooltip == "Gather Boar Meat")
+
+    local counted = JustLevelFilter.RouteStop({
+        map = 1429, x = 0.5, y = 0.4,
+        title = "Riverpaw Gnoll Bounty",
+        detail = "Riverpaw Gnoll slain: 2/10",
+        stopKind = "objective", hold = true,
+    })
+    check("a pin keeps the objective and drops the live count", counted.title == "Riverpaw Gnoll")
+    local countedAgain = JustLevelFilter.RouteStop({
+        map = 1429, x = 0.5, y = 0.4,
+        title = "Riverpaw Gnoll Bounty",
+        detail = "8/10 Riverpaw Gnoll",
+        stopKind = "objective", hold = true,
+    })
+    check("a later count keeps the same pin name", countedAgain.title == counted.title)
+
+    local rank = JustLevelFilter.RouteStop({
+        map = 1453, x = 0.2, y = 0.2,
+        title = "Alchemy 1 - 75",
+        detail = "Train with Lilyssia Nightbreeze here in Stormwind to go from 1 - 75 Alchemy",
+        routeTitle = "Lilyssia Nightbreeze",
+        stopKind = "talk",
+    })
+    check("a profession pin is named for the training", rank.title == "Train with Lilyssia Nightbreeze here in Stormwind to go from 1 - 75 Alchemy")
+    check("a profession pin keeps the rank on the tooltip", rank.tooltip == "Alchemy 1 - 75")
+
     local turninStop = JustLevelFilter.RouteStop({
         map = 1429, x = 50, y = 40,
-        title = "Turn in", routeTitle = "Marshal",
+        title = "Kobold Camp Cleanup", routeTitle = "Marshal",
+        detail = "Turn in to Marshal McBride",
         stopKind = "turnin", hold = false,
         questId = 33, handins = { 33, "nope" }, npcId = 197,
     })
-    check("a turn-in uses the route title and the quest", turninStop.title == "Marshal" and turninStop.questID == 33 and turninStop.kind == "turnin")
+    check("a turn-in pin is named for the hand-in", turninStop.title == "Turn in to Marshal McBride" and turninStop.tooltip == "Kobold Camp Cleanup" and turninStop.questID == 33 and turninStop.kind == "turnin")
     check("a turn-in is not a held stop", turninStop.hold == nil)
     check("percent coordinates become map fractions", turninStop.x == 0.5 and turninStop.y == 0.4)
     check("a turn-in keeps the hand-in and the npc", turninStop.handins[1] == 33 and #turninStop.handins == 1 and turninStop.npc == 197)
@@ -2118,6 +2196,34 @@ check("only questiedb is required", toc:find("## Dependencies: QuestieDB", 1, tr
 check("pathing loads with the addon", toc:find("\nJustLevelPath.lua\n", 1, true) ~= nil)
 check("the pathing arrow loads with the addon", toc:find("\nJustLevelArrow.lua\n", 1, true) ~= nil)
 check("flight paths load with the addon", toc:find("\nJustLevelFlights.lua\n", 1, true) ~= nil)
+check("the binding file stays out of the toc", not toc:find("Bindings.xml", 1, true))
+
+function checkRecalcBinding()
+    local bindingsFile = io.open("Bindings.xml", "r")
+    local bindings = bindingsFile:read("*a")
+    bindingsFile:close()
+    local _, bindingHeaders = bindings:gsub('header="JUSTLEVEL"', "")
+    check("the recalc binding is its own key bindings section", bindings:find('<Binding name="JUSTLEVEL_RECALCULATE" header="JUSTLEVEL">', 1, true) ~= nil)
+    check("the key bindings section is declared once", bindingHeaders == 1)
+    check("the recalc binding presses JustLevelBindingRecalculate", bindings:find("JustLevelBindingRecalculate();", 1, true) ~= nil)
+
+    local mainFile = io.open("JustLevel.lua", "r")
+    local main = mainFile:read("*a")
+    mainFile:close()
+    check("the key bindings menu names JustLevel", main:find('_G["BINDING_HEADER_JUSTLEVEL"] = "JustLevel"', 1, true) ~= nil)
+    check("the key bindings menu names the recalc key", main:find('_G["BINDING_NAME_JUSTLEVEL_RECALCULATE"] = "Recalculate route"', 1, true) ~= nil)
+    check("the binding handler is global", main:find("function JustLevelBindingRecalculate()", 1, true) ~= nil)
+    check("slash recalc uses the binding action", main:find("JustLevel.Recalculate()", 1, true) ~= nil)
+    check("cycle targets clicks the secure target button", bindings:find('<Binding name="CLICK JustLevelCycleTarget:LeftButton">', 1, true) ~= nil)
+    check("the key bindings menu names cycle targets", main:find('_G["BINDING_NAME_CLICK JustLevelCycleTarget:LeftButton"] = "Cycle targets"', 1, true) ~= nil)
+
+    local uiFile = io.open("JustLevelUI.lua", "r")
+    local ui = uiFile:read("*a")
+    uiFile:close()
+    check("the cycle button is the secure click target", ui:find('CreateFrame("Button", "JustLevelCycleTarget"', 1, true) ~= nil)
+    check("the cycle button uses the shared click handler", ui:find("JustLevelFilter.CYCLE_TARGET_AFTER", 1, true) ~= nil)
+end
+checkRecalcBinding()
 
 function checkPathing()
 dofile("JustLevelPath.lua")
@@ -2824,6 +2930,43 @@ function checkDungeonDrops()
     JustLevelData.DropBuiltGuides()
     JustLevelData.Build(settings)
     check("walking refreshes the three steps without reading spawns again", spawnReads == reads)
+
+    C_QuestLog = {
+        GetNumQuestLogEntries = function()
+            return 1
+        end,
+        GetInfo = function()
+            return { questID = 7000, isHeader = false, title = "Sealed Tablet", isComplete = 0 }
+        end,
+    }
+    GetNumQuestLeaderBoards = function()
+        return 1
+    end
+    GetQuestLogLeaderBoard = function()
+        return "Durgen Dirgehammer's Head: 0/1", "item", false
+    end
+    JustLevelData.Invalidate()
+    local oneQuest = JustLevelData.Build(settings)
+    local head = at(oneQuest, 7000)
+    local doorAt = kindAt(oneQuest, "enter")
+    check("a quest done in the instance is the door, not its own path",
+        head and head.insideDungeon and not head.map and doorAt and doorAt < indexOf(oneQuest, 7000))
+    local oneStops = JustLevelFilter.RouteStops(oneQuest, 8)
+    local routedHead = false
+    local routedDoor = false
+    for i = 1, #oneStops do
+        if oneStops[i].questID == 7000 then
+            routedHead = true
+        end
+        if oneStops[i].map == 1455 then
+            routedDoor = true
+        end
+    end
+    check("the route uses the entrance and skips the inside objective", routedDoor and not routedHead)
+    C_QuestLog = nil
+    GetNumQuestLeaderBoards = nil
+    GetQuestLogLeaderBoard = nil
+    JustLevelData.Invalidate()
     check("hall still has quests to do", not (select(2, JustLevelData.Build(settings)).note or ""):find("No quests", 1, true))
     local sent = JustLevelFilter.RouteStops(hall, 8)
     local sentInside = false
@@ -3036,8 +3179,37 @@ function checkDungeonDrops()
         #handedStops == 1 and handedStops[1].map == 1426 and (handedNote == nil or not handedNote:find("entrance", 1, true)))
     local aimedHand = JustLevelArrow.AimPlace(handedOnly, "spf")
     check("the arrow aims at the turn-in", aimedHand and aimedHand.map == 1426)
-    C_QuestLog = nil
 
+    local turnedIn = {
+        [96391] = true,
+        [111] = true,
+        [222] = true,
+        [7000] = true,
+        [96392] = true,
+    }
+    C_QuestLog = {
+        GetNumQuestLogEntries = function()
+            return 0
+        end,
+        GetInfo = function()
+            return nil
+        end,
+        IsQuestFlaggedCompleted = function(id)
+            return turnedIn[id] and true or false
+        end,
+    }
+    JustLevelGuides.ForgetQuestCache()
+    JustLevelData.Invalidate()
+    local clearedSteps, clearedMeta = JustLevelData.Build(settings)
+    check("a cleared hall guide has no entrance", #clearedSteps == 0)
+    check("a cleared hall guide is finished",
+        clearedMeta.finished and clearedMeta.note == "The Hall of Thanes is finished.")
+    check("a cleared hall guide is marked done", JustLevelData.DungeonFinished("hall-of-thanes"))
+    check("a cleared hall guide sits under Completed",
+        JustLevelGuides.IsFinished(JustLevelGuides.ById("hall-of-thanes"), { faction = "Alliance" }, nil))
+
+    C_QuestLog = nil
+    JustLevelGuides.ForgetQuestCache()
     IsInInstance = function()
         return true
     end
@@ -3107,7 +3279,8 @@ check("getting a flight path is a short stop", JustLevelFilter.WorkSeconds("flig
 local sentinelStop = JustLevelFilter.RouteStop(sentinel)
 check("a flight path is a place with no quest",
     sentinelStop and sentinelStop.map == 1436 and sentinelStop.questID == nil
-    and sentinelStop.title == "Sentinel Hill flight path" and sentinelStop.kind == "talk")
+    and sentinelStop.title == "Get the flight path" and sentinelStop.tooltip == "Sentinel Hill"
+    and sentinelStop.kind == "talk")
 
 local learned, learnedChanged = JustLevelFlights.Remember(emptyFlights, {
     { id = 4, name = "Sentinel Hill, Westfall", kind = "REACHABLE" },

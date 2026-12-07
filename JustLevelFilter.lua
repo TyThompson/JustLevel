@@ -1231,6 +1231,81 @@ function JustLevelFilter.KillClick(name, unit, keep)
     return JustLevelFilter.KillPlateMacro(unit) or JustLevelFilter.KillTargetMacro(name, false)
 end
 
+-- Macros for one Targets-window row. The first press clears a dead body.
+-- A later press of that same name keeps the body so the client can move on.
+function JustLevelFilter.CycleTargetMacros(name, kill)
+    if kill then
+        local fresh = JustLevelFilter.KillTargetMacro(name, false)
+        if not fresh then
+            return nil
+        end
+        return fresh, JustLevelFilter.KillTargetMacro(name, true) or fresh
+    end
+    local macro = JustLevelFilter.NpcTargetMacro(name)
+    if not macro then
+        return nil
+    end
+    return macro, macro
+end
+
+-- The press at `index` targets that row. `previous` is the name the last
+-- press targeted. The same name keeps the current body. `nextIndex` is the
+-- following press, wrapping to the first row.
+function JustLevelFilter.CycleTarget(names, index, previous)
+    if type(names) ~= "table" or #names == 0 then
+        return nil
+    end
+    index = math.floor(tonumber(index) or 1)
+    if index < 1 or index > #names then
+        index = 1
+    end
+    local name = names[index]
+    if type(name) ~= "string" or name == "" then
+        return nil
+    end
+    local nextIndex = index + 1
+    if nextIndex > #names then
+        nextIndex = 1
+    end
+    return {
+        index = index,
+        name = name,
+        keep = previous == name,
+        nextIndex = nextIndex,
+    }
+end
+
+-- Runs after the secure click, once the current macro has fired. Prepares
+-- the following row. A repeated name uses the keep macro.
+JustLevelFilter.CYCLE_TARGET_AFTER = [[
+if down and not self:GetAttribute("useOnKeyDown") then
+    return
+end
+local count = self:GetAttribute("count") or 0
+if count < 1 then
+    return
+end
+local index = self:GetAttribute("index") or 1
+if index < 1 or index > count then
+    index = 1
+end
+local name = self:GetAttribute("name" .. index)
+local nextIndex = index + 1
+if nextIndex > count then
+    nextIndex = 1
+end
+local nextName = self:GetAttribute("name" .. nextIndex)
+local which = "fresh"
+if name and name ~= "" and name == nextName then
+    which = "keep"
+end
+local macro = self:GetAttribute(which .. nextIndex)
+if macro and macro ~= "" then
+    self:SetAttribute("macrotext", macro)
+end
+self:SetAttribute("index", nextIndex)
+]]
+
 local function hopSeconds(travel, from, to)
     local hop = travel(from, to)
     if type(hop) ~= "number" or hop < 0 then
@@ -1419,7 +1494,47 @@ local function idList(list)
     return copy
 end
 
-function JustLevelFilter.RouteStop(step)
+-- Quest-log task name. A level is appended when the quest-log option is on.
+function JustLevelFilter.TaskName(title, questLevel, showLevel)
+    if type(title) ~= "string" or title == "" then
+        return nil
+    end
+    if not showLevel then
+        return title
+    end
+    local level = tonumber(questLevel)
+    if not level then
+        return title
+    end
+    return title .. " (" .. tostring(math.floor(level)) .. ")"
+end
+
+-- The map pin is named for the work at this step: kill the boars, turn the
+-- quest in, train the rank. The quest-log task name sits on the tooltip.
+-- A live 2/10 is left off, so a kill does not rename the pin. The trainer's
+-- name is not the task.
+function JustLevelFilter.PinLabel(step, showLevel)
+    if type(step) ~= "table" then
+        return nil, nil
+    end
+    local task = JustLevelFilter.TaskName(step.title, step.questLevel, showLevel)
+    local work = JustLevelFilter.ObjectiveLabel(step.detail)
+    if work and task and work == task then
+        work = nil
+    end
+    if work then
+        return work, task
+    end
+    if task then
+        return task, nil
+    end
+    if type(step.routeTitle) == "string" and step.routeTitle ~= "" then
+        return step.routeTitle, nil
+    end
+    return nil, nil
+end
+
+function JustLevelFilter.RouteStop(step, showLevel)
     if type(step) ~= "table" or step.skipped then
         return nil
     end
@@ -1443,9 +1558,12 @@ function JustLevelFilter.RouteStop(step)
         return nil
     end
     local stop = { map = step.map, x = x, y = y }
-    local title = step.routeTitle or step.title
-    if type(title) == "string" and title ~= "" then
+    local title, tooltip = JustLevelFilter.PinLabel(step, showLevel)
+    if title then
         stop.title = title
+    end
+    if tooltip then
+        stop.tooltip = tooltip
     end
     if type(step.stopKind) == "string" and step.stopKind ~= "" then
         stop.kind = step.stopKind
@@ -1468,7 +1586,7 @@ function JustLevelFilter.RouteStop(step)
     return stop
 end
 
-function JustLevelFilter.RouteStops(steps, limit)
+function JustLevelFilter.RouteStops(steps, limit, showLevel)
     local stops = {}
     if type(steps) ~= "table" then
         return stops
@@ -1493,7 +1611,7 @@ function JustLevelFilter.RouteStops(steps, limit)
         if holding and type(step) == "table" and step.kind == "enter" then
             break
         end
-        local stop = JustLevelFilter.RouteStop(step)
+        local stop = JustLevelFilter.RouteStop(step, showLevel)
         if stop then
             stops[#stops + 1] = stop
             if #stops >= limit then

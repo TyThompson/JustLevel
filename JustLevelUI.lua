@@ -8,6 +8,9 @@ local onGuide, onSkip, onChanged
 local pane, picker, itemButton, targetPane
 local rows = {}
 local targetButtons = {}
+local cycleButton
+local cycleSig
+local syncCycleTarget
 local TARGET_PANE_WIDTH = 240
 local TARGET_PANE_PAD = 8
 local TARGET_TITLE_H = 22
@@ -1566,6 +1569,7 @@ local function applySecure()
         end
         campBoard = nil
         killSigCache = nil
+        syncCycleTarget({})
         return
     end
     local step = shown[1]
@@ -1579,6 +1583,11 @@ local function applySecure()
     campBoard = board
     if board and board.inArea then
         local names = board.names or {}
+        local cycleRows = {}
+        for i = 1, #names do
+            cycleRows[i] = { name = names[i], kill = true }
+        end
+        syncCycleTarget(cycleRows)
         for i = 1, #targetButtons do
             local button = targetButtons[i]
             local name = names[i]
@@ -1613,6 +1622,7 @@ local function applySecure()
             or step.kind == "train" or step.kind == "buy" or step.kind == "use" or step.kind == "escort"
             or step.kind == "flight"
         )
+        local cycleRows = {}
         for i = 1, #targetButtons do
             local button = targetButtons[i]
             local target = wants and step.targets[i] or nil
@@ -1644,6 +1654,7 @@ local function applySecure()
                 end
                 button.actionText:SetText(action)
                 layoutTargetText(button, false)
+                cycleRows[#cycleRows + 1] = { name = target.name, kill = false }
                 if target.icon then
                     button.icon:SetTexture(target.icon)
                     button.icon:Show()
@@ -1661,6 +1672,7 @@ local function applySecure()
                 button:Hide()
             end
         end
+        syncCycleTarget(cycleRows)
     end
     killSigCache = killSignature(board)
     if itemButton then
@@ -2548,6 +2560,76 @@ local function wireSecureClick(button)
     button:SetAttribute("useOnKeyDown", false)
 end
 
+-- The key binding clicks this button. The row list is written while out of
+-- combat. The click handler then walks that list, including during a fight.
+local function ensureCycleButton()
+    if cycleButton or type(CreateFrame) ~= "function" then
+        return cycleButton
+    end
+    cycleButton = CreateFrame("Button", "JustLevelCycleTarget", UIParent, "SecureActionButtonTemplate")
+    cycleButton:SetSize(1, 1)
+    cycleButton:SetPoint("TOPLEFT", UIParent, "TOPLEFT", -2, 2)
+    cycleButton:SetAlpha(0)
+    cycleButton:EnableMouse(false)
+    cycleButton:Show()
+    wireSecureClick(cycleButton)
+    cycleButton:SetAttribute("type", nil)
+    cycleButton:SetAttribute("count", 0)
+    cycleButton:SetAttribute("index", 1)
+    if type(SecureHandlerWrapScript) == "function" then
+        SecureHandlerWrapScript(cycleButton, "OnClick", cycleButton, "--", JustLevelFilter.CYCLE_TARGET_AFTER)
+    end
+    return cycleButton
+end
+
+syncCycleTarget = function(rows)
+    local button = ensureCycleButton()
+    if not button or (InCombatLockdown and InCombatLockdown()) then
+        return
+    end
+    local entries, parts = {}, {}
+    for i = 1, #(rows or {}) do
+        local row = rows[i]
+        local name = row and row.name
+        local fresh, keep = JustLevelFilter.CycleTargetMacros(name, row and row.kill)
+        if fresh then
+            entries[#entries + 1] = { name = name, fresh = fresh, keep = keep or fresh }
+            parts[#parts + 1] = (row.kill and "k:" or "n:") .. name
+        end
+    end
+    local sig = table.concat(parts, "|")
+    if sig == cycleSig then
+        return
+    end
+    cycleSig = sig
+    local count = #entries
+    button:SetAttribute("count", count)
+    button:SetAttribute("index", 1)
+    if count > 0 then
+        button:SetAttribute("type", "macro")
+        button:SetAttribute("macrotext", entries[1].fresh)
+    else
+        button:SetAttribute("type", nil)
+        button:SetAttribute("macrotext", nil)
+    end
+    local limit = TARGET_ROWS
+    if count > limit then
+        limit = count
+    end
+    for i = 1, limit do
+        local entry = entries[i]
+        if entry then
+            button:SetAttribute("name" .. i, entry.name)
+            button:SetAttribute("fresh" .. i, entry.fresh)
+            button:SetAttribute("keep" .. i, entry.keep)
+        else
+            button:SetAttribute("name" .. i, nil)
+            button:SetAttribute("fresh" .. i, nil)
+            button:SetAttribute("keep" .. i, nil)
+        end
+    end
+end
+
 local function buildItemButton()
     itemButton = CreateFrame("Button", "JustLevelItemButton", UIParent, "SecureActionButtonTemplate,BackdropTemplate")
     itemButton:SetSize(52, 52)
@@ -2618,6 +2700,7 @@ local function buildTargets()
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText("Targets", 1, 0.82, 0)
         GameTooltip:AddLine("Drag to move. Right-click to reset.", 0.8, 0.8, 0.8, true)
+        GameTooltip:AddLine("Key Bindings, Cycle targets, steps through these rows.", 0.8, 0.8, 0.8, true)
         GameTooltip:Show()
     end)
     targetPane:SetScript("OnLeave", function()
@@ -3157,16 +3240,25 @@ function JustLevelUI.Show(steps, meta)
         if not shownMeta.guide then
             rows[1].title:SetText("No guide open")
             rows[1].detail:SetText("Use + to open one.")
+            rows[1].title:SetTextColor(0.7, 0.7, 0.7)
+            rows[1].kind:SetText("")
+            paint(rows[1], 0.1, 0.1, 0.11, 0.9)
+        elseif shownMeta.finished then
+            rows[1].title:SetText("|TInterface\\RAIDFRAME\\ReadyCheck-Ready:16:16:0:0|t  Completed")
+            rows[1].detail:SetText(shownMeta.note or ((shownMeta.title or "Guide") .. " is finished."))
+            rows[1].title:SetTextColor(0.45, 0.85, 0.45)
+            rows[1].kind:SetText("")
+            paint(rows[1], COMPLETE_GREEN[1], COMPLETE_GREEN[2], COMPLETE_GREEN[3], COMPLETE_GREEN[4])
         else
             rows[1].title:SetText("Nothing to do")
             rows[1].detail:SetText(shownMeta.note or shownMeta.blurb or "Change the level range, or pick another guide.")
+            rows[1].title:SetTextColor(0.7, 0.7, 0.7)
+            rows[1].kind:SetText("")
+            paint(rows[1], 0.1, 0.1, 0.11, 0.9)
         end
         placeRowText(rows[1], false)
-        rows[1].title:SetTextColor(0.7, 0.7, 0.7)
-        rows[1].kind:SetText("")
         rows[1].xp:SetText("")
         rows[1].tip = nil
-        paint(rows[1], 0.1, 0.1, 0.11, 0.9)
         for i = 2, #rows do
             rows[i]:Hide()
         end
