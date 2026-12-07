@@ -668,6 +668,40 @@ function JustLevelFilter.KillProgressText(progress)
     return string.format("%d/%d", math.floor(cur), math.floor(max))
 end
 
+-- Strip the "2/10" and trailing "slain" so the pane can show "2/10 Lean Wolf Flank".
+function JustLevelFilter.ObjectiveLabel(text)
+    if type(text) ~= "string" then
+        return nil
+    end
+    local label = text
+    label = label:gsub("%d+%s*/%s*%d+", " ")
+    label = label:gsub("%s*:%s*", " ")
+    label = label:gsub("%s+[Ss]lain%s*$", "")
+    label = label:gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
+    if label == "" then
+        return nil
+    end
+    return label
+end
+
+function JustLevelFilter.ObjectiveDetail(text, progress)
+    local counts = JustLevelFilter.KillProgressText(progress)
+    local label = JustLevelFilter.ObjectiveLabel(text)
+    if counts and label then
+        return counts .. " " .. label
+    end
+    if counts then
+        return counts
+    end
+    if type(text) == "string" and text ~= "" then
+        return text
+    end
+    return nil
+end
+
+-- How far the player can drift before the route is scored from the new spot.
+JustLevelFilter.RELOCATE_YARDS = 300
+
 -- Skull is raid icon 8. /tm is the client's marker command, and !8 puts the
 -- skull on without toggling it off. The harm,nodead conditions leave a corpse
 -- or a friendly unmarked. `keep` is a second press on a living one of this
