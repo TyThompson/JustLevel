@@ -88,20 +88,38 @@ function JustLevelFilter.IsMobCamp(kind)
     return kind == "kill" or kind == "item"
 end
 
+-- True when this quest still has a pickup on the route. Collecting or killing
+-- for it before that stop would ask for objectives you do not have yet.
+local function pendingPickup(steps, questId)
+    if not questId then
+        return false
+    end
+    for i = 1, #steps do
+        local step = steps[i]
+        if step and not step.skipped and step.questId == questId and step.kind == "pickup" then
+            return true
+        end
+    end
+    return false
+end
+
 -- The kill or collect camp you are already among becomes the current step,
 -- so its target row shows. A skipped quest stays where it was put, at the
--- bottom of the list.
+-- bottom of the list. A camp for a quest you have not picked up yet stays
+-- behind its pickup.
 function JustLevelFilter.PreferKillArea(steps, inArea)
     if type(steps) ~= "table" or type(inArea) ~= "function" then
         return steps or {}
     end
     local first = steps[1]
-    if first and not first.skipped and JustLevelFilter.IsMobCamp(first.kind) and inArea(first) then
+    if first and not first.skipped and JustLevelFilter.IsMobCamp(first.kind) and inArea(first)
+        and not pendingPickup(steps, first.questId) then
         return steps
     end
     for i = 1, #steps do
         local step = steps[i]
-        if step and not step.skipped and JustLevelFilter.IsMobCamp(step.kind) and inArea(step) then
+        if step and not step.skipped and JustLevelFilter.IsMobCamp(step.kind) and inArea(step)
+            and not pendingPickup(steps, step.questId) then
             if i ~= 1 then
                 table.remove(steps, i)
                 table.insert(steps, 1, step)
