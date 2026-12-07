@@ -1227,7 +1227,8 @@ function JustLevelFilter.ClusterObjectives(steps, travel, limitSeconds)
     return kept
 end
 
--- Compact preview of the next few stops for the step label.
+-- Compact preview of the next few stops for the first-card tooltip.
+-- Newlines only: GameTooltip fonts do not carry Unicode arrows.
 function JustLevelFilter.RoutePreview(steps, limit)
     limit = math.floor(tonumber(limit) or 3)
     if limit < 1 or type(steps) ~= "table" then
@@ -1250,7 +1251,7 @@ function JustLevelFilter.RoutePreview(steps, limit)
     if #parts == 0 then
         return nil
     end
-    return table.concat(parts, " → ")
+    return table.concat(parts, "\n")
 end
 
 -- Best path asks the pathing addon for travel time, then beam-searches the
