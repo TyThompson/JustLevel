@@ -1318,33 +1318,24 @@ local function deadUnit(unit)
     return false
 end
 
+-- UnitIsTapDenied is the tap check. The older UnitIsTapped helpers are not
+-- used. Combat stands in only when that call cannot be read.
 local function untapped(unit)
+    local denied
     if UnitIsTapDenied then
-        local ok, denied = pcall(UnitIsTapDenied, unit)
-        if ok and denied then
-            return false
+        local ok, value = pcall(UnitIsTapDenied, unit)
+        if ok then
+            denied = value and true or false
         end
     end
-    if not UnitIsTapped then
-        return true
-    end
-    local ok, tapped = pcall(UnitIsTapped, unit)
-    if not ok or not tapped then
-        return true
-    end
-    if UnitIsTappedByPlayer then
-        local okMine, mine = pcall(UnitIsTappedByPlayer, unit)
-        if okMine and mine then
-            return true
+    local fighting
+    if denied == nil and UnitAffectingCombat then
+        local ok, value = pcall(UnitAffectingCombat, unit)
+        if ok then
+            fighting = value and true or false
         end
     end
-    if UnitIsTappedByAllThreatList then
-        local okGroup, shared = pcall(UnitIsTappedByAllThreatList, unit)
-        if okGroup and shared then
-            return true
-        end
-    end
-    return false
+    return JustLevelFilter.Untapped(denied, fighting)
 end
 
 local function exactDistance(unit)
