@@ -1176,6 +1176,8 @@ check("a quiet drop places the window", JustLevelUI.TargetDragAction("stop", fal
 check("combat ending places the window", JustLevelUI.TargetDragAction("apply", false) == "place")
 check("an unknown drag phase waits", JustLevelUI.TargetDragAction("nope", false) == "wait")
 check("a missing drag phase waits", JustLevelUI.TargetDragAction(nil, true) == "wait")
+check("the quest log drag is idle at load", JustLevelUI.PaneDragPending() == false)
+check("the target drag is idle at load", JustLevelUI.TargetDragPending() == false)
 
 local tocFile = io.open("JustLevel.toc", "r")
 local toc = tocFile:read("*a")
