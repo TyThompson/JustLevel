@@ -13,6 +13,10 @@ JustLevelFlights = JustLevelFlights or {}
 JustLevelFlights.DETOUR_SECONDS = 120
 -- A flight has to save at least this much walking before the map marks it.
 JustLevelFlights.SAVINGS_YARDS = 800
+-- The quest-log card is the hop from the roost you are standing at.
+JustLevelFlights.DEPART_YARDS = 400
+-- Classic taxi speed, in yards per second, when a route has no measured time.
+JustLevelFlights.TAXI_YARDS_PER_SECOND = 32
 -- A node this close to the player is considered, even on another zone map.
 -- The detour cap still drops a long round trip.
 JustLevelFlights.NEAR_YARDS = 4000
@@ -923,4 +927,490 @@ function JustLevelFlights.PaintSuggestion(steps)
         return false
     end
     return showMark(pick)
+end
+
+function JustLevelFlights.Clock(seconds)
+    seconds = tonumber(seconds) or 0
+    if seconds < 0 then
+        seconds = 0
+    end
+    seconds = math.floor(seconds + 0.5)
+    local mins = math.floor(seconds / 60)
+    local secs = seconds - mins * 60
+    return string.format("%02d:%02d", mins, secs)
+end
+
+function JustLevelFlights.FlightSeconds(fromNode, toNode)
+    local yards = flightYards(fromNode, toNode)
+    if not yards then
+        return nil
+    end
+    local speed = JustLevelFlights.TAXI_YARDS_PER_SECOND
+    if type(speed) ~= "number" or speed <= 0 then
+        speed = 32
+    end
+    return yards / speed
+end
+
+-- The hop to take from the roost the player is standing at.
+-- Nil when no known path shortens the walk, or the roost is still a walk away.
+function JustLevelFlights.Hop(origin, steps, cache, faction, class)
+    if faction ~= "Alliance" and faction ~= "Horde" then
+        return nil
+    end
+    if type(origin) ~= "table" or type(origin.wx) ~= "number" or type(origin.wy) ~= "number" then
+        return nil
+    end
+    local continent = JustLevelFlights.ContinentOf(origin.map, origin.continent)
+    if continent == nil then
+        return nil
+    end
+    local here = { wx = origin.wx, wy = origin.wy, continent = continent, map = origin.map }
+    local known = {}
+    for i = 1, #NODES do
+        local node = NODES[i]
+        if node.continent == continent and factionOk(node, faction) and classOk(node, class)
+            and JustLevelFlights.Known(cache, node.id, node.name) then
+            known[#known + 1] = node
+        end
+    end
+    if #known == 0 then
+        return nil
+    end
+    local depart, departYards
+    for i = 1, #known do
+        local yards = flightYards(here, known[i])
+        if yards and (not departYards or yards < departYards) then
+            depart = known[i]
+            departYards = yards
+        end
+    end
+    local limit = JustLevelFlights.DEPART_YARDS
+    if type(limit) ~= "number" or limit < 0 then
+        limit = 400
+    end
+    if not depart or not departYards or departYards > limit then
+        return nil
+    end
+    local observations = {}
+    for i = 1, #known do
+        local node = known[i]
+        observations[#observations + 1] = {
+            id = node.id,
+            name = node.name,
+            kind = (node == depart) and "CURRENT" or "REACHABLE",
+            slot = node.id,
+        }
+    end
+    local pick = JustLevelFlights.Suggest(observations, steps)
+    if not pick then
+        return nil
+    end
+    local dest = BY_ID[pick.id]
+    if not dest or dest.id == depart.id then
+        return nil
+    end
+    local seconds = JustLevelFlights.FlightSeconds(depart, dest)
+    local place = placeTitle(dest.name)
+    return {
+        destId = dest.id,
+        dest = place,
+        origin = placeTitle(depart.name),
+        seconds = seconds,
+        clock = JustLevelFlights.Clock(seconds),
+        title = "Fly to " .. place,
+        reason = pick.title,
+        departWx = depart.wx,
+        departWy = depart.wy,
+        continent = depart.continent,
+        destName = dest.name,
+    }
+end
+
+local notedHop
+local ride
+local hopRow
+local hopMode
+local arriveAt
+local takeHooked
+
+function JustLevelFlights.Note(hop)
+    if type(hop) == "table" then
+        notedHop = hop
+    else
+        notedHop = nil
+    end
+end
+
+function JustLevelFlights.ClearRide()
+    ride = nil
+    arriveAt = nil
+    hopMode = nil
+end
+
+function JustLevelFlights.Takeoff(name)
+    local dest = catalogNode({ name = name })
+    local hop = notedHop
+    local place = dest and placeTitle(dest.name)
+    if type(place) ~= "string" or place == "" then
+        place = type(name) == "string" and placeTitle(name) or "the flight"
+    end
+    local seconds = hop and hop.seconds
+    local origin = hop and hop.origin
+    if dest and hop and hop.destId ~= dest.id and type(hop.departWx) == "number" then
+        seconds = JustLevelFlights.FlightSeconds({
+            wx = hop.departWx,
+            wy = hop.departWy,
+            continent = hop.continent,
+        }, dest)
+        origin = hop.origin
+    end
+    ride = {
+        title = "Fly to " .. place,
+        dest = place,
+        origin = origin,
+        reason = hop and hop.reason,
+        seconds = tonumber(seconds) or 0,
+        started = (GetTime and GetTime()) or 0,
+    }
+    arriveAt = nil
+    return ride
+end
+
+function JustLevelFlights.RideProgress(now)
+    if type(ride) ~= "table" or type(ride.started) ~= "number" then
+        return nil
+    end
+    now = tonumber(now) or 0
+    local elapsed = now - ride.started
+    if elapsed < 0 then
+        elapsed = 0
+    end
+    local total = tonumber(ride.seconds) or 0
+    local progress = 0
+    if total > 0 then
+        progress = elapsed / total
+        if progress > 1 then
+            progress = 1
+        end
+    end
+    return {
+        elapsed = elapsed,
+        clock = JustLevelFlights.Clock(elapsed),
+        progress = progress,
+        total = total,
+        ride = ride,
+    }
+end
+
+function JustLevelFlights.WatchTakeoff()
+    if takeHooked or type(hooksecurefunc) ~= "function" or type(TakeTaxiNode) ~= "function" then
+        return
+    end
+    takeHooked = true
+    hooksecurefunc("TakeTaxiNode", function(slot)
+        local name
+        if TaxiNodeName then
+            local ok, value = pcall(TaxiNodeName, slot)
+            if ok and type(value) == "string" then
+                name = value
+            end
+        end
+        JustLevelFlights.Takeoff(name)
+    end)
+end
+
+local function hopNow()
+    return (GetTime and GetTime()) or 0
+end
+
+local function ensureHopRow(parent)
+    if hopRow or not CreateFrame or not parent then
+        return hopRow
+    end
+    local row = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+    row:SetHeight(36)
+    row:EnableMouse(true)
+    row:EnableMouseWheel(true)
+    row:SetScript("OnMouseWheel", function(_, delta)
+        if JustLevelUI and JustLevelUI.ScrollQuest then
+            JustLevelUI.ScrollQuest(delta)
+        end
+    end)
+    row.flash = row:CreateTexture(nil, "ARTWORK")
+    row.flash:SetAllPoints()
+    row.flash:SetTexture("Interface\\ChatFrame\\ChatFrameBackground")
+    row.flash:SetBlendMode("ADD")
+    row.flash:SetVertexColor(0.65, 0.95, 0.82, 1)
+    row.flash:SetAlpha(0)
+    row.icon = row:CreateTexture(nil, "OVERLAY")
+    row.icon:SetSize(20, 20)
+    row.icon:SetPoint("CENTER", row, "LEFT", 16, 0)
+    if JustLevelUI and JustLevelUI.TaskIconCoords then
+        local left, right, top, bottom = JustLevelUI.TaskIconCoords(JustLevelUI.ICON_FLIGHT or 13)
+        row.icon:SetTexture("Interface\\AddOns\\JustLevel\\JustLevelIcons")
+        row.icon:SetTexCoord(left, right, top, bottom)
+    end
+    row.icon:SetVertexColor(1, 0.82, 0, 1)
+    row.title = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    row.title:SetJustifyH("LEFT")
+    row.title:SetWordWrap(false)
+    row.title:SetTextColor(1, 0.82, 0)
+    row.origin = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    row.origin:SetJustifyH("LEFT")
+    row.origin:SetWordWrap(false)
+    row.origin:SetTextColor(0.62, 0.66, 0.72)
+    row.status = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    row.status:SetJustifyH("RIGHT")
+    row.status:SetTextColor(1, 0.82, 0)
+    row.clockLabel = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    row.clockLabel:SetJustifyH("RIGHT")
+    row.clockLabel:SetTextColor(0.62, 0.66, 0.72)
+    row.clock = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    row.clock:SetJustifyH("RIGHT")
+    row.clock:SetTextColor(1, 0.82, 0)
+    row.bar = row:CreateTexture(nil, "ARTWORK")
+    row.bar:SetTexture("Interface\\ChatFrame\\ChatFrameBackground")
+    row.bar:SetVertexColor(1, 0.82, 0, 1)
+    row.bar:SetHeight(2)
+    row.bar:SetPoint("BOTTOMLEFT", 5, 3)
+    row.bar:Hide()
+    row.title:SetPoint("TOPLEFT", 32, -3)
+    row.title:SetPoint("RIGHT", row.status, "LEFT", -8, 0)
+    row.status:SetPoint("TOPRIGHT", -6, -3)
+    row.clock:SetPoint("BOTTOMRIGHT", -6, 6)
+    row.clockLabel:SetPoint("RIGHT", row.clock, "LEFT", -6, 0)
+    row.origin:SetPoint("BOTTOMLEFT", 32, 6)
+    row.origin:SetPoint("RIGHT", row.clockLabel, "LEFT", -8, 0)
+    row:SetScript("OnEnter", function(self)
+        if not GameTooltip or not self.tipTitle then
+            return
+        end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(self.tipTitle, 1, 0.82, 0)
+        if self.tip and GameTooltip.AddLine then
+            for line in string.gmatch(self.tip, "[^\n]+") do
+                GameTooltip:AddLine(line, 1, 1, 1, true)
+            end
+        end
+        if GameTooltip.Show then
+            GameTooltip:Show()
+        end
+    end)
+    row:SetScript("OnLeave", function()
+        if GameTooltip and GameTooltip.Hide then
+            GameTooltip:Hide()
+        end
+    end)
+    row:Hide()
+    hopRow = row
+    return row
+end
+
+local function paintHop(row, mode)
+    if not row or not JustLevelUI or not JustLevelUI.Paint then
+        return
+    end
+    if mode == "arrived" then
+        row.justLevelBorder = { 0.31, 0.78, 0.58 }
+        JustLevelUI.Paint(row, 0.07, 0.22, 0.17, 0.96)
+        row.title:SetTextColor(0.55, 0.93, 0.75)
+        row.status:SetTextColor(0.45, 0.93, 0.72)
+        row.clock:SetTextColor(0.55, 0.93, 0.75)
+        row.bar:SetVertexColor(0.2, 0.85, 0.55, 1)
+        return
+    end
+    row.justLevelBorder = { 0.78, 0.61, 0.24 }
+    JustLevelUI.Paint(row, 0.07, 0.10, 0.18, 0.96)
+    row.title:SetTextColor(1, 0.82, 0)
+    row.status:SetTextColor(1, 0.82, 0)
+    row.clock:SetTextColor(1, 0.82, 0)
+    row.bar:SetVertexColor(1, 0.82, 0, 1)
+end
+
+local function placeHopBar(row, progress)
+    if not row or not row.bar then
+        return
+    end
+    progress = tonumber(progress) or 0
+    local width = row.GetWidth and row:GetWidth() or 0
+    if progress <= 0 or width < 24 then
+        row.bar:Hide()
+        return
+    end
+    if progress > 1 then
+        progress = 1
+    end
+    row.bar:SetWidth(math.max(1, (width - 10) * progress))
+    row.bar:Show()
+end
+
+local function fillHop(row, info)
+    row.title:SetText(info.title or "Fly")
+    local origin = info.origin
+    if type(origin) == "string" and origin ~= "" then
+        row.origin:SetText("from " .. origin)
+    else
+        row.origin:SetText("")
+    end
+    row.status:SetText(info.status or "")
+    row.clockLabel:SetText(info.label or "")
+    row.clock:SetText(info.clock or "")
+    row.tipTitle = info.title
+    local tip = info.origin and ("from " .. info.origin) or ""
+    if type(info.reason) == "string" and info.reason ~= "" and info.reason ~= info.title then
+        if tip ~= "" then
+            tip = tip .. "\n" .. info.reason
+        else
+            tip = info.reason
+        end
+    end
+    row.tip = tip ~= "" and tip or nil
+    placeHopBar(row, info.progress)
+end
+
+local function showHopRow()
+    if hopRow and not hopRow:IsShown() then
+        hopRow:Show()
+        if JustLevelUI and JustLevelUI.Relayout then
+            JustLevelUI.Relayout()
+        end
+    end
+end
+
+local function hideHopRow()
+    if not hopRow or not hopRow:IsShown() then
+        hopMode = nil
+        return
+    end
+    hopRow:Hide()
+    hopRow:SetAlpha(1)
+    if hopRow.flash then
+        hopRow.flash:SetAlpha(0)
+    end
+    hopMode = nil
+    if JustLevelUI and JustLevelUI.Relayout then
+        JustLevelUI.Relayout()
+    end
+end
+
+function JustLevelFlights.HopRow()
+    return hopRow
+end
+
+function JustLevelFlights.ShowHop(parent, steps, origin, faction, class, cache)
+    JustLevelFlights.WatchTakeoff()
+    local row = ensureHopRow(parent)
+    if not row then
+        return false
+    end
+    -- A taxi already in the air keeps this card through the landing blink.
+    -- Rebuilding it from the ground would hide the hop before it can arrive.
+    if ride and (JustLevelFlights.OnTaxi() or hopMode == "flying" or arriveAt) then
+        if not row:IsShown() then
+            showHopRow()
+        end
+        return true
+    end
+    local hop = JustLevelFlights.Hop(origin, steps, cache, faction, class)
+    JustLevelFlights.Note(hop)
+    if not hop then
+        hideHopRow()
+        return false
+    end
+    hopMode = "ready"
+    arriveAt = nil
+    paintHop(row, "ready")
+    row:SetAlpha(1)
+    if row.flash then
+        row.flash:SetAlpha(0)
+    end
+    if row.icon then
+        row.icon:SetAlpha(1)
+    end
+    fillHop(row, {
+        title = hop.title,
+        origin = hop.origin,
+        reason = hop.reason,
+        status = "Ready",
+        label = "Duration",
+        clock = hop.clock,
+        progress = 0,
+    })
+    showHopRow()
+    return true
+end
+
+function JustLevelFlights.TickHop()
+    local row = hopRow
+    if not row or not row:IsShown() then
+        return false
+    end
+    local now = hopNow()
+    if arriveAt then
+        local elapsed = now - arriveAt
+        local sample = JustLevelUI and JustLevelUI.CompleteSample and JustLevelUI.CompleteSample(elapsed)
+        if not sample then
+            hideHopRow()
+            JustLevelFlights.ClearRide()
+            return false
+        end
+        if row.SetAlpha then
+            row:SetAlpha(sample.alpha)
+        end
+        if row.flash then
+            row.flash:SetAlpha(sample.blink or 0)
+        end
+        if sample.phase == "done" then
+            hideHopRow()
+            JustLevelFlights.ClearRide()
+        end
+        return true
+    end
+    if not JustLevelFlights.OnTaxi() then
+        if hopMode == "flying" then
+            arriveAt = now
+            hopMode = "arrived"
+            paintHop(row, "arrived")
+            local progress = JustLevelFlights.RideProgress(now)
+            local info = ride or {}
+            fillHop(row, {
+                title = info.title,
+                origin = info.origin,
+                reason = info.reason,
+                status = "Arrived",
+                label = "Elapsed",
+                clock = progress and progress.clock or "00:00",
+                progress = 1,
+            })
+        elseif row.icon then
+            row.icon:SetAlpha(1)
+        end
+        return true
+    end
+    if not ride and notedHop then
+        JustLevelFlights.Takeoff(notedHop.destName or notedHop.dest)
+    end
+    if not ride then
+        return false
+    end
+    local progress = JustLevelFlights.RideProgress(now)
+    if hopMode ~= "flying" then
+        hopMode = "flying"
+        paintHop(row, "flying")
+    end
+    if row.icon and row.icon.SetAlpha then
+        local pulse = 0.72 + 0.28 * math.abs(math.sin(now * 3))
+        row.icon:SetAlpha(pulse)
+    end
+    fillHop(row, {
+        title = ride.title,
+        origin = ride.origin,
+        reason = ride.reason,
+        status = "In flight",
+        label = "Elapsed",
+        clock = progress and progress.clock or "00:00",
+        progress = progress and progress.progress or 0,
+    })
+    return true
 end

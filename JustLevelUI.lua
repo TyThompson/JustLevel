@@ -1480,6 +1480,10 @@ local function updateQuestScroll()
     questSliderGuard = false
 end
 
+function JustLevelUI.Paint(frame, r, g, b, a)
+    paint(frame, r, g, b, a)
+end
+
 local function scrollQuestList(delta)
     if not questScroll then
         return
@@ -1492,6 +1496,10 @@ local function scrollQuestList(delta)
     local nextScroll = JustLevelFilter.ScrollBy(questScroll:GetVerticalScroll(), delta, range, 48)
     questScroll:SetVerticalScroll(nextScroll)
     updateQuestScroll()
+end
+
+function JustLevelUI.ScrollQuest(delta)
+    scrollQuestList(delta)
 end
 
 local function canMove(frame)
@@ -1659,6 +1667,18 @@ local function layout()
                 slots[#slots + 1] = row.slot
             end
         end
+        local hopRow = JustLevelFlights and JustLevelFlights.HopRow and JustLevelFlights.HopRow()
+        if hopRow and hopRow.IsShown and hopRow:IsShown() then
+            local count = #shownRows
+            for n = count, 1, -1 do
+                shownRows[n + 1] = shownRows[n]
+                heights[n + 1] = heights[n]
+                slots[n + 1] = slots[n]
+            end
+            shownRows[1] = hopRow
+            heights[1] = hopRow:GetHeight() or 36
+            slots[1] = hopRow.slot
+        end
         local tops, endY = JustLevelUI.RowTops(heights, 4, slots)
         for i = 1, #shownRows do
             local row = shownRows[i]
@@ -1679,6 +1699,10 @@ local function layout()
         itemButton:SetPoint("TOPLEFT", pane, "TOPRIGHT", 8, -50)
     end
     layoutTargets()
+end
+
+function JustLevelUI.Relayout()
+    layout()
 end
 
 local function livingName(name)
@@ -4502,6 +4526,9 @@ function JustLevelUI.Init(saved, callbacks)
         if paneDrag.active then
             paneDrag.follow()
         end
+        if JustLevelFlights and JustLevelFlights.TickHop then
+            JustLevelFlights.TickHop()
+        end
         elapsed = elapsed + delta
         if elapsed < 0.25 then
             return
@@ -4745,6 +4772,17 @@ function JustLevelUI.Show(steps, meta)
         end
     end
     skip.fill()
+    if JustLevelFlights and JustLevelFlights.ShowHop and questContent then
+        local origin = JustLevel and JustLevel.PlayerSpot and JustLevel.PlayerSpot()
+        local faction = UnitFactionGroup and UnitFactionGroup("player")
+        local class
+        if UnitClass then
+            local _, token = UnitClass("player")
+            class = token
+        end
+        local cache = JustLevelFlights.Saved and JustLevelFlights.Saved()
+        JustLevelFlights.ShowHop(questContent, shown, origin, faction, class, cache)
+    end
     applySecure()
 end
 
