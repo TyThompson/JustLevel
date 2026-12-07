@@ -1246,33 +1246,6 @@ function JustLevelFilter.ClusterObjectives(steps, travel, limitSeconds)
     return kept
 end
 
--- Compact preview of the next few stops for the first-card tooltip.
--- Newlines only: GameTooltip fonts do not carry Unicode arrows.
-function JustLevelFilter.RoutePreview(steps, limit)
-    limit = math.floor(tonumber(limit) or 3)
-    if limit < 1 or type(steps) ~= "table" then
-        return nil
-    end
-    local parts = {}
-    for i = 1, math.min(limit, #steps) do
-        local step = steps[i]
-        if type(step) == "table" and not step.skipped then
-            local label = step.routeTitle or step.title or step.name
-            if type(label) ~= "string" or label == "" then
-                label = KIND_LABELS[step.kind] or step.kind or ("Stop " .. i)
-            end
-            if step.unlocksFollowUp then
-                label = label .. " (unlocks follow-up)"
-            end
-            parts[#parts + 1] = string.format("%d. %s", #parts + 1, label)
-        end
-    end
-    if #parts == 0 then
-        return nil
-    end
-    return table.concat(parts, "\n")
-end
-
 -- The dynamic list is always the best path. The pathing addon supplies travel
 -- time, then a beam search orders the stops. A quest is its start, then its
 -- objectives, then its turn-in. `afterQuest` keeps a follow-up locked until

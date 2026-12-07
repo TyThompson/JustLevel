@@ -2118,10 +2118,6 @@ local function continueBest(job)
         steps[#steps + 1] = held[i]
     end
     steps = JustLevelFilter.WithSkipped(steps, job.skip)
-    local preview = JustLevelFilter.RoutePreview(steps, 3)
-    if preview and steps[1] and not steps[1].skipped then
-        steps[1].chainPreview = preview
-    end
     local note
     local farCount = #(job.far or {})
     if not done then

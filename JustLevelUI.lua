@@ -1499,19 +1499,13 @@ local function stepDetailText(step)
     return step.detail or ""
 end
 
--- Tooltip body for a quest card. Newlines become separate GameTooltip lines.
-local function stepTipText(step, includeChain)
+-- Tooltip body for a quest card: this step's objective, then XP.
+-- Newlines become separate GameTooltip lines.
+local function stepTipText(step)
     if not step then
         return nil
     end
     local tip = stepDetailText(step)
-    if includeChain and step.chainPreview and step.chainPreview ~= "" then
-        if tip ~= "" then
-            tip = tip .. "\n" .. step.chainPreview
-        else
-            tip = step.chainPreview
-        end
-    end
     if step.xp and step.xp > 0 then
         if tip ~= "" then
             tip = tip .. "\n" .. tostring(step.xp) .. " XP"
@@ -1559,7 +1553,7 @@ function JustLevelUI.RefreshProgress(changedIndexes, completedIndexes)
             if row.detail:GetText() ~= detail then
                 row.detail:SetText(detail)
             end
-            row.tip = stepTipText(step, i == 1)
+            row.tip = stepTipText(step)
             if done and done[i] then
                 -- Stay green. The route rebuild paints the next step over this.
                 paint(row, COMPLETE_GREEN[1], COMPLETE_GREEN[2], COMPLETE_GREEN[3], COMPLETE_GREEN[4])
@@ -2892,7 +2886,7 @@ function JustLevelUI.Show(steps, meta)
                     end
                 end
                 row.tipTitle = step.title
-                row.tip = stepTipText(step, i == 1)
+                row.tip = stepTipText(step)
             end
         end
     end

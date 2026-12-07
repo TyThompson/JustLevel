@@ -1771,13 +1771,6 @@ check("the budgeted search finishes", pacedDone == true and pacedGuard > 0)
 check("the budgeted order matches the full search",
     pacedPath and pacedPath[1] == beamPath[1] and #pacedPath == #beamPath)
 
-local preview = JustLevelFilter.RoutePreview({
-    { title = "Kill worgens", kind = "kill" },
-    { title = "Darkshire", kind = "turnin", unlocksFollowUp = true },
-    { title = "Rotting Orchard", kind = "kill" },
-}, 3)
-check("the chain preview names the next stops", preview == "1. Kill worgens\n2. Darkshire (unlocks follow-up)\n3. Rotting Orchard")
-
 local matrix = JustLevelFilter.TravelMatrix({
     { map = 1, x = 0, y = 0 },
     { map = 1, x = 2, y = 0 },
