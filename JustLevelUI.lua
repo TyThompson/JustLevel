@@ -41,6 +41,7 @@ local openQuestMenu
 local TARGET_ICON = "Interface\\Icons\\Ability_Hunter_SniperShot"
 -- A guide icon sits on the left of a guide card and of its tab.
 -- Professions use the spellbook icon. Class chains use the class icon.
+-- Extra guides that award a toy, pet, mount, or bag use that item's icon.
 -- The tab grows by the icon plus the gap so the name keeps its room.
 local GUIDE_ICON_ROW = 16
 local GUIDE_ICON_TAB = 14
@@ -72,7 +73,10 @@ local function partOfQuestLog(frame)
 end
 
 local function paint(frame, r, g, b, a)
-    frame:SetBackdrop(BACKDROP)
+    if not frame.justLevelBackdrop then
+        frame:SetBackdrop(BACKDROP)
+        frame.justLevelBackdrop = true
+    end
     local border = 0.95
     if partOfQuestLog(frame) then
         logPaint[frame] = { r, g, b, a }
@@ -314,6 +318,11 @@ end
 
 local refreshTabs
 local refreshPicker
+local paintTabButton
+local paintPickerGuide
+local paintPickerSelection
+local pickerSource = ""
+local pickerSourceNow
 
 local function tabIsOpen(id)
     local tabs = db and db.tabs or {}
@@ -347,7 +356,9 @@ local function closeTab(id)
         db.guide = kept[removedAt] or kept[removedAt - 1]
     end
     refreshTabs()
-    refreshPicker()
+    if paintPickerSelection then
+        paintPickerSelection()
+    end
     if not wasActive then
         return
     end
@@ -583,6 +594,21 @@ local function bindArrow(arrow, side, glyph)
     arrow:Hide()
 end
 
+paintTabButton = function(tab)
+    if not tab or not tab.guideId then
+        return
+    end
+    if db and tab.guideId == db.guide then
+        paint(tab, 0.20, 0.16, 0.08, 0.98)
+        tab.label:SetTextColor(1, 0.82, 0)
+        tab.close.text:SetTextColor(1, 0.82, 0)
+    else
+        paint(tab, 0.11, 0.11, 0.12, 0.92)
+        tab.label:SetTextColor(0.85, 0.85, 0.85)
+        tab.close.text:SetTextColor(0.6, 0.6, 0.6)
+    end
+end
+
 local function createTab()
     local tab = CreateFrame("Button", nil, tabClip, "BackdropTemplate")
     tab:SetHeight(22)
@@ -628,8 +654,8 @@ local function createTab()
             paint(self, 0.16, 0.14, 0.1, 0.96)
         end
     end)
-    tab:SetScript("OnLeave", function()
-        refreshTabs()
+    tab:SetScript("OnLeave", function(self)
+        paintTabButton(self)
     end)
     tab:EnableMouseWheel(true)
     tab:SetScript("OnMouseWheel", wheelTabs)
@@ -726,15 +752,7 @@ refreshTabs = function()
         tab.label:SetPoint("LEFT", textLeft, 0)
         tab.label:SetPoint("RIGHT", tab.close, "LEFT", -2, 0)
         tab.label:SetText(guide.name)
-        if id == db.guide then
-            paint(tab, 0.20, 0.16, 0.08, 0.98)
-            tab.label:SetTextColor(1, 0.82, 0)
-            tab.close.text:SetTextColor(1, 0.82, 0)
-        else
-            paint(tab, 0.11, 0.11, 0.12, 0.92)
-            tab.label:SetTextColor(0.85, 0.85, 0.85)
-            tab.close.text:SetTextColor(0.6, 0.6, 0.6)
-        end
+        paintTabButton(tab)
         tab:Show()
         tab:ClearAllPoints()
         tab:SetPoint("TOPLEFT", tabClip, "TOPLEFT", x, -1)
@@ -1159,14 +1177,18 @@ local function applySecure()
             local button = targetButtons[i]
             local target = wants and step.targets[i] or nil
             clearKillRow(button)
-            if target and target.name then
-                local macro = "/targetexact " .. target.name:gsub('"', "")
+            local macro = target and target.name and JustLevelFilter.NpcTargetMacro(target.name)
+            if macro then
                 button:SetAttribute("type", "macro")
                 button:SetAttribute("macrotext", macro)
                 button.nameText:SetText(target.name)
                 local action = "Talk"
                 if step.kind == "kill" then
                     action = "Kill"
+                elseif step.kind == "turnin" then
+                    action = "Turn in"
+                elseif step.kind == "pickup" then
+                    action = "Pick up"
                 elseif step.kind == "buy" then
                     action = "Buy"
                 elseif step.kind == "train" then
@@ -1440,8 +1462,10 @@ local function ensurePickerRow(index)
             paint(self, 0.16, 0.14, 0.1, 0.98)
         end
     end)
-    row:SetScript("OnLeave", function()
-        refreshPicker()
+    row:SetScript("OnLeave", function(self)
+        if paintPickerGuide then
+            paintPickerGuide(self)
+        end
     end)
     row:EnableMouseWheel(true)
     row:SetScript("OnMouseWheel", function(_, delta)
@@ -1464,6 +1488,53 @@ end
 
 local pickerQuery = ""
 local pickerRefreshing = false
+
+paintPickerGuide = function(row)
+    if not row or not row.guideId then
+        return
+    end
+    local open = tabIsOpen(row.guideId)
+    local active = db and db.guide == row.guideId
+    if active then
+        paint(row, 0.20, 0.16, 0.08, 0.98)
+        row.label:SetTextColor(1, 0.82, 0)
+    elseif open then
+        paint(row, 0.13, 0.12, 0.1, 0.96)
+        row.label:SetTextColor(1, 0.95, 0.8)
+    else
+        paint(row, 0.1, 0.1, 0.11, 0.94)
+        row.label:SetTextColor(1, 1, 1)
+    end
+    local blurb = row.baseBlurb or ""
+    if open and not active then
+        blurb = blurb .. "  ·  open"
+    elseif active then
+        blurb = blurb .. "  ·  current"
+    end
+    row.blurb:SetText(blurb)
+end
+
+paintPickerSelection = function()
+    if not picker or not picker:IsShown() then
+        return
+    end
+    for i = 1, #pickerRows do
+        local row = pickerRows[i]
+        if row:IsShown() and row.guideId then
+            paintPickerGuide(row)
+        end
+    end
+end
+
+pickerSourceNow = function()
+    local quests = JustLevelGuides.QuestCacheStamp and JustLevelGuides.QuestCacheStamp() or 0
+    local skills = 0
+    if JustLevelProfessions and JustLevelProfessions.CacheStamp then
+        skills = JustLevelProfessions.CacheStamp()
+    end
+    local query = pickerSearch and pickerSearch:GetText() or ""
+    return tostring(quests) .. ":" .. tostring(skills) .. ":" .. query
+end
 
 refreshPicker = function()
     if pickerRefreshing or not picker or not pickerContent then
@@ -1515,6 +1586,7 @@ refreshPicker = function()
             if row.SetBackdrop then
                 row:SetBackdrop(nil)
             end
+            row.justLevelBackdrop = nil
             if row.folderHit then
                 row.folderHit:SetVertexColor(0.45, 0.36, 0.16, 0.28)
                 row.folderHit:Show()
@@ -1555,25 +1627,8 @@ refreshPicker = function()
             row.blurb:SetPoint("BOTTOMLEFT", textLeft, 4)
             row.blurb:SetPoint("BOTTOMRIGHT", inset, 4)
             row.label:SetText(guide.name)
-            local open = tabIsOpen(guide.id)
-            local active = db and db.guide == guide.id
-            if active then
-                paint(row, 0.20, 0.16, 0.08, 0.98)
-                row.label:SetTextColor(1, 0.82, 0)
-            elseif open then
-                paint(row, 0.13, 0.12, 0.1, 0.96)
-                row.label:SetTextColor(1, 0.95, 0.8)
-            else
-                paint(row, 0.1, 0.1, 0.11, 0.94)
-                row.label:SetTextColor(1, 1, 1)
-            end
-            local blurb = spec.blurb or guide.blurb or ""
-            if open and not active then
-                blurb = blurb .. "  ·  open"
-            elseif active then
-                blurb = blurb .. "  ·  current"
-            end
-            row.blurb:SetText(blurb)
+            row.baseBlurb = spec.blurb or guide.blurb or ""
+            paintPickerGuide(row)
         end
         y = y - row:GetHeight() - 3
     end
@@ -1611,13 +1666,16 @@ refreshPicker = function()
     else
         pickerSlider:Show()
     end
+    if pickerSourceNow then
+        pickerSource = pickerSourceNow()
+    end
     pickerRefreshing = false
 end
 
 function JustLevelUI.RefreshChrome()
     refreshTabs()
-    if picker and picker:IsShown() then
-        refreshPicker()
+    if paintPickerSelection then
+        paintPickerSelection()
     end
 end
 
@@ -1992,16 +2050,27 @@ local function buildTargets()
             end
         end)
         button:SetScript("OnEnter", function(self)
-            if self.mode ~= "kill" or not self.killName then
+            if self.mode == "kill" and self.killName then
+                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                GameTooltip:SetText(self.killName, 1, 0.82, 0)
+                local progress = killProgressText(shown[1])
+                if progress then
+                    GameTooltip:AddLine(progress, 1, 1, 1)
+                end
+                GameTooltip:AddLine("Target the nearest untapped one and mark it with a skull.", 0.8, 0.8, 0.8, true)
+                GameTooltip:Show()
+                return
+            end
+            local name = self.nameText and self.nameText:GetText()
+            if not name or name == "" then
                 return
             end
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:SetText(self.killName, 1, 0.82, 0)
-            local progress = killProgressText(shown[1])
-            if progress then
-                GameTooltip:AddLine(progress, 1, 1, 1)
+            GameTooltip:SetText(name, 1, 0.82, 0)
+            local action = self.actionText and self.actionText:GetText()
+            if action and action ~= "" then
+                GameTooltip:AddLine("Target " .. name .. " to " .. action:lower() .. ".", 0.8, 0.8, 0.8, true)
             end
-            GameTooltip:AddLine("Target the nearest untapped one and mark it with a skull.", 0.8, 0.8, 0.8, true)
             GameTooltip:Show()
         end)
         button:SetScript("OnLeave", function()
@@ -2406,8 +2475,10 @@ function JustLevelUI.Init(saved, callbacks)
             return
         end
         elapsed = 0
-        JustLevelUI.RefreshKillWindow()
-        JustLevelUI.RefreshRanges()
+        if not (JustLevel and JustLevel.SyncFront and JustLevel.SyncFront()) then
+            JustLevelUI.RefreshKillWindow()
+            JustLevelUI.RefreshRanges()
+        end
     end)
     JustLevelUI.BuildOptions()
     applyTransparency()
@@ -2423,7 +2494,11 @@ function JustLevelUI.Show(steps, meta)
     applyPaneVisibility()
     refreshTabs()
     if picker and picker:IsShown() then
-        refreshPicker()
+        if pickerSourceNow and pickerSource == pickerSourceNow() then
+            paintPickerSelection()
+        else
+            refreshPicker()
+        end
     end
 
     local sub = shownMeta.blurb or ""

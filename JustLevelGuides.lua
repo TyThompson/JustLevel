@@ -2,7 +2,9 @@
 -- Places are uiMapID and 0-1 coordinates, the same shape the pathing addons expect.
 -- Extra guides live in Extra/. Profession guides live in Professions/. Attune guides live in Attune/.
 -- Extra holds toys and the quest chains that award a bag of 14 slots or more.
--- Professions lists the ones this character has. The rest sit in Inactive.
+-- Each of those guides carries the reward item's icon for the list and its tab.
+-- Professions lists the ones this character has. A profession at 300 sits in Completed.
+-- The rest sit in Inactive.
 
 JustLevelGuides = JustLevelGuides or {}
 
@@ -320,24 +322,63 @@ local function considerGuide(guide, needle, seen, order, buckets, player, done)
     end
 end
 
+-- Quest-log reads are remembered until the log changes or the API function is
+-- replaced. Opening the guide list asks about every chain, and switching guides
+-- used to ask again on every click.
+local completedCache
+local completedFn
+local completedGlobal
+local questCacheStamp = 0
+
+function JustLevelGuides.ForgetQuestCache()
+    completedCache = nil
+    completedFn = nil
+    completedGlobal = nil
+    questCacheStamp = questCacheStamp + 1
+end
+
+function JustLevelGuides.QuestCacheStamp()
+    return questCacheStamp
+end
+
+local function askCompleted(fn, questId)
+    if type(fn) ~= "function" then
+        return nil
+    end
+    local ok, result = pcall(fn, questId)
+    if not ok then
+        return nil
+    end
+    return result and true or false
+end
+
 -- True when the quest log has this quest turned in.
 function JustLevelGuides.QuestCompleted(questId)
     if type(questId) ~= "number" then
         return false
     end
-    if C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted then
-        local ok, result = pcall(C_QuestLog.IsQuestFlaggedCompleted, questId)
-        if ok then
-            return result and true or false
-        end
+    local fn = C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted or nil
+    local globalFn = IsQuestFlaggedCompleted
+    if completedFn ~= fn or completedGlobal ~= globalFn then
+        completedCache = nil
+        completedFn = fn
+        completedGlobal = globalFn
     end
-    if IsQuestFlaggedCompleted then
-        local ok, result = pcall(IsQuestFlaggedCompleted, questId)
-        if ok then
-            return result and true or false
-        end
+    if completedCache and completedCache[questId] ~= nil then
+        return completedCache[questId]
     end
-    return false
+    local result = askCompleted(fn, questId)
+    if result == nil then
+        result = askCompleted(globalFn, questId)
+    end
+    if result == nil then
+        return false
+    end
+    if not completedCache then
+        completedCache = {}
+    end
+    completedCache[questId] = result
+    return result
 end
 
 -- The level band under Dungeons, such as "1-19". Nil for every other group.
@@ -445,7 +486,7 @@ end
 -- player limits class chains to that character. Without one, class chains stay hidden.
 -- done is a questId set or a function. Omit it to ask the quest log.
 -- folders remembers which folders are open. Inactive starts closed.
--- A finished chain leaves its section and is listed under Completed.
+-- A finished chain or a maxed profession leaves its section and is listed under Completed.
 function JustLevelGuides.Query(text, player, done, folders)
     local needle = string.lower(text or "")
     local searching = needle ~= ""
@@ -500,7 +541,14 @@ function JustLevelGuides.Query(text, player, done, folders)
     end
     local finished = buckets["Completed"]
     if finished and #finished > 0 and addFolder(rows, "Completed", 0, "Completed", folders, searching) then
-        addGuides(rows, finished, 1)
+        for j = 1, #finished do
+            local guide = finished[j]
+            if guide.profession then
+                addProfession(rows, guide, 1, player)
+            else
+                rows[#rows + 1] = { kind = "guide", guide = guide, depth = 1 }
+            end
+        end
     end
     return rows
 end
@@ -541,6 +589,76 @@ end
 
 function JustLevelGuides.DungeonById(id)
     return JustLevelGuides.BY_DUNGEON[id]
+end
+
+-- zone id -> dungeon ids that claim it. Rebuilt when a dungeon file registers.
+local zoneOwners
+local zoneOwnerCount = -1
+
+local function zoneOwnerMap()
+    local list = JustLevelGuides.DUNGEON_LIST or {}
+    if zoneOwners and zoneOwnerCount == #list then
+        return zoneOwners
+    end
+    local owners = {}
+    for i = 1, #list do
+        local dungeon = list[i]
+        local areas = dungeon.areas or {}
+        for a = 1, #areas do
+            local zoneId = areas[a]
+            local bucket = owners[zoneId]
+            if not bucket then
+                bucket = {}
+                owners[zoneId] = bucket
+            end
+            bucket[#bucket + 1] = dungeon.id
+        end
+    end
+    zoneOwners = owners
+    zoneOwnerCount = #list
+    return owners
+end
+
+-- Group quest ids by the dungeon whose areas contain the zone or its parent.
+-- Each quest is listed once per dungeon. entries are { id, zone, parent }.
+function JustLevelGuides.QuestsByDungeon(entries)
+    local owners = zoneOwnerMap()
+    local grouped = {}
+    local seen = {}
+    local list = JustLevelGuides.DUNGEON_LIST or {}
+    for i = 1, #list do
+        grouped[list[i].id] = {}
+    end
+    local function claim(zoneId, questId)
+        local bucket = zoneId and owners[zoneId]
+        if not bucket then
+            return
+        end
+        for i = 1, #bucket do
+            local dungeonId = bucket[i]
+            local bag = seen[dungeonId]
+            if not bag then
+                bag = {}
+                seen[dungeonId] = bag
+            end
+            if not bag[questId] then
+                bag[questId] = true
+                local quests = grouped[dungeonId]
+                quests[#quests + 1] = questId
+            end
+        end
+    end
+    for i = 1, #(entries or {}) do
+        local entry = entries[i]
+        local questId = entry and entry.id
+        if type(questId) == "number" then
+            claim(entry.zone, questId)
+            if entry.parent and entry.parent ~= entry.zone then
+                claim(entry.parent, questId)
+            end
+        end
+    end
+    return grouped
 end
 
 -- A quest belongs to the dungeon when its zone is one of the dungeon's areas,
@@ -838,7 +956,7 @@ local function classStep(guide, quest, questId, key, title, detail, kind, place)
     if place and place.npcId then
         step.npcId = place.npcId
     end
-    if place and place.where then
+    if place and place.where and place.target ~= false then
         step.targets = { { npcId = place.npcId, name = place.where } }
     end
     if quest.item and (kind == "pickup" or kind == "use") then
@@ -954,6 +1072,13 @@ function JustLevelGuides.Place(guide, key, questId, title, detail, kind, where, 
     spot.questLevel = level
     spot.workSeconds = 30
     spot.guide = guide
+    if where and where.npcId then
+        spot.npcId = where.npcId
+    end
+    if where and type(where.where) == "string" and where.where ~= "" and where.target ~= false
+        and (kind == "pickup" or kind == "turnin" or kind == "talk" or kind == "kill") then
+        spot.targets = { { npcId = where.npcId, name = where.where } }
+    end
     if kind == "kill" or kind == "item" or kind == "object" then
         spot.hold = true
         spot.radius = 45
@@ -995,10 +1120,22 @@ end
 -- A chain is finished when every quest the character has to turn in is turned in.
 -- Faction splits count the side this character walks, which is the same end
 -- the step list uses. done is a questId set, a function, or nil to ask the log.
--- Guides without a fixed chain, such as Dynamic, stay unfinished.
+-- A profession is finished once its skill cap is 300. Guides without a fixed
+-- chain, such as Dynamic, stay unfinished.
 function JustLevelGuides.IsFinished(guide, player, done)
     if type(guide) ~= "table" then
         return false
+    end
+    if guide.profession then
+        local known = type(player) == "table" and player.professions
+        if type(known) ~= "table" then
+            return false
+        end
+        local skill = known[guide.profession]
+        if type(skill) ~= "table" then
+            return false
+        end
+        return (tonumber(skill.maxRank) or 0) >= 300
     end
     if type(guide.quests) == "table" and #guide.quests > 0 then
         local ids = {}

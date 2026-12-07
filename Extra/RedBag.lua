@@ -1,7 +1,7 @@
 local BEACH = { map = 1446, x = 0.592, y = 0.915, where = "Half-Buried Mech" }
-local RIG = { map = 1446, x = 0.592, y = 0.996, where = "South Seas rig" }
+local RIG = { map = 1446, x = 0.592, y = 0.996, where = "South Seas rig", target = false }
 local NAMI = { map = 1452, x = 0.612, y = 0.370, where = "Nami" }
-local RED_BAG_SPOT = { map = 1428, x = 0.530, y = 0.242, where = "Red Bag" }
+local RED_BAG_SPOT = { map = 1428, x = 0.530, y = 0.242, where = "Red Bag", target = false }
 
 -- Beach Bot through Red Bag Blues. The bag is the reward. The later puzzle is a different chain.
 function JustLevelGuides.RedBag(faction, done, logged)
@@ -41,6 +41,7 @@ JustLevelGuides.DefineExtra({
     id = "redbag",
     name = "Red Bag",
     blurb = "16-slot bag. Beach Bot through Red Bag Blues",
+    icon = "Interface\\Icons\\INV_Misc_Bag_22",
     slots = 16,
     anchor = { 84135 },
     doneNote = "Red Bag chain is finished.",

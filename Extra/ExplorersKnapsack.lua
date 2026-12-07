@@ -1,7 +1,7 @@
 local CORT_SCROLL = { map = 1434, x = 0.295, y = 0.895, where = "Cortello's Riddle" }
-local SOGGY = { map = 1435, x = 0.229, y = 0.482, where = "A Soggy Scroll" }
-local MUSTY = { map = 1445, x = 0.311, y = 0.661, where = "Musty Scroll" }
-local TREASURE = { map = 1425, x = 0.808, y = 0.468, where = "Cortello's Treasure" }
+local SOGGY = { map = 1435, x = 0.229, y = 0.482, where = "A Soggy Scroll", target = false }
+local MUSTY = { map = 1445, x = 0.311, y = 0.661, where = "Musty Scroll", target = false }
+local TREASURE = { map = 1425, x = 0.808, y = 0.468, where = "Cortello's Treasure", target = false }
 
 -- Cortello's Riddle. The scroll that starts it was picked up in southern Stranglethorn.
 -- The riddle itself sends the second clue to the cave in southwest Dustwallow.
@@ -42,6 +42,7 @@ JustLevelGuides.DefineExtra({
     id = "knapsack",
     name = "Explorer's Knapsack",
     blurb = "14-slot bag. Cortello's Riddle",
+    icon = "Interface\\Icons\\INV_Misc_Bag_19",
     slots = 14,
     anchor = { 624 },
     doneNote = "Explorer's Knapsack chain is finished.",

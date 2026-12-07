@@ -1,6 +1,7 @@
 -- Where to raise a profession's skill cap on WoW Forever.
 -- One stop per profession: the nearest trainer, book vendor, or rank quest.
--- Each profession is its own guide. Learned ones sit in Professions. The rest sit in Inactive.
+-- Each profession is its own guide. Learned ones sit in Professions. Maxed ones
+-- sit in Completed. The rest sit in Inactive.
 -- Coordinates are uiMapID and 0-1, the same shape the pathing addons expect.
 -- Trainer ranks and pins follow the Warcraft Tavern Forever trainer list.
 -- Expert Cooking, Fishing, and First Aid are books. Artisan for those three is a quest.
@@ -374,7 +375,28 @@ local function expandSkillHeaders()
     end
 end
 
-function JustLevelProfessions.Scan()
+-- Expanding skill headers fires SKILL_LINES_CHANGED. The event handler must
+-- not scan again while this read is in progress.
+local scanning = false
+local skillCache
+local skillDirty = true
+local skillStamp = 0
+
+function JustLevelProfessions.Scanning()
+    return scanning
+end
+
+function JustLevelProfessions.Invalidate()
+    skillDirty = true
+    skillCache = nil
+    skillStamp = skillStamp + 1
+end
+
+function JustLevelProfessions.CacheStamp()
+    return skillStamp
+end
+
+local function readSkills()
     local found = {}
     expandSkillHeaders()
     if GetNumSkillLines and GetSkillLineInfo then
@@ -422,6 +444,24 @@ function JustLevelProfessions.Scan()
     table.sort(skills, function(a, b)
         return a.name < b.name
     end)
+    return skills
+end
+
+function JustLevelProfessions.Scan()
+    if skillCache and not skillDirty then
+        return skillCache
+    end
+    if scanning then
+        return skillCache or {}
+    end
+    scanning = true
+    local ok, skills = pcall(readSkills)
+    scanning = false
+    if not ok then
+        error(skills)
+    end
+    skillCache = skills
+    skillDirty = false
     return skills
 end
 
