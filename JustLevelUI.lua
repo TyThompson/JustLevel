@@ -47,9 +47,8 @@ local openQuestMenu
 local TARGET_ICON = "Interface\\Icons\\Ability_Hunter_SniperShot"
 -- A guide icon sits on the left of a guide card and of its tab.
 -- Professions use the spellbook icon. Class chains use the class icon.
--- Extra guides that award a toy, pet, mount, or bag use that item's icon.
--- Hovering an Extra icon shows the item tooltip. The tab grows by the icon
--- plus the gap so the name keeps its room.
+-- Extra and Onyxia use the reward item's icon. Hovering that icon shows the
+-- item tooltip. The tab grows by the icon plus the gap so the name keeps its room.
 local GUIDE_ICON_ROW = 16
 local GUIDE_ICON_TAB = 14
 local GUIDE_ICON_GAP = 4
@@ -375,7 +374,7 @@ function JustLevelUI.TabWidth(name, icon)
 end
 
 local function makeGuideIcon(parent)
-    -- A button so Extra reward icons can take the mouse and show an item tooltip.
+    -- A button so reward icons can take the mouse and show an item tooltip.
     -- Without an item id the mouse stays off and clicks pass through to the row or tab.
     local hit = CreateFrame("Button", nil, parent)
     hit:Hide()
@@ -409,7 +408,7 @@ local function makeGuideIcon(parent)
 end
 
 -- Draws the guide icon on the left. Returns the left inset for the text beside it.
--- itemId is the reward for Extra guides; hovering then shows that item's tooltip.
+-- itemId is the reward item; hovering then shows that item's tooltip.
 local function placeGuideIcon(hit, path, left, size, itemId)
     if type(path) ~= "string" or path == "" then
         hit.itemId = nil

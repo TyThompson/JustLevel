@@ -648,7 +648,7 @@ local function checkProfessionFolders()
                 iconCount = iconCount + 1
                 seenIcon[icon] = true
             end
-        elseif guide.group ~= "Extra" and guide.icon then
+        elseif guide.group ~= "Extra" and guide.group ~= "Attune" and guide.icon then
             iconsOk = false
         end
     end
@@ -1183,6 +1183,20 @@ check("molten core starts at Lothos", coreChain[1].kind == "pickup" and coreChai
 check("the core fragment is a click inside the mountain", coreChain[2].kind == "object" and coreChain[2].map == 1428)
 check("questie's duplicate id finishes the core", #JustLevelGuides.ClassChain("moltencore", hordePlayer, { [7487] = true }, {}, {}) == 0)
 check("slash finds molten core", JustLevelGuides.Find("mc").id == "moltencore" and JustLevelGuides.Find("molten core").id == "moltencore")
+
+do
+    local amuletIcon = "Interface\\Icons\\INV_Jewelry_Talisman_11"
+    local alliance = JustLevelGuides.ById("onyxia-alliance")
+    local horde = JustLevelGuides.ById("onyxia-horde")
+    check("onyxia carries the Drakefire Amulet icon",
+        alliance.icon == amuletIcon and horde.icon == amuletIcon
+        and JustLevelGuides.ById("moltencore").icon == nil)
+    check("onyxia names the Drakefire Amulet for the icon tooltip",
+        alliance.item == 16309 and horde.item == 16309
+        and JustLevelGuides.ById("moltencore").item == nil)
+    check("an Onyxia tab keeps room beside its icon",
+        JustLevelUI.TabWidth("Onyxia", amuletIcon) == JustLevelUI.TabWidth("Onyxia") + 18)
+end
 
 check("progress uses the client counts", JustLevelFilter.KillProgressText(JustLevelFilter.ObjectiveProgress(2, 10)) == "2/10")
 check("progress reads the objective line", JustLevelFilter.KillProgressText(JustLevelFilter.ObjectiveProgress(nil, nil, "Kurzen Commando slain: 2/10")) == "2/10")
