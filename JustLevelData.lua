@@ -219,22 +219,86 @@ function JustLevelData.Ready()
     return type(quest) == "table" and (type(quest.questLevel) == "function" or type(quest.name) == "function")
 end
 
+local worldPointCache = {}
+
+local function worldPoint(map, x, y)
+    if not map or type(x) ~= "number" or type(y) ~= "number" then
+        return nil
+    end
+    if not (C_Map and C_Map.GetWorldPosFromMapPos and CreateVector2D) then
+        return nil
+    end
+    local key = tostring(map) .. ":" .. math.floor(x * 1000 + 0.5) .. ":" .. math.floor(y * 1000 + 0.5)
+    local cached = worldPointCache[key]
+    if cached ~= nil then
+        return cached or nil
+    end
+    local ok, continent, world = pcall(C_Map.GetWorldPosFromMapPos, map, CreateVector2D(x, y))
+    if not ok or type(world) ~= "table" then
+        worldPointCache[key] = false
+        return nil
+    end
+    local wx, wy = world.x or world[1], world.y or world[2]
+    if type(wx) ~= "number" or type(wy) ~= "number" then
+        worldPointCache[key] = false
+        return nil
+    end
+    local point = { continent = continent, wx = wx, wy = wy }
+    worldPointCache[key] = point
+    return point
+end
+
 local function playerOrigin()
-    local map, x, y
-    if C_Map and C_Map.GetBestMapForUnit then
-        map = C_Map.GetBestMapForUnit("player")
+    local spot = { x = 0, y = 0 }
+    if not (C_Map and C_Map.GetBestMapForUnit) then
+        return spot
     end
-    if map and C_Map.GetPlayerMapPosition then
-        local pos = C_Map.GetPlayerMapPosition(map, "player")
-        if pos then
-            if pos.GetXY then
-                x, y = pos:GetXY()
-            else
-                x, y = pos.x, pos.y
-            end
-        end
+    local map = C_Map.GetBestMapForUnit("player")
+    spot.map = map
+    if not (map and C_Map.GetPlayerMapPosition) then
+        return spot
     end
-    return { map = map, x = x or 0, y = y or 0 }
+    local pos = C_Map.GetPlayerMapPosition(map, "player")
+    if not pos then
+        return spot
+    end
+    local x, y
+    if pos.GetXY then
+        x, y = pos:GetXY()
+    else
+        x, y = pos.x, pos.y
+    end
+    spot.x = x or 0
+    spot.y = y or 0
+    if not (C_Map.GetWorldPosFromMapPos and pos) then
+        return spot
+    end
+    local ok, continent, world = pcall(C_Map.GetWorldPosFromMapPos, map, pos)
+    if ok and type(world) == "table" then
+        spot.continent = continent
+        spot.wx = world.x or world[1]
+        spot.wy = world.y or world[2]
+    end
+    return spot
+end
+
+local function yardsApart(origin, step)
+    if type(origin) ~= "table" or type(step) ~= "table" then
+        return nil
+    end
+    if type(origin.wx) ~= "number" or type(origin.wy) ~= "number" then
+        return nil
+    end
+    local point = worldPoint(step.map, step.x, step.y)
+    if not point then
+        return nil
+    end
+    if origin.continent and point.continent and origin.continent ~= point.continent then
+        return nil
+    end
+    local dx = origin.wx - point.wx
+    local dy = origin.wy - point.wy
+    return math.sqrt(dx * dx + dy * dy)
 end
 
 local function selectedPath()
@@ -1990,7 +2054,7 @@ local function guideCacheKey(settings, guide, origin, faction, skillStamp)
         settings.hideEscorts and "1" or "0",
         settings.dungeonPickups and "1" or "0",
         tostring(settings.playerLevel),
-        tostring(JustLevelFilter.NormalizeRoute(settings.route)),
+        settings.scoreFar and "far" or "near",
         (JustLevelPath and JustLevelPath.Normalize and JustLevelPath.Normalize(JustLevelDB and JustLevelDB.pathing)) or "spf",
         tostring(faction),
         tostring((origin and origin.map) or 0),
@@ -2045,6 +2109,10 @@ local function continueBest(job)
     for i = 1, #ordered do
         steps[#steps + 1] = ordered[i]
     end
+    local far = job.far or {}
+    for i = 1, #far do
+        steps[#steps + 1] = far[i]
+    end
     local held = job.held or {}
     for i = 1, #held do
         steps[#steps + 1] = held[i]
@@ -2055,18 +2123,21 @@ local function continueBest(job)
         steps[1].chainPreview = preview
     end
     local note
+    local farCount = #(job.far or {})
     if not done then
         note = "Scoring the best path."
-    elseif (job.mandatoryCount or 0) == 0 and #ordered == 0 and #held == 0 then
+    elseif (job.mandatoryCount or 0) == 0 and #ordered == 0 and farCount == 0 and #held == 0 then
         note = "No quests in this level range."
     elseif (job.mandatoryCount or 0) == 0 then
         note = "Closest quests you can still pick up."
     else
-        note = JustLevelFilter.RouteNote("least")
+        note = JustLevelFilter.RouteNote()
     end
     local meta = metaFor(job.guide, nil, note, job.playerLevel)
     if not done then
         meta.routing = true
+    elseif job.scoreFar then
+        meta.scoredFar = true
     end
     return finishGuide(job.cacheKey, steps, meta)
 end
@@ -2410,7 +2481,6 @@ function JustLevelData.Build(settings)
         end
         return true
     end
-    local asked = JustLevelFilter.NormalizeRoute(settings.route)
     local lookaheadPlans = {}
     local lookahead = JustLevelFilter.ChainLookahead(seedIds, nextOf, allowLookahead, JustLevelFilter.LOOKAHEAD_TURNINS)
     for i = 1, #lookahead do
@@ -2433,13 +2503,8 @@ function JustLevelData.Build(settings)
                 plan.lookaheadFrom = row.from
                 plan.afterQuest = row.from
                 known[row.id] = true
-                if asked == "least" then
-                    -- The follow-up is part of the search, locked until this turn-in.
-                    lookaheadPlans[#lookaheadPlans + 1] = attachChainMeta(plan, row.id)
-                else
-                    plan.capSeconds = 180
-                    optional[#optional + 1] = attachChainMeta(plan, row.id)
-                end
+                -- The follow-up is part of the search, locked until this turn-in.
+                lookaheadPlans[#lookaheadPlans + 1] = attachChainMeta(plan, row.id)
             end
         end
     end
@@ -2447,49 +2512,82 @@ function JustLevelData.Build(settings)
     JustLevelFilter.MarkFollowUps(optional)
     JustLevelFilter.MarkFollowUps(lookaheadPlans)
 
-    if asked == "least" then
-        local frontier = {}
+    local function stampPlan(plan)
+        eachPlanStep(plan, function(step)
+            step.yards = yardsApart(origin, step)
+        end)
+    end
+    local measured = type(origin.wx) == "number" and type(origin.wy) == "number"
+    if measured then
         for i = 1, #mandatory do
-            frontier[i] = mandatory[i]
+            stampPlan(mandatory[i])
+        end
+        for i = 1, #optional do
+            stampPlan(optional[i])
         end
         for i = 1, #lookaheadPlans do
-            frontier[#frontier + 1] = lookaheadPlans[i]
+            stampPlan(lookaheadPlans[i])
         end
-        routeJob = {
-            cacheKey = cacheKey,
-            solver = JustLevelFilter.StartBestPath(frontier, origin, travel),
-            held = held,
-            optional = optional,
-            skip = settings.skip,
-            origin = origin,
-            guide = guide,
-            playerLevel = playerLevel,
-            mandatoryCount = #mandatory,
-        }
-        return continueBest(routeJob)
     end
 
-    local ordered = JustLevelFilter.PlanRoute(mandatory, origin, travel, asked)
-    ordered = JustLevelFilter.SpliceQuestChains(ordered, optional, origin, travel, 4)
-    local steps = {}
-    for i = 1, #ordered do
-        steps[#steps + 1] = ordered[i]
+    local frontier = {}
+    for i = 1, #mandatory do
+        frontier[i] = mandatory[i]
     end
-    for i = 1, #held do
-        steps[#steps + 1] = held[i]
+    for i = 1, #lookaheadPlans do
+        frontier[#frontier + 1] = lookaheadPlans[i]
     end
-    steps = JustLevelFilter.WithSkipped(steps, settings.skip)
-    local preview = JustLevelFilter.RoutePreview(steps, 3)
-    if preview and steps[1] and not steps[1].skipped then
-        steps[1].chainPreview = preview
+    local farPlans = {}
+    local scoreFar = settings.scoreFar and true or false
+    if measured and not scoreFar then
+        local near = {}
+        for i = 1, #frontier do
+            local nearQuest, farQuest = JustLevelFilter.SplitQuest(frontier[i], JustLevelFilter.NEAR_YARDS)
+            if nearQuest then
+                near[#near + 1] = nearQuest
+            end
+            if farQuest then
+                farPlans[#farPlans + 1] = farQuest
+            end
+        end
+        frontier = near
+        local nearOptional = {}
+        for i = 1, #optional do
+            local nearQuest, farQuest = JustLevelFilter.SplitQuest(optional[i], JustLevelFilter.NEAR_YARDS)
+            if nearQuest and not farQuest then
+                nearOptional[#nearOptional + 1] = nearQuest
+            else
+                farPlans[#farPlans + 1] = optional[i]
+            end
+        end
+        optional = nearOptional
     end
-    local note
-    if #mandatory == 0 and #ordered == 0 and #held == 0 then
-        note = "No quests in this level range."
-    elseif #mandatory == 0 then
-        note = "Closest quests you can still pick up."
-    else
-        note = JustLevelFilter.RouteNote(asked)
+    local function cappedFrontier(quests)
+        local capped = JustLevelFilter.CapScoreQuests(quests, origin, travel, JustLevelFilter.SCORE_STEPS)
+        local chosen = {}
+        for i = 1, #capped do
+            chosen[capped[i]] = true
+        end
+        for i = 1, #quests do
+            if not chosen[quests[i]] then
+                farPlans[#farPlans + 1] = quests[i]
+            end
+        end
+        return capped
     end
-    return finishGuide(cacheKey, steps, metaFor(guide, nil, note, playerLevel))
+    frontier = cappedFrontier(frontier)
+    routeJob = {
+        cacheKey = cacheKey,
+        solver = JustLevelFilter.StartBestPath(frontier, origin, travel, true),
+        held = held,
+        optional = optional,
+        far = JustLevelFilter.OrderByYards(farPlans),
+        scoreFar = scoreFar,
+        skip = settings.skip,
+        origin = origin,
+        guide = guide,
+        playerLevel = playerLevel,
+        mandatoryCount = #mandatory,
+    }
+    return continueBest(routeJob)
 end

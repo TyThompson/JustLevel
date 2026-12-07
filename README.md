@@ -2,9 +2,9 @@
 
 Minimalist WoW Forever leveling addon. QuestieDB supplies the quests. Shortest Path Forever walks the route, or EasyFind's GPS when you pick it.
 
-The leveling pane opens on a **dynamic** path: every quest in your log, in the order the pathing addon scores. Shortest Path Forever reports the travel time (EasyFind draws the route and the score falls back to a straight line). A beam search, six to ten routes wide, looks three turn-ins ahead so handing one quest in can unlock the next stop before you leave. A quest is its start, its objectives, and its turn-in, and that order stays fixed. A few quests you can still pick up are woven in where they add the least walking. The distance to each one sits on the right of its row. Open guides sit in tabs along the top of the pane, and you switch them the way you switch browser tabs. **+** opens the guide window. Each section is a folder: `-` is open, `+` is closed, and a click toggles it.
+The leveling pane opens on a **dynamic** path: every quest in your log, in the order the pathing addon scores. Shortest Path Forever reports the travel time (EasyFind draws the route and the score falls back to a straight line). A beam search, six to ten routes wide, looks three turn-ins ahead so handing one quest in can unlock the next stop before you leave. A quest is its start, its objectives, and its turn-in, and that order stays fixed. Walking rescores the quests and objectives within 200 yards. Accepting a quest rescores the farther ones after the short wait. A few quests you can still pick up are woven in where they add the least walking. The distance to each one sits on the right of its row. Open guides sit in tabs along the top of the pane, and you switch them the way you switch browser tabs. **+** opens the guide window. Each section is a folder: `-` is open, `+` is closed, and a click toggles it.
 
-- **Dynamic** lists every quest you have, on the route you picked, then a few pickups.
+- **Dynamic** lists every quest you have, on the best path, then a few pickups.
 - **Dungeons** holds a guide for each instance, in the bracket for the level you can enter: 1-19, 20-29, 30-39, 40-49, and 50-60. A dungeon guide gathers that instance's quests, nearest first, then walks you to the entrance so you can go in and finish them. `/jl rfc` or `/jl deadmines` opens one.
 - **Extra** holds toys and the quest chains for bags of 14 slots or more.
   - **Cozy Sleeping Bag** is the toy, from the burned remains to the bag.
@@ -22,7 +22,6 @@ The leveling pane opens on a **dynamic** path: every quest in your log, in the o
 
 Options live under Options → AddOns → JustLevel, or `/jl options`. Scroll that page when the pathing and transparency filters sit below the window.
 
-- Route. **Best path** asks the pathing addon for travel time and beam-searches the order, including follow-ups up to three turn-ins ahead. **Finish the area** does the objectives where you are before a turn-in that would send you back. **One return** finishes the objectives for a turn-in, then hands them all in together. **On the way** takes the closest stop the quest is ready for. **Turn in first** hands in what's ready before the other goals. `/jl route` cycles them. `/jl route least` sets Best path.
 - Pathing. **Shortest Path Forever** plans the route by default. **EasyFind** plans it through EasyFind's GPS extension. `/jl path` cycles them. `/jl path easyfind` sets one. The list still shows when the one you pick is not installed.
 - Pathing arrow. JustLevel draws a directional arrow under your character from Shortest Path Forever's guidance or EasyFind's destination, and from the current step when those stay quiet. On by default. `/jl arrow` toggles it. `/jl arrow status` says what it is aiming at. Drag to move; right-click resets.
 - Levels below you, and levels above you. Quests you have not picked up are left out when they sit outside that window. Quests already in your log stay, so a kill goal still shows its target row while you are in the area.
@@ -39,7 +38,6 @@ The window opens at a third of the screen. Drag the triangle in the bottom right
 - `/jl options`
 - `/jl dynamic`, `/jl prof`, `/jl alchemy`, `/jl class`, `/jl onyxia`, `/jl mc`, `/jl rfc`, `/jl deadmines`, and the other dungeon and profession names
 - `/jl below N` and `/jl above N` (0–20)
-- `/jl route` cycles the route. `/jl route least` sets one.
 - `/jl path` cycles the pathing addon. `/jl path easyfind` sets one. `/jl path shortest` sets Shortest Path Forever.
 - `/jl arrow` toggles the pathing arrow. `/jl arrow status` says why it is hidden.
 - `/jl escort` toggles escorts. `/jl dungeon` toggles picking up every dungeon quest in range.

@@ -1515,7 +1515,6 @@ local function logged(id, objX, turnX, ready)
 end
 local here = { map = 1, x = 0, y = 0 }
 
-check("an unknown route is the best path", JustLevelFilter.NormalizeRoute("nope") == "least")
 check("a dungeon pauses routing", JustLevelFilter.PausesRouting("party"))
 check("a raid pauses routing", JustLevelFilter.PausesRouting("raid"))
 check("a battleground pauses routing", JustLevelFilter.PausesRouting("pvp"))
@@ -1524,6 +1523,7 @@ check("an arena keeps routing", not JustLevelFilter.PausesRouting("arena"))
 check("scoring keeps eight steps at a time", JustLevelFilter.SCORE_STEPS == 8)
 check("a hub handoff waits five seconds", JustLevelFilter.HUB_PAUSE_SECONDS == 5)
 check("a finished recalculation waits five seconds", JustLevelFilter.RECALC_COOLDOWN_SECONDS == 5)
+check("nearby scoring stays inside 200 yards", JustLevelFilter.NEAR_YARDS == 200)
 
 local scorePool = {}
 for i = 1, 12 do
@@ -1537,13 +1537,53 @@ end
 check("the score cap keeps the nearest quests", scored[1].questId == 101 and scored[#scored].questId < 112)
 check("the score cap fills about eight stops", scoredStops >= 8 and scoredStops <= 10)
 check("a small score list is left alone", #JustLevelFilter.CapScoreQuests({ logged(1, 2, 3, false) }, here, alongX, 8) == 1)
-check("a route can be named by its label", JustLevelFilter.RouteById("finish the area").id == "stay")
-check("there are five routes", #JustLevelFilter.RouteOptions() == 5)
-check("chain lookahead is the best path", JustLevelFilter.RouteById("beam").id == "least")
+
+local function yardStep(id, kind, yards)
+    local step = spot(id, kind, 0)
+    step.yards = yards
+    return step
+end
+local closeWork = {
+    questId = 1,
+    inLog = true,
+    objectives = { yardStep(1, "kill", 40) },
+    turnin = yardStep(1, "turnin", 800),
+}
+local nearQuest, farQuest = JustLevelFilter.SplitQuest(closeWork, 200)
+check("a nearby objective is scored", nearQuest and nearQuest.objectives and nearQuest.objectives[1].yards == 40 and not nearQuest.turnin)
+check("the far turn-in waits", farQuest and farQuest.ready and farQuest.turnin and farQuest.turnin.yards == 800 and not farQuest.objectives)
+local away = {
+    questId = 2,
+    inLog = true,
+    objectives = { yardStep(2, "kill", 500) },
+    turnin = yardStep(2, "turnin", 500),
+}
+local noneNear, allFar = JustLevelFilter.SplitQuest(away, 200)
+check("a far quest stays out of the nearby score", noneNear == nil and allFar == away)
+local whole = {
+    questId = 3,
+    inLog = true,
+    objectives = { yardStep(3, "kill", 20) },
+    turnin = yardStep(3, "turnin", 90),
+}
+local allNear, noFar = JustLevelFilter.SplitQuest(whole, 200)
+check("a quest inside 200 yards is scored whole", allNear == whole and noFar == nil)
+local parent = {
+    questId = 1,
+    inLog = true,
+    ready = true,
+    turnin = yardStep(1, "turnin", 400),
+}
+local follow = {
+    questId = 9,
+    afterQuest = 1,
+    start = yardStep(9, "pickup", 300),
+}
+local farOrder = JustLevelFilter.OrderByYards({ follow, parent })
+check("far quests wait in yard order behind the turn-in that unlocks them",
+    farOrder[1].questId == 1 and farOrder[1].kind == "turnin" and farOrder[2].questId == 9)
 check("beam width stays between 6 and 10",
     JustLevelFilter.BeamWidth(1) == 6 and JustLevelFilter.BeamWidth(8) == 8 and JustLevelFilter.BeamWidth(40) == 10)
-check("camps a short jog apart are one place", JustLevelFilter.SamePlace(spot(1, "turnin", 0), spot(2, "turnin", 4), alongX))
-check("camps a longer jog apart are two places", not JustLevelFilter.SamePlace(spot(1, "turnin", 0), spot(2, "turnin", 5), alongX))
 
 local fresh = {
     questId = 9,
@@ -1551,7 +1591,7 @@ local fresh = {
     objectives = { spot(9, "kill", 5), spot(9, "object", 8) },
     turnin = spot(9, "turnin", 0),
 }
-local chain = JustLevelFilter.PlanRoute({ fresh }, here, alongX, "way")
+local chain = JustLevelFilter.PlanRoute({ fresh }, here, alongX)
 check("a quest starts before its objectives", chain[1].kind == "pickup" and chain[2].kind == "kill" and chain[3].kind == "object")
 check("the turn-in is after the objectives", chain[4].kind == "turnin" and #chain == 4)
 
@@ -1560,11 +1600,7 @@ local beside = {
     logged(1, nil, 0, true),
     logged(2, 22, 0, false),
 }
-local stayed = JustLevelFilter.PlanRoute(beside, camp, alongX, "stay")
-local handed = JustLevelFilter.PlanRoute(beside, camp, alongX, "handin")
-local leastCamp, leastSeconds, leastId = JustLevelFilter.PlanRoute(beside, camp, alongX, "least")
-check("finish the area does the kill you are standing in", stayed[1].kind == "kill" and stayed[1].questId == 2)
-check("turn in first leaves the camp", handed[1].kind == "turnin" and handed[1].questId == 1)
+local leastCamp, leastSeconds, leastId = JustLevelFilter.PlanRoute(beside, camp, alongX)
 check("the best path stays for the kill", leastCamp[1].questId == 2 and leastId == "least" and leastSeconds < 300)
 
 local wrongWay = {
@@ -1572,27 +1608,12 @@ local wrongWay = {
     logged(2, 30, -5, false),
     logged(3, 32, 30, false),
 }
-local area, areaSeconds, areaId = JustLevelFilter.PlanRoute(wrongWay, here, alongX, "least")
-local nearestStop = JustLevelFilter.PlanRoute(wrongWay, here, alongX, "way")
+local area, areaSeconds, areaId = JustLevelFilter.PlanRoute(wrongWay, here, alongX)
 check("the best path does not cross the zone to turn in early",
     areaId == "least" and area[1].questId == 2 and area[2].questId == 3 and area[3].kind == "turnin")
-check("on the way does take that closer turn-in", nearestStop[1].kind == "turnin" and nearestStop[1].questId == 1)
 check("the area route is the shorter one", areaSeconds == 690)
 
-local hubs = JustLevelFilter.PlanRoute({
-    logged(1, 10, 0, false),
-    logged(2, 12, 70, false),
-}, here, alongX, "hub")
-check("one return hands the first camp in before the next objective",
-    hubs[1].questId == 1 and hubs[2].kind == "turnin" and hubs[3].questId == 2 and hubs[3].kind == "kill")
-
-local feet = JustLevelFilter.PlanRoute({
-    logged(1, nil, 0, true),
-    logged(2, 50, 0, false),
-}, here, alongX, "stay")
-check("a turn-in under your feet happens before you leave", feet[1].kind == "turnin" and feet[1].questId == 1)
-
-local mandatory = JustLevelFilter.PlanRoute({ logged(4, 30, 0, false) }, here, alongX, "way")
+local mandatory = JustLevelFilter.PlanRoute({ logged(4, 30, 0, false) }, here, alongX)
 local woven = JustLevelFilter.SpliceQuestChains(mandatory, {
     {
         questId = 8,
@@ -1660,19 +1681,19 @@ local tied = {
 }
 tied[1].nextChain = 99
 tied[2].nextChain = nil
-local prefer = JustLevelFilter.PlanRoute(tied, here, alongX, "way")
+local prefer = JustLevelFilter.PlanRoute(tied, here, alongX)
 check("an equidistant follow-up unlock goes first", prefer[1].questId == 1)
 
-local beamPath, beamSeconds, beamId = JustLevelFilter.PlanRoute(beside, camp, alongX, "beam")
-check("beam is the best path", beamId == "least" and #beamPath > 0 and type(beamSeconds) == "number")
-check("beam stays for the kill beside the camp", beamPath[1].questId == 2 and beamPath[1].kind == "kill")
+local beamPath, beamSeconds, beamId = JustLevelFilter.PlanRoute(beside, camp, alongX)
+check("the scored route is the best path", beamId == "least" and #beamPath > 0 and type(beamSeconds) == "number")
+check("the scored route stays for the kill beside the camp", beamPath[1].questId == 2 and beamPath[1].kind == "kill")
 
 local calls = 0
 local function countingTravel(from, to)
     calls = calls + 1
     return alongX(from, to)
 end
-JustLevelFilter.PlanRoute(beside, camp, countingTravel, "least")
+JustLevelFilter.PlanRoute(beside, camp, countingTravel)
 check("the beam asks the pathing addon once per hop", calls == 12)
 
 local unlocks = {
@@ -1689,9 +1710,7 @@ local unlocks = {
     },
 }
 local between = { map = 1, x = 10, y = 0 }
-local greedyOrder = JustLevelFilter.PlanRoute(unlocks, between, alongX, "way")
-local bestOrder, bestTravel = JustLevelFilter.PlanRoute(unlocks, between, alongX, "least")
-check("nearest objective does the close kill first", greedyOrder[1].questId == 2 and greedyOrder[1].kind == "kill")
+local bestOrder, bestTravel = JustLevelFilter.PlanRoute(unlocks, between, alongX)
 check("the best path turns that quest in before leaving", bestOrder[1].questId == 1 and bestOrder[1].kind == "turnin")
 local function kindAt(path, id, kind)
     for i = 1, #path do
@@ -1716,7 +1735,7 @@ local locked = {
         turnin = spot(3, "turnin", 30),
     },
 }
-local lockedOrder = JustLevelFilter.PlanRoute(locked, here, alongX, "least")
+local lockedOrder = JustLevelFilter.PlanRoute(locked, here, alongX)
 check("a follow-up on top of you stays locked", lockedOrder[1].questId == 1 and lockedOrder[1].kind == "turnin")
 check("the follow-up is next once that quest is in", lockedOrder[2].questId == 3 and lockedOrder[2].kind == "kill")
 
