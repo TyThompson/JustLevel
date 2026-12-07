@@ -409,7 +409,29 @@ local function isFailed(info)
     return info and info.isComplete == -1
 end
 
-local function isReady(info, questId)
+-- GetQuestLogTitle's complete flag. WotLK keeps the quest id in the 9th
+-- return and the flag in the 7th. The newer log puts the id 8th and the flag 6th.
+local function titleState(questId, logIndex)
+    if type(logIndex) ~= "number" or type(GetQuestLogTitle) ~= "function" then
+        return nil
+    end
+    local ok, _, _, _, _, _, sixth, seventh, eighth, ninth = pcall(GetQuestLogTitle, logIndex)
+    if not ok then
+        return nil
+    end
+    local function same(id)
+        return tonumber(id) == questId and questId > 0
+    end
+    if same(ninth) then
+        return seventh
+    end
+    if same(eighth) then
+        return sixth
+    end
+    return nil
+end
+
+local function isReady(info, questId, logIndex)
     local state = info and info.isComplete
     if state == -1 then
         return false
@@ -417,8 +439,27 @@ local function isReady(info, questId)
     if state == true or state == 1 then
         return true
     end
+    local titled = titleState(questId, logIndex)
+    if titled == -1 then
+        return false
+    end
+    if titled == 1 or titled == true then
+        return true
+    end
+    if type(IsQuestComplete) == "function" then
+        local ok, result = pcall(IsQuestComplete, questId)
+        if ok and result then
+            return true
+        end
+    end
     if C_QuestLog and C_QuestLog.IsComplete then
         local ok, result = pcall(C_QuestLog.IsComplete, questId)
+        if ok and result then
+            return true
+        end
+    end
+    if C_QuestLog and C_QuestLog.ReadyForTurnIn then
+        local ok, result = pcall(C_QuestLog.ReadyForTurnIn, questId)
         if ok and result then
             return true
         end
@@ -2349,15 +2390,47 @@ local function rowsByDungeon(rows)
     return grouped
 end
 
+-- Open quest-log objectives, or an empty list when every one is finished.
+-- Nil when the log cannot answer. Live progress wins over the database.
+local function leaderboardOpen(questId, name, level, origin, logIndex)
+    if type(logIndex) ~= "number" or type(GetNumQuestLeaderBoards) ~= "function"
+        or type(GetQuestLogLeaderBoard) ~= "function" then
+        return nil
+    end
+    local ok, num = pcall(GetNumQuestLeaderBoards, logIndex)
+    if not ok or type(num) ~= "number" or num <= 0 then
+        return nil
+    end
+    local steps = {}
+    for i = 1, num do
+        local boardOk, text, _, done = pcall(GetQuestLogLeaderBoard, i, logIndex)
+        if not boardOk then
+            return nil
+        end
+        if not done then
+            local slain = JustLevelFilter.KillTargetName(text)
+            local kind = slain and "kill" or "explore"
+            local detail = (type(text) == "string" and text ~= "") and text or "Objective"
+            local step = newStep(questId, name, level, kind, detail)
+            if slain then
+                local ids = npcIdsByName(slain)
+                local place, inside = choosePlace(npcPlaces(ids), origin)
+                applyPlace(step, place, inside)
+                step.targets = (#ids > 0) and targetsFrom(ids) or { { name = slain } }
+            end
+            step.key = questId .. ":" .. kind .. ":" .. i
+            steps[#steps + 1] = finishStep(step, 1)
+        end
+    end
+    return steps
+end
+
 -- A quest item you already hold is used first, so the quest is accepted
--- before you go in. Outdoor pickups follow, nearest first, including a
--- starter that still has to be looted outside the instance. Then the closest
--- entrance. A quest item that only drops inside is listed after the door.
--- Givers who only stand inside the instance are left out: you meet them
--- after you enter. A quest finished in the instance counts even when the
--- starter drops somewhere else. A quest from this dungeon that is already
--- complete in the log is a turn-in, ahead of the door. The door stays off
--- the route once nothing is left to do inside.
+-- before you go in. An outside quest such as the Underground Map is finished
+-- next, objectives and turn-in, before the door. Other outdoor pickups follow.
+-- Then the closest entrance. A quest item that only drops inside is listed
+-- after the door. A quest from this dungeon that is already complete is a
+-- turn-in, and the door stays off the route once nothing is left to do inside.
 local metaFor
 local function buildDungeonGuide(dungeon, settings, origin, travel, playerLevel)
     local inLog = {}
@@ -2377,9 +2450,28 @@ local function buildDungeonGuide(dungeon, settings, origin, travel, playerLevel)
         end
         local level = questLevelOf(questId)
         local item = held[questId]
+        local prelude = dungeon.outside and dungeon.outside[questId]
         local step
         if item then
             step = useStarterStep(questId, name, level, item, true)
+        elseif prelude then
+            -- Finished in the world. Never send the player inside to start it.
+            step = outsideDropStep(questId, name, level, origin, dungeon)
+            if not (step and step.map) then
+                step = giverStep(questId, name, level, "pickup", origin)
+                if step and step.insideDungeon then
+                    step = nil
+                end
+            end
+            if not (step and step.map) then
+                step = newStep(questId, name, level, "pickup", "Pick up " .. (name or "the quest"))
+                step.dungeonPickup = true
+                step.key = questId .. ":dungeon"
+            else
+                step.dungeonPickup = true
+                step.key = questId .. ":dungeon"
+            end
+            step.insideDungeon = false
         else
             step = dropStep(questId, name, level, origin, dungeon)
             if not (step and step.map) then
@@ -2440,34 +2532,73 @@ local function buildDungeonGuide(dungeon, settings, origin, travel, playerLevel)
             end
         end
     end
-    -- Quests you finished in here still need to be handed in. An unfinished
-    -- one keeps the door, because the rest of the work is inside.
+    -- An outside quest belongs to this guide even when its zone is not the instance.
+    local preludes = dungeon.outsideQuests or {}
+    for i = 1, #preludes do
+        local questId = preludes[i]
+        if not inLog[questId] and not isCompleted(questId)
+            and JustLevelFilter.QuestAcceptable(acceptFacts(questId), ctx) then
+            addPick(questId)
+        end
+    end
+    -- A quest in the log is not turned in yet. Outside work is finished before
+    -- the door. A finished quest is handed to its NPC instead of walked back inside.
     local pendingInside = false
-    eachLog(function(questId, info)
-        if type(questId) ~= "number" or picked[questId] or isFailed(info) or isCompleted(questId) then
+    local function ownsQuest(questId)
+        if dungeon.outside and dungeon.outside[questId] then
+            return true
+        end
+        return dungeonClaims(questId, dungeon)
+    end
+    local function rememberStep(step, questId)
+        if dungeon.outside and dungeon.outside[questId] then
+            step.insideDungeon = false
+        end
+        step.inLog = true
+        step.xp = questXp(questId, step.questLevel, playerLevel)
+        picked[questId] = true
+        picks[#picks + 1] = step
+    end
+    eachLog(function(questId, info, index)
+        if type(questId) ~= "number" or picked[questId] or isFailed(info) then
             return
         end
-        if not dungeonClaims(questId, dungeon) then
+        local logIndex = (info and info.questLogIndex) or index
+        if titleState(questId, logIndex) == -1 then
+            return
+        end
+        if not ownsQuest(questId) then
             return
         end
         local name = questName(questId, info and info.title)
         if questAvoided(settings, questId, name) then
             return
         end
-        if not (isReady(info, questId) or objectivesDone(questId)) then
-            pendingInside = true
-            return
-        end
         local level = questLevelOf(questId, info and info.level)
-        local step = giverStep(questId, name, level, "turnin", origin)
-        local named = step and step.targets and step.targets[1]
-        if not step or not (step.map or named) then
+        local boards = leaderboardOpen(questId, name, level, origin, logIndex)
+        local ready = isReady(info, questId, logIndex) or objectivesDone(questId)
+            or (boards and #boards == 0)
+        if ready then
+            local step = giverStep(questId, name, level, "turnin", origin)
+            if step then
+                rememberStep(step, questId)
+            end
             return
         end
-        step.inLog = true
-        step.xp = questXp(questId, level, playerLevel)
-        picked[questId] = true
-        picks[#picks + 1] = step
+        local steps = (boards and #boards > 0) and boards or objectiveSteps(questId, name, level, origin, logIndex)
+        if not steps or #steps == 0 then
+            local step = newStep(questId, name, level, "explore", "Finish " .. (name or "the quest"))
+            rememberStep(step, questId)
+            return
+        end
+        for i = 1, #steps do
+            local step = steps[i]
+            local insideWork = step.insideDungeon
+            rememberStep(step, questId)
+            if insideWork and not (dungeon.outside and dungeon.outside[questId]) then
+                pendingInside = true
+            end
+        end
     end)
     local inside = playerInsideDungeon(dungeon)
     local steps = JustLevelGuides.DungeonRoute(dungeon, picks, origin, travel, settings.skip, inside)

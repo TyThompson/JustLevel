@@ -2607,8 +2607,9 @@ function checkDungeonDrops()
     local quests = {
         [96391] = {
             name = "The Underground Map",
-            zone = 12,
+            zone = 1,
             startedBy = { {}, {}, { 274268 } },
+            objectives = { { { 82, 8 } } },
         },
         [3000] = { name = "Defias Orders", zone = 0 },
         [111] = {
@@ -2635,7 +2636,7 @@ function checkDungeonDrops()
         },
     }
     local items = {
-        [274268] = { name = "Underground Map", quest = 96391, npcs = { 6123, 6124 } },
+        [274268] = { name = "Underground Map", quest = 96391, npcs = { 82 } },
         [555] = { name = "Defias Orders", quest = 3000, objects = { 77 } },
         [9] = { name = "Westfall Letter", quest = 4000, npcs = { 15 } },
         [88] = { name = "Sealed Tablet", quest = 7000, npcs = { 90 } },
@@ -2650,6 +2651,7 @@ function checkDungeonDrops()
         [15] = { [12] = { { 20, 20 } } },
         [90] = { [50001] = { { 80, 80 } } },
         [81] = { [1] = { { 25, 35 } } },
+        [82] = { [1] = { { 28, 36 } } },
         [3515] = { [1] = { { 55, 48 } } },
     }
     local npcNames = {
@@ -2660,6 +2662,7 @@ function checkDungeonDrops()
         [15] = "Defias Messenger",
         [90] = "Stone Keeper",
         [81] = "Dark Iron Courier",
+        [82] = "Dark Iron Surveyor",
         [3515] = "Historian Karnik",
     }
     QuestieLoader = {
@@ -2764,13 +2767,16 @@ function checkDungeonDrops()
     local tablet = at(hall, 7000)
     local summons = at(hall, 222)
     local door = kindAt(hall, "enter")
-    check("hall lists the underground map drop", underground and underground.kind == "item" and underground.detail == "Loot Underground Map" and underground.insideDungeon and idsOf(underground) == "6123,6124")
+    check("the underground map is looted before the door",
+        underground and underground.kind == "item" and underground.detail == "Loot Underground Map"
+        and not underground.insideDungeon and underground.map == 1426 and idsOf(underground) == "82"
+        and indexOf(hall, 96391) < door)
     check("a subzone drop in the same instance is listed", tablet and tablet.kind == "item" and tablet.detail == "Loot Sealed Tablet" and tablet.insideDungeon and tablet.targets[1].npcId == 90)
     check("an outdoor giver still leads the hall guide", summons and summons.kind == "pickup" and summons.map == 1426 and not summons.insideDungeon)
     local darkMap = at(hall, 96392)
     check("inside drops come after the entrance",
         door and indexOf(hall, 222) and indexOf(hall, 222) < door
-        and door < indexOf(hall, 96391) and door < indexOf(hall, 7000))
+        and indexOf(hall, 96391) < door and door < indexOf(hall, 7000))
     check("a starter that drops outside is gathered before the door",
         darkMap and indexOf(hall, 96392) < door and darkMap.kind == "item"
         and darkMap.detail == "Loot Dark Iron Map" and not darkMap.insideDungeon
@@ -2805,7 +2811,9 @@ function checkDungeonDrops()
     }
     JustLevelData.Invalidate()
     local insideHall = JustLevelData.Build(settings)
-    check("inside the hall, the drop leads and the door is gone", insideHall[1].questId == 96391 and insideHall[1].kind == "item" and kindAt(insideHall, "enter") == nil)
+    check("inside the hall, the inside drop leads and the door is gone",
+        insideHall[1].questId == 7000 and insideHall[1].kind == "item" and kindAt(insideHall, "enter") == nil
+        and at(insideHall, 96391) and not at(insideHall, 96391).insideDungeon)
 
     IsInInstance = nil
     GetInstanceInfo = nil
@@ -2916,7 +2924,25 @@ function checkDungeonDrops()
     }
     JustLevelData.Invalidate()
     local logged = JustLevelData.Build(settings)
-    check("a map quest already in the log is not used again", at(logged, 96391) == nil)
+    local accepted = at(logged, 96391)
+    check("an accepted map quest is finished before the door",
+        accepted and accepted.kind == "kill" and not accepted.insideDungeon
+        and accepted.targets[1].npcId == 82 and indexOf(logged, 96391) < kindAt(logged, "enter")
+        and not accepted.activateItem)
+    GetNumQuestLeaderBoards = function()
+        return 1
+    end
+    GetQuestLogLeaderBoard = function()
+        return "Dark Iron Surveyor slain: 8/8", "monster", true
+    end
+    JustLevelData.Invalidate()
+    local boardsDone = JustLevelData.Build(settings)
+    check("finished log objectives turn the map in before the door",
+        at(boardsDone, 96391) and at(boardsDone, 96391).kind == "turnin"
+        and not at(boardsDone, 96391).insideDungeon
+        and indexOf(boardsDone, 96391) < kindAt(boardsDone, "enter"))
+    GetNumQuestLeaderBoards = nil
+    GetQuestLogLeaderBoard = nil
 
     quests[96391].finishedBy = { { 3515 }, {} }
     local function logOf(rows)

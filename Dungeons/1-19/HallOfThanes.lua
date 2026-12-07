@@ -1,4 +1,4 @@
--- Pick up this dungeon's quests, then go to the entrance.
+-- The Underground Map is finished outside. The entrance comes after that.
 JustLevelGuides.DefineDungeon({
     id = "hall-of-thanes",
     name = "The Hall of Thanes",
@@ -6,6 +6,7 @@ JustLevelGuides.DefineDungeon({
     minLevel = 13,
     maxLevel = 20,
     areas = { 16919 },
+    outside = { 96391 },
     entrances = {
         { map = 1455, x = 0.2763, y = 0.4783, where = "Old Ironforge" },
     },
