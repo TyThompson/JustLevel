@@ -987,6 +987,10 @@ JustLevelFilter.BEAM_WIDTH_MIN = 6
 JustLevelFilter.BEAM_WIDTH_MAX = 10
 -- One slice of matrix fill or search. WoW's Lua budget is about 3–5 ms a frame.
 JustLevelFilter.FRAME_BUDGET_MS = 4
+-- Only the next few stops are scored. Farther ones wait until they are close.
+JustLevelFilter.SCORE_STEPS = 8
+-- Accepting or turning in waits this long before the route is scored again.
+JustLevelFilter.HUB_PAUSE_SECONDS = 10
 
 function JustLevelFilter.BeamWidth(width)
     width = math.floor(tonumber(width) or JustLevelFilter.BEAM_WIDTH)
@@ -1279,6 +1283,72 @@ local function stopsOf(quest)
     end
     add(quest.turnin)
     return stops
+end
+
+-- Keep the nearest quests until their remaining stops fill the score budget.
+-- Whole quests stay together so a turn-in is never scored without its work.
+function JustLevelFilter.CapScoreQuests(quests, origin, travel, maxStops)
+    maxStops = math.floor(tonumber(maxStops) or JustLevelFilter.SCORE_STEPS or 8)
+    if type(quests) ~= "table" or maxStops < 1 then
+        return {}
+    end
+    if type(travel) ~= "function" then
+        travel = function()
+            return 2400
+        end
+    end
+    local rows = {}
+    local total = 0
+    for i = 1, #quests do
+        local quest = quests[i]
+        local stops = stopsOf(quest)
+        local count = #stops
+        if count > 0 then
+            total = total + count
+            rows[#rows + 1] = {
+                quest = quest,
+                index = i,
+                stops = count,
+                first = stops[1],
+            }
+        end
+    end
+    if #rows == 0 then
+        return {}
+    end
+    if total <= maxStops then
+        local kept = {}
+        for i = 1, #rows do
+            kept[i] = rows[i].quest
+        end
+        return kept
+    end
+    for i = 1, #rows do
+        rows[i].hop = hopSeconds(travel, origin, rows[i].first)
+    end
+    table.sort(rows, function(a, b)
+        if math.abs(a.hop - b.hop) > 1e-9 then
+            return a.hop < b.hop
+        end
+        return a.index < b.index
+    end)
+    local chosen = {}
+    local used = 0
+    for i = 1, #rows do
+        if used >= maxStops then
+            break
+        end
+        chosen[#chosen + 1] = rows[i]
+        used = used + rows[i].stops
+    end
+    table.sort(chosen, function(a, b)
+        return a.index < b.index
+    end)
+    local kept = {}
+    for i = 1, #chosen do
+        kept[i] = chosen[i].quest
+    end
+    return kept
 end
 
 local function clusterQuestObjectives(quest, travel)
@@ -1785,6 +1855,7 @@ function JustLevelFilter.StartBestPath(quests, origin, travel)
         origin = {}
     end
     quests = JustLevelFilter.MarkFollowUps(quests)
+    quests = JustLevelFilter.CapScoreQuests(quests, origin, travel, JustLevelFilter.SCORE_STEPS)
     local root = chainsOf(quests, travel)
     local job = {
         travel = travel,
@@ -1933,6 +2004,7 @@ function JustLevelFilter.PlanRoute(quests, origin, travel, strategy)
         local path, seconds = JustLevelFilter.StepBestPath(job)
         return path or {}, seconds or 0, "least"
     end
+    quests = JustLevelFilter.CapScoreQuests(quests, origin, travel, JustLevelFilter.SCORE_STEPS)
     local path = PLANNERS[asked](quests, origin, travel)
     return path, stampHops(path, origin, travel), asked
 end
