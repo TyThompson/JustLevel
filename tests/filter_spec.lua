@@ -1463,7 +1463,8 @@ local here = { map = 1, x = 0, y = 0 }
 
 check("an unknown route is least running", JustLevelFilter.NormalizeRoute("nope") == "least")
 check("a route can be named by its label", JustLevelFilter.RouteById("finish the area").id == "stay")
-check("there are five routes", #JustLevelFilter.RouteOptions() == 5)
+check("there are six routes", #JustLevelFilter.RouteOptions() == 6)
+check("chain lookahead is a named route", JustLevelFilter.RouteById("beam").id == "beam")
 check("camps a short jog apart are one place", JustLevelFilter.SamePlace(spot(1, "turnin", 0), spot(2, "turnin", 4), alongX))
 check("camps a longer jog apart are two places", not JustLevelFilter.SamePlace(spot(1, "turnin", 0), spot(2, "turnin", 5), alongX))
 
@@ -1550,6 +1551,59 @@ local kept = JustLevelFilter.SpliceQuestChains(mandatory, {
     },
 }, here, alongX, 4)
 check("a long detour is left out", #kept == #mandatory and indexOf(kept, 7, "pickup") == nil)
+
+local chainMap = { [10] = 11, [11] = 12, [12] = 13, [13] = 14 }
+local look = JustLevelFilter.ChainLookahead({ 10 }, function(id)
+    return chainMap[id]
+end, function(id, depth)
+    return depth <= 3 and id ~= 14
+end, 3)
+check("lookahead stops at three turn-ins", #look == 3 and look[1].id == 11 and look[3].id == 13)
+check("lookahead records the parent link", look[2].from == 11 and look[2].depth == 2)
+check("lookahead allow can cut a chain early", (function()
+    for i = 1, #look do
+        if look[i].id == 14 then return false end
+    end
+    return true
+end)())
+
+local clustered = JustLevelFilter.ClusterObjectives({
+    spot(1, "kill", 0),
+    spot(2, "kill", 1),
+    spot(3, "kill", 20),
+    spot(4, "turnin", 0),
+}, alongX, 25)
+check("nearby objectives collapse into one stop", #clustered == 3)
+check("a turn-in is never clustered away", clustered[3].kind == "turnin" and clustered[3].questId == 4)
+check("the kept kill remembers the clustered quest", clustered[1].clustered and clustered[1].clustered[1] == 2)
+
+local tied = {
+    logged(1, 10, 0, false),
+    logged(2, 10, 0, false),
+}
+tied[1].nextChain = 99
+tied[2].nextChain = nil
+local prefer = JustLevelFilter.PlanRoute(tied, here, alongX, "way")
+check("an equidistant follow-up unlock goes first", prefer[1].questId == 1)
+
+local beamPath, beamSeconds, beamId = JustLevelFilter.PlanRoute(beside, camp, alongX, "beam")
+check("beam is a real planner", beamId == "beam" and #beamPath > 0 and type(beamSeconds) == "number")
+check("beam stays for the kill beside the camp", beamPath[1].questId == 2 and beamPath[1].kind == "kill")
+
+local preview = JustLevelFilter.RoutePreview({
+    { title = "Kill worgens", kind = "kill" },
+    { title = "Darkshire", kind = "turnin", unlocksFollowUp = true },
+    { title = "Rotting Orchard", kind = "kill" },
+}, 3)
+check("the chain preview names the next stops", preview == "1. Kill worgens → 2. Darkshire (unlocks follow-up) → 3. Rotting Orchard")
+
+local matrix = JustLevelFilter.TravelMatrix({
+    { map = 1, x = 0, y = 0 },
+    { map = 1, x = 2, y = 0 },
+    { map = 1, x = 5, y = 0 },
+}, alongX)
+check("the travel matrix is symmetric", matrix[1][2] == matrix[2][1] and matrix[1][2] == 20)
+check("the travel matrix diagonal is zero", matrix[2][2] == 0)
 end
 routeStrategyChecks()
 

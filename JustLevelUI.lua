@@ -2572,6 +2572,13 @@ function JustLevelUI.Show(steps, meta)
                 end
                 row.tipTitle = step.title
                 row.tip = step.detail
+                if i == 1 and step.chainPreview and step.chainPreview ~= "" then
+                    if row.tip and row.tip ~= "" then
+                        row.tip = row.tip .. "\n" .. step.chainPreview
+                    else
+                        row.tip = step.chainPreview
+                    end
+                end
                 if step.xp and step.xp > 0 then
                     if row.tip and row.tip ~= "" then
                         row.tip = row.tip .. "\n" .. tostring(step.xp) .. " XP"
@@ -2736,7 +2743,7 @@ function JustLevelUI.BuildOptions()
     routeHint:SetPoint("TOPLEFT", routeChecks[#routeChecks], "BOTTOMLEFT", 28, -4)
     routeHint:SetWidth(400)
     routeHint:SetJustifyH("LEFT")
-    routeHint:SetText("Least running tries each route and keeps the shortest one that still finishes every objective. A quest goes start, then objectives, then turn-in.")
+    routeHint:SetText("Least running tries each route and keeps the shortest one that still finishes every objective. Chain lookahead scores hub batches and follow-ups. A quest goes start, then objectives, then turn-in.")
 
     local pathLabel = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
     pathLabel:SetPoint("TOPLEFT", routeHint, "BOTTOMLEFT", -28, -18)

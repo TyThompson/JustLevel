@@ -1793,6 +1793,17 @@ function JustLevelData.Build(settings)
         return nil
     end
 
+    local function attachChainMeta(plan, questId)
+        if type(plan) ~= "table" or not questId then
+            return plan
+        end
+        local nextId = acceptFacts(questId).nextChain
+        if type(nextId) == "number" and nextId > 0 then
+            plan.nextChain = nextId
+        end
+        return plan
+    end
+
     local function logPlan(questId, name, level, ready, logIndex)
         local plan = {
             questId = questId,
@@ -1809,7 +1820,25 @@ function JustLevelData.Build(settings)
             step.inLog = true
         end)
         stampXp(plan, questXp(questId, level, playerLevel))
-        return holdSkipped(plan)
+        return holdSkipped(attachChainMeta(plan, questId))
+    end
+
+    local function sameContinent(mapA, mapB)
+        if not mapA or not mapB then
+            return true
+        end
+        if mapA == mapB then
+            return true
+        end
+        if not (C_Map and C_Map.GetWorldPosFromMapPos and CreateVector2D) then
+            return true
+        end
+        local ok1, continentA = pcall(C_Map.GetWorldPosFromMapPos, mapA, CreateVector2D(0.5, 0.5))
+        local ok2, continentB = pcall(C_Map.GetWorldPosFromMapPos, mapB, CreateVector2D(0.5, 0.5))
+        if not ok1 or not ok2 then
+            return true
+        end
+        return continentA == continentB
     end
 
     local function addPickup(questId, name, level)
@@ -1901,16 +1930,96 @@ function JustLevelData.Build(settings)
         local stub = dungeonStubs[i]
         local plan = holdSkipped(fleshPickup(stub, origin, questXp(stub.questId, stub.level, playerLevel)))
         if plan then
-            optional[#optional + 1] = plan
+            optional[#optional + 1] = attachChainMeta(plan, stub.questId)
         end
     end
     for i = 1, math.min(16, #worldStubs) do
         local stub = worldStubs[i]
         local plan = holdSkipped(fleshPickup(stub, origin, questXp(stub.questId, stub.level, playerLevel)))
         if plan then
-            optional[#optional + 1] = plan
+            optional[#optional + 1] = attachChainMeta(plan, stub.questId)
         end
     end
+
+    -- Unroll nextQuestInChain up to three turn-ins ahead so the route can
+    -- keep a hub's follow-ups instead of leaving and coming back later.
+    local known = {}
+    local seedIds = {}
+    local function remember(plan)
+        local id = tonumber(plan and plan.questId) or 0
+        if id > 0 then
+            known[id] = true
+            seedIds[#seedIds + 1] = id
+        end
+    end
+    for i = 1, #mandatory do
+        remember(mandatory[i])
+    end
+    for i = 1, #optional do
+        remember(optional[i])
+    end
+    local function nextOf(questId)
+        local nextId = acceptFacts(questId).nextChain
+        if type(nextId) == "number" and nextId > 0 then
+            return nextId
+        end
+        return nil
+    end
+    local function allowLookahead(questId, depth)
+        if known[questId] or inLog[questId] or isCompleted(questId) then
+            return false
+        end
+        local level = questLevelOf(questId)
+        if type(level) == "number" and level > playerLevel + 1 then
+            return false
+        end
+        if questIsDungeon(questId) and not settings.dungeonPickups then
+            return false
+        end
+        local name = questName(questId)
+        if isEscortQuest(settings, questId, name) then
+            return false
+        end
+        local step = giverStep(questId, name, level, "pickup", origin)
+        if not pickupUsable(step, origin) then
+            return false
+        end
+        if origin and origin.map and step.map and not sameContinent(origin.map, step.map) then
+            return false
+        end
+        if depth and depth > JustLevelFilter.LOOKAHEAD_TURNINS then
+            return false
+        end
+        return true
+    end
+    local lookahead = JustLevelFilter.ChainLookahead(seedIds, nextOf, allowLookahead, JustLevelFilter.LOOKAHEAD_TURNINS)
+    for i = 1, #lookahead do
+        local row = lookahead[i]
+        if row and row.id and not known[row.id] then
+            local name = questName(row.id)
+            local level = questLevelOf(row.id)
+            local step = giverStep(row.id, name, level, "pickup", origin)
+            local stub = {
+                questId = row.id,
+                name = name,
+                level = level,
+                start = step,
+                dungeon = step.dungeonPickup and true or false,
+                hop = rankHop(origin, step),
+            }
+            local plan = holdSkipped(fleshPickup(stub, origin, questXp(row.id, level, playerLevel)))
+            if plan then
+                plan.lookaheadDepth = row.depth
+                plan.lookaheadFrom = row.from
+                -- Prefer keeping a short chain detour over a random nearby pickup.
+                plan.capSeconds = 180
+                optional[#optional + 1] = attachChainMeta(plan, row.id)
+                known[row.id] = true
+            end
+        end
+    end
+    JustLevelFilter.MarkFollowUps(mandatory)
+    JustLevelFilter.MarkFollowUps(optional)
 
     local asked = JustLevelFilter.NormalizeRoute(settings.route)
     local ordered, _, chosen = JustLevelFilter.PlanRoute(mandatory, origin, travel, asked)
@@ -1923,6 +2032,10 @@ function JustLevelData.Build(settings)
         steps[#steps + 1] = held[i]
     end
     steps = JustLevelFilter.WithSkipped(steps, settings.skip)
+    local preview = JustLevelFilter.RoutePreview(steps, 3)
+    if preview and steps[1] and not steps[1].skipped then
+        steps[1].chainPreview = preview
+    end
     local note
     if #mandatory == 0 and #ordered == 0 and #held == 0 then
         note = "No quests in this level range."

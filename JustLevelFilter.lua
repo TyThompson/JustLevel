@@ -960,6 +960,168 @@ end
 -- the line you are already walking is taken on the way.
 JustLevelFilter.SAME_PLACE_SECONDS = 45
 JustLevelFilter.ON_THE_WAY_SECONDS = 45
+-- ~150 world yards at run speed, expressed as travel seconds for clustering.
+JustLevelFilter.CLUSTER_SECONDS = 25
+-- Rolling chain horizon: up to three turn-ins ahead of the active quest.
+JustLevelFilter.LOOKAHEAD_TURNINS = 3
+JustLevelFilter.BEAM_WIDTH = 8
+
+-- Walk nextQuest links from seed IDs. `nextOf(id)` returns the next quest id
+-- (or nil). `allow(id, depth)` filters level, continent, and dungeon tags.
+-- `depth` is 1..maxTurnins for each unlocked follow-up turn-in.
+function JustLevelFilter.ChainLookahead(seeds, nextOf, allow, maxTurnins)
+    local out = {}
+    if type(seeds) ~= "table" or type(nextOf) ~= "function" then
+        return out
+    end
+    maxTurnins = math.floor(tonumber(maxTurnins) or JustLevelFilter.LOOKAHEAD_TURNINS)
+    if maxTurnins < 1 then
+        return out
+    end
+    if type(allow) ~= "function" then
+        allow = function()
+            return true
+        end
+    end
+    local seen = {}
+    for i = 1, #seeds do
+        local seed = tonumber(seeds[i]) or 0
+        if seed > 0 then
+            seen[seed] = true
+        end
+    end
+    local queue = {}
+    for i = 1, #seeds do
+        local seed = tonumber(seeds[i]) or 0
+        if seed > 0 then
+            queue[#queue + 1] = { id = seed, depth = 0 }
+        end
+    end
+    local head = 1
+    while head <= #queue do
+        local node = queue[head]
+        head = head + 1
+        if node.depth < maxTurnins then
+            local nxt = tonumber(nextOf(node.id)) or 0
+            local depth = node.depth + 1
+            if nxt > 0 and not seen[nxt] and allow(nxt, depth) then
+                seen[nxt] = true
+                out[#out + 1] = { id = nxt, depth = depth, from = node.id }
+                queue[#queue + 1] = { id = nxt, depth = depth }
+            end
+        end
+    end
+    return out
+end
+
+-- Mark plans that unlock another quest so equidistant stops prefer them.
+function JustLevelFilter.MarkFollowUps(plans)
+    if type(plans) ~= "table" then
+        return plans
+    end
+    for i = 1, #plans do
+        local plan = plans[i]
+        if type(plan) == "table" then
+            local nextId = tonumber(plan.nextChain) or 0
+            plan.unlocksFollowUp = nextId > 0 and true or nil
+            if plan.unlocksFollowUp and type(plan.turnin) == "table" then
+                plan.turnin.unlocksFollowUp = true
+                if type(plan.turnin.detail) == "string"
+                    and not plan.turnin.detail:find("unlocks follow%-up", 1, false) then
+                    plan.turnin.detail = plan.turnin.detail .. " (unlocks follow-up)"
+                end
+            end
+        end
+    end
+    return plans
+end
+
+-- Pairwise travel seconds for a small frontier. Reused inside beam search.
+function JustLevelFilter.TravelMatrix(nodes, travel)
+    local matrix = {}
+    if type(nodes) ~= "table" or type(travel) ~= "function" then
+        return matrix
+    end
+    for i = 1, #nodes do
+        matrix[i] = {}
+        for j = 1, #nodes do
+            if i == j then
+                matrix[i][j] = 0
+            else
+                matrix[i][j] = hopSeconds(travel, nodes[i], nodes[j])
+            end
+        end
+    end
+    return matrix
+end
+
+-- Collapse objective stops that sit inside CLUSTER_SECONDS of each other.
+-- The first stop in each cluster keeps the pin; later ones are dropped and
+-- listed on `clustered` so the step label can still name them.
+function JustLevelFilter.ClusterObjectives(steps, travel, limitSeconds)
+    if type(steps) ~= "table" then
+        return {}
+    end
+    if type(travel) ~= "function" then
+        travel = function()
+            return 2400
+        end
+    end
+    limitSeconds = tonumber(limitSeconds) or JustLevelFilter.CLUSTER_SECONDS
+    local kept = {}
+    for i = 1, #steps do
+        local step = steps[i]
+        if type(step) == "table" then
+            local merged = false
+            if step.kind ~= "turnin" and step.kind ~= "pickup" then
+                for k = 1, #kept do
+                    local anchor = kept[k]
+                    if anchor.kind ~= "turnin" and anchor.kind ~= "pickup"
+                        and hopSeconds(travel, anchor, step) <= limitSeconds then
+                        anchor.clustered = anchor.clustered or {}
+                        anchor.clustered[#anchor.clustered + 1] = step.questId or step.key
+                        if type(step.workSeconds) == "number" then
+                            anchor.workSeconds = (tonumber(anchor.workSeconds) or 60)
+                                + step.workSeconds
+                        end
+                        merged = true
+                        break
+                    end
+                end
+            end
+            if not merged then
+                kept[#kept + 1] = step
+            end
+        end
+    end
+    return kept
+end
+
+-- Compact preview of the next few stops for the step label.
+function JustLevelFilter.RoutePreview(steps, limit)
+    limit = math.floor(tonumber(limit) or 3)
+    if limit < 1 or type(steps) ~= "table" then
+        return nil
+    end
+    local parts = {}
+    for i = 1, math.min(limit, #steps) do
+        local step = steps[i]
+        if type(step) == "table" and not step.skipped then
+            local label = step.routeTitle or step.title or step.name
+            if type(label) ~= "string" or label == "" then
+                label = KIND_LABELS[step.kind] or step.kind or ("Stop " .. i)
+            end
+            if step.unlocksFollowUp then
+                label = label .. " (unlocks follow-up)"
+            end
+            parts[#parts + 1] = string.format("%d. %s", #parts + 1, label)
+        end
+    end
+    if #parts == 0 then
+        return nil
+    end
+    return table.concat(parts, " → ")
+end
 
 -- Least running tries the others and keeps the shortest route that still
 -- finishes every objective. A quest is its start, then its objectives, then
@@ -989,6 +1151,11 @@ local ROUTE_OPTIONS = {
         id = "handin",
         label = "Turn in first",
         note = "Turn in what's ready, then the other goals.",
+    },
+    {
+        id = "beam",
+        label = "Chain lookahead",
+        note = "Score the next stops with a short beam search, preferring hub batches and follow-ups.",
     },
 }
 
@@ -1070,10 +1237,26 @@ local function stopsOf(quest)
     return stops
 end
 
-local function chainsOf(quests)
+local function clusterQuestObjectives(quest, travel)
+    if type(quest) ~= "table" or type(quest.objectives) ~= "table" then
+        return quest
+    end
+    local clustered = JustLevelFilter.ClusterObjectives(quest.objectives, travel)
+    if #clustered == #quest.objectives then
+        return quest
+    end
+    local copy = {}
+    for key, value in pairs(quest) do
+        copy[key] = value
+    end
+    copy.objectives = clustered
+    return copy
+end
+
+local function chainsOf(quests, travel)
     local list = {}
     for i = 1, #(quests or {}) do
-        local quest = quests[i]
+        local quest = clusterQuestObjectives(quests[i], travel)
         local stops = stopsOf(quest)
         if #stops > 0 then
             list[#list + 1] = {
@@ -1091,19 +1274,34 @@ local function questIdOf(chain)
     return tonumber(quest and quest.questId) or 0
 end
 
+-- Prefer a quest that unlocks a follow-up when travel time ties.
+local function followRank(chain)
+    local quest = chain and chain.quest
+    if quest and (quest.unlocksFollowUp or (tonumber(quest.nextChain) or 0) > 0) then
+        return 0
+    end
+    local step = chain and chain.stops and chain.stops[chain.at]
+    if step and step.unlocksFollowUp then
+        return 0
+    end
+    return 1
+end
+
 local function takeNearest(chains, cursor, travel, allow)
-    local best, bestHop, bestId
+    local best, bestHop, bestId, bestFollow
     for i = 1, #chains do
         local chain = chains[i]
         local step = chain.stops[chain.at]
         if step and (not allow or allow(step)) then
             local hop = hopSeconds(travel, cursor, step)
             local id = questIdOf(chain)
+            local follow = followRank(chain)
             local better = not best
                 or hop < bestHop - 1e-9
-                or (math.abs(hop - bestHop) <= 1e-9 and id < bestId)
+                or (math.abs(hop - bestHop) <= 1e-9 and (follow < bestFollow
+                    or (follow == bestFollow and id < bestId)))
             if better then
-                best, bestHop, bestId = chain, hop, id
+                best, bestHop, bestId, bestFollow = chain, hop, id, follow
             end
         end
     end
@@ -1164,7 +1362,7 @@ end
 
 -- Objectives in this area come before a turn-in that would send you back.
 local function planStay(quests, origin, travel)
-    local chains = chainsOf(quests)
+    local chains = chainsOf(quests, travel)
     local path = {}
     local cursor = origin
     local guard = 0
@@ -1252,19 +1450,21 @@ end
 
 -- Finish every objective that hands in at one camp, then walk there once.
 local function planHub(quests, origin, travel)
-    local groups = groupChains(chainsOf(quests), travel)
+    local groups = groupChains(chainsOf(quests, travel), travel)
     local path = {}
     local cursor = origin
     while #groups > 0 do
-        local bestAt, bestHop, bestId
+        local bestAt, bestHop, bestId, bestFollow
         for i = 1, #groups do
             local hop = groupDistance(groups[i], cursor, travel)
             local id = questIdOf(groups[i].chains[1])
+            local follow = followRank(groups[i].chains[1])
             local better = not bestAt
                 or hop < bestHop - 1e-9
-                or (math.abs(hop - bestHop) <= 1e-9 and id < bestId)
+                or (math.abs(hop - bestHop) <= 1e-9 and (follow < bestFollow
+                    or (follow == bestFollow and id < bestId)))
             if better then
-                bestAt, bestHop, bestId = i, hop, id
+                bestAt, bestHop, bestId, bestFollow = i, hop, id, follow
             end
         end
         local group = table.remove(groups, bestAt)
@@ -1276,7 +1476,7 @@ end
 
 -- The closest stop whose start and objectives are already behind you.
 local function planWay(quests, origin, travel)
-    local chains = chainsOf(quests)
+    local chains = chainsOf(quests, travel)
     local path = {}
     local cursor = origin
     local guard = 0
@@ -1296,7 +1496,7 @@ end
 
 -- Ready turn-ins, then every objective, then the turn-ins those objectives open.
 local function planHandin(quests, origin, travel)
-    local chains = chainsOf(quests)
+    local chains = chainsOf(quests, travel)
     local path = {}
     local cursor = origin
     cursor = drain(path, chains, cursor, travel, true)
@@ -1305,11 +1505,168 @@ local function planHandin(quests, origin, travel)
     return path
 end
 
+-- Clone chain progress for beam branches without sharing `at` pointers.
+local function cloneChains(chains)
+    local copy = {}
+    for i = 1, #chains do
+        local chain = chains[i]
+        copy[i] = {
+            quest = chain.quest,
+            stops = chain.stops,
+            at = chain.at,
+        }
+    end
+    return copy
+end
+
+local function remainingStops(chains)
+    local n = 0
+    for i = 1, #chains do
+        local chain = chains[i]
+        n = n + math.max(0, #chain.stops - chain.at + 1)
+    end
+    return n
+end
+
+-- Hub batch synergy: finishing another turn-in already at this camp saves a
+-- round trip later. Count it as a negative weight on the current choice.
+local function batchSynergy(chains, chain, step, travel)
+    if not isTurnin(step) then
+        return 0
+    end
+    local bonus = 0
+    for i = 1, #chains do
+        local other = chains[i]
+        if other ~= chain then
+            local nextStop = other.stops[other.at]
+            if isTurnin(nextStop) and JustLevelFilter.SamePlace(step, nextStop, travel) then
+                bonus = bonus + hopSeconds(travel, step, nextStop)
+            end
+        end
+    end
+    return bonus
+end
+
+-- Defer an isolated turn-in when nearby work hands in at the same camp.
+local function isolatedTurninPenalty(chains, cursor, chain, step, travel)
+    if not isTurnin(step) then
+        return 0
+    end
+    local toTown = hopSeconds(travel, cursor, step)
+    if toTown <= JustLevelFilter.ON_THE_WAY_SECONDS then
+        return 0
+    end
+    local penalty = 0
+    for i = 1, #chains do
+        local other = chains[i]
+        if other ~= chain then
+            local work = other.stops[other.at]
+            if work and not isTurnin(work) then
+                local nearWork = hopSeconds(travel, cursor, work)
+                local hand = turninAnchor(other)
+                if nearWork <= JustLevelFilter.ON_THE_WAY_SECONDS
+                    and hand and JustLevelFilter.SamePlace(step, hand, travel) then
+                    penalty = penalty + toTown
+                    break
+                end
+            end
+        end
+    end
+    return penalty
+end
+
+-- Bounded beam over the next stop of each chain. Prefer hub batches and
+-- follow-up unlocks when travel times are close.
+local function planBeam(quests, origin, travel)
+    local root = chainsOf(quests, travel)
+    if #root == 0 then
+        return {}
+    end
+    local width = math.floor(tonumber(JustLevelFilter.BEAM_WIDTH) or 8)
+    if width < 1 then
+        width = 1
+    end
+    local beam = {
+        {
+            chains = cloneChains(root),
+            path = {},
+            cursor = origin,
+            cost = 0,
+        },
+    }
+    local guard = remainingStops(root) + 2
+    while guard > 0 do
+        guard = guard - 1
+        local expanded = {}
+        local unfinished = false
+        for b = 1, #beam do
+            local state = beam[b]
+            local options = 0
+            for i = 1, #state.chains do
+                local chain = state.chains[i]
+                local step = chain.stops[chain.at]
+                if step then
+                    options = options + 1
+                    unfinished = true
+                    local hop = hopSeconds(travel, state.cursor, step)
+                    local work = isTurnin(step) and 0 or workOf(step)
+                    local cost = state.cost + hop + work
+                        - batchSynergy(state.chains, chain, step, travel)
+                        + isolatedTurninPenalty(state.chains, state.cursor, chain, step, travel)
+                    local nextChains = cloneChains(state.chains)
+                    nextChains[i] = {
+                        quest = chain.quest,
+                        stops = chain.stops,
+                        at = chain.at + 1,
+                    }
+                    local nextPath = {}
+                    for p = 1, #state.path do
+                        nextPath[p] = state.path[p]
+                    end
+                    nextPath[#nextPath + 1] = step
+                    expanded[#expanded + 1] = {
+                        chains = nextChains,
+                        path = nextPath,
+                        cursor = step,
+                        cost = cost,
+                        id = questIdOf(chain),
+                        follow = followRank(chain),
+                        hop = hop,
+                    }
+                end
+            end
+            if options == 0 then
+                expanded[#expanded + 1] = state
+            end
+        end
+        if not unfinished then
+            break
+        end
+        table.sort(expanded, function(a, b)
+            if math.abs(a.cost - b.cost) > 1e-9 then
+                return a.cost < b.cost
+            end
+            local af, bf = a.follow or 1, b.follow or 1
+            if af ~= bf then
+                return af < bf
+            end
+            return (a.id or 0) < (b.id or 0)
+        end)
+        beam = {}
+        for i = 1, math.min(width, #expanded) do
+            beam[i] = expanded[i]
+        end
+    end
+    local best = beam[1]
+    return best and best.path or {}
+end
+
 local PLANNERS = {
     stay = planStay,
     hub = planHub,
     way = planWay,
     handin = planHandin,
+    beam = planBeam,
 }
 
 local function stampHops(path, origin, travel)
@@ -1323,7 +1680,7 @@ local function stampHops(path, origin, travel)
     return total
 end
 
--- strategy is least, stay, hub, way, or handin.
+-- strategy is least, stay, hub, way, handin, or beam.
 -- Returns the ordered stops, the travel seconds, and which route was used.
 function JustLevelFilter.PlanRoute(quests, origin, travel, strategy)
     if type(quests) ~= "table" then
@@ -1334,6 +1691,7 @@ function JustLevelFilter.PlanRoute(quests, origin, travel, strategy)
             return 2400
         end
     end
+    quests = JustLevelFilter.MarkFollowUps(quests)
     local asked = JustLevelFilter.NormalizeRoute(strategy)
     local function run(id)
         local path = PLANNERS[id](quests, origin, travel)
