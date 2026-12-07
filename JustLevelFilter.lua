@@ -964,7 +964,24 @@ JustLevelFilter.ON_THE_WAY_SECONDS = 45
 JustLevelFilter.CLUSTER_SECONDS = 25
 -- Rolling chain horizon: up to three turn-ins ahead of the active quest.
 JustLevelFilter.LOOKAHEAD_TURNINS = 3
+-- Precedence-constrained beam. Width stays in 6–10; 8 is the default.
 JustLevelFilter.BEAM_WIDTH = 8
+JustLevelFilter.BEAM_WIDTH_MIN = 6
+JustLevelFilter.BEAM_WIDTH_MAX = 10
+-- One slice of matrix fill or search. WoW's Lua budget is about 3–5 ms a frame.
+JustLevelFilter.FRAME_BUDGET_MS = 4
+
+function JustLevelFilter.BeamWidth(width)
+    width = math.floor(tonumber(width) or JustLevelFilter.BEAM_WIDTH)
+    local low = JustLevelFilter.BEAM_WIDTH_MIN
+    local high = JustLevelFilter.BEAM_WIDTH_MAX
+    if width < low then
+        width = low
+    elseif width > high then
+        width = high
+    end
+    return width
+end
 
 -- Walk nextQuest links from seed IDs. `nextOf(id)` returns the next quest id
 -- (or nil). `allow(id, depth)` filters level, continent, and dungeon tags.
@@ -1123,14 +1140,14 @@ function JustLevelFilter.RoutePreview(steps, limit)
     return table.concat(parts, " → ")
 end
 
--- Least running tries the others and keeps the shortest route that still
--- finishes every objective. A quest is its start, then its objectives, then
--- its turn-in, and none of the routes reorder that.
+-- Best path asks the pathing addon for travel time, then beam-searches the
+-- order. A quest is its start, then its objectives, then its turn-in.
+-- `afterQuest` keeps a follow-up locked until that turn-in is taken.
 local ROUTE_OPTIONS = {
     {
         id = "least",
-        label = "Least running",
-        note = "The shortest of these routes that still finishes every objective.",
+        label = "Best path",
+        note = "The pathing addon scores these stops with a beam search, including follow-ups up to three turn-ins ahead.",
     },
     {
         id = "stay",
@@ -1152,11 +1169,15 @@ local ROUTE_OPTIONS = {
         label = "Turn in first",
         note = "Turn in what's ready, then the other goals.",
     },
-    {
-        id = "beam",
-        label = "Chain lookahead",
-        note = "Score the next stops with a short beam search, preferring hub batches and follow-ups.",
-    },
+}
+
+-- Older saves and /jl route beam still open the best path.
+local ROUTE_ALIASES = {
+    beam = "least",
+    best = "least",
+    ["best path"] = "least",
+    ["chain lookahead"] = "least",
+    ["least running"] = "least",
 }
 
 function JustLevelFilter.RouteOptions()
@@ -1172,6 +1193,7 @@ function JustLevelFilter.RouteById(id)
         return nil
     end
     local key = id:lower()
+    key = ROUTE_ALIASES[key] or key
     for i = 1, #ROUTE_OPTIONS do
         local opt = ROUTE_OPTIONS[i]
         if opt.id == key or opt.label:lower() == key then
@@ -1528,9 +1550,51 @@ local function remainingStops(chains)
     return n
 end
 
--- Hub batch synergy: finishing another turn-in already at this camp saves a
--- round trip later. Count it as a negative weight on the current choice.
-local function batchSynergy(chains, chain, step, travel)
+-- A follow-up stays locked until `afterQuest` has been turned in.
+local function chainBlocked(chains, chain)
+    local need = tonumber(chain.quest and chain.quest.afterQuest) or 0
+    if need <= 0 then
+        return false
+    end
+    for i = 1, #chains do
+        local other = chains[i]
+        if questIdOf(other) == need then
+            local stops = other.stops
+            for s = other.at, #stops do
+                if isTurnin(stops[s]) then
+                    return true
+                end
+            end
+            return false
+        end
+    end
+    return false
+end
+
+local function matrixHop(job, fromAt, toAt)
+    local row = job.matrix[fromAt]
+    local hop = row and row[toAt]
+    if type(hop) ~= "number" or hop < 0 then
+        return 2400
+    end
+    return hop
+end
+
+local function sameByMatrix(job, a, b)
+    if type(a) ~= "table" or type(b) ~= "table" then
+        return false
+    end
+    if not a.map or a.map ~= b.map then
+        return false
+    end
+    local ia, ib = job.indexOf[a], job.indexOf[b]
+    if not ia or not ib then
+        return false
+    end
+    return matrixHop(job, ia, ib) <= JustLevelFilter.SAME_PLACE_SECONDS
+end
+
+local function matrixBatch(job, chains, chain, step)
     if not isTurnin(step) then
         return 0
     end
@@ -1539,126 +1603,275 @@ local function batchSynergy(chains, chain, step, travel)
         local other = chains[i]
         if other ~= chain then
             local nextStop = other.stops[other.at]
-            if isTurnin(nextStop) and JustLevelFilter.SamePlace(step, nextStop, travel) then
-                bonus = bonus + hopSeconds(travel, step, nextStop)
+            if isTurnin(nextStop) and sameByMatrix(job, step, nextStop) then
+                bonus = bonus + matrixHop(job, job.indexOf[step], job.indexOf[nextStop])
             end
         end
     end
     return bonus
 end
 
--- Defer an isolated turn-in when nearby work hands in at the same camp.
-local function isolatedTurninPenalty(chains, cursor, chain, step, travel)
-    if not isTurnin(step) then
-        return 0
+local function rankStates(a, b)
+    if math.abs(a.cost - b.cost) > 1e-9 then
+        return a.cost < b.cost
     end
-    local toTown = hopSeconds(travel, cursor, step)
-    if toTown <= JustLevelFilter.ON_THE_WAY_SECONDS then
-        return 0
+    local af, bf = a.follow or 1, b.follow or 1
+    if af ~= bf then
+        return af < bf
     end
-    local penalty = 0
-    for i = 1, #chains do
-        local other = chains[i]
-        if other ~= chain then
-            local work = other.stops[other.at]
-            if work and not isTurnin(work) then
-                local nearWork = hopSeconds(travel, cursor, work)
-                local hand = turninAnchor(other)
-                if nearWork <= JustLevelFilter.ON_THE_WAY_SECONDS
-                    and hand and JustLevelFilter.SamePlace(step, hand, travel) then
-                    penalty = penalty + toTown
+    return (a.id or 0) < (b.id or 0)
+end
+
+-- One layer of the beam. False when every kept route is finished.
+local function expandBeam(job)
+    if job.guard <= 0 then
+        return false
+    end
+    job.guard = job.guard - 1
+    local expanded = {}
+    local unfinished = false
+    local width = job.width
+    for b = 1, #job.beam do
+        local state = job.beam[b]
+        local options = 0
+        for i = 1, #state.chains do
+            local chain = state.chains[i]
+            local step = chain.stops[chain.at]
+            if step and not chainBlocked(state.chains, chain) then
+                options = options + 1
+                unfinished = true
+                local at = job.indexOf[step]
+                local hop = matrixHop(job, state.cursorAt, at)
+                local cost = state.cost + hop - matrixBatch(job, state.chains, chain, step)
+                local nextChains = cloneChains(state.chains)
+                nextChains[i] = {
+                    quest = chain.quest,
+                    stops = chain.stops,
+                    at = chain.at + 1,
+                }
+                local nextPath = {}
+                for p = 1, #state.path do
+                    nextPath[p] = state.path[p]
+                end
+                nextPath[#nextPath + 1] = step
+                expanded[#expanded + 1] = {
+                    chains = nextChains,
+                    path = nextPath,
+                    cursorAt = at,
+                    cost = cost,
+                    id = questIdOf(chain),
+                    follow = followRank(chain),
+                }
+            elseif step then
+                unfinished = true
+            end
+        end
+        if options == 0 then
+            local pending = false
+            for i = 1, #state.chains do
+                if state.chains[i].stops[state.chains[i].at] then
+                    pending = true
                     break
                 end
             end
+            if not pending and (not job.best or state.cost < job.best.cost - 1e-9) then
+                -- A finished route stays out of the beam so a cheap prefix cannot evict it.
+                job.best = state
+            end
         end
     end
-    return penalty
+    if not unfinished or #expanded == 0 then
+        return false
+    end
+    table.sort(expanded, rankStates)
+    local beam = {}
+    for i = 1, math.min(width, #expanded) do
+        beam[i] = expanded[i]
+    end
+    job.beam = beam
+    return true
 end
 
--- Bounded beam over the next stop of each chain. Prefer hub batches and
--- follow-up unlocks when travel times are close.
-local function planBeam(quests, origin, travel)
-    local root = chainsOf(quests, travel)
-    if #root == 0 then
+local function stampMatrix(job, path)
+    local total, cursor = 0, 0
+    for i = 1, #path do
+        local at = job.indexOf[path[i]] or cursor
+        local hop = matrixHop(job, cursor, at)
+        path[i].hopSeconds = hop
+        total = total + hop
+        cursor = at
+    end
+    return total
+end
+
+-- The best partial route, with whatever is left appended so the list stays whole.
+local function previewPath(job)
+    local state = job.best or (job.beam and job.beam[1])
+    if not state then
         return {}
     end
-    local width = math.floor(tonumber(JustLevelFilter.BEAM_WIDTH) or 8)
-    if width < 1 then
-        width = 1
+    local path = {}
+    for i = 1, #state.path do
+        path[i] = state.path[i]
     end
-    local beam = {
+    local chains = cloneChains(state.chains)
+    local guard = 0
+    for i = 1, #chains do
+        guard = guard + #chains[i].stops
+    end
+    while guard > 0 do
+        guard = guard - 1
+        local picked, pickedId
+        for i = 1, #chains do
+            local chain = chains[i]
+            local step = chain.stops[chain.at]
+            if step and not chainBlocked(chains, chain) then
+                local id = questIdOf(chain)
+                if not picked or id < pickedId then
+                    picked, pickedId = chain, id
+                end
+            end
+        end
+        if not picked then
+            for i = 1, #chains do
+                local chain = chains[i]
+                while chain.stops[chain.at] do
+                    path[#path + 1] = chain.stops[chain.at]
+                    chain.at = chain.at + 1
+                end
+            end
+            break
+        end
+        path[#path + 1] = picked.stops[picked.at]
+        picked.at = picked.at + 1
+    end
+    return path
+end
+
+-- Pairwise travel from the pathing addon, then a beam over the next legal stop
+-- of each chain. `afterQuest` is the precedence edge for a follow-up.
+function JustLevelFilter.StartBestPath(quests, origin, travel)
+    if type(quests) ~= "table" then
+        quests = {}
+    end
+    if type(travel) ~= "function" then
+        travel = function()
+            return 2400
+        end
+    end
+    if type(origin) ~= "table" then
+        origin = {}
+    end
+    quests = JustLevelFilter.MarkFollowUps(quests)
+    local root = chainsOf(quests, travel)
+    local job = {
+        travel = travel,
+        origin = origin,
+        width = JustLevelFilter.BeamWidth(JustLevelFilter.BEAM_WIDTH),
+        phase = "done",
+        path = {},
+        seconds = 0,
+        beam = { { path = {}, chains = {}, cursorAt = 0, cost = 0 } },
+        matrix = {},
+        indexOf = {},
+        nodes = {},
+        fills = {},
+        fillAt = 1,
+        guard = 0,
+    }
+    if #root == 0 then
+        return job
+    end
+    local indexOf, nodes = {}, {}
+    local n = 0
+    for c = 1, #root do
+        local stops = root[c].stops
+        for s = 1, #stops do
+            local step = stops[s]
+            if not indexOf[step] then
+                n = n + 1
+                nodes[n] = step
+                indexOf[step] = n
+            end
+        end
+    end
+    local matrix = {}
+    for i = 0, n do
+        matrix[i] = {}
+        matrix[i][i] = 0
+    end
+    local fills = {}
+    for i = 0, n do
+        for j = 0, n do
+            if i ~= j then
+                fills[#fills + 1] = { i, j }
+            end
+        end
+    end
+    job.phase = "matrix"
+    job.matrix = matrix
+    job.indexOf = indexOf
+    job.nodes = nodes
+    job.fills = fills
+    job.beam = {
         {
             chains = cloneChains(root),
             path = {},
-            cursor = origin,
+            cursorAt = 0,
             cost = 0,
         },
     }
-    local guard = remainingStops(root) + 2
-    while guard > 0 do
-        guard = guard - 1
-        local expanded = {}
-        local unfinished = false
-        for b = 1, #beam do
-            local state = beam[b]
-            local options = 0
-            for i = 1, #state.chains do
-                local chain = state.chains[i]
-                local step = chain.stops[chain.at]
-                if step then
-                    options = options + 1
-                    unfinished = true
-                    local hop = hopSeconds(travel, state.cursor, step)
-                    local work = isTurnin(step) and 0 or workOf(step)
-                    local cost = state.cost + hop + work
-                        - batchSynergy(state.chains, chain, step, travel)
-                        + isolatedTurninPenalty(state.chains, state.cursor, chain, step, travel)
-                    local nextChains = cloneChains(state.chains)
-                    nextChains[i] = {
-                        quest = chain.quest,
-                        stops = chain.stops,
-                        at = chain.at + 1,
-                    }
-                    local nextPath = {}
-                    for p = 1, #state.path do
-                        nextPath[p] = state.path[p]
-                    end
-                    nextPath[#nextPath + 1] = step
-                    expanded[#expanded + 1] = {
-                        chains = nextChains,
-                        path = nextPath,
-                        cursor = step,
-                        cost = cost,
-                        id = questIdOf(chain),
-                        follow = followRank(chain),
-                        hop = hop,
-                    }
-                end
-            end
-            if options == 0 then
-                expanded[#expanded + 1] = state
-            end
+    job.guard = remainingStops(root) + 2
+    return job
+end
+
+function JustLevelFilter.StepBestPath(job, budgetMs, clock)
+    if type(job) ~= "table" then
+        return {}, 0, true
+    end
+    if job.phase == "done" then
+        return job.path or {}, job.seconds or 0, true
+    end
+    local started
+    if type(clock) == "function" and type(budgetMs) == "number" then
+        started = clock()
+    end
+    local function over()
+        if type(started) ~= "number" or type(clock) ~= "function" then
+            return false
         end
-        if not unfinished then
+        local now = clock()
+        return type(now) == "number" and (now - started) >= budgetMs
+    end
+    while job.phase == "matrix" do
+        if job.fillAt > #job.fills then
+            job.phase = "search"
             break
         end
-        table.sort(expanded, function(a, b)
-            if math.abs(a.cost - b.cost) > 1e-9 then
-                return a.cost < b.cost
-            end
-            local af, bf = a.follow or 1, b.follow or 1
-            if af ~= bf then
-                return af < bf
-            end
-            return (a.id or 0) < (b.id or 0)
-        end)
-        beam = {}
-        for i = 1, math.min(width, #expanded) do
-            beam[i] = expanded[i]
+        local pair = job.fills[job.fillAt]
+        job.fillAt = job.fillAt + 1
+        local from = pair[1] == 0 and job.origin or job.nodes[pair[1]]
+        local to = pair[2] == 0 and job.origin or job.nodes[pair[2]]
+        job.matrix[pair[1]][pair[2]] = hopSeconds(job.travel, from, to)
+        if over() then
+            return previewPath(job), 0, false
         end
     end
-    local best = beam[1]
-    return best and best.path or {}
+    while job.phase == "search" do
+        if not expandBeam(job) then
+            job.phase = "done"
+            break
+        end
+        if over() then
+            return previewPath(job), 0, false
+        end
+    end
+    local best = job.best or (job.beam and job.beam[1])
+    local path = best and best.path or {}
+    job.path = path
+    job.seconds = stampMatrix(job, path)
+    job.phase = "done"
+    return path, job.seconds, true
 end
 
 local PLANNERS = {
@@ -1666,7 +1879,6 @@ local PLANNERS = {
     hub = planHub,
     way = planWay,
     handin = planHandin,
-    beam = planBeam,
 }
 
 local function stampHops(path, origin, travel)
@@ -1680,7 +1892,8 @@ local function stampHops(path, origin, travel)
     return total
 end
 
--- strategy is least, stay, hub, way, handin, or beam.
+-- strategy is least (best path), stay, hub, way, or handin.
+-- least asks `travel` — the pathing addon's times — and beam-searches the order.
 -- Returns the ordered stops, the travel seconds, and which route was used.
 function JustLevelFilter.PlanRoute(quests, origin, travel, strategy)
     if type(quests) ~= "table" then
@@ -1693,26 +1906,13 @@ function JustLevelFilter.PlanRoute(quests, origin, travel, strategy)
     end
     quests = JustLevelFilter.MarkFollowUps(quests)
     local asked = JustLevelFilter.NormalizeRoute(strategy)
-    local function run(id)
-        local path = PLANNERS[id](quests, origin, travel)
-        return path, stampHops(path, origin, travel)
+    if asked == "least" then
+        local job = JustLevelFilter.StartBestPath(quests, origin, travel)
+        local path, seconds = JustLevelFilter.StepBestPath(job)
+        return path or {}, seconds or 0, "least"
     end
-    if asked ~= "least" then
-        local path, seconds = run(asked)
-        return path, seconds, asked
-    end
-    local bestPath, bestSeconds, bestId
-    for i = 2, #ROUTE_OPTIONS do
-        local id = ROUTE_OPTIONS[i].id
-        local path, seconds = run(id)
-        if not bestSeconds or seconds < bestSeconds - 1e-6 then
-            bestPath, bestSeconds, bestId = path, seconds, id
-        end
-    end
-    if bestPath then
-        bestSeconds = stampHops(bestPath, origin, travel)
-    end
-    return bestPath or {}, bestSeconds or 0, bestId or "stay"
+    local path = PLANNERS[asked](quests, origin, travel)
+    return path, stampHops(path, origin, travel), asked
 end
 
 local SEARCH_STOPS = 3

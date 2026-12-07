@@ -2783,7 +2783,7 @@ function JustLevelUI.BuildOptions()
     routeHint:SetPoint("TOPLEFT", routeChecks[#routeChecks], "BOTTOMLEFT", 28, -4)
     routeHint:SetWidth(400)
     routeHint:SetJustifyH("LEFT")
-    routeHint:SetText("Least running tries each route and keeps the shortest one that still finishes every objective. Chain lookahead scores hub batches and follow-ups. A quest goes start, then objectives, then turn-in.")
+    routeHint:SetText("Best path asks the pathing addon for travel time, then keeps the beam-search order, including follow-ups up to three turn-ins ahead. A quest goes start, then objectives, then turn-in.")
 
     local pathLabel = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
     pathLabel:SetPoint("TOPLEFT", routeHint, "BOTTOMLEFT", -28, -18)

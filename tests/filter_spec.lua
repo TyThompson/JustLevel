@@ -1469,10 +1469,12 @@ local function logged(id, objX, turnX, ready)
 end
 local here = { map = 1, x = 0, y = 0 }
 
-check("an unknown route is least running", JustLevelFilter.NormalizeRoute("nope") == "least")
+check("an unknown route is the best path", JustLevelFilter.NormalizeRoute("nope") == "least")
 check("a route can be named by its label", JustLevelFilter.RouteById("finish the area").id == "stay")
-check("there are six routes", #JustLevelFilter.RouteOptions() == 6)
-check("chain lookahead is a named route", JustLevelFilter.RouteById("beam").id == "beam")
+check("there are five routes", #JustLevelFilter.RouteOptions() == 5)
+check("chain lookahead is the best path", JustLevelFilter.RouteById("beam").id == "least")
+check("beam width stays between 6 and 10",
+    JustLevelFilter.BeamWidth(1) == 6 and JustLevelFilter.BeamWidth(8) == 8 and JustLevelFilter.BeamWidth(40) == 10)
 check("camps a short jog apart are one place", JustLevelFilter.SamePlace(spot(1, "turnin", 0), spot(2, "turnin", 4), alongX))
 check("camps a longer jog apart are two places", not JustLevelFilter.SamePlace(spot(1, "turnin", 0), spot(2, "turnin", 5), alongX))
 
@@ -1496,7 +1498,7 @@ local handed = JustLevelFilter.PlanRoute(beside, camp, alongX, "handin")
 local leastCamp, leastSeconds, leastId = JustLevelFilter.PlanRoute(beside, camp, alongX, "least")
 check("finish the area does the kill you are standing in", stayed[1].kind == "kill" and stayed[1].questId == 2)
 check("turn in first leaves the camp", handed[1].kind == "turnin" and handed[1].questId == 1)
-check("least running stays for the kill", leastCamp[1].questId == 2 and leastId == "stay" and leastSeconds < 300)
+check("the best path stays for the kill", leastCamp[1].questId == 2 and leastId == "least" and leastSeconds < 300)
 
 local wrongWay = {
     logged(1, nil, -5, true),
@@ -1505,8 +1507,8 @@ local wrongWay = {
 }
 local area, areaSeconds, areaId = JustLevelFilter.PlanRoute(wrongWay, here, alongX, "least")
 local nearestStop = JustLevelFilter.PlanRoute(wrongWay, here, alongX, "way")
-check("least running does not cross the zone to turn in early",
-    areaId == "stay" and area[1].questId == 2 and area[2].questId == 3 and area[3].kind == "turnin")
+check("the best path does not cross the zone to turn in early",
+    areaId == "least" and area[1].questId == 2 and area[2].questId == 3 and area[3].kind == "turnin")
 check("on the way does take that closer turn-in", nearestStop[1].kind == "turnin" and nearestStop[1].questId == 1)
 check("the area route is the shorter one", areaSeconds == 690)
 
@@ -1595,8 +1597,79 @@ local prefer = JustLevelFilter.PlanRoute(tied, here, alongX, "way")
 check("an equidistant follow-up unlock goes first", prefer[1].questId == 1)
 
 local beamPath, beamSeconds, beamId = JustLevelFilter.PlanRoute(beside, camp, alongX, "beam")
-check("beam is a real planner", beamId == "beam" and #beamPath > 0 and type(beamSeconds) == "number")
+check("beam is the best path", beamId == "least" and #beamPath > 0 and type(beamSeconds) == "number")
 check("beam stays for the kill beside the camp", beamPath[1].questId == 2 and beamPath[1].kind == "kill")
+
+local calls = 0
+local function countingTravel(from, to)
+    calls = calls + 1
+    return alongX(from, to)
+end
+JustLevelFilter.PlanRoute(beside, camp, countingTravel, "least")
+check("the beam asks the pathing addon once per hop", calls == 12)
+
+local unlocks = {
+    { questId = 1, inLog = true, ready = true, nextChain = 3, turnin = spot(1, "turnin", 0) },
+    {
+        questId = 2, inLog = true,
+        objectives = { spot(2, "kill", 12) },
+        turnin = spot(2, "turnin", 0),
+    },
+    {
+        questId = 3, afterQuest = 1,
+        objectives = { spot(3, "kill", 12) },
+        turnin = spot(3, "turnin", 0),
+    },
+}
+local between = { map = 1, x = 10, y = 0 }
+local greedyOrder = JustLevelFilter.PlanRoute(unlocks, between, alongX, "way")
+local bestOrder, bestTravel = JustLevelFilter.PlanRoute(unlocks, between, alongX, "least")
+check("nearest objective does the close kill first", greedyOrder[1].questId == 2 and greedyOrder[1].kind == "kill")
+check("the best path turns that quest in before leaving", bestOrder[1].questId == 1 and bestOrder[1].kind == "turnin")
+local function kindAt(path, id, kind)
+    for i = 1, #path do
+        if path[i].questId == id and path[i].kind == kind then
+            return i
+        end
+    end
+    return nil
+end
+local followKill = kindAt(bestOrder, 3, "kill")
+local campKill = kindAt(bestOrder, 2, "kill")
+local followHand = kindAt(bestOrder, 3, "turnin")
+check("the follow-up is cleared beside the kill you already walked to",
+    followKill and campKill and followKill > campKill and followHand and followKill < followHand)
+check("turning in first is the shorter route once the follow-up counts", bestTravel == 340)
+
+local locked = {
+    { questId = 1, inLog = true, ready = true, turnin = spot(1, "turnin", 30) },
+    {
+        questId = 3, afterQuest = 1,
+        objectives = { spot(3, "kill", 0) },
+        turnin = spot(3, "turnin", 30),
+    },
+}
+local lockedOrder = JustLevelFilter.PlanRoute(locked, here, alongX, "least")
+check("a follow-up on top of you stays locked", lockedOrder[1].questId == 1 and lockedOrder[1].kind == "turnin")
+check("the follow-up is next once that quest is in", lockedOrder[2].questId == 3 and lockedOrder[2].kind == "kill")
+
+local ticks = 0
+local function clock()
+    ticks = ticks + 1
+    return ticks
+end
+local paced = JustLevelFilter.StartBestPath(beside, camp, alongX)
+local _, _, pacedDone = JustLevelFilter.StepBestPath(paced, 1, clock)
+check("a frame budget stops the search", pacedDone == false)
+local pacedGuard = 0
+local pacedPath
+while not pacedDone and pacedGuard < 500 do
+    pacedGuard = pacedGuard + 1
+    pacedPath, _, pacedDone = JustLevelFilter.StepBestPath(paced, 1, clock)
+end
+check("the budgeted search finishes", pacedDone == true and pacedGuard > 0)
+check("the budgeted order matches the full search",
+    pacedPath and pacedPath[1] == beamPath[1] and #pacedPath == #beamPath)
 
 local preview = JustLevelFilter.RoutePreview({
     { title = "Kill worgens", kind = "kill" },

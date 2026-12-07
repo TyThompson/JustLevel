@@ -33,6 +33,7 @@ local questieHooked = false
 local refreshSerial = 0
 local refreshArmed = false
 local refreshFirst = 0
+local routeContinue = false
 
 local RETRY_LIMIT = 6
 local SUBMIT_BURST = 4
@@ -503,7 +504,17 @@ function JustLevel.Rebuild()
     JustLevel.steps = steps
     JustLevel.meta = meta
     JustLevelUI.Show(steps, meta)
-    submitRoute(steps, true)
+    local routing = meta and meta.routing
+    if not routing then
+        submitRoute(steps, true)
+    elseif C_Timer and C_Timer.After and not routeContinue then
+        -- The beam still owes the pathing addon some travel times. One slice per frame.
+        routeContinue = true
+        C_Timer.After(0, function()
+            routeContinue = false
+            JustLevel.Rebuild()
+        end)
+    end
     if JustLevelArrow and JustLevelArrow.Refresh then
         JustLevelArrow.Refresh()
     end
@@ -1003,7 +1014,7 @@ function JustLevel.Slash(text)
         else
             local opt = JustLevelFilter.RouteById(name)
             if not opt then
-                say("Routes: least running, finish the area, one return, on the way, turn in first.")
+                say("Routes: best path, finish the area, one return, on the way, turn in first.")
                 return
             end
             pick = opt.id

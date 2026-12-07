@@ -17,6 +17,7 @@ local availableGroupedGeneration = -1
 local rowGrouped
 local rowGroupedSource
 local parentCache = {}
+local routeJob
 
 function JustLevelData.Invalidate()
     guideGeneration = guideGeneration + 1
@@ -26,6 +27,7 @@ function JustLevelData.Invalidate()
     availableGroupedSet = nil
     availableGroupedGeneration = -1
     parentCache = {}
+    routeJob = nil
 end
 
 
@@ -1633,6 +1635,7 @@ local function guideCacheKey(settings, guide, origin, faction, skillStamp)
         settings.dungeonPickups and "1" or "0",
         tostring(settings.playerLevel),
         tostring(JustLevelFilter.NormalizeRoute(settings.route)),
+        (JustLevelPath and JustLevelPath.Normalize and JustLevelPath.Normalize(JustLevelDB and JustLevelDB.pathing)) or "spf",
         tostring(faction),
         tostring((origin and origin.map) or 0),
         tostring(x),
@@ -1651,7 +1654,7 @@ local function loadGuide(key)
 end
 
 local function finishGuide(key, steps, meta)
-    if key and not (meta and meta.waiting) then
+    if key and not (meta and (meta.waiting or meta.routing)) then
         if not guideCache[key] then
             guideCacheCount = guideCacheCount + 1
             if guideCacheCount > 16 then
@@ -1662,6 +1665,54 @@ local function finishGuide(key, steps, meta)
         guideCache[key] = { steps = copySteps(steps), meta = meta, generation = guideGeneration }
     end
     return steps, meta
+end
+
+-- The best path fills its travel matrix a few cells at a time. The quest scan
+-- stays on the job so the next frame only asks the pathing addon for more times.
+local function continueBest(job)
+    local travel = makeTravel()
+    if job.solver then
+        job.solver.travel = travel
+    end
+    local budget, clock
+    if type(debugprofilestop) == "function" and C_Timer and C_Timer.After then
+        budget = JustLevelFilter.FRAME_BUDGET_MS
+        clock = debugprofilestop
+    end
+    local path, _, done = JustLevelFilter.StepBestPath(job.solver, budget, clock)
+    local ordered = path or {}
+    if done then
+        ordered = JustLevelFilter.SpliceQuestChains(ordered, job.optional or {}, job.origin, travel, 4)
+        routeJob = nil
+    end
+    local steps = {}
+    for i = 1, #ordered do
+        steps[#steps + 1] = ordered[i]
+    end
+    local held = job.held or {}
+    for i = 1, #held do
+        steps[#steps + 1] = held[i]
+    end
+    steps = JustLevelFilter.WithSkipped(steps, job.skip)
+    local preview = JustLevelFilter.RoutePreview(steps, 3)
+    if preview and steps[1] and not steps[1].skipped then
+        steps[1].chainPreview = preview
+    end
+    local note
+    if not done then
+        note = "Scoring the best path."
+    elseif (job.mandatoryCount or 0) == 0 and #ordered == 0 and #held == 0 then
+        note = "No quests in this level range."
+    elseif (job.mandatoryCount or 0) == 0 then
+        note = "Closest quests you can still pick up."
+    else
+        note = JustLevelFilter.RouteNote("least")
+    end
+    local meta = metaFor(job.guide, nil, note, job.playerLevel)
+    if not done then
+        meta.routing = true
+    end
+    return finishGuide(job.cacheKey, steps, meta)
 end
 
 function JustLevelData.Build(settings)
@@ -1704,6 +1755,11 @@ function JustLevelData.Build(settings)
     local cachedSteps, cachedMeta = loadGuide(cacheKey)
     if cachedSteps then
         return cachedSteps, cachedMeta
+    end
+    if routeJob and routeJob.cacheKey ~= cacheKey then
+        routeJob = nil
+    elseif routeJob then
+        return continueBest(routeJob)
     end
 
     if selected.profession then
@@ -1992,6 +2048,8 @@ function JustLevelData.Build(settings)
         end
         return true
     end
+    local asked = JustLevelFilter.NormalizeRoute(settings.route)
+    local lookaheadPlans = {}
     local lookahead = JustLevelFilter.ChainLookahead(seedIds, nextOf, allowLookahead, JustLevelFilter.LOOKAHEAD_TURNINS)
     for i = 1, #lookahead do
         local row = lookahead[i]
@@ -2011,18 +2069,45 @@ function JustLevelData.Build(settings)
             if plan then
                 plan.lookaheadDepth = row.depth
                 plan.lookaheadFrom = row.from
-                -- Prefer keeping a short chain detour over a random nearby pickup.
-                plan.capSeconds = 180
-                optional[#optional + 1] = attachChainMeta(plan, row.id)
+                plan.afterQuest = row.from
                 known[row.id] = true
+                if asked == "least" then
+                    -- The follow-up is part of the search, locked until this turn-in.
+                    lookaheadPlans[#lookaheadPlans + 1] = attachChainMeta(plan, row.id)
+                else
+                    plan.capSeconds = 180
+                    optional[#optional + 1] = attachChainMeta(plan, row.id)
+                end
             end
         end
     end
     JustLevelFilter.MarkFollowUps(mandatory)
     JustLevelFilter.MarkFollowUps(optional)
+    JustLevelFilter.MarkFollowUps(lookaheadPlans)
 
-    local asked = JustLevelFilter.NormalizeRoute(settings.route)
-    local ordered, _, chosen = JustLevelFilter.PlanRoute(mandatory, origin, travel, asked)
+    if asked == "least" then
+        local frontier = {}
+        for i = 1, #mandatory do
+            frontier[i] = mandatory[i]
+        end
+        for i = 1, #lookaheadPlans do
+            frontier[#frontier + 1] = lookaheadPlans[i]
+        end
+        routeJob = {
+            cacheKey = cacheKey,
+            solver = JustLevelFilter.StartBestPath(frontier, origin, travel),
+            held = held,
+            optional = optional,
+            skip = settings.skip,
+            origin = origin,
+            guide = guide,
+            playerLevel = playerLevel,
+            mandatoryCount = #mandatory,
+        }
+        return continueBest(routeJob)
+    end
+
+    local ordered = JustLevelFilter.PlanRoute(mandatory, origin, travel, asked)
     ordered = JustLevelFilter.SpliceQuestChains(ordered, optional, origin, travel, 4)
     local steps = {}
     for i = 1, #ordered do
@@ -2041,8 +2126,6 @@ function JustLevelData.Build(settings)
         note = "No quests in this level range."
     elseif #mandatory == 0 then
         note = "Closest quests you can still pick up."
-    elseif asked == "least" then
-        note = "Least running. " .. JustLevelFilter.RouteNote(chosen)
     else
         note = JustLevelFilter.RouteNote(asked)
     end
