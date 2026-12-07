@@ -182,12 +182,99 @@ function JustLevelFilter.OrderLog(steps, origin)
     return list
 end
 
+-- True when this step, or its whole quest, sits in the skip set.
+function JustLevelFilter.IsSkipped(step, skip)
+    if type(step) ~= "table" or type(skip) ~= "table" then
+        return false
+    end
+    if step.key and skip[step.key] then
+        return true
+    end
+    local id = tonumber(step.questId)
+    if id and id > 0 and (skip[id] or skip[tostring(id)]) then
+        return true
+    end
+    return false
+end
+
+-- Quest ids that depend on this one: nextQuestInChain, then any afterQuest links.
+function JustLevelFilter.DependentQuestIds(questId, nextOf, plans)
+    local out = {}
+    local seen = {}
+    questId = tonumber(questId) or 0
+    if questId <= 0 then
+        return out
+    end
+    local function remember(id)
+        id = tonumber(id) or 0
+        if id <= 0 or id == questId or seen[id] then
+            return
+        end
+        seen[id] = true
+        out[#out + 1] = id
+    end
+    if type(nextOf) == "function" then
+        local id = questId
+        local guard = 32
+        while guard > 0 do
+            guard = guard - 1
+            local nxt = tonumber(nextOf(id)) or 0
+            if nxt <= 0 or seen[nxt] or nxt == questId then
+                break
+            end
+            remember(nxt)
+            id = nxt
+        end
+    end
+    if type(plans) == "table" then
+        for i = 1, #plans do
+            local plan = plans[i]
+            if type(plan) == "table" then
+                local need = tonumber(plan.afterQuest) or 0
+                if need == questId then
+                    remember(plan.questId)
+                end
+            end
+        end
+    end
+    return out
+end
+
+-- Mark or clear a quest skip, and the chain steps that depend on it.
+function JustLevelFilter.SetQuestSkipped(skip, questId, stepKey, on, nextOf, plans)
+    if type(skip) ~= "table" then
+        return skip
+    end
+    local id = tonumber(questId) or 0
+    local dependents = JustLevelFilter.DependentQuestIds(id, nextOf, plans)
+    local function write(key, value)
+        if key == nil then
+            return
+        end
+        if value then
+            skip[key] = true
+        else
+            skip[key] = nil
+        end
+    end
+    if id > 0 then
+        write(id, on)
+    end
+    if type(stepKey) == "string" and stepKey ~= "" then
+        write(stepKey, on)
+    end
+    for i = 1, #dependents do
+        write(dependents[i], on)
+    end
+    return skip
+end
+
 -- Skipped steps stay on the list, after the ones still to do, with skipped set.
 function JustLevelFilter.WithSkipped(steps, skip)
     local active, held = {}, {}
     for i = 1, #(steps or {}) do
         local step = steps[i]
-        if type(step) == "table" and skip and step.key and skip[step.key] then
+        if JustLevelFilter.IsSkipped(step, skip) then
             step.skipped = true
             held[#held + 1] = step
         else
@@ -1265,14 +1352,15 @@ end
 
 -- Remaining stops in the only order that can finish the quest.
 -- inLog means the start is already done. ready means only the turn-in is left.
+-- Skipped steps stay out of the pathing score.
 local function stopsOf(quest)
     local stops = {}
     local function add(step)
-        if type(step) == "table" then
+        if type(step) == "table" and not step.skipped then
             stops[#stops + 1] = step
         end
     end
-    if type(quest) ~= "table" then
+    if type(quest) ~= "table" or quest.skipped then
         return stops
     end
     if not quest.inLog and not quest.ready then

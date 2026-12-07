@@ -250,7 +250,8 @@ function JustLevelPath.Destinations(stops)
     end
     for i = 1, #stops do
         local stop = stops[i]
-        if type(stop) == "table" and type(stop.map) == "number" and type(stop.x) == "number" and type(stop.y) == "number" then
+        if type(stop) == "table" and not stop.skipped
+            and type(stop.map) == "number" and type(stop.x) == "number" and type(stop.y) == "number" then
             local title = stop.title
             if type(title) ~= "string" or title == "" then
                 title = "Step"

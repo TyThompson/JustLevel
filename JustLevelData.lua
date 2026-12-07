@@ -1640,6 +1640,19 @@ local function acceptFacts(questId)
     return facts
 end
 
+-- nextQuestInChain for skip cascading. Nil when the quest has no follow-up.
+function JustLevelData.NextInChain(questId)
+    questId = tonumber(questId) or 0
+    if questId <= 0 or not JustLevelData.Ready or not JustLevelData.Ready() then
+        return nil
+    end
+    local nextId = acceptFacts(questId).nextChain
+    if type(nextId) == "number" and nextId > 0 then
+        return nextId
+    end
+    return nil
+end
+
 -- One pass over QuestieDB, cached for the session. Level and zone are enough
 -- to throw out quests before the heavier acceptance reads.
 local questRows
@@ -1864,7 +1877,7 @@ local function buildDungeonGuide(dungeon, settings, origin, travel, playerLevel)
     local steps = JustLevelGuides.DungeonRoute(dungeon, picks, origin, travel, settings.skip, inside)
     if settings.skip then
         for i = 1, #picks do
-            if settings.skip[picks[i].key] then
+            if JustLevelFilter.IsSkipped(picks[i], settings.skip) then
                 steps[#steps + 1] = picks[i]
             end
         end
@@ -1872,7 +1885,7 @@ local function buildDungeonGuide(dungeon, settings, origin, travel, playerLevel)
             local entrance = JustLevelGuides.ClosestEntrance(dungeon, origin, travel)
             if entrance then
                 local step = JustLevelGuides.EntranceStep(dungeon, entrance)
-                if step and step.key and settings.skip[step.key] then
+                if JustLevelFilter.IsSkipped(step, settings.skip) then
                     steps[#steps + 1] = step
                 end
             end
@@ -1922,7 +1935,7 @@ local function presentSteps(steps, skip, playerLevel, limit)
             if xp > 0 then
                 step.xp = xp
             end
-            if not (skip and step.key and skip[step.key]) then
+            if not JustLevelFilter.IsSkipped(step, skip) then
                 active = active + 1
                 if not limit or active <= limit then
                     shown[#shown + 1] = step
@@ -1933,7 +1946,7 @@ local function presentSteps(steps, skip, playerLevel, limit)
     if skip then
         for i = 1, #steps do
             local step = steps[i]
-            if step and step.key and skip[step.key] then
+            if JustLevelFilter.IsSkipped(step, skip) then
                 shown[#shown + 1] = step
             end
         end
@@ -2257,13 +2270,47 @@ function JustLevelData.Build(settings)
             return nil
         end
         local skip = settings.skip
-        local function keep(step)
-            if type(step) ~= "table" then
-                return nil
+        local function anySkipped()
+            if JustLevelFilter.IsSkipped({ questId = plan.questId, key = plan.key }, skip) then
+                return true
             end
-            if skip and step.key and skip[step.key] then
+            local need = tonumber(plan.afterQuest) or 0
+            if need > 0 and JustLevelFilter.IsSkipped({ questId = need }, skip) then
+                return true
+            end
+            if JustLevelFilter.IsSkipped(plan.start, skip) or JustLevelFilter.IsSkipped(plan.turnin, skip) then
+                return true
+            end
+            local objectives = plan.objectives
+            if type(objectives) == "table" then
+                for i = 1, #objectives do
+                    if JustLevelFilter.IsSkipped(objectives[i], skip) then
+                        return true
+                    end
+                end
+            end
+            return false
+        end
+        -- A skipped quest leaves the score entirely. Pathing never sees it.
+        if anySkipped() then
+            local function park(step)
+                if type(step) ~= "table" then
+                    return
+                end
                 step.skipped = true
                 held[#held + 1] = step
+            end
+            park(plan.start)
+            if type(plan.objectives) == "table" then
+                for i = 1, #plan.objectives do
+                    park(plan.objectives[i])
+                end
+            end
+            park(plan.turnin)
+            return nil
+        end
+        local function keep(step)
+            if type(step) ~= "table" then
                 return nil
             end
             step.skipped = nil
@@ -2273,10 +2320,7 @@ function JustLevelData.Build(settings)
         if type(plan.objectives) == "table" then
             local left = {}
             for i = 1, #plan.objectives do
-                local step = keep(plan.objectives[i])
-                if step then
-                    left[#left + 1] = step
-                end
+                left[#left + 1] = keep(plan.objectives[i])
             end
             plan.objectives = left
         end
