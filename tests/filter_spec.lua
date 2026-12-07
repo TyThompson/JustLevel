@@ -1486,6 +1486,11 @@ end
 local here = { map = 1, x = 0, y = 0 }
 
 check("an unknown route is the best path", JustLevelFilter.NormalizeRoute("nope") == "least")
+check("a dungeon pauses routing", JustLevelFilter.PausesRouting("party"))
+check("a raid pauses routing", JustLevelFilter.PausesRouting("raid"))
+check("a battleground pauses routing", JustLevelFilter.PausesRouting("pvp"))
+check("the open world keeps routing", not JustLevelFilter.PausesRouting("none") and not JustLevelFilter.PausesRouting(nil))
+check("an arena keeps routing", not JustLevelFilter.PausesRouting("arena"))
 check("a route can be named by its label", JustLevelFilter.RouteById("finish the area").id == "stay")
 check("there are five routes", #JustLevelFilter.RouteOptions() == 5)
 check("chain lookahead is the best path", JustLevelFilter.RouteById("beam").id == "least")

@@ -1225,6 +1225,11 @@ function JustLevelFilter.NormalizeRoute(id)
     return opt and opt.id or "least"
 end
 
+-- Dungeons report "party", raids "raid", and battlegrounds "pvp".
+function JustLevelFilter.PausesRouting(kind)
+    return kind == "party" or kind == "raid" or kind == "pvp"
+end
+
 function JustLevelFilter.RouteLabel(id)
     local opt = JustLevelFilter.RouteById(id) or ROUTE_OPTIONS[1]
     return opt.label
