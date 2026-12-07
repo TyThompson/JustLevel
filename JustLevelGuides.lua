@@ -738,8 +738,9 @@ local function zoneOwnerMap()
     return owners
 end
 
--- Group quest ids by the dungeon whose areas contain the zone or its parent.
--- Each quest is listed once per dungeon. entries are { id, zone, parent }.
+-- Group quest ids by the dungeon whose areas contain the zone, its parent,
+-- where a starter item drops, or where the quest is completed.
+-- Each quest is listed once per dungeon. entries are { id, zone, parent, drops, work }.
 function JustLevelGuides.QuestsByDungeon(entries)
     local owners = zoneOwnerMap()
     local grouped = {}
@@ -779,6 +780,13 @@ function JustLevelGuides.QuestsByDungeon(entries)
             if type(drops) == "table" then
                 for d = 1, #drops do
                     claim(drops[d], questId)
+                end
+            end
+            -- Where the quest is completed, when the starter itself drops outside.
+            local work = entry.work
+            if type(work) == "table" then
+                for w = 1, #work do
+                    claim(work[w], questId)
                 end
             end
         end
@@ -881,6 +889,16 @@ function JustLevelGuides.DefineDungeon(def)
             areas[#areas + 1] = areaId
         end
     end
+    -- Quests finished in the world before the entrance. The instance comes after.
+    local outsideSet = {}
+    local outsideQuests = {}
+    for i = 1, #(def.outside or {}) do
+        local questId = def.outside[i]
+        if type(questId) == "number" and questId > 0 and not outsideSet[questId] then
+            outsideSet[questId] = true
+            outsideQuests[#outsideQuests + 1] = questId
+        end
+    end
     local record = {
         id = def.id,
         name = def.name,
@@ -890,6 +908,8 @@ function JustLevelGuides.DefineDungeon(def)
         areas = areas,
         areaSet = areaSet,
         entrances = entrances,
+        outside = outsideSet,
+        outsideQuests = outsideQuests,
     }
     JustLevelGuides.BY_DUNGEON[def.id] = record
     JustLevelGuides.DUNGEON_LIST[#JustLevelGuides.DUNGEON_LIST + 1] = record
@@ -948,17 +968,20 @@ local function appendSteps(path, list)
     end
 end
 
--- A quest item already in the bags is used first, wherever you are. Outdoor
--- pickups follow, nearest first, then the closest entrance, then quest items
--- that still have to drop inside. skip[key] drops a step until reload, the
--- same as the other guides. omitEntrance is set once the player is already inside.
+-- A quest item already in the bags is used first, wherever you are. Ready
+-- turn-ins come next, nearest first, then the other outdoor pickups. The
+-- closest entrance follows, then quest items that still have to drop inside.
+-- skip[key] drops a step until reload, the same as the other guides.
+-- omitEntrance is set once the player is already inside.
 function JustLevelGuides.DungeonRoute(dungeon, pickups, origin, travel, skip, omitEntrance)
-    local outside, inside, activate = {}, {}, {}
+    local outside, inside, activate, turnins = {}, {}, {}, {}
     for i = 1, #pickups do
         local step = pickups[i]
         if not JustLevelFilter.IsSkipped(step, skip) then
             if step.activateItem then
                 activate[#activate + 1] = step
+            elseif step.kind == "turnin" and not step.insideDungeon then
+                turnins[#turnins + 1] = step
             elseif step.insideDungeon then
                 inside[#inside + 1] = step
             else
@@ -972,11 +995,16 @@ function JustLevelGuides.DungeonRoute(dungeon, pickups, origin, travel, skip, om
         local drops = JustLevelFilter.NearestPath(inside, origin, travel, #inside)
         appendSteps(path, drops)
         local from = path[#path] or origin
+        local hands = JustLevelFilter.NearestPath(turnins, from, travel, #turnins)
+        appendSteps(path, hands)
+        from = path[#path] or origin
         local rest = JustLevelFilter.NearestPath(outside, from, travel, #outside)
         appendSteps(path, rest)
         return path
     end
-    local picked = JustLevelFilter.NearestPath(outside, origin, travel, #outside)
+    local hands = JustLevelFilter.NearestPath(turnins, origin, travel, #turnins)
+    appendSteps(path, hands)
+    local picked = JustLevelFilter.NearestPath(outside, path[#path] or origin, travel, #outside)
     appendSteps(path, picked)
     local from = path[#path] or origin
     local entrance = JustLevelGuides.ClosestEntrance(dungeon, from, travel)

@@ -24,6 +24,7 @@ local areaToUiCache
 local parentZoneCache
 local giverCache = {}
 local dropCache = {}
+local workCache = {}
 local itemStartByQuest
 local itemQuestByItem
 
@@ -40,6 +41,10 @@ function JustLevelData.Invalidate()
     parentZoneCache = nil
     giverCache = {}
     dropCache = {}
+    workCache = {}
+    rowGrouped = nil
+    rowGroupedSource = nil
+    rowGroupedReady = false
 end
 
 
@@ -404,7 +409,29 @@ local function isFailed(info)
     return info and info.isComplete == -1
 end
 
-local function isReady(info, questId)
+-- GetQuestLogTitle's complete flag. WotLK keeps the quest id in the 9th
+-- return and the flag in the 7th. The newer log puts the id 8th and the flag 6th.
+local function titleState(questId, logIndex)
+    if type(logIndex) ~= "number" or type(GetQuestLogTitle) ~= "function" then
+        return nil
+    end
+    local ok, _, _, _, _, _, sixth, seventh, eighth, ninth = pcall(GetQuestLogTitle, logIndex)
+    if not ok then
+        return nil
+    end
+    local function same(id)
+        return tonumber(id) == questId and questId > 0
+    end
+    if same(ninth) then
+        return seventh
+    end
+    if same(eighth) then
+        return sixth
+    end
+    return nil
+end
+
+local function isReady(info, questId, logIndex)
     local state = info and info.isComplete
     if state == -1 then
         return false
@@ -412,8 +439,27 @@ local function isReady(info, questId)
     if state == true or state == 1 then
         return true
     end
+    local titled = titleState(questId, logIndex)
+    if titled == -1 then
+        return false
+    end
+    if titled == 1 or titled == true then
+        return true
+    end
+    if type(IsQuestComplete) == "function" then
+        local ok, result = pcall(IsQuestComplete, questId)
+        if ok and result then
+            return true
+        end
+    end
     if C_QuestLog and C_QuestLog.IsComplete then
         local ok, result = pcall(C_QuestLog.IsComplete, questId)
+        if ok and result then
+            return true
+        end
+    end
+    if C_QuestLog and C_QuestLog.ReadyForTurnIn then
+        local ok, result = pcall(C_QuestLog.ReadyForTurnIn, questId)
         if ok and result then
             return true
         end
@@ -1972,8 +2018,9 @@ local function appendDropIds(list, seen, raw)
 end
 
 -- Quest items that start a quest by dropping. Nil when an NPC or object
--- gives the quest, or when the item has no drop. zones are the spawn areas
--- plus their parents, so a subzone still claims the instance.
+-- gives the quest and no item starts it, or when the item has no drop.
+-- An item start still counts when an NPC is also listed. zones are the spawn
+-- areas plus their parents, so a subzone still claims the instance.
 local function starterDrop(questId)
     local cached = dropCache[questId]
     if cached ~= nil then
@@ -1981,11 +2028,14 @@ local function starterDrop(questId)
     end
     local quest = dbQuest()
     local givers = call(quest.startedBy, questId)
-    if #idsOf(givers, 1) > 0 or #idsOf(givers, 2) > 0 then
+    ensureItemStarts()
+    local listed = idsOf(givers, 3)
+    local indexed = itemStartByQuest and itemStartByQuest[questId]
+    local hasItem = #listed > 0 or (type(indexed) == "table" and #indexed > 0)
+    if (#idsOf(givers, 1) > 0 or #idsOf(givers, 2) > 0) and not hasItem then
         dropCache[questId] = false
         return nil
     end
-    ensureItemStarts()
     local seenItem = {}
     local itemIds = {}
     local function addItem(id)
@@ -2072,9 +2122,20 @@ local function starterDrop(questId)
     return info
 end
 
--- A loot step for a starter item that drops in this instance. The pin stays
--- insideDungeon so the world route stops at the entrance.
-local function dropStep(questId, name, level, origin, dungeon)
+local function placeInDungeon(place, dungeon)
+    if type(place) ~= "table" or not dungeon or not dungeon.areaSet then
+        return false
+    end
+    local parent = areaParent(place.areaId)
+    if dungeon.areaSet[place.areaId] or (parent and dungeon.areaSet[parent]) then
+        return true
+    end
+    return false
+end
+
+-- A loot step for the item that starts the quest. Inside drops stay behind
+-- the door. A drop out in the world is gathered before the entrance.
+local function starterLootStep(questId, name, level, origin, dungeon, wantInside)
     local info = starterDrop(questId)
     if not info then
         return nil
@@ -2082,8 +2143,7 @@ local function dropStep(questId, name, level, origin, dungeon)
     local mine = {}
     for i = 1, #info.places do
         local place = info.places[i]
-        local parent = areaParent(place.areaId)
-        if dungeon.areaSet[place.areaId] or (parent and dungeon.areaSet[parent]) then
+        if placeInDungeon(place, dungeon) == wantInside then
             mine[#mine + 1] = place
         end
     end
@@ -2105,9 +2165,17 @@ local function dropStep(questId, name, level, origin, dungeon)
         end
     end
     step.targets = targetsFrom(ids)
-    applyPlace(step, place, true)
-    step.insideDungeon = true
+    applyPlace(step, place, wantInside)
+    step.insideDungeon = wantInside and true or false
     return finishStep(step, 1)
+end
+
+local function dropStep(questId, name, level, origin, dungeon)
+    return starterLootStep(questId, name, level, origin, dungeon, true)
+end
+
+local function outsideDropStep(questId, name, level, origin, dungeon)
+    return starterLootStep(questId, name, level, origin, dungeon, false)
 end
 
 -- Use a quest item you already hold. It has no pin: you do it where you stand,
@@ -2154,6 +2222,97 @@ local function playerInsideDungeon(dungeon)
         or string.find(want, inst, 1, true) ~= nil
 end
 
+-- Areas where the quest is completed: objective spawns, the trigger, and the
+-- turn-in. Parents are included so a subzone still claims the instance. The
+-- starter's own drop is not work; that lives on the drop list.
+local function workZones(questId)
+    local cached = workCache[questId]
+    if cached ~= nil then
+        return cached or nil
+    end
+    local zones, seen = {}, {}
+    local function rememberArea(areaId)
+        areaId = tonumber(areaId) or areaId
+        if type(areaId) ~= "number" or areaId <= 0 or seen[areaId] then
+            return
+        end
+        seen[areaId] = true
+        zones[#zones + 1] = areaId
+        local parent = areaParent(areaId)
+        if parent and parent ~= areaId then
+            rememberArea(parent)
+        end
+    end
+    local function rememberSpawns(spawns)
+        if type(spawns) ~= "table" then
+            return
+        end
+        for areaId in pairs(spawns) do
+            rememberArea(areaId)
+        end
+    end
+    local buckets = bucketsFor(questId)
+    local npc = dbNpc()
+    local object = dbObject()
+    local item = dbItem()
+    local function addNpc(npcId)
+        rememberSpawns(npc and call(npc.spawns, npcId))
+    end
+    local function addObject(objectId)
+        rememberSpawns(object and call(object.spawns, objectId))
+    end
+    for i = 1, #buckets.monster do
+        local ids = buckets.monster[i].ids or {}
+        for j = 1, #ids do
+            addNpc(ids[j])
+        end
+    end
+    for i = 1, #buckets.object do
+        local ids = buckets.object[i].ids or {}
+        for j = 1, #ids do
+            addObject(ids[j])
+        end
+    end
+    for i = 1, #buckets.item do
+        local ids = buckets.item[i].ids or {}
+        for j = 1, #ids do
+            local itemId = ids[j]
+            local drops = item and call(item.npcDrops, itemId)
+            if type(drops) == "table" then
+                for _, npcId in ipairs(drops) do
+                    addNpc(npcId)
+                end
+            end
+            local objects = item and call(item.objectDrops, itemId)
+            if type(objects) == "table" then
+                for _, objectId in ipairs(objects) do
+                    addObject(objectId)
+                end
+            end
+        end
+    end
+    local quest = dbQuest()
+    local trigger = call(quest.triggerEnd, questId)
+    if type(trigger) == "table" then
+        rememberSpawns(trigger[2])
+    end
+    local turnin = call(quest.finishedBy, questId)
+    local turnNpcs = idsOf(turnin, 1)
+    for i = 1, #turnNpcs do
+        addNpc(turnNpcs[i])
+    end
+    local turnObjects = idsOf(turnin, 2)
+    for i = 1, #turnObjects do
+        addObject(turnObjects[i])
+    end
+    if #zones == 0 then
+        workCache[questId] = false
+        return nil
+    end
+    workCache[questId] = zones
+    return zones
+end
+
 -- One pass over every available quest, then each dungeon guide reads its own ids.
 -- The available set is edited in place, so a quest-log change drops this index.
 local function questEntry(questId, zone)
@@ -2161,6 +2320,10 @@ local function questEntry(questId, zone)
     local info = starterDrop(questId)
     if info and type(info.zones) == "table" then
         entry.drops = info.zones
+    end
+    local work = workZones(questId)
+    if work then
+        entry.work = work
     end
     return entry
 end
@@ -2227,11 +2390,47 @@ local function rowsByDungeon(rows)
     return grouped
 end
 
+-- Open quest-log objectives, or an empty list when every one is finished.
+-- Nil when the log cannot answer. Live progress wins over the database.
+local function leaderboardOpen(questId, name, level, origin, logIndex)
+    if type(logIndex) ~= "number" or type(GetNumQuestLeaderBoards) ~= "function"
+        or type(GetQuestLogLeaderBoard) ~= "function" then
+        return nil
+    end
+    local ok, num = pcall(GetNumQuestLeaderBoards, logIndex)
+    if not ok or type(num) ~= "number" or num <= 0 then
+        return nil
+    end
+    local steps = {}
+    for i = 1, num do
+        local boardOk, text, _, done = pcall(GetQuestLogLeaderBoard, i, logIndex)
+        if not boardOk then
+            return nil
+        end
+        if not done then
+            local slain = JustLevelFilter.KillTargetName(text)
+            local kind = slain and "kill" or "explore"
+            local detail = (type(text) == "string" and text ~= "") and text or "Objective"
+            local step = newStep(questId, name, level, kind, detail)
+            if slain then
+                local ids = npcIdsByName(slain)
+                local place, inside = choosePlace(npcPlaces(ids), origin)
+                applyPlace(step, place, inside)
+                step.targets = (#ids > 0) and targetsFrom(ids) or { { name = slain } }
+            end
+            step.key = questId .. ":" .. kind .. ":" .. i
+            steps[#steps + 1] = finishStep(step, 1)
+        end
+    end
+    return steps
+end
+
 -- A quest item you already hold is used first, so the quest is accepted
--- before you go in. Outdoor pickups follow, nearest first, then the closest
--- entrance. A quest item that still has to drop inside is listed after the
--- door. Givers who only stand inside the instance are left out: you meet
--- them after you enter.
+-- before you go in. An outside quest such as the Underground Map is finished
+-- next, objectives and turn-in, before the door. Other outdoor pickups follow.
+-- Then the closest entrance. A quest item that only drops inside is listed
+-- after the door. A quest from this dungeon that is already complete is a
+-- turn-in, and the door stays off the route once nothing is left to do inside.
 local metaFor
 local function buildDungeonGuide(dungeon, settings, origin, travel, playerLevel)
     local inLog = {}
@@ -2251,11 +2450,33 @@ local function buildDungeonGuide(dungeon, settings, origin, travel, playerLevel)
         end
         local level = questLevelOf(questId)
         local item = held[questId]
+        local prelude = dungeon.outside and dungeon.outside[questId]
         local step
         if item then
             step = useStarterStep(questId, name, level, item, true)
+        elseif prelude then
+            -- Finished in the world. Never send the player inside to start it.
+            step = outsideDropStep(questId, name, level, origin, dungeon)
+            if not (step and step.map) then
+                step = giverStep(questId, name, level, "pickup", origin)
+                if step and step.insideDungeon then
+                    step = nil
+                end
+            end
+            if not (step and step.map) then
+                step = newStep(questId, name, level, "pickup", "Pick up " .. (name or "the quest"))
+                step.dungeonPickup = true
+                step.key = questId .. ":dungeon"
+            else
+                step.dungeonPickup = true
+                step.key = questId .. ":dungeon"
+            end
+            step.insideDungeon = false
         else
             step = dropStep(questId, name, level, origin, dungeon)
+            if not (step and step.map) then
+                step = outsideDropStep(questId, name, level, origin, dungeon)
+            end
             if not (step and step.map) then
                 step = giverStep(questId, name, level, "pickup", origin)
                 if not (step and step.map and not step.insideDungeon) then
@@ -2289,23 +2510,96 @@ local function buildDungeonGuide(dungeon, settings, origin, travel, playerLevel)
             end
         end
     end
-    -- Questie can miss an item you already hold. If it starts a quest for
-    -- this dungeon and the quest is in the level window, use it before the door.
+    -- Questie's available list often leaves out a quest you start from an item.
+    -- When the work is in this dungeon, gather the item if it is still out in
+    -- the world, or use it when it is already in your bags.
+    ensureItemStarts()
     local extra = {}
-    for questId in pairs(held) do
-        extra[#extra + 1] = questId
+    if type(itemStartByQuest) == "table" then
+        for questId in pairs(itemStartByQuest) do
+            extra[#extra + 1] = questId
+        end
     end
     table.sort(extra)
     for i = 1, #extra do
         local questId = extra[i]
-        if not picked[questId] and dungeonClaims(questId, dungeon)
-            and JustLevelFilter.QuestAcceptable(acceptFacts(questId), ctx) then
+        if not picked[questId]
+            and JustLevelFilter.QuestAcceptable(acceptFacts(questId), ctx)
+            and dungeonClaims(questId, dungeon) then
             local level = questLevelOf(questId)
             if passesLevel(questId, level, playerLevel, settings, true) then
                 addPick(questId)
             end
         end
     end
+    -- An outside quest belongs to this guide even when its zone is not the instance.
+    local preludes = dungeon.outsideQuests or {}
+    for i = 1, #preludes do
+        local questId = preludes[i]
+        if not inLog[questId] and not isCompleted(questId)
+            and JustLevelFilter.QuestAcceptable(acceptFacts(questId), ctx) then
+            addPick(questId)
+        end
+    end
+    -- A quest in the log is not turned in yet. Outside work is finished before
+    -- the door. A finished quest is handed to its NPC instead of walked back inside.
+    local pendingInside = false
+    local function ownsQuest(questId)
+        if dungeon.outside and dungeon.outside[questId] then
+            return true
+        end
+        return dungeonClaims(questId, dungeon)
+    end
+    local function rememberStep(step, questId)
+        if dungeon.outside and dungeon.outside[questId] then
+            step.insideDungeon = false
+        end
+        step.inLog = true
+        step.xp = questXp(questId, step.questLevel, playerLevel)
+        picked[questId] = true
+        picks[#picks + 1] = step
+    end
+    eachLog(function(questId, info, index)
+        if type(questId) ~= "number" or picked[questId] or isFailed(info) then
+            return
+        end
+        local logIndex = (info and info.questLogIndex) or index
+        if titleState(questId, logIndex) == -1 then
+            return
+        end
+        if not ownsQuest(questId) then
+            return
+        end
+        local name = questName(questId, info and info.title)
+        if questAvoided(settings, questId, name) then
+            return
+        end
+        local level = questLevelOf(questId, info and info.level)
+        local boards = leaderboardOpen(questId, name, level, origin, logIndex)
+        local ready = isReady(info, questId, logIndex) or objectivesDone(questId)
+            or (boards and #boards == 0)
+        if ready then
+            local step = giverStep(questId, name, level, "turnin", origin)
+            if step then
+                rememberStep(step, questId)
+            end
+            return
+        end
+        local steps = (boards and #boards > 0) and boards or objectiveSteps(questId, name, level, origin, logIndex)
+        if not steps or #steps == 0 then
+            local step = newStep(questId, name, level, "explore", "Finish " .. (name or "the quest"))
+            rememberStep(step, questId)
+            return
+        end
+        for i = 1, #steps do
+            local step = steps[i]
+            local insideWork = step.insideDungeon
+            rememberStep(step, questId)
+            if insideWork and not (dungeon.outside and dungeon.outside[questId]) then
+                pendingInside = true
+            end
+        end
+    end)
     local inside = playerInsideDungeon(dungeon)
     local steps = JustLevelGuides.DungeonRoute(dungeon, picks, origin, travel, settings.skip, inside)
     if settings.skip then
@@ -2324,6 +2618,30 @@ local function buildDungeonGuide(dungeon, settings, origin, travel, playerLevel)
             end
         end
         steps = JustLevelFilter.WithSkipped(steps, settings.skip)
+    end
+    local hasInsideWork = pendingInside
+    local readyTurnin = false
+    if not hasInsideWork then
+        for i = 1, #picks do
+            local step = picks[i]
+            if not JustLevelFilter.IsSkipped(step, settings.skip) then
+                if step.kind == "turnin" and not step.insideDungeon then
+                    readyTurnin = true
+                end
+                if step.insideDungeon or step.kind ~= "turnin" then
+                    hasInsideWork = true
+                end
+            end
+        end
+    end
+    if not inside and readyTurnin and not hasInsideWork then
+        local kept = {}
+        for i = 1, #steps do
+            if steps[i].kind ~= "enter" then
+                kept[#kept + 1] = steps[i]
+            end
+        end
+        steps = kept
     end
     local note
     local listed = 0
