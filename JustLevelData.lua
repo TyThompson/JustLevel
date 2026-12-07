@@ -2454,6 +2454,9 @@ local function buildDungeonGuide(dungeon, settings, origin, travel, playerLevel)
         local step
         if item then
             step = useStarterStep(questId, name, level, item, true)
+            if prelude then
+                step.beforeDungeon = true
+            end
         elseif prelude then
             -- Finished in the world. Never send the player inside to start it.
             step = outsideDropStep(questId, name, level, origin, dungeon)
@@ -2472,6 +2475,7 @@ local function buildDungeonGuide(dungeon, settings, origin, travel, playerLevel)
                 step.key = questId .. ":dungeon"
             end
             step.insideDungeon = false
+            step.beforeDungeon = true
         else
             step = dropStep(questId, name, level, origin, dungeon)
             if not (step and step.map) then
@@ -2553,6 +2557,7 @@ local function buildDungeonGuide(dungeon, settings, origin, travel, playerLevel)
     local function rememberStep(step, questId)
         if dungeon.outside and dungeon.outside[questId] then
             step.insideDungeon = false
+            step.beforeDungeon = true
         end
         step.inLog = true
         step.xp = questXp(questId, step.questLevel, playerLevel)
