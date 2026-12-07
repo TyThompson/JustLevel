@@ -1178,7 +1178,7 @@ check("progress ignores a goal of none", JustLevelFilter.ObjectiveProgress(nil, 
 check("an objective label drops the count", JustLevelFilter.ObjectiveLabel("Fine Crab Chunks: 4/6") == "Fine Crab Chunks")
 check("an objective label drops slain", JustLevelFilter.ObjectiveLabel("Kurzen Commando slain: 2/10") == "Kurzen Commando")
 check("progress detail leads with the count", JustLevelFilter.ObjectiveDetail("Fine Crab Chunks: 3/6", { cur = 4, max = 6 }) == "4/6 Fine Crab Chunks")
-check("relocation waits for a long move", JustLevelFilter.RELOCATE_YARDS == 300)
+check("relocation waits for a hundred yards", JustLevelFilter.RELOCATE_YARDS == 100)
 check("slain line names the mob", JustLevelFilter.KillTargetName("Kurzen Commando slain: 2/10") == "Kurzen Commando")
 check("kill count line names the mob", JustLevelFilter.KillTargetName("Kill 8 Riverpaw Gnolls") == "Riverpaw Gnolls")
 check("slay count line names the mob", JustLevelFilter.KillTargetName("Slay 8 Riverpaw Gnolls") == "Riverpaw Gnolls")
@@ -1522,7 +1522,8 @@ check("a battleground pauses routing", JustLevelFilter.PausesRouting("pvp"))
 check("the open world keeps routing", not JustLevelFilter.PausesRouting("none") and not JustLevelFilter.PausesRouting(nil))
 check("an arena keeps routing", not JustLevelFilter.PausesRouting("arena"))
 check("scoring keeps eight steps at a time", JustLevelFilter.SCORE_STEPS == 8)
-check("a hub handoff waits ten seconds", JustLevelFilter.HUB_PAUSE_SECONDS == 10)
+check("a hub handoff waits five seconds", JustLevelFilter.HUB_PAUSE_SECONDS == 5)
+check("a finished recalculation waits five seconds", JustLevelFilter.RECALC_COOLDOWN_SECONDS == 5)
 
 local scorePool = {}
 for i = 1, 12 do

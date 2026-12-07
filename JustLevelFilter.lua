@@ -699,8 +699,8 @@ function JustLevelFilter.ObjectiveDetail(text, progress)
     return nil
 end
 
--- How far the player can drift before the route is scored from the new spot.
-JustLevelFilter.RELOCATE_YARDS = 300
+-- How far the player must move before the route is scored from the new spot.
+JustLevelFilter.RELOCATE_YARDS = 100
 
 -- Secure macros are capped at 255 characters. Drop the retry line when a long
 -- name would overflow, and refuse anything that still does not fit.
@@ -1080,7 +1080,9 @@ JustLevelFilter.FRAME_BUDGET_MS = 4
 -- Only the next few stops are scored. Farther ones wait until they are close.
 JustLevelFilter.SCORE_STEPS = 8
 -- Accepting or turning in waits this long before the route is scored again.
-JustLevelFilter.HUB_PAUSE_SECONDS = 10
+JustLevelFilter.HUB_PAUSE_SECONDS = 5
+-- After a finished recalculation, wait at least this long before another.
+JustLevelFilter.RECALC_COOLDOWN_SECONDS = 5
 
 function JustLevelFilter.BeamWidth(width)
     width = math.floor(tonumber(width) or JustLevelFilter.BEAM_WIDTH)
