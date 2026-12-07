@@ -79,6 +79,17 @@ check("an unknown class mask does not hide class quests", accept({ classes = 8 }
 check("a grouped prerequisite must be finished", not accept({ preGroup = { 100, 101 } }))
 check("one finished single prerequisite is enough", accept({ preSingle = { 100, 101 } }))
 check("an unfinished single prerequisite blocks", not accept({ preSingle = { 101 } }))
+check("the red crystal in the log does not unlock as water cascades",
+    not accept({ requiredLevel = 12, preSingle = { 4811 } }, {
+        playerLevel = 20,
+        done = function() return false end,
+        active = function(id) return id == 4811 end,
+    }))
+check("turning in the red crystal unlocks as water cascades",
+    accept({ requiredLevel = 12, preSingle = { 4811 } }, {
+        playerLevel = 20,
+        done = function(id) return id == 4811 end,
+    }))
 check("an exclusive quest in the log blocks", not accept({ exclusive = { 50 } }))
 check("a parent quest must be in the log", not accept({ parent = 77 }))
 check("an active parent allows the child", accept({ parent = 50 }))

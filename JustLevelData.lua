@@ -1,6 +1,7 @@
 -- Turns QuestieDB and the quest log into steps the path planner can score.
 -- Quest facts come from QuestieDB. When Questie has finished its own scan, its
--- available set is used. Until then the database picks the closest quest in range.
+-- available set is used, then checked against prerequisites. Until then the
+-- database picks the closest quest in range.
 -- Travel seconds come from the pathing addon when it can answer.
 -- EasyFind draws the route and does not report a time, so those routes use the straight-line guess.
 
@@ -1330,20 +1331,8 @@ local function passesLevel(questId, level, playerLevel, settings, forPickup)
     return JustLevelFilter.IncludeQuest(not forPickup, level, playerLevel, settings.levelsBelow, settings.levelsAbove)
 end
 
-local function canAccept(questId, playerLevel)
-    local quest = dbQuest()
-    local req = call(quest.requiredLevel, questId) or 0
-    if type(req) == "number" and req > playerLevel then
-        return false
-    end
-    local maxLevel = call(quest.requiredMaxLevel, questId) or 0
-    if type(maxLevel) == "number" and maxLevel > 0 and playerLevel > maxLevel then
-        return false
-    end
-    return true
-end
-
--- Questie's scan is optional. A ready API means its available set is safe to trust.
+-- Questie's scan is optional. A ready API means its available set is the
+-- pickup list. Prerequisites are still checked against QuestieDB.
 local function questieReady()
     return Questie and Questie.API and Questie.API.isReady and true or false
 end
@@ -1696,10 +1685,11 @@ local function buildDungeonGuide(dungeon, settings, origin, travel, playerLevel)
         end
     end
     local set = questieAvailable()
+    local ctx = acceptContext(playerLevel, inLog)
     if set then
         local ids = availableByDungeon(set)[dungeon.id] or {}
         for i = 1, #ids do
-            if canAccept(ids[i], playerLevel) then
+            if JustLevelFilter.QuestAcceptable(acceptFacts(ids[i]), ctx) then
                 addPick(ids[i])
             end
         end
@@ -1707,7 +1697,6 @@ local function buildDungeonGuide(dungeon, settings, origin, travel, playerLevel)
         local rows = questIndex()
         if rows then
             local ids = rowsByDungeon(rows)[dungeon.id] or {}
-            local ctx = acceptContext(playerLevel, inLog)
             for i = 1, #ids do
                 if JustLevelFilter.QuestAcceptable(acceptFacts(ids[i]), ctx) then
                     addPick(ids[i])
@@ -2220,10 +2209,12 @@ function JustLevelData.Build(settings)
         end
     end)
 
+    local ctx = acceptContext(playerLevel, inLog)
     local set = questieAvailable()
     if set then
         for questId in pairs(set) do
-            if type(questId) == "number" and not inLog[questId] and not isCompleted(questId) then
+            if type(questId) == "number" and not inLog[questId] and not isCompleted(questId)
+                and JustLevelFilter.QuestAcceptable(acceptFacts(questId), ctx) then
                 local name = questName(questId)
                 if not isEscortQuest(settings, questId, name) then
                     local level = questLevelOf(questId)
@@ -2235,7 +2226,6 @@ function JustLevelData.Build(settings)
         end
     else
         local rows = questIndex()
-        local ctx = acceptContext(playerLevel, inLog)
         if rows then
             for i = 1, #rows do
                 local row = rows[i]
@@ -2288,6 +2278,8 @@ function JustLevelData.Build(settings)
 
     -- Unroll nextQuestInChain up to three turn-ins ahead so the route can
     -- keep a hub's follow-ups instead of leaving and coming back later.
+    -- A follow-up is a pickup only once the player can accept it. Holding
+    -- The Red Crystal does not unlock As Water Cascades.
     local known = {}
     local seedIds = {}
     local function remember(plan)
@@ -2312,6 +2304,9 @@ function JustLevelData.Build(settings)
     end
     local function allowLookahead(questId, depth)
         if known[questId] or inLog[questId] or isCompleted(questId) then
+            return false
+        end
+        if not JustLevelFilter.QuestAcceptable(acceptFacts(questId), ctx) then
             return false
         end
         local level = questLevelOf(questId)
