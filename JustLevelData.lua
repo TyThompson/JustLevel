@@ -2526,6 +2526,10 @@ local function claimsDungeon(questId, dungeon)
     if known ~= nil then
         return known
     end
+    if JustLevelFilter.IsClothDonation(questName(questId)) then
+        memo[questId] = false
+        return false
+    end
     local owns = areaClaims(dungeon, questZone(questId))
     if not owns then
         local info = starterDrop(questId)
@@ -2795,11 +2799,15 @@ local function buildDungeonGuide(dungeon, settings, origin, travel, playerLevel)
             addPick(questId)
         end
     end
-    -- An outside quest belongs to this guide even when its zone is not the instance.
+    -- Chain steps finished in the world belong to this guide even when their
+    -- zone is not the instance. A quest the database does not know stays out.
     local preludes = dungeon.outsideQuests or {}
     for i = 1, #preludes do
         local questId = preludes[i]
-        if not inLog[questId] and not isCompleted(questId)
+        local name = call(dbQuest().name, questId)
+        if type(name) == "string" and name ~= "" and not JustLevelFilter.IsClothDonation(name)
+            and not inLog[questId] and not isCompleted(questId)
+            and passesLevel(questId, questLevelOf(questId), playerLevel, settings, true)
             and JustLevelFilter.QuestAcceptable(acceptFacts(questId), ctx) then
             addPick(questId)
         end
@@ -3743,6 +3751,11 @@ function JustLevelData.Build(settings)
     for i = 1, #lookaheadPlans do
         frontier[#frontier + 1] = lookaheadPlans[i]
     end
+    -- Wilder and the other dungeon givers are picked up while leveling only
+    -- when you are already next to them. Opening that dungeon's guide is what
+    -- walks you across the world to start the chain.
+    frontier = JustLevelFilter.WithoutFarDungeonPickups(frontier, JustLevelFilter.NEAR_YARDS)
+    optional = JustLevelFilter.WithoutFarDungeonPickups(optional, JustLevelFilter.NEAR_YARDS)
     local farPlans = {}
     local scoreFar = settings.scoreFar and true or false
     if measured and not scoreFar then

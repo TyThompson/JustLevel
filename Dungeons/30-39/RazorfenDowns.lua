@@ -1,4 +1,4 @@
--- Pick up this dungeon's quests, then go to the entrance.
+-- The chain that leads in is finished outside. Then pick up this dungeon's quests and go to the entrance.
 JustLevelGuides.DefineDungeon({
     id = "rfd",
     name = "Razorfen Downs",
@@ -6,6 +6,9 @@ JustLevelGuides.DefineDungeon({
     minLevel = 37,
     maxLevel = 46,
     areas = { 722 },
+    outside = {
+        3523, 6522,
+    },
     entrances = {
         { map = 1413, x = 0.49, y = 0.939, where = "the Southern Barrens" },
     },
