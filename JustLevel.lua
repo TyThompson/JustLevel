@@ -446,8 +446,8 @@ local function orderFront(steps)
     end)
 end
 
--- The pane tick calls this so a kill you walk into leads, and its target
--- row shows, without waiting for a quest event.
+-- The pane tick calls this so a kill or collect camp you walk into leads,
+-- and its target row shows, without waiting for a quest event.
 function JustLevel.SyncFront()
     local steps = JustLevel.steps
     local meta = JustLevel.meta
@@ -820,8 +820,10 @@ local function objectiveNames(step)
     return set, names
 end
 
+-- Kill steps and collect-from-mob item steps: named droppers get the target
+-- row once you are in their camp (Polestar's kill/collect target list).
 function JustLevel.KillTargetState(step)
-    if not step or step.kind ~= "kill" then
+    if not step or not JustLevelFilter.IsMobCamp or not JustLevelFilter.IsMobCamp(step.kind) then
         return nil
     end
     local set, names = objectiveNames(step)
