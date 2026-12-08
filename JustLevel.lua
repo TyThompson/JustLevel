@@ -1445,11 +1445,23 @@ function JustLevel.ClearTapDeniedTarget(names)
     clearingTarget = true
     if SetRaidTarget then
         -- Skull is icon 8, the mark this addon puts on a kill. Leave any other icon.
+        -- GetRaidTargetIndex can return a secret number while this addon tainted
+        -- the call, which a target change from InteractUnit does. Comparing that
+        -- number throws, and the throw lands after clearingTarget is set, so the
+        -- clear would never run again. An icon that cannot be read stays put.
         local clearMark = true
         if GetRaidTargetIndex then
             local ok, index = pcall(GetRaidTargetIndex, "target")
-            if ok and index ~= 8 then
-                clearMark = false
+            if ok then
+                local compared, skull = pcall(function()
+                    if canaccessvalue and not canaccessvalue(index) then
+                        return nil
+                    end
+                    return JustLevelFilter.RaidMarkIsSkull(index, true)
+                end)
+                if not compared or skull ~= true then
+                    clearMark = false
+                end
             end
         end
         if clearMark then

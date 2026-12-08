@@ -1541,6 +1541,21 @@ function JustLevelFilter.Untapped(denied)
     return denied ~= true
 end
 
+-- Skull is raid icon 8. true means that icon and it can come off. false means
+-- some other icon, or none, and it stays. nil means the index could not be
+-- read. GetRaidTargetIndex can return a secret number while this addon is on
+-- the stack, and comparing that throws, so the caller passes readable false
+-- and the icon is left alone.
+function JustLevelFilter.RaidMarkIsSkull(index, readable)
+    if readable == false then
+        return nil
+    end
+    if index == 8 then
+        return true
+    end
+    return false
+end
+
 -- Lower `distance` is closer, in yards when the client could measure it.
 -- `band` is a fallback rank (higher is closer) used only when nobody has a distance.
 function JustLevelFilter.PickKillTarget(candidates)
