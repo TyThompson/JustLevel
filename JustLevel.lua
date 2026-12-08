@@ -711,6 +711,53 @@ local function orderFront(steps)
     end)
 end
 
+-- The last list each guide showed. Switching away while Leveling is still
+-- scoring, or while its cache key no longer matches, would otherwise paint
+-- the dungeon or profession list in Leveling's place.
+local guideView = {}
+
+local function copyStepList(steps)
+    local copy = {}
+    if type(steps) ~= "table" then
+        return copy
+    end
+    for i = 1, #steps do
+        copy[i] = steps[i]
+    end
+    return copy
+end
+
+local function copyMeta(meta)
+    local copy = {}
+    if type(meta) ~= "table" then
+        return copy
+    end
+    for key, value in pairs(meta) do
+        copy[key] = value
+    end
+    return copy
+end
+
+local function rememberGuide(steps, meta)
+    if type(meta) ~= "table" or type(meta.guide) ~= "string" or meta.guide == "" then
+        return
+    end
+    if meta.waiting then
+        return
+    end
+    if type(steps) ~= "table" then
+        return
+    end
+    -- An empty score preview is not the list the player was reading.
+    if meta.routing and not steps[1] then
+        return
+    end
+    guideView[meta.guide] = {
+        steps = copyStepList(steps),
+        meta = copyMeta(meta),
+    }
+end
+
 -- The pane tick calls this so a kill or collect camp you walk into leads,
 -- and its target row shows, without waiting for a quest event.
 function JustLevel.SyncFront()
@@ -820,6 +867,9 @@ function JustLevel.Rebuild()
     end
     -- This slice is the queued score. A quest change during it sets the flag again.
     scoreQueued = false
+    -- Keep the list on screen before this slice replaces it. Coming back to
+    -- Leveling uses that copy instead of the dungeon or profession guide.
+    rememberGuide(JustLevel.steps, JustLevel.meta)
     local steps, meta = JustLevelData.Build(routeSettings())
     if meta and meta.scoredFar then
         scoreFarPending = false
@@ -829,7 +879,16 @@ function JustLevel.Rebuild()
         -- The beam's best guess changes every slice. Painting that guess makes
         -- the log bounce while you stand still. The list stays until the score
         -- is finished. The keep's pin can flicker the whole time.
-        local shownSteps, shownMeta = JustLevelFilter.ShownRoute(JustLevel.steps, JustLevel.meta, steps, meta)
+        -- A different guide's list is not that list. The saved one for this
+        -- guide is.
+        local saved = type(meta.guide) == "string" and guideView[meta.guide] or nil
+        local shownSteps, shownMeta = JustLevelFilter.ShownRoute(
+            JustLevel.steps, JustLevel.meta, steps, meta,
+            saved and saved.steps, saved and saved.meta
+        )
+        if saved and shownSteps == saved.steps then
+            shownSteps = copyStepList(shownSteps)
+        end
         local unchanged = shownSteps == JustLevel.steps
             and JustLevel.meta
             and JustLevel.meta.note == shownMeta.note

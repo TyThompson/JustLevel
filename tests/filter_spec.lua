@@ -1735,6 +1735,33 @@ function checkStableLog()
     check("a finished score replaces the list once", nextSteps == doneSteps and nextMeta == doneMeta and not nextMeta.routing)
     local firstSteps = JustLevelFilter.ShownRoute(nil, nil, partial, scoring)
     check("the first list can appear while the first score runs", firstSteps == partial)
+    local dungeonSteps = { { questId = 167, title = "Oh Brother", kind = "pickup" } }
+    local dungeonMeta = { guide = "deadmines", note = "Go to the entrance" }
+    local professionSteps = { { title = "Alchemy 1 - 75", kind = "train" } }
+    local professionMeta = { guide = "prof-alchemy", blurb = "0 / 75", note = "Train with Lilyssia Nightbreeze" }
+    local backSteps, backMeta = JustLevelFilter.ShownRoute(
+        dungeonSteps, dungeonMeta, {}, scoring, shown, shownMeta
+    )
+    check("switching back to leveling keeps the leveling list",
+        backSteps == shown and backSteps[1].questId == 1 and backMeta.guide == "dynamic" and backMeta.routing)
+    local fromProfession, fromProfessionMeta = JustLevelFilter.ShownRoute(
+        professionSteps, professionMeta, {}, scoring, shown, shownMeta
+    )
+    check("switching back from a profession keeps the leveling list",
+        fromProfession == shown and fromProfessionMeta.guide == "dynamic" and fromProfession[1].title == "An Audience with the King")
+    local droppedSteps, droppedMeta = JustLevelFilter.ShownRoute(dungeonSteps, dungeonMeta, {}, scoring)
+    check("a leveling score drops a dungeon list when leveling was not saved",
+        droppedSteps[1] == nil and droppedMeta.guide == "dynamic" and droppedMeta.routing)
+    local droppedProfession, droppedProfessionMeta = JustLevelFilter.ShownRoute(professionSteps, professionMeta, partial, scoring)
+    check("a leveling score drops a profession list",
+        droppedProfession == partial and droppedProfessionMeta.guide == "dynamic")
+    local wrongSaved, wrongMeta = JustLevelFilter.ShownRoute(
+        dungeonSteps, dungeonMeta, {}, scoring, professionSteps, professionMeta
+    )
+    check("a profession list is not restored while leveling scores",
+        wrongSaved[1] == nil and wrongMeta.guide == "dynamic")
+    local replaced, replacedMeta = JustLevelFilter.ShownRoute(dungeonSteps, dungeonMeta, shown, shownMeta)
+    check("a finished leveling route replaces the dungeon list", replaced == shown and replacedMeta == shownMeta)
     JustLevelFilter.ResetPlayerSpot()
 end
 checkStableLog()
