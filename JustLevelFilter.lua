@@ -1737,6 +1737,74 @@ function JustLevelFilter.ObjectiveDetail(text, progress)
     return nil
 end
 
+-- Every quest-log objective, in log order, including ones this stop is not
+-- walking to. A finished count stays on the list so the card matches the log.
+function JustLevelFilter.FormatObjectiveLines(objectives)
+    if type(objectives) ~= "table" then
+        return nil
+    end
+    local lines = {}
+    for i = 1, #objectives do
+        local obj = objectives[i]
+        local text, progress, finished
+        if type(obj) == "string" then
+            text = obj
+        elseif type(obj) == "table" then
+            text = obj.text or obj.detail
+            progress = JustLevelFilter.ObjectiveProgress(obj.numFulfilled, obj.numRequired, text)
+            finished = obj.finished and true or false
+            if not finished and progress and progress.max > 0 and progress.cur >= progress.max then
+                finished = true
+            end
+        end
+        local detail = JustLevelFilter.ObjectiveDetail(text, progress)
+        if detail and detail ~= "" then
+            lines[#lines + 1] = {
+                detail = detail,
+                progress = progress,
+                finished = finished and true or false,
+                text = text,
+            }
+        end
+    end
+    if #lines == 0 then
+        return nil
+    end
+    return lines
+end
+
+function JustLevelFilter.ObjectiveLinesStamp(lines)
+    if type(lines) ~= "table" then
+        return ""
+    end
+    local parts = {}
+    for i = 1, #lines do
+        local line = lines[i]
+        if type(line) == "table" then
+            parts[#parts + 1] = (line.finished and "1|" or "0|") .. (line.detail or "")
+        end
+    end
+    return table.concat(parts, "\n")
+end
+
+-- Finished counts are green. Open counts stay in the card's detail color.
+function JustLevelFilter.ObjectiveLineText(line)
+    if type(line) == "string" then
+        return line
+    end
+    if type(line) ~= "table" then
+        return nil
+    end
+    local detail = line.detail
+    if type(detail) ~= "string" or detail == "" then
+        return nil
+    end
+    if line.finished then
+        return "|cff73edb8" .. detail .. "|r"
+    end
+    return detail
+end
+
 -- How far the player must move before the route is scored from the new spot.
 JustLevelFilter.RELOCATE_YARDS = 100
 -- Walking rescores stops inside this range. Farther ones wait for a quest accept.

@@ -2137,21 +2137,38 @@ local function rangeLabel(step)
 end
 
 -- Distance sits in the right-hand corner. Kind sits to its left, and XP sits under the kind.
+-- A card with several objectives pins that column to the top so the lines can stack.
 local function placeRange(row, yards)
     row.range:ClearAllPoints()
     row.kind:ClearAllPoints()
     row.xp:ClearAllPoints()
+    local multi = (row.objectiveLines or 1) > 1
     if yards and yards ~= "" then
         row.range:SetText(yards)
         row.range:Show()
-        row.range:SetPoint("RIGHT", -6, 6)
+        if multi then
+            row.range:SetPoint("TOPRIGHT", -6, -6)
+        else
+            row.range:SetPoint("RIGHT", -6, 6)
+        end
         row.kind:SetPoint("RIGHT", row.range, "LEFT", -8, 0)
     else
         row.range:SetText("")
         row.range:Hide()
-        row.kind:SetPoint("RIGHT", -6, 6)
+        if multi then
+            row.kind:SetPoint("TOPRIGHT", -6, -6)
+        else
+            row.kind:SetPoint("RIGHT", -6, 6)
+        end
     end
-    row.xp:SetPoint("TOPRIGHT", row.kind, "BOTTOMRIGHT", 0, -2)
+    row.xp:SetPoint("TOPRIGHT", row.kind, "BOTTOMRIGHT", 0, multi and -1 or -2)
+    if multi and row.detail and row.textLeft and JustLevelUI.ObjectiveInset then
+        row.detail:ClearAllPoints()
+        row.detail:SetPoint("TOPLEFT", row, "TOPLEFT", row.textLeft, -20)
+        row.detail:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", JustLevelUI.ObjectiveInset(row), 4)
+        row.detail:SetJustifyV("TOP")
+        row.detail:SetWordWrap(true)
+    end
 end
 
 function JustLevelUI.RefreshRanges()
@@ -2188,13 +2205,141 @@ local function stepDetailText(step)
     return step.detail or ""
 end
 
--- Tooltip body for a quest card: this step's objective, then XP.
+-- One objective keeps the 36px card. Each further line adds a row of text
+-- under the title, with room for the kind and XP in the top corner.
+function JustLevelUI.ObjectiveRowHeight(count)
+    count = math.floor(tonumber(count) or 1)
+    if count < 1 then
+        count = 1
+    end
+    if count > 12 then
+        count = 12
+    end
+    if count == 1 then
+        return 36
+    end
+    return 20 + count * 16 + 6
+end
+
+-- How far the objective text stays clear of the kind, distance, and XP.
+function JustLevelUI.ObjectiveInset(row)
+    if type(row) ~= "table" then
+        return -88
+    end
+    local function span(widget)
+        if type(widget) ~= "table" or type(widget.GetStringWidth) ~= "function" then
+            return 0
+        end
+        return tonumber(widget:GetStringWidth()) or 0
+    end
+    local width = span(row.kind)
+    -- A hidden distance has been cleared. Kind and XP can still be hidden
+    -- while their text is already set, and that text still needs the room.
+    if row.range and (not row.range.IsShown or row.range:IsShown()) then
+        local range = span(row.range)
+        if range > 0 then
+            width = width + 8 + range
+        end
+    end
+    local xp = span(row.xp)
+    if xp > width then
+        width = xp
+    end
+    width = width + 20
+    if width < 88 then
+        width = 88
+    end
+    return -width
+end
+
+-- Pickups, turn-ins, and travel stops name the action. Objective stops list
+-- the whole quest log entry.
+function JustLevelUI.ShowsQuestObjectives(step)
+    if type(step) ~= "table" or step.skipped then
+        return false
+    end
+    local kind = step.kind
+    if kind == "pickup" or kind == "turnin" or kind == "enter"
+        or kind == "flight" or kind == "train" or kind == "buy" then
+        return false
+    end
+    return true
+end
+
+-- The first objective card of a quest lists every log line. A later stop of
+-- the same quest names only the work at that stop. `seen` records quest ids.
+function JustLevelUI.ShowsAllObjectives(step, seen)
+    if not JustLevelUI.ShowsQuestObjectives(step) then
+        return false
+    end
+    local questId = step.questId
+    if questId and type(seen) == "table" then
+        if seen[questId] then
+            return false
+        end
+        seen[questId] = true
+    end
+    return true
+end
+
+function JustLevelUI.StepObjectiveLines(step, full)
+    local function single()
+        local text = stepDetailText(step)
+        if text == "" then
+            return {}
+        end
+        return { text }
+    end
+    if not step or not full then
+        return single()
+    end
+    local source = step.questObjectives
+    if type(source) ~= "table" or #source < 2 then
+        if JustLevelData and JustLevelData.QuestObjectiveLines and type(step.questId) == "number" then
+            local live = JustLevelData.QuestObjectiveLines(step.questId)
+            if type(live) == "table" and #live >= 2 then
+                step.questObjectives = live
+                source = live
+            end
+        end
+    end
+    if type(source) ~= "table" or #source < 2 then
+        return single()
+    end
+    local lines = {}
+    for i = 1, #source do
+        if #lines >= 12 then
+            break
+        end
+        local text = JustLevelFilter.ObjectiveLineText(source[i])
+        if text and text ~= "" then
+            lines[#lines + 1] = text
+        end
+    end
+    if #lines < 2 then
+        return single()
+    end
+    return lines
+end
+
+function JustLevelUI.StepObjectiveText(step, full)
+    local lines = JustLevelUI.StepObjectiveLines(step, full)
+    if #lines == 0 then
+        return ""
+    end
+    return table.concat(lines, "\n")
+end
+
+-- Tooltip body for a quest card: the objectives on the card, then XP.
 -- Newlines become separate GameTooltip lines.
-local function stepTipText(step)
+local function stepTipText(step, body)
     if not step then
         return nil
     end
-    local tip = stepDetailText(step)
+    local tip = body
+    if type(tip) ~= "string" then
+        tip = stepDetailText(step)
+    end
     if step.xp and step.xp > 0 then
         if tip ~= "" then
             tip = tip .. "\n" .. tostring(step.xp) .. " XP"
@@ -2652,11 +2797,27 @@ function JustLevelUI.RefreshProgress(changedIndexes, completedIndexes)
         local step = shown[i]
         local row = rows[i]
         if step and row and row:IsShown() and not step.skipped then
-            local detail = stepDetailText(step)
+            local lines = JustLevelUI.StepObjectiveLines(step, row.showAllObjectives)
+            local detail = table.concat(lines, "\n")
+            if detail == "" then
+                detail = stepDetailText(step)
+            end
+            local count = #lines
+            if count < 1 then
+                count = 1
+            end
+            local grew = (row.objectiveLines or 1) ~= count
+            row.objectiveLines = count
+            if grew then
+                placeRowText(row, false, rangeLabel(step), true)
+            end
             if row.detail:GetText() ~= detail then
                 row.detail:SetText(detail)
             end
-            row.tip = stepTipText(step)
+            row.tip = stepTipText(step, detail)
+            if grew then
+                layout()
+            end
             if done and done[i] then
                 row.progressFlash = (row.progressFlash or 0) + 1
                 card.paintDone(row)
@@ -2788,13 +2949,37 @@ local function placeRowText(row, skipped, yards, withIcon)
         row.range:Hide()
         return
     end
-    row:SetHeight(36)
-    placeRange(row, yards)
+    local lines = math.floor(tonumber(row.objectiveLines) or 1)
+    if lines < 1 then
+        lines = 1
+    end
+    row.objectiveLines = lines
     local left = withIcon and card.textLeft or 8
+    row.textLeft = left
+    row:SetHeight(JustLevelUI.ObjectiveRowHeight(lines))
+    placeRange(row, yards)
+    row.detail:ClearAllPoints()
     row.title:SetPoint("TOPLEFT", left, -4)
-    row.title:SetPoint("RIGHT", row.kind, "LEFT", -8, 0)
-    row.detail:SetPoint("BOTTOMLEFT", left, 4)
-    row.detail:SetPoint("RIGHT", row.kind, "LEFT", -8, 0)
+    if lines > 1 then
+        row.title:SetPoint("TOPRIGHT", row.kind, "TOPLEFT", -8, 0)
+        row.detail:SetPoint("TOPLEFT", row, "TOPLEFT", left, -20)
+        row.detail:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", JustLevelUI.ObjectiveInset(row), 4)
+        row.detail:SetJustifyV("TOP")
+        row.detail:SetWordWrap(true)
+        if row.icon and withIcon then
+            row.icon:ClearAllPoints()
+            row.icon:SetPoint("TOP", row, "TOPLEFT", card.center, -8)
+        end
+    else
+        row.title:SetPoint("RIGHT", row.kind, "LEFT", -8, 0)
+        row.detail:SetPoint("BOTTOMLEFT", left, 4)
+        row.detail:SetPoint("RIGHT", row.kind, "LEFT", -8, 0)
+        row.detail:SetWordWrap(false)
+        if row.icon and withIcon then
+            row.icon:ClearAllPoints()
+            row.icon:SetPoint("CENTER", row, "LEFT", card.center, 0)
+        end
+    end
     row.detail:Show()
     row.kind:Show()
     row.xp:Show()
@@ -4804,7 +4989,8 @@ function skip.fill()
             local label = JustLevelUI.QuestTitle(step.title, step.questLevel, db and db.showQuestLevel, elite)
             row.title:SetText(label)
             row.tipTitle = label
-            local tip = stepTipText(step)
+            local tipBody = JustLevelUI.StepObjectiveText(step, true)
+            local tip = stepTipText(step, tipBody)
             if tip and tip ~= "" then
                 row.tip = tip .. "\nClick to unskip"
             else
@@ -4861,6 +5047,8 @@ function JustLevelUI.Show(steps, meta)
     if placeholder then
         rows[1]:Show()
         card.stop(rows[1])
+        rows[1].objectiveLines = 1
+        rows[1].showAllObjectives = nil
         rows[1].justLevelBorder = nil
         if not shownMeta.guide then
             rows[1].title:SetText("No guide open")
@@ -4894,6 +5082,7 @@ function JustLevelUI.Show(steps, meta)
         end
     else
         local number = 0
+        local seenObjectives = {}
         for i = 1, #rows do
             local step = shown[i]
             local row = rows[i]
@@ -4905,12 +5094,32 @@ function JustLevelUI.Show(steps, meta)
                 row:Show()
                 card.stop(row)
                 row.justLevelBorder = nil
-                placeRowText(row, step.skipped, rangeLabel(step), not step.skipped)
+                local full = JustLevelUI.ShowsAllObjectives(step, seenObjectives)
+                local objectiveLines = JustLevelUI.StepObjectiveLines(step, full)
+                local detail = table.concat(objectiveLines, "\n")
+                if detail == "" then
+                    detail = stepDetailText(step)
+                end
+                local count = #objectiveLines
+                if count < 1 then
+                    count = 1
+                end
+                row.showAllObjectives = full
+                row.objectiveLines = count
                 local elite = step.elite
                 if elite == nil and JustLevelData and JustLevelData.IsQuestElite then
                     elite = JustLevelData.IsQuestElite(step.questId)
                 end
                 local label = JustLevelUI.QuestTitle(step.title, step.questLevel, db.showQuestLevel, elite)
+                if not step.skipped then
+                    row.kind:SetText(JustLevelFilter.KindLabel(step.kind, step.dungeonPickup))
+                    if step.xp and step.xp > 0 then
+                        row.xp:SetText(tostring(step.xp) .. " XP")
+                    else
+                        row.xp:SetText("")
+                    end
+                end
+                placeRowText(row, step.skipped, rangeLabel(step), not step.skipped)
                 row.title:SetText(number .. "  " .. label)
                 if step.skipped then
                     row.title:SetTextColor(0.45, 0.45, 0.45)
@@ -4919,17 +5128,11 @@ function JustLevelUI.Show(steps, meta)
                     card.showIcon(row, step.kind, step.dungeonPickup)
                     local r, g, b = levelColor(step.questLevel, shownMeta.playerLevel)
                     row.title:SetTextColor(r, g, b)
-                    row.detail:SetText(stepDetailText(step))
-                    row.kind:SetText(JustLevelFilter.KindLabel(step.kind, step.dungeonPickup))
+                    row.detail:SetText(detail)
                     if step.dungeonPickup or step.kind == "enter" then
                         row.kind:SetTextColor(0.55, 0.75, 1)
                     else
                         row.kind:SetTextColor(1, 0.82, 0)
-                    end
-                    if step.xp and step.xp > 0 then
-                        row.xp:SetText(tostring(step.xp) .. " XP")
-                    else
-                        row.xp:SetText("")
                     end
                     if number == 1 then
                         paint(row, 0.18, 0.14, 0.07, 0.96)
@@ -4938,7 +5141,7 @@ function JustLevelUI.Show(steps, meta)
                     end
                 end
                 row.tipTitle = label
-                row.tip = stepTipText(step)
+                row.tip = stepTipText(step, detail)
             end
         end
     end
