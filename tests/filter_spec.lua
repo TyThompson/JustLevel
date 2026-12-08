@@ -5162,19 +5162,97 @@ check("a flight estimate uses taxi speed",
 
 JustLevelFlights.Note(flyWestfall)
 local taken = JustLevelFlights.Takeoff("Sentinel Hill, Westfall")
-local elapsed = JustLevelFlights.RideProgress((taken and taken.started or 0) + 10)
-check("elapsed time counts up after takeoff",
-    taken and taken.dest == "Sentinel Hill" and elapsed and elapsed.clock == "00:10"
-    and elapsed.progress > 0 and elapsed.progress < 1)
+local remaining = JustLevelFlights.RideProgress((taken and taken.started or 0) + 10)
+local left = taken and math.max(0, (taken.seconds or 0) - 10) or 0
+check("time remaining counts down after takeoff",
+    taken and taken.dest == "Sentinel Hill" and remaining
+    and remaining.clock == JustLevelFlights.Clock(left)
+    and remaining.progress > 0 and remaining.progress < 1)
+local atHalf = JustLevelFlights.RideProgress((taken and taken.started or 0) + (taken and taken.seconds or 0) / 2)
+check("half the flight time fills half the bar",
+    atHalf and math.abs(atHalf.progress - 0.5) < 0.0001
+    and math.abs(atHalf.remaining - (taken.seconds / 2)) < 0.0001
+    and JustLevelFlights.RideBarWidth(208, atHalf.progress) == 100)
 check("the ride bar is empty before it starts", JustLevelFlights.RideBarWidth(208, 0) == 0)
 check("the ride bar fills from the left", JustLevelFlights.RideBarWidth(208, 0.25) == 50)
 check("the ride bar reaches the right edge", JustLevelFlights.RideBarWidth(208, 1) == 200)
 check("the ride bar stops at the right edge", JustLevelFlights.RideBarWidth(208, 2) == 200)
 check("a narrow card hides the ride bar", JustLevelFlights.RideBarWidth(20, 1) == 0)
-local halfway = JustLevelFlights.RideBarWidth(208, elapsed.progress)
-check("elapsed time moves the ride bar toward the right",
-    elapsed and halfway > 0 and halfway < 200)
+local halfway = JustLevelFlights.RideBarWidth(208, remaining.progress)
+check("time remaining moves the ride bar toward the right",
+    remaining and halfway > 0 and halfway < 200)
 JustLevelFlights.ClearRide()
+
+check("a flight path is the length of its bends",
+    math.abs((JustLevelFlights.PathYards({
+        { x = 0, y = 0, z = 0 },
+        { x = 30, y = 0, z = 0 },
+        { x = 30, y = 40, z = 0 },
+    }) or 0) - 70) < 0.001)
+local leg = JustLevelFlights.PathFraction({
+    { x = 0, y = 0 },
+    { x = 100, y = 0 },
+    { x = 100, y = 100 },
+}, 100, 50)
+check("the second leg is three quarters of the path", leg and math.abs(leg - 0.75) < 0.001)
+local straightHop = JustLevelFlights.FlightSeconds(
+    { id = 2, wx = 0, wy = 0, continent = 0 },
+    { id = 4, wx = 100, wy = 0, continent = 0 }
+)
+local previousTaxi = C_TaxiMap
+local previousMap = C_Map
+C_TaxiMap = {
+    GetTaxiPaths = function()
+        return { { pathID = 9, fromNodeID = 2, toNodeID = 4 } }
+    end,
+    GetTaxiPathWaypoints = function()
+        return {
+            { x = 0, y = 0, z = 0 },
+            { x = 100, y = 0, z = 0 },
+            { x = 100, y = 100, z = 0 },
+        }
+    end,
+}
+JustLevelFlights.ClearPaths()
+local bentHop = JustLevelFlights.FlightSeconds(
+    { id = 2, wx = 0, wy = 0, continent = 0 },
+    { id = 4, wx = 100, wy = 0, continent = 0 }
+)
+check("a flight follows the bends instead of the straight line",
+    straightHop and bentHop and bentHop > straightHop + 1
+    and math.abs(bentHop - (200 / 32)) < 0.01)
+JustLevelFlights.Note({
+    destId = 4,
+    dest = "Sentinel Hill",
+    origin = "Stormwind",
+    seconds = straightHop,
+    departId = 2,
+    departWx = 0,
+    departWy = 0,
+    continent = 0,
+    reason = "Westfall",
+})
+C_Map = {
+    GetBestMapForUnit = function()
+        return 1436
+    end,
+    GetPlayerMapPosition = function()
+        return { x = 0, y = 0 }
+    end,
+    GetWorldPosFromMapPos = function()
+        return 0, { x = 50, y = 0 }
+    end,
+}
+local slowRide = JustLevelFlights.Takeoff("Sentinel Hill, Westfall", { 2, 4 })
+local slow = JustLevelFlights.RideProgress((slowRide and slowRide.started or 0) + (bentHop / 2))
+check("the bar stays with the path when the estimate runs ahead",
+    slowRide and math.abs(slowRide.seconds - bentHop) < 0.01
+    and slow and math.abs(slow.progress - 0.25) < 0.02
+    and slow.remaining > slow.elapsed)
+JustLevelFlights.ClearRide()
+JustLevelFlights.ClearPaths()
+C_TaxiMap = previousTaxi
+C_Map = previousMap
 
 local uiFile = io.open("JustLevelUI.lua", "r")
 local ui = uiFile:read("*a")
@@ -5184,10 +5262,12 @@ local flightsFile = io.open("JustLevelFlights.lua", "r")
 local flights = flightsFile:read("*a")
 flightsFile:close()
 check("the flight card matches a quest step", flights:find("row:SetHeight(36)", 1, true) ~= nil)
-check("the flight card keeps an elapsed clock", flights:find('label = "Elapsed"', 1, true) ~= nil)
+check("the flight card counts the time remaining",
+    flights:find('label = "Remaining"', 1, true) ~= nil
+    and flights:find('label = "Elapsed"', 1, true) == nil)
 check("the flight card bar grows from the left",
     flights:find('row.track:SetPoint("BOTTOMLEFT", 4, 4)', 1, true) ~= nil
-    and flights:find('row.bar:SetPoint("BOTTOMLEFT", row.track, "BOTTOMLEFT", 0, 0)', 1, true) ~= nil
+    and flights:find('row.bar:SetPoint("BOTTOMRIGHT", row.track, "BOTTOMLEFT", fill, 0)', 1, true) ~= nil
     and flights:find("RideBarWidth", 1, true) ~= nil)
 
 local mainFile = io.open("JustLevel.lua", "r")
