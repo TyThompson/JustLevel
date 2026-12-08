@@ -826,6 +826,9 @@ local function hookTaxiMap()
     end
 end
 
+-- JustLevelTaxiRing.tga is 128px, and its clear center is 64px across.
+local TAXI_RING_HOLE = 0.5
+
 local function ensureMark(parent)
     if markFrame then
         return markFrame
@@ -836,14 +839,13 @@ local function ensureMark(parent)
     local frame = CreateFrame("Frame", "JustLevelTaxiMark", parent)
     frame:EnableMouse(false)
     frame:SetSize(32, 32)
+    -- Gold donut with a black outline. The color is in the texture so the
+    -- outline stays black.
     local ring = frame:CreateTexture(nil, "OVERLAY")
-    ring:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
-    ring:SetBlendMode("ADD")
-    ring:SetVertexColor(1, 0.82, 0)
-    ring:SetPoint("CENTER")
-    frame.ring = ring
+    ring:SetTexture("Interface\\AddOns\\JustLevel\\JustLevelTaxiRing")
+    ring:SetAllPoints()
     local label = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    label:SetPoint("BOTTOM", frame, "TOP", 0, -2)
+    label:SetPoint("BOTTOM", frame, "TOP", 0, 2)
     label:SetTextColor(1, 0.82, 0)
     label:SetText("Next")
     frame.label = label
@@ -885,10 +887,10 @@ local function showMark(pick)
             h = type(bh) == "number" and bh or bw
         end
     end
-    frame:SetSize(w + 14, h + 14)
-    if frame.ring then
-        frame.ring:SetSize((w + 14) * 1.6, (h + 14) * 1.6)
-    end
+    -- The hole is half the texture, so the frame is twice the pin and the
+    -- donut sits just outside the icon.
+    local span = math.max(w, h)
+    frame:SetSize(span / TAXI_RING_HOLE, span / TAXI_RING_HOLE)
     if type(button.GetFrameLevel) == "function" and frame.SetFrameLevel then
         local ok, level = pcall(button.GetFrameLevel, button)
         if ok and type(level) == "number" then
