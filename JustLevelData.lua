@@ -424,12 +424,32 @@ local function makeTravel()
         end
         return 2400
     end
-    return JustLevelFilter.TaxedSeconds(
+    local taxed = JustLevelFilter.TaxedSeconds(
         raw,
         contextSwitchYards,
         JustLevelFilter.MapParent,
         JustLevelFilter.MapKind
     )
+    -- One score asks for the same pair from the beam and again while weaving.
+    -- The flight and boat work stays on the first answer.
+    local cache = {}
+    return function(from, to)
+        if type(from) ~= "table" or type(to) ~= "table" then
+            return taxed(from, to)
+        end
+        local row = cache[from]
+        if row == nil then
+            row = {}
+            cache[from] = row
+        end
+        local hit = row[to]
+        if hit ~= nil then
+            return hit
+        end
+        local hop = taxed(from, to)
+        row[to] = hop
+        return hop
+    end
 end
 
 -- Dungeon lists are a handful of stops. Ordering them by world yards avoids
@@ -3606,7 +3626,14 @@ end
 -- The best path fills its travel matrix a few cells at a time. The quest scan
 -- stays on the job so the next frame only measures more world-yard hops.
 local function continueBest(job)
-    local travel = makeTravel()
+    -- A new travel function every slice forgot every pair it had already
+    -- priced. Weaving the quests in town then searched flights again from
+    -- scratch while the player was standing still.
+    local travel = job.travelFn
+    if type(travel) ~= "function" then
+        travel = makeTravel()
+        job.travelFn = travel
+    end
     if job.solver then
         job.solver.travel = travel
     end
@@ -3625,7 +3652,7 @@ local function continueBest(job)
         local now = clock()
         return type(now) == "number" and (now - sliceStarted) >= budget
     end
-    -- The beam is done. Weaving pickups asks the pathing addon again, so that
+    -- The beam is done. Weaving pickups prices the same pairs again, so that
     -- waits for its own slices instead of riding the frame that finished the search.
     if done and not job.spliced then
         if not job.spliceCo and sliceSpent() then
@@ -4077,6 +4104,7 @@ function JustLevelData.Build(settings)
     end
     job.scanNote = "reading the quest log"
     local travel = makeTravel(origin)
+    job.travelFn = travel
     local mandatory, stubs, held = {}, {}, {}
     local inLog = {}
 

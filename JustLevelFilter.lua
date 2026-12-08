@@ -3817,97 +3817,58 @@ local SEARCH_STOPS = 3
 local SEARCH_STEPS = 12
 local PICKUP_POOL = 16
 
-local function travelOf(nodes, origin, travel, onStep)
-    local total, cursor = 0, origin
-    for i = 1, #nodes do
-        total = total + hopSeconds(travel, cursor, nodes[i])
-        cursor = nodes[i]
-        if type(onStep) == "function" then
-            onStep()
-        end
+-- Extra seconds to step off the path at `index`, visit `stop`, and rejoin.
+-- The first index is the player's spot. Later stops of this quest cannot
+-- land before it.
+local function insertExtra(path, origin, index, stop, travel)
+    local prev = index <= 1 and origin or path[index - 1]
+    local nxt = path[index]
+    local extra
+    if nxt then
+        extra = hopSeconds(travel, prev, stop) + hopSeconds(travel, stop, nxt) - hopSeconds(travel, prev, nxt)
+    else
+        extra = hopSeconds(travel, prev, stop)
     end
-    return total
+    if type(extra) ~= "number" or extra < 0 then
+        extra = 0
+    end
+    return extra
 end
 
-local function mergeChain(path, head, slots, tail)
-    local headLen = math.min(#path, SEARCH_STEPS)
-    local bySlot = {}
-    for i = 1, #head do
-        local slot = slots[i]
-        local list = bySlot[slot]
-        if not list then
-            list = {}
-            bySlot[slot] = list
-        end
-        list[#list + 1] = head[i]
-    end
-    local merged = {}
-    local function put(slot)
-        local list = bySlot[slot]
-        if not list then
-            return
-        end
-        for i = 1, #list do
-            merged[#merged + 1] = list[i]
-        end
-    end
-    for slot = 1, headLen do
-        put(slot)
-        merged[#merged + 1] = path[slot]
-    end
-    put(headLen + 1)
-    for i = headLen + 1, #path do
-        merged[#merged + 1] = path[i]
-    end
-    if #tail == 0 then
-        return merged
-    end
-    local last = head[#head]
-    local withTail = {}
-    for i = 1, #merged do
-        withTail[#withTail + 1] = merged[i]
-        if merged[i] == last then
-            for t = 1, #tail do
-                withTail[#withTail + 1] = tail[t]
-            end
-        end
-    end
-    return withTail
-end
-
+-- Place the quest in order: start, then objectives, then turn-in.
+-- The first few stops try the gaps in the front of the path. The rest sit
+-- with the last of those, so a town of givers is a short walk of hops
+-- instead of every arrangement of the whole route.
 local function bestMerge(path, origin, stops, travel, onStep)
-    local headLen = math.min(#path, SEARCH_STEPS)
-    local slotMax = headLen + 1
-    local limit = math.min(#stops, SEARCH_STOPS)
-    local head, tail = {}, {}
-    for i = 1, limit do
-        head[i] = stops[i]
+    local working = {}
+    for i = 1, #(path or {}) do
+        working[i] = path[i]
     end
-    for i = limit + 1, #stops do
-        tail[#tail + 1] = stops[i]
-    end
-    local base = travelOf(path, origin, travel, onStep)
-    local bestExtra, bestPath = math.huge, nil
-    local slots = {}
-    local function walk(idx, minSlot)
-        if idx > #head then
-            local merged = mergeChain(path, head, slots, tail)
-            local extra = travelOf(merged, origin, travel, onStep) - base
-            if extra < 0 then
-                extra = 0
+    local extraTotal = 0
+    local floorAt = 1
+    for i = 1, #stops do
+        local last = floorAt
+        if i <= SEARCH_STOPS then
+            last = math.min(#working + 1, SEARCH_STEPS + 1)
+            if last < floorAt then
+                last = floorAt
             end
+        end
+        local bestExtra, bestPos = math.huge, floorAt
+        for insertAt = floorAt, last do
+            local extra = insertExtra(working, origin, insertAt, stops[i], travel)
             if extra < bestExtra then
-                bestExtra, bestPath = extra, merged
+                bestExtra, bestPos = extra, insertAt
             end
-            return
+            if type(onStep) == "function" then
+                onStep()
+            end
         end
-        for slot = minSlot, slotMax do
-            slots[idx] = slot
-            walk(idx + 1, slot)
-        end
+        table.insert(working, bestPos, stops[i])
+        extraTotal = extraTotal + bestExtra
+        floorAt = bestPos + 1
     end
-    walk(1, 1)
-    return bestExtra, bestPath
+    return extraTotal, working
 end
 
 -- Weave pickup quests into a route where the extra walk is smallest.
