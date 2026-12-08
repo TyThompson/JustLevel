@@ -1904,6 +1904,21 @@ check("a skull is our mark", JustLevelFilter.RaidMarkIsSkull(8, true) == true)
 check("another raid icon is not our mark", JustLevelFilter.RaidMarkIsSkull(1, true) == false)
 check("no raid icon is not our mark", JustLevelFilter.RaidMarkIsSkull(nil, true) == false)
 check("an unreadable raid icon stays unknown", JustLevelFilter.RaidMarkIsSkull(8, false) == nil)
+check("a tap clear waits until the click binding returns", JustLevelFilter.TapClearPlan(false, true) == "defer")
+check("a tap clear waits out combat", JustLevelFilter.TapClearPlan(true, true) == "skip")
+check("a tap clear without a timer stays on the click macro", JustLevelFilter.TapClearPlan(false, false) == "skip")
+check("a tap clear in combat without a timer stays skipped", JustLevelFilter.TapClearPlan(true, nil) == "skip")
+do
+    local mainFile = io.open("JustLevel.lua", "r")
+    local main = mainFile:read("*a")
+    mainFile:close()
+    check("a world click defers the protected target clear",
+        main:find("JustLevelFilter.TapClearPlan", 1, true) ~= nil
+        and main:find("C_Timer.After(0, runQueuedTapClear)", 1, true) ~= nil)
+    local handler = main:match("function JustLevel%.ClearTapDeniedTarget%(names%)(.-)\nend")
+    check("the target event does not call ClearTarget on its own stack",
+        handler and not handler:find("ClearTarget", 1, true) and not handler:find("SetRaidTarget", 1, true))
+end
 
 function checkHatefuryWindow()
     local nearer, nearerLimit = JustLevelFilter.ClosestCamp({

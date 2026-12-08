@@ -1674,6 +1674,19 @@ function JustLevelFilter.RaidMarkIsSkull(index, readable)
     return false
 end
 
+-- "defer" runs SetRaidTarget and ClearTarget on the next frame. "skip" does
+-- not call them. A world click reports the new target from inside
+-- CameraOrSelectOrMoveStop. Both calls are protected on that stack, and the
+-- client shows ADDON_ACTION_FORBIDDEN. pcall does not hide that message.
+-- Combat blocks the calls, and so does a client with no timer. The click
+-- macro still clears a corpse when this skips.
+function JustLevelFilter.TapClearPlan(inCombat, hasTimer)
+    if inCombat or not hasTimer then
+        return "skip"
+    end
+    return "defer"
+end
+
 -- Lower `distance` is closer, in yards when the client could measure it.
 -- `band` is a fallback rank (higher is closer) used only when nobody has a distance.
 function JustLevelFilter.PickKillTarget(candidates)
