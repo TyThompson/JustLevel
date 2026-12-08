@@ -1750,6 +1750,33 @@ local function portraitInset(button)
     return nil
 end
 
+-- Target rows are secure buttons, so SetHeight is blocked in combat. A
+-- portrait refresh still runs then. The same height needs no call. A
+-- different height waits until combat ends. The name can still move.
+function JustLevelUI.TargetHeightAction(current, want, inCombat)
+    want = tonumber(want)
+    if not want then
+        return "keep"
+    end
+    current = tonumber(current)
+    if current and math.abs(current - want) < 1 then
+        return "keep"
+    end
+    if inCombat then
+        return "defer"
+    end
+    return "resize"
+end
+
+local function placeTargetHeight(button, height)
+    local action = JustLevelUI.TargetHeightAction(button:GetHeight(), height, combatLocked())
+    if action == "resize" then
+        button:SetHeight(height)
+    elseif action == "defer" then
+        secureDirty = true
+    end
+end
+
 local function layoutTargetText(button, kill, progress, done)
     button.nameText:ClearAllPoints()
     button.actionText:ClearAllPoints()
@@ -1758,7 +1785,7 @@ local function layoutTargetText(button, kill, progress, done)
     button.nameText:SetJustifyH("LEFT")
     button.nameText:SetWordWrap(false)
     if kill then
-        button:SetHeight(32)
+        placeTargetHeight(button, 32)
         button.icon:SetSize(22, 22)
         button.icon:SetTexture(TARGET_ICON)
         local inset = portraitInset(button)
@@ -1786,7 +1813,7 @@ local function layoutTargetText(button, kill, progress, done)
         button.actionText:Hide()
         return
     end
-    button:SetHeight(36)
+    placeTargetHeight(button, 36)
     button.icon:SetSize(24, 24)
     button.nameText:SetTextColor(1, 1, 1)
     local inset = portraitInset(button)
