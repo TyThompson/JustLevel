@@ -1904,20 +1904,27 @@ check("a skull is our mark", JustLevelFilter.RaidMarkIsSkull(8, true) == true)
 check("another raid icon is not our mark", JustLevelFilter.RaidMarkIsSkull(1, true) == false)
 check("no raid icon is not our mark", JustLevelFilter.RaidMarkIsSkull(nil, true) == false)
 check("an unreadable raid icon stays unknown", JustLevelFilter.RaidMarkIsSkull(8, false) == nil)
-check("a tap clear waits until the click binding returns", JustLevelFilter.TapClearPlan(false, true) == "defer")
-check("a tap clear waits out combat", JustLevelFilter.TapClearPlan(true, true) == "skip")
-check("a tap clear without a timer stays on the click macro", JustLevelFilter.TapClearPlan(false, false) == "skip")
-check("a tap clear in combat without a timer stays skipped", JustLevelFilter.TapClearPlan(true, nil) == "skip")
+check("a tagged target is cleared by the secure click", JustLevelFilter.TapClearPlan() == "macro")
 do
     local mainFile = io.open("JustLevel.lua", "r")
     local main = mainFile:read("*a")
     mainFile:close()
-    check("a world click defers the protected target clear",
-        main:find("JustLevelFilter.TapClearPlan", 1, true) ~= nil
-        and main:find("C_Timer.After(0, runQueuedTapClear)", 1, true) ~= nil)
-    local handler = main:match("function JustLevel%.ClearTapDeniedTarget%(names%)(.-)\nend")
-    check("the target event does not call ClearTarget on its own stack",
-        handler and not handler:find("ClearTarget", 1, true) and not handler:find("SetRaidTarget", 1, true))
+    local uiFile = io.open("JustLevelUI.lua", "r")
+    local ui = uiFile:read("*a")
+    uiFile:close()
+    local function callsProtected(text)
+        return text:find("ClearTarget", 1, true)
+            or text:find("SetRaidTarget", 1, true)
+            or text:find("TargetUnit", 1, true)
+            or text:find("RunMacroText", 1, true)
+            or text:find("RunMacro(", 1, true)
+    end
+    check("addon lua does not call a protected target action",
+        not callsProtected(main) and not callsProtected(ui))
+    check("a target click still writes the secure macro",
+        ui:find('button:SetScript("PreClick"', 1, true) ~= nil
+        and ui:find("killPressMacro", 1, true) ~= nil
+        and ui:find("SecureActionButtonTemplate", 1, true) ~= nil)
 end
 
 function checkHatefuryWindow()

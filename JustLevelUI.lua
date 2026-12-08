@@ -2290,15 +2290,6 @@ local function killPressMacro(name)
     return JustLevelFilter.KillPress(name, plate, denied and true or false, livingName(name))
 end
 
-local function releaseDeniedTarget()
-    if combatLocked() or not campBoard or not campBoard.names then
-        return
-    end
-    if JustLevel and JustLevel.ClearTapDeniedTarget then
-        JustLevel.ClearTapDeniedTarget(campBoard.names)
-    end
-end
-
 local function killProgressText(step)
     return JustLevelFilter.KillProgressText(step and step.progress)
 end
@@ -2818,10 +2809,10 @@ function JustLevelUI.SetTargetIcon(name, texture)
 end
 
 function JustLevelUI.RefreshTargetState()
-    if not (InCombatLockdown and InCombatLockdown()) then
-        releaseDeniedTarget()
-        applySecure()
+    if combatLocked() then
+        return
     end
+    applySecure()
 end
 
 local function rangeLabel(step)
@@ -3567,9 +3558,6 @@ function JustLevelUI.RefreshKillWindow()
         return
     end
     local board = JustLevel.CampTargetBoard(shown)
-    if board and not combatLocked() and JustLevel.ClearTapDeniedTarget then
-        JustLevel.ClearTapDeniedTarget(board.names)
-    end
     refreshTargetPortraits(board)
     local sig = killSignature(board)
     if sig == killSigCache then
