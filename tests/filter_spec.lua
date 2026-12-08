@@ -1368,9 +1368,36 @@ check("the 1-19 bracket is the early dungeons", sameList(guideIds(JustLevelGuide
 }))
 
 check("the 30-39 bracket is the mid dungeons", sameList(guideIds(JustLevelGuides.Query("Dungeons 30-39")), {
+    "sm",
     "drowned-city",
     "rfd",
 }))
+
+;(function()
+    local function dungeonRange(id, minLevel, maxLevel, band)
+        local dungeon = JustLevelGuides.DungeonById(id)
+        local guide = JustLevelGuides.ById(id)
+        return dungeon and guide
+            and dungeon.minLevel == minLevel and dungeon.maxLevel == maxLevel
+            and guide.group == "Dungeons " .. band
+    end
+
+    check("hall of thanes is 13-18 in 1-19", dungeonRange("hall-of-thanes", 13, 18, "1-19"))
+    check("ragefire chasm is 13-18 in 1-19", dungeonRange("rfc", 13, 18, "1-19"))
+    check("ruins of lordaeron is 15-20 in 1-19", dungeonRange("ruins-of-lordaeron", 15, 20, "1-19"))
+    check("wailing caverns is 17-24 in 1-19", dungeonRange("wc", 17, 24, "1-19"))
+    check("the deadmines is 17-26 in 1-19", dungeonRange("deadmines", 17, 26, "1-19"))
+    check("shadowfang keep is 22-30 in 20-29", dungeonRange("sfk", 22, 30, "20-29"))
+    check("blackfathom deeps is 24-32 in 20-29", dungeonRange("bfd", 24, 32, "20-29"))
+    check("the stockade is 24-32 in 20-29", dungeonRange("stockade", 24, 32, "20-29"))
+    check("excavation site is 26-31 in 20-29", dungeonRange("excavation-site", 26, 31, "20-29"))
+    check("city of dalaran is 28-33 in 20-29", dungeonRange("dalaran", 28, 33, "20-29"))
+    check("gnomeregan is 29-38 in 20-29", dungeonRange("gnomeregan", 29, 38, "20-29"))
+    check("razorfen kraul is 29-38 in 20-29", dungeonRange("rfk", 29, 38, "20-29"))
+    check("scarlet monastery is 33-41 in 30-39", dungeonRange("sm", 33, 41, "30-39"))
+    check("the drowned city is 35-40 in 30-39", dungeonRange("drowned-city", 35, 40, "30-39"))
+    check("razorfen downs is 37-46 in 30-39", dungeonRange("rfd", 37, 46, "30-39"))
+end)()
 
 local warriorHeaders = headerTexts(JustLevelGuides.Query("", human))
 check("class chains follow the dungeon brackets", warriorHeaders[#warriorHeaders] == "Warrior" and warriorHeaders[8] == "Extra")

@@ -43,9 +43,9 @@ Dungeons/20-29/Stockade.lua
 Dungeons/20-29/BlackfathomDeeps.lua
 Dungeons/20-29/ExcavationSite.lua
 Dungeons/20-29/CityOfDalaran.lua
-Dungeons/20-29/ScarletMonastery.lua
 Dungeons/20-29/Gnomeregan.lua
 Dungeons/20-29/RazorfenKraul.lua
+Dungeons/30-39/ScarletMonastery.lua
 Dungeons/30-39/DrownedCity.lua
 Dungeons/30-39/RazorfenDowns.lua
 Dungeons/40-49/KroldokStronghold.lua

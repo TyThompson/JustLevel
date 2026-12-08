@@ -4,7 +4,7 @@ JustLevelGuides.DefineDungeon({
     name = "Excavation Site: Wetlands",
     aliases = { "excavation", "excavation site", "whelgar" },
     minLevel = 26,
-    maxLevel = 33,
+    maxLevel = 31,
     areas = { 16732 },
     outside = {
         95663, 484, 469, 276, 277, 275, 463, 95647,

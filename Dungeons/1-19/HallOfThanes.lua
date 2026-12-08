@@ -4,7 +4,7 @@ JustLevelGuides.DefineDungeon({
     name = "The Hall of Thanes",
     aliases = { "hall of thanes", "hall", "thanes" },
     minLevel = 13,
-    maxLevel = 20,
+    maxLevel = 18,
     areas = { 16919 },
     outside = {
         96391, 96408,
