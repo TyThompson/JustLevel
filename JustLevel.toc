@@ -5,6 +5,8 @@
 ## Notes: Leveling path for WoW Forever. Dynamic XP per hour, a guide per dungeon, class quests, toys and 14-slot bag chains, attunement keys, and a guide per profession.
 ## Author: Ty
 ## Version: @project-version@
+## IconTexture: Interface\AddOns\JustLevel\JustLevel
+## X-Curse-Project-ID: 1860282
 ## SavedVariables: JustLevelDB
 ## Dependencies: QuestieDB
 ## OptionalDeps: Questie, EasyFind, EasyFind_GPS, ShortestPathForever
