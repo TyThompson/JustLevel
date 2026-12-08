@@ -54,16 +54,10 @@ Requires QuestieDB. Questie, Shortest Path Forever, EasyFind, and EasyFind's GPS
 
 `assets/curseforge-logo.png` is the project avatar. It is a 512×512 PNG. CurseForge asks for a square PNG of at least 400×400 and scales a larger file down. The same mark ships in the addon as `JustLevel.tga`. The addon list loads it from `## IconTexture`.
 
-Create the project on the [author dashboard](https://authors.curseforge.com/#/projects/create/choose-game). Choose World of Warcraft and upload that PNG as the logo. Quests & Leveling is the category that fits. Pick a license on the form.
-
-The project id is in the About Project box on the project page. Put it in `JustLevel.toc`:
-
-```
-## X-Curse-Project-ID: 123456
-```
+The CurseForge project is `1860282`, set in `JustLevel.toc` as `## X-Curse-Project-ID`. Upload `assets/curseforge-logo.png` as the project avatar if that field is still empty.
 
 Generate an API token on the [author API tokens page](https://authors.curseforge.com/account/api-tokens) and add it to this repository as a secret named `CF_API_TOKEN`.
 
-Pushing a tag that starts with `v`, such as `v1.0.0`, runs the packager. It fills in `@project-version@` from the tag, zips the addon, attaches the zip to a GitHub release, and uploads that zip to CurseForge as WoW Forever 1.60.1. A tag with `alpha` or `beta` in the name is uploaded as that release type. Add the project id and the secret before the first tag. CurseForge is skipped when either one is missing, and the GitHub release is still created.
+Pushing a tag that starts with `v`, such as `v1.0.0`, runs the packager. It fills in `@project-version@` from the tag, zips the addon, attaches the zip to a GitHub release, and uploads that zip to CurseForge project 1860282 as WoW Forever 1.60.1. A tag with `alpha` or `beta` in the name is uploaded as that release type. Add the secret before the first tag. CurseForge is skipped when the token is missing, and the GitHub release is still created.
 
 The same tag uploads to Wago when `WAGO_API_TOKEN` is set and `## X-Wago-ID:` is in the TOC.

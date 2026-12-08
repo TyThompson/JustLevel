@@ -6,7 +6,7 @@
 ## Author: Ty
 ## Version: @project-version@
 ## IconTexture: Interface\AddOns\JustLevel\JustLevel
-# Add ## X-Curse-Project-ID: <number> after the CurseForge project exists.
+## X-Curse-Project-ID: 1860282
 ## SavedVariables: JustLevelDB
 ## Dependencies: QuestieDB
 ## OptionalDeps: Questie, EasyFind, EasyFind_GPS, ShortestPathForever
