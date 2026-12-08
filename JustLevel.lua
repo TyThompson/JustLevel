@@ -2575,6 +2575,12 @@ frame:SetScript("OnEvent", function(_, event, arg1)
                         JustLevel.steps
                     )
                     routeKey = nil
+                    -- The score reads the whole quest list, so the pane would
+                    -- sit still until that finished. Move this quest on the
+                    -- list already showing. The score can still replace it.
+                    if type(JustLevel.steps) == "table" then
+                        pushLogRoute(JustLevelFilter.WithSkipped(JustLevel.steps, JustLevel.skip))
+                    end
                     JustLevel.Refresh(true)
                 end,
                 onChanged = function()
