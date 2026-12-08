@@ -964,16 +964,270 @@ function JustLevelFlights.Clock(seconds)
     return string.format("%02d:%02d", mins, secs)
 end
 
-function JustLevelFlights.FlightSeconds(fromNode, toNode)
-    local yards = flightYards(fromNode, toNode)
-    if not yards then
-        return nil
-    end
+local function taxiSpeed()
     local speed = JustLevelFlights.TAXI_YARDS_PER_SECOND
     if type(speed) ~= "number" or speed <= 0 then
         speed = 32
     end
-    return yards / speed
+    return speed
+end
+
+-- Straight-line yards finish the bar while the gryphon is still in the air.
+-- The client path is the polyline the taxi actually flies.
+local pathIds
+local pathPoints
+
+function JustLevelFlights.ClearPaths()
+    pathIds = nil
+    pathPoints = nil
+end
+
+local function taxiPathsReady()
+    return C_TaxiMap and type(C_TaxiMap.GetTaxiPaths) == "function"
+        and type(C_TaxiMap.GetTaxiPathWaypoints) == "function"
+end
+
+local function loadPathIds()
+    if pathIds then
+        return pathIds
+    end
+    if not taxiPathsReady() then
+        return nil
+    end
+    local ok, paths = pcall(C_TaxiMap.GetTaxiPaths)
+    if not ok or type(paths) ~= "table" then
+        return nil
+    end
+    local index = {}
+    local function add(path)
+        if type(path) ~= "table" then
+            return
+        end
+        local fromId = tonumber(path.fromNodeID or path.from)
+        local toId = tonumber(path.toNodeID or path.to)
+        local pathId = path.pathID
+        if pathId == nil then
+            pathId = path.id
+        end
+        if fromId and toId and pathId ~= nil and index[fromId .. ":" .. toId] == nil then
+            index[fromId .. ":" .. toId] = pathId
+        end
+    end
+    if paths[1] ~= nil then
+        for i = 1, #paths do
+            add(paths[i])
+        end
+    else
+        for _, path in pairs(paths) do
+            add(path)
+        end
+    end
+    pathIds = index
+    return pathIds
+end
+
+-- Length of a taxi polyline, in yards. Nil when the points do not make a path.
+function JustLevelFlights.PathYards(points)
+    if type(points) ~= "table" then
+        return nil
+    end
+    local total, count, prev = 0, 0, nil
+    for i = 1, #points do
+        local point = points[i]
+        local x = type(point) == "table" and tonumber(point.x) or nil
+        local y = type(point) == "table" and tonumber(point.y) or nil
+        local z = type(point) == "table" and tonumber(point.z) or 0
+        if x and y then
+            if prev then
+                local dx, dy, dz = x - prev.x, y - prev.y, z - prev.z
+                total = total + math.sqrt(dx * dx + dy * dy + dz * dz)
+                count = count + 1
+            end
+            prev = { x = x, y = y, z = z }
+        end
+    end
+    if count < 1 or total <= 0 then
+        return nil
+    end
+    return total
+end
+
+-- Fraction of a path the gryphon has flown, from a world position.
+-- The straight line between the roosts is shorter, so half of that line
+-- is not half the flight.
+function JustLevelFlights.PathFraction(points, x, y)
+    x, y = tonumber(x), tonumber(y)
+    if not x or not y or type(points) ~= "table" then
+        return nil
+    end
+    local verts = {}
+    for i = 1, #points do
+        local point = points[i]
+        local vx = type(point) == "table" and tonumber(point.x) or nil
+        local vy = type(point) == "table" and tonumber(point.y) or nil
+        if vx and vy then
+            local prev = verts[#verts]
+            if not prev or (vx - prev.x) ^ 2 + (vy - prev.y) ^ 2 > 0.01 then
+                verts[#verts + 1] = { x = vx, y = vy }
+            end
+        end
+    end
+    if #verts < 2 then
+        return nil
+    end
+    local total, cursor = 0, 0
+    local bestDist, bestAlong = math.huge, 0
+    for i = 2, #verts do
+        local ax, ay = verts[i - 1].x, verts[i - 1].y
+        local bx, by = verts[i].x, verts[i].y
+        local dx, dy = bx - ax, by - ay
+        local len2 = dx * dx + dy * dy
+        local len = math.sqrt(len2)
+        local t = 0
+        if len2 > 0 then
+            t = ((x - ax) * dx + (y - ay) * dy) / len2
+            if t < 0 then
+                t = 0
+            elseif t > 1 then
+                t = 1
+            end
+        end
+        local px, py = ax + dx * t, ay + dy * t
+        local ox, oy = x - px, y - py
+        local dist = ox * ox + oy * oy
+        if dist < bestDist then
+            bestDist = dist
+            bestAlong = cursor + len * t
+        end
+        cursor = cursor + len
+        total = cursor
+    end
+    if total <= 0 then
+        return nil
+    end
+    local fraction = bestAlong / total
+    if fraction < 0 then
+        fraction = 0
+    elseif fraction > 1 then
+        fraction = 1
+    end
+    return fraction, bestAlong, total, math.sqrt(bestDist)
+end
+
+local function pointsBetween(fromId, toId)
+    local ids = loadPathIds()
+    if not ids then
+        return nil
+    end
+    pathPoints = pathPoints or {}
+    local key = fromId .. ":" .. toId
+    local cached = pathPoints[key]
+    if cached ~= nil then
+        return cached or nil
+    end
+    local pathId = ids[key]
+    if pathId == nil then
+        pathPoints[key] = false
+        return nil
+    end
+    local ok, points = pcall(C_TaxiMap.GetTaxiPathWaypoints, pathId)
+    if not ok or not JustLevelFlights.PathYards(points) then
+        pathPoints[key] = false
+        return nil
+    end
+    pathPoints[key] = points
+    return points
+end
+
+local function routeIds(route)
+    if type(route) ~= "table" or not route[1] or not route[2] then
+        return nil
+    end
+    local ids = {}
+    for i = 1, #route do
+        local entry = route[i]
+        local id
+        if type(entry) == "table" then
+            id = tonumber(entry.nodeID or entry.id)
+        else
+            id = tonumber(entry)
+        end
+        if not id then
+            return nil
+        end
+        ids[#ids + 1] = id
+    end
+    if #ids < 2 then
+        return nil
+    end
+    return ids
+end
+
+function JustLevelFlights.RoutePoints(route)
+    local ids = routeIds(route)
+    if not ids then
+        return nil
+    end
+    local points = {}
+    for i = 1, #ids - 1 do
+        local hop = pointsBetween(ids[i], ids[i + 1])
+        if not hop then
+            return nil
+        end
+        for p = 1, #hop do
+            local point = hop[p]
+            local x = type(point) == "table" and tonumber(point.x) or nil
+            local y = type(point) == "table" and tonumber(point.y) or nil
+            local z = type(point) == "table" and tonumber(point.z) or 0
+            if x and y then
+                local last = points[#points]
+                if not last or (x - last.x) ^ 2 + (y - last.y) ^ 2 > 1 then
+                    points[#points + 1] = { x = x, y = y, z = z }
+                end
+            end
+        end
+    end
+    if #points < 2 then
+        return nil
+    end
+    return points
+end
+
+function JustLevelFlights.FlightSeconds(fromNode, toNode)
+    local fromId = tonumber(fromNode and fromNode.id)
+    local toId = tonumber(toNode and toNode.id)
+    if fromId and toId and fromId ~= toId then
+        local along = pointsBetween(fromId, toId)
+        local yards = along and JustLevelFlights.PathYards(along)
+        if yards and yards > 0 then
+            return yards / taxiSpeed()
+        end
+    end
+    local yards = flightYards(fromNode, toNode)
+    if not yards then
+        return nil
+    end
+    return yards / taxiSpeed()
+end
+
+-- Seconds for the chain the taxi master sends. A stop in between is
+-- longer than the straight line to the last roost.
+function JustLevelFlights.RouteSeconds(route)
+    local ids = routeIds(route)
+    if not ids then
+        return nil
+    end
+    local total = 0
+    for i = 1, #ids - 1 do
+        local fromNode = BY_ID[ids[i]] or { id = ids[i] }
+        local toNode = BY_ID[ids[i + 1]] or { id = ids[i + 1] }
+        local hop = JustLevelFlights.FlightSeconds(fromNode, toNode)
+        if not hop or hop <= 0 then
+            return nil
+        end
+        total = total + hop
+    end
+    return total
 end
 
 -- The hop to take from the roost the player is standing at.
@@ -1044,6 +1298,7 @@ function JustLevelFlights.Hop(origin, steps, cache, faction, class)
         clock = JustLevelFlights.Clock(seconds),
         title = "Fly to " .. place,
         reason = pick.title,
+        departId = depart.id,
         departWx = depart.wx,
         departWy = depart.wy,
         continent = depart.continent,
@@ -1072,7 +1327,7 @@ function JustLevelFlights.ClearRide()
     hopMode = nil
 end
 
-function JustLevelFlights.Takeoff(name)
+function JustLevelFlights.Takeoff(name, route)
     local dest = catalogNode({ name = name })
     local hop = notedHop
     local place = dest and placeTitle(dest.name)
@@ -1081,7 +1336,19 @@ function JustLevelFlights.Takeoff(name)
     end
     local seconds = hop and hop.seconds
     local origin = hop and hop.origin
-    if dest and hop and hop.destId ~= dest.id and type(hop.departWx) == "number" then
+    local points
+    if hop and hop.departId and dest then
+        local along = JustLevelFlights.FlightSeconds({
+            id = hop.departId,
+            wx = hop.departWx,
+            wy = hop.departWy,
+            continent = hop.continent,
+        }, dest)
+        if along and along > 0 then
+            seconds = along
+        end
+        points = JustLevelFlights.RoutePoints({ hop.departId, dest.id })
+    elseif dest and hop and hop.destId ~= dest.id and type(hop.departWx) == "number" then
         seconds = JustLevelFlights.FlightSeconds({
             wx = hop.departWx,
             wy = hop.departWy,
@@ -1089,16 +1356,48 @@ function JustLevelFlights.Takeoff(name)
         }, dest)
         origin = hop.origin
     end
+    if type(route) == "table" then
+        local along = JustLevelFlights.RouteSeconds(route)
+        if along and along > 0 then
+            seconds = along
+            points = JustLevelFlights.RoutePoints(route) or points
+        end
+    end
     ride = {
         title = "Fly to " .. place,
         dest = place,
         origin = origin,
         reason = hop and hop.reason,
         seconds = tonumber(seconds) or 0,
+        points = points,
         started = (GetTime and GetTime()) or 0,
     }
     arriveAt = nil
     return ride
+end
+
+local function airPosition()
+    if not (C_Map and C_Map.GetBestMapForUnit and C_Map.GetPlayerMapPosition and C_Map.GetWorldPosFromMapPos) then
+        return nil
+    end
+    local okMap, map = pcall(C_Map.GetBestMapForUnit, "player")
+    if not okMap or not map then
+        return nil
+    end
+    local okPos, pos = pcall(C_Map.GetPlayerMapPosition, map, "player")
+    if not okPos or not pos then
+        return nil
+    end
+    local okWorld, _, world = pcall(C_Map.GetWorldPosFromMapPos, map, pos)
+    if not okWorld or type(world) ~= "table" then
+        return nil
+    end
+    local x = tonumber(world.x or world[1])
+    local y = tonumber(world.y or world[2])
+    if not x or not y then
+        return nil
+    end
+    return x, y
 end
 
 function JustLevelFlights.RideProgress(now)
@@ -1118,9 +1417,44 @@ function JustLevelFlights.RideProgress(now)
             progress = 1
         end
     end
+    local remaining = 0
+    if total > elapsed then
+        remaining = total - elapsed
+    end
+    -- Once the gryphon has left the roost, the bar follows the path.
+    -- A clock based on the straight line reaches the end too soon.
+    if type(ride.points) == "table" then
+        local x, y = airPosition()
+        if x then
+            local _, along, pathYards, off = JustLevelFlights.PathFraction(ride.points, x, y)
+            if along and pathYards and pathYards > 0 and off and off <= 250 then
+                if not ride.along or along > ride.along then
+                    ride.along = along
+                    ride.pathYards = pathYards
+                end
+                if ride.along >= 40 then
+                    ride.tracked = true
+                end
+            end
+        end
+        if ride.tracked and ride.pathYards and ride.pathYards > 0 and ride.along then
+            progress = ride.along / ride.pathYards
+            if progress < 0 then
+                progress = 0
+            elseif progress > 1 then
+                progress = 1
+            end
+            if elapsed > 0.25 and progress > 0.02 and progress < 1 then
+                remaining = elapsed * (1 - progress) / progress
+            else
+                remaining = (1 - progress) * total
+            end
+        end
+    end
     return {
         elapsed = elapsed,
-        clock = JustLevelFlights.Clock(elapsed),
+        remaining = remaining,
+        clock = JustLevelFlights.Clock(remaining),
         progress = progress,
         total = total,
         ride = ride,
@@ -1129,7 +1463,8 @@ end
 
 -- Pixel width of the fill on the flight card. The bar is inset four
 -- pixels from each side. Zero hides the fill. It starts at the left
--- edge and reaches the right edge when the ride is over.
+-- edge and reaches the right edge when the ride is over. Half the
+-- flight is half of this width.
 function JustLevelFlights.RideBarWidth(cardWidth, progress)
     cardWidth = tonumber(cardWidth) or 0
     progress = tonumber(progress) or 0
@@ -1158,7 +1493,14 @@ function JustLevelFlights.WatchTakeoff()
                 name = value
             end
         end
-        JustLevelFlights.Takeoff(name)
+        local route
+        if C_TaxiMap and type(C_TaxiMap.GetTaxiRoute) == "function" then
+            local okRoute, value = pcall(C_TaxiMap.GetTaxiRoute, slot)
+            if okRoute and type(value) == "table" then
+                route = value
+            end
+        end
+        JustLevelFlights.Takeoff(name, route)
     end)
 end
 
@@ -1222,8 +1564,6 @@ local function ensureHopRow(parent)
     row.bar = row:CreateTexture(nil, "ARTWORK")
     row.bar:SetTexture("Interface\\ChatFrame\\ChatFrameBackground")
     row.bar:SetVertexColor(1, 0.82, 0, 1)
-    row.bar:SetPoint("TOPLEFT", row.track, "TOPLEFT", 0, 0)
-    row.bar:SetPoint("BOTTOMLEFT", row.track, "BOTTOMLEFT", 0, 0)
     row.bar:Hide()
     row.title:SetPoint("TOPLEFT", 32, -3)
     row.title:SetPoint("RIGHT", row.status, "LEFT", -8, 0)
@@ -1298,13 +1638,23 @@ local function placeHopBar(row, progress, active)
     if row.track then
         row.track:Show()
     end
-    local width = row.GetWidth and row:GetWidth() or 0
-    local fill = JustLevelFlights.RideBarWidth(width, progress)
+    local span = 0
+    if row.track and row.track.GetWidth then
+        span = row.track:GetWidth() or 0
+    end
+    if span < 16 and row.GetWidth then
+        span = (row:GetWidth() or 0) - 8
+    end
+    -- The right edge is this fraction of the track. SetWidth on a texture
+    -- anchored to the track was reaching the end before the flight did.
+    local fill = JustLevelFlights.RideBarWidth(span + 8, progress)
     if fill <= 0 then
         row.bar:Hide()
         return
     end
-    row.bar:SetWidth(fill)
+    row.bar:ClearAllPoints()
+    row.bar:SetPoint("TOPLEFT", row.track, "TOPLEFT", 0, 0)
+    row.bar:SetPoint("BOTTOMRIGHT", row.track, "BOTTOMLEFT", fill, 0)
     row.bar:Show()
 end
 
@@ -1442,8 +1792,8 @@ function JustLevelFlights.TickHop()
                 origin = info.origin,
                 reason = info.reason,
                 status = "Arrived",
-                label = "Elapsed",
-                clock = progress and progress.clock or "00:00",
+                label = "Remaining",
+                clock = "00:00",
                 progress = 1,
                 bar = progress and (tonumber(progress.total) or 0) > 0,
             })
@@ -1472,7 +1822,7 @@ function JustLevelFlights.TickHop()
         origin = ride.origin,
         reason = ride.reason,
         status = "In flight",
-        label = "Elapsed",
+        label = "Remaining",
         clock = progress and progress.clock or "00:00",
         progress = progress and progress.progress or 0,
         bar = progress and (tonumber(progress.total) or 0) > 0,

@@ -191,6 +191,16 @@ check("only the nearby dungeon pickup remains", (function()
     }, 200)
     return #kept == 2 and kept[1].questId == 167 and kept[2].questId == 65
 end)())
+check("a nearby dungeon pickup the weave missed leads the route", (function()
+    local path = JustLevelFilter.WithNearDungeonPickups({
+        { questId = 65, kind = "kill" },
+    }, {
+        { questId = 261, start = { questId = 261, kind = "pickup", dungeonPickup = true, yards = 0 } },
+        { questId = 65, start = { questId = 65, kind = "pickup", yards = 10 } },
+        { questId = 168, start = { questId = 168, kind = "pickup", dungeonPickup = true, yards = 4000 } },
+    }, 200)
+    return path[1].questId == 261 and path[2].questId == 65 and #path == 2
+end)())
 check("pvp tag", JustLevelFilter.IsPvP({ tagId = 41 }) and JustLevelFilter.IsPvP({ tagName = "PvP" }))
 check("pvp quest flag", JustLevelFilter.IsPvP({ flags = 0x2000 }))
 check("a daily quest is not pvp", not JustLevelFilter.IsPvP({ flags = 0x1000, tagName = "Daily" }))
@@ -2043,11 +2053,12 @@ function checkCycleTarget()
     check("one target stays on that name so the next mob can be taken", again and again.name == "Boar" and again.keep)
     check("an empty target list does not cycle", JustLevelFilter.CycleTarget({}, 1, nil) == nil)
     check("a missing index starts at the first target", JustLevelFilter.CycleTarget({ "Boar", "Wolf" }, nil, nil).name == "Boar")
-    local fresh, keep = JustLevelFilter.CycleTargetMacros("Boar", true)
-    check("a kill row starts by clearing a corpse's skull", fresh and fresh:find("/tm [@target,dead] 0\n/cleartarget [nocombat][dead]", 1, true) == 1)
-    check("the same kill row keeps the body so the next one can be taken", keep and not keep:find("/cleartarget [nocombat]", 1, true) and keep:find("/targetexact Boar", 1, true))
-    local npcFresh, npcKeep = JustLevelFilter.CycleTargetMacros("Innkeeper", false)
-    check("a friendly row marks a star each time", npcFresh and npcFresh == npcKeep and npcFresh:find("/tm [@target,noharm,nodead] !1", 1, true))
+    local fresh, keep = JustLevelFilter.CycleTargetMacros("Boar")
+    check("a cycle press only targets that name", fresh == "/targetexact Boar" and keep == fresh)
+    local npcFresh, npcKeep = JustLevelFilter.CycleTargetMacros("Innkeeper")
+    check("a friendly cycle press only targets that name", npcFresh == "/targetexact Innkeeper" and npcKeep == npcFresh)
+    check("a target macro is the name and nothing else", JustLevelFilter.TargetMacro("Boar") == "/targetexact Boar")
+    check("a target macro refuses an empty name", JustLevelFilter.TargetMacro("") == nil)
     local snippet = JustLevelFilter.CYCLE_TARGET_AFTER
     check("the cycle click keeps a repeated name", snippet:find("name == nextName", 1, true) and snippet:find('which = "keep"', 1, true))
     check("the cycle click advances to the next row", snippet:find('self:SetAttribute("index", nextIndex)', 1, true) ~= nil)
@@ -3114,6 +3125,28 @@ local kept = JustLevelFilter.SpliceQuestChains(mandatory, {
     },
 }, here, alongX, 4)
 check("a long detour is left out", #kept == #mandatory and indexOf(kept, 7, "pickup") == nil)
+
+local townPath = {}
+for i = 1, 8 do
+    townPath[i] = spot(1, "kill", i * 5)
+end
+local townQuests = {}
+for q = 1, 16 do
+    townQuests[q] = {
+        questId = 100 + q,
+        start = spot(100 + q, "pickup", q),
+        objectives = { spot(100 + q, "kill", q + 2) },
+        turnin = spot(100 + q, "turnin", q + 1),
+    }
+end
+local townCalls = 0
+local function countingTravel(from, to)
+    townCalls = townCalls + 1
+    return alongX(from, to)
+end
+local townWoven = JustLevelFilter.SpliceQuestChains(townPath, townQuests, here, countingTravel, 4)
+check("a town of pickups is woven in", #townWoven > #townPath)
+check("a town of pickups does not try every arrangement", townCalls < 12000)
 
 local chainMap = { [10] = 11, [11] = 12, [12] = 13, [13] = 14 }
 local look = JustLevelFilter.ChainLookahead({ 10 }, function(id)
@@ -4830,6 +4863,70 @@ function checkDungeonPathPickups()
     check("questie's list still hides the high world quest",
         findStep(listedByQuestie, 88001) == nil)
 
+    -- Questie leaves the chain off its available list: a grey quest, a
+    -- breadcrumb still in the log, or a dungeon icon it did not draw. The
+    -- giver is still this spot. A library position in another space must not
+    -- make that spot look far.
+    LibStub = function(name)
+        if name == "HereBeDragons-2.0" then
+            return {
+                GetWorldCoordinatesFromZone = function(_, x, y, map)
+                    if map == 1426 then
+                        return 100000 + (x or 0), 100000 + (y or 0), 0
+                    end
+                    return nil
+                end,
+            }
+        end
+        return nil
+    end
+    QuestieLoader = {
+        ImportModule = function(_, name)
+            if name == "AvailableQuests" then
+                return { __availableQuests = {} }
+            end
+            return nil
+        end,
+    }
+    local omitted = build(34, {})
+    local omittedStep = findStep(omitted, 261, "pickup")
+    check("questie omitting the scarlet path still recommends the giver you are on",
+        omittedStep and omittedStep.dungeonPickup and type(omittedStep.yards) == "number"
+        and omittedStep.yards <= 200)
+    check("questie omitting the chain still hides the high world quest",
+        findStep(omitted, 88001) == nil)
+    local grey = build(60, {})
+    check("a grey scarlet path is still recommended beside the giver",
+        findStep(grey, 261, "pickup") ~= nil)
+    check("a grey world quest stays outside the level window",
+        findStep(grey, 88001) == nil)
+
+    local savedNum = C_QuestLog.GetNumQuestLogEntries
+    local savedInfo = C_QuestLog.GetInfo
+    C_QuestLog.GetNumQuestLogEntries = function()
+        return 1
+    end
+    C_QuestLog.GetInfo = function()
+        return {
+            questID = 6141,
+            title = "Brother Anton",
+            isHeader = false,
+            level = 39,
+            isComplete = 1,
+        }
+    end
+    local turningIn = build(34, {})
+    check("turning the breadcrumb in still recommends down the scarlet path",
+        findStep(turningIn, 6141, "turnin") ~= nil and findStep(turningIn, 261, "pickup") ~= nil)
+    C_QuestLog.GetNumQuestLogEntries = savedNum
+    C_QuestLog.GetInfo = savedInfo
+
+    anton[1], anton[2] = 90, 50
+    local omittedFar = build(34, {})
+    check("questie omitting a far scarlet giver still leaves it off",
+        findStep(omittedFar, 261) == nil and findStep(omittedFar, 6141) == nil)
+    anton[1], anton[2] = 50, 50
+
     LibQuestieDB = previousLib
     Questie = previousQuestie
     QuestieLoader = previousLoader
@@ -5066,19 +5163,97 @@ check("a flight estimate uses taxi speed",
 
 JustLevelFlights.Note(flyWestfall)
 local taken = JustLevelFlights.Takeoff("Sentinel Hill, Westfall")
-local elapsed = JustLevelFlights.RideProgress((taken and taken.started or 0) + 10)
-check("elapsed time counts up after takeoff",
-    taken and taken.dest == "Sentinel Hill" and elapsed and elapsed.clock == "00:10"
-    and elapsed.progress > 0 and elapsed.progress < 1)
+local remaining = JustLevelFlights.RideProgress((taken and taken.started or 0) + 10)
+local left = taken and math.max(0, (taken.seconds or 0) - 10) or 0
+check("time remaining counts down after takeoff",
+    taken and taken.dest == "Sentinel Hill" and remaining
+    and remaining.clock == JustLevelFlights.Clock(left)
+    and remaining.progress > 0 and remaining.progress < 1)
+local atHalf = JustLevelFlights.RideProgress((taken and taken.started or 0) + (taken and taken.seconds or 0) / 2)
+check("half the flight time fills half the bar",
+    atHalf and math.abs(atHalf.progress - 0.5) < 0.0001
+    and math.abs(atHalf.remaining - (taken.seconds / 2)) < 0.0001
+    and JustLevelFlights.RideBarWidth(208, atHalf.progress) == 100)
 check("the ride bar is empty before it starts", JustLevelFlights.RideBarWidth(208, 0) == 0)
 check("the ride bar fills from the left", JustLevelFlights.RideBarWidth(208, 0.25) == 50)
 check("the ride bar reaches the right edge", JustLevelFlights.RideBarWidth(208, 1) == 200)
 check("the ride bar stops at the right edge", JustLevelFlights.RideBarWidth(208, 2) == 200)
 check("a narrow card hides the ride bar", JustLevelFlights.RideBarWidth(20, 1) == 0)
-local halfway = JustLevelFlights.RideBarWidth(208, elapsed.progress)
-check("elapsed time moves the ride bar toward the right",
-    elapsed and halfway > 0 and halfway < 200)
+local halfway = JustLevelFlights.RideBarWidth(208, remaining.progress)
+check("time remaining moves the ride bar toward the right",
+    remaining and halfway > 0 and halfway < 200)
 JustLevelFlights.ClearRide()
+
+check("a flight path is the length of its bends",
+    math.abs((JustLevelFlights.PathYards({
+        { x = 0, y = 0, z = 0 },
+        { x = 30, y = 0, z = 0 },
+        { x = 30, y = 40, z = 0 },
+    }) or 0) - 70) < 0.001)
+local leg = JustLevelFlights.PathFraction({
+    { x = 0, y = 0 },
+    { x = 100, y = 0 },
+    { x = 100, y = 100 },
+}, 100, 50)
+check("the second leg is three quarters of the path", leg and math.abs(leg - 0.75) < 0.001)
+local straightHop = JustLevelFlights.FlightSeconds(
+    { id = 2, wx = 0, wy = 0, continent = 0 },
+    { id = 4, wx = 100, wy = 0, continent = 0 }
+)
+local previousTaxi = C_TaxiMap
+local previousMap = C_Map
+C_TaxiMap = {
+    GetTaxiPaths = function()
+        return { { pathID = 9, fromNodeID = 2, toNodeID = 4 } }
+    end,
+    GetTaxiPathWaypoints = function()
+        return {
+            { x = 0, y = 0, z = 0 },
+            { x = 100, y = 0, z = 0 },
+            { x = 100, y = 100, z = 0 },
+        }
+    end,
+}
+JustLevelFlights.ClearPaths()
+local bentHop = JustLevelFlights.FlightSeconds(
+    { id = 2, wx = 0, wy = 0, continent = 0 },
+    { id = 4, wx = 100, wy = 0, continent = 0 }
+)
+check("a flight follows the bends instead of the straight line",
+    straightHop and bentHop and bentHop > straightHop + 1
+    and math.abs(bentHop - (200 / 32)) < 0.01)
+JustLevelFlights.Note({
+    destId = 4,
+    dest = "Sentinel Hill",
+    origin = "Stormwind",
+    seconds = straightHop,
+    departId = 2,
+    departWx = 0,
+    departWy = 0,
+    continent = 0,
+    reason = "Westfall",
+})
+C_Map = {
+    GetBestMapForUnit = function()
+        return 1436
+    end,
+    GetPlayerMapPosition = function()
+        return { x = 0, y = 0 }
+    end,
+    GetWorldPosFromMapPos = function()
+        return 0, { x = 50, y = 0 }
+    end,
+}
+local slowRide = JustLevelFlights.Takeoff("Sentinel Hill, Westfall", { 2, 4 })
+local slow = JustLevelFlights.RideProgress((slowRide and slowRide.started or 0) + (bentHop / 2))
+check("the bar stays with the path when the estimate runs ahead",
+    slowRide and math.abs(slowRide.seconds - bentHop) < 0.01
+    and slow and math.abs(slow.progress - 0.25) < 0.02
+    and slow.remaining > slow.elapsed)
+JustLevelFlights.ClearRide()
+JustLevelFlights.ClearPaths()
+C_TaxiMap = previousTaxi
+C_Map = previousMap
 
 local uiFile = io.open("JustLevelUI.lua", "r")
 local ui = uiFile:read("*a")
@@ -5088,10 +5263,12 @@ local flightsFile = io.open("JustLevelFlights.lua", "r")
 local flights = flightsFile:read("*a")
 flightsFile:close()
 check("the flight card matches a quest step", flights:find("row:SetHeight(36)", 1, true) ~= nil)
-check("the flight card keeps an elapsed clock", flights:find('label = "Elapsed"', 1, true) ~= nil)
+check("the flight card counts the time remaining",
+    flights:find('label = "Remaining"', 1, true) ~= nil
+    and flights:find('label = "Elapsed"', 1, true) == nil)
 check("the flight card bar grows from the left",
     flights:find('row.track:SetPoint("BOTTOMLEFT", 4, 4)', 1, true) ~= nil
-    and flights:find('row.bar:SetPoint("BOTTOMLEFT", row.track, "BOTTOMLEFT", 0, 0)', 1, true) ~= nil
+    and flights:find('row.bar:SetPoint("BOTTOMRIGHT", row.track, "BOTTOMLEFT", fill, 0)', 1, true) ~= nil
     and flights:find("RideBarWidth", 1, true) ~= nil)
 
 local mainFile = io.open("JustLevel.lua", "r")
@@ -5256,6 +5433,9 @@ function checkQuestPane()
     check("the same quest log does not start another score",
         quietText:find("signature == logSignature", 1, true) ~= nil
         and quietText:find("The same quests do not start", 1, true) ~= nil)
+    check("standing still does not restart a score that is still weaving",
+        quietText:find("scoreStillRunning() and not scoreQueued", 1, true) ~= nil
+        and quietText:find("Weaving pickups then starts over", 1, true) ~= nil)
     local dataFile = io.open("JustLevelData.lua", "r")
     local dataText = dataFile:read("*a")
     dataFile:close()
@@ -5539,6 +5719,24 @@ function checkTravel()
     check("a plain speed is used when the client has no secret check", JustLevelTravel.RunSpeed() == 14)
     GetUnitSpeed = previousSpeed
     canaccessvalue = previousAccess
+    local townBoat = {
+        kind = "boat",
+        faction = "Alliance",
+        sec = 0,
+        wait = 0,
+        from = { m = 1453, wx = 0, wy = 0, ci = 0, x = 0.5, y = 0.5 },
+        to = { m = 1453, wx = 10, wy = 0, ci = 0, x = 0.51, y = 0.5 },
+    }
+    EasyFind = { _ns = { GPSData = { edges = { townBoat } } } }
+    local squareFrom = { map = 1453, x = 0.50, y = 0.50, wx = 0, wy = 0, continent = 0 }
+    local squareTo = { map = 1453, x = 0.51, y = 0.50, wx = 10, wy = 0, continent = 0 }
+    local acrossTheSquare = JustLevelTravel.Seconds(squareFrom, squareTo, {
+        speed = 7,
+        faction = "Alliance",
+        known = known,
+    })
+    check("a hop across town stays a walk", acrossTheSquare and math.abs(acrossTheSquare - (10 / 7)) < 0.001)
+    EasyFind = previousFind
     check("a known flight beats the walk", flown and walked and flown < walked - 1)
     check("the flight is the taxi time between those roosts", flown and math.abs(flown - JustLevelFlights.FlightSeconds(stormwind, westfall)) < 0.05)
     local hordeOnly = JustLevelTravel.Seconds(stormwind, westfall, {

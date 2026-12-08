@@ -1,7 +1,9 @@
 -- Turns QuestieDB and the quest log into steps the path planner can score.
 -- Quest facts come from QuestieDB. When Questie has finished its own scan, its
--- available set is used, then checked against prerequisites. Until then the
--- database picks the closest quest in range.
+-- available set is used, then checked against prerequisites. A dungeon quest
+-- Questie left out is still checked, and the nearby filter keeps it only when
+-- you are already next to the giver. Until Questie is ready, the database
+-- picks the closest quest in range.
 -- Travel seconds come from world yards. The client map places the pin, so the
 -- score matches the distance on the row. HereBeDragons places a pin the client
 -- does not know.
@@ -306,6 +308,41 @@ local function sameMapYards(origin, step)
     return math.sqrt(dx * dx + dy * dy)
 end
 
+-- The distance the quest row draws. Both pins go through the client map, so a
+-- library position cannot make a giver you are standing on look far away.
+local function clientYards(origin, step)
+    if type(origin) ~= "table" or type(step) ~= "table" then
+        return nil
+    end
+    if not (C_Map and C_Map.GetWorldPosFromMapPos and CreateVector2D) then
+        return nil
+    end
+    if not origin.map or not step.map or type(origin.x) ~= "number" or type(step.x) ~= "number" then
+        return nil
+    end
+    local function point(map, x, y)
+        local ok, continent, world = pcall(C_Map.GetWorldPosFromMapPos, map, CreateVector2D(x, y))
+        if not ok or type(world) ~= "table" then
+            return nil
+        end
+        local wx, wy = world.x or world[1], world.y or world[2]
+        if type(wx) ~= "number" or type(wy) ~= "number" then
+            return nil
+        end
+        return continent, wx, wy
+    end
+    local continentA, ax, ay = point(origin.map, origin.x, origin.y)
+    local continentB, bx, by = point(step.map, step.x, step.y or 0)
+    if not ax or not bx then
+        return nil
+    end
+    if continentA and continentB and continentA ~= continentB then
+        return nil
+    end
+    local dx, dy = ax - bx, ay - by
+    return math.sqrt(dx * dx + dy * dy)
+end
+
 local function yardsApart(origin, step)
     local yards
     if JustLevelTravel and JustLevelTravel.Yards then
@@ -385,12 +422,32 @@ local function makeTravel()
         end
         return 2400
     end
-    return JustLevelFilter.TaxedSeconds(
+    local taxed = JustLevelFilter.TaxedSeconds(
         raw,
         contextSwitchYards,
         JustLevelFilter.MapParent,
         JustLevelFilter.MapKind
     )
+    -- One score asks for the same pair from the beam and again while weaving.
+    -- The flight and boat work stays on the first answer.
+    local cache = {}
+    return function(from, to)
+        if type(from) ~= "table" or type(to) ~= "table" then
+            return taxed(from, to)
+        end
+        local row = cache[from]
+        if row == nil then
+            row = {}
+            cache[from] = row
+        end
+        local hit = row[to]
+        if hit ~= nil then
+            return hit
+        end
+        local hop = taxed(from, to)
+        row[to] = hop
+        return hop
+    end
 end
 
 -- Dungeon lists are a handful of stops. Ordering them by world yards avoids
@@ -3552,7 +3609,14 @@ end
 -- The best path fills its travel matrix a few cells at a time. The quest scan
 -- stays on the job so the next frame only measures more world-yard hops.
 local function continueBest(job)
-    local travel = makeTravel()
+    -- A new travel function every slice forgot every pair it had already
+    -- priced. Weaving the quests in town then searched flights again from
+    -- scratch while the player was standing still.
+    local travel = job.travelFn
+    if type(travel) ~= "function" then
+        travel = makeTravel()
+        job.travelFn = travel
+    end
     if job.solver then
         job.solver.travel = travel
     end
@@ -3571,7 +3635,7 @@ local function continueBest(job)
         local now = clock()
         return type(now) == "number" and (now - sliceStarted) >= budget
     end
-    -- The beam is done. Weaving pickups asks the pathing addon again, so that
+    -- The beam is done. Weaving pickups prices the same pairs again, so that
     -- waits for its own slices instead of riding the frame that finished the search.
     if done and not job.spliced then
         if not job.spliceCo and sliceSpent() then
@@ -3610,6 +3674,11 @@ local function continueBest(job)
                             )
                         end
                     end
+                    -- A giver you are standing on stays on the route even when
+                    -- the weave's travel time puts that pickup past the cap.
+                    woven = JustLevelFilter.WithNearDungeonPickups(
+                        woven, job.optional, JustLevelFilter.NEAR_YARDS
+                    )
                     job.splicePath = woven
                 end)
             end
@@ -4018,6 +4087,7 @@ function JustLevelData.Build(settings)
     end
     job.scanNote = "reading the quest log"
     local travel = makeTravel(origin)
+    job.travelFn = travel
     local mandatory, stubs, held = {}, {}, {}
     local inLog = {}
 
@@ -4264,6 +4334,16 @@ function JustLevelData.Build(settings)
     end
     job.scanNote = "checking pickups"
     local set = questieAvailable()
+    local function listedByQuestie(questId)
+        if type(set) ~= "table" then
+            return false
+        end
+        questId = tonumber(questId)
+        if not questId then
+            return false
+        end
+        return set[questId] ~= nil or set[tostring(questId)] ~= nil
+    end
     if set then
         local ids = {}
         for questId in pairs(set) do
@@ -4285,6 +4365,22 @@ function JustLevelData.Build(settings)
                 -- when you run the instance.
                 if inWindow or questOnDungeonPath(row.id) then
                     considerAvailable(row.id)
+                end
+                tick()
+            end
+        end
+    end
+    -- Questie's available list hides a grey quest, a breadcrumb it has not
+    -- drawn, and a chain it filed under the dungeon. Down the Scarlet Path is
+    -- one of those while you are standing on Brother Anton. The nearby filter
+    -- still drops a giver that is not already next to you.
+    if set then
+        local rows = questIndex(tick)
+        if rows then
+            for i = 1, #rows do
+                local id = rows[i].id
+                if not listedByQuestie(id) and questOnDungeonPath(id) then
+                    considerAvailable(id)
                 end
                 tick()
             end
@@ -4438,8 +4534,15 @@ function JustLevelData.Build(settings)
     local function stampPlan(plan)
         eachPlanStep(plan, function(step)
             local yards = yardsApart(origin, step)
-            if type(yards) ~= "number" and step.dungeonPickup then
-                yards = sameMapYards(origin, step)
+            if step.dungeonPickup then
+                -- The row measures with the client map. That distance decides
+                -- whether a dungeon giver is already next to you.
+                local client = clientYards(origin, step)
+                if type(client) == "number" then
+                    yards = client
+                elseif type(yards) ~= "number" then
+                    yards = sameMapYards(origin, step)
+                end
             end
             if type(yards) == "number" then
                 step.yards = yards

@@ -1179,6 +1179,49 @@ function JustLevelFilter.WithoutFarDungeonPickups(quests, limit)
     return kept
 end
 
+-- Nearby dungeon pickups the weave left out. The giver is already next to you,
+-- so the pickup leads the route. A quest already on the path is left where it is.
+function JustLevelFilter.WithNearDungeonPickups(path, quests, limit)
+    local result = {}
+    for i = 1, #(path or {}) do
+        result[i] = path[i]
+    end
+    limit = tonumber(limit) or JustLevelFilter.NEAR_YARDS or 200
+    local seen = {}
+    for i = 1, #result do
+        local id = tonumber(result[i] and result[i].questId) or 0
+        if id > 0 then
+            seen[id] = true
+        end
+    end
+    local add = {}
+    for i = 1, #(quests or {}) do
+        local quest = quests[i]
+        local start = type(quest) == "table" and quest.start
+        local id = tonumber(quest and quest.questId) or 0
+        if id > 0 and not seen[id] and type(start) == "table" and start.dungeonPickup
+            and not start.skipped then
+            local yards = tonumber(start.yards)
+            if yards and yards <= limit then
+                add[#add + 1] = start
+                seen[id] = true
+            end
+        end
+    end
+    table.sort(add, function(a, b)
+        local ay = tonumber(a.yards) or 0
+        local by = tonumber(b.yards) or 0
+        if ay == by then
+            return (tonumber(a.questId) or 0) < (tonumber(b.questId) or 0)
+        end
+        return ay < by
+    end)
+    for i = #add, 1, -1 do
+        table.insert(result, 1, add[i])
+    end
+    return result
+end
+
 -- Questie specialFlags: 1 repeatable, 4 monthly. Daily and weekly live on
 -- questFlags (0x1000 and 0x8000) and count here too: a leveling route skips
 -- quests you can do again.
@@ -2382,17 +2425,21 @@ function JustLevelFilter.KillPress(name, plate, denied, keep)
     return JustLevelFilter.KillClick(name, (not keep) and plate or nil, keep and true or false)
 end
 
--- Macros for one Targets-window row. The first press clears a dead body.
--- A later press of that same name keeps the body so the client can move on.
-function JustLevelFilter.CycleTargetMacros(name, kill)
-    if kill then
-        local fresh = JustLevelFilter.KillTargetMacro(name, false)
-        if not fresh then
-            return nil
-        end
-        return fresh, JustLevelFilter.KillTargetMacro(name, true) or fresh
+-- The cycle key and a target-row click. One /targetexact and nothing else.
+function JustLevelFilter.TargetMacro(name)
+    name = macroName(name)
+    if not name then
+        return nil
     end
-    local macro = JustLevelFilter.NpcTargetMacro(name)
+    local text = "/targetexact " .. name
+    if #text > MACRO_LIMIT then
+        return nil
+    end
+    return text
+end
+
+function JustLevelFilter.CycleTargetMacros(name)
+    local macro = JustLevelFilter.TargetMacro(name)
     if not macro then
         return nil
     end
@@ -3810,97 +3857,58 @@ local SEARCH_STOPS = 3
 local SEARCH_STEPS = 12
 local PICKUP_POOL = 16
 
-local function travelOf(nodes, origin, travel, onStep)
-    local total, cursor = 0, origin
-    for i = 1, #nodes do
-        total = total + hopSeconds(travel, cursor, nodes[i])
-        cursor = nodes[i]
-        if type(onStep) == "function" then
-            onStep()
-        end
+-- Extra seconds to step off the path at `index`, visit `stop`, and rejoin.
+-- The first index is the player's spot. Later stops of this quest cannot
+-- land before it.
+local function insertExtra(path, origin, index, stop, travel)
+    local prev = index <= 1 and origin or path[index - 1]
+    local nxt = path[index]
+    local extra
+    if nxt then
+        extra = hopSeconds(travel, prev, stop) + hopSeconds(travel, stop, nxt) - hopSeconds(travel, prev, nxt)
+    else
+        extra = hopSeconds(travel, prev, stop)
     end
-    return total
+    if type(extra) ~= "number" or extra < 0 then
+        extra = 0
+    end
+    return extra
 end
 
-local function mergeChain(path, head, slots, tail)
-    local headLen = math.min(#path, SEARCH_STEPS)
-    local bySlot = {}
-    for i = 1, #head do
-        local slot = slots[i]
-        local list = bySlot[slot]
-        if not list then
-            list = {}
-            bySlot[slot] = list
-        end
-        list[#list + 1] = head[i]
-    end
-    local merged = {}
-    local function put(slot)
-        local list = bySlot[slot]
-        if not list then
-            return
-        end
-        for i = 1, #list do
-            merged[#merged + 1] = list[i]
-        end
-    end
-    for slot = 1, headLen do
-        put(slot)
-        merged[#merged + 1] = path[slot]
-    end
-    put(headLen + 1)
-    for i = headLen + 1, #path do
-        merged[#merged + 1] = path[i]
-    end
-    if #tail == 0 then
-        return merged
-    end
-    local last = head[#head]
-    local withTail = {}
-    for i = 1, #merged do
-        withTail[#withTail + 1] = merged[i]
-        if merged[i] == last then
-            for t = 1, #tail do
-                withTail[#withTail + 1] = tail[t]
-            end
-        end
-    end
-    return withTail
-end
-
+-- Place the quest in order: start, then objectives, then turn-in.
+-- The first few stops try the gaps in the front of the path. The rest sit
+-- with the last of those, so a town of givers is a short walk of hops
+-- instead of every arrangement of the whole route.
 local function bestMerge(path, origin, stops, travel, onStep)
-    local headLen = math.min(#path, SEARCH_STEPS)
-    local slotMax = headLen + 1
-    local limit = math.min(#stops, SEARCH_STOPS)
-    local head, tail = {}, {}
-    for i = 1, limit do
-        head[i] = stops[i]
+    local working = {}
+    for i = 1, #(path or {}) do
+        working[i] = path[i]
     end
-    for i = limit + 1, #stops do
-        tail[#tail + 1] = stops[i]
-    end
-    local base = travelOf(path, origin, travel, onStep)
-    local bestExtra, bestPath = math.huge, nil
-    local slots = {}
-    local function walk(idx, minSlot)
-        if idx > #head then
-            local merged = mergeChain(path, head, slots, tail)
-            local extra = travelOf(merged, origin, travel, onStep) - base
-            if extra < 0 then
-                extra = 0
+    local extraTotal = 0
+    local floorAt = 1
+    for i = 1, #stops do
+        local last = floorAt
+        if i <= SEARCH_STOPS then
+            last = math.min(#working + 1, SEARCH_STEPS + 1)
+            if last < floorAt then
+                last = floorAt
             end
+        end
+        local bestExtra, bestPos = math.huge, floorAt
+        for insertAt = floorAt, last do
+            local extra = insertExtra(working, origin, insertAt, stops[i], travel)
             if extra < bestExtra then
-                bestExtra, bestPath = extra, merged
+                bestExtra, bestPos = extra, insertAt
             end
-            return
+            if type(onStep) == "function" then
+                onStep()
+            end
         end
-        for slot = minSlot, slotMax do
-            slots[idx] = slot
-            walk(idx + 1, slot)
-        end
+        table.insert(working, bestPos, stops[i])
+        extraTotal = extraTotal + bestExtra
+        floorAt = bestPos + 1
     end
-    walk(1, 1)
-    return bestExtra, bestPath
+    return extraTotal, working
 end
 
 -- Weave pickup quests into a route where the extra walk is smallest.

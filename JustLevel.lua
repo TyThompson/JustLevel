@@ -999,6 +999,12 @@ invalidateGuideData = function()
     end
 end
 
+-- True while this slice has not published a finished route. Relocation must
+-- leave that score alone; the spot it would compare against is the previous one.
+local function scoreStillRunning()
+    return type(JustLevel.meta) == "table" and JustLevel.meta.routing and true or false
+end
+
 -- Hub handoffs and the post-recalc cooldown use a timer. Distance waits for
 -- CheckRelocation once the timers are clear.
 scheduleRecalcResume = function()
@@ -1015,6 +1021,9 @@ scheduleRecalcResume = function()
     local wait = math.max(hubLeft, recalcCooldownLeft())
     if wait <= 0 then
         if not scoreQueued and lastRouteOrigin and not movedFromRecalc() then
+            return
+        end
+        if scoreStillRunning() and not scoreQueued then
             return
         end
         invalidateGuideData()
@@ -1041,6 +1050,9 @@ scheduleRecalcResume = function()
             return
         end
         if not scoreQueued and lastRouteOrigin and not movedFromRecalc() then
+            return
+        end
+        if scoreStillRunning() and not scoreQueued then
             return
         end
         invalidateGuideData()
@@ -1305,6 +1317,12 @@ function JustLevel.CheckRelocation()
         return false
     end
     if not movedFromRecalc(spot) then
+        return false
+    end
+    -- The score already running started from this walk. Its saved spot is
+    -- still the place the player left, so standing in town looks like another
+    -- move on every poll. Weaving pickups then starts over and never finishes.
+    if scoreStillRunning() and not scoreQueued then
         return false
     end
     if JustLevel.HubPaused() or JustLevel.RecalcCooling() then
@@ -2163,7 +2181,7 @@ function JustLevel.Slash(text)
     say("/jl path cycles the pathing addon. /jl path easyfind sets one.")
     say("/jl tax N adds that many yards when a step leaves the zone (0-" .. JustLevelFilter.CONTEXT_SWITCH_MAX .. ").")
     say("/jl arrow toggles the pathing arrow. /jl arrow status explains it.")
-    say("/jl theme lists the quest log colors. /jl fade N sets both windows.")
+    say("/jl theme lists the colors for the quest log and the Targets window. /jl fade N sets both windows.")
     say("/jl debug toggles recalculation timing in chat. The Debug section of the options does the same.")
     say("/jl recalc scores the route now. Set that key under Key Bindings, JustLevel.")
     say("Key Bindings, Cycle targets, steps through the Targets window.")

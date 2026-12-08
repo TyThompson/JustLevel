@@ -537,9 +537,10 @@ function JustLevelUI.ClampTransparency(value)
     return value
 end
 
--- Colors for the open tab, its close mark, and the buttons at the top of the
--- quest log. Gold is the color those items used before themes. Class colors
--- match the Classic raid roster; any character can pick any of them.
+-- Colors for the open tab, its close mark, the buttons at the top of the
+-- quest log, and the Targets window title and names. Gold is the color the
+-- chrome used before themes. Class colors match the Classic raid roster; any
+-- character can pick any of them.
 JustLevelUI.THEMES = {
     { id = "gold", label = "Gold", r = 1, g = 0.82, b = 0 },
     { id = "silver", label = "Silver", r = 0.78, g = 0.82, b = 0.9 },
@@ -2385,11 +2386,7 @@ local function livingName(name)
 end
 
 local function killPressMacro(name)
-    local board = campBoard
-    local row = board and board.byName and board.byName[name]
-    local plate = row and row.unit
-    local denied = JustLevel and JustLevel.TargetIsTapDenied and JustLevel.TargetIsTapDenied(name)
-    return JustLevelFilter.KillPress(name, plate, denied and true or false, livingName(name))
+    return JustLevelFilter.TargetMacro(name)
 end
 
 local function killProgressText(step)
@@ -2463,7 +2460,7 @@ local function layoutTargetText(button, kill, progress, done)
         else
             button.icon:Show()
         end
-        button.nameText:SetTextColor(1, 0.82, 0)
+        button.nameText:SetTextColor(chromeColor())
         button.nameText:SetPoint("LEFT", inset or 34, 0)
         if progress and progress ~= "" then
             button.countText:SetText(progress)
@@ -2483,7 +2480,7 @@ local function layoutTargetText(button, kill, progress, done)
     end
     placeTargetHeight(button, 36)
     button.icon:SetSize(24, 24)
-    button.nameText:SetTextColor(1, 1, 1)
+    button.nameText:SetTextColor(chromeColor())
     local inset = portraitInset(button)
     if inset then
         button.icon:Hide()
@@ -2726,6 +2723,26 @@ local function paintKillCounts(board)
     end
 end
 
+function JustLevelUI.PaintTargetSelection()
+    for i = 1, #targetButtons do
+        local button = targetButtons[i]
+        if button:IsShown() then
+            local selected = false
+            if button.mode == "kill" and button.killName then
+                selected = livingName(button.killName)
+            else
+                local name = button.nameText and button.nameText:GetText()
+                selected = type(name) == "string" and name ~= "" and UnitName and UnitName("target") == name
+            end
+            if selected then
+                paint(button, 0.22, 0.16, 0.05, 0.95)
+            else
+                paint(button, 0.1, 0.1, 0.11, 0.94)
+            end
+        end
+    end
+end
+
 local function applySecure()
     if combatLocked() then
         secureDirty = true
@@ -2772,7 +2789,7 @@ local function applySecure()
             local button = targetButtons[i]
             local name = names[i]
             if name then
-                local macro = JustLevelFilter.KillTargetMacro(name, false)
+                local macro = JustLevelFilter.TargetMacro(name)
                 if macro then
                     button:SetAttribute("type", "macro")
                     button:SetAttribute("macrotext", macro)
@@ -2787,11 +2804,6 @@ local function applySecure()
                 button.killDone = done
                 button.nameText:SetText(name)
                 layoutTargetText(button, true, progress, done)
-                if livingName(name) then
-                    paint(button, 0.22, 0.16, 0.05, 0.95)
-                else
-                    paint(button, 0.1, 0.1, 0.11, 0.94)
-                end
                 button:Show()
             else
                 clearKillRow(button)
@@ -2845,12 +2857,6 @@ local function applySecure()
                 else
                     button.icon:Hide()
                 end
-                local targeted = UnitName and UnitName("target") == target.name
-                if targeted then
-                    paint(button, 0.22, 0.16, 0.05, 0.95)
-                else
-                    paint(button, 0.1, 0.1, 0.11, 0.94)
-                end
                 button:Show()
             else
                 button:Hide()
@@ -2858,6 +2864,7 @@ local function applySecure()
         end
         syncCycleTarget(cycleRows)
     end
+    JustLevelUI.PaintTargetSelection()
     refreshTargetPortraits(board)
     killSigCache = killSignature(board)
     if itemButton then
@@ -2914,7 +2921,7 @@ function JustLevelUI.RefreshTargetState()
     if combatLocked() then
         return
     end
-    applySecure()
+    JustLevelUI.PaintTargetSelection()
 end
 
 local function rangeLabel(step)
@@ -4390,6 +4397,9 @@ function JustLevelUI.ApplyTheme()
     if refreshTabs then
         refreshTabs()
     end
+    if JustLevelUI.PaintTargetFonts then
+        JustLevelUI.PaintTargetFonts()
+    end
 end
 
 local function wireSecureClick(button)
@@ -4633,18 +4643,35 @@ local function makeWindowDrag(spec)
         ghost:SetFrameStrata("HIGH")
         ghost:SetClampedToScreen(true)
         ghost:EnableMouse(false)
-        ghost.justLevelBorder = { 1, 0.82, 0 }
-        paint(ghost, 1, 0.82, 0, 0.15)
+        local r, g, b = 1, 0.82, 0
+        if spec.themed then
+            r, g, b = chromeColor()
+        end
+        ghost.justLevelBorder = { r, g, b }
+        paint(ghost, r, g, b, 0.15)
         ghost.label = ghost:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
         ghost.label:SetPoint("CENTER")
         ghost.label:SetJustifyH("CENTER")
         ghost.label:SetJustifyV("MIDDLE")
         ghost.label:SetWordWrap(true)
-        ghost.label:SetTextColor(1, 0.82, 0)
+        ghost.label:SetTextColor(r, g, b)
         ghost.label:SetText("Moves after combat")
         ghost:Hide()
         drag.ghost = ghost
         return ghost
+    end
+
+    function drag.paintTheme()
+        local ghost = drag.ghost
+        if not spec.themed or not ghost then
+            return
+        end
+        local r, g, b = chromeColor()
+        ghost.justLevelBorder = { r, g, b }
+        paint(ghost, r, g, b, 0.15)
+        if ghost.label then
+            ghost.label:SetTextColor(r, g, b)
+        end
     end
 
     function drag.hideOutline()
@@ -4802,6 +4829,7 @@ local targetDrag = makeWindowDrag({
     width = TARGET_PANE_WIDTH,
     height = TARGET_TITLE_H + TARGET_PANE_PAD * 2,
     outline = "JustLevelTargetOutline",
+    themed = true,
     ownsUpdate = true,
     frame = function()
         return targetPane
@@ -4813,6 +4841,22 @@ local targetDrag = makeWindowDrag({
         saveTargetPoint()
     end,
 })
+
+-- Title and row names follow the theme. Action lines and counts stay gray
+-- and white so a finished count and a "Talk" line still read as secondary.
+function JustLevelUI.PaintTargetFonts()
+    local r, g, b = chromeColor()
+    if targetPane and targetPane.title then
+        targetPane.title:SetTextColor(r, g, b)
+    end
+    for i = 1, #targetButtons do
+        local button = targetButtons[i]
+        if button.nameText and (button.mode == "kill" or button:IsShown()) then
+            button.nameText:SetTextColor(r, g, b)
+        end
+    end
+    targetDrag.paintTheme()
+end
 
 local paneDrag = makeWindowDrag({
     width = 240,
@@ -4963,10 +5007,10 @@ local function buildTargets()
     targetPane.title:SetPoint("TOPRIGHT", -TARGET_PANE_PAD, -6)
     targetPane.title:SetJustifyH("LEFT")
     targetPane.title:SetText("Targets")
-    targetPane.title:SetTextColor(1, 0.82, 0)
+    targetPane.title:SetTextColor(chromeColor())
     targetPane:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText("Targets", 1, 0.82, 0)
+        GameTooltip:SetText("Targets", chromeColor())
         GameTooltip:AddLine("Drag to move. Drag the corner to resize. Right-click to reset.", 0.8, 0.8, 0.8, true)
         GameTooltip:AddLine("In combat, an outline follows. The window moves when combat ends. Right-click cancels the outline.", 0.8, 0.8, 0.8, true)
         GameTooltip:AddLine("Key Bindings, Cycle targets, steps through these rows.", 0.8, 0.8, 0.8, true)
@@ -5038,7 +5082,7 @@ local function buildTargets()
                 secureDirty = true
                 return
             end
-            local macro = JustLevelFilter.KillTargetMacro(self.killName, false)
+            local macro = JustLevelFilter.TargetMacro(self.killName)
             if macro then
                 self:SetAttribute("type", "macro")
                 self:SetAttribute("macrotext", macro)
@@ -5047,7 +5091,7 @@ local function buildTargets()
         button:SetScript("OnEnter", function(self)
             if self.mode == "kill" and self.killName then
                 GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-                GameTooltip:SetText(self.killName, 1, 0.82, 0)
+                GameTooltip:SetText(self.killName, chromeColor())
                 local progress = self.killProgress
                 if progress then
                     GameTooltip:AddLine(progress, 1, 1, 1)
@@ -5062,7 +5106,7 @@ local function buildTargets()
                 return
             end
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:SetText(name, 1, 0.82, 0)
+            GameTooltip:SetText(name, chromeColor())
             local action = self.actionText and self.actionText:GetText()
             if action and action ~= "" then
                 GameTooltip:AddLine("Target " .. name .. " to " .. action:lower() .. ".", 0.8, 0.8, 0.8, true)
@@ -6903,7 +6947,7 @@ function JustLevelUI.BuildOptions()
         JustLevelUI.ApplyTheme()
     end)
     themeChoiceRefresh = themeRow.Refresh
-    local themeHint = hintUnder(themeRow, "Colors the open tab, its close mark, and the + , gear, and close buttons at the top of the quest log. Class colors are free picks; you are not locked to your own class.", 0, -2)
+    local themeHint = hintUnder(themeRow, "Colors the open tab, its close mark, and the + , gear, and close buttons at the top of the quest log. The Targets window uses it for the title and the names. Class colors are free picks; you are not locked to your own class.", 0, -2)
 
     local levelCheck = placeCheck(themeHint, "Show quest level on tasks", "showQuestLevel", -8, CHECK_NUDGE)
     local levelHint = hintUnder(levelCheck, "Appends the quest level in parentheses after each task name, like Gather Boar Meat (5). An elite quest adds a plus, like The Legend of Stalvan (19)+.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)

@@ -8,6 +8,9 @@ JustLevelTravel = JustLevelTravel or {}
 
 -- Run speed when the character is standing still. A moving mount replaces it.
 JustLevelTravel.RUN_YARDS_PER_SECOND = 7
+-- Same-map hops at most this long are a walk. A flight or a boat cannot beat
+-- them, and searching every ride was the town weave that never finished.
+JustLevelTravel.SHORT_HOP_SECONDS = 45
 -- No boat and no shared continent. Long enough that the route stays on this landmass.
 JustLevelTravel.CROSS_SECONDS = 4800
 -- Same-map guess when neither library nor the client can place the pin.
@@ -395,6 +398,13 @@ function JustLevelTravel.Prepare(ctx)
         if sameLand then
             local dx, dy = ax - bx, ay - by
             ground = math.sqrt(dx * dx + dy * dy) / speed
+        end
+        -- Across a city square the walk is the answer. Flight masters and
+        -- boat edges stay out of that pair, or weaving the quests around
+        -- the inn spends the frame budget on rides that cannot win.
+        local shortHop = JustLevelTravel.SHORT_HOP_SECONDS or 45
+        if from.map and to.map and from.map == to.map and type(ground) == "number" and ground <= shortHop then
+            return ground
         end
         local flown
         if sameLand then
