@@ -38,6 +38,9 @@ function JustLevelData.DungeonFinished(id)
 end
 
 function JustLevelData.Invalidate()
+    if JustLevelFilter.ResetPlayerSpot then
+        JustLevelFilter.ResetPlayerSpot()
+    end
     guideGeneration = guideGeneration + 1
     guideCache = {}
     guideCacheCount = 0
@@ -281,37 +284,7 @@ local function worldPoint(map, x, y)
 end
 
 local function playerOrigin()
-    local spot = { x = 0, y = 0 }
-    if not (C_Map and C_Map.GetBestMapForUnit) then
-        return spot
-    end
-    local map = C_Map.GetBestMapForUnit("player")
-    spot.map = map
-    if not (map and C_Map.GetPlayerMapPosition) then
-        return spot
-    end
-    local pos = C_Map.GetPlayerMapPosition(map, "player")
-    if not pos then
-        return spot
-    end
-    local x, y
-    if pos.GetXY then
-        x, y = pos:GetXY()
-    else
-        x, y = pos.x, pos.y
-    end
-    spot.x = x or 0
-    spot.y = y or 0
-    if not (C_Map.GetWorldPosFromMapPos and pos) then
-        return spot
-    end
-    local ok, continent, world = pcall(C_Map.GetWorldPosFromMapPos, map, pos)
-    if ok and type(world) == "table" then
-        spot.continent = continent
-        spot.wx = world.x or world[1]
-        spot.wy = world.y or world[2]
-    end
-    return spot
+    return JustLevelFilter.PlayerSpot()
 end
 
 local function yardsApart(origin, step)
@@ -3304,7 +3277,8 @@ local function guideCacheKey(settings, guide, origin, faction, skillStamp)
     end
     local x = math.floor((((origin and origin.x) or 0) * 50) + 0.5)
     local y = math.floor((((origin and origin.y) or 0) * 50) + 0.5)
-    return table.concat({
+    local map = tostring((origin and origin.map) or 0)
+    local parts = {
         tostring(guide),
         tostring(settings.levelsBelow),
         tostring(settings.levelsAbove),
@@ -3318,14 +3292,28 @@ local function guideCacheKey(settings, guide, origin, faction, skillStamp)
         (JustLevelPath and JustLevelPath.Normalize and JustLevelPath.Normalize(JustLevelDB and JustLevelDB.pathing)) or "spf",
         tostring(JustLevelFilter.ClampContextSwitch(JustLevelDB and JustLevelDB.contextSwitchYards)),
         tostring(faction),
-        tostring((origin and origin.map) or 0),
+        map,
         tostring(x),
         tostring(y),
         skillStamp or "",
         table.concat(skipped, ","),
         (guide == JustLevelGuides.DYNAMIC and JustLevelFlights and JustLevelFlights.Stamp)
             and JustLevelFlights.Stamp(JustLevelFlights.Saved()) or "",
-    }, "|")
+    }
+    local key = table.concat(parts, "|")
+    -- Map and pin sit after faction. They are not part of which score is in
+    -- progress. A pin that flickers across a bucket would throw that score
+    -- away and start another.
+    local placeAt = 14
+    local savedX, savedY = parts[placeAt + 1], parts[placeAt + 2]
+    parts[placeAt] = "*"
+    parts[placeAt + 1] = "*"
+    parts[placeAt + 2] = "*"
+    local identity = table.concat(parts, "|")
+    parts[placeAt] = map
+    parts[placeAt + 1] = savedX
+    parts[placeAt + 2] = savedY
+    return key, identity
 end
 
 local function loadGuide(key)
@@ -3727,15 +3715,19 @@ function JustLevelData.Build(settings)
             end
         end
     end
-    local cacheKey = guideCacheKey(settings, guide, spot, faction, skillStamp) .. "|i:" .. JustLevelData.HeldStarterStamp()
+    local cacheKey, identity = guideCacheKey(settings, guide, spot, faction, skillStamp)
+    local heldStamp = "|i:" .. JustLevelData.HeldStarterStamp()
+    cacheKey = cacheKey .. heldStamp
+    identity = identity .. heldStamp
+    -- A score already running keeps going when only the pin changed. Standing
+    -- in the keep jitters that pin. Quest and setting changes use another identity.
+    if routeJob and routeJob.identity == identity then
+        return continueRoute(routeJob)
+    end
+    routeJob = nil
     local cachedSteps, cachedMeta = loadGuide(cacheKey)
     if cachedSteps then
         return cachedSteps, cachedMeta
-    end
-    if routeJob and routeJob.cacheKey ~= cacheKey then
-        routeJob = nil
-    elseif routeJob then
-        return continueRoute(routeJob)
     end
 
     if selected.profession then
@@ -3793,6 +3785,7 @@ function JustLevelData.Build(settings)
     routeJob = {
         phase = "scan",
         cacheKey = cacheKey,
+        identity = identity,
         guide = guide,
         playerLevel = playerLevel,
         faction = faction,
