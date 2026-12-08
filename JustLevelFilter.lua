@@ -1143,6 +1143,49 @@ function JustLevelFilter.WithoutFarDungeonPickups(quests, limit)
     return kept
 end
 
+-- Nearby dungeon pickups the weave left out. The giver is already next to you,
+-- so the pickup leads the route. A quest already on the path is left where it is.
+function JustLevelFilter.WithNearDungeonPickups(path, quests, limit)
+    local result = {}
+    for i = 1, #(path or {}) do
+        result[i] = path[i]
+    end
+    limit = tonumber(limit) or JustLevelFilter.NEAR_YARDS or 200
+    local seen = {}
+    for i = 1, #result do
+        local id = tonumber(result[i] and result[i].questId) or 0
+        if id > 0 then
+            seen[id] = true
+        end
+    end
+    local add = {}
+    for i = 1, #(quests or {}) do
+        local quest = quests[i]
+        local start = type(quest) == "table" and quest.start
+        local id = tonumber(quest and quest.questId) or 0
+        if id > 0 and not seen[id] and type(start) == "table" and start.dungeonPickup
+            and not start.skipped then
+            local yards = tonumber(start.yards)
+            if yards and yards <= limit then
+                add[#add + 1] = start
+                seen[id] = true
+            end
+        end
+    end
+    table.sort(add, function(a, b)
+        local ay = tonumber(a.yards) or 0
+        local by = tonumber(b.yards) or 0
+        if ay == by then
+            return (tonumber(a.questId) or 0) < (tonumber(b.questId) or 0)
+        end
+        return ay < by
+    end)
+    for i = #add, 1, -1 do
+        table.insert(result, 1, add[i])
+    end
+    return result
+end
+
 -- Questie specialFlags: 1 repeatable, 4 monthly. Daily and weekly live on
 -- questFlags (0x1000 and 0x8000) and count here too: a leveling route skips
 -- quests you can do again.
