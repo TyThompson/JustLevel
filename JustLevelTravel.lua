@@ -1,6 +1,6 @@
 -- Travel seconds for the route score.
--- HereBeDragons-2.0 turns a map pin into continent yards with no path search.
--- A Forever map it does not know falls back to C_Map.GetWorldPosFromMapPos.
+-- The client map places a pin in the same world yards as the distance on the row.
+-- HereBeDragons-2.0 places a pin the client does not know.
 -- The number is seconds, so a known flight or an EasyFind boat can beat the walk.
 -- A boat one way is not the boat back, so the cost of A to B can differ from B to A.
 
@@ -131,9 +131,11 @@ function JustLevelTravel.World(place)
         end
         return cached.wx, cached.wy, cached.instance
     end
-    local wx, wy, instance = fromDragons(map, x, y)
+    -- The row distance is the client world. A classic pin from HereBeDragons can
+    -- sit in a different world and send a new character across the zone.
+    local wx, wy, instance = fromMap(map, x, y)
     if not wx then
-        wx, wy, instance = fromMap(map, x, y)
+        wx, wy, instance = fromDragons(map, x, y)
     end
     if not wx then
         worldCache[key] = false

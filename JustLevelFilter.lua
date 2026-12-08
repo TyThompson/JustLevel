@@ -148,6 +148,42 @@ function JustLevelFilter.FormatRange(yards)
     return string.format("%d yd", math.floor(yards + 0.5))
 end
 
+-- The spawn closest to the character. World yards win, including a spawn on
+-- another map. A pin the client cannot place falls back to this map, then to
+-- list order. The first off-map spawn is not closer just because it is first.
+function JustLevelFilter.ClosestPlace(list, origin)
+    if type(list) ~= "table" then
+        return nil
+    end
+    origin = type(origin) == "table" and origin or {}
+    local best, bestScore
+    for i = 1, #list do
+        local place = list[i]
+        if type(place) == "table" then
+            local score
+            if JustLevelTravel and type(JustLevelTravel.Yards) == "function" then
+                local yards = JustLevelTravel.Yards(origin, place)
+                if type(yards) == "number" then
+                    score = yards
+                end
+            end
+            if not score and origin.map and place.map == origin.map
+                and type(origin.x) == "number" and type(place.x) == "number" then
+                local dx = place.x - origin.x
+                local dy = (place.y or 0) - (origin.y or 0)
+                score = math.sqrt(dx * dx + dy * dy) * 10000
+            end
+            if not score then
+                score = 1000000 + i
+            end
+            if not best or score < bestScore then
+                best, bestScore = place, score
+            end
+        end
+    end
+    return best
+end
+
 -- Same-map distance, or nil when the step has no spot on this map.
 function JustLevelFilter.LogDistance(origin, step)
     if type(origin) ~= "table" or type(step) ~= "table" then
