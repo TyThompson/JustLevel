@@ -56,8 +56,8 @@ Requires QuestieDB. Questie, Shortest Path Forever, EasyFind, and EasyFind's GPS
 
 The CurseForge project is `1860282`, set in `JustLevel.toc` as `## X-Curse-Project-ID`. Upload `assets/curseforge-logo.png` as the project avatar if that field is still empty.
 
-Generate an API token on the [author API tokens page](https://authors.curseforge.com/account/api-tokens) and add it to this repository as a secret named `CF_API_TOKEN`.
+Generate an API token on the [author API tokens page](https://authors.curseforge.com/account/api-tokens) and add it to this repository as a secret named `CF_API_KEY` (or `CF_API_TOKEN`).
 
-Pushing a tag that starts with `v`, such as `v1.0.0`, runs the packager. It fills in `@project-version@` from the tag, zips the addon, attaches the zip to a GitHub release, and uploads that zip to CurseForge project 1860282 as WoW Forever 1.60.1. A tag with `alpha` or `beta` in the name is uploaded as that release type. Add the secret before the first tag. CurseForge is skipped when the token is missing, and the GitHub release is still created.
+Pushing a tag such as `1-0-0-release` runs the packager, the same shape TyGear and TooltipReclaimer use. It fills in `@project-version@` from the tag, zips the addon, attaches the zip to a GitHub release, and uploads that zip to CurseForge project 1860282 as WoW Forever 1.60.1. A tag with `alpha` or `beta` in the name is uploaded as that release type. CurseForge is skipped when the token is missing, and the GitHub release is still created.
 
 The same tag uploads to Wago when `WAGO_API_TOKEN` is set and `## X-Wago-ID:` is in the TOC.
