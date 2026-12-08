@@ -6166,7 +6166,7 @@ function JustLevelUI.BuildOptions()
         end
         onChanged()
     end)
-    local pathHint = hintUnder(pathRow, "Shortest Path Forever is the default. EasyFind walks the route through its GPS extension. The list still shows when the one you pick is not installed.", 0, -2)
+    local pathHint = hintUnder(pathRow, "World yards score the order. EasyFind walks the closest step. Shortest Path Forever draws the route when you pick it. The list still shows when the one you pick is not installed.", 0, -2)
 
     local pathConflict = page:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     pathConflict:SetPoint("TOPLEFT", pathHint, "BOTTOMLEFT", 0, -6)

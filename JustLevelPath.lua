@@ -1,6 +1,6 @@
--- Which addon draws the route. Shortest Path Forever is the default.
--- EasyFind's GPS extension is the other choice, through EasyFind.API.
--- EasyFind does not report a travel time, so scoring falls back without one.
+-- Which addon draws the route. EasyFind walks the closest step.
+-- Shortest Path Forever draws the route when that is the one selected.
+-- Neither addon is asked for the score. World yards do that.
 
 JustLevelPath = JustLevelPath or {}
 
@@ -56,6 +56,11 @@ end
 function JustLevelPath.Normalize(id)
     local choice = JustLevelPath.ByName(id)
     return choice and choice.id or "spf"
+end
+
+-- EasyFind redraws a list in quest-log order. It is handed the closest step.
+function JustLevelPath.OneStep(id)
+    return JustLevelPath.Normalize(id) == "easyfind"
 end
 
 function JustLevelPath.Label(id)

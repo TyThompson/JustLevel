@@ -2746,8 +2746,12 @@ end
 -- Turn-ins this close count as one stop, so handing several in at a camp
 -- does not pay the walk between them twice.
 JustLevelFilter.SAME_PLACE_SECONDS = 45
--- ~150 world yards at run speed, expressed as travel seconds for clustering.
-JustLevelFilter.CLUSTER_SECONDS = 25
+-- Objectives inside this many yards share one stop.
+JustLevelFilter.CLUSTER_YARDS = 100
+-- The same radius as travel seconds, at run speed, for a score that has no yards.
+JustLevelFilter.CLUSTER_SECONDS = JustLevelFilter.CLUSTER_YARDS / JustLevelFilter.RUN_YARDS_PER_SECOND
+-- Turn-ins inside this radius hand in together instead of walking back after each one.
+JustLevelFilter.HUB_YARDS = 80
 -- Rolling chain horizon: up to three turn-ins ahead of the active quest.
 JustLevelFilter.LOOKAHEAD_TURNINS = 3
 -- Precedence-constrained beam. Width stays in 6–10; 8 is the default.
@@ -2952,12 +2956,13 @@ function JustLevelFilter.ClusterObjectives(steps, travel, limitSeconds)
     return kept
 end
 
--- The dynamic list is always the best path. The pathing addon supplies travel
--- time, then a beam search orders the stops. A quest is its start, then its
+-- The dynamic list is always the best path. World yards supply travel time,
+-- then a beam search orders the stops. A quest is its start, then its
 -- objectives, then its turn-in. `afterQuest` keeps a follow-up locked until
--- that turn-in is taken.
+-- that turn-in is taken. The beam moves a chain forward. It does not reverse
+-- a run of steps, which would turn a one-way boat or a flight around.
 function JustLevelFilter.RouteNote()
-    return "The pathing addon scores these stops with a beam search, including follow-ups up to three turn-ins ahead."
+    return "World yards score these stops with a beam search, including follow-ups up to three turn-ins ahead."
 end
 
 -- Dungeons report "party", raids "raid", and battlegrounds "pvp".
@@ -3331,6 +3336,13 @@ end
 local function sameByMatrix(job, a, b)
     if type(a) ~= "table" or type(b) ~= "table" then
         return false
+    end
+    if type(a.wx) == "number" and type(b.wx) == "number"
+        and JustLevelTravel and JustLevelTravel.Yards then
+        local yards = JustLevelTravel.Yards(a, b)
+        if type(yards) == "number" then
+            return yards <= (JustLevelFilter.HUB_YARDS or 80)
+        end
     end
     if not a.map or a.map ~= b.map then
         return false

@@ -2,8 +2,10 @@
 -- Quest facts come from QuestieDB. When Questie has finished its own scan, its
 -- available set is used, then checked against prerequisites. Until then the
 -- database picks the closest quest in range.
--- Travel seconds come from the pathing addon when it can answer.
--- EasyFind draws the route and does not report a time, so those routes use the straight-line guess.
+-- Travel seconds come from world yards. HereBeDragons-2.0 places the pin,
+-- and C_Map does it when that library does not know a Forever map.
+-- A known flight or an EasyFind boat can beat the walk. The pathing addon
+-- draws the closest step. It is not asked how long the walk would take.
 
 JustLevelData = JustLevelData or {}
 
@@ -40,6 +42,9 @@ end
 function JustLevelData.Invalidate()
     if JustLevelFilter.ResetPlayerSpot then
         JustLevelFilter.ResetPlayerSpot()
+    end
+    if JustLevelTravel and JustLevelTravel.Reset then
+        JustLevelTravel.Reset()
     end
     guideGeneration = guideGeneration + 1
     guideCache = {}
@@ -288,6 +293,9 @@ local function playerOrigin()
 end
 
 local function yardsApart(origin, step)
+    if JustLevelTravel and JustLevelTravel.Yards then
+        return JustLevelTravel.Yards(origin, step)
+    end
     if type(origin) ~= "table" or type(step) ~= "table" then
         return nil
     end
@@ -319,42 +327,52 @@ local function contextSwitchYards()
     return JustLevelDB and JustLevelDB.contextSwitchYards
 end
 
+local function playerClass()
+    if type(UnitClass) ~= "function" then
+        return nil
+    end
+    local ok, _, class = pcall(UnitClass, "player")
+    if ok and type(class) == "string" then
+        return class
+    end
+    return nil
+end
+
+local function playerRace()
+    if type(UnitRace) ~= "function" then
+        return nil
+    end
+    local ok, race = pcall(UnitRace, "player")
+    if ok and type(race) == "string" then
+        return race
+    end
+    return nil
+end
+
+-- World yards, then a known flight or an EasyFind boat when that is faster.
+-- The pathing addon is not asked. A few hundred pairs stay arithmetic.
 local function makeTravel()
-    local id = selectedPath()
-    local inCombat = InCombatLockdown and InCombatLockdown()
+    local speed = JustLevelTravel and JustLevelTravel.RunSpeed and JustLevelTravel.RunSpeed()
+    local faction = UnitFactionGroup and UnitFactionGroup("player") or nil
+    local known = JustLevelFlights and JustLevelFlights.Saved and JustLevelFlights.Saved() or nil
+    local seconds = JustLevelTravel and JustLevelTravel.Prepare and JustLevelTravel.Prepare({
+        speed = speed,
+        faction = faction,
+        class = playerClass(),
+        race = playerRace(),
+        known = known,
+    })
     local function raw(from, to)
         if not from or not to or not from.map or not to.map or not from.x or not to.x then
             return 2400
         end
-        local paused = JustLevel and type(JustLevel.RoutingPaused) == "function" and JustLevel.RoutingPaused()
-        -- A hop onto another map is a long search. Scoring uses the
-        -- straight-line fallback for those, and still asks for a same-map path.
-        if from.map == to.map and not inCombat and not paused then
-            local seconds = JustLevelPath.Estimate(id, from, to)
-            if type(seconds) == "number" and seconds >= 0 then
-                return seconds
+        if seconds then
+            local hop = seconds(from, to)
+            if type(hop) == "number" and hop >= 0 then
+                return hop
             end
         end
-        if from.map == to.map then
-            local dx = from.x - to.x
-            local dy = (from.y or 0) - (to.y or 0)
-            return math.sqrt(dx * dx + dy * dy) * 600
-        end
-        if JustLevelProfessions and JustLevelProfessions.LandSeconds then
-            local seconds = JustLevelProfessions.LandSeconds(from, to)
-            if type(seconds) == "number" and seconds >= 0 then
-                return seconds
-            end
-        end
-        local yards = yardsApart(from, to)
-        if type(yards) == "number" then
-            return yards / JustLevelFilter.RUN_YARDS_PER_SECOND
-        end
-        local toPoint = worldPoint(to.map, to.x, to.y)
-        if toPoint and from.continent and toPoint.continent and from.continent ~= toPoint.continent then
-            return 4800
-        end
-        return 1500
+        return 2400
     end
     return JustLevelFilter.TaxedSeconds(
         raw,
@@ -3339,7 +3357,7 @@ local function finishGuide(key, steps, meta)
 end
 
 -- The best path fills its travel matrix a few cells at a time. The quest scan
--- stays on the job so the next frame only asks the pathing addon for more times.
+-- stays on the job so the next frame only measures more world-yard hops.
 local function continueBest(job)
     local travel = makeTravel()
     if job.solver then
