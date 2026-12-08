@@ -2,6 +2,10 @@
 -- Registers the quest log, Targets window, guide picker, and quest menu with
 -- FrameControlsManager so LT/RT can focus them. Smart Navigation walks the
 -- buttons; A selects, B backs out. Missing gamepad APIs leave the mouse UI alone.
+--
+-- Always-visible panes (quest log, Targets) register as passive: they join the
+-- LT/RT stack without claiming UI focus. Auto-focusing those HUD windows stole
+-- face buttons from StaticPopups such as EQUIP_BIND.
 
 JustLevelGamepad = JustLevelGamepad or {}
 
@@ -67,10 +71,20 @@ local function focusScroll(frame, scrollFrame)
     end
 end
 
+local function skipAutoFocus(frame)
+    local mgr = manager()
+    if mgr and mgr.SkipGamepadAutoFocus then
+        mgr:SkipGamepadAutoFocus(frame)
+    else
+        frame.skipGamepadAutoFocus = true
+    end
+end
+
 -- opts.scrollFrame: ScrollFrame Smart Navigation should scroll
 -- opts.scrollBar: optional slider used for the scroll hint
 -- opts.onClose: B / SmartNavigationCloseHandler; return true when handled
--- opts.isPopup: register as a popup when shown
+-- opts.isPopup: temporary overlay that should take focus when shown
+-- opts.passive: always-visible HUD; join LT/RT without claiming UI focus
 -- opts.keepVisibleOnBack: B only drops gamepad focus; the window stays open
 -- opts.setupFooter(footer, frame): add extra prompted bindings before Finalize
 -- opts.onFocus(frame) / opts.onUnfocus(frame): optional hooks
@@ -134,6 +148,11 @@ function JustLevelGamepad.Wire(frame, opts)
         end
         if opts.keepVisibleOnBack then
             JustLevelGamepad.Hide(self)
+            -- Stay on the LT/RT stack without reclaiming face buttons from a
+            -- StaticPopup or the world.
+            if opts.passive and self:IsShown() then
+                JustLevelGamepad.Show(self, true, true)
+            end
             return true
         end
         if self.Hide then
@@ -142,14 +161,18 @@ function JustLevelGamepad.Wire(frame, opts)
         return true
     end
 
-    if opts.isPopup and manager() and manager().DismissOnUnfocus then
+    if opts.isPopup and not opts.passive and manager() and manager().DismissOnUnfocus then
         manager():DismissOnUnfocus(frame)
     end
 
     if not frame.justLevelGamepadShowHooked then
         frame.justLevelGamepadShowHooked = true
         frame:HookScript("OnShow", function(self)
-            JustLevelGamepad.Show(self, opts.isPopup and true or false)
+            if opts.passive then
+                JustLevelGamepad.Show(self, true, true)
+            else
+                JustLevelGamepad.Show(self, opts.isPopup and true or false, false)
+            end
         end)
         frame:HookScript("OnHide", function(self)
             JustLevelGamepad.Hide(self)
@@ -157,9 +180,12 @@ function JustLevelGamepad.Wire(frame, opts)
     end
 end
 
-function JustLevelGamepad.Show(frame, isPopup)
+function JustLevelGamepad.Show(frame, isPopup, passive)
     if not frame or not JustLevelGamepad.Available() then
         return
+    end
+    if passive then
+        skipAutoFocus(frame)
     end
     manager():FrameShown(frame, isPopup and true or false)
 end

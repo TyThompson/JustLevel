@@ -5170,6 +5170,7 @@ local function buildTargets()
     if JustLevelGamepad and JustLevelGamepad.Wire then
         JustLevelGamepad.Wire(targetPane, {
             footerName = "JustLevelTargetFooter",
+            passive = true,
             keepVisibleOnBack = true,
             setupFooter = function(footer)
                 if not (GamepadSharedUtility and GamepadSharedUtility.CreatePromptedBinding and GAMEPAD_FACE_LEFT) then
@@ -5842,6 +5843,7 @@ function JustLevelUI.Init(saved, callbacks)
             footerName = "JustLevelPaneFooter",
             scrollFrame = questScroll,
             scrollBar = questSlider,
+            passive = true,
             keepVisibleOnBack = true,
             setupFooter = function(footer)
                 if not (GamepadSharedUtility and GamepadSharedUtility.CreatePromptedBinding) then
