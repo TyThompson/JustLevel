@@ -164,7 +164,22 @@ function JustLevelTravel.RunSpeed()
         return fallback
     end
     local ok, speed = pcall(GetUnitSpeed, "player")
-    if ok and type(speed) == "number" and speed > 1 then
+    if not ok then
+        return fallback
+    end
+    -- GetUnitSpeed can return a secret number while this addon tainted the
+    -- call. Comparing that number throws, and the throw kills the route score.
+    -- A speed that cannot be read stays the standing run rate.
+    if type(canaccessvalue) == "function" then
+        local allowed, readable = pcall(canaccessvalue, speed)
+        if not allowed or not readable then
+            return fallback
+        end
+    end
+    local compared, fast = pcall(function()
+        return type(speed) == "number" and speed > 1
+    end)
+    if compared and fast then
         return speed
     end
     return fallback

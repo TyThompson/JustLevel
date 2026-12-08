@@ -4599,6 +4599,40 @@ function checkTravel()
         known = known,
     })
     check("a walk is world yards over run speed", walked and math.abs(walked - (JustLevelFlights.FlightSeconds(stormwind, westfall) * 32 / 7)) < 0.05)
+    local previousSpeed = GetUnitSpeed
+    local previousAccess = canaccessvalue
+    GetUnitSpeed = function()
+        return 14
+    end
+    canaccessvalue = function()
+        return false
+    end
+    local secretWalk = JustLevelTravel.Seconds(stormwind, westfall, { faction = "Alliance" })
+    check("a secret run speed stays the standing rate", JustLevelTravel.RunSpeed() == 7)
+    check("a secret run speed still scores the walk", secretWalk and walked and math.abs(secretWalk - walked) < 0.05)
+    canaccessvalue = function()
+        error("unreadable")
+    end
+    check("a speed check that throws stays the standing rate", JustLevelTravel.RunSpeed() == 7)
+    canaccessvalue = function()
+        return true
+    end
+    check("a readable mount speed replaces the standing rate", JustLevelTravel.RunSpeed() == 14)
+    GetUnitSpeed = function()
+        return 0
+    end
+    check("standing still keeps the run rate", JustLevelTravel.RunSpeed() == 7)
+    canaccessvalue = nil
+    GetUnitSpeed = function()
+        error("tainted")
+    end
+    check("a failed speed read stays the standing rate", JustLevelTravel.RunSpeed() == 7)
+    GetUnitSpeed = function()
+        return 14
+    end
+    check("a plain speed is used when the client has no secret check", JustLevelTravel.RunSpeed() == 14)
+    GetUnitSpeed = previousSpeed
+    canaccessvalue = previousAccess
     check("a known flight beats the walk", flown and walked and flown < walked - 1)
     check("the flight is the taxi time between those roosts", flown and math.abs(flown - JustLevelFlights.FlightSeconds(stormwind, westfall)) < 0.05)
     local hordeOnly = JustLevelTravel.Seconds(stormwind, westfall, {
