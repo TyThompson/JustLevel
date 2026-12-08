@@ -576,6 +576,9 @@ local function resumeAfterFlight()
     lastRouteOrigin = nil
     lastRecalcAt = 0
     routeKey = nil
+    if JustLevelFilter and JustLevelFilter.ResetPlayerSpot then
+        JustLevelFilter.ResetPlayerSpot()
+    end
     if JustLevelData and JustLevelData.DropBuiltGuides then
         JustLevelData.DropBuiltGuides()
     elseif invalidateGuideData then
@@ -815,15 +818,36 @@ function JustLevel.Rebuild()
     if meta and meta.scoredFar then
         scoreFarPending = false
     end
-    if meta and meta.scanning then
-        -- The quest scan is still queued. Leave the list on screen.
-        if not (JustLevel.steps and JustLevel.steps[1]) then
-            JustLevel.steps = steps or {}
-            JustLevel.meta = meta
-            JustLevelUI.Show(JustLevel.steps, meta)
+    local routing = meta and meta.routing
+    if routing then
+        -- The beam's best guess changes every slice. Painting that guess makes
+        -- the log bounce while you stand still. The list stays until the score
+        -- is finished. The keep's pin can flicker the whole time.
+        local shownSteps, shownMeta = JustLevelFilter.ShownRoute(JustLevel.steps, JustLevel.meta, steps, meta)
+        local unchanged = shownSteps == JustLevel.steps
+            and JustLevel.meta
+            and JustLevel.meta.note == shownMeta.note
+            and JustLevel.meta.routing == shownMeta.routing
+        JustLevel.steps = shownSteps
+        JustLevel.meta = shownMeta
+        if not unchanged and JustLevelUI and JustLevelUI.Show then
+            JustLevelUI.Show(shownSteps, shownMeta)
+        end
+        if JustLevel.RoutingPaused() or JustLevel.HubPaused() then
+            if JustLevelData.Invalidate then
+                JustLevelData.Invalidate()
+            end
+            sayRecalc(started, "paused", label)
+            return
         end
         continueRebuild()
-        sayRecalc(started, (meta and meta.scanNote) or "still scanning", label)
+        if not unchanged and JustLevelArrow and JustLevelArrow.Refresh then
+            JustLevelArrow.Refresh()
+        end
+        if considerHeldStarter then
+            considerHeldStarter()
+        end
+        sayRecalc(started, (shownMeta and (shownMeta.scanNote or shownMeta.note)) or "still routing", label)
         return
     end
     if steps and meta and meta.guide == JustLevelGuides.DYNAMIC then
@@ -832,24 +856,14 @@ function JustLevel.Rebuild()
     JustLevel.steps = steps
     JustLevel.meta = meta
     JustLevelUI.Show(steps, meta)
-    local routing = meta and meta.routing
     local note
     if JustLevel.RoutingPaused() or JustLevel.HubPaused() then
-        if routing and JustLevelData.Invalidate then
-            JustLevelData.Invalidate()
-        end
         note = "paused"
-    elseif not routing then
+    else
         submitRoute(steps, true)
         if noteRouteOrigin then
             noteRouteOrigin()
         end
-    elseif C_Timer and C_Timer.After and not routeContinue then
-        -- The beam still owes the pathing addon some travel times. One slice per frame.
-        continueRebuild()
-        note = (meta and meta.scanNote) or "still routing"
-    elseif routing then
-        note = (meta and meta.scanNote) or "still routing"
     end
     if JustLevelArrow and JustLevelArrow.Refresh then
         JustLevelArrow.Refresh()
@@ -1114,22 +1128,10 @@ function JustLevel.StepYards(step)
 end
 
 playerWorldSpot = function()
-    local map, x, y, pos = playerMapPosition()
-    if not map or type(x) ~= "number" or type(y) ~= "number" then
-        return nil
+    if JustLevelFilter and JustLevelFilter.PlayerSpot then
+        return JustLevelFilter.PlayerSpot()
     end
-    local spot = { map = map, x = x, y = y }
-    if not (C_Map and C_Map.GetWorldPosFromMapPos and pos and CreateVector2D) then
-        return spot
-    end
-    local ok, continent, world = pcall(C_Map.GetWorldPosFromMapPos, map, pos)
-    if not ok or not world then
-        return spot
-    end
-    spot.continent = continent
-    spot.wx = world.x or world[1]
-    spot.wy = world.y or world[2]
-    return spot
+    return nil
 end
 
 movedFromRecalc = function(spot)
@@ -2602,6 +2604,9 @@ frame:SetScript("OnEvent", function(_, event, arg1)
             return
         end
         invalidateGuideData()
+        if JustLevelFilter and JustLevelFilter.ResetPlayerSpot then
+            JustLevelFilter.ResetPlayerSpot()
+        end
         JustLevel.Refresh(enteredInstance)
         if event == "PLAYER_ENTERING_WORLD" and C_Timer and C_Timer.After then
             -- Shortest Path resumes a kept journey two seconds after the
@@ -2745,6 +2750,9 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         lastRouteOrigin = nil
         lastRecalcAt = 0
         routeKey = nil
+        if JustLevelFilter and JustLevelFilter.ResetPlayerSpot then
+            JustLevelFilter.ResetPlayerSpot()
+        end
     end
     if event == "SPELLS_CHANGED" then
         -- Rebuild the open chain only when its spell was gained or lost.

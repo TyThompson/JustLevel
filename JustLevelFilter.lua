@@ -1913,6 +1913,224 @@ JustLevelFilter.RELOCATE_YARDS = 100
 -- Walking rescores stops inside this range. Farther ones wait for a quest accept.
 JustLevelFilter.NEAR_YARDS = 200
 
+-- Stormwind Keep reports another map, or no pin at all, while you stand on the
+-- king. A new reading has to stay put before it replaces the spot the route
+-- was scored from. One flicker does not.
+local STABLE_READS = 3
+local stableSpot
+local stablePending
+local stablePendingAt
+
+local function copySpot(spot)
+    if type(spot) ~= "table" then
+        return nil
+    end
+    return {
+        map = spot.map,
+        x = spot.x,
+        y = spot.y,
+        wx = spot.wx,
+        wy = spot.wy,
+        continent = spot.continent,
+    }
+end
+
+-- World yards, when both pins have them on the same continent.
+local function spotYards(a, b)
+    if type(a) ~= "table" or type(b) ~= "table" then
+        return nil
+    end
+    if type(a.wx) ~= "number" or type(a.wy) ~= "number" or type(b.wx) ~= "number" or type(b.wy) ~= "number" then
+        return nil
+    end
+    if a.continent and b.continent and a.continent ~= b.continent then
+        return nil
+    end
+    local dx = a.wx - b.wx
+    local dy = a.wy - b.wy
+    return math.sqrt(dx * dx + dy * dy)
+end
+
+local function spotFixed(spot)
+    if type(spot) ~= "table" then
+        return false
+    end
+    if type(spot.wx) == "number" and type(spot.wy) == "number" then
+        return true
+    end
+    return type(spot.x) == "number" and type(spot.y) == "number" and (spot.x ~= 0 or spot.y ~= 0)
+end
+
+local function absDelta(a, b)
+    local d = (tonumber(a) or 0) - (tonumber(b) or 0)
+    if d < 0 then
+        d = -d
+    end
+    return d
+end
+
+-- Still the same place. A keep that flips between the city map and the
+-- continent, or drops the pin, is not a walk.
+local function spotSettled(previous, spot)
+    if type(previous) ~= "table" or type(spot) ~= "table" then
+        return false
+    end
+    if not spotFixed(spot) then
+        return not spot.map or spot.map == previous.map
+    end
+    local yards = spotYards(previous, spot)
+    if yards then
+        return yards < (JustLevelFilter.RELOCATE_YARDS or 100)
+    end
+    if previous.map and spot.map == previous.map then
+        return absDelta(previous.x, spot.x) < 0.002 and absDelta(previous.y, spot.y) < 0.002
+    end
+    return false
+end
+
+local function sameReading(a, b)
+    if type(a) ~= "table" or type(b) ~= "table" or a.map ~= b.map then
+        return false
+    end
+    if type(a.wx) == "number" and type(b.wx) == "number" then
+        local dx = a.wx - b.wx
+        local dy = (a.wy or 0) - (b.wy or 0)
+        return dx * dx + dy * dy < 0.25
+    end
+    return absDelta(a.x, b.x) < 0.0001 and absDelta(a.y, b.y) < 0.0001
+end
+
+local function nowSeconds()
+    if type(GetTime) ~= "function" then
+        return nil
+    end
+    local ok, value = pcall(GetTime)
+    if ok and type(value) == "number" then
+        return value
+    end
+    return nil
+end
+
+function JustLevelFilter.ResetPlayerSpot()
+    stableSpot = nil
+    stablePending = nil
+    stablePendingAt = nil
+end
+
+-- The spot the route should trust. `spot` is this frame's raw pin.
+function JustLevelFilter.NotePlayerSpot(spot)
+    spot = copySpot(spot) or { x = 0, y = 0 }
+    if not stableSpot then
+        stableSpot = spot
+        stablePending = nil
+        stablePendingAt = nil
+        return copySpot(stableSpot)
+    end
+    -- The position API just woke up. Take the first real pin.
+    if spotFixed(spot) and not spotFixed(stableSpot) then
+        stableSpot = spot
+        stablePending = nil
+        stablePendingAt = nil
+        return copySpot(stableSpot)
+    end
+    if spotSettled(stableSpot, spot) then
+        stablePending = nil
+        stablePendingAt = nil
+        return copySpot(stableSpot)
+    end
+    local now = nowSeconds()
+    if stablePending and sameReading(stablePending.spot, spot) then
+        -- Build and the relocation check can both read the pin in one frame.
+        if now and stablePendingAt and (now - stablePendingAt) < 0.01 then
+            return copySpot(stableSpot)
+        end
+        stablePending.reads = (stablePending.reads or 1) + 1
+        stablePendingAt = now
+        if stablePending.reads >= STABLE_READS then
+            stableSpot = spot
+            stablePending = nil
+            stablePendingAt = nil
+        end
+        return copySpot(stableSpot)
+    end
+    stablePending = { spot = spot, reads = 1 }
+    stablePendingAt = now
+    return copySpot(stableSpot)
+end
+
+local function readPlayerSpot()
+    local spot = { x = 0, y = 0 }
+    if not (C_Map and C_Map.GetBestMapForUnit) then
+        return spot
+    end
+    local okMap, map = pcall(C_Map.GetBestMapForUnit, "player")
+    if not okMap then
+        return spot
+    end
+    spot.map = map
+    if not (map and C_Map.GetPlayerMapPosition) then
+        return spot
+    end
+    local okPos, pos = pcall(C_Map.GetPlayerMapPosition, map, "player")
+    if not okPos or not pos then
+        return spot
+    end
+    local x, y
+    if pos.GetXY then
+        x, y = pos:GetXY()
+    else
+        x, y = pos.x, pos.y
+    end
+    spot.x = x or 0
+    spot.y = y or 0
+    if not (C_Map.GetWorldPosFromMapPos and pos) then
+        return spot
+    end
+    local okWorld, continent, world = pcall(C_Map.GetWorldPosFromMapPos, map, pos)
+    if okWorld and type(world) == "table" then
+        spot.continent = continent
+        spot.wx = world.x or world[1]
+        spot.wy = world.y or world[2]
+    end
+    return spot
+end
+
+function JustLevelFilter.PlayerSpot()
+    return JustLevelFilter.NotePlayerSpot(readPlayerSpot())
+end
+
+-- While the beam is still searching, the list already on screen stays put.
+-- A partial route changes every slice, so painting it makes the log bounce
+-- even when the player is standing still.
+function JustLevelFilter.ShownRoute(currentSteps, currentMeta, nextSteps, nextMeta)
+    if type(nextMeta) ~= "table" or not nextMeta.routing then
+        return nextSteps, nextMeta
+    end
+    if type(currentSteps) ~= "table" or not currentSteps[1] then
+        return nextSteps, nextMeta
+    end
+    local held = {}
+    if type(currentMeta) == "table" then
+        for key, value in pairs(currentMeta) do
+            held[key] = value
+        end
+    end
+    held.note = nextMeta.note or "Scoring the best path."
+    held.routing = true
+    held.guide = held.guide or nextMeta.guide
+    if nextMeta.playerLevel then
+        held.playerLevel = nextMeta.playerLevel
+    end
+    if nextMeta.scanning then
+        held.scanning = true
+        held.scanNote = nextMeta.scanNote
+    else
+        held.scanning = nil
+        held.scanNote = nil
+    end
+    return currentSteps, held
+end
+
 -- Secure macros are capped at 255 characters. Drop the retry line when a long
 -- name would overflow, and refuse anything that still does not fit.
 local MACRO_LIMIT = 255

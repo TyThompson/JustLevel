@@ -1637,6 +1637,47 @@ check("objective lines remember a count change", JustLevelFilter.ObjectiveLinesS
     { detail = "15/15 Skeletal Warder", finished = true },
 }))
 check("relocation waits for a hundred yards", JustLevelFilter.RELOCATE_YARDS == 100)
+
+function checkStableLog()
+    JustLevelFilter.ResetPlayerSpot()
+    local king = { map = 1453, x = 0.67, y = 0.32, wx = -8840, wy = 490, continent = 0 }
+    local stood = JustLevelFilter.NotePlayerSpot(king)
+    check("the first pin is where you are standing", stood.map == 1453 and stood.wx == -8840 and stood ~= king)
+    local jitter = JustLevelFilter.NotePlayerSpot({ map = 1453, x = 0.6704, y = 0.3202, wx = -8839, wy = 491, continent = 0 })
+    check("standing still keeps the pin the route used", jitter.map == 1453 and jitter.wx == -8840)
+    local keepFlicker = JustLevelFilter.NotePlayerSpot({ map = 1415, x = 0.43, y = 0.72, wx = -8838, wy = 492, continent = 0 })
+    check("the keep reporting the continent does not move you", keepFlicker.map == 1453 and keepFlicker.wx == -8840)
+    local missing = JustLevelFilter.NotePlayerSpot({ map = 1415, x = 0, y = 0 })
+    check("a missing pin keeps the last spot", missing.map == 1453 and missing.wx == -8840)
+    local gates = { map = 1453, x = 0.66, y = 0.7, wx = -8840, wy = 490 - 180, continent = 0 }
+    local once = JustLevelFilter.NotePlayerSpot(gates)
+    local twice = JustLevelFilter.NotePlayerSpot(gates)
+    check("one jump away from the king is not a new spot", once.wx == -8840 and twice.wx == -8840)
+    local walked = JustLevelFilter.NotePlayerSpot(gates)
+    check("a place you stay in becomes the new spot", walked.map == 1453 and walked.wy == gates.wy)
+    JustLevelFilter.ResetPlayerSpot()
+    local woke = JustLevelFilter.NotePlayerSpot({ map = 1453, x = 0, y = 0 })
+    local fixed = JustLevelFilter.NotePlayerSpot(king)
+    check("the first real pin replaces an empty one", woke.map == 1453 and woke.wx == nil and fixed.wx == -8840)
+
+    local shown = { { questId = 1, title = "An Audience with the King" } }
+    local shownMeta = { guide = "dynamic", note = "The pathing addon scores these stops." }
+    local partial = { { questId = 9, title = "The Missing Diplomat" }, { questId = 1, title = "An Audience with the King" } }
+    local scoring = { guide = "dynamic", note = "Scoring the best path.", routing = true, playerLevel = 31 }
+    local heldSteps, heldMeta = JustLevelFilter.ShownRoute(shown, shownMeta, partial, scoring)
+    check("a score in progress leaves the quest log where it is", heldSteps == shown and heldSteps[1].questId == 1)
+    check("the note says the score is still running", heldMeta.note == "Scoring the best path." and heldMeta.routing and heldMeta.playerLevel == 31)
+    local againSteps, againMeta = JustLevelFilter.ShownRoute(heldSteps, heldMeta, { { questId = 2 } }, scoring)
+    check("the next slice still does not reshuffle the log", againSteps == shown and againSteps[1].questId == 1 and againMeta.note == heldMeta.note)
+    local doneSteps = { { questId = 1 }, { questId = 9 } }
+    local doneMeta = { guide = "dynamic", note = "The pathing addon scores these stops with a beam search.", routing = false }
+    local nextSteps, nextMeta = JustLevelFilter.ShownRoute(shown, heldMeta, doneSteps, doneMeta)
+    check("a finished score replaces the list once", nextSteps == doneSteps and nextMeta == doneMeta and not nextMeta.routing)
+    local firstSteps = JustLevelFilter.ShownRoute(nil, nil, partial, scoring)
+    check("the first list can appear while the first score runs", firstSteps == partial)
+    JustLevelFilter.ResetPlayerSpot()
+end
+checkStableLog()
 check("slain line names the mob", JustLevelFilter.KillTargetName("Kurzen Commando slain: 2/10") == "Kurzen Commando")
 check("kill count line names the mob", JustLevelFilter.KillTargetName("Kill 8 Riverpaw Gnolls") == "Riverpaw Gnolls")
 check("slay count line names the mob", JustLevelFilter.KillTargetName("Slay 8 Riverpaw Gnolls") == "Riverpaw Gnolls")
