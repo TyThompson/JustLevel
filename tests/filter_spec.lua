@@ -2974,6 +2974,28 @@ clock = 109
 check("a plan that never lands stops leading", JustLevelPath.Leading() == false)
 GetTime = nil
 
+clock = 400
+GetTime = function()
+    return clock
+end
+JustLevelPath.Navigate("easyfind", {
+    { map = 16, x = 0.1, y = 0.2, title = "Boars" },
+    { map = 16, x = 0.8, y = 0.9, title = "Turn in" },
+})
+gpsDest = { mapID = 16, x = 0.8, y = 0.9 }
+check("the line still up is not the new quest order", JustLevelPath.Leading() == true)
+clock = 409
+check("a reorder that never draws is given up", JustLevelPath.Leading() == false)
+JustLevelPath.Navigate("easyfind", {
+    { map = 16, x = 0.1, y = 0.2, title = "Boars" },
+    { map = 16, x = 0.8, y = 0.9, title = "Turn in" },
+})
+gpsHandlers.routeStarted({ mapID = 16, x = 0.8, y = 0.9, name = "Turn in" })
+clock = 430
+check("a drawn reorder keeps the line", JustLevelPath.Leading() == true)
+JustLevelPath.Release("easyfind")
+GetTime = nil
+
 check("turn delta takes the short way round", math.abs(JustLevelArrow.TurnDelta(0.1, math.pi * 2 - 0.1) - 0.2) < 0.0001)
 check("bearing faces the pin", math.abs(JustLevelArrow.Bearing(0, 0, 1, 0)) < 0.0001)
 local bendX, bendY = JustLevelArrow.NextBend({ 0, 0, 8, 0, 8, 12, 30, 12 }, { 0, 8, 20, 42 }, 0)
