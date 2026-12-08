@@ -1840,6 +1840,19 @@ function JustLevelFilter.ObjectiveLabel(text)
     return label
 end
 
+-- The quest log often ends an objective with a return. That return is not
+-- another goal, and leaving it on the card paints a blank row.
+function JustLevelFilter.TrimObjectiveText(text)
+    if type(text) ~= "string" then
+        return nil
+    end
+    local clean = text:gsub("^%s+", ""):gsub("%s+$", "")
+    if clean == "" then
+        return nil
+    end
+    return clean
+end
+
 function JustLevelFilter.ObjectiveDetail(text, progress)
     local counts = JustLevelFilter.KillProgressText(progress)
     local label = JustLevelFilter.ObjectiveLabel(text)
@@ -1849,10 +1862,7 @@ function JustLevelFilter.ObjectiveDetail(text, progress)
     if counts then
         return counts
     end
-    if type(text) == "string" and text ~= "" then
-        return text
-    end
-    return nil
+    return JustLevelFilter.TrimObjectiveText(text)
 end
 
 -- Every quest-log objective, in log order, including ones this stop is not
@@ -1906,15 +1916,16 @@ function JustLevelFilter.ObjectiveLinesStamp(lines)
 end
 
 -- Finished counts are green. Open counts stay in the card's detail color.
+-- A trailing return is dropped so the card does not grow a blank row.
 function JustLevelFilter.ObjectiveLineText(line)
     if type(line) == "string" then
-        return line
+        return JustLevelFilter.TrimObjectiveText(line)
     end
     if type(line) ~= "table" then
         return nil
     end
-    local detail = line.detail
-    if type(detail) ~= "string" or detail == "" then
+    local detail = JustLevelFilter.TrimObjectiveText(line.detail)
+    if not detail then
         return nil
     end
     if line.finished then

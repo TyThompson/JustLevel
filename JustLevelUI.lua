@@ -2476,7 +2476,7 @@ local function placeRange(row, yards)
     if multi and row.detail and row.textLeft and JustLevelUI.ObjectiveInset then
         row.detail:ClearAllPoints()
         row.detail:SetPoint("TOPLEFT", row, "TOPLEFT", row.textLeft, -20)
-        row.detail:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", JustLevelUI.ObjectiveInset(row), 4)
+        row.detail:SetPoint("TOPRIGHT", row, "TOPRIGHT", JustLevelUI.ObjectiveInset(row), -20)
         row.detail:SetJustifyV("TOP")
         row.detail:SetWordWrap(true)
     end
@@ -2516,8 +2516,11 @@ local function stepDetailText(step)
     return step.detail or ""
 end
 
--- One objective keeps the 36px card. Each further line adds a row of text
--- under the title, with room for the kind and XP in the top corner.
+-- Small-font pitch. The card adds the title and 4px under the last line.
+-- A taller pitch leaves a blank row, which reads as an extra return.
+JustLevelUI.OBJECTIVE_LINE = 12
+
+-- One objective keeps the 36px card.
 function JustLevelUI.ObjectiveRowHeight(count)
     count = math.floor(tonumber(count) or 1)
     if count < 1 then
@@ -2529,7 +2532,7 @@ function JustLevelUI.ObjectiveRowHeight(count)
     if count == 1 then
         return 36
     end
-    return 20 + count * 16 + 6
+    return 20 + count * JustLevelUI.OBJECTIVE_LINE + 4
 end
 
 -- How far the objective text stays clear of the kind, distance, and XP.
@@ -2594,12 +2597,34 @@ function JustLevelUI.ShowsAllObjectives(step, seen)
 end
 
 function JustLevelUI.StepObjectiveLines(step, full)
-    local function single()
-        local text = stepDetailText(step)
-        if text == "" then
-            return {}
+    local lines = {}
+    -- One log string can still carry a return. Each piece is its own row,
+    -- and a piece that is only the return is not a row.
+    local function push(text)
+        text = JustLevelFilter.TrimObjectiveText(text)
+        if not text then
+            return
         end
-        return { text }
+        local startAt = 1
+        while startAt <= #text and #lines < 12 do
+            local stop = string.find(text, "\n", startAt, true)
+            local piece
+            if stop then
+                piece = string.sub(text, startAt, stop - 1)
+                startAt = stop + 1
+            else
+                piece = string.sub(text, startAt)
+                startAt = #text + 1
+            end
+            if piece ~= "" then
+                lines[#lines + 1] = piece
+            end
+        end
+    end
+    local function single()
+        lines = {}
+        push(stepDetailText(step))
+        return lines
     end
     if not step or not full then
         return single()
@@ -2617,15 +2642,11 @@ function JustLevelUI.StepObjectiveLines(step, full)
     if type(source) ~= "table" or #source < 2 then
         return single()
     end
-    local lines = {}
     for i = 1, #source do
         if #lines >= 12 then
             break
         end
-        local text = JustLevelFilter.ObjectiveLineText(source[i])
-        if text and text ~= "" then
-            lines[#lines + 1] = text
-        end
+        push(JustLevelFilter.ObjectiveLineText(source[i]))
     end
     if #lines < 2 then
         return single()
@@ -3274,7 +3295,7 @@ local function placeRowText(row, skipped, yards, withIcon)
     if lines > 1 then
         row.title:SetPoint("TOPRIGHT", row.kind, "TOPLEFT", -8, 0)
         row.detail:SetPoint("TOPLEFT", row, "TOPLEFT", left, -20)
-        row.detail:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", JustLevelUI.ObjectiveInset(row), 4)
+        row.detail:SetPoint("TOPRIGHT", row, "TOPRIGHT", JustLevelUI.ObjectiveInset(row), -20)
         row.detail:SetJustifyV("TOP")
         row.detail:SetWordWrap(true)
         if row.icon and withIcon then
