@@ -2,8 +2,9 @@
 -- Quest facts come from QuestieDB. When Questie has finished its own scan, its
 -- available set is used, then checked against prerequisites. Until then the
 -- database picks the closest quest in range.
--- Travel seconds come from world yards. HereBeDragons-2.0 places the pin,
--- and C_Map does it when that library does not know a Forever map.
+-- Travel seconds come from world yards. The client map places the pin, so the
+-- score matches the distance on the row. HereBeDragons places a pin the client
+-- does not know.
 -- A known flight or an EasyFind boat can beat the walk. The pathing addon
 -- draws the closest step. It is not asked how long the walk would take.
 
@@ -306,25 +307,22 @@ local function sameMapYards(origin, step)
 end
 
 local function yardsApart(origin, step)
+    local yards
     if JustLevelTravel and JustLevelTravel.Yards then
-        return JustLevelTravel.Yards(origin, step)
+        yards = JustLevelTravel.Yards(origin, step)
+    elseif type(origin) == "table" and type(step) == "table"
+        and type(origin.wx) == "number" and type(origin.wy) == "number" then
+        local point = worldPoint(step.map, step.x, step.y)
+        if point and not (origin.continent and point.continent and origin.continent ~= point.continent) then
+            local dx = origin.wx - point.wx
+            local dy = origin.wy - point.wy
+            yards = math.sqrt(dx * dx + dy * dy)
+        end
     end
-    if type(origin) ~= "table" or type(step) ~= "table" then
-        return nil
+    if type(yards) == "number" then
+        return yards
     end
-    if type(origin.wx) ~= "number" or type(origin.wy) ~= "number" then
-        return nil
-    end
-    local point = worldPoint(step.map, step.x, step.y)
-    if not point then
-        return nil
-    end
-    if origin.continent and point.continent and origin.continent ~= point.continent then
-        return nil
-    end
-    local dx = origin.wx - point.wx
-    local dy = origin.wy - point.wy
-    return math.sqrt(dx * dx + dy * dy)
+    return sameMapYards(origin, step)
 end
 
 local function selectedPath()
@@ -663,22 +661,7 @@ local function areaIsDungeon(areaId)
 end
 
 local function closestPlace(list, origin)
-    local best, bestScore
-    for i = 1, #list do
-        local place = list[i]
-        local score
-        if origin.map and place.map == origin.map and origin.x then
-            local dx = place.x - origin.x
-            local dy = place.y - (origin.y or 0)
-            score = dx * dx + dy * dy
-        else
-            score = 10 + i * 0.0001
-        end
-        if not best or score < bestScore then
-            best, bestScore = place, score
-        end
-    end
-    return best
+    return JustLevelFilter.ClosestPlace(list, origin)
 end
 
 local function choosePlace(places, origin)

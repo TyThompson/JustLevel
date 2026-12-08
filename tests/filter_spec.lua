@@ -5550,6 +5550,8 @@ function checkTravel()
 
     local elwynnA = { map = 1429, x = 0.2, y = 0.4 }
     local elwynnB = { map = 1429, x = 0.5, y = 0.4 }
+    C_Map = nil
+    CreateVector2D = nil
     JustLevelTravel.Reset()
     hbdCalls.zone = 0
     local pinSeconds = JustLevelTravel.Seconds(elwynnA, elwynnB, { speed = 7 })
@@ -5569,6 +5571,63 @@ function checkTravel()
     local customB = { map = 9001, x = 0.4, y = 0.2 }
     local customSeconds = JustLevelTravel.Seconds(customA, customB, { speed = 7 })
     check("a custom map falls back to the client", customSeconds and math.abs(customSeconds - (30 / 7)) < 0.001)
+
+    -- Coldridge is next to the character. HereBeDragons reports that pin as the
+    -- long walk and Ironforge as the short one. The row uses the client, so the
+    -- route has to as well.
+    hbd.GetWorldCoordinatesFromZone = function(_, _, _, map)
+        hbdCalls.zone = hbdCalls.zone + 1
+        if map == 1426 then
+            return 9000, 9000, 0
+        end
+        if map == 1455 then
+            return 3100, 7400, 0
+        end
+        if map == 9001 then
+            return nil
+        end
+        if map == 1429 then
+            return 1000, 2000, 0
+        end
+        return nil
+    end
+    C_Map = {
+        GetWorldPosFromMapPos = function(map, vec)
+            local x = vec and vec.x or 0
+            local y = vec and vec.y or 0
+            if map == 1426 then
+                return 0, { x = x * 10000, y = y * 10000 }
+            end
+            if map == 1455 then
+                return 0, { x = 8000, y = 8000 }
+            end
+            return 7, { x = x * 100, y = y * 100 }
+        end,
+    }
+    JustLevelTravel.Reset()
+    local coldridge = { map = 1426, x = 0.30, y = 0.74, wx = 3000, wy = 7400, continent = 0 }
+    local besideYou = { map = 1426, x = 0.3018, y = 0.74 }
+    local ironforge = { map = 1455, x = 0.55, y = 0.48 }
+    local besideYards = JustLevelTravel.Yards(coldridge, besideYou)
+    local ironYards = JustLevelTravel.Yards(coldridge, ironforge)
+    check("the quest beside you stays closer than Ironforge",
+        besideYards and ironYards and besideYards < 50 and ironYards > 1000 and besideYards < ironYards)
+    local besideSeconds = JustLevelTravel.Seconds(coldridge, besideYou, { speed = 7 })
+    local ironSeconds = JustLevelTravel.Seconds(coldridge, ironforge, { speed = 7 })
+    check("the walk to the quest beside you is the shorter one",
+        besideSeconds and ironSeconds and besideSeconds < ironSeconds)
+    local giver = JustLevelFilter.ClosestPlace({
+        { map = 1455, x = 0.55, y = 0.48 },
+        { map = 1426, x = 0.3018, y = 0.74 },
+    }, { map = 9999, x = 0.5, y = 0.5, wx = 3000, wy = 7400, continent = 0 })
+    check("the nearest giver wins when an earlier spawn is across the world",
+        giver and giver.map == 1426)
+    local sameMap = JustLevelFilter.ClosestPlace({
+        { map = 1426, x = 0.90, y = 0.90 },
+        { map = 1426, x = 0.3018, y = 0.74 },
+    }, coldridge)
+    check("a same-map giver still prefers the pin you are standing on",
+        sameMap and sameMap.x == 0.3018)
 
     local east = { map = 9101, x = 0.5, y = 0.5, wx = 0, wy = 0, continent = 0 }
     local west = { map = 9102, x = 0.5, y = 0.5, wx = 500, wy = 0, continent = 1 }
