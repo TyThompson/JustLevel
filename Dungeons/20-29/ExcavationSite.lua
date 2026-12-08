@@ -5,9 +5,11 @@ JustLevelGuides.DefineDungeon({
     aliases = { "excavation", "excavation site", "whelgar" },
     minLevel = 26,
     maxLevel = 31,
-    areas = { 16732 },
+    -- 17732 is Excavation Site: Wetlands. The others are rooms inside it.
+    areas = { 17732, 16877, 16880 },
     outside = {
-        95663, 484, 469, 276, 277, 275, 463, 95647,
+        -- Lost in the Thicket Things is finished inside.
+        95663, 484, 469, 276, 277, 275, 463,
     },
     entrances = {
         { map = 1437, x = 0.4779, y = 0.5616, where = "the hill above Whelgar's Excavation" },

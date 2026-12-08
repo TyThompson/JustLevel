@@ -5,7 +5,7 @@ JustLevelGuides.DefineDungeon({
     aliases = { "kroldok", "krol'dok", "krol dok", "stronghold" },
     minLevel = 40,
     maxLevel = 45,
-    areas = { 16842 },
+    areas = { 17780 },
     entrances = {
         { map = 2548, x = 0.3745, y = 0.373, where = "the Riverglades" },
     },

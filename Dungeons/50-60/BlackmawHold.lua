@@ -5,7 +5,8 @@ JustLevelGuides.DefineDungeon({
     aliases = { "blackmaw", "blackmaw hold" },
     minLevel = 55,
     maxLevel = 60,
-    areas = { 16554 },
+    -- 1216 is Blackmaw Hold. The others are rooms inside it.
+    areas = { 1216, 17311, 17312 },
     entrances = {
         { map = 1447, x = 0.3858, y = 0.3322, where = "the furbolg gates in Azshara" },
     },
