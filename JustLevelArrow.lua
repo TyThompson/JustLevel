@@ -39,6 +39,11 @@ local function pathingId()
     return "spf"
 end
 
+local function contextTax()
+    local saved = db()
+    return saved and saved.contextSwitchYards
+end
+
 -- Shorter signed turn from a to b, in (-pi, pi].
 function JustLevelArrow.TurnDelta(to, from)
     return (to - from + PI) % TWO_PI - PI
@@ -251,12 +256,23 @@ local function placeFromGuidance()
     if type(title) ~= "string" then
         title = guidance.title
     end
+    -- The last waypoint is the stop the arrow is walking toward. The point
+    -- itself may only be the next bend, still in this zone.
+    local destMap = point.map
+    local waypoints = guidance.waypoints
+    if type(waypoints) == "table" then
+        local last = waypoints[#waypoints]
+        if type(last) == "table" and type(last.map) == "number" then
+            destMap = last.map
+        end
+    end
     return {
         map = point.map,
         x = point.x,
         y = point.y,
         title = type(title) == "string" and title or nil,
         source = "spf",
+        destMap = destMap,
     }
 end
 
@@ -321,6 +337,7 @@ local function placeFromEasyFind()
                     y = found.y,
                     title = type(found.name) == "string" and found.name or nil,
                     source = "easyfind",
+                    destMap = found.mapID,
                 }
             end
         end
@@ -333,6 +350,7 @@ local function placeFromEasyFind()
             y = y,
             title = dest and dest.title or nil,
             source = "easyfind",
+            destMap = dest and dest.map or nil,
         }
     end
     return dest
@@ -351,20 +369,8 @@ local function titleFromSteps(steps)
     return nil
 end
 
-function JustLevelArrow.AimPlace(steps, pathing)
-    pathing = pathing or pathingId()
-    local place
-    if pathing == "spf" then
-        place = placeFromGuidance()
-    elseif pathing == "easyfind" then
-        place = placeFromEasyFind()
-    end
-    if place then
-        if not place.title then
-            place.title = titleFromSteps(steps)
-        end
-        return place
-    end
+-- The quest log's first place the arrow can walk to.
+local function stepPlace(steps)
     if type(steps) ~= "table" then
         return nil
     end
@@ -380,6 +386,50 @@ function JustLevelArrow.AimPlace(steps, pathing)
         end
     end
     return nil
+end
+
+-- A context switch tax already chose that step over a nearer pin in another
+-- zone. Guidance aimed at the other zone would pull the arrow off the quest
+-- log. A cave counts as the zone around it. A bend on the way to the chosen
+-- step stays.
+local function guidanceLeaves(place, steps, taxYards)
+    if not (JustLevelFilter and JustLevelFilter.ClampContextSwitch) then
+        return false
+    end
+    if JustLevelFilter.ClampContextSwitch(taxYards) <= 0 then
+        return false
+    end
+    if type(place) ~= "table" or type(place.destMap) ~= "number" then
+        return false
+    end
+    local step = stepPlace(steps)
+    if not step or type(step.map) ~= "number" then
+        return false
+    end
+    if JustLevelFilter.LeavesZone then
+        return JustLevelFilter.LeavesZone({ map = step.map }, { map = place.destMap })
+    end
+    return place.destMap ~= step.map
+end
+
+function JustLevelArrow.AimPlace(steps, pathing, taxYards)
+    pathing = pathing or pathingId()
+    local place
+    if pathing == "spf" then
+        place = placeFromGuidance()
+    elseif pathing == "easyfind" then
+        place = placeFromEasyFind()
+    end
+    if place and guidanceLeaves(place, steps, taxYards) then
+        place = nil
+    end
+    if place then
+        if not place.title then
+            place.title = titleFromSteps(steps)
+        end
+        return place
+    end
+    return stepPlace(steps)
 end
 
 local function formatYards(yards)
@@ -567,7 +617,7 @@ function JustLevelArrow._Paint(elapsed)
         hideFrame("off")
         return
     end
-    local place = JustLevelArrow.AimPlace(JustLevel and JustLevel.steps, pathingId())
+    local place = JustLevelArrow.AimPlace(JustLevel and JustLevel.steps, pathingId(), contextTax())
     if not place then
         hideFrame("no step")
         return
@@ -681,7 +731,7 @@ end
 
 function JustLevelArrow.Status()
     local steps = JustLevel and JustLevel.steps
-    local place = JustLevelArrow.AimPlace(steps, pathingId())
+    local place = JustLevelArrow.AimPlace(steps, pathingId(), contextTax())
     local stepCount = 0
     local mapped = 0
     if type(steps) == "table" then

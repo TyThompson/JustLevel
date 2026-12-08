@@ -284,14 +284,15 @@ end
 -- first place. The next refresh sends whatever step 1 is then.
 -- EasyFind plans a multi-stop trip in quest-log order. The score already
 -- picked the closest legal step, so the GPS only walks that one.
+-- A context switch tax made the same choice for the quest log. The arrow
+-- follows that step instead of a nearer pin in another zone.
 local function routeStopLimit()
     local guide = JustLevel.meta and JustLevel.meta.guide
-    if guide and JustLevelGuides.DungeonById and JustLevelGuides.DungeonById(guide) then
+    local pinned = guide and JustLevelGuides.DungeonById and JustLevelGuides.DungeonById(guide)
+    if pinned or (JustLevelPath.OneStep and JustLevelPath.OneStep(selectedPath())) then
         return 1
     end
-    if JustLevelPath.OneStep and JustLevelPath.OneStep(selectedPath()) then
-        return 1
-    end
+    return JustLevelFilter.GuidedStopLimit(JustLevelDB and JustLevelDB.contextSwitchYards)
 end
 
 -- EasyFind's target button wants the creature's name. Shortest Path uses the npc id.
