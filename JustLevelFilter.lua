@@ -1534,19 +1534,11 @@ local function macroName(name)
 end
 
 -- Whether a scanned mob is still worth a kill click.
--- `denied` is UnitIsTapDenied: true means another group tagged it, false means
--- it is untagged, tagged by us, or a shared tap. A mob can already be in
--- combat and still be false, so combat is ignored once the tap is known.
--- When `denied` is nil the tap could not be read. An idle mob is kept then,
--- and one already in combat is left alone.
-function JustLevelFilter.Untapped(denied, inCombat)
-    if denied == true then
-        return false
-    end
-    if denied == false then
-        return true
-    end
-    return inCombat ~= true
+-- `denied` is true when another group tagged it. false means it is untagged,
+-- tagged by us, or a shared tap. nil means the tap could not be read, and the
+-- mob is still taken: being in combat is not the same as being tagged.
+function JustLevelFilter.Untapped(denied)
+    return denied ~= true
 end
 
 -- Lower `distance` is closer, in yards when the client could measure it.
@@ -1741,8 +1733,10 @@ local MACRO_LIMIT = 255
 
 -- Skull is raid icon 8; star is 1. /tm is the client's marker command, and
 -- !n puts the icon on without toggling it off. harm marks a kill; noharm
--- marks a friendly turn-in, pickup, or talk NPC.
+-- marks a friendly turn-in, pickup, or talk NPC. A dead target loses the
+-- skull before the next mob is taken, including during combat.
 local SKULL_MARK = "/tm [@target,harm,nodead] !8"
+local CLEAR_DEAD_SKULL = "/tm [@target,dead] 0"
 local STAR_MARK = "/tm [@target,noharm,nodead] !1"
 
 -- Click the turn-in, pickup, or talk row to select that NPC and mark a
@@ -1768,6 +1762,7 @@ function JustLevelFilter.KillTargetMacro(name, keep)
     local function build(retry)
         local lines = {}
         if not keep then
+            lines[#lines + 1] = CLEAR_DEAD_SKULL
             lines[#lines + 1] = "/cleartarget [nocombat][dead]"
         end
         lines[#lines + 1] = "/targetexact " .. name
@@ -1795,7 +1790,7 @@ function JustLevelFilter.KillPlateMacro(unit)
     if type(unit) ~= "string" or not unit:match("^nameplate%d+$") then
         return nil
     end
-    local text = "/cleartarget [nocombat][dead]\n/target " .. unit .. "\n/cleartarget [dead]\n" .. SKULL_MARK
+    local text = CLEAR_DEAD_SKULL .. "\n/cleartarget [nocombat][dead]\n/target " .. unit .. "\n/cleartarget [dead]\n" .. SKULL_MARK
     if #text > MACRO_LIMIT then
         return nil
     end
@@ -1833,24 +1828,14 @@ function JustLevelFilter.RetakeTargetMacro(unit)
     return text
 end
 
--- The secure button has to run something. This leaves the current target
--- alone, so a click does not pick a mob the scan already rejected.
-function JustLevelFilter.HoldTargetMacro()
-    return "/cleartarget [noexists]"
-end
-
 -- `plate` is a scanned unit that is still free to credit.
 -- `denied` means the current target is this name and someone else tagged it.
--- `seen` means a nameplate of this name was up, even if none of them were free.
-function JustLevelFilter.KillPress(name, plate, denied, seen, keep)
+function JustLevelFilter.KillPress(name, plate, denied, keep)
     if denied then
         if type(plate) == "string" and plate ~= "" then
             return JustLevelFilter.RetakeTargetMacro(plate) or JustLevelFilter.ReleaseTargetMacro()
         end
         return JustLevelFilter.ReleaseTargetMacro()
-    end
-    if seen and (type(plate) ~= "string" or plate == "") then
-        return JustLevelFilter.HoldTargetMacro()
     end
     return JustLevelFilter.KillClick(name, (not keep) and plate or nil, keep and true or false)
 end

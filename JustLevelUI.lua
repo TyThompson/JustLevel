@@ -1720,8 +1720,7 @@ local function killPressMacro(name)
     local row = board and board.byName and board.byName[name]
     local plate = row and row.unit
     local denied = JustLevel and JustLevel.TargetIsTapDenied and JustLevel.TargetIsTapDenied(name)
-    local seen = board and board.seenByName and board.seenByName[name] and true or false
-    return JustLevelFilter.KillPress(name, plate, denied and true or false, seen, livingName(name))
+    return JustLevelFilter.KillPress(name, plate, denied and true or false, livingName(name))
 end
 
 local function releaseDeniedTarget()
@@ -1744,6 +1743,13 @@ local function progressDone(step)
     return cur and max and max > 0 and cur >= max or false
 end
 
+local function portraitInset(button)
+    if button.portrait and button.portrait:IsShown() then
+        return (button:GetHeight() or 36) + 6
+    end
+    return nil
+end
+
 local function layoutTargetText(button, kill, progress, done)
     button.nameText:ClearAllPoints()
     button.actionText:ClearAllPoints()
@@ -1755,9 +1761,15 @@ local function layoutTargetText(button, kill, progress, done)
         button:SetHeight(32)
         button.icon:SetSize(22, 22)
         button.icon:SetTexture(TARGET_ICON)
-        button.icon:Show()
+        local inset = portraitInset(button)
+        if inset then
+            button.icon:Hide()
+            button.portrait:SetWidth(button:GetHeight() or 32)
+        else
+            button.icon:Show()
+        end
         button.nameText:SetTextColor(1, 0.82, 0)
-        button.nameText:SetPoint("LEFT", 34, 0)
+        button.nameText:SetPoint("LEFT", inset or 34, 0)
         if progress and progress ~= "" then
             button.countText:SetText(progress)
             button.countText:Show()
@@ -1777,9 +1789,17 @@ local function layoutTargetText(button, kill, progress, done)
     button:SetHeight(36)
     button.icon:SetSize(24, 24)
     button.nameText:SetTextColor(1, 1, 1)
-    button.nameText:SetPoint("LEFT", 36, 6)
+    local inset = portraitInset(button)
+    if inset then
+        button.icon:Hide()
+        button.portrait:SetWidth(button:GetHeight() or 36)
+    elseif button.npcIcon then
+        button.icon:SetTexture(button.npcIcon)
+        button.icon:Show()
+    end
+    button.nameText:SetPoint("LEFT", inset or 36, 6)
     button.nameText:SetPoint("RIGHT", -8, 6)
-    button.actionText:SetPoint("LEFT", 36, -8)
+    button.actionText:SetPoint("LEFT", inset or 36, -8)
     button.actionText:SetPoint("RIGHT", -8, -8)
     button.actionText:SetTextColor(0.55, 0.55, 0.55)
     button.actionText:Show()
@@ -1791,6 +1811,77 @@ local function clearKillRow(button)
     button.killName = nil
     button.killProgress = nil
     button.killDone = nil
+    button.npcIcon = nil
+end
+
+local function unitForPortrait(name, prefer)
+    if type(name) ~= "string" or name == "" or not UnitExists or not UnitName then
+        return nil
+    end
+    if type(prefer) == "string" and prefer:match("^nameplate%d+$") and UnitExists(prefer) and UnitName(prefer) == name then
+        return prefer
+    end
+    if UnitExists("target") and UnitName("target") == name then
+        return "target"
+    end
+    if UnitExists("mouseover") and UnitName("mouseover") == name then
+        return "mouseover"
+    end
+    for i = 1, 40 do
+        local unit = "nameplate" .. i
+        if UnitExists(unit) and UnitName(unit) == name then
+            return unit
+        end
+    end
+    return nil
+end
+
+local function applyPortrait(button, unit)
+    local portrait = button.portrait
+    if not portrait then
+        return
+    end
+    local was = portrait:IsShown()
+    local show = false
+    if unit and UnitExists(unit) and SetPortraitTexture then
+        portrait:SetVertexColor(1, 1, 1, 1)
+        local ok = pcall(SetPortraitTexture, portrait, unit)
+        show = ok and true or false
+    end
+    if show then
+        portrait:Show()
+    else
+        portrait:Hide()
+    end
+    if was == portrait:IsShown() then
+        if show then
+            portrait:SetWidth(button:GetHeight() or 36)
+        end
+        return
+    end
+    if button.mode == "kill" then
+        layoutTargetText(button, true, button.killProgress, button.killDone)
+    elseif button:IsShown() then
+        layoutTargetText(button, false)
+    end
+end
+
+local function refreshTargetPortraits(board)
+    for i = 1, #targetButtons do
+        local button = targetButtons[i]
+        if not button:IsShown() then
+            if button.portrait then
+                button.portrait:Hide()
+            end
+        else
+            local name = button.killName
+            if type(name) ~= "string" or name == "" then
+                name = button.nameText and button.nameText:GetText()
+            end
+            local row = board and name and board.byName and board.byName[name]
+            applyPortrait(button, unitForPortrait(name, row and row.unit))
+        end
+    end
 end
 
 local function killSignature(state)
@@ -1876,6 +1967,7 @@ local function applySecure()
                 local progress = board.progressByName and board.progressByName[name]
                 local done = board.doneByName and board.doneByName[name]
                 button.mode = "kill"
+                button.npcIcon = nil
                 button.killName = name
                 button.killProgress = progress
                 button.killDone = done
@@ -1907,6 +1999,7 @@ local function applySecure()
             if macro then
                 button:SetAttribute("type", "macro")
                 button:SetAttribute("macrotext", macro)
+                button.npcIcon = target.icon
                 button.nameText:SetText(target.name)
                 local action = "Talk"
                 if step.kind == "kill" then
@@ -1950,6 +2043,7 @@ local function applySecure()
         end
         syncCycleTarget(cycleRows)
     end
+    refreshTargetPortraits(board)
     killSigCache = killSignature(board)
     if itemButton then
         if step and step.item and step.item.name then
@@ -2572,6 +2666,7 @@ function JustLevelUI.RefreshKillWindow()
     if board and not combatLocked() and JustLevel.ClearTapDeniedTarget then
         JustLevel.ClearTapDeniedTarget(board.names)
     end
+    refreshTargetPortraits(board)
     local sig = killSignature(board)
     if sig == killSigCache then
         return
@@ -3859,6 +3954,11 @@ local function buildTargets()
         local button = CreateFrame("Button", "JustLevelTarget" .. i, targetPane, "SecureActionButtonTemplate,BackdropTemplate")
         button:SetHeight(36)
         paint(button, 0.1, 0.1, 0.11, 0.94)
+        button.portrait = button:CreateTexture(nil, "BACKGROUND")
+        button.portrait:SetPoint("TOPLEFT", 0, 0)
+        button.portrait:SetPoint("BOTTOMLEFT", 0, 0)
+        button.portrait:SetWidth(36)
+        button.portrait:Hide()
         button.icon = button:CreateTexture(nil, "ARTWORK")
         button.icon:SetSize(24, 24)
         button.icon:SetPoint("LEFT", 6, 0)
@@ -3913,7 +4013,7 @@ local function buildTargets()
                     GameTooltip:AddLine(progress, 1, 1, 1)
                 end
                 GameTooltip:AddLine("Target the nearest untapped one and mark it with a skull.", 0.8, 0.8, 0.8, true)
-                GameTooltip:AddLine("A tagged one is dropped, and its mark is cleared.", 0.8, 0.8, 0.8, true)
+                GameTooltip:AddLine("A dead one loses its skull. A tagged one is dropped.", 0.8, 0.8, 0.8, true)
                 GameTooltip:Show()
                 return
             end
