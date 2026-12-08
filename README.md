@@ -43,7 +43,7 @@ The window opens at a third of the screen. Drag the triangle in the bottom right
 - `/jl arrow` toggles the pathing arrow. `/jl arrow status` says why it is hidden.
 - `/jl escort`, `/jl repeat`, `/jl pvp`, and `/jl elite` toggle those quests. `/jl group` toggles elite and group quests too. `/jl dungeon` selects every instance or none. `/jl attune` toggles attunement chains.
 - `/jl grab` and `/jl complete` toggle accepting and turning in recommended quests.
-- `/jl theme` lists the quest log colors. `/jl theme horde` sets one.
+- `/jl theme` lists the colors for the quest log and the Targets window. `/jl theme horde` sets one.
 - `/jl fade N` sets both window transparencies (0–100).
 - `/jl recalc` scores the route now. Key Bindings → JustLevel → Recalculate route does the same thing.
 - Key Bindings → JustLevel → Cycle targets steps through the Targets window. The same name again takes the next mob.
