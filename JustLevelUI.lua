@@ -1642,6 +1642,29 @@ function skip.layout()
     return height
 end
 
+-- The quest item is a secure button stuck to the right of the quest log.
+-- ClearAllPoints and SetPoint on it are protected in combat and raise
+-- ADDON_ACTION_BLOCKED. A finished quest slides the log every frame, including
+-- in combat. The anchor never changes, so a button already sitting there
+-- needs no call. One that still needs that spot waits until combat ends.
+-- IsProtected is not consulted: that button is secure because it was created
+-- that way, and the return can be a secret the addon is not allowed to test.
+function JustLevelUI.ItemButtonAnchorAction(anchor, inCombat)
+    anchor = type(anchor) == "table" and anchor or {}
+    local count = tonumber(anchor.count) or 0
+    local x = tonumber(anchor.x) or 0
+    local y = tonumber(anchor.y) or 0
+    if count == 1 and anchor.sameParent and anchor.point == "TOPLEFT"
+        and anchor.relativePoint == "TOPRIGHT"
+        and math.abs(x - 8) < 0.5 and math.abs(y + 50) < 0.5 then
+        return "keep"
+    end
+    if inCombat then
+        return "defer"
+    end
+    return "place"
+end
+
 local function layout()
     if not pane then
         return
@@ -1694,9 +1717,35 @@ local function layout()
         questContent:SetHeight(math.max(1, -(endY or -2)))
         updateQuestScroll()
     end
-    if itemButton and canMove(itemButton) then
-        itemButton:ClearAllPoints()
-        itemButton:SetPoint("TOPLEFT", pane, "TOPRIGHT", 8, -50)
+    if itemButton then
+        local point, relativeTo, relativePoint, x, y
+        local count = 0
+        if itemButton.GetPoint then
+            point, relativeTo, relativePoint, x, y = itemButton:GetPoint(1)
+        end
+        if itemButton.GetNumPoints then
+            count = itemButton:GetNumPoints() or 0
+        elseif point then
+            count = 1
+        end
+        local sameParent = relativeTo == pane
+        if not sameParent and type(relativeTo) == "string" and pane and pane.GetName then
+            sameParent = relativeTo == pane:GetName()
+        end
+        local action = JustLevelUI.ItemButtonAnchorAction({
+            count = count,
+            sameParent = sameParent,
+            point = point,
+            relativePoint = relativePoint,
+            x = x,
+            y = y,
+        }, combatLocked())
+        if action == "place" then
+            itemButton:ClearAllPoints()
+            itemButton:SetPoint("TOPLEFT", pane, "TOPRIGHT", 8, -50)
+        elseif action == "defer" then
+            secureDirty = true
+        end
     end
     layoutTargets()
 end
