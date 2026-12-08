@@ -7,7 +7,8 @@ JustLevelGuides.DefineDungeon({
     maxLevel = 46,
     areas = { 722 },
     outside = {
-        3523, 6522,
+        -- The scroll from Razorfen Kraul, turned in before this door. Scourge of the Downs starts inside.
+        6522,
     },
     entrances = {
         { map = 1413, x = 0.49, y = 0.939, where = "the Southern Barrens" },

@@ -1553,7 +1553,25 @@ check("the scarlet chain starts at brother anton", (function()
 end)())
 check("the hall chain keeps the underground map", (function()
     local hall = JustLevelGuides.DungeonById("hall-of-thanes")
-    return hall.outside[96391] and hall.outside[96408]
+    return hall.outside[96391] and not hall.outside[96408]
+end)())
+check("scourge of the downs is finished inside", (function()
+    local downs = JustLevelGuides.DungeonById("rfd")
+    return downs.outside[6522] and not downs.outside[3523]
+end)())
+check("lost in the thicket is finished inside", (function()
+    local dig = JustLevelGuides.DungeonById("excavation-site")
+    return dig.areaSet[17732] and dig.outside[95663] and not dig.outside[95647]
+end)())
+check("forever dungeon zones match the game files", (function()
+    local ruins = JustLevelGuides.DungeonById("ruins-of-lordaeron")
+    local krol = JustLevelGuides.DungeonById("kroldok")
+    local hold = JustLevelGuides.DungeonById("blackmaw")
+    local terrace = JustLevelGuides.DungeonById("shapers-terrace")
+    return ruins.areaSet[153] and ruins.areaSet[16612] and not ruins.areaSet[16611]
+        and krol.areaSet[17780] and not krol.areaSet[16842]
+        and hold.areaSet[1216] and hold.areaSet[17311] and not hold.areaSet[16554]
+        and terrace.areaSet[16985] and terrace.areaSet[16619] and not terrace.areaSet[16667]
 end)())
 check("onyxia attunement stays off the dungeon chains",
     not JustLevelGuides.DungeonById("brd").outside[4182]

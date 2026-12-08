@@ -7,7 +7,9 @@ JustLevelGuides.DefineDungeon({
     maxLevel = 18,
     areas = { 16919 },
     outside = {
-        96391, 96408,
+        -- Underground Map. A Visitor to Dun Morogh is a Dun Morogh quest, not this chain.
+        -- Old Ironforge Incursion is finished inside.
+        96391,
     },
     entrances = {
         { map = 1455, x = 0.2763, y = 0.4783, where = "Old Ironforge" },
