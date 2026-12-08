@@ -1126,6 +1126,71 @@ check("reveal pulls a right-hand tab into view", JustLevelUI.ScrollToReveal({ 10
 check("reveal pulls a left-hand tab into view", JustLevelUI.ScrollToReveal({ 100, 100, 100 }, 0, 150, 150, 1) == 0)
 check("reveal leaves a visible tab in place", JustLevelUI.ScrollToReveal({ 100, 100, 100 }, 0, 20, 250, 2) == 20)
 
+do
+    local original = { "a", "b", "c" }
+    local moved = JustLevelUI.MoveTab(original, 1, 3)
+    check("moving a tab returns the new order", sameList(moved, { "b", "c", "a" }))
+    check("moving a tab leaves the old list alone", sameList(original, { "a", "b", "c" }))
+end
+check("moving a tab to the front shifts the rest", sameList(JustLevelUI.MoveTab({ "a", "b", "c", "d" }, 4, 1), { "d", "a", "b", "c" }))
+check("moving a tab to the end shifts the rest", sameList(JustLevelUI.MoveTab({ "a", "b", "c", "d" }, 2, 4), { "a", "c", "d", "b" }))
+check("the same slot keeps the tab list", sameList(JustLevelUI.MoveTab({ "a", "b" }, 1, 1), { "a", "b" }))
+check("a bad slot keeps the tab list", sameList(JustLevelUI.MoveTab({ "a", "b" }, 1, 5), { "a", "b" }))
+check("a missing tab list is empty", sameList(JustLevelUI.MoveTab(nil, 1, 2), {}))
+check("one tab has nothing to reorder", sameList(JustLevelUI.MoveTab({ "a" }, 1, 1), { "a" }))
+
+check("the pointer stays on the grabbed tab before the next center", JustLevelUI.TabDropIndex({ 100, 100, 100 }, 0, 149, 1) == 1)
+check("the pointer takes the next tab at its center", JustLevelUI.TabDropIndex({ 100, 100, 100 }, 0, 150, 1) == 2)
+check("the pointer takes the last tab at its center", JustLevelUI.TabDropIndex({ 100, 100, 100 }, 0, 250, 1) == 3)
+check("a tab dropped on itself stays", JustLevelUI.TabDropIndex({ 100, 100, 100 }, 0, 150, 2) == 2)
+check("passing the previous center moves the tab left", JustLevelUI.TabDropIndex({ 100, 100, 100 }, 0, 50, 3) == 1)
+check("just short of the next center stays put", JustLevelUI.TabDropIndex({ 100, 100 }, 4, 153, 1) == 1)
+check("the next center includes the gap", JustLevelUI.TabDropIndex({ 100, 100 }, 4, 154, 1) == 2)
+check("a landed tab does not jump back", JustLevelUI.TabDropIndex({ 100, 100, 100 }, 0, 150, 2) == 2)
+check("no tabs has one drop slot", JustLevelUI.TabDropIndex({}, 3, 10, 1) == 1)
+check("a missing width list has one drop slot", JustLevelUI.TabDropIndex(nil, 0, 0, 1) == 1)
+check("a missing drag index uses the first tab", JustLevelUI.TabDropIndex({ 40, 40 }, 0, 0, nil) == 1)
+check("a drag index past the end uses the last tab", JustLevelUI.TabDropIndex({ 100, 100 }, 0, 1000, 50) == 2)
+
+do
+    local widthOf = { a = 80, b = 140, c = 60 }
+    local function place(cursor)
+        local order = { "a", "b", "c" }
+        local steps = 0
+        while steps < 6 do
+            local widths = {}
+            local from
+            for i = 1, #order do
+                widths[i] = widthOf[order[i]]
+                if order[i] == "b" then
+                    from = i
+                end
+            end
+            local to = JustLevelUI.TabDropIndex(widths, 4, cursor, from)
+            if to == from then
+                return order, steps
+            end
+            order = JustLevelUI.MoveTab(order, from, to)
+            steps = steps + 1
+        end
+        return order, steps
+    end
+    local right, rightSteps = place(258)
+    check("dragging past the next center lands and stays", sameList(right, { "a", "c", "b" }) and rightSteps == 1)
+    local left, leftSteps = place(10)
+    check("dragging past the previous center moves that tab first", sameList(left, { "b", "a", "c" }) and leftSteps == 1)
+    local mid, midSteps = place(100)
+    check("between centers the dragged tab does not move", sameList(mid, { "a", "b", "c" }) and midSteps == 0)
+end
+
+check("a drag in the middle of the tabs does not scroll", JustLevelUI.TabDragScroll(40, 200, 100, 220, 24, 200, 0.5) == 40)
+check("a drag on the left edge scrolls backward", JustLevelUI.TabDragScroll(80, 200, 10, 220, 24, 200, 0.25) == 30)
+check("a drag on the right edge scrolls forward", JustLevelUI.TabDragScroll(40, 200, 210, 220, 24, 200, 0.25) == 90)
+check("a left drag stops at the first tab", JustLevelUI.TabDragScroll(10, 200, 0, 220, 24, 200, 1) == 0)
+check("a right drag stops at the last tab", JustLevelUI.TabDragScroll(180, 200, 210, 220, 24, 100, 1) == 200)
+check("no overflow means the drag does not scroll", JustLevelUI.TabDragScroll(0, 0, 0, 220, 24, 200, 1) == 0)
+check("a missing drag scroll stays put", JustLevelUI.TabDragScroll(nil, nil, nil, nil, nil, nil, nil) == 0)
+
 check("options open through the secure client call", JustLevelUI.OptionsOpenPlan({
     securecall = true,
     clientOpen = true,
