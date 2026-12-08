@@ -826,8 +826,22 @@ local function hookTaxiMap()
     end
 end
 
--- JustLevelTaxiRing.tga is 128px, and its clear center is 64px across.
+-- JustLevelTaxiRing.tga is 128px and its clear center is 64px across.
+-- The file is bottom-up. A top-down TGA of the same art renders as a solid
+-- square and hides the flight node under a blank box.
 local TAXI_RING_HOLE = 0.5
+
+local function markHost(button)
+    -- The ring is wider than the node. A child of the node is clipped to
+    -- the node, which is only the hole, so the mark shows up as an empty box.
+    if type(button.GetParent) == "function" then
+        local ok, parent = pcall(button.GetParent, button)
+        if ok and parent then
+            return parent
+        end
+    end
+    return button
+end
 
 local function ensureMark(parent)
     if markFrame then
@@ -839,11 +853,18 @@ local function ensureMark(parent)
     local frame = CreateFrame("Frame", "JustLevelTaxiMark", parent)
     frame:EnableMouse(false)
     frame:SetSize(32, 32)
+    if frame.SetClipsChildren then
+        frame:SetClipsChildren(false)
+    end
     -- Gold donut with a black outline. The color is in the texture so the
-    -- outline stays black.
+    -- outline stays black. Blend keeps the clear center clear.
     local ring = frame:CreateTexture(nil, "OVERLAY")
     ring:SetTexture("Interface\\AddOns\\JustLevel\\JustLevelTaxiRing")
+    ring:SetBlendMode("BLEND")
+    ring:SetVertexColor(1, 1, 1, 1)
+    ring:SetTexCoord(0, 1, 0, 1)
     ring:SetAllPoints()
+    frame.ring = ring
     local label = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     label:SetPoint("BOTTOM", frame, "TOP", 0, 2)
     label:SetTextColor(1, 0.82, 0)
@@ -872,11 +893,12 @@ local function showMark(pick)
         end
         return false
     end
-    local frame = ensureMark(button)
+    local host = markHost(button)
+    local frame = ensureMark(host)
     if not frame then
         return false
     end
-    frame:SetParent(button)
+    frame:SetParent(host)
     frame:ClearAllPoints()
     frame:SetPoint("CENTER", button, "CENTER", 0, 0)
     local w, h = 16, 16
