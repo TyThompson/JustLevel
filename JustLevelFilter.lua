@@ -2178,9 +2178,23 @@ end
 -- While the beam is still searching, the list already on screen stays put.
 -- A partial route changes every slice, so painting it makes the log bounce
 -- even when the player is standing still.
-function JustLevelFilter.ShownRoute(currentSteps, currentMeta, nextSteps, nextMeta)
+-- That list has to be the guide being scored. Opening a dungeon or a profession
+-- and coming back to Leveling must not leave the other guide on screen.
+-- savedSteps is the last list that guide showed, for when the screen is a
+-- different guide. Without one, the score's own steps show instead.
+function JustLevelFilter.ShownRoute(currentSteps, currentMeta, nextSteps, nextMeta, savedSteps, savedMeta)
     if type(nextMeta) ~= "table" or not nextMeta.routing then
         return nextSteps, nextMeta
+    end
+    local nextGuide = nextMeta.guide
+    local currentGuide = type(currentMeta) == "table" and currentMeta.guide or nil
+    if type(currentGuide) == "string" and type(nextGuide) == "string" and currentGuide ~= nextGuide then
+        currentSteps = savedSteps
+        currentMeta = savedMeta
+        local savedGuide = type(savedMeta) == "table" and savedMeta.guide or nil
+        if savedGuide ~= nextGuide then
+            return nextSteps, nextMeta
+        end
     end
     if type(currentSteps) ~= "table" or not currentSteps[1] then
         return nextSteps, nextMeta
@@ -2193,7 +2207,7 @@ function JustLevelFilter.ShownRoute(currentSteps, currentMeta, nextSteps, nextMe
     end
     held.note = nextMeta.note or "Scoring the best path."
     held.routing = true
-    held.guide = held.guide or nextMeta.guide
+    held.guide = nextGuide or held.guide
     if nextMeta.playerLevel then
         held.playerLevel = nextMeta.playerLevel
     end
