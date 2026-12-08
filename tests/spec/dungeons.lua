@@ -1,0 +1,385 @@
+-- Dungeon guides, brackets, toc folders, and dungeon pickups.
+
+local tocFile = io.open("JustLevel.toc", "r")
+toc = tocFile:read("*a")
+tocFile:close()
+local listed = {}
+for name in toc:gmatch("Dungeons/(%d+%-%d+/[%w_]+%.lua)") do
+    listed[#listed + 1] = name
+    dofile("Dungeons/" .. name)
+end
+check("toc loads a guide for each dungeon file", #listed == #JustLevelGuides.DUNGEON_LIST and #listed >= 28)
+
+local seenId = {}
+local levelOrder = true
+local previousLevel = 0
+for i = 1, #JustLevelGuides.DUNGEON_LIST do
+    local dungeon = JustLevelGuides.DUNGEON_LIST[i]
+    if seenId[dungeon.id] or type(dungeon.id) ~= "string" then
+        levelOrder = false
+    end
+    seenId[dungeon.id] = true
+    if dungeon.minLevel < previousLevel then
+        levelOrder = false
+    end
+    previousLevel = dungeon.minLevel
+    local door = dungeon.entrances and dungeon.entrances[1]
+    local doorOk = door and type(door.map) == "number" and door.x > 0 and door.x < 1 and door.y > 0 and door.y < 1
+    if not doorOk or not dungeon.areaSet[dungeon.areas[1]] then
+        levelOrder = false
+    end
+    local guide = JustLevelGuides.ById(dungeon.id)
+    local band = JustLevelGuides.LevelBracket(dungeon.minLevel)
+    local folder = listed[i]:match("^(%d+%-%d+)/")
+    if guide.id ~= dungeon.id or guide.group ~= "Dungeons " .. band or folder ~= band then
+        levelOrder = false
+    end
+end
+check("dungeon guides are unique, leveled, and have an entrance", levelOrder)
+
+do
+local dungeonIds = JustLevelGuides.DungeonIdList()
+check("dungeon ids match the registered list", #dungeonIds == #JustLevelGuides.DUNGEON_LIST and dungeonIds[1] == JustLevelGuides.DUNGEON_LIST[1].id)
+local choices = JustLevelGuides.DungeonChoices()
+check("instance choices cover every dungeon", #choices == #JustLevelGuides.DUNGEON_LIST)
+check("instance choices start in the first bracket", choices[1].band == "1-19" and choices[1].id ~= nil)
+local rfcOwners = JustLevelGuides.DungeonsOwning(2437)
+check("ragefire owns its area", #rfcOwners == 1 and rfcOwners[1] == "rfc")
+check("an outdoor zone owns no dungeon", #JustLevelGuides.DungeonsOwning(12) == 0)
+check("molten core attune is an attune quest", JustLevelGuides.IsAttuneQuest(7848) and JustLevelGuides.IsAttuneQuest(7487))
+check("a normal dungeon quest is not attune", not JustLevelGuides.IsAttuneQuest(109) and not JustLevelGuides.IsAttuneQuest(nil))
+check("onyxia quests share the onyxia attune id", JustLevelGuides.AttuneIdForQuest(4182) == "onyxia")
+check("molten core quests use the moltencore id", JustLevelGuides.AttuneIdForQuest(7848) == "moltencore")
+local attuneChoices = JustLevelGuides.AttuneChoices()
+check("attune choices are Onyxia and Molten Core", #attuneChoices == 2 and attuneChoices[1].id == "onyxia" and attuneChoices[2].id == "moltencore")
+end
+
+check("a dungeon enters its decade", JustLevelGuides.LevelBracket(1) == "1-19" and JustLevelGuides.LevelBracket(19) == "1-19" and JustLevelGuides.LevelBracket(20) == "20-29")
+check("endgame dungeons share 50-60", JustLevelGuides.LevelBracket(50) == "50-60" and JustLevelGuides.LevelBracket(60) == "50-60")
+
+local profFilesOk = #professionFiles == 12
+for i = 1, #professionFiles do
+    local base = professionFiles[i]:match("^([%w_]+)%.lua$")
+    local name = (base == "FirstAid") and "First Aid" or base
+    local guide = name and JustLevelGuides.ById(JustLevelGuides.ProfessionId(name))
+    if not guide or guide.group ~= "Professions" or guide.profession ~= name or not JustLevelProfessions.Known(name) then
+        profFilesOk = false
+    end
+end
+check("toc loads a file for each profession", profFilesOk)
+
+local extraIds = {
+    CozySleepingBag = "sleepingbag",
+    ExplorersKnapsack = "knapsack",
+    ThawpeltSack = "discs",
+    DemonHideSack = "demon",
+    RedBag = "redbag",
+    HyjalPostalSatchel = "post",
+}
+local extraFilesOk = #extraFiles == 6
+for i = 1, #extraFiles do
+    local base = extraFiles[i]:match("^([%w_]+)%.lua$")
+    local id = extraIds[base]
+    local guide = id and JustLevelGuides.ById(id)
+    if not guide or guide.group ~= "Extra" or not JustLevelGuides.QUESTS[guide.id] then
+        extraFilesOk = false
+    end
+end
+check("toc loads a file for each extra guide", extraFilesOk)
+
+local function headerTexts(rows)
+    local list = {}
+    for i = 1, #rows do
+        if rows[i].kind == "header" then
+            list[#list + 1] = rows[i].text
+        end
+    end
+    return list
+end
+
+local function bracketIds(rows)
+    local list = {}
+    for i = 1, #rows do
+        if rows[i].kind == "guide" then
+            list[#list + 1] = rows[i].guide.id
+        end
+    end
+    return list
+end
+
+check("dungeon brackets follow Leveling", sameList(headerTexts(JustLevelGuides.Query("")), {
+    "Leveling",
+    "Dungeons",
+    "1-19",
+    "20-29",
+    "30-39",
+    "40-49",
+    "50-60",
+    "Extra",
+    "Professions",
+    "Attune",
+}))
+
+function rowFor(rows, text, id)
+    for i = 1, #rows do
+        local row = rows[i]
+        if text and row.kind == "header" and row.text == text then
+            return row
+        end
+        if id and row.guide and row.guide.id == id then
+            return row
+        end
+    end
+end
+
+local openTree = JustLevelGuides.Query("")
+local dungeonsHeader = rowFor(openTree, "Dungeons")
+local earlyHeader = rowFor(openTree, "1-19")
+local rfcRow = rowFor(openTree, nil, "rfc")
+check("dungeon brackets sit under Dungeons",
+    dungeonsHeader and dungeonsHeader.depth == 0 and dungeonsHeader.path == "Dungeons" and dungeonsHeader.open
+    and earlyHeader and earlyHeader.depth == 1 and earlyHeader.path == "Dungeons/1-19"
+    and rfcRow and rfcRow.depth == 2
+    and rowFor(openTree, nil, "dungeon") == nil)
+
+local shutBands = JustLevelGuides.Query("", nil, nil, { Dungeons = false })
+check("a closed Dungeons folder hides the brackets", not rowFor(shutBands, "1-19") and not rowFor(shutBands, nil, "rfc"))
+
+local shutEarly = JustLevelGuides.Query("", nil, nil, { ["Dungeons/1-19"] = false })
+check("a closed bracket hides its dungeons",
+    rowFor(shutEarly, "1-19") and not rowFor(shutEarly, "1-19").open
+    and not rowFor(shutEarly, nil, "rfc")
+    and rowFor(shutEarly, nil, "sfk"))
+
+check("the 1-19 bracket is the early dungeons", sameList(bracketIds(JustLevelGuides.Query("Dungeons 1-19")), {
+    "hall-of-thanes",
+    "rfc",
+    "ruins-of-lordaeron",
+    "wc",
+    "deadmines",
+}))
+
+check("the 30-39 bracket is the mid dungeons", sameList(bracketIds(JustLevelGuides.Query("Dungeons 30-39")), {
+    "sm",
+    "drowned-city",
+    "rfd",
+}))
+
+;(function()
+    local function dungeonRange(id, minLevel, maxLevel, band)
+        local dungeon = JustLevelGuides.DungeonById(id)
+        local guide = JustLevelGuides.ById(id)
+        return dungeon and guide
+            and dungeon.minLevel == minLevel and dungeon.maxLevel == maxLevel
+            and guide.group == "Dungeons " .. band
+    end
+
+    check("hall of thanes is 13-18 in 1-19", dungeonRange("hall-of-thanes", 13, 18, "1-19"))
+    check("ragefire chasm is 13-18 in 1-19", dungeonRange("rfc", 13, 18, "1-19"))
+    check("ruins of lordaeron is 15-20 in 1-19", dungeonRange("ruins-of-lordaeron", 15, 20, "1-19"))
+    check("wailing caverns is 17-24 in 1-19", dungeonRange("wc", 17, 24, "1-19"))
+    check("the deadmines is 17-26 in 1-19", dungeonRange("deadmines", 17, 26, "1-19"))
+    check("shadowfang keep is 22-30 in 20-29", dungeonRange("sfk", 22, 30, "20-29"))
+    check("blackfathom deeps is 24-32 in 20-29", dungeonRange("bfd", 24, 32, "20-29"))
+    check("the stockade is 24-32 in 20-29", dungeonRange("stockade", 24, 32, "20-29"))
+    check("excavation site is 26-31 in 20-29", dungeonRange("excavation-site", 26, 31, "20-29"))
+    check("city of dalaran is 28-33 in 20-29", dungeonRange("dalaran", 28, 33, "20-29"))
+    check("gnomeregan is 29-38 in 20-29", dungeonRange("gnomeregan", 29, 38, "20-29"))
+    check("razorfen kraul is 29-38 in 20-29", dungeonRange("rfk", 29, 38, "20-29"))
+    check("scarlet monastery is 33-41 in 30-39", dungeonRange("sm", 33, 41, "30-39"))
+    check("the drowned city is 35-40 in 30-39", dungeonRange("drowned-city", 35, 40, "30-39"))
+    check("razorfen downs is 37-46 in 30-39", dungeonRange("rfd", 37, 46, "30-39"))
+end)()
+
+local warriorHeaders = headerTexts(JustLevelGuides.Query("", human))
+check("class chains follow the dungeon brackets", warriorHeaders[#warriorHeaders] == "Warrior" and warriorHeaders[8] == "Extra")
+
+rfc = JustLevelGuides.DungeonById("rfc")
+check("ragefire is horde", rfc.faction == "Horde" and rfc.areaSet[2437])
+local grouped = JustLevelGuides.QuestsByDungeon({
+    { id = 10, zone = 2437 },
+    { id = 11, zone = 1, parent = 1581 },
+    { id = 11, zone = 1581 },
+    { id = 12, zone = 99999 },
+})
+check("a zone quest is grouped under its dungeon", #grouped.rfc == 1 and grouped.rfc[1] == 10)
+check("a quest matched by zone and parent is kept once", #grouped.deadmines == 1 and grouped.deadmines[1] == 11)
+check("an unrelated quest is not grouped", #grouped.rfc == 1 and #grouped.deadmines == 1)
+grouped = JustLevelGuides.QuestsByDungeon({
+    { id = 96391, zone = 12, drops = { 16919 } },
+    { id = 3000, zone = 0, drops = { 1581 } },
+    { id = 4000, zone = 12, drops = { 12 } },
+})
+check("an item drop area claims its dungeon", #grouped["hall-of-thanes"] == 1 and grouped["hall-of-thanes"][1] == 96391)
+check("another instance claims its own drop", #grouped.deadmines == 1 and grouped.deadmines[1] == 3000)
+check("a world drop claims no dungeon", #grouped["hall-of-thanes"] == 1 and #grouped.deadmines == 1)
+grouped = JustLevelGuides.QuestsByDungeon({
+    { id = 96392, zone = 1, work = { 16919 } },
+    { id = 3001, zone = 12, work = { 12 } },
+})
+check("work inside a dungeon claims it", #grouped["hall-of-thanes"] == 1 and grouped["hall-of-thanes"][1] == 96392)
+check("work outside a dungeon claims none", #grouped["hall-of-thanes"] == 1 and #grouped.deadmines == 0)
+check("slash finds ragefire", JustLevelGuides.Find("rfc").id == "rfc")
+check("dungeon quests is not a guide name", JustLevelGuides.Find("dungeon") == nil and JustLevelGuides.Find("dungeon quests") == nil)
+check("slash finds the deadmines", JustLevelGuides.Find("the deadmines").id == "deadmines")
+check("the deadmines chain is finished outside", (function()
+    local dead = JustLevelGuides.DungeonById("deadmines")
+    return dead.outside[153] and dead.outside[65] and dead.outside[2041] and dead.outside[92742]
+        and not dead.outside[167] and not dead.outside[168] and not dead.outside[214]
+end)())
+check("the scarlet chain starts at brother anton", (function()
+    local sm = JustLevelGuides.DungeonById("sm")
+    return sm.outside[6141] and sm.outside[261] and sm.outside[1052]
+        and not sm.outside[1053]
+end)())
+check("the hall chain keeps the underground map", (function()
+    local hall = JustLevelGuides.DungeonById("hall-of-thanes")
+    return hall.outside[96391] and not hall.outside[96408]
+end)())
+check("scourge of the downs is finished inside", (function()
+    local downs = JustLevelGuides.DungeonById("rfd")
+    return downs.outside[6522] and not downs.outside[3523]
+end)())
+check("lost in the thicket is finished inside", (function()
+    local dig = JustLevelGuides.DungeonById("excavation-site")
+    return dig.areaSet[17732] and dig.outside[95663] and not dig.outside[95647]
+end)())
+check("forever dungeon zones match the game files", (function()
+    local ruins = JustLevelGuides.DungeonById("ruins-of-lordaeron")
+    local krol = JustLevelGuides.DungeonById("kroldok")
+    local hold = JustLevelGuides.DungeonById("blackmaw")
+    local terrace = JustLevelGuides.DungeonById("shapers-terrace")
+    return ruins.areaSet[153] and ruins.areaSet[16612] and not ruins.areaSet[16611]
+        and krol.areaSet[17780] and not krol.areaSet[16842]
+        and hold.areaSet[1216] and hold.areaSet[17311] and not hold.areaSet[16554]
+        and terrace.areaSet[16985] and terrace.areaSet[16619] and not terrace.areaSet[16667]
+end)())
+check("onyxia attunement stays off the dungeon chains",
+    not JustLevelGuides.DungeonById("brd").outside[4182]
+    and not JustLevelGuides.DungeonById("brs").outside[6502]
+    and not JustLevelGuides.DungeonById("brs").outside[4322])
+check("one-off chains have no slash command",
+    JustLevelGuides.Find("knapsack") == nil
+    and JustLevelGuides.Find("bag") == nil
+    and JustLevelGuides.Find("cozy sleeping bag") == nil
+    and JustLevelGuides.Find("red bag") == nil)
+local lbrsRows = JustLevelGuides.Query("lbrs")
+check("search finds an alias",
+    lbrsRows[1].text == "Dungeons" and lbrsRows[1].depth == 0
+    and lbrsRows[2].text == "50-60" and lbrsRows[2].depth == 1
+    and lbrsRows[3].guide.id == "brs" and lbrsRows[3].depth == 2)
+
+local function hop(from, to)
+    if not from or not to or not from.map or not to.map or from.map ~= to.map then
+        return 5000
+    end
+    local dx = (from.x or 0) - (to.x or 0)
+    local dy = (from.y or 0) - (to.y or 0)
+    if dx < 0 then dx = -dx end
+    if dy < 0 then dy = -dy end
+    return (dx + dy) * 1000
+end
+
+local origin = { map = 1454, x = 0.1, y = 0.5 }
+local route = JustLevelGuides.DungeonRoute(rfc, {
+    { key = "far", map = 1454, x = 0.9, y = 0.5, kind = "pickup" },
+    { key = "near", map = 1454, x = 0.2, y = 0.5, kind = "pickup" },
+}, origin, hop, nil)
+check("dungeon pickups are nearest first", route[1].key == "near" and route[2].key == "far")
+check("entrance follows the pickups", route[3].kind == "enter" and route[3].key == "enter:rfc" and route[3].map == 1454)
+
+local already = JustLevelGuides.DungeonRoute(rfc, {}, origin, hop, nil, true)
+check("being inside drops the entrance", #already == 0)
+
+local skipped = JustLevelGuides.DungeonRoute(rfc, {
+    { key = "near", map = 1454, x = 0.2, y = 0.5, kind = "pickup" },
+}, origin, hop, { ["enter:rfc"] = true, near = true })
+check("skip drops the pickup and the entrance", #skipped == 0)
+
+route = JustLevelGuides.DungeonRoute(rfc, {
+    { key = "loot", map = 2437, x = 0.4, y = 0.4, kind = "item", insideDungeon = true },
+    { key = "near", map = 1454, x = 0.2, y = 0.5, kind = "pickup" },
+}, origin, hop, nil)
+check("an inside drop follows the entrance", route[1].key == "near" and route[2].kind == "enter" and route[3].key == "loot")
+
+origin.calls = 0
+route = JustLevelGuides.DungeonRoute(rfc, {
+    { key = "one", map = 2437, x = 0.2, y = 0.2, kind = "kill", insideDungeon = true },
+    { key = "two", map = 2437, x = 0.8, y = 0.8, kind = "item", insideDungeon = true },
+}, origin, function(from, to)
+    origin.calls = origin.calls + 1
+    return hop(from, to)
+end, nil)
+check("inside quests are the entrance, not extra hops",
+    route[1].kind == "enter" and route[2].key == "one" and route[3].key == "two" and origin.calls == 1)
+origin.calls = nil
+
+route = JustLevelGuides.DungeonRoute(rfc, {
+    { key = "loot", map = 2437, x = 0.4, y = 0.4, kind = "item", insideDungeon = true },
+    { key = "use", kind = "pickup", activateItem = true },
+    { key = "near", map = 1454, x = 0.2, y = 0.5, kind = "pickup" },
+}, origin, hop, nil)
+check("a held starter is used before the other pickups and the door",
+    route[1].key == "use" and route[2].key == "near" and route[3].kind == "enter" and route[4].key == "loot")
+
+route = JustLevelGuides.DungeonRoute(rfc, {
+    { key = "near", map = 1454, x = 0.2, y = 0.5, kind = "pickup" },
+    { key = "hand", map = 1454, x = 0.9, y = 0.5, kind = "turnin" },
+}, origin, hop, nil)
+check("a finished quest turns in before a closer pickup",
+    route[1].key == "hand" and route[2].key == "near" and route[3].kind == "enter")
+
+route = JustLevelGuides.DungeonRoute(rfc, {
+    { key = "near", map = 1454, x = 0.2, y = 0.5, kind = "turnin" },
+    { key = "chain", map = 1454, x = 0.9, y = 0.5, kind = "turnin", beforeDungeon = true },
+}, origin, hop, nil)
+check("a dungeon chain turn-in leads a closer unrelated turn-in",
+    route[1].key == "chain" and route[2].key == "near" and route[3].kind == "enter")
+
+already = JustLevelGuides.DungeonRoute(rfc, {
+    { key = "loot", map = 2437, x = 0.4, y = 0.4, kind = "item", insideDungeon = true },
+    { key = "near", map = 1454, x = 0.2, y = 0.5, kind = "pickup" },
+}, { map = 2437, x = 0.4, y = 0.4 }, hop, nil, true)
+check("inside, the drop leads and the entrance is gone", already[1].key == "loot" and already[2].key == "near" and #already == 2)
+
+local brd = JustLevelGuides.DungeonById("brd")
+local gorge = JustLevelGuides.DungeonRoute(brd, {}, { map = 1427, x = 0.3, y = 0.8 }, hop, nil)
+local steppes = JustLevelGuides.DungeonRoute(brd, {}, { map = 1428, x = 0.3, y = 0.4 }, hop, nil)
+check("blackrock uses the nearer mountain door", gorge[1].map == 1427 and steppes[1].map == 1428)
+
+function guideIds(player, text)
+    local rows = JustLevelGuides.Query(text or "", player)
+    local list = {}
+    for i = 1, #rows do
+        if rows[i].kind == "guide" then
+            list[#list + 1] = rows[i].guide.id
+        end
+    end
+    return list
+end
+
+function hasId(list, id)
+    for i = 1, #list do
+        if list[i] == id then
+            return true
+        end
+    end
+    return false
+end
+
+function findStep(steps, questId, kind)
+    for i = 1, #steps do
+        if steps[i].questId == questId and (not kind or steps[i].kind == kind) then
+            return steps[i]
+        end
+    end
+end
+
+local attuneRows = JustLevelGuides.Query("attune")
+local attuneHeader = false
+for i = 1, #attuneRows do
+    if attuneRows[i].kind == "header" and attuneRows[i].text == "Attune" then
+        attuneHeader = true
+    end
+end
+check("attune is a guide section", attuneHeader)

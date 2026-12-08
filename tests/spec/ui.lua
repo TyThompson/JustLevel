@@ -1,0 +1,220 @@
+-- Tab strip, tab arrows, and pane sizing.
+
+check("a short tab stays at the floor", JustLevelUI.TabWidth("Leveling") == 84)
+check("the leveling guide keeps its tab name", JustLevelGuides.ById("dynamic").name == "Leveling")
+check("a profession tab keeps room beside its icon", JustLevelUI.TabWidth("Leatherworking", "Interface\\Icons\\Trade_LeatherWorking") == JustLevelUI.TabWidth("Leatherworking") + 18)
+check("an empty icon does not widen the tab", JustLevelUI.TabWidth("Alchemy", "") == JustLevelUI.TabWidth("Alchemy"))
+check("an empty reward icon does not widen the tab", JustLevelUI.TabWidth("Alchemy", "icon", "") == JustLevelUI.TabWidth("Alchemy", "icon"))
+check("a long tab grows by the icon and still caps", JustLevelUI.TabWidth(string.rep("W", 30), "icon") == JustLevelUI.TabWidth(string.rep("W", 30)) + 18)
+
+local fit = JustLevelUI.TabOverflow({ 80, 80 }, 4, 0, 300, 20)
+check("tabs that fit show no arrows", not fit.showLeft and not fit.showRight and fit.scroll == 0)
+
+local none = JustLevelUI.TabOverflow({}, 3, 10, 200, 20)
+check("no tabs means no arrows", not none.showLeft and not none.showRight and none.scroll == 0)
+
+local right = JustLevelUI.TabOverflow({ 100, 100, 100 }, 0, 0, 250, 20)
+check("the right arrow lists the clipped tab", sameList(right.right, { 3 }) and right.showRight and not right.showLeft)
+check("the first tab is not listed when it is fully visible", not hasIndex(right.left, 1))
+
+local grown = JustLevelUI.TabOverflow({ 100, 100, 100 }, 0, 0, 250, 60)
+check("arrow space can clip the next tab", sameList(grown.right, { 2, 3 }) and grown.showRight)
+
+local both = JustLevelUI.TabOverflow({ 100, 100, 100, 100 }, 0, 50, 250, 20)
+check("each arrow lists only its clipped side", sameList(both.left, { 1 }) and sameList(both.right, { 3, 4 }))
+check("a fully visible tab is on neither list", not hasIndex(both.left, 2) and not hasIndex(both.right, 2))
+check("both arrows show when both sides are clipped", both.showLeft and both.showRight)
+
+local ended = JustLevelUI.TabOverflow({ 100, 100, 100 }, 0, 1000, 250, 20)
+check("the end of the row keeps the tail visible", ended.showLeft and not ended.showRight and ended.scroll == 70)
+check("the end of the row lists the clipped left tab", sameList(ended.left, { 1 }))
+
+local header = JustLevelUI.TabOverflow({ 120, 144, 78 }, 3, 1000, 282, 20)
+check("a full header pins the current guide and lists the left", header.showLeft and not header.showRight and #header.left >= 1)
+check("the guide at the right edge is not on the right list", not hasIndex(header.right, 3))
+
+check("reveal pulls a right-hand tab into view", JustLevelUI.ScrollToReveal({ 100, 100, 100 }, 0, 0, 180, 3) == 120)
+check("reveal pulls a left-hand tab into view", JustLevelUI.ScrollToReveal({ 100, 100, 100 }, 0, 150, 150, 1) == 0)
+check("reveal leaves a visible tab in place", JustLevelUI.ScrollToReveal({ 100, 100, 100 }, 0, 20, 250, 2) == 20)
+
+do
+    local original = { "a", "b", "c" }
+    local moved = JustLevelUI.MoveTab(original, 1, 3)
+    check("moving a tab returns the new order", sameList(moved, { "b", "c", "a" }))
+    check("moving a tab leaves the old list alone", sameList(original, { "a", "b", "c" }))
+end
+check("moving a tab to the front shifts the rest", sameList(JustLevelUI.MoveTab({ "a", "b", "c", "d" }, 4, 1), { "d", "a", "b", "c" }))
+check("moving a tab to the end shifts the rest", sameList(JustLevelUI.MoveTab({ "a", "b", "c", "d" }, 2, 4), { "a", "c", "d", "b" }))
+check("the same slot keeps the tab list", sameList(JustLevelUI.MoveTab({ "a", "b" }, 1, 1), { "a", "b" }))
+check("a bad slot keeps the tab list", sameList(JustLevelUI.MoveTab({ "a", "b" }, 1, 5), { "a", "b" }))
+check("a missing tab list is empty", sameList(JustLevelUI.MoveTab(nil, 1, 2), {}))
+check("one tab has nothing to reorder", sameList(JustLevelUI.MoveTab({ "a" }, 1, 1), { "a" }))
+
+check("the pointer stays on the grabbed tab before the next center", JustLevelUI.TabDropIndex({ 100, 100, 100 }, 0, 149, 1) == 1)
+check("the pointer takes the next tab at its center", JustLevelUI.TabDropIndex({ 100, 100, 100 }, 0, 150, 1) == 2)
+check("the pointer takes the last tab at its center", JustLevelUI.TabDropIndex({ 100, 100, 100 }, 0, 250, 1) == 3)
+check("a tab dropped on itself stays", JustLevelUI.TabDropIndex({ 100, 100, 100 }, 0, 150, 2) == 2)
+check("passing the previous center moves the tab left", JustLevelUI.TabDropIndex({ 100, 100, 100 }, 0, 50, 3) == 1)
+check("just short of the next center stays put", JustLevelUI.TabDropIndex({ 100, 100 }, 4, 153, 1) == 1)
+check("the next center includes the gap", JustLevelUI.TabDropIndex({ 100, 100 }, 4, 154, 1) == 2)
+check("a landed tab does not jump back", JustLevelUI.TabDropIndex({ 100, 100, 100 }, 0, 150, 2) == 2)
+check("no tabs has one drop slot", JustLevelUI.TabDropIndex({}, 3, 10, 1) == 1)
+check("a missing width list has one drop slot", JustLevelUI.TabDropIndex(nil, 0, 0, 1) == 1)
+check("a missing drag index uses the first tab", JustLevelUI.TabDropIndex({ 40, 40 }, 0, 0, nil) == 1)
+check("a drag index past the end uses the last tab", JustLevelUI.TabDropIndex({ 100, 100 }, 0, 1000, 50) == 2)
+
+do
+    local widthOf = { a = 80, b = 140, c = 60 }
+    local function place(cursor)
+        local order = { "a", "b", "c" }
+        local steps = 0
+        while steps < 6 do
+            local widths = {}
+            local from
+            for i = 1, #order do
+                widths[i] = widthOf[order[i]]
+                if order[i] == "b" then
+                    from = i
+                end
+            end
+            local to = JustLevelUI.TabDropIndex(widths, 4, cursor, from)
+            if to == from then
+                return order, steps
+            end
+            order = JustLevelUI.MoveTab(order, from, to)
+            steps = steps + 1
+        end
+        return order, steps
+    end
+    local right, rightSteps = place(258)
+    check("dragging past the next center lands and stays", sameList(right, { "a", "c", "b" }) and rightSteps == 1)
+    local left, leftSteps = place(10)
+    check("dragging past the previous center moves that tab first", sameList(left, { "b", "a", "c" }) and leftSteps == 1)
+    local mid, midSteps = place(100)
+    check("between centers the dragged tab does not move", sameList(mid, { "a", "b", "c" }) and midSteps == 0)
+end
+
+check("a drag in the middle of the tabs does not scroll", JustLevelUI.TabDragScroll(40, 200, 100, 220, 24, 200, 0.5) == 40)
+check("a drag on the left edge scrolls backward", JustLevelUI.TabDragScroll(80, 200, 10, 220, 24, 200, 0.25) == 30)
+check("a drag on the right edge scrolls forward", JustLevelUI.TabDragScroll(40, 200, 210, 220, 24, 200, 0.25) == 90)
+check("a left drag stops at the first tab", JustLevelUI.TabDragScroll(10, 200, 0, 220, 24, 200, 1) == 0)
+check("a right drag stops at the last tab", JustLevelUI.TabDragScroll(180, 200, 210, 220, 24, 100, 1) == 200)
+check("no overflow means the drag does not scroll", JustLevelUI.TabDragScroll(0, 0, 0, 220, 24, 200, 1) == 0)
+check("a missing drag scroll stays put", JustLevelUI.TabDragScroll(nil, nil, nil, nil, nil, nil, nil) == 0)
+
+check("options open through the secure client call", JustLevelUI.OptionsOpenPlan({
+    securecall = true,
+    clientOpen = true,
+    legacyOpen = true,
+}) == "secure")
+check("options wait until combat ends", JustLevelUI.OptionsOpenPlan({
+    inCombat = true,
+    securecall = true,
+    clientOpen = true,
+}) == "defer")
+check("options use the old window when the client opener is missing", JustLevelUI.OptionsOpenPlan({
+    legacyOpen = true,
+}) == "legacy")
+check("options have no opener when the client offers none", JustLevelUI.OptionsOpenPlan({}) == nil)
+check("a missing options plan stays closed", JustLevelUI.OptionsOpenPlan(nil) == nil)
+
+do
+    local left, bottom, width, height = JustLevelUI.TargetDragRect(100, 80, 10, 20, 240, 60, 1920, 1080)
+    check("a drag keeps the grab point under the cursor", left == 90 and bottom == 60 and width == 240 and height == 60)
+end
+do
+    local left, bottom = JustLevelUI.TargetDragRect(0, 0, 30, 40, 240, 60, 1920, 1080)
+    check("a drag stays on the left and bottom edges", left == 0 and bottom == 0)
+end
+do
+    local left, bottom = JustLevelUI.TargetDragRect(5000, 5000, 0, 0, 240, 60, 800, 600)
+    check("a drag stays on the right and top edges", left == 560 and bottom == 540)
+end
+do
+    local left, bottom = JustLevelUI.TargetDragRect(100, 100, 0, 0, 2000, 2000, 800, 600)
+    check("a drag bigger than the screen pins to the origin", left == 0 and bottom == 0)
+end
+do
+    local left, bottom = JustLevelUI.TargetDragRect(nil, nil, nil, nil, 10, 10, 100, 100)
+    check("a missing cursor starts the drag at the origin", left == 0 and bottom == 0)
+end
+do
+    local left, bottom = JustLevelUI.TargetDragRect(40, 25, 10, 5, 20, 10)
+    check("a drag with no screen stays on the grab", left == 30 and bottom == 20)
+end
+check("combat drag draws the outline", JustLevelUI.TargetDragAction("start", true) == "outline")
+check("combat drag keeps the outline moving", JustLevelUI.TargetDragAction("move", true) == "outline")
+check("a combat drop waits for the window", JustLevelUI.TargetDragAction("stop", true) == "defer")
+check("the window stays put until combat ends", JustLevelUI.TargetDragAction("apply", true) == "wait")
+check("a quiet drag moves the window", JustLevelUI.TargetDragAction("start", false) == "frame")
+check("a quiet drag keeps moving the window", JustLevelUI.TargetDragAction("move", false) == "frame")
+check("a quiet drop places the window", JustLevelUI.TargetDragAction("stop", false) == "place")
+check("combat ending places the window", JustLevelUI.TargetDragAction("apply", false) == "place")
+check("an unknown drag phase waits", JustLevelUI.TargetDragAction("nope", false) == "wait")
+check("a missing drag phase waits", JustLevelUI.TargetDragAction(nil, true) == "wait")
+check("a kill row already at height stays put in combat", JustLevelUI.TargetHeightAction(32, 32, true) == "keep")
+check("a talk row already at height stays put in combat", JustLevelUI.TargetHeightAction(36, 36, true) == "keep")
+check("a fractional matching height stays put in combat", JustLevelUI.TargetHeightAction(32.2, 32, true) == "keep")
+check("a combat height change waits", JustLevelUI.TargetHeightAction(36, 32, true) == "defer")
+check("a missing height waits in combat", JustLevelUI.TargetHeightAction(nil, 32, true) == "defer")
+check("a quiet height change resizes", JustLevelUI.TargetHeightAction(36, 32, false) == "resize")
+check("a quiet matching height stays put", JustLevelUI.TargetHeightAction(32, 32, false) == "keep")
+check("a missing height resizes out of combat", JustLevelUI.TargetHeightAction(nil, 36, false) == "resize")
+check("a missing wanted height stays put", JustLevelUI.TargetHeightAction(32, nil, true) == "keep")
+check("a quest item already on the log stays put in combat", JustLevelUI.ItemButtonAnchorAction({
+    count = 1, sameParent = true, point = "TOPLEFT", relativePoint = "TOPRIGHT", x = 8, y = -50,
+}, true) == "keep")
+check("a fractional quest item anchor stays put in combat", JustLevelUI.ItemButtonAnchorAction({
+    count = 1, sameParent = true, point = "TOPLEFT", relativePoint = "TOPRIGHT", x = 8.2, y = -49.8,
+}, true) == "keep")
+check("a quest item already on the log stays put out of combat", JustLevelUI.ItemButtonAnchorAction({
+    count = 1, sameParent = true, point = "TOPLEFT", relativePoint = "TOPRIGHT", x = 8, y = -50,
+}, false) == "keep")
+check("an unanchored quest item waits in combat", JustLevelUI.ItemButtonAnchorAction(nil, true) == "defer")
+check("a quest item on the wrong parent waits in combat", JustLevelUI.ItemButtonAnchorAction({
+    count = 1, sameParent = false, point = "TOPLEFT", relativePoint = "TOPRIGHT", x = 8, y = -50,
+}, true) == "defer")
+check("a quest item with an extra point waits in combat", JustLevelUI.ItemButtonAnchorAction({
+    count = 2, sameParent = true, point = "TOPLEFT", relativePoint = "TOPRIGHT", x = 8, y = -50,
+}, true) == "defer")
+check("an unanchored quest item is placed out of combat", JustLevelUI.ItemButtonAnchorAction(nil, false) == "place")
+check("a quest item on the wrong parent is placed out of combat", JustLevelUI.ItemButtonAnchorAction({
+    count = 1, sameParent = false, point = "TOPLEFT", relativePoint = "TOPRIGHT", x = 8, y = -50,
+}, false) == "place")
+check("the quest log drag is idle at load", JustLevelUI.PaneDragPending() == false)
+check("the target drag is idle at load", JustLevelUI.TargetDragPending() == false)
+
+do
+    local anchor = -(22 + 4 + 36 + 4 + 36 + 4 + 36 + 4)
+    local content = JustLevelUI.TargetContentHeight(anchor)
+    local rowsBottom = 22 + 4 + 36 + 4 + 36 + 4 + 36
+    check("three targets leave the corner grip clear of the last row", content - rowsBottom >= 18 and content == 164)
+end
+do
+    local w, h = JustLevelUI.TargetPaneSize(nil, nil, 164, 1920, 1080)
+    check("a target window starts at the list size", w == 240 and h == 164)
+end
+do
+    local w, h = JustLevelUI.TargetPaneSize(0, 0, 164, 1920, 1080)
+    check("a cleared target size uses the list size", w == 240 and h == 164)
+end
+do
+    local w, h = JustLevelUI.TargetPaneSize(180, nil, 164, 1920, 1080)
+    check("a saved target width is kept and the list sets the height", w == 180 and h == 164)
+end
+do
+    local w, h = JustLevelUI.TargetPaneSize(100, 40, 164, 1920, 1080)
+    check("a target window stays wide enough and tall enough for the list", w == 160 and h == 164)
+end
+do
+    local w, h = JustLevelUI.TargetPaneSize(420, 260, 164, 1920, 1080)
+    check("a taller target window keeps the extra room", w == 420 and h == 260)
+end
+do
+    local w, h = JustLevelUI.TargetPaneSize(4000, 4000, 164, 800, 600)
+    check("a target window stays on the screen", w == 800 and h == 600)
+end
+check("a target window hugging the list forgets the height", JustLevelUI.TargetSavedHeight(164, 164) == nil)
+check("a slightly off hug still follows the list", JustLevelUI.TargetSavedHeight(165, 164) == nil)
+check("extra target height is remembered", JustLevelUI.TargetSavedHeight(260, 164) == 260)
+check("a missing target height follows the list", JustLevelUI.TargetSavedHeight(nil, 164) == nil)
