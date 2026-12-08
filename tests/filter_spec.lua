@@ -4624,6 +4624,225 @@ function checkScarletChain()
 end
 checkScarletChain()
 
+function checkDungeonPathPickups()
+    local function listed(ids, want)
+        for i = 1, #(ids or {}) do
+            if ids[i] == want then
+                return true
+            end
+        end
+        return false
+    end
+    check("down the scarlet path belongs to scarlet monastery",
+        listed(JustLevelGuides.DungeonsForQuest(261, 405, nil), "sm"))
+    check("brother anton belongs to scarlet monastery",
+        listed(JustLevelGuides.DungeonsForQuest(6141, 1519, nil), "sm"))
+
+    local previousLib = LibQuestieDB
+    local previousQuestie = Questie
+    local previousLoader = QuestieLoader
+    local previousLog = C_QuestLog
+    local previousMap = C_Map
+    local previousVector = CreateVector2D
+    local previousLevel = UnitLevel
+    local previousStub = LibStub
+    local anton = { 50, 50 }
+    local spawns = {
+        [61410] = { [1] = { anton } },
+        [88002] = { [1] = { { 50, 50 } } },
+    }
+    local quests = {
+        [6141] = {
+            name = "Brother Anton",
+            level = 39,
+            requiredLevel = 34,
+            zone = 1519,
+            nextQuestInChain = 261,
+            startedBy = { { 61410 } },
+        },
+        [261] = {
+            name = "Down the Scarlet Path",
+            level = 39,
+            requiredLevel = 34,
+            zone = 405,
+            nextQuestInChain = 1052,
+            startedBy = { { 61410 } },
+        },
+        [1052] = {
+            name = "Down the Scarlet Path",
+            level = 40,
+            requiredLevel = 34,
+            zone = 405,
+            preQuestSingle = { 261 },
+            nextQuestInChain = 1053,
+            startedBy = { { 61410 } },
+        },
+        [88001] = {
+            name = "A High Trail Quest",
+            level = 39,
+            requiredLevel = 34,
+            zone = 1,
+            startedBy = { { 88002 } },
+        },
+    }
+    local function field(id, key)
+        local row = quests[id]
+        return row and row[key]
+    end
+    LibQuestieDB = {
+        Quest = {
+            GetAllIds = function()
+                return { 6141, 261, 1052, 88001 }
+            end,
+            name = function(id) return field(id, "name") end,
+            questLevel = function(id) return field(id, "level") end,
+            requiredLevel = function(id) return field(id, "requiredLevel") end,
+            zoneOrSort = function(id) return field(id, "zone") or 0 end,
+            nextQuestInChain = function(id) return field(id, "nextQuestInChain") end,
+            preQuestSingle = function(id) return field(id, "preQuestSingle") end,
+            startedBy = function(id) return field(id, "startedBy") end,
+            finishedBy = function(id) return field(id, "startedBy") end,
+        },
+        Npc = {
+            name = function(id)
+                if id == 61410 then
+                    return "Brother Anton"
+                end
+                return "A Local"
+            end,
+            spawns = function(id)
+                return spawns[id]
+            end,
+        },
+    }
+    Questie = nil
+    QuestieLoader = nil
+    LibStub = function()
+        return nil
+    end
+    C_QuestLog = {
+        IsQuestFlaggedCompleted = function()
+            return false
+        end,
+        GetSuggestedGroupSize = function(id)
+            if id == 261 or id == 6141 then
+                return 5
+            end
+            return 1
+        end,
+    }
+    C_Map = {
+        GetBestMapForUnit = function()
+            return 1426
+        end,
+        GetPlayerMapPosition = function()
+            return { x = 0.50, y = 0.50 }
+        end,
+        GetWorldPosFromMapPos = function(_, vec)
+            return 0, { x = (vec.x or 0) * 10000, y = (vec.y or 0) * 10000 }
+        end,
+    }
+    CreateVector2D = function(x, y)
+        return { x = x, y = y }
+    end
+    local function build(level, pickups)
+        UnitLevel = function()
+            return level
+        end
+        JustLevelGuides.ForgetQuestCache()
+        JustLevelData.Invalidate()
+        local steps, meta
+        for _ = 1, 8 do
+            steps, meta = JustLevelData.Build({
+                guide = "dynamic",
+                levelsBelow = 4,
+                levelsAbove = 2,
+                hideElite = true,
+                instancePickups = pickups,
+            })
+            if not (meta and meta.routing) then
+                break
+            end
+        end
+        return steps or {}, meta
+    end
+    local function grabbed(steps, questId)
+        local grab = JustLevelFilter.RecommendedLists(steps)
+        for i = 1, #grab do
+            if grab[i].questId == questId then
+                return true
+            end
+        end
+        return false
+    end
+
+    local near = build(34, {})
+    local path = findStep(near, 261, "pickup")
+    local antonStep = findStep(near, 6141, "pickup")
+    check("standing on brother anton recommends the scarlet path",
+        path and path.dungeonPickup and path.detail == "Talk to Brother Anton"
+        and type(path.yards) == "number" and path.yards <= 200)
+    check("standing on brother anton recommends his breadcrumb",
+        antonStep and antonStep.dungeonPickup and grabbed(near, 6141))
+    check("the scarlet path is a recommended pickup", grabbed(near, 261))
+    check("the letter waits until the ravagers are done", findStep(near, 1052) == nil)
+    check("a world quest above the level window stays off", findStep(near, 88001) == nil)
+
+    local checked = build(34, { sm = true })
+    check("a selected monastery still recommends the nearby giver",
+        findStep(checked, 261, "pickup") ~= nil)
+
+    local early = build(33, { sm = true })
+    check("the scarlet path still waits for level 34",
+        findStep(early, 261) == nil and findStep(early, 6141) == nil)
+
+    anton[1], anton[2] = 90, 50
+    local far = build(34, { sm = true })
+    check("a far scarlet giver stays off the leveling route",
+        findStep(far, 261) == nil and findStep(far, 6141) == nil)
+    anton[1], anton[2] = 50, 50
+
+    C_Map.GetWorldPosFromMapPos = nil
+    CreateVector2D = nil
+    local pinned = build(34, {})
+    local pin = findStep(pinned, 261, "pickup")
+    check("the same map pin counts as next to brother anton",
+        pin and pin.dungeonPickup and type(pin.yards) == "number" and pin.yards <= 200)
+
+    CreateVector2D = function(x, y)
+        return { x = x, y = y }
+    end
+    C_Map.GetWorldPosFromMapPos = function(_, vec)
+        return 0, { x = (vec.x or 0) * 10000, y = (vec.y or 0) * 10000 }
+    end
+    Questie = { API = { isReady = true } }
+    QuestieLoader = {
+        ImportModule = function(_, name)
+            if name == "AvailableQuests" then
+                return { __availableQuests = { [261] = true, [88001] = true } }
+            end
+            return nil
+        end,
+    }
+    local listedByQuestie = build(34, {})
+    check("questie's list still recommends the nearby scarlet path",
+        findStep(listedByQuestie, 261, "pickup") ~= nil)
+    check("questie's list still hides the high world quest",
+        findStep(listedByQuestie, 88001) == nil)
+
+    LibQuestieDB = previousLib
+    Questie = previousQuestie
+    QuestieLoader = previousLoader
+    C_QuestLog = previousLog
+    C_Map = previousMap
+    CreateVector2D = previousVector
+    UnitLevel = previousLevel
+    LibStub = previousStub
+    JustLevelGuides.ForgetQuestCache()
+    JustLevelData.Invalidate()
+end
+checkDungeonPathPickups()
+
 function checkFlights()
 local function flightById(list, id)
     for i = 1, #(list or {}) do

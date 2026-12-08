@@ -1117,7 +1117,9 @@ function JustLevelFilter.IsClothDonation(name)
 end
 
 -- A dungeon pickup joins the leveling route only when the giver is already
--- nearby. Farther ones stay off that route; the dungeon guide walks you to them.
+-- nearby, including the chain that leads to the door. The level window does
+-- not remove it. Farther ones stay off that route; the dungeon guide walks
+-- you to them.
 function JustLevelFilter.IsFarDungeonPickup(quest, limit)
     local start = type(quest) == "table" and quest.start
     if type(start) ~= "table" or not start.dungeonPickup then
