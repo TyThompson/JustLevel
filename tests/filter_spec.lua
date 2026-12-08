@@ -3464,7 +3464,7 @@ function checkGamepad()
     check("cycle targets needs the secure button", JustLevelGamepad.CycleTargets() == false)
     check("use quest item needs the item button", JustLevelGamepad.UseQuestItem() == false)
 
-    local shown, hidden, focused = {}, {}, nil
+    local shown, hidden, focused, skipped = {}, {}, nil, {}
     InputUtil = {
         IsGamepadUIEnabled = function()
             return true
@@ -3473,8 +3473,16 @@ function checkGamepad()
     GamepadMode = {
         FrameControlsManager = {
             focusedFrame = nil,
+            SkipGamepadAutoFocus = function(_, frame)
+                skipped[#skipped + 1] = frame
+                frame.skipGamepadAutoFocus = true
+            end,
             FrameShown = function(_, frame, isPopup)
-                shown[#shown + 1] = { frame = frame, isPopup = isPopup and true or false }
+                shown[#shown + 1] = {
+                    frame = frame,
+                    isPopup = isPopup and true or false,
+                    skipped = frame.skipGamepadAutoFocus and true or false,
+                }
                 focused = frame
                 GamepadMode.FrameControlsManager.focusedFrame = frame
             end,
@@ -3535,8 +3543,12 @@ function checkGamepad()
 
     local frame = {
         hooks = {},
+        visible = true,
         HookScript = function(self, script, fn)
             self.hooks[script] = fn
+        end,
+        IsShown = function(self)
+            return self.visible
         end,
     }
     JustLevelGamepad.Wire(frame, {
@@ -3557,6 +3569,7 @@ function checkGamepad()
 
     frame.hooks.OnShow(frame)
     check("gamepad registers a shown popup", #shown == 1 and shown[1].frame == frame and shown[1].isPopup == true)
+    check("a focusing popup does not skip autofocus", shown[1].skipped == false and #skipped == 0)
     frame:FocusGamepad()
     check("gamepad focus shows the footer", footer.active == true and selected == true)
     JustLevelGamepad.Refresh(frame)
@@ -3564,6 +3577,33 @@ function checkGamepad()
     frame:UnfocusGamepad()
     check("gamepad unfocus hides the footer", footer.active == false)
     check("gamepad close drops focus without hiding", frame:SmartNavigationCloseHandler() == true and #hidden == 1 and hidden[1] == frame)
+
+    local hud = {
+        hooks = {},
+        visible = true,
+        HookScript = function(self, script, fn)
+            self.hooks[script] = fn
+        end,
+        IsShown = function(self)
+            return self.visible
+        end,
+    }
+    JustLevelGamepad.Wire(hud, {
+        footerName = "HudFooter",
+        passive = true,
+        keepVisibleOnBack = true,
+    })
+    hud.hooks.OnShow(hud)
+    check("a hud pane skips autofocus", #skipped == 1 and skipped[1] == hud)
+    check("a hud pane still joins the focus stack", shown[#shown].frame == hud and shown[#shown].isPopup == true and shown[#shown].skipped == true)
+    check("a hud pane is not dismissed on unfocus", hud.dismissOnUnfocus ~= true)
+    local shownBeforeBack = #shown
+    local hiddenBeforeBack = #hidden
+    check("hud back stays on the stack without stealing focus",
+        hud:SmartNavigationCloseHandler() == true
+            and #hidden == hiddenBeforeBack + 1
+            and #shown == shownBeforeBack + 1
+            and shown[#shown].skipped == true)
 
     JustLevelGamepad.Wire(frame, {})
     check("gamepad wire is idempotent", frame.FocusGamepad ~= nil)
@@ -3575,6 +3615,7 @@ function checkGamepad()
     check("the targets window wires for gamepad", ui:find('JustLevelGamepad.Wire(targetPane', 1, true) ~= nil)
     check("the guide window wires for gamepad", ui:find('JustLevelGamepad.Wire(picker', 1, true) ~= nil)
     check("the quest menu wires for gamepad", ui:find('JustLevelGamepad.Wire(questMenu', 1, true) ~= nil)
+    check("the quest log stays passive for gamepad", ui:find("passive = true", 1, true) ~= nil)
     check("quest rows answer gamepad select", ui:find("function row:OnSmartNavClick()", 1, true) ~= nil)
 
     InputUtil = nil
