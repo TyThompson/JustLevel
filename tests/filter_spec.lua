@@ -5,6 +5,7 @@ dofile("JustLevelGuides.lua")
 dofile("JustLevelAttune.lua")
 dofile("JustLevelProfessions.lua")
 dofile("JustLevelClass.lua")
+dofile("JustLevelGamepad.lua")
 dofile("JustLevelUI.lua")
 
 local function loadTocFolder(folder)
@@ -3390,6 +3391,12 @@ checkRouteStops()
 check("questie and pathing addons are optional", toc:find("## OptionalDeps: Questie, EasyFind, EasyFind_GPS, ShortestPathForever", 1, true) ~= nil)
 check("only questiedb is required", (toc:match("## Dependencies: ([^\r\n]+)") or "") == "QuestieDB")
 check("display ids load with the addon", toc:find("\nJustLevelDisplays.lua\n", 1, true) ~= nil)
+check("gamepad support loads with the addon", toc:find("\nJustLevelGamepad.lua\n", 1, true) ~= nil)
+check("gamepad support loads before the UI", (function()
+    local gamepadAt = toc:find("\nJustLevelGamepad.lua\n", 1, true)
+    local uiAt = toc:find("\nJustLevelUI.lua\n", 1, true)
+    return gamepadAt and uiAt and gamepadAt < uiAt
+end)())
 check("pathing loads with the addon", toc:find("\nJustLevelPath.lua\n", 1, true) ~= nil)
 check("the pathing arrow loads with the addon", toc:find("\nJustLevelArrow.lua\n", 1, true) ~= nil)
 check("flight paths load with the addon", toc:find("\nJustLevelFlights.lua\n", 1, true) ~= nil)
@@ -3429,6 +3436,137 @@ function checkRecalcBinding()
     check("the cycle button uses the shared click handler", ui:find("JustLevelFilter.CYCLE_TARGET_AFTER", 1, true) ~= nil)
 end
 checkRecalcBinding()
+
+function checkGamepad()
+    check("gamepad helpers load", JustLevelGamepad ~= nil)
+    check("gamepad stays quiet without Forever APIs", JustLevelGamepad.Available() == false)
+    check("gamepad show is a no-op without APIs", JustLevelGamepad.Show({}) == nil)
+    check("gamepad hide is a no-op without APIs", JustLevelGamepad.Hide({}) == nil)
+    check("gamepad refresh is a no-op without APIs", JustLevelGamepad.Refresh({}) == nil)
+    check("cycle targets needs the secure button", JustLevelGamepad.CycleTargets() == false)
+    check("use quest item needs the item button", JustLevelGamepad.UseQuestItem() == false)
+
+    local shown, hidden, focused = {}, {}, nil
+    InputUtil = {
+        IsGamepadUIEnabled = function()
+            return true
+        end,
+    }
+    GamepadMode = {
+        FrameControlsManager = {
+            focusedFrame = nil,
+            FrameShown = function(_, frame, isPopup)
+                shown[#shown + 1] = { frame = frame, isPopup = isPopup and true or false }
+                focused = frame
+                GamepadMode.FrameControlsManager.focusedFrame = frame
+            end,
+            FrameHidden = function(_, frame)
+                hidden[#hidden + 1] = frame
+                if focused == frame then
+                    focused = nil
+                    GamepadMode.FrameControlsManager.focusedFrame = nil
+                end
+            end,
+            DismissOnUnfocus = function(_, frame)
+                frame.dismissOnUnfocus = true
+            end,
+        },
+    }
+    local footer = {
+        prompts = {},
+        AddStandardSelectPrompt = function(self)
+            self.prompts[#self.prompts + 1] = "select"
+        end,
+        AddStandardBackPrompt = function(self)
+            self.prompts[#self.prompts + 1] = "back"
+        end,
+        AddPromptedBinding = function(self, binding)
+            self.prompts[#self.prompts + 1] = binding
+        end,
+        Finalize = function() end,
+        ShowAndActivateBindings = function(self)
+            self.active = true
+        end,
+        HideAndDeactivateBindings = function(self)
+            self.active = false
+        end,
+    }
+    GamepadSharedUtility = {
+        CreatePromptedBindingFooter = function()
+            return footer
+        end,
+        CreatePromptedBinding = function(key, fn, label)
+            return { key = key, fn = fn, label = label, AddCondition = function() end, SetVisibilityType = function() end }
+        end,
+    }
+    local selected = false
+    SmartNavigation = {
+        SetScrollFrameForFrame = function() end,
+        SelectFirstButton = function()
+            selected = true
+        end,
+        RefreshButtonGroups = function()
+            selected = "refresh"
+        end,
+        GetCurrentButton = function()
+            return true
+        end,
+    }
+    GAMEPAD_FACE_LEFT = "PADLSHOULDER"
+    GAMEPAD_FACE_TOP = "PADY"
+
+    local frame = {
+        hooks = {},
+        HookScript = function(self, script, fn)
+            self.hooks[script] = fn
+        end,
+    }
+    JustLevelGamepad.Wire(frame, {
+        footerName = "TestFooter",
+        keepVisibleOnBack = true,
+        isPopup = true,
+        setupFooter = function(built)
+            built:AddPromptedBinding("extra")
+        end,
+    })
+    check("gamepad wires once", frame.justLevelGamepadWired == true)
+    check("gamepad shares a focus group", frame.FrameControlManagerGroup == "JustLevel")
+    check("gamepad keeps the window when B backs out", frame.returnToPlayerControl == true)
+    check("gamepad marks popups for dismiss", frame.dismissOnUnfocus == true)
+    check("gamepad footer has select and back", footer.prompts[1] == "select" and footer.prompts[#footer.prompts] == "back")
+    check("gamepad footer keeps custom prompts", footer.prompts[2] == "extra")
+    check("gamepad is available with Forever stubs", JustLevelGamepad.Available() == true)
+
+    frame.hooks.OnShow(frame)
+    check("gamepad registers a shown popup", #shown == 1 and shown[1].frame == frame and shown[1].isPopup == true)
+    frame:FocusGamepad()
+    check("gamepad focus shows the footer", footer.active == true and selected == true)
+    JustLevelGamepad.Refresh(frame)
+    check("gamepad refresh rebuilds navigation", selected == "refresh")
+    frame:UnfocusGamepad()
+    check("gamepad unfocus hides the footer", footer.active == false)
+    check("gamepad close drops focus without hiding", frame:SmartNavigationCloseHandler() == true and #hidden == 1 and hidden[1] == frame)
+
+    JustLevelGamepad.Wire(frame, {})
+    check("gamepad wire is idempotent", frame.FocusGamepad ~= nil)
+
+    local uiFile = io.open("JustLevelUI.lua", "r")
+    local ui = uiFile:read("*a")
+    uiFile:close()
+    check("the quest log wires for gamepad", ui:find('JustLevelGamepad.Wire(pane', 1, true) ~= nil)
+    check("the targets window wires for gamepad", ui:find('JustLevelGamepad.Wire(targetPane', 1, true) ~= nil)
+    check("the guide window wires for gamepad", ui:find('JustLevelGamepad.Wire(picker', 1, true) ~= nil)
+    check("the quest menu wires for gamepad", ui:find('JustLevelGamepad.Wire(questMenu', 1, true) ~= nil)
+    check("quest rows answer gamepad select", ui:find("function row:OnSmartNavClick()", 1, true) ~= nil)
+
+    InputUtil = nil
+    GamepadMode = nil
+    GamepadSharedUtility = nil
+    SmartNavigation = nil
+    GAMEPAD_FACE_LEFT = nil
+    GAMEPAD_FACE_TOP = nil
+end
+checkGamepad()
 
 function checkPathing()
 dofile("JustLevelPath.lua")

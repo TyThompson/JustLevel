@@ -70,5 +70,6 @@ JustLevelFlights.lua
 JustLevelTravel.lua
 JustLevelData.lua
 JustLevelDisplays.lua
+JustLevelGamepad.lua
 JustLevelUI.lua
 JustLevel.lua

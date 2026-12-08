@@ -1,0 +1,212 @@
+-- WoW Forever gamepad focus for JustLevel windows.
+-- Registers the quest log, Targets window, guide picker, and quest menu with
+-- FrameControlsManager so LT/RT can focus them. Smart Navigation walks the
+-- buttons; A selects, B backs out. Missing gamepad APIs leave the mouse UI alone.
+
+JustLevelGamepad = JustLevelGamepad or {}
+
+local GROUP = "JustLevel"
+
+local function manager()
+    return GamepadMode and GamepadMode.FrameControlsManager
+end
+
+function JustLevelGamepad.Available()
+    return InputUtil
+        and InputUtil.IsGamepadUIEnabled
+        and InputUtil.IsGamepadUIEnabled()
+        and manager()
+        and GamepadSharedUtility
+        and GamepadSharedUtility.CreatePromptedBindingFooter
+        and SmartNavigation
+        and true
+        or false
+end
+
+function JustLevelGamepad.Ignore(frame)
+    if frame and SmartNavigation_MarkFrameIgnored then
+        SmartNavigation_MarkFrameIgnored(frame)
+    end
+end
+
+local function hideFooter(frame)
+    local footer = frame and frame.justLevelGamepadFooter
+    if footer and footer.HideAndDeactivateBindings then
+        footer:HideAndDeactivateBindings()
+    end
+end
+
+local function showFooter(frame)
+    local footer = frame and frame.justLevelGamepadFooter
+    if footer and footer.ShowAndActivateBindings then
+        footer:ShowAndActivateBindings()
+    end
+end
+
+local function focusScroll(frame, scrollFrame)
+    if not (SmartNavigation and frame) then
+        return
+    end
+    if scrollFrame and SmartNavigation.SetScrollFrameForFrame then
+        SmartNavigation:SetScrollFrameForFrame(frame, scrollFrame)
+    end
+    if SmartNavigation.SelectFirstButton then
+        SmartNavigation:SelectFirstButton()
+    end
+    if scrollFrame and GamepadScrollBarHint and GamepadScrollBarHint.SetOwner then
+        local bar = scrollFrame.ScrollBar
+        local thumb = bar and bar.Track and bar.Track.Thumb
+        if not thumb and frame.justLevelScrollBar then
+            bar = frame.justLevelScrollBar
+            thumb = bar
+        end
+        if thumb then
+            GamepadScrollBarHint:SetOwner(thumb, "CENTER")
+            GamepadScrollBarHint:Show()
+        end
+    end
+end
+
+-- opts.scrollFrame: ScrollFrame Smart Navigation should scroll
+-- opts.scrollBar: optional slider used for the scroll hint
+-- opts.onClose: B / SmartNavigationCloseHandler; return true when handled
+-- opts.isPopup: register as a popup when shown
+-- opts.keepVisibleOnBack: B only drops gamepad focus; the window stays open
+-- opts.setupFooter(footer, frame): add extra prompted bindings before Finalize
+-- opts.onFocus(frame) / opts.onUnfocus(frame): optional hooks
+function JustLevelGamepad.Wire(frame, opts)
+    if not frame or frame.justLevelGamepadWired then
+        return
+    end
+    opts = opts or {}
+    frame.justLevelGamepadWired = true
+    frame.FrameControlManagerGroup = GROUP
+    if opts.keepVisibleOnBack then
+        frame.returnToPlayerControl = true
+    end
+
+    if GamepadSharedUtility and GamepadSharedUtility.CreatePromptedBindingFooter then
+        local footer = GamepadSharedUtility.CreatePromptedBindingFooter(
+            frame,
+            opts.footerName or "JustLevelFooter"
+        )
+        if footer.AddStandardSelectPrompt then
+            footer:AddStandardSelectPrompt()
+        end
+        if opts.setupFooter then
+            opts.setupFooter(footer, frame)
+        end
+        if footer.AddStandardBackPrompt then
+            footer:AddStandardBackPrompt()
+        end
+        footer:Finalize()
+        frame.justLevelGamepadFooter = footer
+    end
+
+    frame.FocusGamepad = function(self)
+        if not JustLevelGamepad.Available() then
+            return
+        end
+        self.justLevelScrollBar = opts.scrollBar
+        focusScroll(self, opts.scrollFrame)
+        showFooter(self)
+        if opts.onFocus then
+            opts.onFocus(self)
+        end
+    end
+
+    frame.UnfocusGamepad = function(self)
+        hideFooter(self)
+        if GamepadScrollBarHint and GamepadScrollBarHint.Hide then
+            GamepadScrollBarHint:Hide()
+        end
+        if opts.onUnfocus then
+            opts.onUnfocus(self)
+        end
+    end
+
+    frame.SmartNavigationCloseHandler = function(self)
+        if opts.onClose then
+            local handled = opts.onClose(self)
+            if handled then
+                return true
+            end
+        end
+        if opts.keepVisibleOnBack then
+            JustLevelGamepad.Hide(self)
+            return true
+        end
+        if self.Hide then
+            self:Hide()
+        end
+        return true
+    end
+
+    if opts.isPopup and manager() and manager().DismissOnUnfocus then
+        manager():DismissOnUnfocus(frame)
+    end
+
+    if not frame.justLevelGamepadShowHooked then
+        frame.justLevelGamepadShowHooked = true
+        frame:HookScript("OnShow", function(self)
+            JustLevelGamepad.Show(self, opts.isPopup and true or false)
+        end)
+        frame:HookScript("OnHide", function(self)
+            JustLevelGamepad.Hide(self)
+        end)
+    end
+end
+
+function JustLevelGamepad.Show(frame, isPopup)
+    if not frame or not JustLevelGamepad.Available() then
+        return
+    end
+    manager():FrameShown(frame, isPopup and true or false)
+end
+
+function JustLevelGamepad.Hide(frame)
+    if not frame or not manager() then
+        return
+    end
+    if not (InputUtil and InputUtil.IsGamepadUIEnabled and InputUtil.IsGamepadUIEnabled()) then
+        return
+    end
+    manager():FrameHidden(frame)
+end
+
+function JustLevelGamepad.Refresh(frame)
+    if not frame or not JustLevelGamepad.Available() or not SmartNavigation then
+        return
+    end
+    if manager().focusedFrame ~= frame then
+        return
+    end
+    if SmartNavigation.RefreshButtonGroups then
+        SmartNavigation:RefreshButtonGroups()
+    elseif SmartNavigation.HandlePanelOpen then
+        SmartNavigation:HandlePanelOpen(frame)
+    end
+    if SmartNavigation.GetCurrentButton and not SmartNavigation:GetCurrentButton() then
+        if SmartNavigation.SelectFirstButton then
+            SmartNavigation:SelectFirstButton()
+        end
+    end
+end
+
+function JustLevelGamepad.CycleTargets()
+    local button = _G.JustLevelCycleTarget
+    if button and button.Click then
+        button:Click("LeftButton")
+        return true
+    end
+    return false
+end
+
+function JustLevelGamepad.UseQuestItem()
+    local button = _G.JustLevelItemButton
+    if button and button:IsShown() and button.Click then
+        button:Click("LeftButton")
+        return true
+    end
+    return false
+end
