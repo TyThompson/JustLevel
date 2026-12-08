@@ -444,6 +444,142 @@ function JustLevelUI.ThemeList()
     return table.concat(names, ", ")
 end
 
+-- One row per theme, in menu order, with the color the row should show.
+function JustLevelUI.ThemeEntries()
+    local themes = JustLevelUI.THEMES
+    local entries = {}
+    for i = 1, #themes do
+        local theme = themes[i]
+        entries[i] = {
+            value = theme.id,
+            label = theme.label,
+            r = theme.r,
+            g = theme.g,
+            b = theme.b,
+        }
+    end
+    return entries
+end
+
+function JustLevelUI.FillSwatch(tex, r, g, b, a)
+    if not tex then
+        return
+    end
+    if tex.SetColorTexture then
+        tex:SetColorTexture(r, g, b, a or 1)
+        return
+    end
+    if tex.SetTexture then
+        tex:SetTexture("Interface\\ChatFrame\\ChatFrameBackground")
+    end
+    if tex.SetVertexColor then
+        tex:SetVertexColor(r, g, b, a or 1)
+    end
+end
+
+-- A block of the theme color just after the radio mark. The dark edge keeps
+-- white and yellow from disappearing into the menu. Returns the row size when
+-- the name has a width, so the menu can grow to fit the block.
+function JustLevelUI.AttachThemeSwatch(button, r, g, b)
+    if not button or r == nil or not button.AttachTexture then
+        return nil
+    end
+    local anchor = button.leftTexture1
+    local edge = button:AttachTexture()
+    edge:SetSize(14, 14)
+    if anchor then
+        edge:SetPoint("LEFT", anchor, "RIGHT", 4, 0)
+    else
+        edge:SetPoint("LEFT", button, "LEFT", 18, 0)
+    end
+    JustLevelUI.FillSwatch(edge, 0.05, 0.04, 0.03, 1)
+    local swatch = button:AttachTexture()
+    swatch:SetSize(10, 10)
+    swatch:SetPoint("CENTER", edge, "CENTER", 0, 0)
+    if swatch.SetDrawLayer then
+        swatch:SetDrawLayer("OVERLAY")
+    end
+    JustLevelUI.FillSwatch(swatch, r, g, b, 1)
+    local fontString = button.fontString or button.Text
+    if fontString and fontString.SetPoint then
+        fontString:SetPoint("LEFT", edge, "RIGHT", 6, 0)
+    end
+    local textWidth = 0
+    if fontString then
+        if fontString.GetUnboundedStringWidth then
+            textWidth = fontString:GetUnboundedStringWidth() or 0
+        elseif fontString.GetStringWidth then
+            textWidth = fontString:GetStringWidth() or 0
+        elseif fontString.GetWidth then
+            textWidth = fontString:GetWidth() or 0
+        end
+    end
+    if textWidth <= 0 then
+        return true
+    end
+    local iconWidth = 16
+    if anchor and anchor.GetWidth then
+        local icon = anchor:GetWidth()
+        if icon and icon > 0 then
+            iconWidth = icon
+        end
+    end
+    local iconHeight = 20
+    if anchor and anchor.GetHeight then
+        local height = anchor:GetHeight()
+        if height and height > iconHeight then
+            iconHeight = height
+        end
+    end
+    -- The radio mark sits 3px left of the row. Then a gap, the block, a gap, and the name.
+    return (iconWidth - 3) + 4 + 14 + 6 + textWidth + 2, iconHeight
+end
+
+-- Same block on a classic dropdown row, on the right. A row with no color
+-- hides a block left behind by the theme menu. Call once after the row width
+-- is set; the extra 18px is the block plus its margin.
+function JustLevelUI.LegacyThemeSwatch(button, r, g, b)
+    if not button then
+        return false
+    end
+    local edge = button.justLevelSwatchEdge
+    local swatch = button.justLevelSwatch
+    if r == nil then
+        if edge then
+            edge:Hide()
+        end
+        if swatch then
+            swatch:Hide()
+        end
+        return false
+    end
+    if not edge and button.CreateTexture then
+        edge = button:CreateTexture(nil, "ARTWORK")
+        edge:SetSize(14, 14)
+        edge:SetPoint("RIGHT", button, "RIGHT", -4, 0)
+        button.justLevelSwatchEdge = edge
+        swatch = button:CreateTexture(nil, "OVERLAY")
+        swatch:SetSize(10, 10)
+        swatch:SetPoint("CENTER", edge, "CENTER", 0, 0)
+        button.justLevelSwatch = swatch
+    end
+    if not edge or not swatch then
+        return false
+    end
+    JustLevelUI.FillSwatch(edge, 0.05, 0.04, 0.03, 1)
+    JustLevelUI.FillSwatch(swatch, r, g, b, 1)
+    edge:Show()
+    swatch:Show()
+    if button.GetWidth and button.SetWidth then
+        button:SetWidth((button:GetWidth() or 0) + 18)
+        local list = button.GetParent and button:GetParent()
+        if list and list.GetWidth and list.SetWidth and list:GetWidth() < button:GetWidth() then
+            list:SetWidth(button:GetWidth())
+        end
+    end
+    return true
+end
+
 function JustLevelUI.ThemeColor(id)
     local theme = JustLevelUI.ThemeById(id) or JustLevelUI.THEMES[1]
     return theme.r, theme.g, theme.b
@@ -6113,11 +6249,17 @@ function JustLevelUI.BuildOptions()
                 local entries = entriesFn()
                 for i = 1, #entries do
                     local entry = entries[i]
-                    root:CreateRadio(entry.label, function()
+                    local radio = root:CreateRadio(entry.label, function()
                         return getValue() == entry.value
                     end, function()
                         choose(entry.value)
                     end)
+                    if entry.r ~= nil and radio and radio.AddInitializer then
+                        local swatchR, swatchG, swatchB = entry.r, entry.g, entry.b
+                        radio:AddInitializer(function(menuButton)
+                            JustLevelUI.AttachThemeSwatch(menuButton, swatchR, swatchG, swatchB)
+                        end)
+                    end
                 end
             end)
         else
@@ -6132,6 +6274,11 @@ function JustLevelUI.BuildOptions()
                         choose(entry.value)
                     end
                     UIDropDownMenu_AddButton(info)
+                    local level = UIDROPDOWNMENU_MENU_LEVEL or 1
+                    local listName = "DropDownList" .. level
+                    local list = _G[listName]
+                    local menuButton = list and list.numButtons and _G[listName .. "Button" .. list.numButtons]
+                    JustLevelUI.LegacyThemeSwatch(menuButton, entry.r, entry.g, entry.b)
                 end
             end)
         end
@@ -6214,12 +6361,7 @@ function JustLevelUI.BuildOptions()
 
     local uiLabel = sectionUnder(arrowHint, "UI")
     local themeRow = addChoice(uiLabel, "JustLevelThemeDropdown", "Theme", 160, function()
-        local themes = JustLevelUI.THEMES
-        local entries = {}
-        for i = 1, #themes do
-            entries[i] = { value = themes[i].id, label = themes[i].label }
-        end
-        return entries
+        return JustLevelUI.ThemeEntries()
     end, function()
         return JustLevelUI.NormalizeTheme(db.theme)
     end, function(value)

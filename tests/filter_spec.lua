@@ -2434,6 +2434,76 @@ local shamanR, shamanG, shamanB = JustLevelUI.ThemeColor("shaman")
 check("shaman uses the classic blue", shamanR == 0 and shamanG == 0.44 and shamanB == 0.87)
 local priestR, priestG, priestB = JustLevelUI.ThemeColor("priest")
 check("priest is white", priestR == 1 and priestG == 1 and priestB == 1)
+local themeEntries = JustLevelUI.ThemeEntries()
+local themeEntryOk = #themeEntries == #JustLevelUI.THEMES
+for i = 1, #themeEntries do
+    local theme = JustLevelUI.THEMES[i]
+    local entry = themeEntries[i]
+    if entry.value ~= theme.id or entry.label ~= theme.label
+        or entry.r ~= theme.r or entry.g ~= theme.g or entry.b ~= theme.b then
+        themeEntryOk = false
+        break
+    end
+end
+check("each theme in the list carries its color", themeEntryOk)
+local swatchTextures = {}
+local swatchPoint
+local swatchButton = {
+    leftTexture1 = { GetWidth = function() return 16 end },
+    fontString = {
+        GetUnboundedStringWidth = function() return 40 end,
+        SetPoint = function(_, ...) swatchPoint = { ... } end,
+    },
+    AttachTexture = function()
+        local tex = {
+            points = {},
+            SetSize = function(self, w, h) self.w, self.h = w, h end,
+            SetPoint = function(self, ...) self.points[#self.points + 1] = { ... } end,
+            SetColorTexture = function(self, r, g, b, a) self.color = { r, g, b, a } end,
+            SetDrawLayer = function(self, layer) self.layer = layer end,
+        }
+        swatchTextures[#swatchTextures + 1] = tex
+        return tex
+    end,
+}
+local swatchWidth, swatchHeight = JustLevelUI.AttachThemeSwatch(swatchButton, 0.9, 0.22, 0.16)
+check("a theme row paints a color block", swatchTextures[2]
+    and swatchTextures[2].w == 10 and swatchTextures[2].h == 10
+    and swatchTextures[2].color[1] == 0.9
+    and swatchTextures[2].color[2] == 0.22
+    and swatchTextures[2].color[3] == 0.16
+    and swatchTextures[2].layer == "OVERLAY")
+check("the color block sits beside the name", swatchPoint
+    and swatchPoint[1] == "LEFT" and swatchPoint[2] == swatchTextures[1] and swatchPoint[4] == 6)
+check("the row grows to fit the color block", swatchWidth == (16 - 3) + 4 + 14 + 6 + 40 + 2 and swatchHeight == 20)
+check("a row without a color is left alone", JustLevelUI.AttachThemeSwatch(swatchButton) == nil and #swatchTextures == 2)
+local legacyButton = { width = 80 }
+function legacyButton:CreateTexture()
+    return {
+        shown = false,
+        SetSize = function() end,
+        SetPoint = function() end,
+        SetColorTexture = function(self, r, g, b) self.color = { r, g, b } end,
+        Show = function(self) self.shown = true end,
+        Hide = function(self) self.shown = false end,
+    }
+end
+function legacyButton:GetWidth() return self.width end
+function legacyButton:SetWidth(width) self.width = width end
+check("a classic theme row keeps a color block", JustLevelUI.LegacyThemeSwatch(legacyButton, 1, 0.82, 0)
+    and legacyButton.justLevelSwatch.shown
+    and legacyButton.justLevelSwatch.color[1] == 1
+    and legacyButton.justLevelSwatch.color[2] == 0.82
+    and legacyButton.justLevelSwatch.color[3] == 0)
+check("the classic row makes room for the block", legacyButton.width == 98)
+check("a classic row without a color hides the block", JustLevelUI.LegacyThemeSwatch(legacyButton) == false
+    and not legacyButton.justLevelSwatch.shown)
+local plainSwatch = {}
+function plainSwatch:SetTexture(path) self.path = path end
+function plainSwatch:SetVertexColor(r, g, b, a) self.vertex = { r, g, b, a } end
+JustLevelUI.FillSwatch(plainSwatch, 0.3, 0.86, 0.28)
+check("a color block tints a texture when it cannot paint a solid color", plainSwatch.path == "Interface\\ChatFrame\\ChatFrameBackground"
+    and plainSwatch.vertex[1] == 0.3 and plainSwatch.vertex[2] == 0.86 and plainSwatch.vertex[3] == 0.28 and plainSwatch.vertex[4] == 1)
 check("the options page is taller than the AddOns canvas", JustLevelUI.OptionsContentHeight() > 600)
 check("a note under a nudged checkbox lines up with the heading", JustLevelUI.NoteOffset(-4) == 4)
 check("a note with no nudge stays on the checkbox", JustLevelUI.NoteOffset(0) == 0)
