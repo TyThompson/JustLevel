@@ -1,5 +1,5 @@
--- Leveling pane, guide tabs, guide window, movable kill/collect target
--- window, quest item, and options.
+-- Leveling pane, guide tabs, guide window, movable resizable kill/collect
+-- target window, quest item, and options.
 
 JustLevelUI = JustLevelUI or {}
 
@@ -223,6 +223,14 @@ local function saveTargetPoint()
     end
     local point, _, relativePoint, x, y = targetPane:GetPoint(1)
     db.targetPoint = { point = point, relativePoint = relativePoint, x = x, y = y }
+end
+
+function JustLevelUI.SaveTargetSize()
+    if not targetPane or not db then
+        return
+    end
+    db.targetWidth = math.floor((targetPane:GetWidth() or 0) + 0.5)
+    db.targetHeight = JustLevelUI.TargetSavedHeight(targetPane:GetHeight(), targetPane.justLevelContentH)
 end
 
 local function restoreTargetPoint()
@@ -2028,6 +2036,82 @@ local function canMove(frame)
     return true
 end
 
+-- anchorY is the next row's top, already past the last shown row and the
+-- gap under it. The extra pad is the corner grip, clear of that row.
+function JustLevelUI.TargetContentHeight(anchorY)
+    local gripPad = 18
+    local y = tonumber(anchorY) or -(TARGET_TITLE_H + 4)
+    local height = -y + gripPad
+    local floorH = TARGET_TITLE_H + TARGET_PANE_PAD + gripPad
+    if height < floorH then
+        height = floorH
+    end
+    return math.floor(height + 0.5)
+end
+
+-- Wide enough for the icon and a short name. The corner grip will not
+-- shrink the window past this.
+function JustLevelUI.TargetMinWidth()
+    return 160
+end
+
+-- Width can shrink or grow. Height stays at least as tall as the rows, so
+-- the list is never covered, and a taller window keeps its extra room.
+function JustLevelUI.TargetPaneSize(width, height, contentH, screenW, screenH)
+    local minW = JustLevelUI.TargetMinWidth()
+    local minH = tonumber(contentH)
+    if not minH or minH < 1 then
+        minH = JustLevelUI.TargetContentHeight(-(TARGET_TITLE_H + 4))
+    end
+    local w = tonumber(width)
+    local h = tonumber(height)
+    if not w or w <= 0 then
+        w = TARGET_PANE_WIDTH
+    end
+    if not h or h <= 0 then
+        h = minH
+    end
+    local maxW = tonumber(screenW) or 0
+    local maxH = tonumber(screenH) or 0
+    if maxW < minW then
+        maxW = minW
+    end
+    if maxH < minH then
+        maxH = minH
+    end
+    if w < minW then
+        w = minW
+    end
+    if h < minH then
+        h = minH
+    end
+    if w > maxW then
+        w = maxW
+    end
+    if h > maxH then
+        h = maxH
+    end
+    return math.floor(w + 0.5), math.floor(h + 0.5)
+end
+
+-- A resize that only changes width leaves height unset, so the next list
+-- can still grow and shrink the window. Extra height is remembered.
+function JustLevelUI.TargetSavedHeight(height, contentH)
+    height = tonumber(height)
+    if not height then
+        return nil
+    end
+    height = math.floor(height + 0.5)
+    if height < 1 then
+        return nil
+    end
+    contentH = tonumber(contentH)
+    if contentH and math.abs(height - math.floor(contentH + 0.5)) < 2 then
+        return nil
+    end
+    return height
+end
+
 local function layoutTargets()
     if not targetPane then
         return
@@ -2046,9 +2130,27 @@ local function layoutTargets()
             anchorY = anchorY - (button:GetHeight() or 36) - 4
         end
     end
-    local height = math.max(TARGET_TITLE_H + TARGET_PANE_PAD * 2, -anchorY + TARGET_PANE_PAD)
+    local contentH = JustLevelUI.TargetContentHeight(anchorY)
+    targetPane.justLevelContentH = contentH
     if canMove(targetPane) then
-        targetPane:SetHeight(height)
+        -- A drag on the corner grip is already changing the size. Writing
+        -- it here would snap the window back to the saved size.
+        if not targetPane.justLevelSizing then
+            local sw, sh = screenSize()
+            local width = db and db.targetWidth
+            local height = db and db.targetHeight
+            local w, h = JustLevelUI.TargetPaneSize(width, height, contentH, sw, sh)
+            local curW = targetPane:GetWidth() or 0
+            local curH = targetPane:GetHeight() or 0
+            if math.abs(curW - w) >= 1 or math.abs(curH - h) >= 1 then
+                targetPane:SetSize(w, h)
+            end
+            local boundH = contentH
+            if boundH > sh then
+                boundH = sh
+            end
+            setFrameResizeBounds(targetPane, JustLevelUI.TargetMinWidth(), boundH)
+        end
         if any and db and db.enabled and pane and pane:IsShown() then
             targetPane:Show()
         else
@@ -4733,24 +4835,28 @@ local paneDrag = makeWindowDrag({
 })
 
 function JustLevelUI.TargetDragPending()
-    return targetDrag.pending or targetDrag.active or false
+    return targetDrag.pending or targetDrag.active or (targetPane and targetPane.justLevelStopSizing) or false
 end
 
 function JustLevelUI.ApplyTargetDrag()
     if targetDrag.active then
         targetDrag.follow()
+    elseif targetDrag.pending and JustLevelUI.TargetDragAction("apply", combatLocked()) == "place" then
+        if targetDrag.move(targetDrag.left, targetDrag.bottom, true) then
+            targetDrag.pending = false
+            targetDrag.hideOutline()
+        end
+    end
+    if not targetPane or not targetPane.justLevelStopSizing or combatLocked() then
         return
     end
-    if not targetDrag.pending then
-        return
-    end
-    if JustLevelUI.TargetDragAction("apply", combatLocked()) ~= "place" then
-        return
-    end
-    if targetDrag.move(targetDrag.left, targetDrag.bottom, true) then
-        targetDrag.pending = false
-        targetDrag.hideOutline()
-    end
+    targetPane:StopMovingOrSizing()
+    targetPane.justLevelStopSizing = nil
+    targetPane.justLevelSizing = nil
+    JustLevelUI.SaveTargetSize()
+    saveTargetPoint()
+    nudgeOnScreen(targetPane)
+    layoutTargets()
 end
 
 function JustLevelUI.PaneDragPending()
@@ -4815,11 +4921,17 @@ local function buildTargets()
     targetPane:SetSize(TARGET_PANE_WIDTH, TARGET_TITLE_H + TARGET_PANE_PAD * 2)
     targetPane:SetClampedToScreen(true)
     targetPane:SetMovable(true)
+    targetPane:SetResizable(true)
     targetPane:EnableMouse(true)
     targetPane:SetFrameStrata("MEDIUM")
     targetPane:SetFrameLevel((pane and pane:GetFrameLevel() or 10) + 5)
     targetPane:RegisterForDrag("LeftButton")
     targetPane:SetScript("OnDragStart", function(self)
+        -- The corner grip starts a resize on mouse-down. A drag that begins
+        -- there must not also move the window.
+        if self.justLevelSizing then
+            return
+        end
         targetDrag.begin(self)
     end)
     targetPane:SetScript("OnDragStop", function()
@@ -4855,7 +4967,7 @@ local function buildTargets()
     targetPane:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText("Targets", 1, 0.82, 0)
-        GameTooltip:AddLine("Drag to move. Right-click to reset.", 0.8, 0.8, 0.8, true)
+        GameTooltip:AddLine("Drag to move. Drag the corner to resize. Right-click to reset.", 0.8, 0.8, 0.8, true)
         GameTooltip:AddLine("In combat, an outline follows. The window moves when combat ends. Right-click cancels the outline.", 0.8, 0.8, 0.8, true)
         GameTooltip:AddLine("Key Bindings, Cycle targets, steps through these rows.", 0.8, 0.8, 0.8, true)
         GameTooltip:Show()
@@ -4966,6 +5078,23 @@ local function buildTargets()
         button:Hide()
         targetButtons[i] = button
     end
+
+    attachResizeGrip(targetPane, function()
+        if combatLocked() then
+            targetPane.justLevelSizing = nil
+            return
+        end
+        targetPane.justLevelSizing = true
+        local contentH = targetPane.justLevelContentH or JustLevelUI.TargetContentHeight(-(TARGET_TITLE_H + 4))
+        setFrameResizeBounds(targetPane, JustLevelUI.TargetMinWidth(), contentH)
+        targetPane:StartSizing("BOTTOMRIGHT")
+    end, function()
+        targetPane.justLevelSizing = nil
+        JustLevelUI.SaveTargetSize()
+        saveTargetPoint()
+        nudgeOnScreen(targetPane)
+        layoutTargets()
+    end, true)
 end
 
 local function questLogIndex(questId)

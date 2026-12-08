@@ -1273,6 +1273,41 @@ check("a quest item on the wrong parent is placed out of combat", JustLevelUI.It
 check("the quest log drag is idle at load", JustLevelUI.PaneDragPending() == false)
 check("the target drag is idle at load", JustLevelUI.TargetDragPending() == false)
 
+do
+    local anchor = -(22 + 4 + 36 + 4 + 36 + 4 + 36 + 4)
+    local content = JustLevelUI.TargetContentHeight(anchor)
+    local rowsBottom = 22 + 4 + 36 + 4 + 36 + 4 + 36
+    check("three targets leave the corner grip clear of the last row", content - rowsBottom >= 18 and content == 164)
+end
+do
+    local w, h = JustLevelUI.TargetPaneSize(nil, nil, 164, 1920, 1080)
+    check("a target window starts at the list size", w == 240 and h == 164)
+end
+do
+    local w, h = JustLevelUI.TargetPaneSize(0, 0, 164, 1920, 1080)
+    check("a cleared target size uses the list size", w == 240 and h == 164)
+end
+do
+    local w, h = JustLevelUI.TargetPaneSize(180, nil, 164, 1920, 1080)
+    check("a saved target width is kept and the list sets the height", w == 180 and h == 164)
+end
+do
+    local w, h = JustLevelUI.TargetPaneSize(100, 40, 164, 1920, 1080)
+    check("a target window stays wide enough and tall enough for the list", w == 160 and h == 164)
+end
+do
+    local w, h = JustLevelUI.TargetPaneSize(420, 260, 164, 1920, 1080)
+    check("a taller target window keeps the extra room", w == 420 and h == 260)
+end
+do
+    local w, h = JustLevelUI.TargetPaneSize(4000, 4000, 164, 800, 600)
+    check("a target window stays on the screen", w == 800 and h == 600)
+end
+check("a target window hugging the list forgets the height", JustLevelUI.TargetSavedHeight(164, 164) == nil)
+check("a slightly off hug still follows the list", JustLevelUI.TargetSavedHeight(165, 164) == nil)
+check("extra target height is remembered", JustLevelUI.TargetSavedHeight(260, 164) == 260)
+check("a missing target height follows the list", JustLevelUI.TargetSavedHeight(nil, 164) == nil)
+
 local tocFile = io.open("JustLevel.toc", "r")
 local toc = tocFile:read("*a")
 tocFile:close()
