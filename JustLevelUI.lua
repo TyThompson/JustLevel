@@ -2275,9 +2275,11 @@ local function applySecure()
         syncCycleTarget({})
         return
     end
-    local step = shown[1]
-    if not (JustLevelFilter.StepNeedsTarget and JustLevelFilter.StepNeedsTarget(step)) then
-        step = nil
+    local step
+    if JustLevelFilter.TargetStep then
+        step = JustLevelFilter.TargetStep(shown)
+    elseif JustLevelFilter.StepNeedsTarget and JustLevelFilter.StepNeedsTarget(shown and shown[1]) then
+        step = shown[1]
     end
     local board
     if JustLevel and JustLevel.CampTargetBoard then

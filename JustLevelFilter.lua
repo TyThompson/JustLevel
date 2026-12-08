@@ -1712,6 +1712,56 @@ function JustLevelFilter.PickKillTarget(candidates)
     return best
 end
 
+-- measures: { { distance = number, limit = number }, ... }
+-- The closest point wins. A yard measurement is used when any point could be
+-- measured that way, so a far pin does not hide a nearer spawn in the same camp.
+-- `yardLimit` is that yard unit (150). Map-fraction rows use a different limit.
+function JustLevelFilter.ClosestCamp(measures, yardLimit)
+    if type(measures) ~= "table" then
+        return nil, nil
+    end
+    local anyYards = false
+    if type(yardLimit) == "number" then
+        for i = 1, #measures do
+            local row = measures[i]
+            if type(row) == "table" and row.limit == yardLimit and type(row.distance) == "number" then
+                anyYards = true
+                break
+            end
+        end
+    end
+    local best, bestLimit
+    for i = 1, #measures do
+        local row = measures[i]
+        if type(row) == "table" and type(row.distance) == "number" and type(row.limit) == "number" then
+            if not anyYards or row.limit == yardLimit then
+                if not best or row.distance < best then
+                    best, bestLimit = row.distance, row.limit
+                end
+            end
+        end
+    end
+    return best, bestLimit
+end
+
+-- The front step, unless it is already finished. Then the next kill or
+-- collect camp that still has something to fight, so a done claw objective
+-- does not leave the horn mobs off the target window.
+function JustLevelFilter.TargetStep(steps)
+    local first = steps and steps[1]
+    if JustLevelFilter.StepNeedsTarget(first) then
+        return first
+    end
+    for i = 1, #(steps or {}) do
+        local step = steps[i]
+        if JustLevelFilter.StepNeedsTarget(step) and JustLevelFilter.IsMobCamp(step.kind)
+            and type(step.targets) == "table" and step.targets[1] then
+            return step
+        end
+    end
+    return nil
+end
+
 -- `distance` and `limit` share a unit: yards, or a map fraction when yards are unavailable.
 -- A matching nameplate means you are already among the mobs. Kill and
 -- collect-from-mob item steps both count as a camp.
