@@ -1185,6 +1185,26 @@ check("a quiet height change resizes", JustLevelUI.TargetHeightAction(36, 32, fa
 check("a quiet matching height stays put", JustLevelUI.TargetHeightAction(32, 32, false) == "keep")
 check("a missing height resizes out of combat", JustLevelUI.TargetHeightAction(nil, 36, false) == "resize")
 check("a missing wanted height stays put", JustLevelUI.TargetHeightAction(32, nil, true) == "keep")
+check("a quest item already on the log stays put in combat", JustLevelUI.ItemButtonAnchorAction({
+    count = 1, sameParent = true, point = "TOPLEFT", relativePoint = "TOPRIGHT", x = 8, y = -50,
+}, true) == "keep")
+check("a fractional quest item anchor stays put in combat", JustLevelUI.ItemButtonAnchorAction({
+    count = 1, sameParent = true, point = "TOPLEFT", relativePoint = "TOPRIGHT", x = 8.2, y = -49.8,
+}, true) == "keep")
+check("a quest item already on the log stays put out of combat", JustLevelUI.ItemButtonAnchorAction({
+    count = 1, sameParent = true, point = "TOPLEFT", relativePoint = "TOPRIGHT", x = 8, y = -50,
+}, false) == "keep")
+check("an unanchored quest item waits in combat", JustLevelUI.ItemButtonAnchorAction(nil, true) == "defer")
+check("a quest item on the wrong parent waits in combat", JustLevelUI.ItemButtonAnchorAction({
+    count = 1, sameParent = false, point = "TOPLEFT", relativePoint = "TOPRIGHT", x = 8, y = -50,
+}, true) == "defer")
+check("a quest item with an extra point waits in combat", JustLevelUI.ItemButtonAnchorAction({
+    count = 2, sameParent = true, point = "TOPLEFT", relativePoint = "TOPRIGHT", x = 8, y = -50,
+}, true) == "defer")
+check("an unanchored quest item is placed out of combat", JustLevelUI.ItemButtonAnchorAction(nil, false) == "place")
+check("a quest item on the wrong parent is placed out of combat", JustLevelUI.ItemButtonAnchorAction({
+    count = 1, sameParent = false, point = "TOPLEFT", relativePoint = "TOPRIGHT", x = 8, y = -50,
+}, false) == "place")
 check("the quest log drag is idle at load", JustLevelUI.PaneDragPending() == false)
 check("the target drag is idle at load", JustLevelUI.TargetDragPending() == false)
 
