@@ -4552,6 +4552,9 @@ local _, flightGates = main:gsub("JustLevel%.InFlight%(", "")
 check("recalculation waits while a flight is underway", flightGates >= 6)
 check("landing scores from the ground", main:find("function resumeAfterFlight()", 1, true) ~= nil)
 check("an open flight map paints the suggested hop", main:find("PaintSuggestion", 1, true) ~= nil)
+check("the next hop on the flight map is a donut",
+    flights:find("JustLevelTaxiRing", 1, true) ~= nil
+    and flights:find("UI-ActionButton-Border", 1, true) == nil)
 end
 checkFlights()
 
