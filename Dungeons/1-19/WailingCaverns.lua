@@ -3,7 +3,7 @@ JustLevelGuides.DefineDungeon({
     id = "wc",
     name = "Wailing Caverns",
     aliases = { "wailing", "wailing caverns" },
-    minLevel = 15,
+    minLevel = 17,
     maxLevel = 24,
     areas = { 718 },
     outside = {

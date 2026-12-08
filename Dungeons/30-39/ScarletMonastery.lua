@@ -3,8 +3,8 @@ JustLevelGuides.DefineDungeon({
     id = "sm",
     name = "Scarlet Monastery",
     aliases = { "scarlet", "scarlet monastery", "sm gy", "sm library", "sm armory", "sm cathedral" },
-    minLevel = 28,
-    maxLevel = 45,
+    minLevel = 33,
+    maxLevel = 41,
     areas = { 796, 6109, 6386, 10008, 10009, 10010 },
     outside = {
         261, 1052, 1109,

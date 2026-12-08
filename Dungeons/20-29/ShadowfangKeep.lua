@@ -3,7 +3,7 @@ JustLevelGuides.DefineDungeon({
     id = "sfk",
     name = "Shadowfang Keep",
     aliases = { "shadowfang", "shadowfang keep" },
-    minLevel = 20,
+    minLevel = 22,
     maxLevel = 30,
     areas = { 209, 10014, 10015, 10016, 10017, 10018, 10019 },
     entrances = {
