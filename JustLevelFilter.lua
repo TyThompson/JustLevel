@@ -1674,17 +1674,14 @@ function JustLevelFilter.RaidMarkIsSkull(index, readable)
     return false
 end
 
--- "defer" runs SetRaidTarget and ClearTarget on the next frame. "skip" does
--- not call them. A world click reports the new target from inside
--- CameraOrSelectOrMoveStop. Both calls are protected on that stack, and the
--- client shows ADDON_ACTION_FORBIDDEN. pcall does not hide that message.
--- Combat blocks the calls, and so does a client with no timer. The click
--- macro still clears a corpse when this skips.
-function JustLevelFilter.TapClearPlan(inCombat, hasTimer)
-    if inCombat or not hasTimer then
-        return "skip"
-    end
-    return "defer"
+-- A tagged mob, and a dead camp mob's skull, are cleared by the secure click
+-- macro (/tm and /cleartarget). Addon Lua must not call SetRaidTarget or
+-- ClearTarget. A world click reports the new target from inside
+-- CameraOrSelectOrMoveStop, so those calls are tainted there and one frame
+-- later they are still tainted. The client shows ADDON_ACTION_FORBIDDEN.
+-- pcall does not hide that message.
+function JustLevelFilter.TapClearPlan()
+    return "macro"
 end
 
 -- Lower `distance` is closer, in yards when the client could measure it.
