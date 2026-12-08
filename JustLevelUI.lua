@@ -1876,18 +1876,24 @@ local function unitForPortrait(name, prefer)
     return nil
 end
 
--- A live unit draws the face directly. A display id draws the flat portrait.
--- Forever's creature list usually has only an npc id, so a quest giver shows
--- that creature's model. A kill row keeps the hunter mark until a portrait exists.
+-- A live unit draws the face directly. The Wago table supplies the display
+-- id when the unit is gone. A display seen on this account fills a gap in
+-- that table, and a quest giver with neither shows the client model.
 local function portraitDisplay(name, npcId)
+    if JustLevelFilter and JustLevelFilter.WagoDisplay then
+        local listed = JustLevelFilter.WagoDisplay(npcId)
+        if listed then
+            return listed
+        end
+    end
     if JustLevel and JustLevel.LookupPortrait then
         local known = JustLevel.LookupPortrait(name, npcId)
         if known and known.display then
             return known.display
         end
-    end
-    if JustLevelFilter and JustLevelFilter.CreatureDisplayId then
-        return JustLevelFilter.CreatureDisplayId(CreatureDisplayDB, name, npcId)
+        if known and known.npc and JustLevelFilter and JustLevelFilter.WagoDisplay then
+            return JustLevelFilter.WagoDisplay(known.npc)
+        end
     end
     return nil
 end
@@ -1907,9 +1913,6 @@ local function applyPortrait(button, name, unit, npcId)
             if known and known.npc then
                 return known.npc
             end
-        end
-        if JustLevelFilter and JustLevelFilter.CreatureNpcId then
-            return JustLevelFilter.CreatureNpcId(CreatureDisplayDB, creatureName, id)
         end
         return nil
     end

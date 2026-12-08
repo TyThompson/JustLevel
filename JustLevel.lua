@@ -2583,8 +2583,6 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         elseif arg1 == "Questie" or arg1 == "QuestieDB" or arg1 == "EasyFind" or arg1 == "EasyFind_GPS" then
             hookQuestie()
             JustLevel.Refresh()
-        elseif arg1 == "CreatureDisplayDB" and JustLevelUI.RefreshKillWindow then
-            JustLevelUI.RefreshKillWindow()
         end
         return
     end
