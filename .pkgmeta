@@ -1,0 +1,6 @@
+package-as: JustLevel
+
+ignore:
+  - tests
+  - assets
+  - .github
