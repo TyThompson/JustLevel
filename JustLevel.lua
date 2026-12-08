@@ -1106,23 +1106,59 @@ local function worldYards(playerMap, playerPos, stepMap, x, y)
     return math.sqrt(dx * dx + dy * dy)
 end
 
+local function measurePoint(map, x, y, pos, pointMap, pointX, pointY)
+    if not pointMap or type(pointX) ~= "number" or type(pointY) ~= "number" then
+        return nil
+    end
+    local yards = worldYards(map, pos, pointMap, pointX, pointY)
+    if yards then
+        return yards, KILL_AREA_YARDS
+    end
+    if map ~= pointMap then
+        return nil
+    end
+    local dx, dy = x - pointX, y - pointY
+    return math.sqrt(dx * dx + dy * dy), KILL_AREA_MAP
+end
+
+-- The route pin plus every spawn stored on the step. A satyr camp is much
+-- wider than 150 yards around one pin, so the nearest spawn is the camp.
 local function objectiveRange(step)
-    if not step or not step.map or type(step.x) ~= "number" or type(step.y) ~= "number" then
+    if not step then
         return false, nil, nil
     end
     local map, x, y, pos = playerMapPosition()
     if not map or type(x) ~= "number" or type(y) ~= "number" then
         return false, nil, nil
     end
-    local yards = worldYards(map, pos, step.map, step.x, step.y)
-    if yards then
-        return true, yards, KILL_AREA_YARDS
+    local measures = {}
+    local function add(pointMap, pointX, pointY)
+        local distance, limit = measurePoint(map, x, y, pos, pointMap, pointX, pointY)
+        if distance then
+            measures[#measures + 1] = { distance = distance, limit = limit }
+            if limit == KILL_AREA_YARDS and distance <= KILL_AREA_YARDS then
+                return true
+            end
+        end
+        return false
     end
-    if map ~= step.map then
+    if add(step.map, step.x, step.y) then
+        return true, measures[#measures].distance, measures[#measures].limit
+    end
+    local places = step.places
+    if type(places) == "table" then
+        for i = 1, #places do
+            local place = places[i]
+            if type(place) == "table" and add(place.map, place.x, place.y) then
+                return true, measures[#measures].distance, measures[#measures].limit
+            end
+        end
+    end
+    local best, bestLimit = JustLevelFilter.ClosestCamp(measures, KILL_AREA_YARDS)
+    if not best then
         return false, nil, nil
     end
-    local dx, dy = x - step.x, y - step.y
-    return true, math.sqrt(dx * dx + dy * dy), KILL_AREA_MAP
+    return true, best, bestLimit
 end
 
 function JustLevel.StepYards(step)

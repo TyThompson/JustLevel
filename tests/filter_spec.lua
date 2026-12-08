@@ -1795,6 +1795,37 @@ check("another raid icon is not our mark", JustLevelFilter.RaidMarkIsSkull(1, tr
 check("no raid icon is not our mark", JustLevelFilter.RaidMarkIsSkull(nil, true) == false)
 check("an unreadable raid icon stays unknown", JustLevelFilter.RaidMarkIsSkull(8, false) == nil)
 
+function checkHatefuryWindow()
+    local nearer, nearerLimit = JustLevelFilter.ClosestCamp({
+        { distance = 400, limit = 150 },
+        { distance = 40, limit = 150 },
+    }, 150)
+    check("the nearer spawn is the camp", nearer == 40 and nearerLimit == 150)
+    local fraction, fractionLimit = JustLevelFilter.ClosestCamp({
+        { distance = 0.2, limit = 0.05 },
+        { distance = 0.01, limit = 0.05 },
+    }, 150)
+    check("map fractions use the closer point when yards are missing", fraction == 0.01 and fractionLimit == 0.05)
+    local yardsOnly, yardsLimit = JustLevelFilter.ClosestCamp({
+        { distance = 0.01, limit = 0.05 },
+        { distance = 80, limit = 150 },
+    }, 150)
+    check("a yard measurement wins over a map fraction", yardsOnly == 80 and yardsLimit == 150)
+    check("an empty camp measurement has no distance", JustLevelFilter.ClosestCamp({}, 150) == nil)
+
+    local hornStep = JustLevelFilter.TargetStep({
+        { kind = "item", objectiveDone = true, progress = { cur = 10, max = 10 }, targets = { { name = "Hatefury Rogue" } } },
+        { kind = "item", progress = { cur = 0, max = 10 }, targets = { { name = "Hatefury Rogue" }, { name = "Hatefury Hellcaller" } } },
+    })
+    check("a finished claw step yields the horn camp", hornStep and hornStep.targets[2].name == "Hatefury Hellcaller")
+    local turninStep = JustLevelFilter.TargetStep({
+        { kind = "turnin", targets = { { name = "Kreldig Ungor" } } },
+        { kind = "item", progress = { cur = 0, max = 10 }, targets = { { name = "Hatefury Rogue" } } },
+    })
+    check("a turn-in stays ahead of the camp", turninStep and turninStep.kind == "turnin")
+end
+checkHatefuryWindow()
+
 check("in the kill area by distance", JustLevelFilter.InKillArea("kill", true, 40, 150, false))
 check("a collect camp is in by distance", JustLevelFilter.InKillArea("item", true, 40, 150, false))
 check("nameplate means the camp", JustLevelFilter.InKillArea("kill", false, nil, nil, true))
@@ -4748,6 +4779,157 @@ function checkQuestPane()
     checkPortraitCache()
 end
 checkQuestPane()
+
+function checkHatefuryHorns()
+    local previousLog = C_QuestLog
+    local previousQuest = QuestDB
+    local previousLib = LibQuestieDB
+    JustLevelData.Invalidate()
+    local names = {
+        [4670] = "Hatefury Rogue",
+        [4671] = "Hatefury Trickster",
+        [4672] = "Hatefury Felsworn",
+        [4673] = "Hatefury Betrayer",
+        [4674] = "Hatefury Shadowstalker",
+        [4675] = "Hatefury Hellcaller",
+        [5638] = "Kreldig Ungor",
+    }
+    local items = {
+        [6246] = { name = "Hatefury Claw", npcs = { 4670, 4671 } },
+        [6247] = { name = "Hatefury Horn", npcs = { 4672, 4673, 4674, 4675 } },
+    }
+    local spawns = {}
+    for id = 4670, 4675 do
+        spawns[id] = { [405] = { { 70 + (id - 4670), 20 } } }
+    end
+    LibQuestieDB = {
+        Quest = {
+            name = function(id)
+                if id == 1458 then
+                    return "Reagents for Reclaimers Inc."
+                end
+                return nil
+            end,
+            questLevel = function()
+                return 33
+            end,
+            requiredLevel = function()
+                return 30
+            end,
+            objectives = function(id)
+                if id == 1458 then
+                    return { nil, nil, { { 6246 }, { 6247 } } }
+                end
+                return {}
+            end,
+            finishedBy = function(id)
+                if id == 1458 then
+                    return { { 5638 } }
+                end
+                return nil
+            end,
+            startedBy = function()
+                return nil
+            end,
+        },
+        Item = {
+            name = function(id)
+                local row = items[id]
+                return row and row.name
+            end,
+            npcDrops = function(id)
+                local row = items[id]
+                return row and row.npcs
+            end,
+            objectDrops = function()
+                return nil
+            end,
+        },
+        Npc = {
+            name = function(id)
+                return names[id]
+            end,
+            spawns = function(id)
+                return spawns[id]
+            end,
+        },
+        Support = {
+            Get = function(name)
+                if name == "ZoneDB" then
+                    return { private = { areaIdToUiMapId = { [405] = 1443 } } }
+                end
+                return nil
+            end,
+        },
+    }
+    QuestDB = nil
+    local objectives = {}
+    local logRows = {
+        { questID = 1458, title = "Reagents for Reclaimers Inc.", isHeader = false, level = 33, isComplete = 0 },
+    }
+    C_QuestLog = {
+        GetNumQuestLogEntries = function()
+            return #logRows
+        end,
+        GetInfo = function(index)
+            return logRows[index]
+        end,
+        GetQuestObjectives = function(id)
+            return objectives[id]
+        end,
+    }
+    local settings = { guide = "dynamic", levelsBelow = 10, levelsAbove = 10, playerLevel = 32 }
+    local base = { { questId = 7, kind = "kill", title = "Other", map = 1, x = 0, y = 0 } }
+    local function itemSteps(list)
+        local found = {}
+        for i = 1, #(list or {}) do
+            if list[i].questId == 1458 and list[i].kind == "item" then
+                found[#found + 1] = list[i]
+            end
+        end
+        return found
+    end
+    local function named(step, name)
+        for i = 1, #(step and step.targets or {}) do
+            if step.targets[i].name == name then
+                return true
+            end
+        end
+        return false
+    end
+    objectives[1458] = {
+        { text = "Hatefury Claw: 0/10", type = "item", numFulfilled = 0, numRequired = 10, finished = false },
+        { text = "Hatefury Horn: 0/10", type = "item", numFulfilled = 0, numRequired = 10, finished = false },
+    }
+    local typed = JustLevelData.PatchLog(base, settings)
+    local typedItems = itemSteps(typed)
+    check("both reagents become collect steps", #typedItems == 2)
+    check("the claw step names its satyrs", typedItems[1] and named(typedItems[1], "Hatefury Rogue") and named(typedItems[1], "Hatefury Trickster") and not named(typedItems[1], "Hatefury Hellcaller"))
+    check("the horn step names the horn satyrs", typedItems[2] and named(typedItems[2], "Hatefury Felsworn") and named(typedItems[2], "Hatefury Hellcaller") and not named(typedItems[2], "Hatefury Rogue"))
+    check("the horn step keeps every satyr spawn", typedItems[2] and type(typedItems[2].places) == "table" and #typedItems[2].places >= 4)
+
+    objectives[1458] = {
+        { text = "Hatefury Claw: 0/10", numFulfilled = 0, numRequired = 10, finished = false },
+        { text = "Hatefury Horn: 0/10", numFulfilled = 0, numRequired = 10, finished = false },
+    }
+    local untyped = JustLevelData.PatchLog(base, settings)
+    local untypedItems = itemSteps(untyped)
+    check("a horn line without a type still collects from satyrs", #untypedItems == 2 and named(untypedItems[2], "Hatefury Hellcaller") and not named(untypedItems[2], "Hatefury Rogue"))
+
+    objectives[1458] = {
+        { text = "Hatefury Claw: 10/10", numFulfilled = 10, numRequired = 10, finished = true },
+        { text = "Hatefury Horn: 0/10", numFulfilled = 0, numRequired = 10, finished = false },
+    }
+    local horns = JustLevelData.PatchLog(base, settings)
+    local hornOnly = itemSteps(horns)
+    check("finished claws leave the horn satyrs", #hornOnly == 1 and named(hornOnly[1], "Hatefury Hellcaller") and named(hornOnly[1], "Hatefury Betrayer") and not named(hornOnly[1], "Hatefury Trickster"))
+
+    C_QuestLog = previousLog
+    QuestDB = previousQuest
+    LibQuestieDB = previousLib
+    JustLevelData.Invalidate()
+end
+checkHatefuryHorns()
 
 function checkTravel()
     JustLevelTravel.Reset()
