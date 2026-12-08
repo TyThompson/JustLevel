@@ -2946,7 +2946,8 @@ end
 checkRouteStops()
 
 check("questie and pathing addons are optional", toc:find("## OptionalDeps: Questie, EasyFind, EasyFind_GPS, ShortestPathForever", 1, true) ~= nil)
-check("questiedb and creature display db are required", (toc:match("## Dependencies: ([^\r\n]+)") or "") == "QuestieDB, CreatureDisplayDB")
+check("only questiedb is required", (toc:match("## Dependencies: ([^\r\n]+)") or "") == "QuestieDB")
+check("display ids load with the addon", toc:find("\nJustLevelDisplays.lua\n", 1, true) ~= nil)
 check("pathing loads with the addon", toc:find("\nJustLevelPath.lua\n", 1, true) ~= nil)
 check("the pathing arrow loads with the addon", toc:find("\nJustLevelArrow.lua\n", 1, true) ~= nil)
 check("flight paths load with the addon", toc:find("\nJustLevelFlights.lua\n", 1, true) ~= nil)
@@ -4441,30 +4442,18 @@ function checkQuestPane()
         check("any character on the account can draw the saved model", shared and shared.display == 447)
         check("a different mob does not reuse that model", JustLevelFilter.LookupPortrait(cache, "Plainstrider") == nil)
 
-        local displays = { [299] = 447, [50] = 12 }
-        local creatureDb = {
-            GetDisplayIdByNpcId = function(_, id, latest)
-                if latest then
-                    return displays[id]
-                end
-            end,
-            GetDisplayIdByName = function(_, creatureName, latest)
-                if latest and creatureName == "Plainstrider" then
-                    return 80
-                end
-            end,
-            GetFixedNpcIdForCurrentZone = function(_, creatureName)
-                if creatureName == "Defias Bandit" then
-                    return 50
-                end
-            end,
-        }
-        check("an npc id uses that creature's display", JustLevelFilter.CreatureDisplayId(creatureDb, "Young Wolf", 299) == 447)
-        check("a quest npc id wins over the name", JustLevelFilter.CreatureDisplayId(creatureDb, "Plainstrider", 299) == 447)
-        check("a zone-locked name uses the fixed npc", JustLevelFilter.CreatureDisplayId(creatureDb, "Defias Bandit") == 12)
-        check("a plain name uses the first display id", JustLevelFilter.CreatureDisplayId(creatureDb, "Plainstrider") == 80)
-        check("a missing creature has no display", JustLevelFilter.CreatureDisplayId(creatureDb, "Missing") == nil)
-        check("no database has no display", JustLevelFilter.CreatureDisplayId(nil, "Plainstrider") == nil)
+        local previousDisplays = JustLevelDisplays
+        JustLevelDisplays = { [3] = 987, [7386] = 9989 }
+        check("a listed npc uses its display id", JustLevelFilter.WagoDisplay(3) == 987)
+        check("an unlisted npc has no table display", JustLevelFilter.WagoDisplay(4961) == nil)
+        check("a missing id has no table display", JustLevelFilter.WagoDisplay(nil) == nil)
+        JustLevelDisplays = previousDisplays
+        local tableFile = io.open("JustLevelDisplays.lua", "r")
+        local tableText = tableFile:read("*a")
+        tableFile:close()
+        check("forever display wins for a shared npc", tableText:find("[7386]=9989", 1, true) ~= nil)
+        check("retail fills a creature forever does not list", tableText:find("[3]=987", 1, true) ~= nil)
+        check("the retail white kitten display does not replace forever", tableText:find("[7386]=9990", 1, true) == nil)
     end
     checkPortraitCache()
 end

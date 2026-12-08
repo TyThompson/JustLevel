@@ -1630,49 +1630,18 @@ function JustLevelFilter.LookupPortrait(cache, name, npcId)
     return { npc = npcId, display = display }
 end
 
--- Creature Display DB ranks ids for where the player is, and the first one is
--- that guess. A quest npc id is exact. A zone-locked name is next. The name
--- alone is the rest. Lists in that addon start at 1.
-function JustLevelFilter.CreatureDisplayId(db, name, npcId)
-    if type(db) ~= "table" then
+-- First model from the merged Wago creature tables. A display learned from
+-- a unit is the fallback when this npc was not in either table.
+function JustLevelFilter.WagoDisplay(npcId)
+    npcId = tonumber(npcId)
+    if not npcId or npcId <= 0 or type(JustLevelDisplays) ~= "table" then
         return nil
     end
-    npcId = tonumber(npcId)
-    if npcId and npcId <= 0 then
-        npcId = nil
+    local display = tonumber(JustLevelDisplays[npcId])
+    if not display or display <= 0 then
+        return nil
     end
-    if type(name) ~= "string" or name == "" then
-        name = nil
-    end
-    local function call(method, a, b)
-        local fn = db[method]
-        if type(fn) ~= "function" then
-            return nil
-        end
-        local ok, value = pcall(fn, db, a, b)
-        value = ok and tonumber(value) or nil
-        if not value or value <= 0 then
-            return nil
-        end
-        return value
-    end
-    if npcId then
-        local display = call("GetDisplayIdByNpcId", npcId, true)
-        if display then
-            return display
-        end
-    end
-    if name then
-        local fixed = call("GetFixedNpcIdForCurrentZone", name)
-        if fixed and fixed ~= npcId then
-            local display = call("GetDisplayIdByNpcId", fixed, true)
-            if display then
-                return display
-            end
-        end
-        return call("GetDisplayIdByName", name, true)
-    end
-    return nil
+    return display
 end
 
 -- Skull is raid icon 8. true means that icon and it can come off. false means
