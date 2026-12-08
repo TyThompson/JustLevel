@@ -4700,6 +4700,38 @@ function checkQuestPane()
     check("a route score yields before it calculates every quest", scanning and scanning.scanning and scanning.routing)
     JustLevelData.Invalidate()
 
+    logRows = {
+        { questID = 42, title = "Boars", isHeader = false, level = 5 },
+        { questID = 7, title = "Header", isHeader = true, level = 1 },
+    }
+    objectives[42] = {
+        { text = "Boar slain: 1/8", type = "monster", numFulfilled = 1, numRequired = 8, finished = false },
+    }
+    local standing = JustLevelData.LogSignature()
+    objectives[42][1].numFulfilled = 4
+    objectives[42][1].text = "Boar slain: 4/8"
+    check("another kill does not change the log", JustLevelData.LogSignature() == standing and standing:find("42:o:1:1", 1, true))
+    objectives[42][1].finished = true
+    objectives[42][1].numFulfilled = 8
+    local finishedLog = JustLevelData.LogSignature()
+    check("the last kill changes the log", finishedLog ~= standing and finishedLog:find("42:r:1:0", 1, true))
+    logRows[#logRows + 1] = { questID = 99, title = "Wolves", isHeader = false, level = 6 }
+    local acceptedLog = JustLevelData.LogSignature()
+    check("accepting a quest changes the log", acceptedLog ~= finishedLog and acceptedLog:find("99:o:0:0", 1, true))
+    check("a header is not part of the log", not acceptedLog:find("7:", 1, true))
+    local quietMain = io.open("JustLevel.lua", "r")
+    local quietText = quietMain:read("*a")
+    quietMain:close()
+    check("the same quest log does not start another score",
+        quietText:find("signature == logSignature", 1, true) ~= nil
+        and quietText:find("The same quests do not start", 1, true) ~= nil)
+    local dataFile = io.open("JustLevelData.lua", "r")
+    local dataText = dataFile:read("*a")
+    dataFile:close()
+    local invalidateBody = dataText:match("function JustLevelData%.Invalidate%(%)(.-)\nfunction JustLevelData%.DropBuiltGuides")
+    check("a quest tick keeps the spot you are standing on",
+        invalidateBody and not invalidateBody:find("ResetPlayerSpot", 1, true))
+
     C_QuestLog = previousLog
     C_Timer = previousTimer
     debugprofilestop = previousClock
