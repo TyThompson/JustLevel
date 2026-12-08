@@ -2389,17 +2389,21 @@ function JustLevelFilter.KillPress(name, plate, denied, keep)
     return JustLevelFilter.KillClick(name, (not keep) and plate or nil, keep and true or false)
 end
 
--- Macros for one Targets-window row. The first press clears a dead body.
--- A later press of that same name keeps the body so the client can move on.
-function JustLevelFilter.CycleTargetMacros(name, kill)
-    if kill then
-        local fresh = JustLevelFilter.KillTargetMacro(name, false)
-        if not fresh then
-            return nil
-        end
-        return fresh, JustLevelFilter.KillTargetMacro(name, true) or fresh
+-- The cycle key and a target-row click. One /targetexact and nothing else.
+function JustLevelFilter.TargetMacro(name)
+    name = macroName(name)
+    if not name then
+        return nil
     end
-    local macro = JustLevelFilter.NpcTargetMacro(name)
+    local text = "/targetexact " .. name
+    if #text > MACRO_LIMIT then
+        return nil
+    end
+    return text
+end
+
+function JustLevelFilter.CycleTargetMacros(name)
+    local macro = JustLevelFilter.TargetMacro(name)
     if not macro then
         return nil
     end

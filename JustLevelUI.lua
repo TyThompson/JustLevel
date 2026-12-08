@@ -2386,11 +2386,7 @@ local function livingName(name)
 end
 
 local function killPressMacro(name)
-    local board = campBoard
-    local row = board and board.byName and board.byName[name]
-    local plate = row and row.unit
-    local denied = JustLevel and JustLevel.TargetIsTapDenied and JustLevel.TargetIsTapDenied(name)
-    return JustLevelFilter.KillPress(name, plate, denied and true or false, livingName(name))
+    return JustLevelFilter.TargetMacro(name)
 end
 
 local function killProgressText(step)
@@ -2727,6 +2723,26 @@ local function paintKillCounts(board)
     end
 end
 
+function JustLevelUI.PaintTargetSelection()
+    for i = 1, #targetButtons do
+        local button = targetButtons[i]
+        if button:IsShown() then
+            local selected = false
+            if button.mode == "kill" and button.killName then
+                selected = livingName(button.killName)
+            else
+                local name = button.nameText and button.nameText:GetText()
+                selected = type(name) == "string" and name ~= "" and UnitName and UnitName("target") == name
+            end
+            if selected then
+                paint(button, 0.22, 0.16, 0.05, 0.95)
+            else
+                paint(button, 0.1, 0.1, 0.11, 0.94)
+            end
+        end
+    end
+end
+
 local function applySecure()
     if combatLocked() then
         secureDirty = true
@@ -2773,7 +2789,7 @@ local function applySecure()
             local button = targetButtons[i]
             local name = names[i]
             if name then
-                local macro = JustLevelFilter.KillTargetMacro(name, false)
+                local macro = JustLevelFilter.TargetMacro(name)
                 if macro then
                     button:SetAttribute("type", "macro")
                     button:SetAttribute("macrotext", macro)
@@ -2788,11 +2804,6 @@ local function applySecure()
                 button.killDone = done
                 button.nameText:SetText(name)
                 layoutTargetText(button, true, progress, done)
-                if livingName(name) then
-                    paint(button, 0.22, 0.16, 0.05, 0.95)
-                else
-                    paint(button, 0.1, 0.1, 0.11, 0.94)
-                end
                 button:Show()
             else
                 clearKillRow(button)
@@ -2846,12 +2857,6 @@ local function applySecure()
                 else
                     button.icon:Hide()
                 end
-                local targeted = UnitName and UnitName("target") == target.name
-                if targeted then
-                    paint(button, 0.22, 0.16, 0.05, 0.95)
-                else
-                    paint(button, 0.1, 0.1, 0.11, 0.94)
-                end
                 button:Show()
             else
                 button:Hide()
@@ -2859,6 +2864,7 @@ local function applySecure()
         end
         syncCycleTarget(cycleRows)
     end
+    JustLevelUI.PaintTargetSelection()
     refreshTargetPortraits(board)
     killSigCache = killSignature(board)
     if itemButton then
@@ -2915,7 +2921,7 @@ function JustLevelUI.RefreshTargetState()
     if combatLocked() then
         return
     end
-    applySecure()
+    JustLevelUI.PaintTargetSelection()
 end
 
 local function rangeLabel(step)
@@ -5076,7 +5082,7 @@ local function buildTargets()
                 secureDirty = true
                 return
             end
-            local macro = JustLevelFilter.KillTargetMacro(self.killName, false)
+            local macro = JustLevelFilter.TargetMacro(self.killName)
             if macro then
                 self:SetAttribute("type", "macro")
                 self:SetAttribute("macrotext", macro)
