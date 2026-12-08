@@ -477,6 +477,7 @@ local function considerGuide(guide, needle, seen, order, buckets, player, done)
         or contains(guide.blurb or "", needle)
         or contains(guide.search or "", needle)
         or contains(group, needle)
+        or contains(guide.folder or "", needle)
     if not matched and guide.profession and wantsInactive(needle) and not professionIsActive(guide, player) then
         matched = true
     end
@@ -633,6 +634,39 @@ local function addGuides(rows, bucket, depth)
     end
 end
 
+-- A guide that names a folder is listed there, under its section.
+-- The folder opens where the first of those guides would have sat.
+local function addSectionGuides(rows, bucket, depth, parentPath, folders, searching)
+    local grouped = {}
+    for j = 1, #bucket do
+        local folder = bucket[j].folder
+        if type(folder) == "string" and folder ~= "" then
+            local list = grouped[folder]
+            if not list then
+                list = {}
+                grouped[folder] = list
+            end
+            list[#list + 1] = bucket[j]
+        end
+    end
+    local drawn = {}
+    for j = 1, #bucket do
+        local guide = bucket[j]
+        local folder = guide.folder
+        if type(folder) == "string" and folder ~= "" then
+            if not drawn[folder] then
+                drawn[folder] = true
+                local path = parentPath .. "/" .. folder
+                if addFolder(rows, folder, depth, path, folders, searching) then
+                    addGuides(rows, grouped[folder], depth + 1)
+                end
+            end
+        else
+            rows[#rows + 1] = { kind = "guide", guide = guide, depth = depth }
+        end
+    end
+end
+
 -- Each level bracket. A closed Dungeons folder hides them.
 local function addDungeonFolders(rows, buckets, order, folders, searching)
     local bands = {}
@@ -666,6 +700,7 @@ end
 -- player limits class chains to that character. Without one, class chains stay hidden.
 -- done is a questId set or a function. Omit it to ask the quest log.
 -- folders remembers which folders are open. Inactive starts closed.
+-- A class chain with a folder is listed in that folder under its class.
 -- A finished chain or a maxed profession leaves its section and is listed under Completed.
 function JustLevelGuides.Query(text, player, done, folders)
     local needle = string.lower(text or "")
@@ -716,7 +751,7 @@ function JustLevelGuides.Query(text, player, done, folders)
                 end
             end
         elseif addFolder(rows, group, 0, group, folders, searching) then
-            addGuides(rows, bucket, 1)
+            addSectionGuides(rows, bucket, 1, group, folders, searching)
         end
     end
     local finished = buckets["Completed"]

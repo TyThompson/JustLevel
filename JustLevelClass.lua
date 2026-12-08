@@ -6,6 +6,7 @@
 -- A quest that cannot be picked up until the previous one is turned in
 -- shares that quest's card. A spell or item the chain hands out is drawn
 -- to the right of the class icon.
+-- A chain with a folder sits in that folder under its class section.
 
 JustLevelGuides = JustLevelGuides or {}
 
@@ -9727,6 +9728,7 @@ JustLevelGuides.CLASS = {
         blurb = "Level 60",
         search = "Frostfire Belt",
         group = "Mage",
+        folder = "Tier 0.5",
         class = "MAGE",
         level = 60,
         quests = {
@@ -9746,6 +9748,7 @@ JustLevelGuides.CLASS = {
         blurb = "Level 60",
         search = "Frostfire Bindings",
         group = "Mage",
+        folder = "Tier 0.5",
         class = "MAGE",
         level = 60,
         quests = {
@@ -9765,6 +9768,7 @@ JustLevelGuides.CLASS = {
         blurb = "Level 60",
         search = "Frostfire Circlet",
         group = "Mage",
+        folder = "Tier 0.5",
         class = "MAGE",
         level = 60,
         quests = {
@@ -9784,6 +9788,7 @@ JustLevelGuides.CLASS = {
         blurb = "Level 60",
         search = "Frostfire Gloves",
         group = "Mage",
+        folder = "Tier 0.5",
         class = "MAGE",
         level = 60,
         quests = {
@@ -9803,6 +9808,7 @@ JustLevelGuides.CLASS = {
         blurb = "Level 60",
         search = "Frostfire Leggings",
         group = "Mage",
+        folder = "Tier 0.5",
         class = "MAGE",
         level = 60,
         quests = {
@@ -9822,6 +9828,7 @@ JustLevelGuides.CLASS = {
         blurb = "Level 60",
         search = "Frostfire Robe",
         group = "Mage",
+        folder = "Tier 0.5",
         class = "MAGE",
         level = 60,
         quests = {
@@ -9841,6 +9848,7 @@ JustLevelGuides.CLASS = {
         blurb = "Level 60",
         search = "Frostfire Sandals",
         group = "Mage",
+        folder = "Tier 0.5",
         class = "MAGE",
         level = 60,
         quests = {
@@ -9860,6 +9868,7 @@ JustLevelGuides.CLASS = {
         blurb = "Level 60",
         search = "Frostfire Shoulderpads",
         group = "Mage",
+        folder = "Tier 0.5",
         class = "MAGE",
         level = 60,
         quests = {
