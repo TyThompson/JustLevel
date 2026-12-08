@@ -1541,6 +1541,140 @@ function JustLevelFilter.Untapped(denied)
     return denied ~= true
 end
 
+-- Creature id from a unit guid. Modern clients write
+-- "Creature-0-server-instance-zone-id-spawn". Anything else is not an npc.
+function JustLevelFilter.PortraitNpcId(guid)
+    if type(guid) ~= "string" or guid == "" then
+        return nil
+    end
+    local id = guid:match("^Creature%-%d+%-%d+%-%d+%-%d+%-(%d+)%-")
+        or guid:match("^Vehicle%-%d+%-%d+%-%d+%-%d+%-(%d+)%-")
+    id = tonumber(id)
+    if not id or id <= 0 then
+        return nil
+    end
+    return id
+end
+
+-- Account cache: `name` maps a mob name to an npc id, `npc` maps that id to a
+-- display id (0 until one is known), and `face` keeps a display id seen
+-- without an npc id. Returns whether anything new was stored.
+function JustLevelFilter.RememberPortrait(cache, name, npcId, displayId)
+    if type(cache) ~= "table" then
+        return false
+    end
+    if type(cache.npc) ~= "table" then
+        cache.npc = {}
+    end
+    if type(cache.name) ~= "table" then
+        cache.name = {}
+    end
+    if type(cache.face) ~= "table" then
+        cache.face = {}
+    end
+    npcId = tonumber(npcId)
+    displayId = tonumber(displayId)
+    if npcId and npcId <= 0 then
+        npcId = nil
+    end
+    if displayId and displayId <= 0 then
+        displayId = nil
+    end
+    local changed = false
+    if npcId and type(name) == "string" and name ~= "" and cache.name[name] ~= npcId then
+        cache.name[name] = npcId
+        changed = true
+    end
+    if npcId and displayId and cache.npc[npcId] ~= displayId then
+        cache.npc[npcId] = displayId
+        changed = true
+    elseif npcId and cache.npc[npcId] == nil then
+        cache.npc[npcId] = 0
+        changed = true
+    end
+    if displayId and type(name) == "string" and name ~= "" and cache.face[name] ~= displayId then
+        cache.face[name] = displayId
+        changed = true
+    end
+    return changed
+end
+
+-- The npc id on the row wins. A saved name fills it in after that mob has
+-- been targeted once. `display` is omitted until one has been seen.
+function JustLevelFilter.LookupPortrait(cache, name, npcId)
+    npcId = tonumber(npcId)
+    if npcId and npcId <= 0 then
+        npcId = nil
+    end
+    local display
+    if type(cache) == "table" then
+        if not npcId and type(cache.name) == "table" then
+            npcId = tonumber(cache.name[name])
+            if npcId and npcId <= 0 then
+                npcId = nil
+            end
+        end
+        if npcId and type(cache.npc) == "table" then
+            display = tonumber(cache.npc[npcId])
+        end
+        if (not display or display <= 0) and type(cache.face) == "table" then
+            display = tonumber(cache.face[name])
+        end
+    end
+    if display and display <= 0 then
+        display = nil
+    end
+    if not npcId and not display then
+        return nil
+    end
+    return { npc = npcId, display = display }
+end
+
+-- Creature Display DB ranks ids for where the player is, and the first one is
+-- that guess. A quest npc id is exact. A zone-locked name is next. The name
+-- alone is the rest. Lists in that addon start at 1.
+function JustLevelFilter.CreatureDisplayId(db, name, npcId)
+    if type(db) ~= "table" then
+        return nil
+    end
+    npcId = tonumber(npcId)
+    if npcId and npcId <= 0 then
+        npcId = nil
+    end
+    if type(name) ~= "string" or name == "" then
+        name = nil
+    end
+    local function call(method, a, b)
+        local fn = db[method]
+        if type(fn) ~= "function" then
+            return nil
+        end
+        local ok, value = pcall(fn, db, a, b)
+        value = ok and tonumber(value) or nil
+        if not value or value <= 0 then
+            return nil
+        end
+        return value
+    end
+    if npcId then
+        local display = call("GetDisplayIdByNpcId", npcId, true)
+        if display then
+            return display
+        end
+    end
+    if name then
+        local fixed = call("GetFixedNpcIdForCurrentZone", name)
+        if fixed and fixed ~= npcId then
+            local display = call("GetDisplayIdByNpcId", fixed, true)
+            if display then
+                return display
+            end
+        end
+        return call("GetDisplayIdByName", name, true)
+    end
+    return nil
+end
+
 -- Skull is raid icon 8. true means that icon and it can come off. false means
 -- some other icon, or none, and it stays. nil means the index could not be
 -- read. GetRaidTargetIndex can return a secret number while this addon is on

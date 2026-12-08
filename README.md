@@ -48,4 +48,4 @@ The window opens at a third of the screen. Drag the triangle in the bottom right
 - `/jl recalc` scores the route now. Key Bindings → JustLevel → Recalculate route does the same thing.
 - Key Bindings → JustLevel → Cycle targets steps through the Targets window. The same name again takes the next mob.
 
-Requires QuestieDB. Questie, Shortest Path Forever, EasyFind, and EasyFind's GPS extension are optional. Pick the pathing addon under Options or with `/jl path`. The pane still lists steps if the one you picked is missing; it just does not draw the route. The pathing arrow still points at the current step.
+Requires QuestieDB and Creature Display DB. Questie, Shortest Path Forever, EasyFind, and EasyFind's GPS extension are optional. Pick the pathing addon under Options or with `/jl path`. The pane still lists steps if the one you picked is missing; it just does not draw the route. The pathing arrow still points at the current step.

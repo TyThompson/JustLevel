@@ -6,7 +6,7 @@
 ## Author: Ty
 ## Version: @project-version@
 ## SavedVariables: JustLevelDB
-## Dependencies: QuestieDB
+## Dependencies: QuestieDB, CreatureDisplayDB
 ## OptionalDeps: Questie, EasyFind, EasyFind_GPS, ShortestPathForever
 
 JustLevelFilter.lua

@@ -1839,6 +1839,7 @@ local function clearKillRow(button)
     button.killProgress = nil
     button.killDone = nil
     button.npcIcon = nil
+    button.npcId = nil
 end
 
 local function unitForPortrait(name, prefer)
@@ -1863,22 +1864,65 @@ local function unitForPortrait(name, prefer)
     return nil
 end
 
-local function applyPortrait(button, unit)
+-- A live unit draws the face directly. Creature Display DB supplies the model
+-- for that name when the unit is gone, and a display seen on this account
+-- wins once we have learned it. The hunter mark is only the stand-in before that.
+local function portraitDisplay(name, npcId)
+    if JustLevel and JustLevel.LookupPortrait then
+        local known = JustLevel.LookupPortrait(name, npcId)
+        if known and known.display then
+            return known.display
+        end
+    end
+    if JustLevelFilter and JustLevelFilter.CreatureDisplayId then
+        return JustLevelFilter.CreatureDisplayId(CreatureDisplayDB, name, npcId)
+    end
+    return nil
+end
+
+local function applyPortrait(button, name, unit, npcId)
     local portrait = button.portrait
     if not portrait then
         return
     end
     local was = portrait:IsShown()
     local show = false
-    if unit and UnitExists(unit) and SetPortraitTexture then
-        portrait:SetVertexColor(1, 1, 1, 1)
-        local ok = pcall(SetPortraitTexture, portrait, unit)
-        show = ok and true or false
+    if unit and UnitExists and UnitExists(unit) then
+        if JustLevel and JustLevel.NotePortrait then
+            JustLevel.NotePortrait(name, unit, npcId)
+        end
+        if SetPortraitTexture then
+            portrait:SetVertexColor(1, 1, 1, 1)
+            local ok = pcall(SetPortraitTexture, portrait, unit)
+            show = ok and true or false
+            if show then
+                button.portraitDisplay = nil
+            end
+        end
+    end
+    if not show and SetPortraitTextureFromCreatureDisplayID then
+        local display = portraitDisplay(name, npcId)
+        if display and button.portraitDisplay == display and was then
+            show = true
+        elseif display then
+            portrait:SetVertexColor(1, 1, 1, 1)
+            local ok = pcall(SetPortraitTextureFromCreatureDisplayID, portrait, display)
+            show = ok and true or false
+            if show then
+                button.portraitDisplay = display
+            end
+        end
+    end
+    if not show and button.portraitName == name and was then
+        show = true
     end
     if show then
         portrait:Show()
+        button.portraitName = name
     else
         portrait:Hide()
+        button.portraitName = nil
+        button.portraitDisplay = nil
     end
     if was == portrait:IsShown() then
         if show then
@@ -1900,13 +1944,15 @@ local function refreshTargetPortraits(board)
             if button.portrait then
                 button.portrait:Hide()
             end
+            button.portraitName = nil
+            button.portraitDisplay = nil
         else
             local name = button.killName
             if type(name) ~= "string" or name == "" then
                 name = button.nameText and button.nameText:GetText()
             end
             local row = board and name and board.byName and board.byName[name]
-            applyPortrait(button, unitForPortrait(name, row and row.unit))
+            applyPortrait(button, name, unitForPortrait(name, row and row.unit), button.npcId)
         end
     end
 end
@@ -1995,6 +2041,7 @@ local function applySecure()
                 local done = board.doneByName and board.doneByName[name]
                 button.mode = "kill"
                 button.npcIcon = nil
+                button.npcId = nil
                 button.killName = name
                 button.killProgress = progress
                 button.killDone = done
@@ -2027,6 +2074,7 @@ local function applySecure()
                 button:SetAttribute("type", "macro")
                 button:SetAttribute("macrotext", macro)
                 button.npcIcon = target.icon
+                button.npcId = target.npcId
                 button.nameText:SetText(target.name)
                 local action = "Talk"
                 if step.kind == "kill" then
