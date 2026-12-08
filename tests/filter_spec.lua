@@ -3125,6 +3125,28 @@ local kept = JustLevelFilter.SpliceQuestChains(mandatory, {
 }, here, alongX, 4)
 check("a long detour is left out", #kept == #mandatory and indexOf(kept, 7, "pickup") == nil)
 
+local townPath = {}
+for i = 1, 8 do
+    townPath[i] = spot(1, "kill", i * 5)
+end
+local townQuests = {}
+for q = 1, 16 do
+    townQuests[q] = {
+        questId = 100 + q,
+        start = spot(100 + q, "pickup", q),
+        objectives = { spot(100 + q, "kill", q + 2) },
+        turnin = spot(100 + q, "turnin", q + 1),
+    }
+end
+local townCalls = 0
+local function countingTravel(from, to)
+    townCalls = townCalls + 1
+    return alongX(from, to)
+end
+local townWoven = JustLevelFilter.SpliceQuestChains(townPath, townQuests, here, countingTravel, 4)
+check("a town of pickups is woven in", #townWoven > #townPath)
+check("a town of pickups does not try every arrangement", townCalls < 12000)
+
 local chainMap = { [10] = 11, [11] = 12, [12] = 13, [13] = 14 }
 local look = JustLevelFilter.ChainLookahead({ 10 }, function(id)
     return chainMap[id]
@@ -5330,6 +5352,9 @@ function checkQuestPane()
     check("the same quest log does not start another score",
         quietText:find("signature == logSignature", 1, true) ~= nil
         and quietText:find("The same quests do not start", 1, true) ~= nil)
+    check("standing still does not restart a score that is still weaving",
+        quietText:find("scoreStillRunning() and not scoreQueued", 1, true) ~= nil
+        and quietText:find("Weaving pickups then starts over", 1, true) ~= nil)
     local dataFile = io.open("JustLevelData.lua", "r")
     local dataText = dataFile:read("*a")
     dataFile:close()
@@ -5613,6 +5638,24 @@ function checkTravel()
     check("a plain speed is used when the client has no secret check", JustLevelTravel.RunSpeed() == 14)
     GetUnitSpeed = previousSpeed
     canaccessvalue = previousAccess
+    local townBoat = {
+        kind = "boat",
+        faction = "Alliance",
+        sec = 0,
+        wait = 0,
+        from = { m = 1453, wx = 0, wy = 0, ci = 0, x = 0.5, y = 0.5 },
+        to = { m = 1453, wx = 10, wy = 0, ci = 0, x = 0.51, y = 0.5 },
+    }
+    EasyFind = { _ns = { GPSData = { edges = { townBoat } } } }
+    local squareFrom = { map = 1453, x = 0.50, y = 0.50, wx = 0, wy = 0, continent = 0 }
+    local squareTo = { map = 1453, x = 0.51, y = 0.50, wx = 10, wy = 0, continent = 0 }
+    local acrossTheSquare = JustLevelTravel.Seconds(squareFrom, squareTo, {
+        speed = 7,
+        faction = "Alliance",
+        known = known,
+    })
+    check("a hop across town stays a walk", acrossTheSquare and math.abs(acrossTheSquare - (10 / 7)) < 0.001)
+    EasyFind = previousFind
     check("a known flight beats the walk", flown and walked and flown < walked - 1)
     check("the flight is the taxi time between those roosts", flown and math.abs(flown - JustLevelFlights.FlightSeconds(stormwind, westfall)) < 0.05)
     local hordeOnly = JustLevelTravel.Seconds(stormwind, westfall, {
