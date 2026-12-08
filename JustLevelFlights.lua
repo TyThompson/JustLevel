@@ -1103,6 +1103,24 @@ function JustLevelFlights.RideProgress(now)
     }
 end
 
+-- Pixel width of the fill on the flight card. The bar is inset four
+-- pixels from each side. Zero hides the fill. It starts at the left
+-- edge and reaches the right edge when the ride is over.
+function JustLevelFlights.RideBarWidth(cardWidth, progress)
+    cardWidth = tonumber(cardWidth) or 0
+    progress = tonumber(progress) or 0
+    if progress < 0 then
+        progress = 0
+    elseif progress > 1 then
+        progress = 1
+    end
+    local span = cardWidth - 8
+    if progress <= 0 or span < 16 then
+        return 0
+    end
+    return span * progress
+end
+
 function JustLevelFlights.WatchTakeoff()
     if takeHooked or type(hooksecurefunc) ~= "function" or type(TakeTaxiNode) ~= "function" then
         return
@@ -1169,18 +1187,26 @@ local function ensureHopRow(parent)
     row.clock = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     row.clock:SetJustifyH("RIGHT")
     row.clock:SetTextColor(1, 0.82, 0)
+    -- Track is the full ride. The fill grows from its left edge to its right.
+    row.track = row:CreateTexture(nil, "ARTWORK")
+    row.track:SetTexture("Interface\\ChatFrame\\ChatFrameBackground")
+    row.track:SetVertexColor(0.35, 0.28, 0.10, 0.95)
+    row.track:SetHeight(5)
+    row.track:SetPoint("BOTTOMLEFT", 4, 4)
+    row.track:SetPoint("BOTTOMRIGHT", -4, 4)
+    row.track:Hide()
     row.bar = row:CreateTexture(nil, "ARTWORK")
     row.bar:SetTexture("Interface\\ChatFrame\\ChatFrameBackground")
     row.bar:SetVertexColor(1, 0.82, 0, 1)
-    row.bar:SetHeight(2)
-    row.bar:SetPoint("BOTTOMLEFT", 5, 3)
+    row.bar:SetPoint("TOPLEFT", row.track, "TOPLEFT", 0, 0)
+    row.bar:SetPoint("BOTTOMLEFT", row.track, "BOTTOMLEFT", 0, 0)
     row.bar:Hide()
     row.title:SetPoint("TOPLEFT", 32, -3)
     row.title:SetPoint("RIGHT", row.status, "LEFT", -8, 0)
     row.status:SetPoint("TOPRIGHT", -6, -3)
-    row.clock:SetPoint("BOTTOMRIGHT", -6, 6)
+    row.clock:SetPoint("BOTTOMRIGHT", -6, 10)
     row.clockLabel:SetPoint("RIGHT", row.clock, "LEFT", -6, 0)
-    row.origin:SetPoint("BOTTOMLEFT", 32, 6)
+    row.origin:SetPoint("BOTTOMLEFT", 32, 10)
     row.origin:SetPoint("RIGHT", row.clockLabel, "LEFT", -8, 0)
     row:SetScript("OnEnter", function(self)
         if not GameTooltip or not self.tipTitle then
@@ -1218,6 +1244,9 @@ local function paintHop(row, mode)
         row.status:SetTextColor(0.45, 0.93, 0.72)
         row.clock:SetTextColor(0.55, 0.93, 0.75)
         row.bar:SetVertexColor(0.2, 0.85, 0.55, 1)
+        if row.track then
+            row.track:SetVertexColor(0.08, 0.28, 0.18, 0.95)
+        end
         return
     end
     row.justLevelBorder = { 0.78, 0.61, 0.24 }
@@ -1226,22 +1255,32 @@ local function paintHop(row, mode)
     row.status:SetTextColor(1, 0.82, 0)
     row.clock:SetTextColor(1, 0.82, 0)
     row.bar:SetVertexColor(1, 0.82, 0, 1)
+    if row.track then
+        row.track:SetVertexColor(0.35, 0.28, 0.10, 0.95)
+    end
 end
 
-local function placeHopBar(row, progress)
+local function placeHopBar(row, progress, active)
     if not row or not row.bar then
         return
     end
-    progress = tonumber(progress) or 0
+    if not active then
+        row.bar:Hide()
+        if row.track then
+            row.track:Hide()
+        end
+        return
+    end
+    if row.track then
+        row.track:Show()
+    end
     local width = row.GetWidth and row:GetWidth() or 0
-    if progress <= 0 or width < 24 then
+    local fill = JustLevelFlights.RideBarWidth(width, progress)
+    if fill <= 0 then
         row.bar:Hide()
         return
     end
-    if progress > 1 then
-        progress = 1
-    end
-    row.bar:SetWidth(math.max(1, (width - 10) * progress))
+    row.bar:SetWidth(fill)
     row.bar:Show()
 end
 
@@ -1266,7 +1305,7 @@ local function fillHop(row, info)
         end
     end
     row.tip = tip ~= "" and tip or nil
-    placeHopBar(row, info.progress)
+    placeHopBar(row, info.progress, info.bar)
 end
 
 local function showHopRow()
@@ -1382,6 +1421,7 @@ function JustLevelFlights.TickHop()
                 label = "Elapsed",
                 clock = progress and progress.clock or "00:00",
                 progress = 1,
+                bar = progress and (tonumber(progress.total) or 0) > 0,
             })
         elseif row.icon then
             row.icon:SetAlpha(1)
@@ -1411,6 +1451,7 @@ function JustLevelFlights.TickHop()
         label = "Elapsed",
         clock = progress and progress.clock or "00:00",
         progress = progress and progress.progress or 0,
+        bar = progress and (tonumber(progress.total) or 0) > 0,
     })
     return true
 end
