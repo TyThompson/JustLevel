@@ -67,6 +67,7 @@ Attune/MoltenCore.lua
 JustLevelPath.lua
 JustLevelArrow.lua
 JustLevelFlights.lua
+JustLevelTravel.lua
 JustLevelData.lua
 JustLevelDisplays.lua
 JustLevelUI.lua

@@ -1,5 +1,5 @@
 -- JustLevel: one leveling path for WoW Forever.
--- Dynamic scoring uses QuestieDB for the quests and the selected pathing addon for the travel.
+-- Dynamic scoring uses QuestieDB for the quests and world-yard travel time for the order.
 
 local ADDON = "JustLevel"
 local OWNER = "JustLevel"
@@ -13,7 +13,7 @@ local DEFAULTS = {
     hideElite = true,
     autoGrab = false,
     autoComplete = false,
-    pathing = "spf",
+    pathing = "easyfind",
     arrow = true,
     showQuestLevel = true,
     transparency = 0,
@@ -282,9 +282,14 @@ end
 -- route toward the nearest pin, so the arrow would leave step 1, and the
 -- search is the slow part of a refresh that only has a few steps. Send the
 -- first place. The next refresh sends whatever step 1 is then.
+-- EasyFind plans a multi-stop trip in quest-log order. The score already
+-- picked the closest legal step, so the GPS only walks that one.
 local function routeStopLimit()
     local guide = JustLevel.meta and JustLevel.meta.guide
     if guide and JustLevelGuides.DungeonById and JustLevelGuides.DungeonById(guide) then
+        return 1
+    end
+    if JustLevelPath.OneStep and JustLevelPath.OneStep(selectedPath()) then
         return 1
     end
 end
