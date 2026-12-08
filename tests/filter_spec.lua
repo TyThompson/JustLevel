@@ -4371,6 +4371,14 @@ local elapsed = JustLevelFlights.RideProgress((taken and taken.started or 0) + 1
 check("elapsed time counts up after takeoff",
     taken and taken.dest == "Sentinel Hill" and elapsed and elapsed.clock == "00:10"
     and elapsed.progress > 0 and elapsed.progress < 1)
+check("the ride bar is empty before it starts", JustLevelFlights.RideBarWidth(208, 0) == 0)
+check("the ride bar fills from the left", JustLevelFlights.RideBarWidth(208, 0.25) == 50)
+check("the ride bar reaches the right edge", JustLevelFlights.RideBarWidth(208, 1) == 200)
+check("the ride bar stops at the right edge", JustLevelFlights.RideBarWidth(208, 2) == 200)
+check("a narrow card hides the ride bar", JustLevelFlights.RideBarWidth(20, 1) == 0)
+local halfway = JustLevelFlights.RideBarWidth(208, elapsed.progress)
+check("elapsed time moves the ride bar toward the right",
+    elapsed and halfway > 0 and halfway < 200)
 JustLevelFlights.ClearRide()
 
 local uiFile = io.open("JustLevelUI.lua", "r")
@@ -4382,6 +4390,10 @@ local flights = flightsFile:read("*a")
 flightsFile:close()
 check("the flight card matches a quest step", flights:find("row:SetHeight(36)", 1, true) ~= nil)
 check("the flight card keeps an elapsed clock", flights:find('label = "Elapsed"', 1, true) ~= nil)
+check("the flight card bar grows from the left",
+    flights:find('row.track:SetPoint("BOTTOMLEFT", 4, 4)', 1, true) ~= nil
+    and flights:find('row.bar:SetPoint("BOTTOMLEFT", row.track, "BOTTOMLEFT", 0, 0)', 1, true) ~= nil
+    and flights:find("RideBarWidth", 1, true) ~= nil)
 
 local mainFile = io.open("JustLevel.lua", "r")
 local main = mainFile:read("*a")
