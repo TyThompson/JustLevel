@@ -69,6 +69,7 @@ local playerWorldSpot
 local movedFromRecalc
 local flightsDirty
 local airborne
+local logSignature
 
 local RETRY_LIMIT = 6
 local SUBMIT_BURST = 4
@@ -1064,6 +1065,15 @@ local function hookQuestie()
     end)
     if Questie.API.RegisterForQuestUpdates then
         Questie.API.RegisterForQuestUpdates(function()
+            -- Questie reports a tick when its own tracker redraws. The same
+            -- quests are not a new route.
+            local signature = JustLevelData.LogSignature and JustLevelData.LogSignature()
+            if signature and signature == logSignature then
+                if JustLevel.SyncQuestProgress then
+                    JustLevel.SyncQuestProgress()
+                end
+                return
+            end
             if JustLevel.RoutingPaused and JustLevel.RoutingPaused() then
                 JustLevel.SyncQuestProgress()
                 return
@@ -2796,8 +2806,18 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         -- Entering still drops the live path. Objective counts still update.
         -- A quest whose objectives were not published yet is filled in here,
         -- without waiting for the next full score.
+        -- The client also fires this while you stand still, and a score that
+        -- reads the log can fire it again. The same quests do not start
+        -- another score.
         noteInstancePause()
         JustLevel.SyncQuestProgress()
+        local signature = JustLevelData.LogSignature and JustLevelData.LogSignature()
+        if signature and signature == logSignature then
+            return
+        end
+        if signature then
+            logSignature = signature
+        end
         if patchQuestPane() and not JustLevel.HubPaused() and not JustLevel.RoutingPaused() then
             scoreFarPending = true
             enqueueScore()

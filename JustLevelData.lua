@@ -40,9 +40,8 @@ function JustLevelData.DungeonFinished(id)
 end
 
 function JustLevelData.Invalidate()
-    if JustLevelFilter.ResetPlayerSpot then
-        JustLevelFilter.ResetPlayerSpot()
-    end
+    -- The standing spot stays. Forgetting it here made the next pin flicker
+    -- look like a walk, and that walk started another score.
     if JustLevelTravel and JustLevelTravel.Reset then
         JustLevelTravel.Reset()
     end
@@ -986,6 +985,40 @@ local function clientObjectives(questId)
         end
     end
     return nil
+end
+
+-- Which quests are in the log, and whether each one is failed, ready, or
+-- still open. Kill counts stay out, so 3/8 becoming 4/8 is the same log.
+function JustLevelData.LogSignature()
+    local parts = {}
+    eachLog(function(questId, info)
+        local state = info and info.isComplete
+        local mark = "o"
+        if state == -1 then
+            mark = "f"
+        elseif state == 1 or state == true then
+            mark = "r"
+        end
+        local known, open = 0, 0
+        local objectives = clientObjectives(questId)
+        if type(objectives) == "table" then
+            for i = 1, #objectives do
+                local obj = objectives[i]
+                if type(obj) == "table" then
+                    known = known + 1
+                    if not obj.finished then
+                        open = open + 1
+                    end
+                end
+            end
+        end
+        if mark == "o" and known > 0 and open == 0 then
+            mark = "r"
+        end
+        parts[#parts + 1] = string.format("%d:%s:%d:%d", questId, mark, known, open)
+    end)
+    table.sort(parts)
+    return table.concat(parts, ",")
 end
 
 -- Live quest-log lines for a card. Nil when the log has fewer than two,
