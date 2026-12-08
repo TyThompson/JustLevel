@@ -1617,6 +1617,25 @@ check("progress ignores a goal of none", JustLevelFilter.ObjectiveProgress(nil, 
 check("an objective label drops the count", JustLevelFilter.ObjectiveLabel("Fine Crab Chunks: 4/6") == "Fine Crab Chunks")
 check("an objective label drops slain", JustLevelFilter.ObjectiveLabel("Kurzen Commando slain: 2/10") == "Kurzen Commando")
 check("progress detail leads with the count", JustLevelFilter.ObjectiveDetail("Fine Crab Chunks: 3/6", { cur = 4, max = 6 }) == "4/6 Fine Crab Chunks")
+provingLines = JustLevelFilter.FormatObjectiveLines({
+    { text = "Skeletal Raider slain: 0/15", numFulfilled = 0, numRequired = 15, finished = false },
+    { text = "Skeletal Healer slain: 0/3", numFulfilled = 0, numRequired = 3, finished = false },
+    { text = "Skeletal Warder slain: 15/15", numFulfilled = 15, numRequired = 15, finished = true },
+})
+check("the quest log keeps every objective", provingLines
+    and provingLines[1].detail == "0/15 Skeletal Raider"
+    and provingLines[2].detail == "0/3 Skeletal Healer"
+    and provingLines[3].detail == "15/15 Skeletal Warder"
+    and provingLines[3].finished
+    and not provingLines[1].finished)
+check("a finished objective is marked on its line", (JustLevelFilter.ObjectiveLineText(provingLines[3]) or ""):find("15/15 Skeletal Warder", 1, true) ~= nil)
+check("an open objective stays in the detail color", JustLevelFilter.ObjectiveLineText(provingLines[1]) == "0/15 Skeletal Raider")
+check("no objectives leaves the card on its step", JustLevelFilter.FormatObjectiveLines({}) == nil)
+check("objective lines remember a count change", JustLevelFilter.ObjectiveLinesStamp(provingLines) ~= JustLevelFilter.ObjectiveLinesStamp({
+    { detail = "0/15 Skeletal Raider", finished = false },
+    { detail = "1/3 Skeletal Healer", finished = false },
+    { detail = "15/15 Skeletal Warder", finished = true },
+}))
 check("relocation waits for a hundred yards", JustLevelFilter.RELOCATE_YARDS == 100)
 check("slain line names the mob", JustLevelFilter.KillTargetName("Kurzen Commando slain: 2/10") == "Kurzen Commando")
 check("kill count line names the mob", JustLevelFilter.KillTargetName("Kill 8 Riverpaw Gnolls") == "Riverpaw Gnolls")
@@ -2161,6 +2180,35 @@ check("a blank quest title still gets a level", JustLevelUI.QuestTitle(nil, 12, 
 check("an elite quest marks its level with a plus", JustLevelUI.QuestTitle("The Legend of Stalvan", 19, true, true) == "The Legend of Stalvan (19)+")
 check("a negative level is shown as an elite", JustLevelUI.QuestTitle("The Legend of Stalvan", -19, true) == "The Legend of Stalvan (19)+")
 check("levels off hide the elite mark", JustLevelUI.QuestTitle("The Legend of Stalvan", 19, false, true) == "The Legend of Stalvan")
+provingStep = {
+    questId = 31,
+    kind = "kill",
+    detail = "0/15 Skeletal Raider",
+    progress = { cur = 0, max = 15 },
+    questObjectives = provingLines,
+}
+provingText = JustLevelUI.StepObjectiveLines(provingStep, true)
+check("the quest log lists every objective", #provingText == 3
+    and provingText[1] == "0/15 Skeletal Raider"
+    and provingText[2] == "0/3 Skeletal Healer"
+    and (provingText[3] or ""):find("15/15 Skeletal Warder", 1, true) ~= nil)
+check("a later stop keeps its own objective", #JustLevelUI.StepObjectiveLines(provingStep, false) == 1
+    and JustLevelUI.StepObjectiveLines(provingStep, false)[1] == "0/15 Skeletal Raider")
+check("one objective stays one row tall", JustLevelUI.ObjectiveRowHeight(1) == 36)
+check("three objectives make the row taller", JustLevelUI.ObjectiveRowHeight(3) == 74)
+check("objective text stays clear of the kind and XP", JustLevelUI.ObjectiveInset({
+    kind = { GetStringWidth = function() return 30 end },
+    range = { GetStringWidth = function() return 40 end, IsShown = function() return true end },
+    xp = { GetStringWidth = function() return 50 end },
+}) == -98)
+check("a narrow corner still keeps a margin", JustLevelUI.ObjectiveInset({}) == -88)
+check("a kill lists the quest objectives", JustLevelUI.ShowsQuestObjectives({ kind = "kill" }))
+check("a turn-in does not list the quest objectives", not JustLevelUI.ShowsQuestObjectives({ kind = "turnin" }))
+check("a pickup does not list the quest objectives", not JustLevelUI.ShowsQuestObjectives({ kind = "pickup", questId = 31 }))
+seenObjectives = {}
+check("the first card of a quest lists every objective", JustLevelUI.ShowsAllObjectives({ questId = 31, kind = "kill" }, seenObjectives))
+check("the next stop of that quest stays on its own objective", not JustLevelUI.ShowsAllObjectives({ questId = 31, kind = "item" }, seenObjectives))
+check("another quest lists its own objectives", JustLevelUI.ShowsAllObjectives({ questId = 32, kind = "kill" }, seenObjectives))
 check("the range reads below and above", JustLevelUI.LevelRangePlain(3, 4) == "-3 to +4 levels")
 check("the range colors the two ends", JustLevelUI.LevelRangeColored(3, 4) == "|cff3dcc6c-3|r |cffb4b4b4to|r |cffff8a26+4|r |cffb4b4b4levels|r")
 local hingeLow, hingeWord, hingeHigh, hingeTail = JustLevelUI.LevelRangeParts(2, 10)
@@ -3328,6 +3376,34 @@ local function checkSyncProgress()
     changed, finished, completed = sync(both)
     check("only the finished objective turns green", finished and completed and completed[1] and not completed[2])
     check("the open objective keeps its count", both[1].detail == "6/6 Boar Meat" and both[2].progress.cur == 1 and both[2].detail == "1/4 Wolf Meat")
+    check("both cards learn the full quest log", both[1].questObjectives and #both[1].questObjectives == 2
+        and both[1].questObjectives[1].detail == "6/6 Boar Meat"
+        and both[1].questObjectives[2].detail == "1/4 Wolf Meat"
+        and both[2].questObjectives == both[1].questObjectives)
+
+    quests[31] = {
+        { text = "Skeletal Raider slain: 0/15", type = "monster", numFulfilled = 0, numRequired = 15, finished = false },
+        { text = "Skeletal Healer slain: 1/3", type = "monster", numFulfilled = 1, numRequired = 3, finished = false },
+        { text = "Skeletal Warder slain: 0/3", type = "monster", numFulfilled = 0, numRequired = 3, finished = false },
+    }
+    local camp = {
+        {
+            questId = 31,
+            kind = "kill",
+            detail = "0/15 Skeletal Raider",
+            progress = { cur = 0, max = 15 },
+            questObjectives = {
+                { detail = "0/15 Skeletal Raider", finished = false },
+                { detail = "0/3 Skeletal Healer", finished = false },
+                { detail = "0/3 Skeletal Warder", finished = false },
+            },
+        },
+    }
+    changed, finished, completed = sync(camp)
+    check("a sibling objective updates the quest log", changed and changed[1]
+        and camp[1].questObjectives[2].detail == "1/3 Skeletal Healer"
+        and camp[1].detail == "0/15 Skeletal Raider"
+        and not finished)
 
     C_QuestLog = previous
 end

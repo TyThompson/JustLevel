@@ -928,6 +928,19 @@ local function clientObjectives(questId)
     return nil
 end
 
+-- Live quest-log lines for a card. Nil when the log has fewer than two,
+-- so a one-objective step keeps the single detail it already shows.
+function JustLevelData.QuestObjectiveLines(questId)
+    if type(questId) ~= "number" then
+        return nil
+    end
+    local lines = JustLevelFilter.FormatObjectiveLines(clientObjectives(questId))
+    if not lines or #lines < 2 then
+        return nil
+    end
+    return lines
+end
+
 local function objectivesDone(questId)
     return JustLevelFilter.ObjectivesComplete(clientObjectives(questId))
 end
@@ -1119,6 +1132,24 @@ function JustLevelData.SyncProgress(steps)
             if not wasComplete and questObjectivesReady(questId) then
                 for i = 1, #list do
                     noteFinished(list[i].step, list[i].index)
+                end
+            end
+            -- The route walks one stop. The card still lists every objective.
+            local lines = JustLevelFilter.FormatObjectiveLines(objectives)
+            if lines and #lines >= 2 then
+                local stamp = JustLevelFilter.ObjectiveLinesStamp(lines)
+                for i = 1, #list do
+                    local step = list[i].step
+                    local had = type(step.questObjectives) == "table"
+                    if had and JustLevelFilter.ObjectiveLinesStamp(step.questObjectives) ~= stamp then
+                        changed[list[i].index] = true
+                        any = true
+                    elseif not had then
+                        -- First time the log publishes the rest of the quest.
+                        -- Refresh the card without flashing it as new progress.
+                        any = true
+                    end
+                    step.questObjectives = lines
                 end
             end
         end
@@ -1667,6 +1698,25 @@ local function objectiveSteps(questId, name, level, origin, logIndex)
     elseif #steps > 1 then
         for i = 1, #steps do
             steps[i].key = questId .. ":" .. steps[i].kind .. ":" .. i
+        end
+    end
+    local lines = JustLevelFilter.FormatObjectiveLines(objectives)
+    if not lines or #lines < 2 then
+        local built = {}
+        for i = 1, #steps do
+            local step = steps[i]
+            built[#built + 1] = {
+                text = step.detail,
+                numFulfilled = step.progress and step.progress.cur,
+                numRequired = step.progress and step.progress.max,
+                finished = step.objectiveDone and true or false,
+            }
+        end
+        lines = JustLevelFilter.FormatObjectiveLines(built)
+    end
+    if lines and #lines >= 2 then
+        for i = 1, #steps do
+            steps[i].questObjectives = lines
         end
     end
     return steps
@@ -2768,11 +2818,16 @@ local function leaderboardOpen(questId, name, level, origin, logIndex)
         return nil
     end
     local steps = {}
+    local logged = {}
     for i = 1, num do
         local boardOk, text, _, done = pcall(GetQuestLogLeaderBoard, i, logIndex)
         if not boardOk then
             return nil
         end
+        logged[#logged + 1] = {
+            text = text,
+            finished = done and true or false,
+        }
         if not done then
             local slain = JustLevelFilter.KillTargetName(text)
             local kind = slain and "kill" or "explore"
@@ -2786,6 +2841,12 @@ local function leaderboardOpen(questId, name, level, origin, logIndex)
             end
             step.key = questId .. ":" .. kind .. ":" .. i
             steps[#steps + 1] = finishStep(step, 1)
+        end
+    end
+    local lines = JustLevelFilter.FormatObjectiveLines(logged)
+    if lines and #lines >= 2 then
+        for i = 1, #steps do
+            steps[i].questObjectives = lines
         end
     end
     return steps
