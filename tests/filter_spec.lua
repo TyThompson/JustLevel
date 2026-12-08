@@ -1664,6 +1664,19 @@ check("progress ignores a goal of none", JustLevelFilter.ObjectiveProgress(nil, 
 check("an objective label drops the count", JustLevelFilter.ObjectiveLabel("Fine Crab Chunks: 4/6") == "Fine Crab Chunks")
 check("an objective label drops slain", JustLevelFilter.ObjectiveLabel("Kurzen Commando slain: 2/10") == "Kurzen Commando")
 check("progress detail leads with the count", JustLevelFilter.ObjectiveDetail("Fine Crab Chunks: 3/6", { cur = 4, max = 6 }) == "4/6 Fine Crab Chunks")
+check("a trailing return is not part of the objective", JustLevelFilter.ObjectiveDetail("Bring the reagents\n") == "Bring the reagents")
+check("a blank return is not an objective", JustLevelFilter.ObjectiveDetail("\n") == nil)
+check("a trailing return does not become its own row", JustLevelFilter.ObjectiveLineText({ detail = "0/3 Aged Kodo Hide\n" }) == "0/3 Aged Kodo Hide")
+check("a blank return is left off the card", JustLevelFilter.ObjectiveLineText({ detail = "\n" }) == nil)
+reagentLines = JustLevelFilter.FormatObjectiveLines({
+    { text = "Scorpashi Venom: 0/7", numFulfilled = 0, numRequired = 7 },
+    { text = "Aged Kodo Hide: 0/3\n", numFulfilled = 0, numRequired = 3 },
+    { text = "\n" },
+})
+check("a blank log line is left off the reagents card", reagentLines
+    and #reagentLines == 2
+    and reagentLines[1].detail == "0/7 Scorpashi Venom"
+    and reagentLines[2].detail == "0/3 Aged Kodo Hide")
 provingLines = JustLevelFilter.FormatObjectiveLines({
     { text = "Skeletal Raider slain: 0/15", numFulfilled = 0, numRequired = 15, finished = false },
     { text = "Skeletal Healer slain: 0/3", numFulfilled = 0, numRequired = 3, finished = false },
@@ -2453,7 +2466,22 @@ check("the quest log lists every objective", #provingText == 3
 check("a later stop keeps its own objective", #JustLevelUI.StepObjectiveLines(provingStep, false) == 1
     and JustLevelUI.StepObjectiveLines(provingStep, false)[1] == "0/15 Skeletal Raider")
 check("one objective stays one row tall", JustLevelUI.ObjectiveRowHeight(1) == 36)
-check("three objectives make the row taller", JustLevelUI.ObjectiveRowHeight(3) == 74)
+check("two objectives sit on the card without a blank row", JustLevelUI.ObjectiveRowHeight(2) == 48)
+check("three objectives make the row taller", JustLevelUI.ObjectiveRowHeight(3) == 60)
+reagentStep = {
+    questId = 1458,
+    kind = "item",
+    detail = "0/7 Scorpashi Venom",
+    questObjectives = {
+        { detail = "0/7 Scorpashi Venom", finished = false },
+        { detail = "0/3 Aged Kodo Hide\n", finished = false },
+        { detail = "\n", finished = false },
+    },
+}
+reagentCard = JustLevelUI.StepObjectiveLines(reagentStep, true)
+check("step 1 does not grow a row for a trailing return", #reagentCard == 2
+    and reagentCard[1] == "0/7 Scorpashi Venom"
+    and reagentCard[2] == "0/3 Aged Kodo Hide")
 check("objective text stays clear of the kind and XP", JustLevelUI.ObjectiveInset({
     kind = { GetStringWidth = function() return 30 end },
     range = { GetStringWidth = function() return 40 end, IsShown = function() return true end },
