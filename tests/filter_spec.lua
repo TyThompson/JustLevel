@@ -4361,8 +4361,17 @@ function checkQuestPane()
                     return 50
                 end
             end,
+            GetNpcIdByName = function(_, creatureName, latest)
+                if latest and creatureName == "Dashel Stonefist" then
+                    return 4961
+                end
+            end,
         }
         check("an npc id uses that creature's display", JustLevelFilter.CreatureDisplayId(creatureDb, "Young Wolf", 299) == 447)
+        check("an npc with no display id has no flat portrait", JustLevelFilter.CreatureDisplayId(creatureDb, "Dashel Stonefist", 4961) == nil)
+        check("a known npc id needs no database", JustLevelFilter.CreatureNpcId(nil, "Dashel Stonefist", 4961) == 4961)
+        check("a name with no display still has an npc id", JustLevelFilter.CreatureNpcId(creatureDb, "Dashel Stonefist") == 4961)
+        check("a zone-locked name keeps that npc id", JustLevelFilter.CreatureNpcId(creatureDb, "Defias Bandit") == 50)
         check("a quest npc id wins over the name", JustLevelFilter.CreatureDisplayId(creatureDb, "Plainstrider", 299) == 447)
         check("a zone-locked name uses the fixed npc", JustLevelFilter.CreatureDisplayId(creatureDb, "Defias Bandit") == 12)
         check("a plain name uses the first display id", JustLevelFilter.CreatureDisplayId(creatureDb, "Plainstrider") == 80)

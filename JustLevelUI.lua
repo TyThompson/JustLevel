@@ -1744,7 +1744,11 @@ local function progressDone(step)
 end
 
 local function portraitInset(button)
-    if button.portrait and button.portrait:IsShown() then
+    local face = button.portrait and button.portrait:IsShown()
+    if not face and button.model and button.model:IsShown() then
+        face = true
+    end
+    if face then
         return (button:GetHeight() or 36) + 6
     end
     return nil
@@ -1791,7 +1795,11 @@ local function layoutTargetText(button, kill, progress, done)
         local inset = portraitInset(button)
         if inset then
             button.icon:Hide()
-            button.portrait:SetWidth(button:GetHeight() or 32)
+            local width = button:GetHeight() or 32
+            button.portrait:SetWidth(width)
+            if button.model and button.model:IsShown() then
+                button.model:SetWidth(width - 6)
+            end
         else
             button.icon:Show()
         end
@@ -1819,7 +1827,11 @@ local function layoutTargetText(button, kill, progress, done)
     local inset = portraitInset(button)
     if inset then
         button.icon:Hide()
-        button.portrait:SetWidth(button:GetHeight() or 36)
+        local width = button:GetHeight() or 36
+        button.portrait:SetWidth(width)
+        if button.model and button.model:IsShown() then
+            button.model:SetWidth(width - 6)
+        end
     elseif button.npcIcon then
         button.icon:SetTexture(button.npcIcon)
         button.icon:Show()
@@ -1864,9 +1876,9 @@ local function unitForPortrait(name, prefer)
     return nil
 end
 
--- A live unit draws the face directly. Creature Display DB supplies the model
--- for that name when the unit is gone, and a display seen on this account
--- wins once we have learned it. The hunter mark is only the stand-in before that.
+-- A live unit draws the face directly. A display id draws the flat portrait.
+-- Forever's creature list usually has only an npc id, so a quest giver shows
+-- that creature's model. A kill row keeps the hunter mark until a portrait exists.
 local function portraitDisplay(name, npcId)
     if JustLevel and JustLevel.LookupPortrait then
         local known = JustLevel.LookupPortrait(name, npcId)
@@ -1885,7 +1897,56 @@ local function applyPortrait(button, name, unit, npcId)
     if not portrait then
         return
     end
-    local was = portrait:IsShown()
+    local function portraitNpc(creatureName, id)
+        id = tonumber(id)
+        if id and id > 0 then
+            return id
+        end
+        if JustLevel and JustLevel.LookupPortrait then
+            local known = JustLevel.LookupPortrait(creatureName, id)
+            if known and known.npc then
+                return known.npc
+            end
+        end
+        if JustLevelFilter and JustLevelFilter.CreatureNpcId then
+            return JustLevelFilter.CreatureNpcId(CreatureDisplayDB, creatureName, id)
+        end
+        return nil
+    end
+    local function showCreature(npc)
+        local model = button.model
+        npc = tonumber(npc)
+        if not model or not npc or npc <= 0 or type(model.SetCreature) ~= "function" then
+            return false
+        end
+        if button.modelNpc ~= npc or not model:IsShown() then
+            model:Show()
+            local ok = pcall(model.SetCreature, model, npc)
+            if not ok then
+                model:Hide()
+                return false
+            end
+            button.modelNpc = npc
+            if model.SetPortraitZoom then
+                pcall(model.SetPortraitZoom, model, 0.8)
+            end
+        end
+        model:Show()
+        return true
+    end
+    local function hideCreature()
+        if button.model then
+            button.model:Hide()
+        end
+        button.modelNpc = nil
+    end
+    local function faceShown()
+        if portrait and portrait:IsShown() then
+            return true
+        end
+        return button.model and button.model:IsShown() and true or false
+    end
+    local was = faceShown()
     local show = false
     if unit and UnitExists and UnitExists(unit) then
         if JustLevel and JustLevel.NotePortrait then
@@ -1902,7 +1963,7 @@ local function applyPortrait(button, name, unit, npcId)
     end
     if not show and SetPortraitTextureFromCreatureDisplayID then
         local display = portraitDisplay(name, npcId)
-        if display and button.portraitDisplay == display and was then
+        if display and button.portraitDisplay == display and portrait:IsShown() then
             show = true
         elseif display then
             portrait:SetVertexColor(1, 1, 1, 1)
@@ -1913,20 +1974,28 @@ local function applyPortrait(button, name, unit, npcId)
             end
         end
     end
-    if not show and button.portraitName == name and was then
-        show = true
-    end
     if show then
         portrait:Show()
+        hideCreature()
         button.portraitName = name
+    elseif button.mode ~= "kill" and showCreature(portraitNpc(name, npcId)) then
+        portrait:Hide()
+        button.portraitName = name
+        show = true
+    elseif button.portraitName == name and was then
+        show = true
     else
         portrait:Hide()
+        hideCreature()
         button.portraitName = nil
         button.portraitDisplay = nil
     end
-    if was == portrait:IsShown() then
+    if was == faceShown() then
         if show then
             portrait:SetWidth(button:GetHeight() or 36)
+            if button.model and button.model:IsShown() then
+                button.model:SetWidth((button:GetHeight() or 36) - 6)
+            end
         end
         return
     end
@@ -1944,6 +2013,10 @@ local function refreshTargetPortraits(board)
             if button.portrait then
                 button.portrait:Hide()
             end
+            if button.model then
+                button.model:Hide()
+            end
+            button.modelNpc = nil
             button.portraitName = nil
             button.portraitDisplay = nil
         else
@@ -4219,6 +4292,18 @@ local function buildTargets()
         button.portrait:SetPoint("BOTTOMLEFT", 0, 0)
         button.portrait:SetWidth(36)
         button.portrait:Hide()
+        button.model = CreateFrame("PlayerModel", nil, button)
+        button.model:SetPoint("TOPLEFT", 3, -3)
+        button.model:SetPoint("BOTTOMLEFT", 3, 3)
+        button.model:SetWidth(30)
+        button.model:EnableMouse(false)
+        button.model:SetFrameLevel(button:GetFrameLevel() + 1)
+        button.model:Hide()
+        button.model:SetScript("OnModelLoaded", function(self)
+            if self.SetPortraitZoom then
+                pcall(self.SetPortraitZoom, self, 0.8)
+            end
+        end)
         button.icon = button:CreateTexture(nil, "ARTWORK")
         button.icon:SetSize(24, 24)
         button.icon:SetPoint("LEFT", 6, 0)

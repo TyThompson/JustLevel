@@ -1675,6 +1675,36 @@ function JustLevelFilter.CreatureDisplayId(db, name, npcId)
     return nil
 end
 
+-- Most Forever rows have an npc id and no display id. The npc id is enough
+-- to ask the client for the model. A quest id is exact. A zone-locked name
+-- is next. The name alone is the rest.
+function JustLevelFilter.CreatureNpcId(db, name, npcId)
+    npcId = tonumber(npcId)
+    if npcId and npcId > 0 then
+        return npcId
+    end
+    if type(db) ~= "table" or type(name) ~= "string" or name == "" then
+        return nil
+    end
+    local function call(method, a, b)
+        local fn = db[method]
+        if type(fn) ~= "function" then
+            return nil
+        end
+        local ok, value = pcall(fn, db, a, b)
+        value = ok and tonumber(value) or nil
+        if not value or value <= 0 then
+            return nil
+        end
+        return value
+    end
+    local fixed = call("GetFixedNpcIdForCurrentZone", name)
+    if fixed then
+        return fixed
+    end
+    return call("GetNpcIdByName", name, true)
+end
+
 -- Skull is raid icon 8. true means that icon and it can come off. false means
 -- some other icon, or none, and it stays. nil means the index could not be
 -- read. GetRaidTargetIndex can return a secret number while this addon is on
