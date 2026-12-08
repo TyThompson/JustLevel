@@ -4668,6 +4668,17 @@ local function abandonQuest(questId, fallbackTitle)
     end
 end
 
+-- CopyToClipboard is protected on WoW Forever. It is AllowedWhenUntainted, and
+-- this menu click is addon code, so the call raises ADDON_ACTION_FORBIDDEN.
+-- pcall still shows that error. The address goes in an edit box for Ctrl+C.
+function JustLevelUI.WowheadCopyPlan(api)
+    api = type(api) == "table" and api or {}
+    if api.popup then
+        return "popup"
+    end
+    return "chat"
+end
+
 local function copyWowheadUrl(step)
     if type(step) ~= "table" then
         return
@@ -4683,16 +4694,10 @@ local function copyWowheadUrl(step)
     if not url then
         return
     end
-    if type(CopyToClipboard) == "function" then
-        local ok, length = pcall(CopyToClipboard, url)
-        if ok and type(length) == "number" and length > 0 then
-            if DEFAULT_CHAT_FRAME then
-                DEFAULT_CHAT_FRAME:AddMessage("|cffd4b44aJustLevel|r  Wowhead URL copied.")
-            end
-            return
-        end
-    end
-    if StaticPopupDialogs and not StaticPopupDialogs["JUSTLEVEL_WOWHEAD_URL"] then
+    local plan = JustLevelUI.WowheadCopyPlan({
+        popup = StaticPopupDialogs ~= nil and type(StaticPopup_Show) == "function",
+    })
+    if plan == "popup" and not StaticPopupDialogs["JUSTLEVEL_WOWHEAD_URL"] then
         StaticPopupDialogs["JUSTLEVEL_WOWHEAD_URL"] = {
             text = "Press Ctrl+C to copy this Wowhead URL.",
             button1 = CLOSE or OKAY or "Close",
