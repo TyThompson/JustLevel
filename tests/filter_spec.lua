@@ -191,6 +191,16 @@ check("only the nearby dungeon pickup remains", (function()
     }, 200)
     return #kept == 2 and kept[1].questId == 167 and kept[2].questId == 65
 end)())
+check("a nearby dungeon pickup the weave missed leads the route", (function()
+    local path = JustLevelFilter.WithNearDungeonPickups({
+        { questId = 65, kind = "kill" },
+    }, {
+        { questId = 261, start = { questId = 261, kind = "pickup", dungeonPickup = true, yards = 0 } },
+        { questId = 65, start = { questId = 65, kind = "pickup", yards = 10 } },
+        { questId = 168, start = { questId = 168, kind = "pickup", dungeonPickup = true, yards = 4000 } },
+    }, 200)
+    return path[1].questId == 261 and path[2].questId == 65 and #path == 2
+end)())
 check("pvp tag", JustLevelFilter.IsPvP({ tagId = 41 }) and JustLevelFilter.IsPvP({ tagName = "PvP" }))
 check("pvp quest flag", JustLevelFilter.IsPvP({ flags = 0x2000 }))
 check("a daily quest is not pvp", not JustLevelFilter.IsPvP({ flags = 0x1000, tagName = "Daily" }))
@@ -4829,6 +4839,70 @@ function checkDungeonPathPickups()
         findStep(listedByQuestie, 261, "pickup") ~= nil)
     check("questie's list still hides the high world quest",
         findStep(listedByQuestie, 88001) == nil)
+
+    -- Questie leaves the chain off its available list: a grey quest, a
+    -- breadcrumb still in the log, or a dungeon icon it did not draw. The
+    -- giver is still this spot. A library position in another space must not
+    -- make that spot look far.
+    LibStub = function(name)
+        if name == "HereBeDragons-2.0" then
+            return {
+                GetWorldCoordinatesFromZone = function(_, x, y, map)
+                    if map == 1426 then
+                        return 100000 + (x or 0), 100000 + (y or 0), 0
+                    end
+                    return nil
+                end,
+            }
+        end
+        return nil
+    end
+    QuestieLoader = {
+        ImportModule = function(_, name)
+            if name == "AvailableQuests" then
+                return { __availableQuests = {} }
+            end
+            return nil
+        end,
+    }
+    local omitted = build(34, {})
+    local omittedStep = findStep(omitted, 261, "pickup")
+    check("questie omitting the scarlet path still recommends the giver you are on",
+        omittedStep and omittedStep.dungeonPickup and type(omittedStep.yards) == "number"
+        and omittedStep.yards <= 200)
+    check("questie omitting the chain still hides the high world quest",
+        findStep(omitted, 88001) == nil)
+    local grey = build(60, {})
+    check("a grey scarlet path is still recommended beside the giver",
+        findStep(grey, 261, "pickup") ~= nil)
+    check("a grey world quest stays outside the level window",
+        findStep(grey, 88001) == nil)
+
+    local savedNum = C_QuestLog.GetNumQuestLogEntries
+    local savedInfo = C_QuestLog.GetInfo
+    C_QuestLog.GetNumQuestLogEntries = function()
+        return 1
+    end
+    C_QuestLog.GetInfo = function()
+        return {
+            questID = 6141,
+            title = "Brother Anton",
+            isHeader = false,
+            level = 39,
+            isComplete = 1,
+        }
+    end
+    local turningIn = build(34, {})
+    check("turning the breadcrumb in still recommends down the scarlet path",
+        findStep(turningIn, 6141, "turnin") ~= nil and findStep(turningIn, 261, "pickup") ~= nil)
+    C_QuestLog.GetNumQuestLogEntries = savedNum
+    C_QuestLog.GetInfo = savedInfo
+
+    anton[1], anton[2] = 90, 50
+    local omittedFar = build(34, {})
+    check("questie omitting a far scarlet giver still leaves it off",
+        findStep(omittedFar, 261) == nil and findStep(omittedFar, 6141) == nil)
+    anton[1], anton[2] = 50, 50
 
     LibQuestieDB = previousLib
     Questie = previousQuestie
