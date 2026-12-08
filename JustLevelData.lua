@@ -1897,7 +1897,10 @@ local function fleshPickup(stub, origin, xp)
     return plan
 end
 
-local function passesLevel(questId, level, playerLevel, settings, forPickup)
+-- A dungeon guide offers a quest in that dungeon's level band once the
+-- required level is met. In the Name of the Light is level 39 and available
+-- from 34, inside Scarlet Monastery's 33-41 band.
+local function passesLevel(questId, level, playerLevel, settings, forPickup, dungeon)
     if forPickup then
         local quest = dbQuest()
         local req = call(quest.requiredLevel, questId) or 0
@@ -1912,7 +1915,15 @@ local function passesLevel(questId, level, playerLevel, settings, forPickup)
     if type(level) ~= "number" or level <= 0 then
         level = playerLevel
     end
-    return JustLevelFilter.IncludeQuest(not forPickup, level, playerLevel, settings.levelsBelow, settings.levelsAbove)
+    if JustLevelFilter.IncludeQuest(not forPickup, level, playerLevel, settings.levelsBelow, settings.levelsAbove) then
+        return true
+    end
+    if not (forPickup and dungeon) then
+        return false
+    end
+    local minLevel = tonumber(dungeon.minLevel) or 1
+    local maxLevel = tonumber(dungeon.maxLevel) or minLevel
+    return level >= minLevel and level <= maxLevel
 end
 
 -- Questie's scan is optional. A ready API means its available set is the
@@ -2794,7 +2805,7 @@ local function discoverPickups(dungeon, settings, playerLevel, set)
         ids[#ids + 1] = questId
     end
     local function inWindow(questId)
-        return passesLevel(questId, questLevelOf(questId), playerLevel, settings, true)
+        return passesLevel(questId, questLevelOf(questId), playerLevel, settings, true, dungeon)
     end
     if set then
         for questId in pairs(set) do
@@ -3043,7 +3054,7 @@ local function buildDungeonGuide(dungeon, settings, origin, travel, playerLevel)
         local name = call(dbQuest().name, questId)
         if type(name) == "string" and name ~= "" and not JustLevelFilter.IsClothDonation(name)
             and not inLog[questId] and not isCompleted(questId)
-            and passesLevel(questId, questLevelOf(questId), playerLevel, settings, true)
+            and passesLevel(questId, questLevelOf(questId), playerLevel, settings, true, dungeon)
             and JustLevelFilter.QuestAcceptable(acceptFacts(questId), ctx) then
             addPick(questId)
         end

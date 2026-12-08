@@ -7,7 +7,9 @@ JustLevelGuides.DefineDungeon({
     maxLevel = 41,
     areas = { 796, 6109, 6386, 10008, 10009, 10010 },
     outside = {
-        261, 1052, 1109,
+        -- Brother Anton, then both Down the Scarlet Path steps. In the Name of the Light is finished inside.
+        6141, 261, 1052,
+        1109,
     },
     entrances = {
         { map = 1420, x = 0.826, y = 0.338, where = "the Scarlet Monastery" },
