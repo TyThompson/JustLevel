@@ -69,6 +69,7 @@ local playerWorldSpot
 local movedFromRecalc
 local flightsDirty
 local airborne
+local logSignature
 
 local RETRY_LIMIT = 6
 local SUBMIT_BURST = 4
@@ -711,6 +712,53 @@ local function orderFront(steps)
     end)
 end
 
+-- The last list each guide showed. Switching away while Leveling is still
+-- scoring, or while its cache key no longer matches, would otherwise paint
+-- the dungeon or profession list in Leveling's place.
+local guideView = {}
+
+local function copyStepList(steps)
+    local copy = {}
+    if type(steps) ~= "table" then
+        return copy
+    end
+    for i = 1, #steps do
+        copy[i] = steps[i]
+    end
+    return copy
+end
+
+local function copyMeta(meta)
+    local copy = {}
+    if type(meta) ~= "table" then
+        return copy
+    end
+    for key, value in pairs(meta) do
+        copy[key] = value
+    end
+    return copy
+end
+
+local function rememberGuide(steps, meta)
+    if type(meta) ~= "table" or type(meta.guide) ~= "string" or meta.guide == "" then
+        return
+    end
+    if meta.waiting then
+        return
+    end
+    if type(steps) ~= "table" then
+        return
+    end
+    -- An empty score preview is not the list the player was reading.
+    if meta.routing and not steps[1] then
+        return
+    end
+    guideView[meta.guide] = {
+        steps = copyStepList(steps),
+        meta = copyMeta(meta),
+    }
+end
+
 -- The pane tick calls this so a kill or collect camp you walk into leads,
 -- and its target row shows, without waiting for a quest event.
 function JustLevel.SyncFront()
@@ -820,6 +868,9 @@ function JustLevel.Rebuild()
     end
     -- This slice is the queued score. A quest change during it sets the flag again.
     scoreQueued = false
+    -- Keep the list on screen before this slice replaces it. Coming back to
+    -- Leveling uses that copy instead of the dungeon or profession guide.
+    rememberGuide(JustLevel.steps, JustLevel.meta)
     local steps, meta = JustLevelData.Build(routeSettings())
     if meta and meta.scoredFar then
         scoreFarPending = false
@@ -829,7 +880,16 @@ function JustLevel.Rebuild()
         -- The beam's best guess changes every slice. Painting that guess makes
         -- the log bounce while you stand still. The list stays until the score
         -- is finished. The keep's pin can flicker the whole time.
-        local shownSteps, shownMeta = JustLevelFilter.ShownRoute(JustLevel.steps, JustLevel.meta, steps, meta)
+        -- A different guide's list is not that list. The saved one for this
+        -- guide is.
+        local saved = type(meta.guide) == "string" and guideView[meta.guide] or nil
+        local shownSteps, shownMeta = JustLevelFilter.ShownRoute(
+            JustLevel.steps, JustLevel.meta, steps, meta,
+            saved and saved.steps, saved and saved.meta
+        )
+        if saved and shownSteps == saved.steps then
+            shownSteps = copyStepList(shownSteps)
+        end
         local unchanged = shownSteps == JustLevel.steps
             and JustLevel.meta
             and JustLevel.meta.note == shownMeta.note
@@ -1005,6 +1065,15 @@ local function hookQuestie()
     end)
     if Questie.API.RegisterForQuestUpdates then
         Questie.API.RegisterForQuestUpdates(function()
+            -- Questie reports a tick when its own tracker redraws. The same
+            -- quests are not a new route.
+            local signature = JustLevelData.LogSignature and JustLevelData.LogSignature()
+            if signature and signature == logSignature then
+                if JustLevel.SyncQuestProgress then
+                    JustLevel.SyncQuestProgress()
+                end
+                return
+            end
             if JustLevel.RoutingPaused and JustLevel.RoutingPaused() then
                 JustLevel.SyncQuestProgress()
                 return
@@ -1106,23 +1175,59 @@ local function worldYards(playerMap, playerPos, stepMap, x, y)
     return math.sqrt(dx * dx + dy * dy)
 end
 
+local function measurePoint(map, x, y, pos, pointMap, pointX, pointY)
+    if not pointMap or type(pointX) ~= "number" or type(pointY) ~= "number" then
+        return nil
+    end
+    local yards = worldYards(map, pos, pointMap, pointX, pointY)
+    if yards then
+        return yards, KILL_AREA_YARDS
+    end
+    if map ~= pointMap then
+        return nil
+    end
+    local dx, dy = x - pointX, y - pointY
+    return math.sqrt(dx * dx + dy * dy), KILL_AREA_MAP
+end
+
+-- The route pin plus every spawn stored on the step. A satyr camp is much
+-- wider than 150 yards around one pin, so the nearest spawn is the camp.
 local function objectiveRange(step)
-    if not step or not step.map or type(step.x) ~= "number" or type(step.y) ~= "number" then
+    if not step then
         return false, nil, nil
     end
     local map, x, y, pos = playerMapPosition()
     if not map or type(x) ~= "number" or type(y) ~= "number" then
         return false, nil, nil
     end
-    local yards = worldYards(map, pos, step.map, step.x, step.y)
-    if yards then
-        return true, yards, KILL_AREA_YARDS
+    local measures = {}
+    local function add(pointMap, pointX, pointY)
+        local distance, limit = measurePoint(map, x, y, pos, pointMap, pointX, pointY)
+        if distance then
+            measures[#measures + 1] = { distance = distance, limit = limit }
+            if limit == KILL_AREA_YARDS and distance <= KILL_AREA_YARDS then
+                return true
+            end
+        end
+        return false
     end
-    if map ~= step.map then
+    if add(step.map, step.x, step.y) then
+        return true, measures[#measures].distance, measures[#measures].limit
+    end
+    local places = step.places
+    if type(places) == "table" then
+        for i = 1, #places do
+            local place = places[i]
+            if type(place) == "table" and add(place.map, place.x, place.y) then
+                return true, measures[#measures].distance, measures[#measures].limit
+            end
+        end
+    end
+    local best, bestLimit = JustLevelFilter.ClosestCamp(measures, KILL_AREA_YARDS)
+    if not best then
         return false, nil, nil
     end
-    local dx, dy = x - step.x, y - step.y
-    return true, math.sqrt(dx * dx + dy * dy), KILL_AREA_MAP
+    return true, best, bestLimit
 end
 
 function JustLevel.StepYards(step)
@@ -1403,84 +1508,6 @@ function JustLevel.TargetIsTapDenied(name)
         return false
     end
     return readTap("target") == true
-end
-
-local function deadTarget()
-    if UnitIsDead and UnitIsDead("target") then
-        return true
-    end
-    if UnitIsDeadOrGhost and UnitIsDeadOrGhost("target") then
-        return true
-    end
-    return false
-end
-
-local function lootOpen()
-    return LootFrame and LootFrame.IsShown and LootFrame:IsShown() and true or false
-end
-
--- A camp mob that is tagged, or a dead one still wearing our skull, gets the
--- mark taken off. A tagged one is also dropped, unless its loot window is
--- open. A dead one you killed stays targeted so it can be looted. The click
--- macro clears that corpse. Both calls are locked in combat.
-local clearingTarget = false
-function JustLevel.ClearTapDeniedTarget(names)
-    if clearingTarget or type(names) ~= "table" then
-        return false
-    end
-    if InCombatLockdown and InCombatLockdown() then
-        return false
-    end
-    if not UnitExists or not UnitExists("target") or not UnitName then
-        return false
-    end
-    local name = UnitName("target")
-    local listed = false
-    for i = 1, #names do
-        if names[i] == name then
-            listed = true
-            break
-        end
-    end
-    if not listed then
-        return false
-    end
-    local denied = readTap("target") == true
-    local dead = deadTarget()
-    if not denied and not dead then
-        return false
-    end
-    clearingTarget = true
-    if SetRaidTarget then
-        -- Skull is icon 8, the mark this addon puts on a kill. Leave any other icon.
-        -- GetRaidTargetIndex can return a secret number while this addon tainted
-        -- the call, which a target change from InteractUnit does. Comparing that
-        -- number throws, and the throw lands after clearingTarget is set, so the
-        -- clear would never run again. An icon that cannot be read stays put.
-        local clearMark = true
-        if GetRaidTargetIndex then
-            local ok, index = pcall(GetRaidTargetIndex, "target")
-            if ok then
-                local compared, skull = pcall(function()
-                    if canaccessvalue and not canaccessvalue(index) then
-                        return nil
-                    end
-                    return JustLevelFilter.RaidMarkIsSkull(index, true)
-                end)
-                if not compared or skull ~= true then
-                    clearMark = false
-                end
-            end
-        end
-        if clearMark then
-            pcall(SetRaidTarget, "target", 0)
-        end
-    end
-    if denied and not lootOpen() and ClearTarget then
-        pcall(ClearTarget)
-    end
-    clearingTarget = false
-    return true
 end
 
 -- Portraits are remembered for the whole account. A later character, or the
@@ -2701,8 +2728,18 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         -- Entering still drops the live path. Objective counts still update.
         -- A quest whose objectives were not published yet is filled in here,
         -- without waiting for the next full score.
+        -- The client also fires this while you stand still, and a score that
+        -- reads the log can fire it again. The same quests do not start
+        -- another score.
         noteInstancePause()
         JustLevel.SyncQuestProgress()
+        local signature = JustLevelData.LogSignature and JustLevelData.LogSignature()
+        if signature and signature == logSignature then
+            return
+        end
+        if signature then
+            logSignature = signature
+        end
         if patchQuestPane() and not JustLevel.HubPaused() and not JustLevel.RoutingPaused() then
             scoreFarPending = true
             enqueueScore()

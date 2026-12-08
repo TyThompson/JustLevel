@@ -1126,6 +1126,71 @@ check("reveal pulls a right-hand tab into view", JustLevelUI.ScrollToReveal({ 10
 check("reveal pulls a left-hand tab into view", JustLevelUI.ScrollToReveal({ 100, 100, 100 }, 0, 150, 150, 1) == 0)
 check("reveal leaves a visible tab in place", JustLevelUI.ScrollToReveal({ 100, 100, 100 }, 0, 20, 250, 2) == 20)
 
+do
+    local original = { "a", "b", "c" }
+    local moved = JustLevelUI.MoveTab(original, 1, 3)
+    check("moving a tab returns the new order", sameList(moved, { "b", "c", "a" }))
+    check("moving a tab leaves the old list alone", sameList(original, { "a", "b", "c" }))
+end
+check("moving a tab to the front shifts the rest", sameList(JustLevelUI.MoveTab({ "a", "b", "c", "d" }, 4, 1), { "d", "a", "b", "c" }))
+check("moving a tab to the end shifts the rest", sameList(JustLevelUI.MoveTab({ "a", "b", "c", "d" }, 2, 4), { "a", "c", "d", "b" }))
+check("the same slot keeps the tab list", sameList(JustLevelUI.MoveTab({ "a", "b" }, 1, 1), { "a", "b" }))
+check("a bad slot keeps the tab list", sameList(JustLevelUI.MoveTab({ "a", "b" }, 1, 5), { "a", "b" }))
+check("a missing tab list is empty", sameList(JustLevelUI.MoveTab(nil, 1, 2), {}))
+check("one tab has nothing to reorder", sameList(JustLevelUI.MoveTab({ "a" }, 1, 1), { "a" }))
+
+check("the pointer stays on the grabbed tab before the next center", JustLevelUI.TabDropIndex({ 100, 100, 100 }, 0, 149, 1) == 1)
+check("the pointer takes the next tab at its center", JustLevelUI.TabDropIndex({ 100, 100, 100 }, 0, 150, 1) == 2)
+check("the pointer takes the last tab at its center", JustLevelUI.TabDropIndex({ 100, 100, 100 }, 0, 250, 1) == 3)
+check("a tab dropped on itself stays", JustLevelUI.TabDropIndex({ 100, 100, 100 }, 0, 150, 2) == 2)
+check("passing the previous center moves the tab left", JustLevelUI.TabDropIndex({ 100, 100, 100 }, 0, 50, 3) == 1)
+check("just short of the next center stays put", JustLevelUI.TabDropIndex({ 100, 100 }, 4, 153, 1) == 1)
+check("the next center includes the gap", JustLevelUI.TabDropIndex({ 100, 100 }, 4, 154, 1) == 2)
+check("a landed tab does not jump back", JustLevelUI.TabDropIndex({ 100, 100, 100 }, 0, 150, 2) == 2)
+check("no tabs has one drop slot", JustLevelUI.TabDropIndex({}, 3, 10, 1) == 1)
+check("a missing width list has one drop slot", JustLevelUI.TabDropIndex(nil, 0, 0, 1) == 1)
+check("a missing drag index uses the first tab", JustLevelUI.TabDropIndex({ 40, 40 }, 0, 0, nil) == 1)
+check("a drag index past the end uses the last tab", JustLevelUI.TabDropIndex({ 100, 100 }, 0, 1000, 50) == 2)
+
+do
+    local widthOf = { a = 80, b = 140, c = 60 }
+    local function place(cursor)
+        local order = { "a", "b", "c" }
+        local steps = 0
+        while steps < 6 do
+            local widths = {}
+            local from
+            for i = 1, #order do
+                widths[i] = widthOf[order[i]]
+                if order[i] == "b" then
+                    from = i
+                end
+            end
+            local to = JustLevelUI.TabDropIndex(widths, 4, cursor, from)
+            if to == from then
+                return order, steps
+            end
+            order = JustLevelUI.MoveTab(order, from, to)
+            steps = steps + 1
+        end
+        return order, steps
+    end
+    local right, rightSteps = place(258)
+    check("dragging past the next center lands and stays", sameList(right, { "a", "c", "b" }) and rightSteps == 1)
+    local left, leftSteps = place(10)
+    check("dragging past the previous center moves that tab first", sameList(left, { "b", "a", "c" }) and leftSteps == 1)
+    local mid, midSteps = place(100)
+    check("between centers the dragged tab does not move", sameList(mid, { "a", "b", "c" }) and midSteps == 0)
+end
+
+check("a drag in the middle of the tabs does not scroll", JustLevelUI.TabDragScroll(40, 200, 100, 220, 24, 200, 0.5) == 40)
+check("a drag on the left edge scrolls backward", JustLevelUI.TabDragScroll(80, 200, 10, 220, 24, 200, 0.25) == 30)
+check("a drag on the right edge scrolls forward", JustLevelUI.TabDragScroll(40, 200, 210, 220, 24, 200, 0.25) == 90)
+check("a left drag stops at the first tab", JustLevelUI.TabDragScroll(10, 200, 0, 220, 24, 200, 1) == 0)
+check("a right drag stops at the last tab", JustLevelUI.TabDragScroll(180, 200, 210, 220, 24, 100, 1) == 200)
+check("no overflow means the drag does not scroll", JustLevelUI.TabDragScroll(0, 0, 0, 220, 24, 200, 1) == 0)
+check("a missing drag scroll stays put", JustLevelUI.TabDragScroll(nil, nil, nil, nil, nil, nil, nil) == 0)
+
 check("options open through the secure client call", JustLevelUI.OptionsOpenPlan({
     securecall = true,
     clientOpen = true,
@@ -1207,6 +1272,41 @@ check("a quest item on the wrong parent is placed out of combat", JustLevelUI.It
 }, false) == "place")
 check("the quest log drag is idle at load", JustLevelUI.PaneDragPending() == false)
 check("the target drag is idle at load", JustLevelUI.TargetDragPending() == false)
+
+do
+    local anchor = -(22 + 4 + 36 + 4 + 36 + 4 + 36 + 4)
+    local content = JustLevelUI.TargetContentHeight(anchor)
+    local rowsBottom = 22 + 4 + 36 + 4 + 36 + 4 + 36
+    check("three targets leave the corner grip clear of the last row", content - rowsBottom >= 18 and content == 164)
+end
+do
+    local w, h = JustLevelUI.TargetPaneSize(nil, nil, 164, 1920, 1080)
+    check("a target window starts at the list size", w == 240 and h == 164)
+end
+do
+    local w, h = JustLevelUI.TargetPaneSize(0, 0, 164, 1920, 1080)
+    check("a cleared target size uses the list size", w == 240 and h == 164)
+end
+do
+    local w, h = JustLevelUI.TargetPaneSize(180, nil, 164, 1920, 1080)
+    check("a saved target width is kept and the list sets the height", w == 180 and h == 164)
+end
+do
+    local w, h = JustLevelUI.TargetPaneSize(100, 40, 164, 1920, 1080)
+    check("a target window stays wide enough and tall enough for the list", w == 160 and h == 164)
+end
+do
+    local w, h = JustLevelUI.TargetPaneSize(420, 260, 164, 1920, 1080)
+    check("a taller target window keeps the extra room", w == 420 and h == 260)
+end
+do
+    local w, h = JustLevelUI.TargetPaneSize(4000, 4000, 164, 800, 600)
+    check("a target window stays on the screen", w == 800 and h == 600)
+end
+check("a target window hugging the list forgets the height", JustLevelUI.TargetSavedHeight(164, 164) == nil)
+check("a slightly off hug still follows the list", JustLevelUI.TargetSavedHeight(165, 164) == nil)
+check("extra target height is remembered", JustLevelUI.TargetSavedHeight(260, 164) == 260)
+check("a missing target height follows the list", JustLevelUI.TargetSavedHeight(nil, 164) == nil)
 
 local tocFile = io.open("JustLevel.toc", "r")
 local toc = tocFile:read("*a")
@@ -1434,6 +1534,11 @@ check("the deadmines chain is finished outside", (function()
     local dead = JustLevelGuides.DungeonById("deadmines")
     return dead.outside[153] and dead.outside[65] and dead.outside[2041] and dead.outside[92742]
         and not dead.outside[167] and not dead.outside[168] and not dead.outside[214]
+end)())
+check("the scarlet chain starts at brother anton", (function()
+    local sm = JustLevelGuides.DungeonById("sm")
+    return sm.outside[6141] and sm.outside[261] and sm.outside[1052]
+        and not sm.outside[1053]
 end)())
 check("the hall chain keeps the underground map", (function()
     local hall = JustLevelGuides.DungeonById("hall-of-thanes")
@@ -1664,6 +1769,19 @@ check("progress ignores a goal of none", JustLevelFilter.ObjectiveProgress(nil, 
 check("an objective label drops the count", JustLevelFilter.ObjectiveLabel("Fine Crab Chunks: 4/6") == "Fine Crab Chunks")
 check("an objective label drops slain", JustLevelFilter.ObjectiveLabel("Kurzen Commando slain: 2/10") == "Kurzen Commando")
 check("progress detail leads with the count", JustLevelFilter.ObjectiveDetail("Fine Crab Chunks: 3/6", { cur = 4, max = 6 }) == "4/6 Fine Crab Chunks")
+check("a trailing return is not part of the objective", JustLevelFilter.ObjectiveDetail("Bring the reagents\n") == "Bring the reagents")
+check("a blank return is not an objective", JustLevelFilter.ObjectiveDetail("\n") == nil)
+check("a trailing return does not become its own row", JustLevelFilter.ObjectiveLineText({ detail = "0/3 Aged Kodo Hide\n" }) == "0/3 Aged Kodo Hide")
+check("a blank return is left off the card", JustLevelFilter.ObjectiveLineText({ detail = "\n" }) == nil)
+reagentLines = JustLevelFilter.FormatObjectiveLines({
+    { text = "Scorpashi Venom: 0/7", numFulfilled = 0, numRequired = 7 },
+    { text = "Aged Kodo Hide: 0/3\n", numFulfilled = 0, numRequired = 3 },
+    { text = "\n" },
+})
+check("a blank log line is left off the reagents card", reagentLines
+    and #reagentLines == 2
+    and reagentLines[1].detail == "0/7 Scorpashi Venom"
+    and reagentLines[2].detail == "0/3 Aged Kodo Hide")
 provingLines = JustLevelFilter.FormatObjectiveLines({
     { text = "Skeletal Raider slain: 0/15", numFulfilled = 0, numRequired = 15, finished = false },
     { text = "Skeletal Healer slain: 0/3", numFulfilled = 0, numRequired = 3, finished = false },
@@ -1722,6 +1840,33 @@ function checkStableLog()
     check("a finished score replaces the list once", nextSteps == doneSteps and nextMeta == doneMeta and not nextMeta.routing)
     local firstSteps = JustLevelFilter.ShownRoute(nil, nil, partial, scoring)
     check("the first list can appear while the first score runs", firstSteps == partial)
+    local dungeonSteps = { { questId = 167, title = "Oh Brother", kind = "pickup" } }
+    local dungeonMeta = { guide = "deadmines", note = "Go to the entrance" }
+    local professionSteps = { { title = "Alchemy 1 - 75", kind = "train" } }
+    local professionMeta = { guide = "prof-alchemy", blurb = "0 / 75", note = "Train with Lilyssia Nightbreeze" }
+    local backSteps, backMeta = JustLevelFilter.ShownRoute(
+        dungeonSteps, dungeonMeta, {}, scoring, shown, shownMeta
+    )
+    check("switching back to leveling keeps the leveling list",
+        backSteps == shown and backSteps[1].questId == 1 and backMeta.guide == "dynamic" and backMeta.routing)
+    local fromProfession, fromProfessionMeta = JustLevelFilter.ShownRoute(
+        professionSteps, professionMeta, {}, scoring, shown, shownMeta
+    )
+    check("switching back from a profession keeps the leveling list",
+        fromProfession == shown and fromProfessionMeta.guide == "dynamic" and fromProfession[1].title == "An Audience with the King")
+    local droppedSteps, droppedMeta = JustLevelFilter.ShownRoute(dungeonSteps, dungeonMeta, {}, scoring)
+    check("a leveling score drops a dungeon list when leveling was not saved",
+        droppedSteps[1] == nil and droppedMeta.guide == "dynamic" and droppedMeta.routing)
+    local droppedProfession, droppedProfessionMeta = JustLevelFilter.ShownRoute(professionSteps, professionMeta, partial, scoring)
+    check("a leveling score drops a profession list",
+        droppedProfession == partial and droppedProfessionMeta.guide == "dynamic")
+    local wrongSaved, wrongMeta = JustLevelFilter.ShownRoute(
+        dungeonSteps, dungeonMeta, {}, scoring, professionSteps, professionMeta
+    )
+    check("a profession list is not restored while leveling scores",
+        wrongSaved[1] == nil and wrongMeta.guide == "dynamic")
+    local replaced, replacedMeta = JustLevelFilter.ShownRoute(dungeonSteps, dungeonMeta, shown, shownMeta)
+    check("a finished leveling route replaces the dungeon list", replaced == shown and replacedMeta == shownMeta)
     JustLevelFilter.ResetPlayerSpot()
 end
 checkStableLog()
@@ -1794,6 +1939,59 @@ check("a skull is our mark", JustLevelFilter.RaidMarkIsSkull(8, true) == true)
 check("another raid icon is not our mark", JustLevelFilter.RaidMarkIsSkull(1, true) == false)
 check("no raid icon is not our mark", JustLevelFilter.RaidMarkIsSkull(nil, true) == false)
 check("an unreadable raid icon stays unknown", JustLevelFilter.RaidMarkIsSkull(8, false) == nil)
+check("a tagged target is cleared by the secure click", JustLevelFilter.TapClearPlan() == "macro")
+do
+    local mainFile = io.open("JustLevel.lua", "r")
+    local main = mainFile:read("*a")
+    mainFile:close()
+    local uiFile = io.open("JustLevelUI.lua", "r")
+    local ui = uiFile:read("*a")
+    uiFile:close()
+    local function callsProtected(text)
+        return text:find("ClearTarget", 1, true)
+            or text:find("SetRaidTarget", 1, true)
+            or text:find("TargetUnit", 1, true)
+            or text:find("RunMacroText", 1, true)
+            or text:find("RunMacro(", 1, true)
+    end
+    check("addon lua does not call a protected target action",
+        not callsProtected(main) and not callsProtected(ui))
+    check("a target click still writes the secure macro",
+        ui:find('button:SetScript("PreClick"', 1, true) ~= nil
+        and ui:find("killPressMacro", 1, true) ~= nil
+        and ui:find("SecureActionButtonTemplate", 1, true) ~= nil)
+end
+
+function checkHatefuryWindow()
+    local nearer, nearerLimit = JustLevelFilter.ClosestCamp({
+        { distance = 400, limit = 150 },
+        { distance = 40, limit = 150 },
+    }, 150)
+    check("the nearer spawn is the camp", nearer == 40 and nearerLimit == 150)
+    local fraction, fractionLimit = JustLevelFilter.ClosestCamp({
+        { distance = 0.2, limit = 0.05 },
+        { distance = 0.01, limit = 0.05 },
+    }, 150)
+    check("map fractions use the closer point when yards are missing", fraction == 0.01 and fractionLimit == 0.05)
+    local yardsOnly, yardsLimit = JustLevelFilter.ClosestCamp({
+        { distance = 0.01, limit = 0.05 },
+        { distance = 80, limit = 150 },
+    }, 150)
+    check("a yard measurement wins over a map fraction", yardsOnly == 80 and yardsLimit == 150)
+    check("an empty camp measurement has no distance", JustLevelFilter.ClosestCamp({}, 150) == nil)
+
+    local hornStep = JustLevelFilter.TargetStep({
+        { kind = "item", objectiveDone = true, progress = { cur = 10, max = 10 }, targets = { { name = "Hatefury Rogue" } } },
+        { kind = "item", progress = { cur = 0, max = 10 }, targets = { { name = "Hatefury Rogue" }, { name = "Hatefury Hellcaller" } } },
+    })
+    check("a finished claw step yields the horn camp", hornStep and hornStep.targets[2].name == "Hatefury Hellcaller")
+    local turninStep = JustLevelFilter.TargetStep({
+        { kind = "turnin", targets = { { name = "Kreldig Ungor" } } },
+        { kind = "item", progress = { cur = 0, max = 10 }, targets = { { name = "Hatefury Rogue" } } },
+    })
+    check("a turn-in stays ahead of the camp", turninStep and turninStep.kind == "turnin")
+end
+checkHatefuryWindow()
 
 check("in the kill area by distance", JustLevelFilter.InKillArea("kill", true, 40, 150, false))
 check("a collect camp is in by distance", JustLevelFilter.InKillArea("item", true, 40, 150, false))
@@ -2422,7 +2620,22 @@ check("the quest log lists every objective", #provingText == 3
 check("a later stop keeps its own objective", #JustLevelUI.StepObjectiveLines(provingStep, false) == 1
     and JustLevelUI.StepObjectiveLines(provingStep, false)[1] == "0/15 Skeletal Raider")
 check("one objective stays one row tall", JustLevelUI.ObjectiveRowHeight(1) == 36)
-check("three objectives make the row taller", JustLevelUI.ObjectiveRowHeight(3) == 74)
+check("two objectives sit on the card without a blank row", JustLevelUI.ObjectiveRowHeight(2) == 48)
+check("three objectives make the row taller", JustLevelUI.ObjectiveRowHeight(3) == 60)
+reagentStep = {
+    questId = 1458,
+    kind = "item",
+    detail = "0/7 Scorpashi Venom",
+    questObjectives = {
+        { detail = "0/7 Scorpashi Venom", finished = false },
+        { detail = "0/3 Aged Kodo Hide\n", finished = false },
+        { detail = "\n", finished = false },
+    },
+}
+reagentCard = JustLevelUI.StepObjectiveLines(reagentStep, true)
+check("step 1 does not grow a row for a trailing return", #reagentCard == 2
+    and reagentCard[1] == "0/7 Scorpashi Venom"
+    and reagentCard[2] == "0/3 Aged Kodo Hide")
 check("objective text stays clear of the kind and XP", JustLevelUI.ObjectiveInset({
     kind = { GetStringWidth = function() return 30 end },
     range = { GetStringWidth = function() return 40 end, IsShown = function() return true end },
@@ -4321,6 +4534,315 @@ function checkDungeonDrops()
 end
 checkDungeonDrops()
 
+function checkScarletChain()
+    local rows = {
+        [6141] = { name = "Brother Anton", level = 39, requiredLevel = 34, nextQuestInChain = 261 },
+        [261] = { name = "Down the Scarlet Path", level = 39, requiredLevel = 34, nextQuestInChain = 1052 },
+        [1052] = {
+            name = "Down the Scarlet Path",
+            level = 40,
+            requiredLevel = 34,
+            preQuestSingle = { 261 },
+            nextQuestInChain = 1053,
+        },
+        [1053] = {
+            name = "In the Name of the Light",
+            level = 40,
+            requiredLevel = 34,
+            preQuestSingle = { 1052 },
+            zone = 796,
+        },
+        [91053] = { name = "A Later Monastery Quest", level = 60, requiredLevel = 1 },
+    }
+    local function field(id, key)
+        local row = rows[id]
+        return row and row[key]
+    end
+    LibQuestieDB = {
+        Quest = {
+            GetAllIds = function()
+                return { 6141, 261, 1052, 1053, 91053 }
+            end,
+            name = function(id) return field(id, "name") end,
+            questLevel = function(id) return field(id, "level") end,
+            requiredLevel = function(id) return field(id, "requiredLevel") end,
+            zoneOrSort = function(id) return field(id, "zone") or 0 end,
+            nextQuestInChain = function(id) return field(id, "nextQuestInChain") end,
+            preQuestSingle = function(id) return field(id, "preQuestSingle") end,
+        },
+    }
+    Questie = nil
+    QuestieLoader = nil
+    local done = {}
+    C_QuestLog = {
+        IsQuestFlaggedCompleted = function(id)
+            return done[id] and true or false
+        end,
+    }
+    local sm = JustLevelGuides.DungeonById("sm")
+    local savedOutside, savedList = sm.outside, sm.outsideQuests
+    sm.outside = {}
+    for id, on in pairs(savedOutside) do
+        if on then
+            sm.outside[id] = true
+        end
+    end
+    sm.outside[91053] = true
+    sm.outsideQuests = {}
+    for i = 1, #savedList do
+        sm.outsideQuests[i] = savedList[i]
+    end
+    sm.outsideQuests[#sm.outsideQuests + 1] = 91053
+    local function build(level)
+        UnitLevel = function()
+            return level
+        end
+        JustLevelGuides.ForgetQuestCache()
+        JustLevelData.Invalidate()
+        return JustLevelData.Build({ guide = "sm", levelsBelow = 4, levelsAbove = 2 })
+    end
+    local open = build(34)
+    check("scarlet offers brother anton at 34", findStep(open, 6141, "pickup") ~= nil)
+    check("scarlet offers the first scarlet path at 34", findStep(open, 261, "pickup") ~= nil)
+    check("the letter waits until the ravagers are done", findStep(open, 1052) == nil)
+    check("a quest above the monastery band stays off", findStep(open, 91053) == nil)
+    local early = build(33)
+    check("the scarlet chain waits for level 34", findStep(early, 6141) == nil and findStep(early, 261) == nil)
+    done[261] = true
+    local letter = build(34)
+    check("the letter is offered once the ravagers are done", findStep(letter, 1052, "pickup") ~= nil)
+    check("a finished scarlet path step leaves the guide", findStep(letter, 261) == nil)
+    sm.outside = savedOutside
+    sm.outsideQuests = savedList
+    LibQuestieDB = nil
+    Questie = nil
+    QuestieLoader = nil
+    C_QuestLog = nil
+    UnitLevel = nil
+    JustLevelGuides.ForgetQuestCache()
+    JustLevelData.Invalidate()
+end
+checkScarletChain()
+
+function checkDungeonPathPickups()
+    local function listed(ids, want)
+        for i = 1, #(ids or {}) do
+            if ids[i] == want then
+                return true
+            end
+        end
+        return false
+    end
+    check("down the scarlet path belongs to scarlet monastery",
+        listed(JustLevelGuides.DungeonsForQuest(261, 405, nil), "sm"))
+    check("brother anton belongs to scarlet monastery",
+        listed(JustLevelGuides.DungeonsForQuest(6141, 1519, nil), "sm"))
+
+    local previousLib = LibQuestieDB
+    local previousQuestie = Questie
+    local previousLoader = QuestieLoader
+    local previousLog = C_QuestLog
+    local previousMap = C_Map
+    local previousVector = CreateVector2D
+    local previousLevel = UnitLevel
+    local previousStub = LibStub
+    local anton = { 50, 50 }
+    local spawns = {
+        [61410] = { [1] = { anton } },
+        [88002] = { [1] = { { 50, 50 } } },
+    }
+    local quests = {
+        [6141] = {
+            name = "Brother Anton",
+            level = 39,
+            requiredLevel = 34,
+            zone = 1519,
+            nextQuestInChain = 261,
+            startedBy = { { 61410 } },
+        },
+        [261] = {
+            name = "Down the Scarlet Path",
+            level = 39,
+            requiredLevel = 34,
+            zone = 405,
+            nextQuestInChain = 1052,
+            startedBy = { { 61410 } },
+        },
+        [1052] = {
+            name = "Down the Scarlet Path",
+            level = 40,
+            requiredLevel = 34,
+            zone = 405,
+            preQuestSingle = { 261 },
+            nextQuestInChain = 1053,
+            startedBy = { { 61410 } },
+        },
+        [88001] = {
+            name = "A High Trail Quest",
+            level = 39,
+            requiredLevel = 34,
+            zone = 1,
+            startedBy = { { 88002 } },
+        },
+    }
+    local function field(id, key)
+        local row = quests[id]
+        return row and row[key]
+    end
+    LibQuestieDB = {
+        Quest = {
+            GetAllIds = function()
+                return { 6141, 261, 1052, 88001 }
+            end,
+            name = function(id) return field(id, "name") end,
+            questLevel = function(id) return field(id, "level") end,
+            requiredLevel = function(id) return field(id, "requiredLevel") end,
+            zoneOrSort = function(id) return field(id, "zone") or 0 end,
+            nextQuestInChain = function(id) return field(id, "nextQuestInChain") end,
+            preQuestSingle = function(id) return field(id, "preQuestSingle") end,
+            startedBy = function(id) return field(id, "startedBy") end,
+            finishedBy = function(id) return field(id, "startedBy") end,
+        },
+        Npc = {
+            name = function(id)
+                if id == 61410 then
+                    return "Brother Anton"
+                end
+                return "A Local"
+            end,
+            spawns = function(id)
+                return spawns[id]
+            end,
+        },
+    }
+    Questie = nil
+    QuestieLoader = nil
+    LibStub = function()
+        return nil
+    end
+    C_QuestLog = {
+        IsQuestFlaggedCompleted = function()
+            return false
+        end,
+        GetSuggestedGroupSize = function(id)
+            if id == 261 or id == 6141 then
+                return 5
+            end
+            return 1
+        end,
+    }
+    C_Map = {
+        GetBestMapForUnit = function()
+            return 1426
+        end,
+        GetPlayerMapPosition = function()
+            return { x = 0.50, y = 0.50 }
+        end,
+        GetWorldPosFromMapPos = function(_, vec)
+            return 0, { x = (vec.x or 0) * 10000, y = (vec.y or 0) * 10000 }
+        end,
+    }
+    CreateVector2D = function(x, y)
+        return { x = x, y = y }
+    end
+    local function build(level, pickups)
+        UnitLevel = function()
+            return level
+        end
+        JustLevelGuides.ForgetQuestCache()
+        JustLevelData.Invalidate()
+        local steps, meta
+        for _ = 1, 8 do
+            steps, meta = JustLevelData.Build({
+                guide = "dynamic",
+                levelsBelow = 4,
+                levelsAbove = 2,
+                hideElite = true,
+                instancePickups = pickups,
+            })
+            if not (meta and meta.routing) then
+                break
+            end
+        end
+        return steps or {}, meta
+    end
+    local function grabbed(steps, questId)
+        local grab = JustLevelFilter.RecommendedLists(steps)
+        for i = 1, #grab do
+            if grab[i].questId == questId then
+                return true
+            end
+        end
+        return false
+    end
+
+    local near = build(34, {})
+    local path = findStep(near, 261, "pickup")
+    local antonStep = findStep(near, 6141, "pickup")
+    check("standing on brother anton recommends the scarlet path",
+        path and path.dungeonPickup and path.detail == "Talk to Brother Anton"
+        and type(path.yards) == "number" and path.yards <= 200)
+    check("standing on brother anton recommends his breadcrumb",
+        antonStep and antonStep.dungeonPickup and grabbed(near, 6141))
+    check("the scarlet path is a recommended pickup", grabbed(near, 261))
+    check("the letter waits until the ravagers are done", findStep(near, 1052) == nil)
+    check("a world quest above the level window stays off", findStep(near, 88001) == nil)
+
+    local checked = build(34, { sm = true })
+    check("a selected monastery still recommends the nearby giver",
+        findStep(checked, 261, "pickup") ~= nil)
+
+    local early = build(33, { sm = true })
+    check("the scarlet path still waits for level 34",
+        findStep(early, 261) == nil and findStep(early, 6141) == nil)
+
+    anton[1], anton[2] = 90, 50
+    local far = build(34, { sm = true })
+    check("a far scarlet giver stays off the leveling route",
+        findStep(far, 261) == nil and findStep(far, 6141) == nil)
+    anton[1], anton[2] = 50, 50
+
+    C_Map.GetWorldPosFromMapPos = nil
+    CreateVector2D = nil
+    local pinned = build(34, {})
+    local pin = findStep(pinned, 261, "pickup")
+    check("the same map pin counts as next to brother anton",
+        pin and pin.dungeonPickup and type(pin.yards) == "number" and pin.yards <= 200)
+
+    CreateVector2D = function(x, y)
+        return { x = x, y = y }
+    end
+    C_Map.GetWorldPosFromMapPos = function(_, vec)
+        return 0, { x = (vec.x or 0) * 10000, y = (vec.y or 0) * 10000 }
+    end
+    Questie = { API = { isReady = true } }
+    QuestieLoader = {
+        ImportModule = function(_, name)
+            if name == "AvailableQuests" then
+                return { __availableQuests = { [261] = true, [88001] = true } }
+            end
+            return nil
+        end,
+    }
+    local listedByQuestie = build(34, {})
+    check("questie's list still recommends the nearby scarlet path",
+        findStep(listedByQuestie, 261, "pickup") ~= nil)
+    check("questie's list still hides the high world quest",
+        findStep(listedByQuestie, 88001) == nil)
+
+    LibQuestieDB = previousLib
+    Questie = previousQuestie
+    QuestieLoader = previousLoader
+    C_QuestLog = previousLog
+    C_Map = previousMap
+    CreateVector2D = previousVector
+    UnitLevel = previousLevel
+    LibStub = previousStub
+    JustLevelGuides.ForgetQuestCache()
+    JustLevelData.Invalidate()
+end
+checkDungeonPathPickups()
+
 function checkFlights()
 local function flightById(list, id)
     for i = 1, #(list or {}) do
@@ -4581,7 +5103,16 @@ check("landing scores from the ground", main:find("function resumeAfterFlight()"
 check("an open flight map paints the suggested hop", main:find("PaintSuggestion", 1, true) ~= nil)
 check("the next hop on the flight map is a donut",
     flights:find("JustLevelTaxiRing", 1, true) ~= nil
+    and flights:find("SetBlendMode(\"BLEND\")", 1, true) ~= nil
     and flights:find("UI-ActionButton-Border", 1, true) == nil)
+check("the flight donut is drawn around the node",
+    flights:find("function markHost(button)", 1, true) ~= nil
+    and flights:find("button.GetParent", 1, true) ~= nil)
+local ringFile = io.open("JustLevelTaxiRing.tga", "rb")
+local ringHeader = ringFile:read(18)
+ringFile:close()
+check("the flight donut texture is bottom-up with an alpha channel",
+    ringHeader and ringHeader:byte(18) == 8 and ringHeader:byte(17) == 32)
 end
 checkFlights()
 
@@ -4700,6 +5231,38 @@ function checkQuestPane()
     check("a route score yields before it calculates every quest", scanning and scanning.scanning and scanning.routing)
     JustLevelData.Invalidate()
 
+    logRows = {
+        { questID = 42, title = "Boars", isHeader = false, level = 5 },
+        { questID = 7, title = "Header", isHeader = true, level = 1 },
+    }
+    objectives[42] = {
+        { text = "Boar slain: 1/8", type = "monster", numFulfilled = 1, numRequired = 8, finished = false },
+    }
+    local standing = JustLevelData.LogSignature()
+    objectives[42][1].numFulfilled = 4
+    objectives[42][1].text = "Boar slain: 4/8"
+    check("another kill does not change the log", JustLevelData.LogSignature() == standing and standing:find("42:o:1:1", 1, true))
+    objectives[42][1].finished = true
+    objectives[42][1].numFulfilled = 8
+    local finishedLog = JustLevelData.LogSignature()
+    check("the last kill changes the log", finishedLog ~= standing and finishedLog:find("42:r:1:0", 1, true))
+    logRows[#logRows + 1] = { questID = 99, title = "Wolves", isHeader = false, level = 6 }
+    local acceptedLog = JustLevelData.LogSignature()
+    check("accepting a quest changes the log", acceptedLog ~= finishedLog and acceptedLog:find("99:o:0:0", 1, true))
+    check("a header is not part of the log", not acceptedLog:find("7:", 1, true))
+    local quietMain = io.open("JustLevel.lua", "r")
+    local quietText = quietMain:read("*a")
+    quietMain:close()
+    check("the same quest log does not start another score",
+        quietText:find("signature == logSignature", 1, true) ~= nil
+        and quietText:find("The same quests do not start", 1, true) ~= nil)
+    local dataFile = io.open("JustLevelData.lua", "r")
+    local dataText = dataFile:read("*a")
+    dataFile:close()
+    local invalidateBody = dataText:match("function JustLevelData%.Invalidate%(%)(.-)\nfunction JustLevelData%.DropBuiltGuides")
+    check("a quest tick keeps the spot you are standing on",
+        invalidateBody and not invalidateBody:find("ResetPlayerSpot", 1, true))
+
     C_QuestLog = previousLog
     C_Timer = previousTimer
     debugprofilestop = previousClock
@@ -4748,6 +5311,157 @@ function checkQuestPane()
     checkPortraitCache()
 end
 checkQuestPane()
+
+function checkHatefuryHorns()
+    local previousLog = C_QuestLog
+    local previousQuest = QuestDB
+    local previousLib = LibQuestieDB
+    JustLevelData.Invalidate()
+    local names = {
+        [4670] = "Hatefury Rogue",
+        [4671] = "Hatefury Trickster",
+        [4672] = "Hatefury Felsworn",
+        [4673] = "Hatefury Betrayer",
+        [4674] = "Hatefury Shadowstalker",
+        [4675] = "Hatefury Hellcaller",
+        [5638] = "Kreldig Ungor",
+    }
+    local items = {
+        [6246] = { name = "Hatefury Claw", npcs = { 4670, 4671 } },
+        [6247] = { name = "Hatefury Horn", npcs = { 4672, 4673, 4674, 4675 } },
+    }
+    local spawns = {}
+    for id = 4670, 4675 do
+        spawns[id] = { [405] = { { 70 + (id - 4670), 20 } } }
+    end
+    LibQuestieDB = {
+        Quest = {
+            name = function(id)
+                if id == 1458 then
+                    return "Reagents for Reclaimers Inc."
+                end
+                return nil
+            end,
+            questLevel = function()
+                return 33
+            end,
+            requiredLevel = function()
+                return 30
+            end,
+            objectives = function(id)
+                if id == 1458 then
+                    return { nil, nil, { { 6246 }, { 6247 } } }
+                end
+                return {}
+            end,
+            finishedBy = function(id)
+                if id == 1458 then
+                    return { { 5638 } }
+                end
+                return nil
+            end,
+            startedBy = function()
+                return nil
+            end,
+        },
+        Item = {
+            name = function(id)
+                local row = items[id]
+                return row and row.name
+            end,
+            npcDrops = function(id)
+                local row = items[id]
+                return row and row.npcs
+            end,
+            objectDrops = function()
+                return nil
+            end,
+        },
+        Npc = {
+            name = function(id)
+                return names[id]
+            end,
+            spawns = function(id)
+                return spawns[id]
+            end,
+        },
+        Support = {
+            Get = function(name)
+                if name == "ZoneDB" then
+                    return { private = { areaIdToUiMapId = { [405] = 1443 } } }
+                end
+                return nil
+            end,
+        },
+    }
+    QuestDB = nil
+    local objectives = {}
+    local logRows = {
+        { questID = 1458, title = "Reagents for Reclaimers Inc.", isHeader = false, level = 33, isComplete = 0 },
+    }
+    C_QuestLog = {
+        GetNumQuestLogEntries = function()
+            return #logRows
+        end,
+        GetInfo = function(index)
+            return logRows[index]
+        end,
+        GetQuestObjectives = function(id)
+            return objectives[id]
+        end,
+    }
+    local settings = { guide = "dynamic", levelsBelow = 10, levelsAbove = 10, playerLevel = 32 }
+    local base = { { questId = 7, kind = "kill", title = "Other", map = 1, x = 0, y = 0 } }
+    local function itemSteps(list)
+        local found = {}
+        for i = 1, #(list or {}) do
+            if list[i].questId == 1458 and list[i].kind == "item" then
+                found[#found + 1] = list[i]
+            end
+        end
+        return found
+    end
+    local function named(step, name)
+        for i = 1, #(step and step.targets or {}) do
+            if step.targets[i].name == name then
+                return true
+            end
+        end
+        return false
+    end
+    objectives[1458] = {
+        { text = "Hatefury Claw: 0/10", type = "item", numFulfilled = 0, numRequired = 10, finished = false },
+        { text = "Hatefury Horn: 0/10", type = "item", numFulfilled = 0, numRequired = 10, finished = false },
+    }
+    local typed = JustLevelData.PatchLog(base, settings)
+    local typedItems = itemSteps(typed)
+    check("both reagents become collect steps", #typedItems == 2)
+    check("the claw step names its satyrs", typedItems[1] and named(typedItems[1], "Hatefury Rogue") and named(typedItems[1], "Hatefury Trickster") and not named(typedItems[1], "Hatefury Hellcaller"))
+    check("the horn step names the horn satyrs", typedItems[2] and named(typedItems[2], "Hatefury Felsworn") and named(typedItems[2], "Hatefury Hellcaller") and not named(typedItems[2], "Hatefury Rogue"))
+    check("the horn step keeps every satyr spawn", typedItems[2] and type(typedItems[2].places) == "table" and #typedItems[2].places >= 4)
+
+    objectives[1458] = {
+        { text = "Hatefury Claw: 0/10", numFulfilled = 0, numRequired = 10, finished = false },
+        { text = "Hatefury Horn: 0/10", numFulfilled = 0, numRequired = 10, finished = false },
+    }
+    local untyped = JustLevelData.PatchLog(base, settings)
+    local untypedItems = itemSteps(untyped)
+    check("a horn line without a type still collects from satyrs", #untypedItems == 2 and named(untypedItems[2], "Hatefury Hellcaller") and not named(untypedItems[2], "Hatefury Rogue"))
+
+    objectives[1458] = {
+        { text = "Hatefury Claw: 10/10", numFulfilled = 10, numRequired = 10, finished = true },
+        { text = "Hatefury Horn: 0/10", numFulfilled = 0, numRequired = 10, finished = false },
+    }
+    local horns = JustLevelData.PatchLog(base, settings)
+    local hornOnly = itemSteps(horns)
+    check("finished claws leave the horn satyrs", #hornOnly == 1 and named(hornOnly[1], "Hatefury Hellcaller") and named(hornOnly[1], "Hatefury Betrayer") and not named(hornOnly[1], "Hatefury Trickster"))
+
+    C_QuestLog = previousLog
+    QuestDB = previousQuest
+    LibQuestieDB = previousLib
+    JustLevelData.Invalidate()
+end
+checkHatefuryHorns()
 
 function checkTravel()
     JustLevelTravel.Reset()

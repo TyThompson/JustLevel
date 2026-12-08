@@ -40,9 +40,8 @@ function JustLevelData.DungeonFinished(id)
 end
 
 function JustLevelData.Invalidate()
-    if JustLevelFilter.ResetPlayerSpot then
-        JustLevelFilter.ResetPlayerSpot()
-    end
+    -- The standing spot stays. Forgetting it here made the next pin flicker
+    -- look like a walk, and that walk started another score.
     if JustLevelTravel and JustLevelTravel.Reset then
         JustLevelTravel.Reset()
     end
@@ -290,6 +289,20 @@ end
 
 local function playerOrigin()
     return JustLevelFilter.PlayerSpot()
+end
+
+-- Same map, in the yards a zone is about across. Used when world coordinates
+-- are missing so a giver you are standing on is not treated as far away.
+local function sameMapYards(origin, step)
+    if type(origin) ~= "table" or type(step) ~= "table" then
+        return nil
+    end
+    if not origin.map or origin.map ~= step.map or type(origin.x) ~= "number" or type(step.x) ~= "number" then
+        return nil
+    end
+    local dx = (origin.x - step.x) * 10000
+    local dy = ((origin.y or 0) - (step.y or 0)) * 10000
+    return math.sqrt(dx * dx + dy * dy)
 end
 
 local function yardsApart(origin, step)
@@ -885,6 +898,75 @@ local function take(bucket, cursors, key)
     return rows[cursors[key]]
 end
 
+local function usedItems(cursors)
+    if type(cursors) ~= "table" then
+        return {}
+    end
+    if type(cursors.itemUsed) ~= "table" then
+        cursors.itemUsed = {}
+    end
+    return cursors.itemUsed
+end
+
+local function itemNameOfId(id)
+    local item = dbItem()
+    local name = id and item and call(item.name, id)
+    if type(name) == "string" and name ~= "" then
+        return name
+    end
+    return nil
+end
+
+-- The log names the reagent ("Hatefury Horn: 0/10"), not the satyr that drops
+-- it. Bind that label to the quest's item objective so a missing objective
+-- type still finds the droppers. An item line whose text does not name one
+-- takes the next unused row.
+local function takeNamedItem(buckets, used, label)
+    if type(label) ~= "string" or label == "" or type(used) ~= "table" then
+        return nil
+    end
+    local rows = buckets and buckets.item or {}
+    for i = 1, #rows do
+        if not used[i] then
+            local id = rows[i].ids and rows[i].ids[1]
+            if itemNameOfId(id) == label then
+                used[i] = true
+                return id
+            end
+        end
+    end
+    return nil
+end
+
+local function takeNextItem(buckets, used)
+    if type(used) ~= "table" then
+        return nil
+    end
+    local rows = buckets and buckets.item or {}
+    for i = 1, #rows do
+        if not used[i] then
+            used[i] = true
+            return rows[i].ids and rows[i].ids[1]
+        end
+    end
+    return nil
+end
+
+local function claimItem(buckets, cursors, label, byOrder)
+    local used = usedItems(cursors)
+    local id = takeNamedItem(buckets, used, label)
+    if id or not byOrder then
+        return id
+    end
+    return takeNextItem(buckets, used)
+end
+
+local function keepPlaces(step, places)
+    if type(step) == "table" and type(places) == "table" and #places > 0 then
+        step.places = places
+    end
+end
+
 local function normType(kind)
     if kind == "kill" or kind == "monster" then
         return "monster"
@@ -917,6 +999,40 @@ local function clientObjectives(questId)
         end
     end
     return nil
+end
+
+-- Which quests are in the log, and whether each one is failed, ready, or
+-- still open. Kill counts stay out, so 3/8 becoming 4/8 is the same log.
+function JustLevelData.LogSignature()
+    local parts = {}
+    eachLog(function(questId, info)
+        local state = info and info.isComplete
+        local mark = "o"
+        if state == -1 then
+            mark = "f"
+        elseif state == 1 or state == true then
+            mark = "r"
+        end
+        local known, open = 0, 0
+        local objectives = clientObjectives(questId)
+        if type(objectives) == "table" then
+            for i = 1, #objectives do
+                local obj = objectives[i]
+                if type(obj) == "table" then
+                    known = known + 1
+                    if not obj.finished then
+                        open = open + 1
+                    end
+                end
+            end
+        end
+        if mark == "o" and known > 0 and open == 0 then
+            mark = "r"
+        end
+        parts[#parts + 1] = string.format("%d:%s:%d:%d", questId, mark, known, open)
+    end)
+    table.sort(parts)
+    return table.concat(parts, ",")
 end
 
 -- Live quest-log lines for a card. Nil when the log has fewer than two,
@@ -1252,6 +1368,10 @@ local function questName(questId, fallback)
     return "Quest " .. tostring(questId)
 end
 
+-- Assigned once zone parents exist. True for an instance quest and for a
+-- step of the chain that leads to that instance's door.
+local questOnDungeonPath
+
 local function questIsDungeon(questId)
     local tagId, tagName = questTag(questId)
     if tagId == 62 or tagName == "Raid" then
@@ -1311,7 +1431,7 @@ local function questInfo(questId, name)
         logLevel = logged and logged.level,
         elite = elite and true or false,
         suggestedGroup = group,
-        dungeon = (not raid) and questIsDungeon(questId) or false,
+        dungeon = (not raid) and questOnDungeonPath(questId) or false,
         raid = raid,
     }
 end
@@ -1529,14 +1649,19 @@ local function stepFromClientObj(questId, name, level, origin, obj, buckets, cur
             step.targets = { { name = slain } }
         end
         step.progress = JustLevelFilter.ObjectiveProgress(obj.numFulfilled, count, text)
-        local place, inside = choosePlace(npcPlaces(ids), origin)
+        local places = npcPlaces(ids)
+        local place, inside = choosePlace(places, origin)
         applyPlace(step, place, inside)
+        keepPlaces(step, places)
         return finishStep(step, count)
     end
 
-    if kind == "item" then
-        local row = take(buckets, cursors, "item")
-        local itemId = row and row.ids[1]
+    local label = JustLevelFilter.ObjectiveLabel(text)
+    local itemId
+    if kind ~= "object" then
+        itemId = claimItem(buckets, cursors, label, kind == "item")
+    end
+    if kind == "item" or itemId then
         local places, targets = {}, {}
         if itemId then
             places, targets = itemSource(itemId)
@@ -1546,6 +1671,7 @@ local function stepFromClientObj(questId, name, level, origin, obj, buckets, cur
         step.progress = JustLevelFilter.ObjectiveProgress(obj.numFulfilled, count, text)
         local place, inside = choosePlace(places, origin)
         applyPlace(step, place, inside)
+        keepPlaces(step, places)
         return finishStep(step, count)
     end
 
@@ -1576,12 +1702,17 @@ local function consumeFinished(obj, buckets, cursors)
     local kind = normType(obj.type)
     if kind == "monster" then
         take(buckets, cursors, "monster")
-    elseif kind == "item" then
-        take(buckets, cursors, "item")
     elseif kind == "object" then
         take(buckets, cursors, "object")
-    elseif kind == "spell" or kind == "event" then
+    elseif kind == "spell" then
         take(buckets, cursors, "spell")
+    elseif kind == "item" then
+        claimItem(buckets, cursors, JustLevelFilter.ObjectiveLabel(obj.text), true)
+    else
+        local named = claimItem(buckets, cursors, JustLevelFilter.ObjectiveLabel(obj.text), false)
+        if not named and not JustLevelFilter.KillTargetName(obj.text) then
+            take(buckets, cursors, "spell")
+        end
     end
 end
 
@@ -1592,7 +1723,7 @@ local function objectiveSteps(questId, name, level, origin, logIndex)
     local steps = {}
     if type(objectives) == "table" and #objectives > 0 then
         local buckets = bucketsFor(questId)
-        local cursors = {}
+        local cursors = { itemUsed = {} }
         for i = 1, #objectives do
             local obj = objectives[i]
             if type(obj) == "table" and obj.finished then
@@ -1726,7 +1857,7 @@ local function giverStep(questId, name, level, role, origin)
     step.targets = targets or {}
     local place, inside = choosePlace(places, origin)
     applyPlace(step, place, inside)
-    if role == "pickup" and questIsDungeon(questId) then
+    if role == "pickup" and questOnDungeonPath(questId) then
         step.dungeonPickup = true
         step.key = questId .. ":dungeon"
     end
@@ -1817,7 +1948,13 @@ local function fleshPickup(stub, origin, xp)
     return plan
 end
 
-local function passesLevel(questId, level, playerLevel, settings, forPickup)
+-- A dungeon guide offers a quest in that dungeon's level band once the
+-- required level is met. In the Name of the Light is level 39 and available
+-- from 34, inside Scarlet Monastery's 33-41 band.
+-- The leveling route keeps a dungeon quest, and the chain that leads to its
+-- door, once that required level is met. Down the Scarlet Path is level 39
+-- and accepted from 34, while you are standing on Brother Anton.
+local function passesLevel(questId, level, playerLevel, settings, forPickup, dungeon, allowPath)
     if forPickup then
         local quest = dbQuest()
         local req = call(quest.requiredLevel, questId) or 0
@@ -1832,7 +1969,18 @@ local function passesLevel(questId, level, playerLevel, settings, forPickup)
     if type(level) ~= "number" or level <= 0 then
         level = playerLevel
     end
-    return JustLevelFilter.IncludeQuest(not forPickup, level, playerLevel, settings.levelsBelow, settings.levelsAbove)
+    if JustLevelFilter.IncludeQuest(not forPickup, level, playerLevel, settings.levelsBelow, settings.levelsAbove) then
+        return true
+    end
+    if forPickup and allowPath and not dungeon and questOnDungeonPath(questId) then
+        return true
+    end
+    if not (forPickup and dungeon) then
+        return false
+    end
+    local minLevel = tonumber(dungeon.minLevel) or 1
+    local maxLevel = tonumber(dungeon.maxLevel) or minLevel
+    return level >= minLevel and level <= maxLevel
 end
 
 -- Questie's scan is optional. A ready API means its available set is the
@@ -2003,13 +2151,17 @@ function JustLevelData.NextInChain(questId)
 end
 
 -- One pass over QuestieDB, cached for the session. Level and zone are enough
--- to throw out quests before the heavier acceptance reads.
+-- to throw out quests before the heavier acceptance reads. A replaced
+-- database, as in tests, is scanned again.
 local questRows
+local questRowsSource
 local function questIndex(tick)
-    if questRows then
+    local quest = dbQuest()
+    if questRows and questRowsSource == quest then
         return questRows
     end
-    local quest = dbQuest()
+    questRows = nil
+    questRowsSource = nil
     if not quest or type(quest.GetAllIds) ~= "function" then
         return nil
     end
@@ -2045,6 +2197,7 @@ local function questIndex(tick)
     end
     if known then
         questRows = rows
+        questRowsSource = quest
     end
     return rows
 end
@@ -2104,6 +2257,32 @@ local function parentZone(zoneId)
     end
     parentCache[zoneId] = parent or false
     return parent
+end
+
+local pathCache
+local pathCacheSource
+questOnDungeonPath = function(questId)
+    questId = tonumber(questId) or 0
+    if questId <= 0 then
+        return false
+    end
+    local quest = dbQuest()
+    if pathCacheSource ~= quest then
+        pathCache = {}
+        pathCacheSource = quest
+    end
+    local cached = pathCache[questId]
+    if cached ~= nil then
+        return cached
+    end
+    local zone = call(quest.zoneOrSort, questId)
+    local owners = JustLevelGuides.DungeonsForQuest(questId, zone, parentZone(zone))
+    local on = type(owners) == "table" and #owners > 0
+    if not on then
+        on = questIsDungeon(questId) and true or false
+    end
+    pathCache[questId] = on
+    return on
 end
 
 -- ZoneDB's parent, or the static subzone table QuestieDB ships for map pins.
@@ -2714,7 +2893,7 @@ local function discoverPickups(dungeon, settings, playerLevel, set)
         ids[#ids + 1] = questId
     end
     local function inWindow(questId)
-        return passesLevel(questId, questLevelOf(questId), playerLevel, settings, true)
+        return passesLevel(questId, questLevelOf(questId), playerLevel, settings, true, dungeon)
     end
     if set then
         for questId in pairs(set) do
@@ -2810,8 +2989,10 @@ local function leaderboardOpen(questId, name, level, origin, logIndex)
     end
     local steps = {}
     local logged = {}
+    local buckets = bucketsFor(questId)
+    local cursors = { itemUsed = {} }
     for i = 1, num do
-        local boardOk, text, _, done = pcall(GetQuestLogLeaderBoard, i, logIndex)
+        local boardOk, text, objType, done = pcall(GetQuestLogLeaderBoard, i, logIndex)
         if not boardOk then
             return nil
         end
@@ -2819,19 +3000,48 @@ local function leaderboardOpen(questId, name, level, origin, logIndex)
             text = text,
             finished = done and true or false,
         }
-        if not done then
-            local slain = JustLevelFilter.KillTargetName(text)
-            local kind = slain and "kill" or "explore"
-            local detail = (type(text) == "string" and text ~= "") and text or "Objective"
-            local step = newStep(questId, name, level, kind, detail)
-            if slain then
-                local ids = npcIdsByName(slain)
-                local place, inside = choosePlace(npcPlaces(ids), origin)
-                applyPlace(step, place, inside)
-                step.targets = (#ids > 0) and targetsFrom(ids) or { { name = slain } }
+        local slain = JustLevelFilter.KillTargetName(text)
+        local kind = normType(objType)
+        local detail = (type(text) == "string" and text ~= "") and text or "Objective"
+        local label = JustLevelFilter.ObjectiveLabel(detail)
+        if done then
+            if kind == "item" or (kind ~= "monster" and kind ~= "object" and not slain) then
+                claimItem(buckets, cursors, label, kind == "item")
             end
-            step.key = questId .. ":" .. kind .. ":" .. i
-            steps[#steps + 1] = finishStep(step, 1)
+        else
+            local itemId
+            if kind == "item" or (kind ~= "monster" and kind ~= "object" and not slain) then
+                itemId = claimItem(buckets, cursors, label, kind == "item")
+            end
+            if kind == "item" or itemId then
+                local progress = JustLevelFilter.ObjectiveProgress(nil, nil, detail)
+                local count = (progress and progress.max) or 1
+                local places, targets = {}, {}
+                if itemId then
+                    places, targets = itemSource(itemId)
+                end
+                local step = newStep(questId, name, level, "item", detail)
+                step.targets = targets or {}
+                step.progress = progress
+                local place, inside = choosePlace(places, origin)
+                applyPlace(step, place, inside)
+                keepPlaces(step, places)
+                step.key = questId .. ":item:" .. i
+                steps[#steps + 1] = finishStep(step, count)
+            else
+                local stepKind = (slain or kind == "monster") and "kill" or "explore"
+                local step = newStep(questId, name, level, stepKind, detail)
+                if slain or kind == "monster" then
+                    local ids = slain and npcIdsByName(slain) or {}
+                    local places = npcPlaces(ids)
+                    local place, inside = choosePlace(places, origin)
+                    applyPlace(step, place, inside)
+                    keepPlaces(step, places)
+                    step.targets = (#ids > 0) and targetsFrom(ids) or (slain and { { name = slain } } or {})
+                end
+                step.key = questId .. ":" .. stepKind .. ":" .. i
+                steps[#steps + 1] = finishStep(step, 1)
+            end
         end
     end
     local lines = JustLevelFilter.FormatObjectiveLines(logged)
@@ -2932,7 +3142,7 @@ local function buildDungeonGuide(dungeon, settings, origin, travel, playerLevel)
         local name = call(dbQuest().name, questId)
         if type(name) == "string" and name ~= "" and not JustLevelFilter.IsClothDonation(name)
             and not inLog[questId] and not isCompleted(questId)
-            and passesLevel(questId, questLevelOf(questId), playerLevel, settings, true)
+            and passesLevel(questId, questLevelOf(questId), playerLevel, settings, true, dungeon)
             and JustLevelFilter.QuestAcceptable(acceptFacts(questId), ctx) then
             addPick(questId)
         end
@@ -3944,12 +4154,15 @@ function JustLevelData.Build(settings)
 
     local function questDungeonIds(questId)
         local zone = questZone(questId)
-        return JustLevelGuides.DungeonsOwning(zone, parentZone(zone))
+        return JustLevelGuides.DungeonsForQuest(questId, zone, parentZone(zone))
     end
 
+    -- Attunements still follow their checkbox. A dungeon quest is picked up
+    -- when its giver is already next to you, including when that instance
+    -- is not checked. Far givers stay off this route.
     local function pickupAllowed(questId, dungeon)
         local attuneId = JustLevelGuides.AttuneIdForQuest(questId)
-        if attuneId or dungeon then
+        if attuneId then
             return JustLevelFilter.AllowInstancePickup({
                 attuneId = attuneId,
                 dungeonIds = dungeon and questDungeonIds(questId) or nil,
@@ -4022,7 +4235,7 @@ function JustLevelData.Build(settings)
             return false
         end
         local level = questLevelOf(questId)
-        if not passesLevel(questId, level, playerLevel, settings, true) then
+        if not passesLevel(questId, level, playerLevel, settings, true, nil, true) then
             return false
         end
         local step = giverStep(questId, name, level, "pickup", origin)
@@ -4042,7 +4255,7 @@ function JustLevelData.Build(settings)
             if questAvoided(settings, questId, name) then
                 return
             end
-            if not passesLevel(questId, level, playerLevel, settings, true) then
+            if not passesLevel(questId, level, playerLevel, settings, true, nil, true) then
                 return
             end
         end
@@ -4083,7 +4296,11 @@ function JustLevelData.Build(settings)
             for i = 1, #rows do
                 local row = rows[i]
                 local level = catalogLevel(row)
-                if JustLevelFilter.InLevelWindow(level, playerLevel, settings.levelsBelow, settings.levelsAbove) then
+                local inWindow = JustLevelFilter.InLevelWindow(level, playerLevel, settings.levelsBelow, settings.levelsAbove)
+                -- Dungeon quests, and the chain that leads to the door, are
+                -- kept once the required level is met. The quest level is
+                -- when you run the instance.
+                if inWindow or questOnDungeonPath(row.id) then
                     considerAvailable(row.id)
                 end
                 tick()
@@ -4181,10 +4398,10 @@ function JustLevelData.Build(settings)
             return false
         end
         local level = questLevelOf(questId)
-        if type(level) == "number" and level > playerLevel + 1 then
+        if type(level) == "number" and level > playerLevel + 1 and not questOnDungeonPath(questId) then
             return false
         end
-        if not pickupAllowed(questId, questIsDungeon(questId)) then
+        if not pickupAllowed(questId, questOnDungeonPath(questId)) then
             return false
         end
         local name = questName(questId)
@@ -4237,23 +4454,27 @@ function JustLevelData.Build(settings)
 
     local function stampPlan(plan)
         eachPlanStep(plan, function(step)
-            step.yards = yardsApart(origin, step)
+            local yards = yardsApart(origin, step)
+            if type(yards) ~= "number" and step.dungeonPickup then
+                yards = sameMapYards(origin, step)
+            end
+            if type(yards) == "number" then
+                step.yards = yards
+            end
         end)
     end
     local measured = type(origin.wx) == "number" and type(origin.wy) == "number"
-    if measured then
-        for i = 1, #mandatory do
-            stampPlan(mandatory[i])
-            tick()
-        end
-        for i = 1, #optional do
-            stampPlan(optional[i])
-            tick()
-        end
-        for i = 1, #lookaheadPlans do
-            stampPlan(lookaheadPlans[i])
-            tick()
-        end
+    for i = 1, #mandatory do
+        stampPlan(mandatory[i])
+        tick()
+    end
+    for i = 1, #optional do
+        stampPlan(optional[i])
+        tick()
+    end
+    for i = 1, #lookaheadPlans do
+        stampPlan(lookaheadPlans[i])
+        tick()
     end
 
     tick()
@@ -4264,9 +4485,10 @@ function JustLevelData.Build(settings)
     for i = 1, #lookaheadPlans do
         frontier[#frontier + 1] = lookaheadPlans[i]
     end
-    -- Wilder and the other dungeon givers are picked up while leveling only
-    -- when you are already next to them. Opening that dungeon's guide is what
-    -- walks you across the world to start the chain.
+    -- Dungeon givers, including the chain that leads to the door, are picked
+    -- up while leveling only when you are already next to them. Brother Anton
+    -- is one of those. Opening that dungeon's guide is what walks you across
+    -- the world to start the rest of the chain.
     frontier = JustLevelFilter.WithoutFarDungeonPickups(frontier, JustLevelFilter.NEAR_YARDS)
     optional = JustLevelFilter.WithoutFarDungeonPickups(optional, JustLevelFilter.NEAR_YARDS)
     local farPlans = {}

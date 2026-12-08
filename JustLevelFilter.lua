@@ -1117,7 +1117,9 @@ function JustLevelFilter.IsClothDonation(name)
 end
 
 -- A dungeon pickup joins the leveling route only when the giver is already
--- nearby. Farther ones stay off that route; the dungeon guide walks you to them.
+-- nearby, including the chain that leads to the door. The level window does
+-- not remove it. Farther ones stay off that route; the dungeon guide walks
+-- you to them.
 function JustLevelFilter.IsFarDungeonPickup(quest, limit)
     local start = type(quest) == "table" and quest.start
     if type(start) ~= "table" or not start.dungeonPickup then
@@ -1674,6 +1676,16 @@ function JustLevelFilter.RaidMarkIsSkull(index, readable)
     return false
 end
 
+-- A tagged mob, and a dead camp mob's skull, are cleared by the secure click
+-- macro (/tm and /cleartarget). Addon Lua must not call SetRaidTarget or
+-- ClearTarget. A world click reports the new target from inside
+-- CameraOrSelectOrMoveStop, so those calls are tainted there and one frame
+-- later they are still tainted. The client shows ADDON_ACTION_FORBIDDEN.
+-- pcall does not hide that message.
+function JustLevelFilter.TapClearPlan()
+    return "macro"
+end
+
 -- Lower `distance` is closer, in yards when the client could measure it.
 -- `band` is a fallback rank (higher is closer) used only when nobody has a distance.
 function JustLevelFilter.PickKillTarget(candidates)
@@ -1710,6 +1722,56 @@ function JustLevelFilter.PickKillTarget(candidates)
         end
     end
     return best
+end
+
+-- measures: { { distance = number, limit = number }, ... }
+-- The closest point wins. A yard measurement is used when any point could be
+-- measured that way, so a far pin does not hide a nearer spawn in the same camp.
+-- `yardLimit` is that yard unit (150). Map-fraction rows use a different limit.
+function JustLevelFilter.ClosestCamp(measures, yardLimit)
+    if type(measures) ~= "table" then
+        return nil, nil
+    end
+    local anyYards = false
+    if type(yardLimit) == "number" then
+        for i = 1, #measures do
+            local row = measures[i]
+            if type(row) == "table" and row.limit == yardLimit and type(row.distance) == "number" then
+                anyYards = true
+                break
+            end
+        end
+    end
+    local best, bestLimit
+    for i = 1, #measures do
+        local row = measures[i]
+        if type(row) == "table" and type(row.distance) == "number" and type(row.limit) == "number" then
+            if not anyYards or row.limit == yardLimit then
+                if not best or row.distance < best then
+                    best, bestLimit = row.distance, row.limit
+                end
+            end
+        end
+    end
+    return best, bestLimit
+end
+
+-- The front step, unless it is already finished. Then the next kill or
+-- collect camp that still has something to fight, so a done claw objective
+-- does not leave the horn mobs off the target window.
+function JustLevelFilter.TargetStep(steps)
+    local first = steps and steps[1]
+    if JustLevelFilter.StepNeedsTarget(first) then
+        return first
+    end
+    for i = 1, #(steps or {}) do
+        local step = steps[i]
+        if JustLevelFilter.StepNeedsTarget(step) and JustLevelFilter.IsMobCamp(step.kind)
+            and type(step.targets) == "table" and step.targets[1] then
+            return step
+        end
+    end
+    return nil
 end
 
 -- `distance` and `limit` share a unit: yards, or a map fraction when yards are unavailable.
@@ -1840,6 +1902,19 @@ function JustLevelFilter.ObjectiveLabel(text)
     return label
 end
 
+-- The quest log often ends an objective with a return. That return is not
+-- another goal, and leaving it on the card paints a blank row.
+function JustLevelFilter.TrimObjectiveText(text)
+    if type(text) ~= "string" then
+        return nil
+    end
+    local clean = text:gsub("^%s+", ""):gsub("%s+$", "")
+    if clean == "" then
+        return nil
+    end
+    return clean
+end
+
 function JustLevelFilter.ObjectiveDetail(text, progress)
     local counts = JustLevelFilter.KillProgressText(progress)
     local label = JustLevelFilter.ObjectiveLabel(text)
@@ -1849,10 +1924,7 @@ function JustLevelFilter.ObjectiveDetail(text, progress)
     if counts then
         return counts
     end
-    if type(text) == "string" and text ~= "" then
-        return text
-    end
-    return nil
+    return JustLevelFilter.TrimObjectiveText(text)
 end
 
 -- Every quest-log objective, in log order, including ones this stop is not
@@ -1906,15 +1978,16 @@ function JustLevelFilter.ObjectiveLinesStamp(lines)
 end
 
 -- Finished counts are green. Open counts stay in the card's detail color.
+-- A trailing return is dropped so the card does not grow a blank row.
 function JustLevelFilter.ObjectiveLineText(line)
     if type(line) == "string" then
-        return line
+        return JustLevelFilter.TrimObjectiveText(line)
     end
     if type(line) ~= "table" then
         return nil
     end
-    local detail = line.detail
-    if type(detail) ~= "string" or detail == "" then
+    local detail = JustLevelFilter.TrimObjectiveText(line.detail)
+    if not detail then
         return nil
     end
     if line.finished then
@@ -2117,9 +2190,23 @@ end
 -- While the beam is still searching, the list already on screen stays put.
 -- A partial route changes every slice, so painting it makes the log bounce
 -- even when the player is standing still.
-function JustLevelFilter.ShownRoute(currentSteps, currentMeta, nextSteps, nextMeta)
+-- That list has to be the guide being scored. Opening a dungeon or a profession
+-- and coming back to Leveling must not leave the other guide on screen.
+-- savedSteps is the last list that guide showed, for when the screen is a
+-- different guide. Without one, the score's own steps show instead.
+function JustLevelFilter.ShownRoute(currentSteps, currentMeta, nextSteps, nextMeta, savedSteps, savedMeta)
     if type(nextMeta) ~= "table" or not nextMeta.routing then
         return nextSteps, nextMeta
+    end
+    local nextGuide = nextMeta.guide
+    local currentGuide = type(currentMeta) == "table" and currentMeta.guide or nil
+    if type(currentGuide) == "string" and type(nextGuide) == "string" and currentGuide ~= nextGuide then
+        currentSteps = savedSteps
+        currentMeta = savedMeta
+        local savedGuide = type(savedMeta) == "table" and savedMeta.guide or nil
+        if savedGuide ~= nextGuide then
+            return nextSteps, nextMeta
+        end
     end
     if type(currentSteps) ~= "table" or not currentSteps[1] then
         return nextSteps, nextMeta
@@ -2132,7 +2219,7 @@ function JustLevelFilter.ShownRoute(currentSteps, currentMeta, nextSteps, nextMe
     end
     held.note = nextMeta.note or "Scoring the best path."
     held.routing = true
-    held.guide = held.guide or nextMeta.guide
+    held.guide = nextGuide or held.guide
     if nextMeta.playerLevel then
         held.playerLevel = nextMeta.playerLevel
     end

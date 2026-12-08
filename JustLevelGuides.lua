@@ -1048,6 +1048,74 @@ function JustLevelGuides.DungeonsOwning(zoneId, parentZoneId)
     return list
 end
 
+-- quest id -> dungeon ids whose outside chain contains it. The chain that
+-- leads to the door is part of that dungeon even when the giver stands in
+-- another zone. Brother Anton is Scarlet Monastery.
+local outsideOwners
+local outsideStamp = ""
+
+local function outsideOwnerMap()
+    local list = JustLevelGuides.DUNGEON_LIST or {}
+    local sum = #list
+    for i = 1, #list do
+        local outside = list[i].outside
+        if type(outside) == "table" then
+            for questId, on in pairs(outside) do
+                if on and type(questId) == "number" and questId > 0 then
+                    sum = sum + questId
+                end
+            end
+        end
+    end
+    local stamp = tostring(sum)
+    if outsideOwners and outsideStamp == stamp then
+        return outsideOwners
+    end
+    local owners = {}
+    for i = 1, #list do
+        local dungeon = list[i]
+        local outside = dungeon.outside
+        if type(outside) == "table" then
+            for questId, on in pairs(outside) do
+                if on and type(questId) == "number" and questId > 0 then
+                    local bucket = owners[questId]
+                    if not bucket then
+                        bucket = {}
+                        owners[questId] = bucket
+                    end
+                    bucket[#bucket + 1] = dungeon.id
+                end
+            end
+        end
+    end
+    outsideOwners = owners
+    outsideStamp = stamp
+    return owners
+end
+
+-- Zone owners plus the dungeons that list this quest on the way to the door.
+function JustLevelGuides.DungeonsForQuest(questId, zoneId, parentZoneId)
+    local seen, list = {}, {}
+    local function add(id)
+        if type(id) == "string" and id ~= "" and not seen[id] then
+            seen[id] = true
+            list[#list + 1] = id
+        end
+    end
+    local zones = JustLevelGuides.DungeonsOwning(zoneId, parentZoneId)
+    for i = 1, #zones do
+        add(zones[i])
+    end
+    questId = tonumber(questId)
+    local outside = questId and outsideOwnerMap()[questId]
+    if outside then
+        for i = 1, #outside do
+            add(outside[i])
+        end
+    end
+    return list
+end
+
 local function levelBlurb(def)
     local range = tostring(def.minLevel) .. "-" .. tostring(def.maxLevel)
     if def.faction == "Horde" or def.faction == "Alliance" then

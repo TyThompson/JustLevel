@@ -1,5 +1,5 @@
--- Leveling pane, guide tabs, guide window, movable kill/collect target
--- window, quest item, and options.
+-- Leveling pane, guide tabs, guide window, movable resizable kill/collect
+-- target window, quest item, and options.
 
 JustLevelUI = JustLevelUI or {}
 
@@ -17,6 +17,10 @@ local TARGET_TITLE_H = 22
 local TARGET_ROWS = 8
 local campBoard
 local tabButtons = {}
+-- Drag state hangs off the button list. The chunk is already at Lua's local
+-- limit, so this is not its own local. gap is the space between guide tabs,
+-- and the drop math uses that same number.
+tabButtons.drag = { gap = 3 }
 local tabClip
 local tabScroll = 0
 local revealedGuide
@@ -221,6 +225,14 @@ local function saveTargetPoint()
     db.targetPoint = { point = point, relativePoint = relativePoint, x = x, y = y }
 end
 
+function JustLevelUI.SaveTargetSize()
+    if not targetPane or not db then
+        return
+    end
+    db.targetWidth = math.floor((targetPane:GetWidth() or 0) + 0.5)
+    db.targetHeight = JustLevelUI.TargetSavedHeight(targetPane:GetHeight(), targetPane.justLevelContentH)
+end
+
 local function restoreTargetPoint()
     if not targetPane then
         return
@@ -356,6 +368,143 @@ function JustLevelUI.ScrollToReveal(widths, gap, scroll, available, index)
         return edgeRight - available
     end
     return scroll
+end
+
+-- Move the tab at `from` so it occupies `to`. Both are 1-based positions in
+-- the list the way the row shows them. The caller's list is left as it was.
+-- A bad index, or the same slot, returns a copy.
+function JustLevelUI.MoveTab(tabs, from, to)
+    local out = {}
+    if type(tabs) ~= "table" then
+        return out
+    end
+    local n = #tabs
+    for i = 1, n do
+        out[i] = tabs[i]
+    end
+    from = tonumber(from)
+    to = tonumber(to)
+    if not from or not to or from ~= from or to ~= to then
+        return out
+    end
+    from = math.floor(from)
+    to = math.floor(to)
+    if from < 1 or to < 1 or from > n or to > n or from == to then
+        return out
+    end
+    local item = table.remove(out, from)
+    table.insert(out, to, item)
+    return out
+end
+
+-- Which slot the dragged tab should occupy. `widths` is the row as it is
+-- drawn now, `gap` is the space between tabs, and `cursorX` is the pointer
+-- in that row: 0 is the left edge of the first tab, and scroll is already
+-- included. The tab stays put until the pointer crosses the center of the
+-- next one. That center is then on the other side of the pointer, so the
+-- row does not swap back and forth while the pointer rests on the boundary.
+function JustLevelUI.TabDropIndex(widths, gap, cursorX, fromIndex)
+    if type(widths) ~= "table" or #widths == 0 then
+        return 1
+    end
+    local n = #widths
+    gap = tonumber(gap) or 0
+    if gap < 0 or gap ~= gap then
+        gap = 0
+    end
+    cursorX = tonumber(cursorX) or 0
+    if cursorX ~= cursorX then
+        cursorX = 0
+    end
+    fromIndex = tonumber(fromIndex)
+    if not fromIndex or fromIndex ~= fromIndex then
+        fromIndex = 1
+    else
+        fromIndex = math.floor(fromIndex)
+    end
+    if fromIndex < 1 then
+        fromIndex = 1
+    elseif fromIndex > n then
+        fromIndex = n
+    end
+    local centers = {}
+    local cursor = 0
+    for i = 1, n do
+        local width = tonumber(widths[i]) or 0
+        if width < 0 or width ~= width then
+            width = 0
+        end
+        centers[i] = cursor + width / 2
+        cursor = cursor + width + gap
+    end
+    local target = fromIndex
+    if cursorX > centers[fromIndex] then
+        for i = fromIndex + 1, n do
+            if cursorX >= centers[i] then
+                target = i
+            else
+                break
+            end
+        end
+    elseif cursorX < centers[fromIndex] then
+        for i = fromIndex - 1, 1, -1 do
+            if cursorX <= centers[i] then
+                target = i
+            else
+                break
+            end
+        end
+    end
+    return target
+end
+
+-- Scroll the tab row while a drag is held against one end. `offset` is the
+-- pointer's x inside the visible strip. Within `edge` of either end, scroll
+-- moves by `speed` units per second for `dt` seconds, and it stops at the ends.
+function JustLevelUI.TabDragScroll(scroll, maxScroll, offset, clipWidth, edge, speed, dt)
+    scroll = tonumber(scroll) or 0
+    maxScroll = tonumber(maxScroll) or 0
+    if maxScroll < 0 or maxScroll ~= maxScroll then
+        maxScroll = 0
+    end
+    if scroll ~= scroll or scroll < 0 then
+        scroll = 0
+    elseif scroll > maxScroll then
+        scroll = maxScroll
+    end
+    offset = tonumber(offset) or 0
+    if offset ~= offset then
+        offset = 0
+    end
+    clipWidth = tonumber(clipWidth) or 0
+    if clipWidth < 0 or clipWidth ~= clipWidth then
+        clipWidth = 0
+    end
+    edge = tonumber(edge) or 0
+    if edge < 0 or edge ~= edge then
+        edge = 0
+    end
+    speed = tonumber(speed) or 0
+    if speed < 0 or speed ~= speed then
+        speed = 0
+    end
+    dt = tonumber(dt) or 0
+    if dt < 0 or dt ~= dt then
+        dt = 0
+    end
+    local delta = 0
+    if edge > 0 and offset < edge then
+        delta = -speed * dt
+    elseif edge > 0 and clipWidth > 0 and offset > clipWidth - edge then
+        delta = speed * dt
+    end
+    local nextScroll = scroll + delta
+    if nextScroll < 0 then
+        nextScroll = 0
+    elseif nextScroll > maxScroll then
+        nextScroll = maxScroll
+    end
+    return nextScroll
 end
 
 -- Quest log background alpha. transparency is 0 (the color as drawn) through
@@ -1270,7 +1419,29 @@ local function createTab()
             onGuide(self.guideId)
         end
     end)
+    tab:RegisterForDrag("LeftButton")
+    tab:SetScript("OnDragStart", function(self)
+        tabButtons.drag.begin(self)
+    end)
+    tab:SetScript("OnDragStop", function()
+        tabButtons.drag.stop()
+    end)
+    local function relayDrag(icon)
+        icon:RegisterForDrag("LeftButton")
+        icon:SetScript("OnDragStart", function()
+            tabButtons.drag.begin(tab)
+        end)
+        icon:SetScript("OnDragStop", function()
+            tabButtons.drag.stop()
+        end)
+    end
+    relayDrag(tab.icon)
+    relayDrag(tab.reward)
+    relayDrag(tab.close)
     tab:SetScript("OnEnter", function(self)
+        if tabButtons.drag.active then
+            return
+        end
         if db and self.guideId ~= db.guide then
             paint(self, 0.16, 0.14, 0.1, 0.96)
         end
@@ -1320,7 +1491,7 @@ refreshTabs = function()
         paneWidth = 320
     end
     local fullWidth = paneWidth - TAB_LEFT - TAB_RIGHT
-    local gap = 3
+    local gap = tabButtons.drag.gap
     local widths = {}
     for i = 1, #tabs do
         local guide = JustLevelGuides.ById(tabs[i])
@@ -1414,7 +1585,226 @@ refreshTabs = function()
     elseif overflowMenu and overflowMenu:IsShown() and overflowSide then
         fillOverflow(overflowSide)
     end
+    tabButtons.drag.fade()
     tabsRefreshing = false
+end
+
+function tabButtons.drag.cursor()
+    if type(GetCursorPosition) ~= "function" then
+        return 0, 0
+    end
+    local x, y = GetCursorPosition()
+    local scale = 1
+    if UIParent and UIParent.GetEffectiveScale then
+        scale = UIParent:GetEffectiveScale() or 1
+    end
+    if type(scale) ~= "number" or scale <= 0 then
+        scale = 1
+    end
+    return (x or 0) / scale, (y or 0) / scale
+end
+
+function tabButtons.drag.ensure()
+    if tabButtons.drag.ghost then
+        return tabButtons.drag.ghost
+    end
+    if type(CreateFrame) ~= "function" or not UIParent then
+        return nil
+    end
+    local ghost = CreateFrame("Button", "JustLevelTabGhost", UIParent, "BackdropTemplate")
+    ghost:SetFrameStrata("HIGH")
+    ghost:SetFrameLevel(80)
+    ghost:EnableMouse(false)
+    ghost:SetHeight(22)
+    ghost:Hide()
+    ghost.icon = makeGuideIcon(ghost)
+    ghost.reward = makeGuideIcon(ghost)
+    ghost.label = ghost:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    ghost.label:SetJustifyH("LEFT")
+    ghost.label:SetWordWrap(false)
+    ghost.close = {}
+    ghost.close.text = ghost:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    ghost.close.text:SetPoint("RIGHT", -6, 1)
+    ghost.close.text:SetText("x")
+    tabButtons.drag.ghost = ghost
+    return ghost
+end
+
+function tabButtons.drag.syncGhost()
+    local ghost = tabButtons.drag.ghost
+    local id = tabButtons.drag.id
+    if not ghost or not id then
+        return
+    end
+    local guide = JustLevelGuides.ById(id)
+    ghost.guideId = id
+    local textLeft = placeGuidePair(ghost.icon, ghost.reward, guide, 8, GUIDE_ICON_TAB)
+    ghost.icon:EnableMouse(false)
+    ghost.reward:EnableMouse(false)
+    ghost.label:ClearAllPoints()
+    ghost.label:SetPoint("LEFT", textLeft, 0)
+    ghost.label:SetPoint("RIGHT", ghost.close.text, "LEFT", -2, 0)
+    ghost.label:SetText(guide.name or id)
+    paintTabButton(ghost)
+    ghost:SetAlpha(1)
+    ghost:EnableMouse(false)
+end
+
+function tabButtons.drag.placeGhost(cursorX, cursorY)
+    local ghost = tabButtons.drag.ghost
+    if not ghost or not UIParent then
+        return
+    end
+    ghost:ClearAllPoints()
+    ghost:SetPoint(
+        "BOTTOMLEFT", UIParent, "BOTTOMLEFT",
+        (cursorX or 0) - (tabButtons.drag.grabX or 0),
+        (cursorY or 0) - (tabButtons.drag.grabY or 0)
+    )
+end
+
+-- The tab under the pointer is drawn faded, in the slot it will land in.
+-- Every other tab stays solid, including one that was faded on an earlier swap.
+function tabButtons.drag.fade()
+    local draggedId = tabButtons.drag.active and tabButtons.drag.id or nil
+    for i = 1, #tabButtons do
+        local button = tabButtons[i]
+        if draggedId and button.guideId == draggedId and button:IsShown() then
+            button:SetAlpha(0.35)
+        else
+            button:SetAlpha(1)
+        end
+    end
+end
+
+function tabButtons.drag.nudgeScroll(cursorX, dt)
+    if not tabClip or not tabClip.maxScroll or tabClip.maxScroll <= 0 then
+        return false
+    end
+    dt = tonumber(dt) or 0
+    if dt > 0.05 then
+        dt = 0.05
+    end
+    local clipLeft = tabClip.GetLeft and tabClip:GetLeft() or 0
+    local clipWidth = tabClip.GetWidth and tabClip:GetWidth() or 0
+    local nextScroll = JustLevelUI.TabDragScroll(
+        tabScroll, tabClip.maxScroll, cursorX - clipLeft, clipWidth, 22, 640, dt
+    )
+    if nextScroll == tabScroll then
+        return false
+    end
+    tabScroll = nextScroll
+    return true
+end
+
+function tabButtons.drag.applyDrop(cursorX)
+    if not tabClip or not db or type(db.tabs) ~= "table" or not tabButtons.drag.id then
+        return nil
+    end
+    local tabs = db.tabs
+    local fromIndex
+    for i = 1, #tabs do
+        if tabs[i] == tabButtons.drag.id then
+            fromIndex = i
+            break
+        end
+    end
+    if not fromIndex then
+        return "missing"
+    end
+    local widths = {}
+    for i = 1, #tabs do
+        local guide = JustLevelGuides.ById(tabs[i])
+        widths[i] = JustLevelUI.TabWidth(guide.name or tabs[i], guide.icon, rewardIcon(guide))
+    end
+    local clipLeft = tabClip.GetLeft and tabClip:GetLeft() or 0
+    local contentX = (cursorX - clipLeft) + (tabScroll or 0)
+    local toIndex = JustLevelUI.TabDropIndex(widths, tabButtons.drag.gap, contentX, fromIndex)
+    if toIndex == fromIndex then
+        return nil
+    end
+    db.tabs = JustLevelUI.MoveTab(tabs, fromIndex, toIndex)
+    JustLevelGuides.StoreCharacter(db)
+    return "moved"
+end
+
+function tabButtons.drag.follow(dt)
+    if not tabButtons.drag.active then
+        return
+    end
+    local cursorX, cursorY = tabButtons.drag.cursor()
+    tabButtons.drag.placeGhost(cursorX, cursorY)
+    local scrolled = tabButtons.drag.nudgeScroll(cursorX, dt)
+    local result = tabButtons.drag.applyDrop(cursorX)
+    if result == "missing" then
+        tabButtons.drag.stop()
+        return
+    end
+    if scrolled or result == "moved" then
+        refreshTabs()
+    end
+end
+
+-- A lone tab cannot change places. The drag still counts as choosing it,
+-- because the drag eats the click.
+function tabButtons.drag.begin(tab)
+    if tabButtons.drag.active or type(tab) ~= "table" or type(tab.guideId) ~= "string" then
+        return
+    end
+    if not db or type(db.tabs) ~= "table" then
+        return
+    end
+    local found = false
+    for i = 1, #db.tabs do
+        if db.tabs[i] == tab.guideId then
+            found = true
+            break
+        end
+    end
+    if not found then
+        return
+    end
+    if #db.tabs < 2 or not tabButtons.drag.ensure() then
+        tabButtons.drag.reclick = tab.guideId
+        return
+    end
+    hideOverflow()
+    tabButtons.drag.reclick = nil
+    tabButtons.drag.active = true
+    tabButtons.drag.id = tab.guideId
+    local cursorX, cursorY = tabButtons.drag.cursor()
+    tabButtons.drag.grabX = cursorX - (tab.GetLeft and tab:GetLeft() or cursorX)
+    tabButtons.drag.grabY = cursorY - (tab.GetBottom and tab:GetBottom() or cursorY)
+    local width = tab.GetWidth and tab:GetWidth() or 0
+    if width < 1 then
+        local guide = JustLevelGuides.ById(tab.guideId)
+        width = JustLevelUI.TabWidth(guide.name or tab.guideId, guide.icon, rewardIcon(guide))
+    end
+    tabButtons.drag.ghost:SetSize(width, 22)
+    tabButtons.drag.syncGhost()
+    tabButtons.drag.placeGhost(cursorX, cursorY)
+    tabButtons.drag.ghost:Show()
+    tab:SetAlpha(0.35)
+end
+
+function tabButtons.drag.stop()
+    local reclick = tabButtons.drag.reclick
+    tabButtons.drag.reclick = nil
+    if not tabButtons.drag.active then
+        if reclick and onGuide then
+            onGuide(reclick)
+        end
+        return
+    end
+    tabButtons.drag.active = false
+    tabButtons.drag.id = nil
+    if tabButtons.drag.ghost then
+        tabButtons.drag.ghost:Hide()
+    end
+    if db then
+        JustLevelGuides.StoreCharacter(db)
+    end
+    refreshTabs()
 end
 
 local function combatLocked()
@@ -1647,6 +2037,82 @@ local function canMove(frame)
     return true
 end
 
+-- anchorY is the next row's top, already past the last shown row and the
+-- gap under it. The extra pad is the corner grip, clear of that row.
+function JustLevelUI.TargetContentHeight(anchorY)
+    local gripPad = 18
+    local y = tonumber(anchorY) or -(TARGET_TITLE_H + 4)
+    local height = -y + gripPad
+    local floorH = TARGET_TITLE_H + TARGET_PANE_PAD + gripPad
+    if height < floorH then
+        height = floorH
+    end
+    return math.floor(height + 0.5)
+end
+
+-- Wide enough for the icon and a short name. The corner grip will not
+-- shrink the window past this.
+function JustLevelUI.TargetMinWidth()
+    return 160
+end
+
+-- Width can shrink or grow. Height stays at least as tall as the rows, so
+-- the list is never covered, and a taller window keeps its extra room.
+function JustLevelUI.TargetPaneSize(width, height, contentH, screenW, screenH)
+    local minW = JustLevelUI.TargetMinWidth()
+    local minH = tonumber(contentH)
+    if not minH or minH < 1 then
+        minH = JustLevelUI.TargetContentHeight(-(TARGET_TITLE_H + 4))
+    end
+    local w = tonumber(width)
+    local h = tonumber(height)
+    if not w or w <= 0 then
+        w = TARGET_PANE_WIDTH
+    end
+    if not h or h <= 0 then
+        h = minH
+    end
+    local maxW = tonumber(screenW) or 0
+    local maxH = tonumber(screenH) or 0
+    if maxW < minW then
+        maxW = minW
+    end
+    if maxH < minH then
+        maxH = minH
+    end
+    if w < minW then
+        w = minW
+    end
+    if h < minH then
+        h = minH
+    end
+    if w > maxW then
+        w = maxW
+    end
+    if h > maxH then
+        h = maxH
+    end
+    return math.floor(w + 0.5), math.floor(h + 0.5)
+end
+
+-- A resize that only changes width leaves height unset, so the next list
+-- can still grow and shrink the window. Extra height is remembered.
+function JustLevelUI.TargetSavedHeight(height, contentH)
+    height = tonumber(height)
+    if not height then
+        return nil
+    end
+    height = math.floor(height + 0.5)
+    if height < 1 then
+        return nil
+    end
+    contentH = tonumber(contentH)
+    if contentH and math.abs(height - math.floor(contentH + 0.5)) < 2 then
+        return nil
+    end
+    return height
+end
+
 local function layoutTargets()
     if not targetPane then
         return
@@ -1665,9 +2131,27 @@ local function layoutTargets()
             anchorY = anchorY - (button:GetHeight() or 36) - 4
         end
     end
-    local height = math.max(TARGET_TITLE_H + TARGET_PANE_PAD * 2, -anchorY + TARGET_PANE_PAD)
+    local contentH = JustLevelUI.TargetContentHeight(anchorY)
+    targetPane.justLevelContentH = contentH
     if canMove(targetPane) then
-        targetPane:SetHeight(height)
+        -- A drag on the corner grip is already changing the size. Writing
+        -- it here would snap the window back to the saved size.
+        if not targetPane.justLevelSizing then
+            local sw, sh = screenSize()
+            local width = db and db.targetWidth
+            local height = db and db.targetHeight
+            local w, h = JustLevelUI.TargetPaneSize(width, height, contentH, sw, sh)
+            local curW = targetPane:GetWidth() or 0
+            local curH = targetPane:GetHeight() or 0
+            if math.abs(curW - w) >= 1 or math.abs(curH - h) >= 1 then
+                targetPane:SetSize(w, h)
+            end
+            local boundH = contentH
+            if boundH > sh then
+                boundH = sh
+            end
+            setFrameResizeBounds(targetPane, JustLevelUI.TargetMinWidth(), boundH)
+        end
         if any and db and db.enabled and pane and pane:IsShown() then
             targetPane:Show()
         else
@@ -1907,15 +2391,6 @@ local function killPressMacro(name)
     local plate = row and row.unit
     local denied = JustLevel and JustLevel.TargetIsTapDenied and JustLevel.TargetIsTapDenied(name)
     return JustLevelFilter.KillPress(name, plate, denied and true or false, livingName(name))
-end
-
-local function releaseDeniedTarget()
-    if combatLocked() or not campBoard or not campBoard.names then
-        return
-    end
-    if JustLevel and JustLevel.ClearTapDeniedTarget then
-        JustLevel.ClearTapDeniedTarget(campBoard.names)
-    end
 end
 
 local function killProgressText(step)
@@ -2276,9 +2751,11 @@ local function applySecure()
         syncCycleTarget({})
         return
     end
-    local step = shown[1]
-    if not (JustLevelFilter.StepNeedsTarget and JustLevelFilter.StepNeedsTarget(step)) then
-        step = nil
+    local step
+    if JustLevelFilter.TargetStep then
+        step = JustLevelFilter.TargetStep(shown)
+    elseif JustLevelFilter.StepNeedsTarget and JustLevelFilter.StepNeedsTarget(shown and shown[1]) then
+        step = shown[1]
     end
     local board
     if JustLevel and JustLevel.CampTargetBoard then
@@ -2435,10 +2912,10 @@ function JustLevelUI.SetTargetIcon(name, texture)
 end
 
 function JustLevelUI.RefreshTargetState()
-    if not (InCombatLockdown and InCombatLockdown()) then
-        releaseDeniedTarget()
-        applySecure()
+    if combatLocked() then
+        return
     end
+    applySecure()
 end
 
 local function rangeLabel(step)
@@ -2477,7 +2954,7 @@ local function placeRange(row, yards)
     if multi and row.detail and row.textLeft and JustLevelUI.ObjectiveInset then
         row.detail:ClearAllPoints()
         row.detail:SetPoint("TOPLEFT", row, "TOPLEFT", row.textLeft, -20)
-        row.detail:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", JustLevelUI.ObjectiveInset(row), 4)
+        row.detail:SetPoint("TOPRIGHT", row, "TOPRIGHT", JustLevelUI.ObjectiveInset(row), -20)
         row.detail:SetJustifyV("TOP")
         row.detail:SetWordWrap(true)
     end
@@ -2517,8 +2994,11 @@ local function stepDetailText(step)
     return step.detail or ""
 end
 
--- One objective keeps the 36px card. Each further line adds a row of text
--- under the title, with room for the kind and XP in the top corner.
+-- Small-font pitch. The card adds the title and 4px under the last line.
+-- A taller pitch leaves a blank row, which reads as an extra return.
+JustLevelUI.OBJECTIVE_LINE = 12
+
+-- One objective keeps the 36px card.
 function JustLevelUI.ObjectiveRowHeight(count)
     count = math.floor(tonumber(count) or 1)
     if count < 1 then
@@ -2530,7 +3010,7 @@ function JustLevelUI.ObjectiveRowHeight(count)
     if count == 1 then
         return 36
     end
-    return 20 + count * 16 + 6
+    return 20 + count * JustLevelUI.OBJECTIVE_LINE + 4
 end
 
 -- How far the objective text stays clear of the kind, distance, and XP.
@@ -2595,12 +3075,34 @@ function JustLevelUI.ShowsAllObjectives(step, seen)
 end
 
 function JustLevelUI.StepObjectiveLines(step, full)
-    local function single()
-        local text = stepDetailText(step)
-        if text == "" then
-            return {}
+    local lines = {}
+    -- One log string can still carry a return. Each piece is its own row,
+    -- and a piece that is only the return is not a row.
+    local function push(text)
+        text = JustLevelFilter.TrimObjectiveText(text)
+        if not text then
+            return
         end
-        return { text }
+        local startAt = 1
+        while startAt <= #text and #lines < 12 do
+            local stop = string.find(text, "\n", startAt, true)
+            local piece
+            if stop then
+                piece = string.sub(text, startAt, stop - 1)
+                startAt = stop + 1
+            else
+                piece = string.sub(text, startAt)
+                startAt = #text + 1
+            end
+            if piece ~= "" then
+                lines[#lines + 1] = piece
+            end
+        end
+    end
+    local function single()
+        lines = {}
+        push(stepDetailText(step))
+        return lines
     end
     if not step or not full then
         return single()
@@ -2618,15 +3120,11 @@ function JustLevelUI.StepObjectiveLines(step, full)
     if type(source) ~= "table" or #source < 2 then
         return single()
     end
-    local lines = {}
     for i = 1, #source do
         if #lines >= 12 then
             break
         end
-        local text = JustLevelFilter.ObjectiveLineText(source[i])
-        if text and text ~= "" then
-            lines[#lines + 1] = text
-        end
+        push(JustLevelFilter.ObjectiveLineText(source[i]))
     end
     if #lines < 2 then
         return single()
@@ -3163,9 +3661,6 @@ function JustLevelUI.RefreshKillWindow()
         return
     end
     local board = JustLevel.CampTargetBoard(shown)
-    if board and not combatLocked() and JustLevel.ClearTapDeniedTarget then
-        JustLevel.ClearTapDeniedTarget(board.names)
-    end
     refreshTargetPortraits(board)
     local sig = killSignature(board)
     if sig == killSigCache then
@@ -3275,7 +3770,7 @@ local function placeRowText(row, skipped, yards, withIcon)
     if lines > 1 then
         row.title:SetPoint("TOPRIGHT", row.kind, "TOPLEFT", -8, 0)
         row.detail:SetPoint("TOPLEFT", row, "TOPLEFT", left, -20)
-        row.detail:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", JustLevelUI.ObjectiveInset(row), 4)
+        row.detail:SetPoint("TOPRIGHT", row, "TOPRIGHT", JustLevelUI.ObjectiveInset(row), -20)
         row.detail:SetJustifyV("TOP")
         row.detail:SetWordWrap(true)
         if row.icon and withIcon then
@@ -3815,7 +4310,7 @@ local function buildTabBar()
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         local r, g, b = chromeColor()
         GameTooltip:SetText("Open a guide", r, g, b)
-        GameTooltip:AddLine("Pick a guide from the list. Folders open and close. Dungeon brackets sit under Dungeons. Professions lists the ones you have, and Inactive holds the rest. Each guide you open stays as a tab on this character.", 1, 1, 1, true)
+        GameTooltip:AddLine("Pick a guide from the list. Folders open and close. Dungeon brackets sit under Dungeons. Professions lists the ones you have, and Inactive holds the rest. Each guide you open stays as a tab on this character. Drag a tab to change its order.", 1, 1, 1, true)
         GameTooltip:Show()
     end)
     pane.plus:SetScript("OnLeave", function()
@@ -4378,24 +4873,28 @@ local paneDrag = makeWindowDrag({
 })
 
 function JustLevelUI.TargetDragPending()
-    return targetDrag.pending or targetDrag.active or false
+    return targetDrag.pending or targetDrag.active or (targetPane and targetPane.justLevelStopSizing) or false
 end
 
 function JustLevelUI.ApplyTargetDrag()
     if targetDrag.active then
         targetDrag.follow()
+    elseif targetDrag.pending and JustLevelUI.TargetDragAction("apply", combatLocked()) == "place" then
+        if targetDrag.move(targetDrag.left, targetDrag.bottom, true) then
+            targetDrag.pending = false
+            targetDrag.hideOutline()
+        end
+    end
+    if not targetPane or not targetPane.justLevelStopSizing or combatLocked() then
         return
     end
-    if not targetDrag.pending then
-        return
-    end
-    if JustLevelUI.TargetDragAction("apply", combatLocked()) ~= "place" then
-        return
-    end
-    if targetDrag.move(targetDrag.left, targetDrag.bottom, true) then
-        targetDrag.pending = false
-        targetDrag.hideOutline()
-    end
+    targetPane:StopMovingOrSizing()
+    targetPane.justLevelStopSizing = nil
+    targetPane.justLevelSizing = nil
+    JustLevelUI.SaveTargetSize()
+    saveTargetPoint()
+    nudgeOnScreen(targetPane)
+    layoutTargets()
 end
 
 function JustLevelUI.PaneDragPending()
@@ -4460,11 +4959,17 @@ local function buildTargets()
     targetPane:SetSize(TARGET_PANE_WIDTH, TARGET_TITLE_H + TARGET_PANE_PAD * 2)
     targetPane:SetClampedToScreen(true)
     targetPane:SetMovable(true)
+    targetPane:SetResizable(true)
     targetPane:EnableMouse(true)
     targetPane:SetFrameStrata("MEDIUM")
     targetPane:SetFrameLevel((pane and pane:GetFrameLevel() or 10) + 5)
     targetPane:RegisterForDrag("LeftButton")
     targetPane:SetScript("OnDragStart", function(self)
+        -- The corner grip starts a resize on mouse-down. A drag that begins
+        -- there must not also move the window.
+        if self.justLevelSizing then
+            return
+        end
         targetDrag.begin(self)
     end)
     targetPane:SetScript("OnDragStop", function()
@@ -4500,7 +5005,7 @@ local function buildTargets()
     targetPane:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText("Targets", chromeColor())
-        GameTooltip:AddLine("Drag to move. Right-click to reset.", 0.8, 0.8, 0.8, true)
+        GameTooltip:AddLine("Drag to move. Drag the corner to resize. Right-click to reset.", 0.8, 0.8, 0.8, true)
         GameTooltip:AddLine("In combat, an outline follows. The window moves when combat ends. Right-click cancels the outline.", 0.8, 0.8, 0.8, true)
         GameTooltip:AddLine("Key Bindings, Cycle targets, steps through these rows.", 0.8, 0.8, 0.8, true)
         GameTooltip:Show()
@@ -4611,6 +5116,23 @@ local function buildTargets()
         button:Hide()
         targetButtons[i] = button
     end
+
+    attachResizeGrip(targetPane, function()
+        if combatLocked() then
+            targetPane.justLevelSizing = nil
+            return
+        end
+        targetPane.justLevelSizing = true
+        local contentH = targetPane.justLevelContentH or JustLevelUI.TargetContentHeight(-(TARGET_TITLE_H + 4))
+        setFrameResizeBounds(targetPane, JustLevelUI.TargetMinWidth(), contentH)
+        targetPane:StartSizing("BOTTOMRIGHT")
+    end, function()
+        targetPane.justLevelSizing = nil
+        JustLevelUI.SaveTargetSize()
+        saveTargetPoint()
+        nudgeOnScreen(targetPane)
+        layoutTargets()
+    end, true)
 end
 
 local function questLogIndex(questId)
@@ -5214,6 +5736,9 @@ function JustLevelUI.Init(saved, callbacks)
     pane:SetScript("OnHide", function()
         hideOverflow()
         paneDrag.hideOutline()
+        if tabButtons.drag.active or tabButtons.drag.reclick then
+            tabButtons.drag.stop()
+        end
     end)
     pane:SetScript("OnShow", function()
         if paneDrag.pending and combatLocked() then
@@ -5247,6 +5772,9 @@ function JustLevelUI.Init(saved, callbacks)
     pane:SetScript("OnUpdate", function(_, delta)
         if paneDrag.active then
             paneDrag.follow()
+        end
+        if tabButtons.drag.active then
+            tabButtons.drag.follow(delta)
         end
         if JustLevelFlights and JustLevelFlights.TickHop then
             JustLevelFlights.TickHop()
@@ -6060,7 +6588,7 @@ function JustLevelUI.BuildOptions()
             onChanged()
         end
     end)
-    instanceHint = hintUnder(buttonRow, "Expand a bracket to unselect specific instances. Checked ones add a pickup to the leveling route when you are already nearby. A dungeon guide gathers that instance's chain and quests, then walks you to the entrance.", 0, -4)
+    instanceHint = hintUnder(buttonRow, "Expand a bracket to unselect specific instances. A dungeon quest is picked up when you are already next to its giver, and the level window does not hide it. Checked attunements add their pickup. A dungeon guide gathers that instance's chain and quests, then walks you to the entrance.", 0, -4)
 
     local function makeFolder(key, title)
         local header = CreateFrame("Button", nil, page)
