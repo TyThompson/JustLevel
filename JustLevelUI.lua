@@ -1945,6 +1945,9 @@ local function attachResizeGrip(frame, onDown, onUp, holdInCombat)
             onUp()
         end
     end)
+    if JustLevelGamepad and JustLevelGamepad.Ignore then
+        JustLevelGamepad.Ignore(grip)
+    end
     return grip
 end
 
@@ -2159,6 +2162,9 @@ local function layoutTargets()
         end
     elseif any and db and db.enabled then
         secureDirty = true
+    end
+    if JustLevelGamepad and JustLevelGamepad.Refresh then
+        JustLevelGamepad.Refresh(targetPane)
     end
 end
 
@@ -3734,10 +3740,18 @@ local function ensureRows(count)
             if button == "RightButton" then
                 local step = shown[index]
                 if step and not skip.hide[step] then
-                    openQuestMenu(step)
+                    openQuestMenu(step, row)
                 end
             end
         end)
+        -- Frames are not Buttons, so Smart Navigation Select needs this hook.
+        function row:OnSmartNavClick()
+            local step = shown[index]
+            if step and not skip.hide[step] then
+                openQuestMenu(step, self)
+            end
+            return true
+        end
         row:SetScript("OnEnter", showRowTip)
         row:SetScript("OnLeave", function()
             GameTooltip:Hide()
@@ -4058,6 +4072,9 @@ refreshPicker = function()
         pickerSource = pickerSourceNow()
     end
     pickerRefreshing = false
+    if JustLevelGamepad and JustLevelGamepad.Refresh then
+        JustLevelGamepad.Refresh(picker)
+    end
 end
 
 function JustLevelUI.RefreshChrome()
@@ -4259,6 +4276,17 @@ local function buildPicker()
         refreshPicker()
     end)
     applyPickerSize()
+    if JustLevelGamepad and JustLevelGamepad.Wire then
+        JustLevelGamepad.Wire(picker, {
+            footerName = "JustLevelGuideFooter",
+            scrollFrame = pickerScroll,
+            scrollBar = pickerSlider,
+            onClose = function(self)
+                self:Hide()
+                return true
+            end,
+        })
+    end
 end
 
 local function headerSlot(fromRight)
@@ -5139,6 +5167,31 @@ local function buildTargets()
         nudgeOnScreen(targetPane)
         layoutTargets()
     end, true)
+    if JustLevelGamepad and JustLevelGamepad.Wire then
+        JustLevelGamepad.Wire(targetPane, {
+            footerName = "JustLevelTargetFooter",
+            keepVisibleOnBack = true,
+            setupFooter = function(footer)
+                if not (GamepadSharedUtility and GamepadSharedUtility.CreatePromptedBinding and GAMEPAD_FACE_LEFT) then
+                    return
+                end
+                local cycle = GamepadSharedUtility.CreatePromptedBinding(
+                    GAMEPAD_FACE_LEFT,
+                    JustLevelGamepad.CycleTargets,
+                    "Cycle targets"
+                )
+                if cycle and cycle.AddCondition then
+                    cycle:AddCondition(function()
+                        return _G.JustLevelCycleTarget ~= nil
+                    end)
+                end
+                if cycle and cycle.SetVisibilityType and PromptedBindingMixin and PromptedBindingMixin.VISIBILITY_TYPE then
+                    cycle:SetVisibilityType(PromptedBindingMixin.VISIBILITY_TYPE.ONLY_IF_USABLE)
+                end
+                footer:AddPromptedBinding(cycle)
+            end,
+        })
+    end
 end
 
 local function questLogIndex(questId)
@@ -5506,6 +5559,9 @@ local function ensureQuestMenu()
     questCatcher:EnableMouse(true)
     questCatcher:SetScript("OnClick", hideQuestMenu)
     questCatcher:Hide()
+    if JustLevelGamepad and JustLevelGamepad.Ignore then
+        JustLevelGamepad.Ignore(questCatcher)
+    end
 
     questMenu = CreateFrame("Frame", "JustLevelQuestMenu", UIParent, "BackdropTemplate")
     questMenu:SetFrameStrata("TOOLTIP")
@@ -5517,6 +5573,16 @@ local function ensureQuestMenu()
             questCatcher:Hide()
         end
     end)
+    if JustLevelGamepad and JustLevelGamepad.Wire then
+        JustLevelGamepad.Wire(questMenu, {
+            footerName = "JustLevelQuestMenuFooter",
+            isPopup = true,
+            onClose = function()
+                hideQuestMenu()
+                return true
+            end,
+        })
+    end
 end
 
 local function newQuestMenuButton()
@@ -5543,7 +5609,7 @@ local function newQuestMenuButton()
     return button
 end
 
-openQuestMenu = function(step)
+openQuestMenu = function(step, anchor)
     if type(step) ~= "table" then
         return
     end
@@ -5612,20 +5678,24 @@ openQuestMenu = function(step)
         end
     end
     questMenu:SetSize(menuWidth, 12 + #options * 24)
-    local x, y = 0, 0
-    if GetCursorPosition then
-        x, y = GetCursorPosition()
-    end
-    local scale = 1
-    if UIParent and UIParent.GetEffectiveScale then
-        scale = UIParent:GetEffectiveScale() or 1
-    end
-    if scale == 0 then
-        scale = 1
-    end
     questCatcher:Show()
     questMenu:ClearAllPoints()
-    questMenu:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / scale, y / scale)
+    if anchor and anchor.GetLeft and anchor:GetLeft() then
+        questMenu:SetPoint("TOPLEFT", anchor, "TOPRIGHT", 8, 0)
+    else
+        local x, y = 0, 0
+        if GetCursorPosition then
+            x, y = GetCursorPosition()
+        end
+        local scale = 1
+        if UIParent and UIParent.GetEffectiveScale then
+            scale = UIParent:GetEffectiveScale() or 1
+        end
+        if scale == 0 then
+            scale = 1
+        end
+        questMenu:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / scale, y / scale)
+    end
     questMenu:Show()
 end
 
@@ -5767,6 +5837,53 @@ function JustLevelUI.Init(saved, callbacks)
     buildPicker()
     buildTargets()
     buildItemButton()
+    if JustLevelGamepad and JustLevelGamepad.Wire then
+        JustLevelGamepad.Wire(pane, {
+            footerName = "JustLevelPaneFooter",
+            scrollFrame = questScroll,
+            scrollBar = questSlider,
+            keepVisibleOnBack = true,
+            setupFooter = function(footer)
+                if not (GamepadSharedUtility and GamepadSharedUtility.CreatePromptedBinding) then
+                    return
+                end
+                if GAMEPAD_FACE_LEFT then
+                    local cycle = GamepadSharedUtility.CreatePromptedBinding(
+                        GAMEPAD_FACE_LEFT,
+                        JustLevelGamepad.CycleTargets,
+                        "Cycle targets"
+                    )
+                    if cycle and cycle.AddCondition then
+                        cycle:AddCondition(function()
+                            local button = _G.JustLevelCycleTarget
+                            return button and button.GetAttribute and button:GetAttribute("macrotext") ~= nil
+                        end)
+                    end
+                    if cycle and cycle.SetVisibilityType and PromptedBindingMixin and PromptedBindingMixin.VISIBILITY_TYPE then
+                        cycle:SetVisibilityType(PromptedBindingMixin.VISIBILITY_TYPE.ONLY_IF_USABLE)
+                    end
+                    footer:AddPromptedBinding(cycle)
+                end
+                if GAMEPAD_FACE_TOP then
+                    local useItem = GamepadSharedUtility.CreatePromptedBinding(
+                        GAMEPAD_FACE_TOP,
+                        JustLevelGamepad.UseQuestItem,
+                        CONTEXT_ACTION_LABEL_USE or "Use item"
+                    )
+                    if useItem and useItem.AddCondition then
+                        useItem:AddCondition(function()
+                            local button = _G.JustLevelItemButton
+                            return button and button.IsShown and button:IsShown()
+                        end)
+                    end
+                    if useItem and useItem.SetVisibilityType and PromptedBindingMixin and PromptedBindingMixin.VISIBILITY_TYPE then
+                        useItem:SetVisibilityType(PromptedBindingMixin.VISIBILITY_TYPE.ONLY_IF_USABLE)
+                    end
+                    footer:AddPromptedBinding(useItem)
+                end
+            end,
+        })
+    end
     pane:SetScript("OnSizeChanged", function()
         layout()
         if refreshTabs then
@@ -5849,7 +5966,7 @@ function skip.ensureRows(count)
         end)
         row:SetScript("OnMouseUp", function(self, button)
             if button == "RightButton" then
-                openQuestMenu(self.step)
+                openQuestMenu(self.step, self)
                 return
             end
             if button == "LeftButton" and self.step and onSkip then
@@ -5857,6 +5974,13 @@ function skip.ensureRows(count)
                 onSkip(self.step)
             end
         end)
+        function row:OnSmartNavClick()
+            if self.step and onSkip then
+                hideQuestMenu()
+                onSkip(self.step)
+            end
+            return true
+        end
         row:SetScript("OnEnter", function(self)
             paint(self, 0.16, 0.14, 0.1, 0.98)
             showRowTip(self)
@@ -6058,6 +6182,9 @@ function JustLevelUI.Show(steps, meta)
         JustLevelFlights.ShowHop(questContent, shown, origin, faction, class, cache)
     end
     applySecure()
+    if JustLevelGamepad and JustLevelGamepad.Refresh then
+        JustLevelGamepad.Refresh(pane)
+    end
 end
 
 function JustLevelUI.Toggle()
