@@ -1946,6 +1946,103 @@ check("a fully finished extra list drops the section", #sectionIds(human, everyQ
 check("finished chains leave Attune", #sectionIds(human, everyQuest, "Attune") == 0)
 check("finished class quests leave Warrior", #sectionIds(human, everyQuest, "Warrior") == 0)
 
+local mage = { class = "MAGE", race = "Human", faction = "Alliance" }
+local function rowIndex(rows, text, id)
+    for i = 1, #rows do
+        local row = rows[i]
+        if text and row.kind == "header" and row.text == text then
+            return i
+        end
+        if id and row.guide and row.guide.id == id then
+            return i
+        end
+    end
+end
+local function guidesInFolder(rows, path)
+    local list = {}
+    local depth
+    for i = 1, #rows do
+        local row = rows[i]
+        if row.kind == "header" and row.path == path then
+            depth = row.depth
+        elseif depth then
+            if (row.depth or 0) <= depth then
+                break
+            elseif row.guide then
+                list[#list + 1] = row.guide.id
+            end
+        end
+    end
+    return list
+end
+local function idsOf(rows)
+    local list = {}
+    for i = 1, #rows do
+        if rows[i].kind == "guide" then
+            list[#list + 1] = rows[i].guide.id
+        end
+    end
+    return list
+end
+local frostfireIds = {
+    "class-9101-all",
+    "class-9102-all",
+    "class-9097-all",
+    "class-9100-all",
+    "class-9096-all",
+    "class-9095-all",
+    "class-9099-all",
+    "class-9098-all",
+}
+local mageRows = JustLevelGuides.Query("", mage, {})
+local mageHeader = rowFor(mageRows, "Mage")
+local tierHeader = rowFor(mageRows, "Tier 0.5")
+local beltRow = rowFor(mageRows, nil, "class-9101-all")
+local glyphRow = rowFor(mageRows, nil, "class-3104-1")
+local beforeRow = rowFor(mageRows, nil, "class-9364-all")
+local afterRow = rowFor(mageRows, nil, "class-8068-all")
+local beforeIndex = rowIndex(mageRows, nil, "class-9364-all")
+local tierIndex = rowIndex(mageRows, "Tier 0.5")
+local beltIndex = rowIndex(mageRows, nil, "class-9101-all")
+local lastFrost = rowIndex(mageRows, nil, "class-9098-all")
+local afterIndex = rowIndex(mageRows, nil, "class-8068-all")
+check("frostfire sits in Tier 0.5 under Mage",
+    mageHeader and mageHeader.depth == 0 and mageHeader.path == "Mage" and mageHeader.open
+    and tierHeader and tierHeader.depth == 1 and tierHeader.path == "Mage/Tier 0.5" and tierHeader.open
+    and beltRow and beltRow.depth == 2
+    and glyphRow and glyphRow.depth == 1)
+check("Tier 0.5 holds every frostfire piece", sameList(guidesInFolder(mageRows, "Mage/Tier 0.5"), frostfireIds))
+check("Tier 0.5 keeps its place among the mage chains",
+    beforeIndex and tierIndex and beltIndex and lastFrost and afterIndex
+    and beforeIndex < tierIndex and tierIndex < beltIndex and lastFrost < afterIndex
+    and afterRow and afterRow.depth == 1
+    and beforeRow and beforeRow.depth == 1)
+local shutTier = JustLevelGuides.Query("", mage, {}, { ["Mage/Tier 0.5"] = false })
+check("a closed Tier 0.5 folder hides frostfire",
+    rowFor(shutTier, "Tier 0.5") and not rowFor(shutTier, "Tier 0.5").open
+    and not rowFor(shutTier, nil, "class-9101-all")
+    and rowFor(shutTier, nil, "class-3104-1")
+    and rowFor(shutTier, nil, "class-8068-all"))
+local shutMage = JustLevelGuides.Query("", mage, {}, { Mage = false })
+check("a closed Mage folder hides Tier 0.5",
+    not rowFor(shutMage, "Tier 0.5") and not rowFor(shutMage, nil, "class-9101-all") and not rowFor(shutMage, nil, "class-3104-1"))
+local tierSearch = JustLevelGuides.Query("tier 0.5", mage, {})
+check("searching tier 0.5 finds the frostfire pieces", sameList(idsOf(tierSearch), frostfireIds))
+local foundShut = JustLevelGuides.Query("frostfire belt", mage, {}, { ["Mage/Tier 0.5"] = false })
+check("a search opens Tier 0.5",
+    rowFor(foundShut, "Tier 0.5") and rowFor(foundShut, "Tier 0.5").open and rowFor(foundShut, nil, "class-9101-all"))
+local warriorRows = JustLevelGuides.Query("", human, {})
+local dread = rowFor(warriorRows, nil, "class-9042-all")
+check("a warrior has no Tier 0.5 folder", not rowFor(warriorRows, "Tier 0.5"))
+check("dreadnaught stays directly under Warrior", dread and dread.depth == 1)
+local beltDone = { [9101] = true }
+local beltDoneRows = JustLevelGuides.Query("", mage, beltDone)
+check("a finished frostfire piece leaves Tier 0.5", not hasId(guidesInFolder(beltDoneRows, "Mage/Tier 0.5"), "class-9101-all"))
+check("a finished frostfire piece is under Completed", hasId(sectionIds(mage, beltDone, "Completed"), "class-9101-all"))
+check("the other frostfire pieces stay in Tier 0.5", hasId(guidesInFolder(beltDoneRows, "Mage/Tier 0.5"), "class-9095-all"))
+check("finished class quests leave Mage", #sectionIds(mage, everyQuest, "Mage") == 0)
+check("a finished mage list has no Tier 0.5 folder", not rowFor(JustLevelGuides.Query("", mage, everyQuest), "Tier 0.5"))
+
 check("no completion api means a quest is open", JustLevelGuides.QuestCompleted(3100) == false)
 C_QuestLog = { IsQuestFlaggedCompleted = function(id) return id == 3100 end }
 check("the quest log moves a finished quest", hasId(sectionIds(human, nil, "Completed"), "class-3100-1"))
