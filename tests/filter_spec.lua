@@ -2183,6 +2183,15 @@ check("a dungeon door is a context switch",
     JustLevelFilter.ContextSwitchYards({ map = 1436 }, { map = 36 }, 700, zoneParent, zoneKind) == 700)
 check("zero yards adds nothing",
     JustLevelFilter.ContextSwitchSeconds({ map = 1429 }, { map = 1436 }, 0, zoneParent, zoneKind) == 0)
+check("no tax hands the arrow the whole route", JustLevelFilter.GuidedStopLimit(0) == nil)
+check("a context switch tax hands the arrow the current step",
+    JustLevelFilter.GuidedStopLimit(700) == 1 and JustLevelFilter.GuidedStopLimit(25) == 1)
+check("a tax under half a step adds nothing to the arrow", JustLevelFilter.GuidedStopLimit(24) == nil)
+check("a dungeon list hands the arrow the current step", JustLevelFilter.GuidedStopLimit(0, true) == 1)
+local routeFile = io.open("JustLevel.lua", "r")
+local routeText = routeFile:read("*a")
+routeFile:close()
+check("the pathing route uses the taxed stop limit", routeText:find("JustLevelFilter.GuidedStopLimit", 1, true) ~= nil)
 check("a missing map is not a context switch",
     not JustLevelFilter.LeavesZone({ map = 1429 }, { x = 1 }, zoneParent, zoneKind))
 local previousMapInfo = C_Map
@@ -3393,6 +3402,63 @@ local afterSkip = JustLevelArrow.AimPlace({
     { map = 1429, x = 0.1, y = 0.2, title = "Next", routeTitle = "Next" },
 }, "spf")
 check("a skipped step is not the aim", afterSkip and afterSkip.title == "Next")
+spfStop = 1
+ShortestPathForever.API.Guidance = function()
+    return {
+        point = { map = 1429, x = 0.40, y = 0.30 },
+        waypoints = {
+            { map = 1429, x = 0.40, y = 0.30 },
+            { map = 1436, x = 0.80, y = 0.80 },
+        },
+    }
+end
+local pulled = JustLevelArrow.AimPlace({
+    { map = 1429, x = 0.10, y = 0.20, title = "Stay", routeTitle = "Stay" },
+}, "spf", 700)
+check("a context switch tax keeps the arrow on the quest log step",
+    pulled and pulled.source == "step" and pulled.map == 1429 and pulled.title == "Stay" and pulled.x == 0.10)
+local untaxedPull = JustLevelArrow.AimPlace({
+    { map = 1429, x = 0.10, y = 0.20, title = "Stay", routeTitle = "Stay" },
+}, "spf")
+check("without a tax the arrow follows the pin in the other zone",
+    untaxedPull and untaxedPull.source == "spf" and untaxedPull.x == 0.40)
+ShortestPathForever.API.Guidance = function()
+    return {
+        point = { map = 1429, x = 0.40, y = 0.30 },
+        waypoints = {
+            { map = 1429, x = 0.40, y = 0.30 },
+            { map = 1429, x = 0.90, y = 0.90 },
+        },
+    }
+end
+local taxedBend = JustLevelArrow.AimPlace({
+    { map = 1429, x = 0.90, y = 0.90, title = "Stay", routeTitle = "Stay" },
+}, "spf", 700)
+check("a taxed route still follows the bend to that step",
+    taxedBend and taxedBend.source == "spf" and taxedBend.x == 0.40 and taxedBend.y == 0.30)
+local savedMapInfo = C_Map
+C_Map = {
+    GetMapInfo = function(id)
+        if id == 1429 then return { mapType = 3, parentMapID = 1415 } end
+        if id == 50 then return { mapType = 5, parentMapID = 1429 } end
+        return nil
+    end,
+}
+ShortestPathForever.API.Guidance = function()
+    return {
+        point = { map = 1429, x = 0.40, y = 0.30 },
+        waypoints = {
+            { map = 1429, x = 0.40, y = 0.30 },
+            { map = 50, x = 0.20, y = 0.20 },
+        },
+    }
+end
+local caveAim = JustLevelArrow.AimPlace({
+    { map = 1429, x = 0.10, y = 0.20, title = "Cave", routeTitle = "Cave" },
+}, "spf", 700)
+check("a taxed arrow still follows the path into a cave",
+    caveAim and caveAim.source == "spf" and caveAim.x == 0.40)
+C_Map = savedMapInfo
 ShortestPathForever.API.CurrentStop = nil
 ShortestPathForever.API.Guidance = function()
     return { map = 1429, x = 0.55, y = 0.44, title = "Stray" }
@@ -3403,6 +3469,11 @@ check("guidance without ownership falls back to the step", unowned and unowned.s
 gpsDest = { mapID = 1431, x = 0.7, y = 0.8, name = "GPS" }
 local gpsAim = JustLevelArrow.AimPlace({ { map = 1429, x = 0.1, y = 0.2, title = "Step" } }, "easyfind")
 check("easyfind aims at its destination", gpsAim and gpsAim.source == "easyfind" and gpsAim.map == 1431 and gpsAim.title == "GPS")
+local taxedGps = JustLevelArrow.AimPlace({
+    { map = 1429, x = 0.1, y = 0.2, title = "Stay", routeTitle = "Stay" },
+}, "easyfind", 700)
+check("a context switch tax keeps the arrow off an easyfind pin in another zone",
+    taxedGps and taxedGps.source == "step" and taxedGps.map == 1429 and taxedGps.title == "Stay")
 
 local previousMap = C_Map
 local previousVector = CreateVector2D
@@ -3434,6 +3505,15 @@ local alongPath = JustLevelArrow.AimPlace({ { map = 1429, x = 0.1, y = 0.2, titl
 check("a curved easyfind path aims at the next bend",
     alongPath and alongPath.source == "easyfind" and alongPath.map == 1431 and alongPath.title == "GPS"
     and math.abs(alongPath.x - 0.10) < 0.0001 and math.abs(alongPath.y - 0) < 0.0001)
+local savedDest = gpsDest
+gpsDest = { mapID = 1429, x = 0.9, y = 0.9, name = "Stay" }
+local taxedEasyBend = JustLevelArrow.AimPlace({
+    { map = 1429, x = 0.9, y = 0.9, title = "Stay", routeTitle = "Stay" },
+}, "easyfind", 700)
+check("a taxed easyfind path still aims at the next bend",
+    taxedEasyBend and taxedEasyBend.source == "easyfind" and taxedEasyBend.map == 1431
+    and math.abs(taxedEasyBend.x - 0.10) < 0.0001 and taxedEasyBend.title == "Stay")
+gpsDest = savedDest
 EasyFind._ns.GPSFollow.Now = function()
     error("follow down")
 end

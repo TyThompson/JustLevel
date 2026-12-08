@@ -502,6 +502,21 @@ function JustLevelFilter.TaxedYards(travel, yards, parentOf, typeOf)
     end
 end
 
+-- How many places to hand the pathing addon. nil keeps the usual eight.
+-- A dungeon list is already ordered. A context switch tax picked the quest
+-- log's first step over a nearer pin in another zone. Shortest Path Forever
+-- reorders a longer list toward that nearer pin, and the arrow follows it.
+-- Send the current step so the arrow stays on the quest log.
+function JustLevelFilter.GuidedStopLimit(taxYards, pinned)
+    if pinned then
+        return 1
+    end
+    if contextYards(taxYards) > 0 then
+        return 1
+    end
+    return nil
+end
+
 -- One row per manually skipped quest whose work is in this zone, in list
 -- order. Those steps, and skipped steps that belong to another zone, leave
 -- the main list. A skipped step with no map at all stays on the list so it

@@ -6350,7 +6350,7 @@ function JustLevelUI.BuildOptions()
     -- The slider frame sits 4px right of the section so its low label, drawn
     -- left of the frame, meets that edge.
     tax:SetPoint("TOPLEFT", pathConflict, "BOTTOMLEFT", 4, -18)
-    local taxHint = hintUnder(tax, "Each time the route leaves one zone for another, that step costs this many extra yards. A cave counts as the zone around it. 0 adds nothing. /jl tax N sets the same number.", -4, -20)
+    local taxHint = hintUnder(tax, "Each time the route leaves one zone for another, that step costs this many extra yards. A cave counts as the zone around it. 0 adds nothing. /jl tax N sets the same number. The pathing arrow follows the quest log's current step.", -4, -20)
     taxRefresh = function()
         tax:SetValue(JustLevelFilter.ClampContextSwitch(db.contextSwitchYards))
     end
