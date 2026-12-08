@@ -1500,6 +1500,11 @@ check("the deadmines chain is finished outside", (function()
     return dead.outside[153] and dead.outside[65] and dead.outside[2041] and dead.outside[92742]
         and not dead.outside[167] and not dead.outside[168] and not dead.outside[214]
 end)())
+check("the scarlet chain starts at brother anton", (function()
+    local sm = JustLevelGuides.DungeonById("sm")
+    return sm.outside[6141] and sm.outside[261] and sm.outside[1052]
+        and not sm.outside[1053]
+end)())
 check("the hall chain keeps the underground map", (function()
     local hall = JustLevelGuides.DungeonById("hall-of-thanes")
     return hall.outside[96391] and hall.outside[96408]
@@ -4471,6 +4476,96 @@ function checkDungeonDrops()
     JustLevelData.Invalidate()
 end
 checkDungeonDrops()
+
+function checkScarletChain()
+    local rows = {
+        [6141] = { name = "Brother Anton", level = 39, requiredLevel = 34, nextQuestInChain = 261 },
+        [261] = { name = "Down the Scarlet Path", level = 39, requiredLevel = 34, nextQuestInChain = 1052 },
+        [1052] = {
+            name = "Down the Scarlet Path",
+            level = 40,
+            requiredLevel = 34,
+            preQuestSingle = { 261 },
+            nextQuestInChain = 1053,
+        },
+        [1053] = {
+            name = "In the Name of the Light",
+            level = 40,
+            requiredLevel = 34,
+            preQuestSingle = { 1052 },
+            zone = 796,
+        },
+        [91053] = { name = "A Later Monastery Quest", level = 60, requiredLevel = 1 },
+    }
+    local function field(id, key)
+        local row = rows[id]
+        return row and row[key]
+    end
+    LibQuestieDB = {
+        Quest = {
+            GetAllIds = function()
+                return { 6141, 261, 1052, 1053, 91053 }
+            end,
+            name = function(id) return field(id, "name") end,
+            questLevel = function(id) return field(id, "level") end,
+            requiredLevel = function(id) return field(id, "requiredLevel") end,
+            zoneOrSort = function(id) return field(id, "zone") or 0 end,
+            nextQuestInChain = function(id) return field(id, "nextQuestInChain") end,
+            preQuestSingle = function(id) return field(id, "preQuestSingle") end,
+        },
+    }
+    Questie = nil
+    QuestieLoader = nil
+    local done = {}
+    C_QuestLog = {
+        IsQuestFlaggedCompleted = function(id)
+            return done[id] and true or false
+        end,
+    }
+    local sm = JustLevelGuides.DungeonById("sm")
+    local savedOutside, savedList = sm.outside, sm.outsideQuests
+    sm.outside = {}
+    for id, on in pairs(savedOutside) do
+        if on then
+            sm.outside[id] = true
+        end
+    end
+    sm.outside[91053] = true
+    sm.outsideQuests = {}
+    for i = 1, #savedList do
+        sm.outsideQuests[i] = savedList[i]
+    end
+    sm.outsideQuests[#sm.outsideQuests + 1] = 91053
+    local function build(level)
+        UnitLevel = function()
+            return level
+        end
+        JustLevelGuides.ForgetQuestCache()
+        JustLevelData.Invalidate()
+        return JustLevelData.Build({ guide = "sm", levelsBelow = 4, levelsAbove = 2 })
+    end
+    local open = build(34)
+    check("scarlet offers brother anton at 34", findStep(open, 6141, "pickup") ~= nil)
+    check("scarlet offers the first scarlet path at 34", findStep(open, 261, "pickup") ~= nil)
+    check("the letter waits until the ravagers are done", findStep(open, 1052) == nil)
+    check("a quest above the monastery band stays off", findStep(open, 91053) == nil)
+    local early = build(33)
+    check("the scarlet chain waits for level 34", findStep(early, 6141) == nil and findStep(early, 261) == nil)
+    done[261] = true
+    local letter = build(34)
+    check("the letter is offered once the ravagers are done", findStep(letter, 1052, "pickup") ~= nil)
+    check("a finished scarlet path step leaves the guide", findStep(letter, 261) == nil)
+    sm.outside = savedOutside
+    sm.outsideQuests = savedList
+    LibQuestieDB = nil
+    Questie = nil
+    QuestieLoader = nil
+    C_QuestLog = nil
+    UnitLevel = nil
+    JustLevelGuides.ForgetQuestCache()
+    JustLevelData.Invalidate()
+end
+checkScarletChain()
 
 function checkFlights()
 local function flightById(list, id)
