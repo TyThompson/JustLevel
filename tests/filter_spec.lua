@@ -2788,7 +2788,7 @@ end
 checkRouteStops()
 
 check("questie and pathing addons are optional", toc:find("## OptionalDeps: Questie, EasyFind, EasyFind_GPS, ShortestPathForever", 1, true) ~= nil)
-check("only questiedb is required", toc:find("## Dependencies: QuestieDB", 1, true) ~= nil and (toc:match("## Dependencies: ([^\r\n]+)") or "") == "QuestieDB")
+check("questiedb and creature display db are required", (toc:match("## Dependencies: ([^\r\n]+)") or "") == "QuestieDB, CreatureDisplayDB")
 check("pathing loads with the addon", toc:find("\nJustLevelPath.lua\n", 1, true) ~= nil)
 check("the pathing arrow loads with the addon", toc:find("\nJustLevelArrow.lua\n", 1, true) ~= nil)
 check("flight paths load with the addon", toc:find("\nJustLevelFlights.lua\n", 1, true) ~= nil)
@@ -4206,6 +4206,59 @@ function checkQuestPane()
     debugprofilestop = previousClock
     QuestDB = previousDb
     JustLevelData.Invalidate()
+
+    local function checkPortraitCache()
+        local cache = {}
+        check("a mob we have not seen has no portrait", JustLevelFilter.LookupPortrait(cache, "Young Wolf") == nil)
+        check("the creature id comes out of a unit guid", JustLevelFilter.PortraitNpcId("Creature-0-5-1-9-299-0004ABC") == 299)
+        check("a player guid is not a creature", JustLevelFilter.PortraitNpcId("Player-1-ABC") == nil)
+
+        JustLevelFilter.RememberPortrait(cache, "Young Wolf", 299, nil)
+        local named = JustLevelFilter.LookupPortrait(cache, "Young Wolf")
+        check("seeing the mob remembers its npc id by name", named and named.npc == 299 and not named.display)
+
+        JustLevelFilter.RememberPortrait(cache, "Young Wolf", 299, 447)
+        local faced = JustLevelFilter.LookupPortrait(cache, "Young Wolf")
+        check("the model stays on that npc", faced and faced.display == 447 and faced.npc == 299)
+
+        JustLevelFilter.RememberPortrait(cache, "Young Wolf", 299, nil)
+        local kept = JustLevelFilter.LookupPortrait(cache, "Young Wolf")
+        check("a later look keeps the saved model", kept and kept.display == 447)
+
+        local shared = JustLevelFilter.LookupPortrait({
+            npc = cache.npc,
+            name = cache.name,
+            face = cache.face,
+        }, "Young Wolf")
+        check("any character on the account can draw the saved model", shared and shared.display == 447)
+        check("a different mob does not reuse that model", JustLevelFilter.LookupPortrait(cache, "Plainstrider") == nil)
+
+        local displays = { [299] = 447, [50] = 12 }
+        local creatureDb = {
+            GetDisplayIdByNpcId = function(_, id, latest)
+                if latest then
+                    return displays[id]
+                end
+            end,
+            GetDisplayIdByName = function(_, creatureName, latest)
+                if latest and creatureName == "Plainstrider" then
+                    return 80
+                end
+            end,
+            GetFixedNpcIdForCurrentZone = function(_, creatureName)
+                if creatureName == "Defias Bandit" then
+                    return 50
+                end
+            end,
+        }
+        check("an npc id uses that creature's display", JustLevelFilter.CreatureDisplayId(creatureDb, "Young Wolf", 299) == 447)
+        check("a quest npc id wins over the name", JustLevelFilter.CreatureDisplayId(creatureDb, "Plainstrider", 299) == 447)
+        check("a zone-locked name uses the fixed npc", JustLevelFilter.CreatureDisplayId(creatureDb, "Defias Bandit") == 12)
+        check("a plain name uses the first display id", JustLevelFilter.CreatureDisplayId(creatureDb, "Plainstrider") == 80)
+        check("a missing creature has no display", JustLevelFilter.CreatureDisplayId(creatureDb, "Missing") == nil)
+        check("no database has no display", JustLevelFilter.CreatureDisplayId(nil, "Plainstrider") == nil)
+    end
+    checkPortraitCache()
 end
 checkQuestPane()
 

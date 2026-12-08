@@ -1439,6 +1439,141 @@ function JustLevel.ClearTapDeniedTarget(names)
     return true
 end
 
+-- Portraits are remembered for the whole account. A later character, or the
+-- next login, can draw a mob that is not on screen yet.
+local function portraitStore()
+    if type(JustLevelDB) ~= "table" then
+        return nil
+    end
+    local cache = JustLevelDB.portraits
+    if type(cache) ~= "table" then
+        cache = {}
+        JustLevelDB.portraits = cache
+    end
+    if type(cache.npc) ~= "table" then
+        cache.npc = {}
+    end
+    if type(cache.name) ~= "table" then
+        cache.name = {}
+    end
+    if type(cache.face) ~= "table" then
+        cache.face = {}
+    end
+    return cache
+end
+
+local function unitNpcId(unit)
+    if UnitCreatureID then
+        local ok, id = pcall(UnitCreatureID, unit)
+        id = ok and tonumber(id) or nil
+        if id and id > 0 then
+            return id
+        end
+    end
+    if not UnitGUID then
+        return nil
+    end
+    local ok, guid = pcall(UnitGUID, unit)
+    if not ok then
+        return nil
+    end
+    return JustLevelFilter.PortraitNpcId(guid)
+end
+
+-- Forever has no unit-to-display call. A hidden model reports the display id
+-- after SetUnit, and that id is what redraws the portrait later.
+local portraitProbe
+
+local function modelDisplay(unit)
+    if portraitProbe == false or not CreateFrame then
+        return nil
+    end
+    if not portraitProbe then
+        local ok, frame
+        if UIParent then
+            ok, frame = pcall(CreateFrame, "PlayerModel", nil, UIParent)
+        else
+            ok, frame = pcall(CreateFrame, "PlayerModel")
+        end
+        if not ok or type(frame) ~= "table" or type(frame.SetUnit) ~= "function" or type(frame.GetDisplayInfo) ~= "function" then
+            portraitProbe = false
+            return nil
+        end
+        portraitProbe = frame
+        frame:SetAlpha(0)
+        frame:SetSize(2, 2)
+        if UIParent and frame.SetPoint then
+            frame:SetPoint("BOTTOMLEFT", UIParent, "TOPLEFT", 0, 8)
+        end
+        if frame.EnableMouse then
+            frame:EnableMouse(false)
+        end
+        frame:Hide()
+    end
+    local frame = portraitProbe
+    frame:Show()
+    -- Leave the model up across refreshes. GetDisplayInfo stays 0 until it loads.
+    if frame.watched ~= unit then
+        if not pcall(frame.SetUnit, frame, unit) then
+            return nil
+        end
+        frame.watched = unit
+    end
+    local readOk, id = pcall(frame.GetDisplayInfo, frame)
+    id = readOk and tonumber(id) or nil
+    if not id or id <= 0 then
+        return nil
+    end
+    frame:Hide()
+    frame.watched = nil
+    if frame.ClearModel then
+        pcall(frame.ClearModel, frame)
+    end
+    return id
+end
+
+local function unitDisplayId(unit)
+    if UnitDisplayId then
+        local ok, id = pcall(UnitDisplayId, unit)
+        id = ok and tonumber(id) or nil
+        if id and id > 0 then
+            return id
+        end
+    end
+    if UnitCreatureDisplayID then
+        local ok, id = pcall(UnitCreatureDisplayID, unit)
+        id = ok and tonumber(id) or nil
+        if id and id > 0 then
+            return id
+        end
+    end
+    return modelDisplay(unit)
+end
+
+function JustLevel.NotePortrait(name, unit, npcId)
+    local cache = portraitStore()
+    if not cache or type(unit) ~= "string" then
+        return false
+    end
+    if UnitIsPlayer then
+        local ok, player = pcall(UnitIsPlayer, unit)
+        if ok and player then
+            return false
+        end
+    end
+    local id = unitNpcId(unit) or tonumber(npcId)
+    local known = JustLevelFilter.LookupPortrait(cache, name, id)
+    local display
+    if not (known and known.display) then
+        display = unitDisplayId(unit)
+    end
+    return JustLevelFilter.RememberPortrait(cache, name, id, display)
+end
+
+function JustLevel.LookupPortrait(name, npcId)
+    return JustLevelFilter.LookupPortrait(portraitStore(), name, npcId)
+end
+
 local function exactDistance(unit)
     if UnitDistanceSquared then
         local ok, dist = pcall(UnitDistanceSquared, "player", unit)
@@ -2420,6 +2555,8 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         elseif arg1 == "Questie" or arg1 == "QuestieDB" or arg1 == "EasyFind" or arg1 == "EasyFind_GPS" then
             hookQuestie()
             JustLevel.Refresh()
+        elseif arg1 == "CreatureDisplayDB" and JustLevelUI.RefreshKillWindow then
+            JustLevelUI.RefreshKillWindow()
         end
         return
     end
