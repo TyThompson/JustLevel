@@ -1318,30 +1318,49 @@ local function deadUnit(unit)
     return false
 end
 
--- UnitIsTapDenied is the tap check. The older UnitIsTapped helpers are not
--- used. Combat stands in only when that call cannot be read.
--- true: tagged by someone else. false: still ours. nil: the call failed.
+-- true: tagged by someone else. false: still ours. nil: no tap call answered.
+-- UnitIsTapDenied is checked first. Forever still answers UnitIsTapped, so a
+-- gray mob is caught when the newer call is missing or says it is free.
 local function readTap(unit)
-    if not UnitIsTapDenied then
-        return nil
+    local modern
+    if UnitIsTapDenied then
+        local ok, value = pcall(UnitIsTapDenied, unit)
+        if ok then
+            modern = value and true or false
+            if modern then
+                return true
+            end
+        end
     end
-    local ok, value = pcall(UnitIsTapDenied, unit)
-    if not ok then
-        return nil
+    if UnitIsTapped then
+        local ok, tapped = pcall(UnitIsTapped, unit)
+        if ok then
+            if not tapped then
+                return false
+            end
+            if UnitIsTappedByPlayer then
+                local okMine, mine = pcall(UnitIsTappedByPlayer, unit)
+                if okMine and mine then
+                    return false
+                end
+            end
+            if UnitIsTappedByAllThreatList then
+                local okAll, shared = pcall(UnitIsTappedByAllThreatList, unit)
+                if okAll and shared then
+                    return false
+                end
+            end
+            return true
+        end
     end
-    return value and true or false
+    if modern ~= nil then
+        return modern
+    end
+    return nil
 end
 
 local function untapped(unit)
-    local denied = readTap(unit)
-    local fighting
-    if denied == nil and UnitAffectingCombat then
-        local ok, value = pcall(UnitAffectingCombat, unit)
-        if ok then
-            fighting = value and true or false
-        end
-    end
-    return JustLevelFilter.Untapped(denied, fighting)
+    return JustLevelFilter.Untapped(readTap(unit))
 end
 
 function JustLevel.TargetIsTapDenied(name)
@@ -1354,8 +1373,24 @@ function JustLevel.TargetIsTapDenied(name)
     return readTap("target") == true
 end
 
--- A tagged camp mob stays selected and keeps the skull. Drop the mark while
--- it is still the target, then drop the target. Both calls are locked in combat.
+local function deadTarget()
+    if UnitIsDead and UnitIsDead("target") then
+        return true
+    end
+    if UnitIsDeadOrGhost and UnitIsDeadOrGhost("target") then
+        return true
+    end
+    return false
+end
+
+local function lootOpen()
+    return LootFrame and LootFrame.IsShown and LootFrame:IsShown() and true or false
+end
+
+-- A camp mob that is tagged, or a dead one still wearing our skull, gets the
+-- mark taken off. A tagged one is also dropped, unless its loot window is
+-- open. A dead one you killed stays targeted so it can be looted. The click
+-- macro clears that corpse. Both calls are locked in combat.
 local clearingTarget = false
 function JustLevel.ClearTapDeniedTarget(names)
     if clearingTarget or type(names) ~= "table" then
@@ -1375,7 +1410,12 @@ function JustLevel.ClearTapDeniedTarget(names)
             break
         end
     end
-    if not listed or readTap("target") ~= true then
+    if not listed then
+        return false
+    end
+    local denied = readTap("target") == true
+    local dead = deadTarget()
+    if not denied and not dead then
         return false
     end
     clearingTarget = true
@@ -1392,7 +1432,7 @@ function JustLevel.ClearTapDeniedTarget(names)
             pcall(SetRaidTarget, "target", 0)
         end
     end
-    if ClearTarget then
+    if denied and not lootOpen() and ClearTarget then
         pcall(ClearTarget)
     end
     clearingTarget = false
