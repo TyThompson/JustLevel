@@ -1528,9 +1528,16 @@ end
 -- mark taken off. A tagged one is also dropped, unless its loot window is
 -- open. A dead one you killed stays targeted so it can be looted. The click
 -- macro clears that corpse. Both calls are locked in combat.
+-- A world click reports the target from inside CameraOrSelectOrMoveStop.
+-- SetRaidTarget and ClearTarget are protected on that stack, and the client
+-- shows ADDON_ACTION_FORBIDDEN. pcall does not hide it. The calls wait one
+-- frame, after the binding has returned.
 local clearingTarget = false
-function JustLevel.ClearTapDeniedTarget(names)
-    if clearingTarget or type(names) ~= "table" then
+local clearQueued = false
+local queuedNames
+
+local function campTargetNeedsClear(names)
+    if type(names) ~= "table" then
         return false
     end
     if InCombatLockdown and InCombatLockdown() then
@@ -1550,11 +1557,14 @@ function JustLevel.ClearTapDeniedTarget(names)
     if not listed then
         return false
     end
-    local denied = readTap("target") == true
-    local dead = deadTarget()
-    if not denied and not dead then
+    return readTap("target") == true or deadTarget()
+end
+
+local function finishTapClear(names)
+    if clearingTarget or not campTargetNeedsClear(names) then
         return false
     end
+    local denied = readTap("target") == true
     clearingTarget = true
     if SetRaidTarget then
         -- Skull is icon 8, the mark this addon puts on a kill. Leave any other icon.
@@ -1585,6 +1595,35 @@ function JustLevel.ClearTapDeniedTarget(names)
         pcall(ClearTarget)
     end
     clearingTarget = false
+    return true
+end
+
+local function runQueuedTapClear()
+    clearQueued = false
+    local pending = queuedNames
+    queuedNames = nil
+    if type(pending) ~= "table" then
+        return
+    end
+    finishTapClear(pending)
+end
+
+function JustLevel.ClearTapDeniedTarget(names)
+    if clearingTarget or type(names) ~= "table" then
+        return false
+    end
+    local hasTimer = C_Timer and type(C_Timer.After) == "function" and true or false
+    local inCombat = InCombatLockdown and InCombatLockdown() and true or false
+    local plan = JustLevelFilter and JustLevelFilter.TapClearPlan and JustLevelFilter.TapClearPlan(inCombat, hasTimer)
+    if plan ~= "defer" or not campTargetNeedsClear(names) then
+        return false
+    end
+    queuedNames = names
+    if clearQueued then
+        return true
+    end
+    clearQueued = true
+    C_Timer.After(0, runQueuedTapClear)
     return true
 end
 
