@@ -2224,6 +2224,31 @@ JustLevelFilter.SetQuestSkipped(cascadeSkip, 10, "10:kill", false, function(id)
     return chainMap[id]
 end)
 check("unskip clears the chain", cascadeSkip[10] == nil and cascadeSkip[11] == nil and cascadeSkip["10:kill"] == nil)
+local showingNow = {
+    { key = "1:kill", questId = 1, title = "Wolves", map = 1429 },
+    { key = "2:kill", questId = 2, title = "Kobold Candles", map = 1429 },
+    { key = "2:turnin", questId = 2, title = "Kobold Candles", map = 1429 },
+}
+local skipNow = {}
+JustLevelFilter.SetQuestSkipped(skipNow, 2, "2:kill", true)
+local parkedNow = JustLevelFilter.WithSkipped(showingNow, skipNow)
+local panelNow, hiddenNow = JustLevelFilter.SplitSkipped(parkedNow, 1429, zoneParent, zoneKind)
+check("skip parks the quest on the list already showing",
+    parkedNow[1].questId == 1 and not parkedNow[1].skipped
+    and #panelNow == 1 and panelNow[1].questId == 2
+    and hiddenNow[parkedNow[2]] and hiddenNow[parkedNow[3]])
+local skipMain = io.open("JustLevel.lua", "r")
+local skipMainText = skipMain:read("*a")
+skipMain:close()
+local skipBody = skipMainText:match("onSkip = function%(step%)(.-)\n                end,")
+local parkAt = skipBody and skipBody:find("WithSkipped", 1, true)
+local refreshAt = skipBody and skipBody:find("JustLevel.Refresh(true)", 1, true)
+check("skip paints the pane before the route score", parkAt and refreshAt and parkAt < refreshAt)
+local uiSkip = io.open("JustLevelUI.lua", "r")
+local uiSkipText = uiSkip:read("*a")
+uiSkip:close()
+local combatSecure = uiSkipText:match("if combatLocked%(%) then\n        secureDirty = true\n(.-)\n        return")
+check("combat still lays out the skipped list", combatSecure and combatSecure:find("layout()", 1, true) ~= nil)
 
 parkedKill = { key = "parked", kind = "kill", skipped = true }
 openTalk = { key = "open", kind = "talk" }

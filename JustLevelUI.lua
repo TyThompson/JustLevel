@@ -1694,7 +1694,7 @@ local function layout()
         questContent:SetHeight(math.max(1, -(endY or -2)))
         updateQuestScroll()
     end
-    if itemButton then
+    if itemButton and canMove(itemButton) then
         itemButton:ClearAllPoints()
         itemButton:SetPoint("TOPLEFT", pane, "TOPRIGHT", 8, -50)
     end
@@ -2069,6 +2069,8 @@ end
 local function applySecure()
     if combatLocked() then
         secureDirty = true
+        -- Secure buttons wait. The quest list and the skipped panel do not.
+        layout()
         return
     end
     secureDirty = false
