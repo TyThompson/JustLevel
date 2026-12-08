@@ -4827,7 +4827,16 @@ check("landing scores from the ground", main:find("function resumeAfterFlight()"
 check("an open flight map paints the suggested hop", main:find("PaintSuggestion", 1, true) ~= nil)
 check("the next hop on the flight map is a donut",
     flights:find("JustLevelTaxiRing", 1, true) ~= nil
+    and flights:find("SetBlendMode(\"BLEND\")", 1, true) ~= nil
     and flights:find("UI-ActionButton-Border", 1, true) == nil)
+check("the flight donut is drawn around the node",
+    flights:find("function markHost(button)", 1, true) ~= nil
+    and flights:find("button.GetParent", 1, true) ~= nil)
+local ringFile = io.open("JustLevelTaxiRing.tga", "rb")
+local ringHeader = ringFile:read(18)
+ringFile:close()
+check("the flight donut texture is bottom-up with an alpha channel",
+    ringHeader and ringHeader:byte(18) == 8 and ringHeader:byte(17) == 32)
 end
 checkFlights()
 
