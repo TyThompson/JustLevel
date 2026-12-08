@@ -313,22 +313,20 @@ function JustLevelPath.Leading()
         if gpsPending and pendingTimedOut() then
             forgetGps()
         end
-        return gpsPending and not pendingTimedOut()
+        return gpsSpot ~= nil and gpsPending and not pendingTimedOut()
     end
-    local ok, dest = callAction(api, "destination")
-    if ok and sameSpot(dest, gpsSpot) then
-        gpsPending = false
-        gpsPendingAt = 0
-        return true
-    end
-    -- navigate() returns before the plan lands. Keep ownership briefly, then
-    -- give up so a failed plan can be sent again and the arrow can still aim
-    -- at the step.
+    -- navigate() returns before the lines are drawn. Until routeStarted,
+    -- destination() is still the previous trip. A quest-log reorder often
+    -- keeps that same last stop, so matching it would leave the old lines up.
     if gpsPending then
         if pendingTimedOut() then
             forgetGps()
             return false
         end
+        return true
+    end
+    local ok, dest = callAction(api, "destination")
+    if ok and sameSpot(dest, gpsSpot) then
         return true
     end
     return false

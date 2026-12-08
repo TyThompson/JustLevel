@@ -457,8 +457,9 @@ local function markAccepted(key)
     submitBurst = 0
 end
 
--- EasyFind's GPS plans the same stops. It has no owner id, so a route the
--- player clears stays cleared until the steps change.
+-- EasyFind's GPS plans these stops in quest-log order. It has no owner id,
+-- so a route the player clears stays cleared until the steps change. The
+-- line on the map is the previous order until that plan starts.
 local function submitEasyFind(steps, resetBurst)
     if not JustLevelPath.Ready("easyfind") then
         JustLevel.routePending = true
@@ -726,6 +727,26 @@ function JustLevel.SyncFront()
         JustLevelArrow.Refresh()
     end
     return true
+end
+
+-- The list on screen is the order the map line should follow. A full score
+-- can still replace it later. This sends the order already showing.
+local function pushLogRoute(steps)
+    if type(steps) ~= "table" then
+        steps = {}
+    end
+    local meta = JustLevel.meta
+    if meta and meta.guide == JustLevelGuides.DYNAMIC then
+        orderFront(steps)
+    end
+    JustLevel.steps = steps
+    if JustLevelUI and JustLevelUI.Show then
+        JustLevelUI.Show(steps, meta)
+    end
+    submitRoute(steps)
+    if JustLevelArrow and JustLevelArrow.Refresh then
+        JustLevelArrow.Refresh()
+    end
 end
 
 local function routeSettings()
@@ -1216,7 +1237,8 @@ end
 -- stays paused. The last item of an objective plays that card's completion,
 -- then the cards below slide up and the route rebuilds. Inside an instance the
 -- finished card leaves the list and the pathing addon stays quiet.
--- A blocked recalc still paints the card and waits for the existing resume.
+-- A blocked recalc still drops the finished step and sends that order to the
+-- map. The full score waits for the existing resume.
 function JustLevel.SyncQuestProgress()
     if not JustLevel.steps or not JustLevelData.SyncProgress then
         return false
@@ -1228,12 +1250,6 @@ function JustLevel.SyncQuestProgress()
     end
     if finished then
         local routingPaused = JustLevel.RoutingPaused and JustLevel.RoutingPaused()
-        if not routingPaused and JustLevel.RecalcBlocked and JustLevel.RecalcBlocked() then
-            if scheduleRecalcResume then
-                scheduleRecalcResume()
-            end
-            return (changed or completed) and true or false
-        end
         completionSerial = completionSerial + 1
         local serial = completionSerial
         local function rebuild()
@@ -1242,6 +1258,14 @@ function JustLevel.SyncQuestProgress()
             end
             if routingPaused then
                 advanceFinishedSteps()
+                return
+            end
+            if JustLevel.RecalcBlocked and JustLevel.RecalcBlocked() then
+                local kept = JustLevelFilter.DropFinishedObjectives(JustLevel.steps)
+                pushLogRoute(kept)
+                if scheduleRecalcResume then
+                    scheduleRecalcResume()
+                end
                 return
             end
             routeKey = nil
@@ -2277,17 +2301,9 @@ local function patchQuestPane()
     end
     local patched, more = JustLevelData.PatchLog(JustLevel.steps, routeSettings())
     if patched then
-        JustLevel.steps = patched
-        local meta = JustLevel.meta
-        if meta and meta.guide == JustLevelGuides.DYNAMIC then
-            orderFront(patched)
-        end
-        if JustLevelUI and JustLevelUI.Show then
-            JustLevelUI.Show(patched, meta)
-        end
-        if JustLevelArrow and JustLevelArrow.Refresh then
-            JustLevelArrow.Refresh()
-        end
+        -- The pane already shows this order. The map line follows it now.
+        -- The queued score can still pick a better one.
+        pushLogRoute(patched)
     end
     if more and C_Timer and C_Timer.After then
         C_Timer.After(0, patchQuestPane)
