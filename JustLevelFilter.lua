@@ -2474,7 +2474,8 @@ function JustLevelFilter.CycleTarget(names, index, previous)
 end
 
 -- Runs after the secure click, once the current macro has fired. Prepares
--- the following row. A repeated name uses the keep macro.
+-- the following row. A repeated name uses the keep macro. The wrap pre-body
+-- must return a message (`return nil, true`) or this post snippet never runs.
 JustLevelFilter.CYCLE_TARGET_AFTER = [[
 if down and not self:GetAttribute("useOnKeyDown") then
     return
@@ -2503,6 +2504,43 @@ if macro and macro ~= "" then
 end
 self:SetAttribute("index", nextIndex)
 ]]
+
+-- Same advance as CYCLE_TARGET_AFTER, for gamepad code that cannot Button:Click
+-- a SecureHandler-wrapped frame (Invalid 'header' frame handle).
+function JustLevelFilter.AdvanceCycleButton(button, down)
+    if not button or type(button.GetAttribute) ~= "function" then
+        return
+    end
+    if down and not button:GetAttribute("useOnKeyDown") then
+        return
+    end
+    if InCombatLockdown and InCombatLockdown() then
+        return
+    end
+    local count = button:GetAttribute("count") or 0
+    if count < 1 then
+        return
+    end
+    local index = button:GetAttribute("index") or 1
+    if index < 1 or index > count then
+        index = 1
+    end
+    local name = button:GetAttribute("name" .. index)
+    local nextIndex = index + 1
+    if nextIndex > count then
+        nextIndex = 1
+    end
+    local nextName = button:GetAttribute("name" .. nextIndex)
+    local which = "fresh"
+    if name and name ~= "" and name == nextName then
+        which = "keep"
+    end
+    local macro = button:GetAttribute(which .. nextIndex)
+    if macro and macro ~= "" then
+        button:SetAttribute("macrotext", macro)
+    end
+    button:SetAttribute("index", nextIndex)
+end
 
 local function hopSeconds(travel, from, to)
     local hop = travel(from, to)

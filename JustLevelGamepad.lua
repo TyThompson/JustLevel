@@ -219,20 +219,40 @@ function JustLevelGamepad.Refresh(frame)
     end
 end
 
+-- Prompted-binding Lua is insecure. Button:Click on a SecureHandler-wrapped
+-- SecureActionButton fails with Invalid 'header' frame handle. Drive the
+-- action the same way Forever's gamepad action bars do, then advance the
+-- cycle list in Lua when combat allows.
+local function fireSecureAction(button)
+    if not button then
+        return false
+    end
+    if type(SecureActionButton_OnClick) ~= "function" then
+        return false
+    end
+    local pre = button.GetScript and button:GetScript("PreClick")
+    if type(pre) == "function" then
+        pre(button, "LeftButton", true)
+    end
+    SecureActionButton_OnClick(button, "LeftButton", false, true, true)
+    return true
+end
+
 function JustLevelGamepad.CycleTargets()
     local button = _G.JustLevelCycleTarget
-    if button and button.Click then
-        button:Click("LeftButton")
-        return true
+    if not fireSecureAction(button) then
+        return false
     end
-    return false
+    if JustLevelFilter and JustLevelFilter.AdvanceCycleButton then
+        JustLevelFilter.AdvanceCycleButton(button, false)
+    end
+    return true
 end
 
 function JustLevelGamepad.UseQuestItem()
     local button = _G.JustLevelItemButton
-    if button and button:IsShown() and button.Click then
-        button:Click("LeftButton")
-        return true
+    if not (button and button.IsShown and button:IsShown()) then
+        return false
     end
-    return false
+    return fireSecureAction(button)
 end
