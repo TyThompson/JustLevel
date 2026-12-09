@@ -1904,8 +1904,25 @@ end
 -- (overlapping quests that share a mob).
 -- entries: { { names = { "Boar", ... }, progress = { cur, max } }, ... }
 -- -> names, progressByName (name -> "2/10"), doneByName (name -> bool)
+local mergeSet = {}
+local mergeNames = {}
+local mergeProgress = {}
+local mergeDone = {}
+
+local function clearMerge(t)
+    for key in pairs(t) do
+        t[key] = nil
+    end
+end
+
 function JustLevelFilter.MergeCampNames(entries)
-    local set, names, progressByName, doneByName = {}, {}, {}, {}
+    clearMerge(mergeSet)
+    for i = #mergeNames, 1, -1 do
+        mergeNames[i] = nil
+    end
+    clearMerge(mergeProgress)
+    clearMerge(mergeDone)
+    local set, names, progressByName, doneByName = mergeSet, mergeNames, mergeProgress, mergeDone
     for i = 1, #(entries or {}) do
         local entry = entries[i]
         local list = entry and entry.names
@@ -2118,18 +2135,24 @@ local stableSpot
 local stablePending
 local stablePendingAt
 
+local scratchSpot = {}
+local pendingSpot = {}
+
+local function fillSpot(dest, spot)
+    dest.map = spot and spot.map or nil
+    dest.x = spot and spot.x or 0
+    dest.y = spot and spot.y or 0
+    dest.wx = spot and spot.wx or nil
+    dest.wy = spot and spot.wy or nil
+    dest.continent = spot and spot.continent or nil
+    return dest
+end
+
 local function copySpot(spot)
     if type(spot) ~= "table" then
         return nil
     end
-    return {
-        map = spot.map,
-        x = spot.x,
-        y = spot.y,
-        wx = spot.wx,
-        wy = spot.wy,
-        continent = spot.continent,
-    }
+    return fillSpot({}, spot)
 end
 
 -- World yards, when both pins have them on the same continent.
@@ -2215,48 +2238,57 @@ function JustLevelFilter.ResetPlayerSpot()
 end
 
 -- The spot the route should trust. `spot` is this frame's raw pin.
+local function adoptScratch()
+    stableSpot = copySpot(scratchSpot)
+    return stableSpot
+end
+
 function JustLevelFilter.NotePlayerSpot(spot)
-    spot = copySpot(spot) or { x = 0, y = 0 }
+    if spot ~= scratchSpot then
+        fillSpot(scratchSpot, spot)
+    end
+    spot = scratchSpot
     if not stableSpot then
-        stableSpot = spot
         stablePending = nil
         stablePendingAt = nil
-        return copySpot(stableSpot)
+        return adoptScratch()
     end
     -- The position API just woke up. Take the first real pin.
     if spotFixed(spot) and not spotFixed(stableSpot) then
-        stableSpot = spot
         stablePending = nil
         stablePendingAt = nil
-        return copySpot(stableSpot)
+        return adoptScratch()
     end
     if spotSettled(stableSpot, spot) then
         stablePending = nil
         stablePendingAt = nil
-        return copySpot(stableSpot)
+        return stableSpot
     end
     local now = nowSeconds()
-    if stablePending and sameReading(stablePending.spot, spot) then
+    if stablePending and sameReading(pendingSpot, spot) then
         -- Build and the relocation check can both read the pin in one frame.
         if now and stablePendingAt and (now - stablePendingAt) < 0.01 then
-            return copySpot(stableSpot)
+            return stableSpot
         end
         stablePending.reads = (stablePending.reads or 1) + 1
         stablePendingAt = now
         if stablePending.reads >= STABLE_READS then
-            stableSpot = spot
             stablePending = nil
             stablePendingAt = nil
+            return adoptScratch()
         end
-        return copySpot(stableSpot)
+        return stableSpot
     end
-    stablePending = { spot = spot, reads = 1 }
+    fillSpot(pendingSpot, spot)
+    stablePending = stablePending or { reads = 1 }
+    stablePending.spot = pendingSpot
+    stablePending.reads = 1
     stablePendingAt = now
-    return copySpot(stableSpot)
+    return stableSpot
 end
 
 local function readPlayerSpot()
-    local spot = { x = 0, y = 0 }
+    local spot = fillSpot(scratchSpot, nil)
     if not (C_Map and C_Map.GetBestMapForUnit) then
         return spot
     end

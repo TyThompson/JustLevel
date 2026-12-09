@@ -518,6 +518,18 @@ local function isCompleted(questId)
     return JustLevelGuides.QuestCompleted(questId)
 end
 
+-- Scratch for the quest-log and bag walks. One local; the tables hang off it.
+local reuse = {}
+
+local function clearReuse(t)
+    if not t then
+        return
+    end
+    for k in pairs(t) do
+        t[k] = nil
+    end
+end
+
 local function eachLog(fn)
     if C_QuestLog and C_QuestLog.GetNumQuestLogEntries and C_QuestLog.GetInfo then
         local count = C_QuestLog.GetNumQuestLogEntries()
@@ -532,16 +544,22 @@ local function eachLog(fn)
     if not GetNumQuestLogEntries or not GetQuestLogTitle then
         return
     end
+    local info = reuse.classicInfo
+    if not info then
+        info = {}
+        reuse.classicInfo = info
+    end
     for i = 1, GetNumQuestLogEntries() do
         local title, level, questTagName, suggestedGroup, isHeader, _, isComplete, _, questID = GetQuestLogTitle(i)
         if not isHeader and questID and questID > 0 then
-            fn(questID, {
-                title = title,
-                level = level,
-                questTag = questTagName,
-                suggestedGroup = tonumber(suggestedGroup),
-                isComplete = isComplete,
-            }, i)
+            info.title = title
+            info.level = level
+            info.questTag = questTagName
+            info.suggestedGroup = tonumber(suggestedGroup)
+            info.isComplete = isComplete
+            info.isHeader = nil
+            info.questID = questID
+            fn(questID, info, i)
         end
     end
 end
@@ -1043,36 +1061,78 @@ end
 
 -- Which quests are in the log, and whether each one is failed, ready, or
 -- still open. Kill counts stay out, so 3/8 becoming 4/8 is the same log.
-function JustLevelData.LogSignature()
-    local parts = {}
-    eachLog(function(questId, info)
-        local state = info and info.isComplete
-        local mark = "o"
-        if state == -1 then
-            mark = "f"
-        elseif state == 1 or state == true then
-            mark = "r"
-        end
-        local known, open = 0, 0
-        local objectives = clientObjectives(questId)
-        if type(objectives) == "table" then
-            for i = 1, #objectives do
-                local obj = objectives[i]
-                if type(obj) == "table" then
-                    known = known + 1
-                    if not obj.finished then
-                        open = open + 1
-                    end
+local function noteLogQuest(questId, info)
+    local parts = reuse.logParts
+    local state = info and info.isComplete
+    local mark = "o"
+    if state == -1 then
+        mark = "f"
+    elseif state == 1 or state == true then
+        mark = "r"
+    end
+    local known, open = 0, 0
+    local objectives = clientObjectives(questId)
+    if type(objectives) == "table" then
+        for i = 1, #objectives do
+            local obj = objectives[i]
+            if type(obj) == "table" then
+                known = known + 1
+                if not obj.finished then
+                    open = open + 1
                 end
             end
         end
-        if mark == "o" and known > 0 and open == 0 then
-            mark = "r"
-        end
-        parts[#parts + 1] = string.format("%d:%s:%d:%d", questId, mark, known, open)
-    end)
+    end
+    if mark == "o" and known > 0 and open == 0 then
+        mark = "r"
+    end
+    parts[#parts + 1] = string.format("%d:%s:%d:%d", questId, mark, known, open)
+end
+
+function JustLevelData.LogSignature()
+    local parts = reuse.logParts
+    if not parts then
+        parts = {}
+        reuse.logParts = parts
+    end
+    for i = #parts, 1, -1 do
+        parts[i] = nil
+    end
+    eachLog(noteLogQuest)
     table.sort(parts)
     return table.concat(parts, ",")
+end
+
+local genN, genSum, genProg
+
+local function noteLogGeneration(questId, info)
+    genN = genN + 1
+    genSum = genSum + (questId or 0)
+    local state = info and info.isComplete
+    if state == -1 then
+        genProg = genProg + 3
+    elseif state == 1 or state == true then
+        genProg = genProg + 2
+    else
+        genProg = genProg + 1
+    end
+    local objectives = clientObjectives(questId)
+    if type(objectives) == "table" then
+        for i = 1, #objectives do
+            local obj = objectives[i]
+            if type(obj) == "table" then
+                genProg = genProg + (tonumber(obj.numFulfilled) or 0) + (obj.finished and 17 or 0)
+            end
+        end
+    end
+end
+
+-- Cheap log stamp: quest ids, completion, and objective counts. Unchanged
+-- ticks can skip the route walk.
+function JustLevelData.LogGeneration()
+    genN, genSum, genProg = 0, 0, 0
+    eachLog(noteLogGeneration)
+    return genN, genSum, genProg
 end
 
 -- Live quest-log lines for a card. Nil when the log has fewer than two,
@@ -1186,56 +1246,105 @@ end
 -- Update counts on the listed steps from the quest log. Does not rebuild the route.
 -- Returns changed step indexes, whether an objective just finished, and the
 -- indexes that just finished so those cards can turn light green.
+local syncAny, syncAnyCompleted, syncFinished
+
+local function noteFinished(step, index)
+    if step.objectiveDone then
+        return
+    end
+    local max = step.progress and tonumber(step.progress.max)
+    local cur = step.progress and tonumber(step.progress.cur)
+    if max and max > 0 and (not cur or cur < max) then
+        step.progress = { cur = max, max = max }
+    end
+    if step.progress and type(step.detail) == "string" then
+        local detail = JustLevelFilter.ObjectiveDetail(step.detail, step.progress)
+        if detail then
+            step.detail = detail
+        end
+    end
+    step.objectiveDone = true
+    reuse.syncCompleted[index] = true
+    syncAnyCompleted = true
+    reuse.syncChanged[index] = true
+    syncAny = true
+    syncFinished = true
+end
+
+local function syncRow(index, step)
+    local rows = reuse.syncRows
+    local n = (reuse.syncRowN or 0) + 1
+    reuse.syncRowN = n
+    local row = rows[n]
+    if not row then
+        row = {}
+        rows[n] = row
+    end
+    row.index = index
+    row.step = step
+    return row
+end
+
+local function syncList(questId)
+    local byQuest = reuse.syncByQuest
+    local list = byQuest[questId]
+    if list then
+        return list
+    end
+    local lists = reuse.syncLists
+    local n = (reuse.syncListN or 0) + 1
+    reuse.syncListN = n
+    list = lists[n]
+    if not list then
+        list = {}
+        lists[n] = list
+    else
+        for i = #list, 1, -1 do
+            list[i] = nil
+        end
+    end
+    byQuest[questId] = list
+    return list
+end
+
 function JustLevelData.SyncProgress(steps)
     if type(steps) ~= "table" then
         return nil, false, nil
     end
-    local changed = {}
-    local completed = {}
-    local any = false
-    local anyCompleted = false
-    local finished = false
-    local byQuest = {}
+    if not reuse.syncChanged then
+        reuse.syncChanged = {}
+        reuse.syncCompleted = {}
+        reuse.syncByQuest = {}
+        reuse.syncLists = {}
+        reuse.syncRows = {}
+    end
+    clearReuse(reuse.syncChanged)
+    clearReuse(reuse.syncCompleted)
+    clearReuse(reuse.syncByQuest)
+    reuse.syncListN = 0
+    reuse.syncRowN = 0
+    syncAny = false
+    syncAnyCompleted = false
+    syncFinished = false
     for i = 1, #steps do
         local step = steps[i]
         if type(step) == "table" and type(step.questId) == "number" and not step.skipped
             and step.kind ~= "pickup" and step.kind ~= "turnin" and step.kind ~= "enter" then
-            local list = byQuest[step.questId]
-            if not list then
-                list = {}
-                byQuest[step.questId] = list
-            end
-            list[#list + 1] = { index = i, step = step }
+            local list = syncList(step.questId)
+            list[#list + 1] = syncRow(i, step)
         end
     end
 
-    local function noteFinished(step, index)
-        if step.objectiveDone then
-            return
-        end
-        local max = step.progress and tonumber(step.progress.max)
-        local cur = step.progress and tonumber(step.progress.cur)
-        if max and max > 0 and (not cur or cur < max) then
-            step.progress = { cur = max, max = max }
-        end
-        if step.progress and type(step.detail) == "string" then
-            local detail = JustLevelFilter.ObjectiveDetail(step.detail, step.progress)
-            if detail then
-                step.detail = detail
-            end
-        end
-        step.objectiveDone = true
-        completed[index] = true
-        anyCompleted = true
-        changed[index] = true
-        any = true
-        finished = true
-    end
-
-    for questId, list in pairs(byQuest) do
+    for questId, list in pairs(reuse.syncByQuest) do
         local objectives = clientObjectives(questId)
         if type(objectives) == "table" then
-            local used = {}
+            local used = reuse.syncUsed
+            if not used then
+                used = {}
+                reuse.syncUsed = used
+            else
+                clearReuse(used)
+            end
             local wasComplete = true
             for i = 1, #list do
                 if not stepSatisfied(list[i].step) then
@@ -1255,8 +1364,8 @@ function JustLevelData.SyncProgress(steps)
                     if progress then
                         step.progress = progress
                         if progressChanged(before, progress) then
-                            changed[index] = true
-                            any = true
+                            reuse.syncChanged[index] = true
+                            syncAny = true
                         end
                     end
                     if type(obj.text) == "string" and obj.text ~= "" then
@@ -1267,8 +1376,8 @@ function JustLevelData.SyncProgress(steps)
                             step.detail = obj.text
                         end
                         if step.detail ~= beforeDetail then
-                            changed[index] = true
-                            any = true
+                            reuse.syncChanged[index] = true
+                            syncAny = true
                         end
                     end
                     if not wasSatisfied and (obj.finished or stepSatisfied(step)) then
@@ -1289,22 +1398,22 @@ function JustLevelData.SyncProgress(steps)
                     local step = list[i].step
                     local had = type(step.questObjectives) == "table"
                     if had and JustLevelFilter.ObjectiveLinesStamp(step.questObjectives) ~= stamp then
-                        changed[list[i].index] = true
-                        any = true
+                        reuse.syncChanged[list[i].index] = true
+                        syncAny = true
                     elseif not had then
                         -- First time the log publishes the rest of the quest.
                         -- Refresh the card without flashing it as new progress.
-                        any = true
+                        syncAny = true
                     end
                     step.questObjectives = lines
                 end
             end
         end
     end
-    if not any then
-        return nil, finished, nil
+    if not syncAny then
+        return nil, syncFinished, nil
     end
-    return changed, finished, anyCompleted and completed or nil
+    return reuse.syncChanged, syncFinished, syncAnyCompleted and reuse.syncCompleted or nil
 end
 
 local function triggerPlaces(questId)
@@ -1530,14 +1639,18 @@ function JustLevelData.PlaceOf(step, origin)
     end
     if type(step.map) == "number" and step.map > 0
         and type(step.x) == "number" and type(step.y) == "number" then
-        return {
-            map = step.map,
-            x = step.x,
-            y = step.y,
-            title = stepTitle(step),
-            source = "step",
-            npcId = step.npcId,
-        }
+        local place = JustLevelData.placeScratch
+        if not place then
+            place = {}
+            JustLevelData.placeScratch = place
+        end
+        place.map = step.map
+        place.x = step.x
+        place.y = step.y
+        place.title = stepTitle(step)
+        place.source = "step"
+        place.npcId = step.npcId
+        return place
     end
     origin = origin or playerOrigin()
     local npcId = step.npcId
@@ -1563,14 +1676,18 @@ function JustLevelData.PlaceOf(step, origin)
         return nil
     end
     applyPlace(step, place, inside)
-    return {
-        map = step.map,
-        x = step.x,
-        y = step.y,
-        title = stepTitle(step),
-        source = source or "resolved",
-        npcId = step.npcId,
-    }
+    local resolved = JustLevelData.placeScratch
+    if not resolved then
+        resolved = {}
+        JustLevelData.placeScratch = resolved
+    end
+    resolved.map = step.map
+    resolved.x = step.x
+    resolved.y = step.y
+    resolved.title = stepTitle(step)
+    resolved.source = source or "resolved"
+    resolved.npcId = step.npcId
+    return resolved
 end
 
 local function finishStep(step, count)
@@ -2410,6 +2527,25 @@ local function itemIdFromValues(values)
 end
 
 -- Backpack and equipped bags. Bank slots are not bags you are carrying.
+local function packItemInfo(ok, ...)
+    if not ok then
+        return nil
+    end
+    local packed = reuse.infoPack
+    if not packed then
+        packed = {}
+        reuse.infoPack = packed
+    end
+    local n = select("#", ...)
+    for i = 1, n do
+        packed[i] = select(i, ...)
+    end
+    for i = n + 1, #packed do
+        packed[i] = nil
+    end
+    return packed
+end
+
 local function eachHeldItem(fn)
     local slotsFn = (C_Container and C_Container.GetContainerNumSlots) or GetContainerNumSlots
     if type(slotsFn) ~= "function" then
@@ -2441,9 +2577,8 @@ local function eachHeldItem(fn)
                 end
             end
             if not id and type(infoFn) == "function" then
-                local packed = { pcall(infoFn, bag, slot) }
-                if packed[1] then
-                    table.remove(packed, 1)
+                local packed = packItemInfo(pcall(infoFn, bag, slot))
+                if packed then
                     id = itemIdFromValues(packed)
                 end
             end
@@ -2464,22 +2599,45 @@ local function itemNameOf(itemId)
 end
 
 -- questId -> { id, name } for a quest-starting item currently in the bags.
-local function heldStarters()
-    local map = {}
-    if not ensureItemStarts() or type(itemQuestByItem) ~= "table" then
-        return map
+local function noteHeldItem(itemId)
+    local questId = itemQuestByItem[itemId]
+    local map = reuse.heldMap
+    if type(questId) ~= "number" or questId <= 0 or map[questId] then
+        return
     end
-    eachHeldItem(function(itemId)
-        local questId = itemQuestByItem[itemId]
-        if type(questId) == "number" and questId > 0 and not map[questId] then
-            map[questId] = { id = itemId, name = itemNameOf(itemId) }
-        end
-    end)
-    return map
+    local items = reuse.heldItems
+    local item = items[questId]
+    if not item then
+        item = {}
+        items[questId] = item
+    end
+    item.id = itemId
+    item.name = itemNameOf(itemId)
+    map[questId] = item
+end
+
+local function heldStarters()
+    if not reuse.heldMap then
+        reuse.heldMap = {}
+        reuse.heldItems = {}
+    end
+    clearReuse(reuse.heldMap)
+    if not ensureItemStarts() or type(itemQuestByItem) ~= "table" then
+        return reuse.heldMap
+    end
+    eachHeldItem(noteHeldItem)
+    return reuse.heldMap
 end
 
 local function stampHeld(held)
-    local ids = {}
+    local ids = reuse.heldIds
+    if not ids then
+        ids = {}
+        reuse.heldIds = ids
+    end
+    for i = #ids, 1, -1 do
+        ids[i] = nil
+    end
     for _, item in pairs(held) do
         if type(item) == "table" and type(item.id) == "number" then
             ids[#ids + 1] = item.id

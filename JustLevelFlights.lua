@@ -953,15 +953,23 @@ function JustLevelFlights.PaintSuggestion(steps)
     return showMark(pick)
 end
 
+local clockSec
+local clockText
+
 function JustLevelFlights.Clock(seconds)
     seconds = tonumber(seconds) or 0
     if seconds < 0 then
         seconds = 0
     end
     seconds = math.floor(seconds + 0.5)
+    if seconds == clockSec and clockText then
+        return clockText
+    end
+    clockSec = seconds
     local mins = math.floor(seconds / 60)
     local secs = seconds - mins * 60
-    return string.format("%02d:%02d", mins, secs)
+    clockText = string.format("%02d:%02d", mins, secs)
+    return clockText
 end
 
 local function taxiSpeed()
@@ -987,6 +995,14 @@ local function taxiPathsReady()
         and type(C_TaxiMap.GetTaxiPathWaypoints) == "function"
 end
 
+local pathKeyParts = { "", ":", "" }
+
+local function pathKey(fromId, toId)
+    pathKeyParts[1] = fromId
+    pathKeyParts[3] = toId
+    return table.concat(pathKeyParts)
+end
+
 local function loadPathIds()
     if pathIds then
         return pathIds
@@ -1009,8 +1025,8 @@ local function loadPathIds()
         if pathId == nil then
             pathId = path.id
         end
-        if fromId and toId and pathId ~= nil and index[fromId .. ":" .. toId] == nil then
-            index[fromId .. ":" .. toId] = pathId
+        if fromId and toId and pathId ~= nil and index[pathKey(fromId, toId)] == nil then
+            index[pathKey(fromId, toId)] = pathId
         end
     end
     if paths[1] ~= nil then
@@ -1055,23 +1071,38 @@ end
 -- Fraction of a path the gryphon has flown, from a world position.
 -- The straight line between the roosts is shorter, so half of that line
 -- is not half the flight.
-function JustLevelFlights.PathFraction(points, x, y)
-    x, y = tonumber(x), tonumber(y)
-    if not x or not y or type(points) ~= "table" then
-        return nil
+local fractionVerts = {}
+
+local function buildPathVerts(points, dest)
+    local n = 0
+    if type(points) ~= "table" then
+        return 0
     end
-    local verts = {}
     for i = 1, #points do
         local point = points[i]
         local vx = type(point) == "table" and tonumber(point.x) or nil
         local vy = type(point) == "table" and tonumber(point.y) or nil
         if vx and vy then
-            local prev = verts[#verts]
+            local prev = dest[n]
             if not prev or (vx - prev.x) ^ 2 + (vy - prev.y) ^ 2 > 0.01 then
-                verts[#verts + 1] = { x = vx, y = vy }
+                n = n + 1
+                local row = dest[n]
+                if not row then
+                    row = {}
+                    dest[n] = row
+                end
+                row.x = vx
+                row.y = vy
             end
         end
     end
+    for i = n + 1, #dest do
+        dest[i] = nil
+    end
+    return n
+end
+
+local function projectVerts(verts, x, y)
     if #verts < 2 then
         return nil
     end
@@ -1114,13 +1145,22 @@ function JustLevelFlights.PathFraction(points, x, y)
     return fraction, bestAlong, total, math.sqrt(bestDist)
 end
 
+function JustLevelFlights.PathFraction(points, x, y)
+    x, y = tonumber(x), tonumber(y)
+    if not x or not y or type(points) ~= "table" then
+        return nil
+    end
+    buildPathVerts(points, fractionVerts)
+    return projectVerts(fractionVerts, x, y)
+end
+
 local function pointsBetween(fromId, toId)
     local ids = loadPathIds()
     if not ids then
         return nil
     end
     pathPoints = pathPoints or {}
-    local key = fromId .. ":" .. toId
+    local key = pathKey(fromId, toId)
     local cached = pathPoints[key]
     if cached ~= nil then
         return cached or nil
@@ -1545,6 +1585,9 @@ end
 
 local notedHop
 local ride
+local rideSample = {}
+local hopInfo = {}
+local hopSampleAt = 0
 local hopRow
 local hopMode
 local arriveAt
@@ -1629,6 +1672,10 @@ function JustLevelFlights.Takeoff(name, route)
         points = points,
         started = (GetTime and GetTime()) or 0,
     }
+    if type(points) == "table" then
+        ride.verts = {}
+        buildPathVerts(points, ride.verts)
+    end
     arriveAt = nil
     return ride
 end
@@ -1683,9 +1730,13 @@ function JustLevelFlights.RideProgress(now)
     -- Once the gryphon has left any other roost, the bar follows the path.
     -- A clock based on the straight line reaches the end too soon.
     if not ride.timed and type(ride.points) == "table" then
+        if not ride.verts then
+            ride.verts = {}
+            buildPathVerts(ride.points, ride.verts)
+        end
         local x, y = airPosition()
         if x then
-            local _, along, pathYards, off = JustLevelFlights.PathFraction(ride.points, x, y)
+            local _, along, pathYards, off = projectVerts(ride.verts, x, y)
             if along and pathYards and pathYards > 0 and off and off <= 250 then
                 if not ride.along or along > ride.along then
                     ride.along = along
@@ -1710,14 +1761,13 @@ function JustLevelFlights.RideProgress(now)
             end
         end
     end
-    return {
-        elapsed = elapsed,
-        remaining = remaining,
-        clock = JustLevelFlights.Clock(remaining),
-        progress = progress,
-        total = total,
-        ride = ride,
-    }
+    rideSample.elapsed = elapsed
+    rideSample.remaining = remaining
+    rideSample.clock = JustLevelFlights.Clock(remaining)
+    rideSample.progress = progress
+    rideSample.total = total
+    rideSample.ride = ride
+    return rideSample
 end
 
 -- Pixel width of the fill on the flight card. The bar is inset four
@@ -1883,11 +1933,21 @@ local function paintHop(row, mode)
     end
 end
 
+local function setLine(row, key, fs, text)
+    text = text or ""
+    if row[key] == text then
+        return
+    end
+    row[key] = text
+    fs:SetText(text)
+end
+
 local function placeHopBar(row, progress, active)
     if not row or not row.bar then
         return
     end
     if not active then
+        row.lastFill = nil
         row.bar:Hide()
         if row.track then
             row.track:Hide()
@@ -1907,10 +1967,18 @@ local function placeHopBar(row, progress, active)
     -- The right edge is this fraction of the track. SetWidth on a texture
     -- anchored to the track was reaching the end before the flight did.
     local fill = JustLevelFlights.RideBarWidth(span + 8, progress)
-    if fill <= 0 then
-        row.bar:Hide()
+    local pixels = math.floor(fill + 0.5)
+    if pixels <= 0 then
+        if row.lastFill ~= 0 then
+            row.bar:Hide()
+            row.lastFill = 0
+        end
         return
     end
+    if row.lastFill == pixels and row.bar:IsShown() then
+        return
+    end
+    row.lastFill = pixels
     row.bar:ClearAllPoints()
     row.bar:SetPoint("TOPLEFT", row.track, "TOPLEFT", 0, 0)
     row.bar:SetPoint("BOTTOMRIGHT", row.track, "BOTTOMLEFT", fill, 0)
@@ -1918,16 +1986,16 @@ local function placeHopBar(row, progress, active)
 end
 
 local function fillHop(row, info)
-    row.title:SetText(info.title or "Fly")
+    setLine(row, "titleText", row.title, info.title or "Fly")
     local origin = info.origin
     if type(origin) == "string" and origin ~= "" then
-        row.origin:SetText("from " .. origin)
+        setLine(row, "originText", row.origin, "from " .. origin)
     else
-        row.origin:SetText("")
+        setLine(row, "originText", row.origin, "")
     end
-    row.status:SetText(info.status or "")
-    row.clockLabel:SetText(info.label or "")
-    row.clock:SetText(info.clock or "")
+    setLine(row, "statusText", row.status, info.status or "")
+    setLine(row, "labelText", row.clockLabel, info.label or "")
+    setLine(row, "clockText", row.clock, info.clock or "")
     row.tipTitle = info.title
     local tip = info.origin and ("from " .. info.origin) or ""
     if type(info.reason) == "string" and info.reason ~= "" and info.reason ~= info.title then
@@ -1939,6 +2007,18 @@ local function fillHop(row, info)
     end
     row.tip = tip ~= "" and tip or nil
     placeHopBar(row, info.progress, info.bar)
+end
+
+local function useHopInfo(title, origin, reason, status, label, clock, progress, bar)
+    hopInfo.title = title
+    hopInfo.origin = origin
+    hopInfo.reason = reason
+    hopInfo.status = status
+    hopInfo.label = label
+    hopInfo.clock = clock
+    hopInfo.progress = progress
+    hopInfo.bar = bar
+    return hopInfo
 end
 
 local function showHopRow()
@@ -2000,16 +2080,17 @@ function JustLevelFlights.ShowHop(parent, steps, origin, faction, class, cache)
     if row.icon then
         row.icon:SetAlpha(1)
     end
-    fillHop(row, {
-        title = hop.title,
-        origin = hop.origin,
-        reason = hop.reason,
-        status = "Ready",
-        label = "Duration",
-        clock = hop.clock,
-        progress = 0,
-    })
+    row.iconGrounded = true
+    fillHop(row, useHopInfo(hop.title, hop.origin, hop.reason, "Ready", "Duration", hop.clock, 0, nil))
     showHopRow()
+    return true
+end
+
+local function sampleDue(now)
+    if now - hopSampleAt < 0.1 then
+        return false
+    end
+    hopSampleAt = now
     return true
 end
 
@@ -2039,6 +2120,17 @@ function JustLevelFlights.TickHop()
         end
         return true
     end
+    if hopMode == "flying" then
+        if row.icon and row.icon.SetAlpha then
+            local pulse = 0.72 + 0.28 * math.abs(math.sin(now * 3))
+            row.icon:SetAlpha(pulse)
+        end
+        if not sampleDue(now) then
+            return true
+        end
+    elseif not sampleDue(now) then
+        return true
+    end
     if not JustLevelFlights.OnTaxi() then
         if hopMode == "flying" then
             arriveAt = now
@@ -2046,21 +2138,18 @@ function JustLevelFlights.TickHop()
             paintHop(row, "arrived")
             local progress = JustLevelFlights.RideProgress(now)
             local info = ride or {}
-            fillHop(row, {
-                title = info.title,
-                origin = info.origin,
-                reason = info.reason,
-                status = "Arrived",
-                label = "Remaining",
-                clock = "00:00",
-                progress = 1,
-                bar = progress and (tonumber(progress.total) or 0) > 0,
-            })
-        elseif row.icon then
+            hopInfo.label = "Remaining"
+            fillHop(row, useHopInfo(
+                info.title, info.origin, info.reason, "Arrived", hopInfo.label, "00:00", 1,
+                progress and (tonumber(progress.total) or 0) > 0
+            ))
+        elseif row.icon and not row.iconGrounded then
             row.icon:SetAlpha(1)
+            row.iconGrounded = true
         end
         return true
     end
+    row.iconGrounded = nil
     if not ride and notedHop then
         JustLevelFlights.Takeoff(notedHop.destName or notedHop.dest)
     end
@@ -2072,19 +2161,12 @@ function JustLevelFlights.TickHop()
         hopMode = "flying"
         paintHop(row, "flying")
     end
-    if row.icon and row.icon.SetAlpha then
-        local pulse = 0.72 + 0.28 * math.abs(math.sin(now * 3))
-        row.icon:SetAlpha(pulse)
-    end
-    fillHop(row, {
-        title = ride.title,
-        origin = ride.origin,
-        reason = ride.reason,
-        status = "In flight",
-        label = "Remaining",
-        clock = progress and progress.clock or "00:00",
-        progress = progress and progress.progress or 0,
-        bar = progress and (tonumber(progress.total) or 0) > 0,
-    })
+    hopInfo.label = "Remaining"
+    fillHop(row, useHopInfo(
+        ride.title, ride.origin, ride.reason, "In flight", hopInfo.label,
+        progress and progress.clock or "00:00",
+        progress and progress.progress or 0,
+        progress and (tonumber(progress.total) or 0) > 0
+    ))
     return true
 end

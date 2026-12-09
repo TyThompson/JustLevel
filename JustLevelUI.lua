@@ -8,6 +8,35 @@ local onGuide, onSkip, onChanged
 local pane, picker, itemButton, targetPane
 local rows = {}
 local targetButtons = {}
+-- One table. This file is at Lua's limit of 200 locals in the main chunk.
+local card = {
+    green = { 0.36, 0.62, 0.40, 0.96 },
+    fill = { 0.07, 0.22, 0.17, 0.96 },
+    border = { 0.31, 0.78, 0.58 },
+    detail = { 0.55, 0.55, 0.55 },
+    amber = { 1, 0.75, 0.28 },
+    emerald = { 0.45, 0.93, 0.72 },
+    path = "Interface\\AddOns\\JustLevel\\JustLevelIcons",
+    size = 20,
+    center = 16,
+    textLeft = 32,
+    plates = {},
+    sample = {},
+    shownRows = {},
+    heights = {},
+    slots = {},
+    blinkKeys = {
+        { 0, 0 },
+        { 0.18, 0.72 },
+        { 0.38, 0.08 },
+        { 0.62, 0.58 },
+        { 1, 0 },
+    },
+    killSnap = { names = {}, progress = {}, done = {}, away = true, count = 0 },
+}
+for plateIndex = 1, 40 do
+    card.plates[plateIndex] = "nameplate" .. plateIndex
+end
 local cycleButton
 local cycleSig
 local syncCycleTarget
@@ -133,12 +162,22 @@ local function paint(frame, r, g, b, a)
     end
     local border = 0.95
     if partOfQuestLog(frame) then
-        logPaint[frame] = { r, g, b, a }
+        local stored = logPaint[frame]
+        if not stored then
+            stored = {}
+            logPaint[frame] = stored
+        end
+        stored[1], stored[2], stored[3], stored[4] = r, g, b, a
         local transparency = db and db.transparency
         a = JustLevelUI.BackdropAlpha(a, transparency)
         border = JustLevelUI.BackdropAlpha(border, transparency)
     elseif partOfTargetWindow(frame) then
-        targetPaint[frame] = { r, g, b, a }
+        local stored = targetPaint[frame]
+        if not stored then
+            stored = {}
+            targetPaint[frame] = stored
+        end
+        stored[1], stored[2], stored[3], stored[4] = r, g, b, a
         local transparency = db and db.targetTransparency
         a = JustLevelUI.BackdropAlpha(a, transparency)
         border = JustLevelUI.BackdropAlpha(border, transparency)
@@ -1492,7 +1531,15 @@ refreshTabs = function()
     end
     local fullWidth = paneWidth - TAB_LEFT - TAB_RIGHT
     local gap = tabButtons.drag.gap
-    local widths = {}
+    local widths = tabButtons.drag.widths
+    if not widths then
+        widths = {}
+        tabButtons.drag.widths = widths
+    else
+        for i = #widths, 1, -1 do
+            widths[i] = nil
+        end
+    end
     for i = 1, #tabs do
         local guide = JustLevelGuides.ById(tabs[i])
         widths[i] = JustLevelUI.TabWidth(guide.name or tabs[i], guide.icon, rewardIcon(guide))
@@ -1712,7 +1759,15 @@ function tabButtons.drag.applyDrop(cursorX)
     if not fromIndex then
         return "missing"
     end
-    local widths = {}
+    local widths = tabButtons.drag.widths
+    if not widths then
+        widths = {}
+        tabButtons.drag.widths = widths
+    else
+        for i = #widths, 1, -1 do
+            widths[i] = nil
+        end
+    end
     for i = 1, #tabs do
         local guide = JustLevelGuides.ById(tabs[i])
         widths[i] = JustLevelUI.TabWidth(guide.name or tabs[i], guide.icon, rewardIcon(guide))
@@ -2308,7 +2363,19 @@ local function layout()
         questScroll:SetPoint("BOTTOMRIGHT", pane, "BOTTOMRIGHT", -26, bottom)
     end
     if questContent then
-        local shownRows, heights, slots = {}, {}, {}
+        local shownRows, heights, slots = card.shownRows, card.heights, card.slots
+        local scratchCount = #shownRows
+        if #heights > scratchCount then
+            scratchCount = #heights
+        end
+        if #slots > scratchCount then
+            scratchCount = #slots
+        end
+        for i = scratchCount, 1, -1 do
+            shownRows[i] = nil
+            heights[i] = nil
+            slots[i] = nil
+        end
         for i = 1, #rows do
             local row = rows[i]
             if row:IsShown() then
@@ -2531,7 +2598,7 @@ local function unitForPortrait(name, prefer)
         return "mouseover"
     end
     for i = 1, 40 do
-        local unit = "nameplate" .. i
+        local unit = card.plates[i]
         if UnitExists(unit) and UnitName(unit) == name then
             return unit
         end
@@ -2561,60 +2628,67 @@ local function portraitDisplay(name, npcId)
     return nil
 end
 
+function card.portraitNpc(creatureName, id)
+    id = tonumber(id)
+    if id and id > 0 then
+        return id
+    end
+    if JustLevel and JustLevel.LookupPortrait then
+        local known = JustLevel.LookupPortrait(creatureName, id)
+        if known and known.npc then
+            return known.npc
+        end
+    end
+    return nil
+end
+
+function card.showCreature(button, npc)
+    local model = button.model
+    npc = tonumber(npc)
+    if not model or not npc or npc <= 0 or type(model.SetCreature) ~= "function" then
+        return false
+    end
+    if button.modelNpc ~= npc or not model:IsShown() then
+        model:Show()
+        local ok = pcall(model.SetCreature, model, npc)
+        if not ok then
+            model:Hide()
+            return false
+        end
+        button.modelNpc = npc
+        if model.SetPortraitZoom then
+            pcall(model.SetPortraitZoom, model, 0.8)
+        end
+    end
+    model:Show()
+    return true
+end
+
+function card.hideCreature(button)
+    if button.model then
+        button.model:Hide()
+    end
+    button.modelNpc = nil
+end
+
+function card.faceShown(button)
+    local portrait = button.portrait
+    if portrait and portrait:IsShown() then
+        return true
+    end
+    return button.model and button.model:IsShown() and true or false
+end
+
 local function applyPortrait(button, name, unit, npcId)
     local portrait = button.portrait
     if not portrait then
         return
     end
-    local function portraitNpc(creatureName, id)
-        id = tonumber(id)
-        if id and id > 0 then
-            return id
-        end
-        if JustLevel and JustLevel.LookupPortrait then
-            local known = JustLevel.LookupPortrait(creatureName, id)
-            if known and known.npc then
-                return known.npc
-            end
-        end
-        return nil
-    end
-    local function showCreature(npc)
-        local model = button.model
-        npc = tonumber(npc)
-        if not model or not npc or npc <= 0 or type(model.SetCreature) ~= "function" then
-            return false
-        end
-        if button.modelNpc ~= npc or not model:IsShown() then
-            model:Show()
-            local ok = pcall(model.SetCreature, model, npc)
-            if not ok then
-                model:Hide()
-                return false
-            end
-            button.modelNpc = npc
-            if model.SetPortraitZoom then
-                pcall(model.SetPortraitZoom, model, 0.8)
-            end
-        end
-        model:Show()
-        return true
-    end
-    local function hideCreature()
-        if button.model then
-            button.model:Hide()
-        end
-        button.modelNpc = nil
-    end
-    local function faceShown()
-        if portrait and portrait:IsShown() then
-            return true
-        end
-        return button.model and button.model:IsShown() and true or false
-    end
-    local was = faceShown()
+    local was = card.faceShown(button)
     local show = false
-    if unit and UnitExists and UnitExists(unit) then
+    if unit and button.portraitUnit == unit and button.portraitName == name and portrait:IsShown() then
+        show = true
+    elseif unit and UnitExists and UnitExists(unit) then
         if JustLevel and JustLevel.NotePortrait then
             JustLevel.NotePortrait(name, unit, npcId)
         end
@@ -2624,6 +2698,7 @@ local function applyPortrait(button, name, unit, npcId)
             show = ok and true or false
             if show then
                 button.portraitDisplay = nil
+                button.portraitUnit = unit
             end
         end
     end
@@ -2642,21 +2717,26 @@ local function applyPortrait(button, name, unit, npcId)
     end
     if show then
         portrait:Show()
-        hideCreature()
+        card.hideCreature(button)
         button.portraitName = name
-    elseif button.mode ~= "kill" and showCreature(portraitNpc(name, npcId)) then
+        if not unit then
+            button.portraitUnit = nil
+        end
+    elseif button.mode ~= "kill" and card.showCreature(button, card.portraitNpc(name, npcId)) then
         portrait:Hide()
         button.portraitName = name
+        button.portraitUnit = nil
         show = true
     elseif button.portraitName == name and was then
         show = true
     else
         portrait:Hide()
-        hideCreature()
+        card.hideCreature(button)
         button.portraitName = nil
         button.portraitDisplay = nil
+        button.portraitUnit = nil
     end
-    if was == faceShown() then
+    if was == card.faceShown(button) then
         if show then
             portrait:SetWidth(button:GetHeight() or 36)
             if button.model and button.model:IsShown() then
@@ -2685,6 +2765,7 @@ local function refreshTargetPortraits(board)
             button.modelNpc = nil
             button.portraitName = nil
             button.portraitDisplay = nil
+            button.portraitUnit = nil
         else
             local name = button.killName
             if type(name) ~= "string" or name == "" then
@@ -2696,19 +2777,91 @@ local function refreshTargetPortraits(board)
     end
 end
 
-local function killSignature(state)
-    if not state or not state.inArea then
-        return "away"
+function card.boardMatches(board)
+    if killSigCache == nil then
+        return false
     end
-    local parts = {}
-    local names = state.names or {}
-    local progressByName = state.progressByName or {}
+    local snap = card.killSnap
+    if not board or not board.inArea then
+        return snap.away == true
+    end
+    local names = board.names or {}
+    if snap.away or snap.count ~= #names then
+        return false
+    end
+    local progressByName = board.progressByName or {}
+    local doneByName = board.doneByName or {}
     for i = 1, #names do
         local name = names[i]
-        parts[#parts + 1] = name .. "=" .. (progressByName[name] or "")
+        if snap.names[i] ~= name then
+            return false
+        end
+        if snap.progress[name] ~= (progressByName[name] or "") then
+            return false
+        end
+        if snap.done[name] ~= (doneByName[name] and true or false) then
+            return false
+        end
     end
-    local targetName = UnitName and UnitName("target") or ""
-    return table.concat(parts, ",") .. "|" .. (targetName or "")
+    return true
+end
+
+function card.rememberBoard(board)
+    local snap = card.killSnap
+    for key in pairs(snap.progress) do
+        snap.progress[key] = nil
+    end
+    for key in pairs(snap.done) do
+        snap.done[key] = nil
+    end
+    for i = #snap.names, 1, -1 do
+        snap.names[i] = nil
+    end
+    if not board or not board.inArea then
+        snap.away = true
+        snap.count = 0
+    else
+        snap.away = false
+        local names = board.names or {}
+        local progressByName = board.progressByName or {}
+        local doneByName = board.doneByName or {}
+        snap.count = #names
+        for i = 1, #names do
+            local name = names[i]
+            snap.names[i] = name
+            snap.progress[name] = progressByName[name] or ""
+            snap.done[name] = doneByName[name] and true or false
+        end
+    end
+    killSigCache = true
+end
+
+function card.portraitsStale(board)
+    for i = 1, #targetButtons do
+        local button = targetButtons[i]
+        if button:IsShown() then
+            local name = button.killName
+            if type(name) ~= "string" or name == "" then
+                name = button.nameText and button.nameText:GetText()
+            end
+            local row = board and name and board.byName and board.byName[name]
+            local unit = unitForPortrait(name, row and row.unit)
+            if button.portraitUnit ~= unit or button.portraitName ~= name then
+                return true
+            end
+            if unit then
+                if not (button.portrait and button.portrait:IsShown()) then
+                    return true
+                end
+            else
+                local display = portraitDisplay(name, button.npcId)
+                if button.portraitDisplay ~= display then
+                    return true
+                end
+            end
+        end
+    end
+    return false
 end
 
 local function paintKillCounts(board)
@@ -2780,8 +2933,13 @@ local function applySecure()
         step = shown[1]
     end
     local board
-    if JustLevel and JustLevel.CampTargetBoard then
+    if JustLevel and JustLevel.campSteps == shown then
+        board = JustLevel.campBoard
+    elseif JustLevel and JustLevel.CampTargetBoard then
         board = JustLevel.CampTargetBoard(shown)
+        if JustLevel.PublishCamp then
+            JustLevel.PublishCamp(board, shown)
+        end
     end
     campBoard = board
     if board and board.inArea then
@@ -2872,7 +3030,7 @@ local function applySecure()
     end
     JustLevelUI.PaintTargetSelection()
     refreshTargetPortraits(board)
-    killSigCache = killSignature(board)
+    card.rememberBoard(board)
     if itemButton then
         if step and step.item and step.item.name then
             itemButton:SetAttribute("type", "item")
@@ -3314,13 +3472,7 @@ end
 
 -- Double flash on the card. Progress is 0 to 1 across the blink.
 function JustLevelUI.BlinkAlpha(progress)
-    local keys = {
-        { 0, 0 },
-        { 0.18, 0.72 },
-        { 0.38, 0.08 },
-        { 0.62, 0.58 },
-        { 1, 0 },
-    }
+    local keys = card.blinkKeys
     progress = tonumber(progress) or 0
     if progress <= 0 or progress >= 1 then
         return 0
@@ -3388,34 +3540,24 @@ function JustLevelUI.CompleteSample(elapsed)
     elseif phase == "done" then
         alpha = 0
     end
-    return {
-        phase = phase,
-        check = check,
-        scale = JustLevelUI.IconPopScale(check),
-        blink = blink,
-        alpha = alpha,
-    }
+    local sample = card.sample
+    sample.phase = phase
+    sample.check = check
+    sample.scale = JustLevelUI.IconPopScale(check)
+    sample.blink = blink
+    sample.alpha = alpha
+    return sample
 end
-
--- One table. This file is at Lua's limit of 200 locals in the main chunk.
-local card = {
-    green = { 0.36, 0.62, 0.40, 0.96 },
-    fill = { 0.07, 0.22, 0.17, 0.96 },
-    border = { 0.31, 0.78, 0.58 },
-    detail = { 0.55, 0.55, 0.55 },
-    amber = { 1, 0.75, 0.28 },
-    emerald = { 0.45, 0.93, 0.72 },
-    path = "Interface\\AddOns\\JustLevel\\JustLevelIcons",
-    size = 20,
-    center = 16,
-    textLeft = 32,
-}
 
 function card.glyph(tex, scale)
     if not tex then
         return
     end
     scale = tonumber(scale) or 1
+    if tex.justLevelScale == scale then
+        return
+    end
+    tex.justLevelScale = scale
     local inset = (1 - scale) * (card.size * 0.5)
     tex:ClearAllPoints()
     tex:SetPoint("TOPLEFT", inset, -inset)
@@ -3520,6 +3662,43 @@ function card.apply(row, elapsed)
     return sample.phase ~= "done"
 end
 
+function card.trackSlide(self, delta)
+    if self.completeToken ~= self.completeWatch or not self.sliding then
+        return
+    end
+    self.slideElapsed = (self.slideElapsed or 0) + (tonumber(delta) or 0)
+    local duration = JustLevelUI.COMPLETE_SLIDE
+    if not duration or duration <= 0 then
+        duration = 0.36
+    end
+    local moved = JustLevelUI.SlideEase(self.slideElapsed / duration)
+    self.slot = 1 - moved
+    if layout then
+        layout()
+    end
+    if self.slideElapsed >= duration then
+        self.slot = 0
+        self.sliding = nil
+        self:SetScript("OnUpdate", nil)
+        card.release(self)
+        self:Hide()
+        if layout then
+            layout()
+        end
+    end
+end
+
+function card.trackComplete(self, delta)
+    if self.completeToken ~= self.completeWatch then
+        return
+    end
+    self.completeElapsed = (self.completeElapsed or 0) + (tonumber(delta) or 0)
+    if not card.apply(self, self.completeElapsed) then
+        self.completing = nil
+        card.closeSlot(self)
+    end
+end
+
 function card.closeSlot(row)
     if not row or not row.SetScript or row.sliding then
         return
@@ -3529,32 +3708,8 @@ function card.closeSlot(row)
     row.sliding = true
     row.slot = 1
     row.slideElapsed = 0
-    local token = row.completeToken
-    row:SetScript("OnUpdate", function(self, delta)
-        if self.completeToken ~= token or not self.sliding then
-            return
-        end
-        self.slideElapsed = (self.slideElapsed or 0) + (tonumber(delta) or 0)
-        local duration = JustLevelUI.COMPLETE_SLIDE
-        if not duration or duration <= 0 then
-            duration = 0.36
-        end
-        local moved = JustLevelUI.SlideEase(self.slideElapsed / duration)
-        self.slot = 1 - moved
-        if layout then
-            layout()
-        end
-        if self.slideElapsed >= duration then
-            self.slot = 0
-            self.sliding = nil
-            self:SetScript("OnUpdate", nil)
-            card.release(self)
-            self:Hide()
-            if layout then
-                layout()
-            end
-        end
-    end)
+    row.completeWatch = row.completeToken
+    row:SetScript("OnUpdate", card.trackSlide)
 end
 
 function card.begin(row)
@@ -3562,22 +3717,13 @@ function card.begin(row)
         return
     end
     row.completeToken = (row.completeToken or 0) + 1
-    local token = row.completeToken
+    row.completeWatch = row.completeToken
     row.completing = true
     row.sliding = nil
     row.slot = nil
-    local elapsed = 0
+    row.completeElapsed = 0
     card.apply(row, 0)
-    row:SetScript("OnUpdate", function(self, delta)
-        if self.completeToken ~= token then
-            return
-        end
-        elapsed = elapsed + (tonumber(delta) or 0)
-        if not card.apply(self, elapsed) then
-            self.completing = nil
-            card.closeSlot(self)
-        end
-    end)
+    row:SetScript("OnUpdate", card.trackComplete)
 end
 
 function card.paintDone(row)
@@ -3672,18 +3818,29 @@ function JustLevelUI.RefreshKillWindow()
     if not JustLevel or not JustLevel.CampTargetBoard then
         return
     end
-    local board = JustLevel.CampTargetBoard(shown)
-    refreshTargetPortraits(board)
-    local sig = killSignature(board)
-    if sig == killSigCache then
+    local board
+    if JustLevel.campSteps == shown then
+        board = JustLevel.campBoard
+    else
+        board = JustLevel.CampTargetBoard(shown)
+        if JustLevel.PublishCamp then
+            JustLevel.PublishCamp(board, shown)
+        end
+    end
+    if card.boardMatches(board) then
+        if card.portraitsStale(board) then
+            refreshTargetPortraits(board)
+        end
         return
     end
     if combatLocked() then
         campBoard = board
         paintKillCounts(board)
         secureDirty = true
+        refreshTargetPortraits(board)
         return
     end
+    campBoard = board
     applySecure()
 end
 
