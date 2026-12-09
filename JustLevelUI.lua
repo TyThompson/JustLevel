@@ -5710,6 +5710,8 @@ end
 
 -- A selectable copy of one debug report. CopyToClipboard is protected here,
 -- same as the Wowhead address, so the text sits in an edit box.
+-- The window stays up until the close button or Escape. A later chat line
+-- does not hide it; only another explicit open replaces the text.
 function JustLevelUI.ShowDebugCopy(text)
     if type(text) ~= "string" then
         text = ""
@@ -7481,7 +7483,7 @@ function JustLevelUI.BuildOptions()
 
     local debugLabel = sectionUnder(fadeHint, "Debug")
     local timing = placeCheck(debugLabel, "Recalculation timing", "debug", -4, CHECK_NUDGE, true)
-    hintUnder(timing, "Each score prints its name and how long that slice took. Click [copy] for the route and the timing. Off until you turn it on here. /jl debug toggles the same switch.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
+    hintUnder(timing, "Each score prints its name and how long that slice took. Click [copy] for the route and the timing. /jl debug copy opens the latest report after that line scrolls away. Off until you turn it on here. /jl debug toggles the same switch.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
 
     panel:SetScript("OnShow", function()
         JustLevelUI.SyncOptions()
