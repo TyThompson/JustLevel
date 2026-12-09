@@ -1193,9 +1193,32 @@ function JustLevelFlights.RoutePoints(route)
     return points
 end
 
+-- Seconds in the air, timed on the gryphon. Taxi speed along the straight
+-- line cuts through the mountain and finishes while the flight is still up.
+-- Ironforge to Menethil Harbor is 2:08. Menethil Harbor back to Ironforge is 1:29.
+local MEASURED_SECONDS = {
+    [6] = { [7] = 128 },
+    [7] = { [6] = 89 },
+}
+
+local function measuredFlight(fromId, toId)
+    fromId = tonumber(fromId)
+    toId = tonumber(toId)
+    local row = fromId and MEASURED_SECONDS[fromId]
+    local seconds = row and tonumber(row[toId])
+    if seconds and seconds > 0 then
+        return seconds
+    end
+    return nil
+end
+
 function JustLevelFlights.FlightSeconds(fromNode, toNode)
     local fromId = tonumber(fromNode and fromNode.id)
     local toId = tonumber(toNode and toNode.id)
+    local measured = measuredFlight(fromId, toId)
+    if measured then
+        return measured
+    end
     if fromId and toId and fromId ~= toId then
         local along = pointsBetween(fromId, toId)
         local yards = along and JustLevelFlights.PathYards(along)
@@ -1337,6 +1360,7 @@ function JustLevelFlights.Takeoff(name, route)
     local seconds = hop and hop.seconds
     local origin = hop and hop.origin
     local points
+    local timed = false
     if hop and hop.departId and dest then
         local along = JustLevelFlights.FlightSeconds({
             id = hop.departId,
@@ -1348,6 +1372,7 @@ function JustLevelFlights.Takeoff(name, route)
             seconds = along
         end
         points = JustLevelFlights.RoutePoints({ hop.departId, dest.id })
+        timed = measuredFlight(hop.departId, dest.id) ~= nil
     elseif dest and hop and hop.destId ~= dest.id and type(hop.departWx) == "number" then
         seconds = JustLevelFlights.FlightSeconds({
             wx = hop.departWx,
@@ -1357,10 +1382,19 @@ function JustLevelFlights.Takeoff(name, route)
         origin = hop.origin
     end
     if type(route) == "table" then
-        local along = JustLevelFlights.RouteSeconds(route)
-        if along and along > 0 then
-            seconds = along
+        local ids = routeIds(route)
+        local measured = ids and measuredFlight(ids[1], ids[#ids])
+        if measured then
+            seconds = measured
+            timed = true
             points = JustLevelFlights.RoutePoints(route) or points
+        else
+            local along = JustLevelFlights.RouteSeconds(route)
+            if along and along > 0 then
+                seconds = along
+                points = JustLevelFlights.RoutePoints(route) or points
+            end
+            timed = false
         end
     end
     ride = {
@@ -1369,6 +1403,7 @@ function JustLevelFlights.Takeoff(name, route)
         origin = origin,
         reason = hop and hop.reason,
         seconds = tonumber(seconds) or 0,
+        timed = timed,
         points = points,
         started = (GetTime and GetTime()) or 0,
     }
@@ -1421,9 +1456,11 @@ function JustLevelFlights.RideProgress(now)
     if total > elapsed then
         remaining = total - elapsed
     end
-    -- Once the gryphon has left the roost, the bar follows the path.
+    -- A timed hop keeps that clock. The line between these roosts is the
+    -- shortcut through the mountain, so following it ends the bar in the air.
+    -- Once the gryphon has left any other roost, the bar follows the path.
     -- A clock based on the straight line reaches the end too soon.
-    if type(ride.points) == "table" then
+    if not ride.timed and type(ride.points) == "table" then
         local x, y = airPosition()
         if x then
             local _, along, pathYards, off = JustLevelFlights.PathFraction(ride.points, x, y)

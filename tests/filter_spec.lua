@@ -5594,6 +5594,70 @@ JustLevelFlights.ClearPaths()
 C_TaxiMap = previousTaxi
 C_Map = previousMap
 
+local ironforgeNode, menethilNode
+for i = 1, #flightNodes do
+    if flightNodes[i].id == 6 then
+        ironforgeNode = flightNodes[i]
+    elseif flightNodes[i].id == 7 then
+        menethilNode = flightNodes[i]
+    end
+end
+check("Ironforge to Menethil Harbor takes 2:08",
+    ironforgeNode and menethilNode
+    and JustLevelFlights.FlightSeconds(ironforgeNode, menethilNode) == 128
+    and JustLevelFlights.Clock(128) == "02:08")
+check("Menethil Harbor back to Ironforge takes 1:29",
+    ironforgeNode and menethilNode
+    and JustLevelFlights.FlightSeconds(menethilNode, ironforgeNode) == 89
+    and JustLevelFlights.Clock(89) == "01:29")
+local heldTaxi = C_TaxiMap
+local heldMap = C_Map
+C_TaxiMap = {
+    GetTaxiPaths = function()
+        return { { pathID = 6, fromNodeID = 6, toNodeID = 7 } }
+    end,
+    GetTaxiPathWaypoints = function()
+        return {
+            { x = ironforgeNode.wx, y = ironforgeNode.wy, z = 0 },
+            { x = menethilNode.wx, y = menethilNode.wy, z = 0 },
+        }
+    end,
+}
+C_Map = {
+    GetBestMapForUnit = function()
+        return 1437
+    end,
+    GetPlayerMapPosition = function()
+        return { x = 0, y = 0 }
+    end,
+    GetWorldPosFromMapPos = function()
+        return 0, { x = menethilNode.wx, y = menethilNode.wy }
+    end,
+}
+JustLevelFlights.ClearPaths()
+check("the mountain line is not the Ironforge flight",
+    JustLevelFlights.FlightSeconds(ironforgeNode, menethilNode) == 128)
+JustLevelFlights.Note({
+    destId = 7,
+    dest = "Menethil Harbor",
+    origin = "Ironforge",
+    seconds = 30,
+    departId = 6,
+    departWx = ironforgeNode.wx,
+    departWy = ironforgeNode.wy,
+    continent = 0,
+})
+local harborRide = JustLevelFlights.Takeoff("Menethil Harbor, Wetlands", { 6, 8, 7 })
+local earlyHarbor = JustLevelFlights.RideProgress((harborRide and harborRide.started or 0) + 10)
+check("the Ironforge flight still has time left at the harbor pin",
+    harborRide and harborRide.seconds == 128
+    and earlyHarbor and earlyHarbor.remaining > 100
+    and earlyHarbor.progress < 0.2)
+JustLevelFlights.ClearRide()
+JustLevelFlights.ClearPaths()
+C_TaxiMap = heldTaxi
+C_Map = heldMap
+
 local uiFile = io.open("JustLevelUI.lua", "r")
 local ui = uiFile:read("*a")
 uiFile:close()
