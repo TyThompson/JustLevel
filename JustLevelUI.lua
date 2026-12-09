@@ -4454,7 +4454,8 @@ local function ensureCycleButton()
     cycleButton:SetAttribute("count", 0)
     cycleButton:SetAttribute("index", 1)
     if type(SecureHandlerWrapScript) == "function" then
-        SecureHandlerWrapScript(cycleButton, "OnClick", cycleButton, "--", JustLevelFilter.CYCLE_TARGET_AFTER)
+        -- Pre-body must return a message or the post snippet never runs.
+        SecureHandlerWrapScript(cycleButton, "OnClick", cycleButton, "return nil, true", JustLevelFilter.CYCLE_TARGET_AFTER)
     end
     cycleButton:SetScript("PreClick", function(self)
         if combatLocked() then
