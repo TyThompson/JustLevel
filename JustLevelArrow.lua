@@ -23,6 +23,33 @@ local lastAngle
 local artKind
 local hideReason
 
+local type = type
+local sqrt = math.sqrt
+local atan2 = math.atan2
+local abs = math.abs
+local exp = math.exp
+local floor = math.floor
+local format = string.format
+local sub = string.sub
+
+-- One aim record for the paint path. Callers of AimPlace still get their own table.
+local aimSlot = {}
+local titleSlot = {}
+local easyPin = {}
+local leaveStep = { map = nil }
+local leaveDest = { map = nil }
+local mapVector
+local mapVectorCtor
+local pathingRaw
+local pathingNorm
+local aimAccum = 0
+local havePlace = false
+local cachedBearing
+local shownTitle
+local shownYards
+local shownAlpha
+local shownAngle
+
 local function db()
     return JustLevelDB
 end
@@ -33,10 +60,17 @@ local function enabled()
 end
 
 local function pathingId()
-    if JustLevelPath and JustLevelPath.Normalize then
-        return JustLevelPath.Normalize(db() and db().pathing)
+    local raw = db() and db().pathing
+    if raw == pathingRaw and pathingNorm then
+        return pathingNorm
     end
-    return "spf"
+    pathingRaw = raw
+    if JustLevelPath and JustLevelPath.Normalize then
+        pathingNorm = JustLevelPath.Normalize(raw)
+    else
+        pathingNorm = "spf"
+    end
+    return pathingNorm
 end
 
 local function contextTax()
@@ -51,13 +85,24 @@ end
 
 -- Counter-clockwise from north: world x grows north, world y grows west.
 function JustLevelArrow.Bearing(fromX, fromY, toX, toY)
-    return math.atan2(toY - fromY, toX - fromX)
+    return atan2(toY - fromY, toX - fromX)
 end
 
 -- How far along a straight stretch the arrow may look, in yards. A turn
 -- inside that window is the aim: looking past it cuts the corner.
 local AHEAD = 20
 local TURN = 0.70710678118
+
+local cumScratch = { 0 }
+
+local function bendVertex(pts, cum, v)
+    local x, y = pts[2 * v - 1], pts[2 * v]
+    local yards = cum[v]
+    if type(x) ~= "number" or type(y) ~= "number" or type(yards) ~= "number" then
+        return nil
+    end
+    return x, y, yards
+end
 
 -- The point to walk toward on a path. pts is x,y pairs. cum[v] is yards at
 -- vertex v; along is how far the player already is. The last vertex is the
@@ -66,7 +111,7 @@ function JustLevelArrow.NextBend(pts, cum, along)
     if type(pts) ~= "table" then
         return nil
     end
-    local n = math.floor(#pts / 2)
+    local n = floor(#pts / 2)
     if n < 1 then
         return nil
     end
@@ -75,7 +120,11 @@ function JustLevelArrow.NextBend(pts, cum, along)
         along = 0
     end
     if type(cum) ~= "table" then
-        cum = { 0 }
+        for i = #cumScratch, 2, -1 do
+            cumScratch[i] = nil
+        end
+        cumScratch[1] = 0
+        cum = cumScratch
         for v = 2, n do
             local x1, y1 = pts[2 * v - 3], pts[2 * v - 2]
             local x2, y2 = pts[2 * v - 1], pts[2 * v]
@@ -83,57 +132,68 @@ function JustLevelArrow.NextBend(pts, cum, along)
                 return nil
             end
             local dx, dy = x2 - x1, y2 - y1
-            cum[v] = cum[v - 1] + math.sqrt(dx * dx + dy * dy)
+            cum[v] = cum[v - 1] + sqrt(dx * dx + dy * dy)
         end
     end
-    local function vertex(v)
-        local x, y = pts[2 * v - 1], pts[2 * v]
-        local yards = cum[v]
-        if type(x) ~= "number" or type(y) ~= "number" or type(yards) ~= "number" then
-            return nil
-        end
-        return x, y, yards
-    end
-    local aim
+    local aimAt
     for v = 1, n do
-        local x, _, yards = vertex(v)
+        local x, _, yards = bendVertex(pts, cum, v)
         if not x then
             return nil
         end
         if yards > along then
-            aim = v
+            aimAt = v
             break
         end
     end
-    if not aim then
-        return vertex(n)
+    if not aimAt then
+        return bendVertex(pts, cum, n)
     end
-    if aim == 1 or aim >= n then
-        return vertex(aim)
+    if aimAt == 1 or aimAt >= n then
+        return bendVertex(pts, cum, aimAt)
     end
-    local ax, ay = vertex(aim)
-    local px, py = vertex(aim - 1)
+    local ax, ay = bendVertex(pts, cum, aimAt)
+    local px, py = bendVertex(pts, cum, aimAt - 1)
     local hx, hy = ax - px, ay - py
-    local hlen = math.sqrt(hx * hx + hy * hy)
+    local hlen = sqrt(hx * hx + hy * hy)
     if hlen <= 0 then
         return ax, ay
     end
     local limit = along + AHEAD
-    for v = aim + 1, n do
-        local x, y, yards = vertex(v)
+    for v = aimAt + 1, n do
+        local x, y, yards = bendVertex(pts, cum, v)
         if not x or yards > limit then
             break
         end
-        local bx, by = vertex(v - 1)
+        local bx, by = bendVertex(pts, cum, v - 1)
         local dx, dy = x - bx, y - by
-        local dlen = math.sqrt(dx * dx + dy * dy)
+        local dlen = sqrt(dx * dx + dy * dy)
         if dlen <= 0 or (dx * hx + dy * hy) / (dlen * hlen) < TURN then
             break
         end
-        aim = v
+        aimAt = v
         ax, ay = x, y
     end
     return ax, ay
+end
+
+local function vectorAt(x, y)
+    local ctor = CreateVector2D
+    if type(ctor) ~= "function" then
+        return nil
+    end
+    if mapVector and mapVectorCtor == ctor then
+        if mapVector.SetXY then
+            mapVector:SetXY(x, y)
+        else
+            mapVector.x = x
+            mapVector.y = y
+        end
+        return mapVector
+    end
+    mapVectorCtor = ctor
+    mapVector = ctor(x, y)
+    return mapVector
 end
 
 local function worldOf(map, x, y)
@@ -143,7 +203,11 @@ local function worldOf(map, x, y)
     if type(map) ~= "number" or type(x) ~= "number" or type(y) ~= "number" then
         return nil
     end
-    local ok, continent, world = pcall(C_Map.GetWorldPosFromMapPos, map, CreateVector2D(x, y))
+    local vec = vectorAt(x, y)
+    if not vec then
+        return nil
+    end
+    local ok, continent, world = pcall(C_Map.GetWorldPosFromMapPos, map, vec)
     if not ok or not world then
         return nil
     end
@@ -179,12 +243,27 @@ local function playerMapPos()
     return map, x, y
 end
 
-local function placeFromStep(step)
+local function writePlace(dest, map, x, y, title, source, destMap, npcId)
+    dest.map = map
+    dest.x = x
+    dest.y = y
+    dest.title = title
+    dest.source = source
+    dest.destMap = destMap
+    dest.npcId = npcId
+    return dest
+end
+
+local function placeFromStep(step, dest)
     if type(step) ~= "table" or step.skipped then
         return nil
     end
     if JustLevelData and JustLevelData.PlaceOf then
-        return JustLevelData.PlaceOf(step)
+        local place = JustLevelData.PlaceOf(step)
+        if not place then
+            return nil
+        end
+        return writePlace(dest, place.map, place.x, place.y, place.title, place.source, place.destMap, place.npcId)
     end
     if type(step.map) ~= "number" or step.map <= 0
         or type(step.x) ~= "number" or type(step.y) ~= "number" then
@@ -194,13 +273,7 @@ local function placeFromStep(step)
     if type(title) ~= "string" or title == "" then
         title = "Step"
     end
-    return {
-        map = step.map,
-        x = step.x,
-        y = step.y,
-        title = title,
-        source = "step",
-    }
+    return writePlace(dest, step.map, step.x, step.y, title, "step", nil, nil)
 end
 
 -- JustLevel's owner id for Shortest Path Forever. Guidance is only trusted
@@ -208,7 +281,7 @@ end
 -- arrow off step 1 in the quest log.
 local SPF_OWNER = "JustLevel"
 
-local function placeFromGuidance()
+local function placeFromGuidance(dest)
     local api = ShortestPathForever and ShortestPathForever.API
     if type(api) ~= "table" or type(api.Guidance) ~= "function" then
         return nil
@@ -266,14 +339,7 @@ local function placeFromGuidance()
             destMap = last.map
         end
     end
-    return {
-        map = point.map,
-        x = point.x,
-        y = point.y,
-        title = type(title) == "string" and title or nil,
-        source = "spf",
-        destMap = destMap,
-    }
+    return writePlace(dest, point.map, point.x, point.y, type(title) == "string" and title or nil, "spf", destMap, nil)
 end
 
 local function projectWorld(continent, wx, wy)
@@ -283,7 +349,11 @@ local function projectWorld(continent, wx, wy)
     if type(continent) ~= "number" or type(wx) ~= "number" or type(wy) ~= "number" then
         return nil
     end
-    local ok, map, pos = pcall(C_Map.GetMapPosFromWorldPos, continent, CreateVector2D(wx, wy))
+    local vec = vectorAt(wx, wy)
+    if not vec then
+        return nil
+    end
+    local ok, map, pos = pcall(C_Map.GetMapPosFromWorldPos, continent, vec)
     if not ok or type(map) ~= "number" or map <= 0 or type(pos) ~= "table" then
         return nil
     end
@@ -322,38 +392,31 @@ local function easyFollowPoint()
     return projectWorld(now.ci, wx, wy)
 end
 
-local function placeFromEasyFind()
+local function placeFromEasyFind(dest)
     local api = EasyFind and EasyFind.API
-    local dest
+    easyPin.map = nil
     if type(api) == "table" and type(api.CallAction) == "function" and type(api.HasAction) == "function" then
         local hasOk, has = pcall(api.HasAction, "gps", "destination")
         if hasOk and has then
             local foundOk, found = pcall(api.CallAction, "gps", "destination")
             if foundOk and type(found) == "table"
                 and type(found.mapID) == "number" and type(found.x) == "number" and type(found.y) == "number" then
-                dest = {
-                    map = found.mapID,
-                    x = found.x,
-                    y = found.y,
-                    title = type(found.name) == "string" and found.name or nil,
-                    source = "easyfind",
-                    destMap = found.mapID,
-                }
+                writePlace(
+                    easyPin, found.mapID, found.x, found.y,
+                    type(found.name) == "string" and found.name or nil,
+                    "easyfind", found.mapID, nil
+                )
             end
         end
     end
     local map, x, y = easyFollowPoint()
     if map then
-        return {
-            map = map,
-            x = x,
-            y = y,
-            title = dest and dest.title or nil,
-            source = "easyfind",
-            destMap = dest and dest.map or nil,
-        }
+        return writePlace(dest, map, x, y, easyPin.map and easyPin.title or nil, "easyfind", easyPin.map, nil)
     end
-    return dest
+    if not easyPin.map then
+        return nil
+    end
+    return writePlace(dest, easyPin.map, easyPin.x, easyPin.y, easyPin.title, "easyfind", easyPin.destMap, nil)
 end
 
 local function titleFromSteps(steps)
@@ -361,7 +424,7 @@ local function titleFromSteps(steps)
         return nil
     end
     for i = 1, #steps do
-        local place = placeFromStep(steps[i])
+        local place = placeFromStep(steps[i], titleSlot)
         if place and place.title then
             return place.title
         end
@@ -370,7 +433,7 @@ local function titleFromSteps(steps)
 end
 
 -- The quest log's first place the arrow can walk to.
-local function stepPlace(steps)
+local function stepPlace(steps, dest)
     if type(steps) ~= "table" then
         return nil
     end
@@ -379,7 +442,7 @@ local function stepPlace(steps)
     for i = 1, #steps do
         local step = steps[i]
         if not (holding and type(step) == "table" and (step.kind == "enter" or step.insideDungeon)) then
-            local place = placeFromStep(step)
+            local place = placeFromStep(step, dest)
             if place then
                 return place
             end
@@ -402,23 +465,25 @@ local function guidanceLeaves(place, steps, taxYards)
     if type(place) ~= "table" or type(place.destMap) ~= "number" then
         return false
     end
-    local step = stepPlace(steps)
+    local step = stepPlace(steps, titleSlot)
     if not step or type(step.map) ~= "number" then
         return false
     end
     if JustLevelFilter.LeavesZone then
-        return JustLevelFilter.LeavesZone({ map = step.map }, { map = place.destMap })
+        leaveStep.map = step.map
+        leaveDest.map = place.destMap
+        return JustLevelFilter.LeavesZone(leaveStep, leaveDest)
     end
     return place.destMap ~= step.map
 end
 
-function JustLevelArrow.AimPlace(steps, pathing, taxYards)
+local function fillAim(steps, pathing, taxYards, dest)
     pathing = pathing or pathingId()
     local place
     if pathing == "spf" then
-        place = placeFromGuidance()
+        place = placeFromGuidance(dest)
     elseif pathing == "easyfind" then
-        place = placeFromEasyFind()
+        place = placeFromEasyFind(dest)
     end
     if place and guidanceLeaves(place, steps, taxYards) then
         place = nil
@@ -429,7 +494,11 @@ function JustLevelArrow.AimPlace(steps, pathing, taxYards)
         end
         return place
     end
-    return stepPlace(steps)
+    return stepPlace(steps, dest)
+end
+
+function JustLevelArrow.AimPlace(steps, pathing, taxYards)
+    return fillAim(steps, pathing, taxYards, {})
 end
 
 local function formatYards(yards)
@@ -437,9 +506,9 @@ local function formatYards(yards)
         return ""
     end
     if yards < 1000 then
-        return string.format("%.0f yd", yards)
+        return format("%.0f yd", yards)
     end
-    return string.format("%.1f k", yards / 1000)
+    return format("%.1f k", yards / 1000)
 end
 
 local function placed()
@@ -548,6 +617,10 @@ local function build()
         end
     end)
     frame:SetScript("OnUpdate", function(_, elapsed)
+        if not enabled() then
+            hideFrame("off")
+            return
+        end
         JustLevelArrow._Paint(elapsed)
     end)
 
@@ -589,13 +662,20 @@ local function hideFrame(reason)
     end
     aim = nil
     lastAngle = nil
+    havePlace = false
+    cachedBearing = nil
+    shownTitle = nil
+    shownYards = nil
+    shownAlpha = nil
+    shownAngle = nil
+    aimAccum = POLL
 end
 
 -- Map fractions: x grows east, y grows south. Facing is CCW from north.
 local function mapBearing(fromX, fromY, toX, toY)
     local east = toX - fromX
     local south = toY - fromY
-    return math.atan2(-east, -south)
+    return atan2(-east, -south)
 end
 
 local function readableFacing()
@@ -612,30 +692,43 @@ local function readableFacing()
     return facing
 end
 
-function JustLevelArrow._Paint(elapsed)
-    if not enabled() then
-        hideFrame("off")
+local function paintAlpha(alpha)
+    if shownAlpha == alpha then
         return
     end
-    local place = JustLevelArrow.AimPlace(JustLevel and JustLevel.steps, pathingId(), contextTax())
+    shownAlpha = alpha
+    frame:SetAlpha(alpha)
+end
+
+local function paintAngle(angle)
+    if shownAngle == angle then
+        return
+    end
+    shownAngle = angle
+    if frame.art and frame.art.SetRotation then
+        frame.art:SetRotation(angle)
+    end
+end
+
+local function refreshAim()
+    local place = fillAim(JustLevel and JustLevel.steps, pathingId(), contextTax(), aimSlot)
     if not place then
         hideFrame("no step")
-        return
+        return false
     end
-
     build()
-
     local title = place.title or "Step"
     if #title > 28 then
-        title = string.sub(title, 1, 27) .. "..."
+        title = sub(title, 1, 27) .. "..."
     end
-    frame.title:SetText(title)
-
+    if title ~= shownTitle then
+        shownTitle = title
+        frame.title:SetText(title)
+    end
     local facing = readableFacing()
     local playerMap, pmx, pmy = playerMapPos()
     local bearing
     local yards
-
     if playerMap and facing then
         if playerMap == place.map then
             bearing = mapBearing(pmx, pmy, place.x, place.y)
@@ -643,7 +736,7 @@ function JustLevelArrow._Paint(elapsed)
             local wx2, wy2 = worldOf(place.map, place.x, place.y)
             if wx1 and wx2 then
                 local dx, dy = wx2 - wx1, wy2 - wy1
-                yards = math.sqrt(dx * dx + dy * dy)
+                yards = sqrt(dx * dx + dy * dy)
             end
         else
             local px, py, playerContinent = worldOf(playerMap, pmx, pmy)
@@ -651,43 +744,61 @@ function JustLevelArrow._Paint(elapsed)
             if px and tx and not (playerContinent and targetContinent and playerContinent ~= targetContinent) then
                 bearing = JustLevelArrow.Bearing(px, py, tx, ty)
                 local dx, dy = tx - px, ty - py
-                yards = math.sqrt(dx * dx + dy * dy)
+                yards = sqrt(dx * dx + dy * dy)
             end
         end
     end
-
-    frame.distance:SetText(formatYards(yards))
-
-    if bearing and facing then
-        local base = JustLevelArrow.TurnDelta(bearing, facing)
-        local wanted = frame.pointsDown and (base + PI) or base
-        local delta = lastAngle and JustLevelArrow.TurnDelta(wanted, lastAngle) or 0
-        if math.abs(delta) > SETTLED then
-            lastAngle = (lastAngle + delta * (1 - math.exp(-EASE * (elapsed or POLL)))) % TWO_PI
-        else
-            lastAngle = wanted % TWO_PI
-        end
-        if frame.art and frame.art.SetRotation then
-            frame.art:SetRotation(lastAngle)
-        end
-        if math.abs(base) > BEHIND then
-            frame:SetAlpha(BEHIND_ALPHA)
-        else
-            frame:SetAlpha(1)
-        end
-    else
-        frame:SetAlpha(1)
-        if frame.art and frame.art.SetRotation then
-            frame.art:SetRotation(frame.pointsDown and PI or 0)
-        end
+    local yardsText = formatYards(yards)
+    if yardsText ~= shownYards then
+        shownYards = yardsText
+        frame.distance:SetText(yardsText)
     end
-
+    cachedBearing = bearing
+    havePlace = true
+    aim = place
+    hideReason = nil
     if not frame:IsShown() then
         anchor()
         frame:Show()
     end
-    aim = place
-    hideReason = nil
+    return true
+end
+
+function JustLevelArrow._Paint(elapsed)
+    if not enabled() then
+        hideFrame("off")
+        return
+    end
+    aimAccum = aimAccum + (elapsed or 0)
+    if not havePlace or aimAccum >= POLL then
+        aimAccum = 0
+        if not refreshAim() then
+            return
+        end
+    end
+    if not frame or not havePlace then
+        return
+    end
+    local facing = readableFacing()
+    if cachedBearing and facing then
+        local base = JustLevelArrow.TurnDelta(cachedBearing, facing)
+        local wanted = frame.pointsDown and (base + PI) or base
+        local delta = lastAngle and JustLevelArrow.TurnDelta(wanted, lastAngle) or 0
+        if abs(delta) > SETTLED then
+            lastAngle = (lastAngle + delta * (1 - exp(-EASE * (elapsed or POLL)))) % TWO_PI
+        else
+            lastAngle = wanted % TWO_PI
+        end
+        paintAngle(lastAngle)
+        if abs(base) > BEHIND then
+            paintAlpha(BEHIND_ALPHA)
+        else
+            paintAlpha(1)
+        end
+    else
+        paintAlpha(1)
+        paintAngle(frame.pointsDown and PI or 0)
+    end
 end
 
 local function ensureTicker()
@@ -697,6 +808,9 @@ local function ensureTicker()
         return
     end
     ticker = C_Timer.NewTicker(POLL, function()
+        if not enabled() then
+            return
+        end
         if frame and frame:IsShown() then
             return
         end

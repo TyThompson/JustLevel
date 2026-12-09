@@ -160,6 +160,10 @@ function JustLevelTravel.Yards(from, to)
     return math.sqrt(dx * dx + dy * dy)
 end
 
+local function speedIsFast(speed)
+    return type(speed) == "number" and speed > 1
+end
+
 function JustLevelTravel.RunSpeed()
     local fallback = JustLevelTravel.RUN_YARDS_PER_SECOND
     if JustLevelFilter and type(JustLevelFilter.RUN_YARDS_PER_SECOND) == "number" then
@@ -181,9 +185,7 @@ function JustLevelTravel.RunSpeed()
             return fallback
         end
     end
-    local compared, fast = pcall(function()
-        return type(speed) == "number" and speed > 1
-    end)
+    local compared, fast = pcall(speedIsFast, speed)
     if compared and fast then
         return speed
     end
