@@ -375,6 +375,24 @@ function JustLevelGuides.UseCharacterGuides(db, key)
     return true
 end
 
+-- The skip set saved for the character UseCharacterGuides just bound.
+-- Nil when that character is not known yet.
+-- The returned table is the saved one. Writing it is what persists.
+function JustLevelGuides.CharacterSkip(db)
+    if type(db) ~= "table" or type(activeCharacter) ~= "string" or activeCharacter == "" then
+        return nil
+    end
+    local characters = db.characters
+    local record = type(characters) == "table" and characters[activeCharacter]
+    if type(record) ~= "table" then
+        return nil
+    end
+    if type(record.skip) ~= "table" then
+        record.skip = {}
+    end
+    return JustLevelFilter.NormalizeSkip(record.skip)
+end
+
 local function contains(haystack, needle)
     if needle == "" then
         return true

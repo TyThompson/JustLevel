@@ -1,9 +1,9 @@
 -- Turns QuestieDB and the quest log into steps the path planner can score.
 -- Quest facts come from QuestieDB. When Questie has finished its own scan, its
 -- available set is used, then checked against prerequisites. A dungeon quest
--- Questie left out is still checked, and the nearby filter keeps it only when
--- you are already next to the giver. Until Questie is ready, the database
--- picks the closest quest in range.
+-- Questie left out is still checked when that dungeon is selected, and the
+-- nearby filter keeps it only when you are already next to the giver. Until
+-- Questie is ready, the database picks the closest quest in range.
 -- Travel seconds come from world yards. The client map places the pin, so the
 -- score matches the distance on the row. HereBeDragons places a pin the client
 -- does not know.
@@ -1992,8 +1992,9 @@ end
 -- required level is met. In the Name of the Light is level 39 and available
 -- from 34, inside Scarlet Monastery's 33-41 band.
 -- The leveling route keeps a dungeon quest, and the chain that leads to its
--- door, once that required level is met. Down the Scarlet Path is level 39
--- and accepted from 34, while you are standing on Brother Anton.
+-- door, once that dungeon is checked and the required level is met. Down the
+-- Scarlet Path is level 39 and accepted from 34, while you are standing on
+-- Brother Anton with Scarlet Monastery selected.
 local function passesLevel(questId, level, playerLevel, settings, forPickup, dungeon, allowPath)
     if forPickup then
         local quest = dbQuest()
@@ -4210,9 +4211,9 @@ function JustLevelData.Build(settings)
         return JustLevelGuides.DungeonsForQuest(questId, zone, parentZone(zone))
     end
 
-    -- Attunements still follow their checkbox. A dungeon quest is picked up
-    -- when its giver is already next to you, including when that instance
-    -- is not checked. Far givers stay off this route.
+    -- A dungeon quest, including the chain that leads to the door, is picked
+    -- up only when that instance is checked. The giver still has to be nearby.
+    -- Attunements follow their own checkbox. A world quest is not gated here.
     local function pickupAllowed(questId, dungeon)
         local attuneId = JustLevelGuides.AttuneIdForQuest(questId)
         if attuneId then
@@ -4220,6 +4221,12 @@ function JustLevelData.Build(settings)
                 attuneId = attuneId,
                 dungeonIds = dungeon and questDungeonIds(questId) or nil,
                 attunePickups = settings.attunePickups,
+                instancePickups = settings.instancePickups,
+            })
+        end
+        if dungeon or questOnDungeonPath(questId) then
+            return JustLevelFilter.AllowInstancePickup({
+                dungeonIds = questDungeonIds(questId),
                 instancePickups = settings.instancePickups,
             })
         end
@@ -4360,9 +4367,9 @@ function JustLevelData.Build(settings)
                 local row = rows[i]
                 local level = catalogLevel(row)
                 local inWindow = JustLevelFilter.InLevelWindow(level, playerLevel, settings.levelsBelow, settings.levelsAbove)
-                -- Dungeon quests, and the chain that leads to the door, are
+                -- A checked dungeon, and the chain that leads to the door, is
                 -- kept once the required level is met. The quest level is
-                -- when you run the instance.
+                -- when you run the instance. The checkbox is applied on add.
                 if inWindow or questOnDungeonPath(row.id) then
                     considerAvailable(row.id)
                 end
@@ -4372,8 +4379,8 @@ function JustLevelData.Build(settings)
     end
     -- Questie's available list hides a grey quest, a breadcrumb it has not
     -- drawn, and a chain it filed under the dungeon. Down the Scarlet Path is
-    -- one of those while you are standing on Brother Anton. The nearby filter
-    -- still drops a giver that is not already next to you.
+    -- one of those while you are standing on Brother Anton with the monastery
+    -- checked. The nearby filter still drops a giver that is not next to you.
     if set then
         local rows = questIndex(tick)
         if rows then
@@ -4402,7 +4409,10 @@ function JustLevelData.Build(settings)
                 local level = questLevelOf(questId)
                 if passesLevel(questId, level, playerLevel, settings, true) then
                     local forDungeon = questIsDungeon(questId) or heldForDungeon(questId)
-                    activate[#activate + 1] = useStarterStep(questId, name, level, bagStarters[questId], forDungeon)
+                    local dungeonQuest = forDungeon or questOnDungeonPath(questId)
+                    if not dungeonQuest or pickupAllowed(questId, true) then
+                        activate[#activate + 1] = useStarterStep(questId, name, level, bagStarters[questId], forDungeon)
+                    end
                 end
             end
         end
@@ -4571,10 +4581,11 @@ function JustLevelData.Build(settings)
     for i = 1, #lookaheadPlans do
         frontier[#frontier + 1] = lookaheadPlans[i]
     end
-    -- Dungeon givers, including the chain that leads to the door, are picked
-    -- up while leveling only when you are already next to them. Brother Anton
-    -- is one of those. Opening that dungeon's guide is what walks you across
-    -- the world to start the rest of the chain.
+    -- A checked dungeon's givers, including the chain that leads to the door,
+    -- are picked up while leveling only when you are already next to them.
+    -- Brother Anton is one of those when Scarlet Monastery is selected.
+    -- Opening that dungeon's guide is what walks you across the world to
+    -- start the rest of the chain.
     frontier = JustLevelFilter.WithoutFarDungeonPickups(frontier, JustLevelFilter.NEAR_YARDS)
     optional = JustLevelFilter.WithoutFarDungeonPickups(optional, JustLevelFilter.NEAR_YARDS)
     local farPlans = {}

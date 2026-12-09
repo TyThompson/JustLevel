@@ -6723,7 +6723,7 @@ function JustLevelUI.BuildOptions()
             onChanged()
         end
     end)
-    instanceHint = hintUnder(buttonRow, "Expand a bracket to unselect specific instances. A dungeon quest is picked up when you are already next to its giver, and the level window does not hide it. Checked attunements add their pickup. A dungeon guide gathers that instance's chain and quests, then walks you to the entrance.", 0, -4)
+    instanceHint = hintUnder(buttonRow, "Expand a bracket to unselect specific instances. A checked dungeon is picked up when you are already next to its giver, and the level window does not hide it. Checked attunements add their pickup. A dungeon guide gathers that instance's chain and quests, then walks you to the entrance.", 0, -4)
 
     local function makeFolder(key, title)
         local header = CreateFrame("Button", nil, page)

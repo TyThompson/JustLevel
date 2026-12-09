@@ -26,6 +26,7 @@ local DEFAULTS = {
 }
 
 JustLevel = JustLevel or {}
+-- Replaced on login with this character's saved skip table.
 JustLevel.skip = {}
 
 -- Key Bindings UI labels (Bindings.xml). The category attribute is the
@@ -111,6 +112,11 @@ local function copyDefaults()
     )
     -- Open guides are saved for this character. The account fields are the live copy.
     JustLevelGuides.UseCharacterGuides(JustLevelDB)
+    -- Skipped quests are saved on that same character and kept across reloads.
+    local savedSkip = JustLevelGuides.CharacterSkip(JustLevelDB)
+    if savedSkip then
+        JustLevel.skip = savedSkip
+    end
 end
 
 local function say(text)
