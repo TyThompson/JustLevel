@@ -233,7 +233,7 @@ local function nearestNode(place, nodes)
     return best, math.sqrt(bestYards)
 end
 
-local function flightSeconds(from, to, nodes, speed, nearest)
+local function flightSeconds(from, to, nodes, speed, nearest, faction)
     if #nodes < 2 or not (JustLevelFlights and JustLevelFlights.FlightSeconds) then
         return nil
     end
@@ -242,7 +242,7 @@ local function flightSeconds(from, to, nodes, speed, nearest)
     if not depart or not arrive or depart.id == arrive.id then
         return nil
     end
-    local fly = JustLevelFlights.FlightSeconds(depart, arrive)
+    local fly = JustLevelFlights.FlightSeconds(depart, arrive, faction)
     if type(fly) ~= "number" or fly < 0 then
         return nil
     end
@@ -408,7 +408,7 @@ function JustLevelTravel.Prepare(ctx)
         end
         local flown
         if sameLand then
-            flown = flightSeconds(from, to, nodes, speed, nearest)
+            flown = flightSeconds(from, to, nodes, speed, nearest, ctx.faction)
         end
         local sailed = boatSeconds(from, to, ctx.faction, ctx.race, speed)
         if ax and bx and ai ~= nil and bi ~= nil and ai ~= bi then

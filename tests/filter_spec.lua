@@ -5494,11 +5494,8 @@ check("a roost across the zone is not the flight card",
     JustLevelFlights.Hop({ map = 1453, continent = 0, wx = -7840.6, wy = 489.7 }, { westfallStep }, knownRoosts, "Alliance", "WARRIOR") == nil)
 check("an unlearned network has no flight card",
     JustLevelFlights.Hop(atStormwind, { westfallStep }, emptyFlights, "Alliance", "WARRIOR") == nil)
-local dx = -10628.9 - (-8840.6)
-local dy = 1036.7 - 489.7
-local expectedSeconds = math.sqrt(dx * dx + dy * dy) / JustLevelFlights.TAXI_YARDS_PER_SECOND
-check("a flight estimate uses taxi speed",
-    flyWestfall and math.abs(flyWestfall.seconds - expectedSeconds) < 0.01)
+check("Stormwind to Sentinel Hill takes 1:18",
+    flyWestfall and flyWestfall.seconds == 78 and flyWestfall.clock == "01:18")
 
 JustLevelFlights.Note(flyWestfall)
 local taken = JustLevelFlights.Takeoff("Sentinel Hill, Westfall")
@@ -5536,14 +5533,14 @@ local leg = JustLevelFlights.PathFraction({
 }, 100, 50)
 check("the second leg is three quarters of the path", leg and math.abs(leg - 0.75) < 0.001)
 local straightHop = JustLevelFlights.FlightSeconds(
-    { id = 2, wx = 0, wy = 0, continent = 0 },
-    { id = 4, wx = 100, wy = 0, continent = 0 }
+    { id = 9002, wx = 0, wy = 0, continent = 0 },
+    { id = 9004, wx = 100, wy = 0, continent = 0 }
 )
 local previousTaxi = C_TaxiMap
 local previousMap = C_Map
 C_TaxiMap = {
     GetTaxiPaths = function()
-        return { { pathID = 9, fromNodeID = 2, toNodeID = 4 } }
+        return { { pathID = 9, fromNodeID = 9002, toNodeID = 9004 } }
     end,
     GetTaxiPathWaypoints = function()
         return {
@@ -5555,18 +5552,18 @@ C_TaxiMap = {
 }
 JustLevelFlights.ClearPaths()
 local bentHop = JustLevelFlights.FlightSeconds(
-    { id = 2, wx = 0, wy = 0, continent = 0 },
-    { id = 4, wx = 100, wy = 0, continent = 0 }
+    { id = 9002, wx = 0, wy = 0, continent = 0 },
+    { id = 9004, wx = 100, wy = 0, continent = 0 }
 )
 check("a flight follows the bends instead of the straight line",
     straightHop and bentHop and bentHop > straightHop + 1
     and math.abs(bentHop - (200 / 32)) < 0.01)
 JustLevelFlights.Note({
-    destId = 4,
+    destId = 9004,
     dest = "Sentinel Hill",
     origin = "Stormwind",
     seconds = straightHop,
-    departId = 2,
+    departId = 9002,
     departWx = 0,
     departWy = 0,
     continent = 0,
@@ -5583,7 +5580,7 @@ C_Map = {
         return 0, { x = 50, y = 0 }
     end,
 }
-local slowRide = JustLevelFlights.Takeoff("Sentinel Hill, Westfall", { 2, 4 })
+local slowRide = JustLevelFlights.Takeoff("Sentinel Hill, Westfall", { 9002, 9004 })
 local slow = JustLevelFlights.RideProgress((slowRide and slowRide.started or 0) + (bentHop / 2))
 check("the bar stays with the path when the estimate runs ahead",
     slowRide and math.abs(slowRide.seconds - bentHop) < 0.01
@@ -5657,6 +5654,146 @@ JustLevelFlights.ClearRide()
 JustLevelFlights.ClearPaths()
 C_TaxiMap = heldTaxi
 C_Map = heldMap
+
+local function flightNode(id)
+    for i = 1, #flightNodes do
+        if flightNodes[i].id == id then
+            return flightNodes[i]
+        end
+    end
+end
+local stormwindNode = flightNode(2)
+local thelsamarNode = flightNode(8)
+local farholdeNode = flightNode(3276)
+local rogmarNode = flightNode(3203)
+local hammerfallNode = flightNode(17)
+local ratchetNode = flightNode(80)
+local refugeNode = flightNode(79)
+check("Stormwind to Ironforge takes 4:19",
+    stormwindNode and ironforgeNode
+    and JustLevelFlights.FlightSeconds(stormwindNode, ironforgeNode) == 259
+    and JustLevelFlights.Clock(259) == "04:19")
+check("Ironforge back to Stormwind takes 3:30",
+    stormwindNode and ironforgeNode
+    and JustLevelFlights.FlightSeconds(ironforgeNode, stormwindNode) == 210
+    and JustLevelFlights.Clock(210) == "03:30")
+check("Thelsamar to Menethil Harbor takes 2:33",
+    thelsamarNode and menethilNode
+    and JustLevelFlights.FlightSeconds(thelsamarNode, menethilNode) == 153
+    and JustLevelFlights.Clock(153) == "02:33")
+check("Menethil Harbor back to Thelsamar takes 2:43",
+    thelsamarNode and menethilNode
+    and JustLevelFlights.FlightSeconds(menethilNode, thelsamarNode) == 163
+    and JustLevelFlights.Clock(163) == "02:43")
+check("Farholde Keep to Thelsamar takes 2:53",
+    farholdeNode and thelsamarNode
+    and JustLevelFlights.FlightSeconds(farholdeNode, thelsamarNode) == 173)
+check("Rog'mar to Hammerfall takes 5:28",
+    rogmarNode and hammerfallNode
+    and JustLevelFlights.FlightSeconds(rogmarNode, hammerfallNode) == 328
+    and JustLevelFlights.Clock(328) == "05:28")
+check("Alliance flies Ratchet to Marshal's Refuge in 6:06",
+    ratchetNode and refugeNode
+    and JustLevelFlights.FlightSeconds(ratchetNode, refugeNode, "Alliance") == 366
+    and JustLevelFlights.FlightSeconds(refugeNode, ratchetNode, "Alliance") == 364)
+check("Horde flies Ratchet to Marshal's Refuge in 7:32",
+    ratchetNode and refugeNode
+    and JustLevelFlights.FlightSeconds(ratchetNode, refugeNode, "Horde") == 452
+    and JustLevelFlights.FlightSeconds(refugeNode, ratchetNode, "Horde") == 443
+    and JustLevelFlights.Clock(452) == "07:32")
+
+local previousTraits = C_Traits
+local previousSpell = IsPlayerSpell
+local previousConstants = Constants
+C_Traits = {
+    GetConfigIDByTreeID = function(tree)
+        if tree == 1188 then
+            return 7
+        end
+        return nil
+    end,
+    GetNodeInfo = function(_, nodeId)
+        if nodeId == 110300 then
+            return { activeRank = 1 }
+        end
+        return { activeRank = 0 }
+    end,
+}
+JustLevelFlights.ForgetFrequentFlier()
+local flierOut = JustLevelFlights.FlightSeconds(ironforgeNode, menethilNode)
+local flierBack = JustLevelFlights.FlightSeconds(menethilNode, ironforgeNode)
+check("Frequent Flier shortens Ironforge to Menethil Harbor",
+    JustLevelFlights.FrequentFlier()
+    and math.abs(flierOut - (128 / 1.2)) < 0.001
+    and JustLevelFlights.Clock(flierOut) == "01:47")
+check("Frequent Flier shortens the flight back to Ironforge",
+    math.abs(flierBack - (89 / 1.2)) < 0.001)
+local plainEstimate = JustLevelFlights.FlightSeconds(
+    { id = 9002, wx = 0, wy = 0, continent = 0 },
+    { id = 9004, wx = 96, wy = 0, continent = 0 }
+)
+check("Frequent Flier shortens an unmeasured hop",
+    math.abs(plainEstimate - ((96 / 32) / 1.2)) < 0.001)
+JustLevelFlights.Note({
+    destId = 7,
+    dest = "Menethil Harbor",
+    origin = "Ironforge",
+    seconds = 30,
+    departId = 6,
+    departWx = ironforgeNode.wx,
+    departWy = ironforgeNode.wy,
+    continent = 0,
+    faction = "Alliance",
+})
+local flierRide = JustLevelFlights.Takeoff("Menethil Harbor, Wetlands", { 6, 8, 7 })
+check("Frequent Flier shortens the ride clock once",
+    flierRide and flierRide.timed
+    and math.abs(flierRide.seconds - (128 / 1.2)) < 0.001)
+JustLevelFlights.ClearRide()
+
+C_Traits.GetNodeInfo = function()
+    return { activeRank = 0 }
+end
+IsPlayerSpell = function(spellId)
+    return spellId == 1225490
+end
+JustLevelFlights.ForgetFrequentFlier()
+check("a perk that is not purchased keeps the timed flight",
+    not JustLevelFlights.FrequentFlier()
+    and JustLevelFlights.FlightSeconds(ironforgeNode, menethilNode) == 128)
+
+C_Traits = nil
+JustLevelFlights.ForgetFrequentFlier()
+check("Frequent Flier is known from its spell when the trait tree is unreadable",
+    JustLevelFlights.FrequentFlier()
+    and math.abs(JustLevelFlights.FlightSeconds(ironforgeNode, menethilNode) - (128 / 1.2)) < 0.001)
+
+local seenTree
+C_Traits = {
+    GetConfigIDByTreeID = function(tree)
+        seenTree = tree
+        if tree == 4242 then
+            return 9
+        end
+        return nil
+    end,
+    GetNodeInfo = function()
+        return { activeRank = 0 }
+    end,
+}
+Constants = { LegacyConsts = { LEGACY_TREE_ADVENTURE_ID = 4242 } }
+IsPlayerSpell = nil
+JustLevelFlights.ForgetFrequentFlier()
+local readTree = JustLevelFlights.FrequentFlier()
+check("Frequent Flier reads the Adventure legacy tree",
+    not readTree and seenTree == 4242)
+
+IsPlayerSpell = previousSpell
+C_Traits = previousTraits
+Constants = previousConstants
+JustLevelFlights.ForgetFrequentFlier()
+check("clearing Frequent Flier restores the timed flight",
+    JustLevelFlights.FlightSeconds(ironforgeNode, menethilNode) == 128)
 
 local uiFile = io.open("JustLevelUI.lua", "r")
 local ui = uiFile:read("*a")
@@ -6141,7 +6278,7 @@ function checkTravel()
     check("a hop across town stays a walk", acrossTheSquare and math.abs(acrossTheSquare - (10 / 7)) < 0.001)
     EasyFind = previousFind
     check("a known flight beats the walk", flown and walked and flown < walked - 1)
-    check("the flight is the taxi time between those roosts", flown and math.abs(flown - JustLevelFlights.FlightSeconds(stormwind, westfall)) < 0.05)
+    check("the flight is the taxi time between those roosts", flown and math.abs(flown - 78) < 0.05)
     local hordeOnly = JustLevelTravel.Seconds(stormwind, westfall, {
         speed = 7,
         faction = "Horde",
