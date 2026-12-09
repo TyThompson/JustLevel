@@ -584,6 +584,24 @@ local function applyArt(texture)
     return false, true
 end
 
+-- Above build: the OnUpdate off-gate has to close over this local. A later
+-- local function is a different variable, and the call would hit a nil global.
+local function hideFrame(reason)
+    hideReason = reason or hideReason
+    if frame then
+        frame:Hide()
+    end
+    aim = nil
+    lastAngle = nil
+    havePlace = false
+    cachedBearing = nil
+    shownTitle = nil
+    shownYards = nil
+    shownAlpha = nil
+    shownAngle = nil
+    aimAccum = POLL
+end
+
 local function build()
     if frame then
         return frame
@@ -653,22 +671,6 @@ local function build()
     frame:Hide()
     anchor()
     return frame
-end
-
-local function hideFrame(reason)
-    hideReason = reason or hideReason
-    if frame then
-        frame:Hide()
-    end
-    aim = nil
-    lastAngle = nil
-    havePlace = false
-    cachedBearing = nil
-    shownTitle = nil
-    shownYards = nil
-    shownAlpha = nil
-    shownAngle = nil
-    aimAccum = POLL
 end
 
 -- Map fractions: x grows east, y grows south. Facing is CCW from north.
