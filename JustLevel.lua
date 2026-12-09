@@ -2557,6 +2557,7 @@ frame:RegisterEvent("TAXIMAP_CLOSED")
 frame:RegisterEvent("PLAYER_CONTROL_LOST")
 frame:RegisterEvent("PLAYER_CONTROL_GAINED")
 frame:RegisterEvent("SPELLS_CHANGED")
+frame:RegisterEvent("TRAIT_CONFIG_UPDATED")
 
 local function learnFlights()
     if not (JustLevelFlights and JustLevelFlights.ObserveOpen) then
@@ -2659,6 +2660,9 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         end
         if JustLevelGuides.ForgetSpells then
             JustLevelGuides.ForgetSpells()
+        end
+        if JustLevelFlights and JustLevelFlights.ForgetFrequentFlier then
+            JustLevelFlights.ForgetFrequentFlier()
         end
         -- Zoning into an instance keeps the list already on screen. A reload
         -- inside one still builds that list, without asking the pathing addon.
@@ -2845,8 +2849,19 @@ frame:SetScript("OnEvent", function(_, event, arg1)
             routeKey = nil
             JustLevel.Refresh(true)
         end
+        if JustLevelFlights and JustLevelFlights.NoteFrequentFlier and JustLevelFlights.NoteFrequentFlier() then
+            routeKey = nil
+            JustLevel.Refresh(true)
+        end
         if JustLevelUI.RefreshGuides then
             JustLevelUI.RefreshGuides()
+        end
+        return
+    end
+    if event == "TRAIT_CONFIG_UPDATED" then
+        if JustLevelFlights and JustLevelFlights.NoteFrequentFlier and JustLevelFlights.NoteFrequentFlier() then
+            routeKey = nil
+            JustLevel.Refresh(true)
         end
         return
     end
