@@ -147,6 +147,8 @@ local function keepDebugReport(text)
     reports.nextId = reports.nextId + 1
     local id = reports.nextId
     reports.text[id] = text
+    -- Chat only keeps a few lines. The newest dump stays after those links go.
+    reports.latest = text
     reports.order[#reports.order + 1] = id
     local keep = 20
     while #reports.order > keep do
@@ -159,15 +161,31 @@ end
 function JustLevel.OpenDebugDump(id)
     local text = debugReports.text[tonumber(id) or 0]
     if type(text) ~= "string" or text == "" then
-        text = "This debug report has scrolled off. Recalculate again with debug on."
+        text = debugReports.latest
+    end
+    if type(text) ~= "string" or text == "" then
+        if not (JustLevelDB and JustLevelDB.debug) then
+            return
+        end
+        say("No debug report yet.")
+        return
     end
     if JustLevelUI and JustLevelUI.ShowDebugCopy then
         JustLevelUI.ShowDebugCopy(text)
         return
     end
+    if not (JustLevelDB and JustLevelDB.debug) then
+        return
+    end
     if DEFAULT_CHAT_FRAME then
         DEFAULT_CHAT_FRAME:AddMessage(text)
     end
+end
+
+-- The chat link is gone once the line scrolls. This opens the newest dump
+-- without printing another line. An open copy window stays until it is closed.
+function JustLevel.OpenLatestDebugDump()
+    JustLevel.OpenDebugDump(nil)
 end
 
 -- Unknown chat links fall through to SetHyperlink. Claim ours first.
@@ -205,6 +223,8 @@ local function sayRecalc(started, note, name)
     end
     local id = keepDebugReport(JustLevelFilter.DebugReport(info))
     hookDebugLinks()
+    -- Leave an open copy window alone. A new slice must not replace the text
+    -- he is copying, and it must not hide that window.
     say(JustLevelFilter.RecalcChat(name, ms, note, id))
 end
 
@@ -2492,8 +2512,13 @@ function JustLevel.Slash(text)
         return
     end
     if command == "debug" then
+        local which = (rest or ""):match("^%s*(%S+)")
+        if which == "copy" or which == "last" then
+            JustLevel.OpenLatestDebugDump()
+            return
+        end
         JustLevelDB.debug = not JustLevelDB.debug
-        say(JustLevelDB.debug and "Debug is on. Each recalculation prints its name and timing in chat. Click [copy] on that line." or "Debug is off.")
+        say(JustLevelDB.debug and "Debug is on. Each recalculation prints its name and timing in chat. Click [copy] on that line, or /jl debug copy for the latest." or "Debug is off.")
         return
     end
     if command == "recalc" or command == "rebuild" then
@@ -2517,7 +2542,7 @@ function JustLevel.Slash(text)
     say("/jl tax N adds that many yards when a step leaves the zone (0-" .. JustLevelFilter.CONTEXT_SWITCH_MAX .. ").")
     say("/jl arrow toggles the pathing arrow. /jl arrow status explains it.")
     say("/jl theme lists the colors for the quest log and the Targets window. /jl fade N sets both windows.")
-    say("/jl debug toggles recalculation timing in chat. Click [copy] on a line for the details. The Debug section of the options does the same.")
+    say("/jl debug toggles recalculation timing in chat. Click [copy] on a line, or /jl debug copy, for the latest report. The Debug section of the options does the same.")
     say("/jl recalc scores the route now. Set that key under Key Bindings, JustLevel.")
     say("Key Bindings, Cycle targets, steps through the Targets window.")
 end

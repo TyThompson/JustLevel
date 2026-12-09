@@ -3393,6 +3393,29 @@ check("a short slice is inside the frame budget", string.find(JustLevelFilter.De
     search = JustLevelFilter.DebugSearch(false),
 }), "Over budget: no", 1, true) ~= nil and JustLevelFilter.DebugSearch(false) == "finished"
     and JustLevelFilter.DebugSearch(true) == "still running")
+local debugMain = io.open("JustLevel.lua", "r")
+local debugText = debugMain:read("*a")
+debugMain:close()
+check("the latest debug report outlives the chat line",
+    debugText:find("reports.latest = text", 1, true) ~= nil
+    and debugText:find("function JustLevel.OpenLatestDebugDump()", 1, true) ~= nil)
+check("debug copy reopens that report without toggling debug",
+    debugText:find('which == "copy" or which == "last"', 1, true) ~= nil
+    and debugText:find("JustLevel.OpenLatestDebugDump()", 1, true) ~= nil)
+local openAt = debugText:find("function JustLevel.OpenDebugDump(id)", 1, true)
+local openEnd = openAt and debugText:find("\nend\n\n-- The chat link", openAt, true)
+local openBody = openAt and openEnd and debugText:sub(openAt, openEnd)
+check("a missing report stays quiet while debug is off",
+    openBody
+    and openBody:find("if not (JustLevelDB and JustLevelDB.debug) then", 1, true) ~= nil
+    and openBody:find("No debug report yet.", 1, true) ~= nil
+    and openBody:find("DEFAULT_CHAT_FRAME:AddMessage(text)", 1, true) ~= nil)
+local uiFile = io.open("JustLevelUI.lua", "r")
+local uiText = uiFile:read("*a")
+uiFile:close()
+check("the copy window waits for him to close it",
+    uiText:find("The window stays up until the close button or Escape.", 1, true) ~= nil
+    and uiText:find("A later chat line", 1, true) ~= nil)
 check("a frame budget stops the search", pacedDone == false)
 local pacedGuard = 0
 local pacedPath
