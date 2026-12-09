@@ -3333,10 +3333,66 @@ for i = 1, #JustLevelFilter.RECALC_NAMES do
     seenName[nick] = true
 end
 check("recalculation nicknames do not repeat in one pass", namesUnique and #JustLevelFilter.RECALC_NAMES == 20)
-check("a finished recalculation prints the time", JustLevelFilter.RecalcLine("Bramble", 49.2317) == "Bramble took 49.2 ms.")
-check("a routing slice names why it paused", JustLevelFilter.RecalcLine("Bramble", 12.04, "still routing") == "Bramble took 12.0 ms (still routing).")
+check("a finished recalculation prints the time", JustLevelFilter.RecalcLine("Bramble", 49.2317) == "Bramble took 49.2 ms (too high).")
+check("a routing slice names why it paused", JustLevelFilter.RecalcLine("Bramble", 12.04, "still routing") == "Bramble took 12.0 ms (still routing) (too high).")
+check("a slice on the frame budget is too high", JustLevelFilter.RecalcLine("Bramble", JustLevelFilter.FRAME_BUDGET_MS) == "Bramble took 4.0 ms (too high).")
+check("a slice under the frame budget stays plain", JustLevelFilter.RecalcLine("Bramble", 3.94) == "Bramble took 3.9 ms.")
 check("a blank recalculation name still prints the time", JustLevelFilter.RecalcLine("", 1) == "Recalculation took 1.0 ms.")
 check("a missing recalculation time still prints", JustLevelFilter.RecalcLine("Bramble", nil) == "Bramble took 0.0 ms.")
+check("a slow slice links a debug report", JustLevelFilter.RecalcChat("Bramble", 12.04, "still routing", 3)
+    == "Bramble took 12.0 ms (still routing) (too high). |cff88ccff|Hjustlevel:3|h[copy]|h|r")
+check("a fast slice keeps its link", JustLevelFilter.RecalcChat("Bramble", 1, nil, 2)
+    == "Bramble took 1.0 ms. |cff88ccff|Hjustlevel:2|h[copy]|h|r")
+check("a recalc line without a report stays plain", JustLevelFilter.RecalcChat("Bramble", 1) == "Bramble took 1.0 ms.")
+check("a debug link is the report id", JustLevelFilter.DebugLinkId("justlevel:3") == 3
+    and JustLevelFilter.DebugLinkId("|Hjustlevel:4|h[copy]|h") == 4
+    and JustLevelFilter.DebugLinkId("item:3") == nil
+    and JustLevelFilter.DebugLinkId("justlevel:0") == nil)
+local report = JustLevelFilter.DebugReport({
+    name = "Bramble",
+    ms = 12.04,
+    note = "still routing",
+    route = "Leveling",
+    quest = "Kill Defias",
+    search = JustLevelFilter.DebugSearch(true, "matrix"),
+    beamWidth = 8,
+    bestCost = 120.5,
+    map = JustLevelFilter.DebugPlace({ name = "Elwynn Forest", map = 1429, x = 0.452, y = 0.621 }),
+    front = JustLevelFilter.DebugFront({ title = "Kill Defias", kind = "kill", questId = 18, map = 1429, x = 0.46, y = 0.63 }),
+    filled = 4,
+    fillCount = 20,
+    nodes = 6,
+    beamCount = 8,
+    playerLevel = 5,
+    steps = 3,
+    holds = "hub pause",
+})
+check("a debug report names the slice and the route", report == table.concat({
+    "JustLevel debug",
+    "Name: Bramble",
+    "Time: 12.0 ms",
+    string.format("Frame budget: %.1f ms", JustLevelFilter.FRAME_BUDGET_MS),
+    "Over budget: yes",
+    "Note: still routing",
+    "Route: Leveling",
+    "Quest: Kill Defias",
+    "Search: still running (matrix)",
+    "Beam width: 8",
+    "Best cost: 120.5",
+    "Player map: Elwynn Forest (map 1429 at 45.2%, 62.1%)",
+    "Front step: Kill Defias, kill, quest 18, map 1429 at 46.0%, 63.0%",
+    "Matrix: 4 / 20",
+    "Stops: 6",
+    "Beam count: 8",
+    "Level: 5",
+    "Steps: 3",
+    "Holds: hub pause",
+}, "\n"))
+check("a short slice is inside the frame budget", string.find(JustLevelFilter.DebugReport({
+    ms = 3.94,
+    search = JustLevelFilter.DebugSearch(false),
+}), "Over budget: no", 1, true) ~= nil and JustLevelFilter.DebugSearch(false) == "finished"
+    and JustLevelFilter.DebugSearch(true) == "still running")
 check("a frame budget stops the search", pacedDone == false)
 local pacedGuard = 0
 local pacedPath

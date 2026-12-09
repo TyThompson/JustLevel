@@ -3076,6 +3076,7 @@ end
 
 -- "Bramble took 49.2 ms." A slice note is added in parentheses.
 -- The time is always printed, including when a score finishes with no note.
+-- A slice at or over the frame budget adds "(too high)" after that.
 function JustLevelFilter.RecalcLine(name, ms, note)
     local who = name
     if type(who) ~= "string" or who == "" then
@@ -3085,10 +3086,159 @@ function JustLevelFilter.RecalcLine(name, ms, note)
     if not taken then
         taken = 0
     end
-    if note then
-        return string.format("%s took %.1f ms (%s).", who, taken, note)
+    local high = ""
+    if taken >= JustLevelFilter.FRAME_BUDGET_MS then
+        high = " (too high)"
     end
-    return string.format("%s took %.1f ms.", who, taken)
+    if note then
+        return string.format("%s took %.1f ms (%s)%s.", who, taken, note, high)
+    end
+    return string.format("%s took %.1f ms%s.", who, taken, high)
+end
+
+-- Clickable chat text for one stored report. The id is the link payload.
+function JustLevelFilter.DebugLink(id)
+    id = math.floor(tonumber(id) or 0)
+    if id < 1 then
+        return ""
+    end
+    return "|cff88ccff|Hjustlevel:" .. id .. "|h[copy]|h|r"
+end
+
+-- The id from a clicked chat link. Item links and other payloads stay nil.
+function JustLevelFilter.DebugLinkId(link)
+    if type(link) ~= "string" then
+        return nil
+    end
+    local id = string.match(link, "^justlevel:(%d+)$")
+    if not id then
+        id = string.match(link, "^|Hjustlevel:(%d+)|h")
+    end
+    id = tonumber(id)
+    if not id or id < 1 then
+        return nil
+    end
+    return id
+end
+
+-- The recalc sentence plus its copy link. No id leaves the sentence alone.
+function JustLevelFilter.RecalcChat(name, ms, note, dumpId)
+    local line = JustLevelFilter.RecalcLine(name, ms, note)
+    local link = JustLevelFilter.DebugLink(dumpId)
+    if link == "" then
+        return line
+    end
+    return line .. " " .. link
+end
+
+-- "still running (matrix)" while a slice is open, otherwise "finished".
+function JustLevelFilter.DebugSearch(routing, phase)
+    if routing then
+        if type(phase) == "string" and phase ~= "" then
+            return "still running (" .. phase .. ")"
+        end
+        return "still running"
+    end
+    return "finished"
+end
+
+-- Map id and percent, with the zone name when the client has one.
+function JustLevelFilter.DebugPlace(spot)
+    if type(spot) ~= "table" or spot.map == nil or spot.map == "" then
+        return "none"
+    end
+    local text = "map " .. tostring(spot.map)
+    if type(spot.x) == "number" and type(spot.y) == "number" then
+        text = string.format("%s at %.1f%%, %.1f%%", text, spot.x * 100, spot.y * 100)
+    end
+    if type(spot.name) == "string" and spot.name ~= "" then
+        text = spot.name .. " (" .. text .. ")"
+    end
+    return text
+end
+
+-- The step on screen: title, kind, quest, and where it sits.
+function JustLevelFilter.DebugFront(step)
+    if type(step) ~= "table" then
+        return "none"
+    end
+    local parts = {}
+    local title = step.title
+    if type(title) == "string" and title ~= "" then
+        parts[#parts + 1] = title
+    end
+    if type(step.kind) == "string" and step.kind ~= "" and step.kind ~= title then
+        parts[#parts + 1] = step.kind
+    end
+    local questId = tonumber(step.questId)
+    if questId and questId > 0 then
+        parts[#parts + 1] = "quest " .. questId
+    end
+    if step.map ~= nil and step.map ~= "" then
+        local where = "map " .. tostring(step.map)
+        if type(step.x) == "number" and type(step.y) == "number" then
+            where = string.format("%s at %.1f%%, %.1f%%", where, step.x * 100, step.y * 100)
+        end
+        parts[#parts + 1] = where
+    end
+    if #parts == 0 then
+        return "none"
+    end
+    return table.concat(parts, ", ")
+end
+
+-- Plain text for the copy window. The chat line stays the short sentence.
+function JustLevelFilter.DebugReport(info)
+    info = type(info) == "table" and info or {}
+    local taken = tonumber(info.ms)
+    if not taken then
+        taken = 0
+    end
+    local budget = JustLevelFilter.FRAME_BUDGET_MS
+    local function plain(value)
+        if value == nil or value == "" then
+            return "none"
+        end
+        return tostring(value)
+    end
+    local costText = "none"
+    if type(info.bestCost) == "number" then
+        costText = string.format("%.1f", info.bestCost)
+    end
+    local lines = {
+        "JustLevel debug",
+        "Name: " .. plain(info.name),
+        string.format("Time: %.1f ms", taken),
+        string.format("Frame budget: %.1f ms", budget),
+        "Over budget: " .. (taken >= budget and "yes" or "no"),
+        "Note: " .. plain(info.note),
+        "Route: " .. plain(info.route),
+        "Quest: " .. plain(info.quest),
+        "Search: " .. plain(info.search),
+        "Beam width: " .. plain(info.beamWidth),
+        "Best cost: " .. costText,
+        "Player map: " .. plain(info.map),
+        "Front step: " .. plain(info.front),
+    }
+    if type(info.filled) == "number" and type(info.fillCount) == "number" then
+        lines[#lines + 1] = string.format("Matrix: %d / %d", info.filled, info.fillCount)
+    end
+    if type(info.nodes) == "number" then
+        lines[#lines + 1] = "Stops: " .. tostring(info.nodes)
+    end
+    if type(info.beamCount) == "number" then
+        lines[#lines + 1] = "Beam count: " .. tostring(info.beamCount)
+    end
+    if type(info.playerLevel) == "number" then
+        lines[#lines + 1] = "Level: " .. tostring(info.playerLevel)
+    end
+    if type(info.steps) == "number" then
+        lines[#lines + 1] = "Steps: " .. tostring(info.steps)
+    end
+    if type(info.holds) == "string" and info.holds ~= "" then
+        lines[#lines + 1] = "Holds: " .. info.holds
+    end
+    return table.concat(lines, "\n")
 end
 
 -- Only the next few stops are scored. Farther ones wait until they are close.

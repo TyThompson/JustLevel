@@ -3903,7 +3903,81 @@ local function continueBest(job)
     elseif job.scoreFar then
         meta.scoredFar = true
     end
+    JustLevelData.RememberDebug(job, done)
     return finishGuide(job.cacheKey, steps, meta)
+end
+
+-- The last slice, kept after the job is cleared so the debug line can still
+-- name the beam that just finished.
+function JustLevelData.RememberDebug(job, done)
+    if type(job) ~= "table" then
+        JustLevelData.routeDebug = nil
+        return
+    end
+    local solver = job.solver
+    local best
+    local width, filled, fillCount, nodes, beamCount
+    if type(solver) == "table" then
+        best = solver.best
+        if not best and type(solver.beam) == "table" then
+            best = solver.beam[1]
+        end
+        width = solver.width
+        if type(solver.fillAt) == "number" and type(solver.fills) == "table" then
+            filled = solver.fillAt - 1
+            if filled < 0 then
+                filled = 0
+            end
+            fillCount = #solver.fills
+        end
+        if type(solver.nodes) == "table" then
+            nodes = #solver.nodes
+        end
+        if type(solver.beam) == "table" then
+            beamCount = #solver.beam
+        end
+    end
+    local phase = job.phase
+    if type(solver) == "table" and type(solver.phase) == "string" then
+        phase = solver.phase
+    end
+    if job.phase == "scan" and type(job.scanNote) == "string" and job.scanNote ~= "" then
+        phase = job.scanNote
+    end
+    if type(job.weaveNote) == "string" and job.weaveNote ~= "" then
+        phase = job.weaveNote
+    end
+    JustLevelData.routeDebug = {
+        guide = job.guide,
+        phase = phase,
+        routing = not done,
+        beamWidth = width,
+        bestCost = best and best.cost,
+        filled = filled,
+        fillCount = fillCount,
+        nodes = nodes,
+        beamCount = beamCount,
+        playerLevel = job.playerLevel,
+    }
+end
+
+function JustLevelData.DebugState()
+    local src = JustLevelData.routeDebug
+    if type(src) ~= "table" then
+        return nil
+    end
+    return {
+        guide = src.guide,
+        phase = src.phase,
+        routing = src.routing,
+        beamWidth = src.beamWidth,
+        bestCost = src.bestCost,
+        filled = src.filled,
+        fillCount = src.fillCount,
+        nodes = src.nodes,
+        beamCount = src.beamCount,
+        playerLevel = src.playerLevel,
+    }
 end
 
 -- The scan has not finished. Keep the list already on screen.
@@ -3924,6 +3998,7 @@ local function continueRoute(job)
     if job.phase == "scan" and type(job.co) == "thread" then
         if coroutine.status(job.co) == "dead" then
             routeJob = nil
+            JustLevelData.RememberDebug(job, true)
             return finishGuide(job.cacheKey, {}, metaFor(job.guide, nil, "No quests in this level range.", job.playerLevel))
         end
         local budget, clock
@@ -3940,11 +4015,13 @@ local function continueRoute(job)
             error(err)
         end
         if job.phase ~= "score" then
+            JustLevelData.RememberDebug(job, false)
             return scanPreview(job)
         end
         if type(job.started) == "number" and type(clock) == "function" and type(budget) == "number" then
             local now = clock()
             if type(now) == "number" and (now - job.started) >= budget then
+                JustLevelData.RememberDebug(job, false)
                 return scanPreview(job)
             end
         end

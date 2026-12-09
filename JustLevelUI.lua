@@ -5708,6 +5708,146 @@ local function copyWowheadUrl(step)
     end
 end
 
+-- A selectable copy of one debug report. CopyToClipboard is protected here,
+-- same as the Wowhead address, so the text sits in an edit box.
+function JustLevelUI.ShowDebugCopy(text)
+    if type(text) ~= "string" then
+        text = ""
+    end
+    local frame = JustLevelUI.debugCopyFrame
+    if not frame and CreateFrame then
+        frame = CreateFrame("Frame", "JustLevelDebugCopy", UIParent, "BackdropTemplate")
+        JustLevelUI.debugCopyFrame = frame
+        frame:SetSize(440, 320)
+        frame:SetPoint("CENTER")
+        frame:SetFrameStrata("DIALOG")
+        frame:SetClampedToScreen(true)
+        frame:SetMovable(true)
+        frame:EnableMouse(true)
+        frame:RegisterForDrag("LeftButton")
+        frame:SetScript("OnDragStart", function(self)
+            self:StartMoving()
+        end)
+        frame:SetScript("OnDragStop", function(self)
+            self:StopMovingOrSizing()
+        end)
+        paint(frame, 0.07, 0.07, 0.08, 0.97)
+        frame:Hide()
+        if UISpecialFrames then
+            local listed = false
+            for i = 1, #UISpecialFrames do
+                if UISpecialFrames[i] == "JustLevelDebugCopy" then
+                    listed = true
+                    break
+                end
+            end
+            if not listed then
+                UISpecialFrames[#UISpecialFrames + 1] = "JustLevelDebugCopy"
+            end
+        end
+        local title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+        title:SetPoint("TOPLEFT", 14, -12)
+        title:SetText("JustLevel debug")
+        local hint = frame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        hint:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -2)
+        hint:SetText("Select the text and press Ctrl+C. Paste it in chat.")
+        local close = CreateFrame("Button", nil, frame, "BackdropTemplate")
+        close:SetSize(22, 22)
+        close:SetPoint("TOPRIGHT", -8, -8)
+        paint(close, 0.14, 0.12, 0.08, 0.95)
+        close.label = close:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        close.label:SetPoint("CENTER", 0, 1)
+        close.label:SetText("x")
+        close:SetScript("OnClick", function()
+            frame:Hide()
+        end)
+        local scroll = CreateFrame("ScrollFrame", nil, frame)
+        scroll:SetPoint("TOPLEFT", 12, -52)
+        scroll:SetPoint("BOTTOMRIGHT", -12, 12)
+        scroll:EnableMouseWheel(true)
+        local box = CreateFrame("EditBox", nil, scroll)
+        box:SetMultiLine(true)
+        box:SetAutoFocus(false)
+        box:SetFontObject("GameFontHighlightSmall")
+        box:SetTextInsets(6, 6, 6, 6)
+        if box.SetMaxLetters then
+            box:SetMaxLetters(8000)
+        end
+        box:SetScript("OnEscapePressed", function(self)
+            self:ClearFocus()
+            frame:Hide()
+        end)
+        scroll:SetScrollChild(box)
+        scroll:SetScript("OnMouseWheel", function(self, delta)
+            local current = self:GetVerticalScroll() or 0
+            local nextScroll = current - (24 * (delta or 0))
+            if nextScroll < 0 then
+                nextScroll = 0
+            end
+            local child = self:GetScrollChild()
+            local maxScroll = 0
+            if child and child.GetHeight and self.GetHeight then
+                maxScroll = child:GetHeight() - self:GetHeight()
+                if maxScroll < 0 then
+                    maxScroll = 0
+                end
+            end
+            if nextScroll > maxScroll then
+                nextScroll = maxScroll
+            end
+            self:SetVerticalScroll(nextScroll)
+        end)
+        frame.box = box
+        frame.scroll = scroll
+        frame.fit = function(self)
+            local edit = self.box
+            local scroller = self.scroll
+            local width = scroller:GetWidth()
+            if type(width) ~= "number" or width < 40 then
+                width = 400
+            end
+            edit:SetWidth(width)
+            local body = edit:GetText() or ""
+            local breaks = 1
+            local startAt = 1
+            while true do
+                local found = string.find(body, "\n", startAt, true)
+                if not found then
+                    break
+                end
+                breaks = breaks + 1
+                startAt = found + 1
+            end
+            local height = breaks * 16 + 20
+            local view = scroller:GetHeight()
+            if type(view) == "number" and height < view then
+                height = view
+            end
+            edit:SetHeight(height)
+            scroller:SetVerticalScroll(0)
+            pcall(function()
+                edit:SetFocus()
+                if edit.HighlightText then
+                    edit:HighlightText()
+                end
+            end)
+        end
+        frame:SetScript("OnShow", frame.fit)
+    end
+    if not frame or not frame.box then
+        if DEFAULT_CHAT_FRAME then
+            DEFAULT_CHAT_FRAME:AddMessage(text)
+        end
+        return
+    end
+    frame.box:SetText(text)
+    if frame:IsShown() then
+        frame:fit()
+    else
+        frame:Show()
+    end
+end
+
 local function ensureQuestMenu()
     if questMenu then
         return
@@ -7341,7 +7481,7 @@ function JustLevelUI.BuildOptions()
 
     local debugLabel = sectionUnder(fadeHint, "Debug")
     local timing = placeCheck(debugLabel, "Recalculation timing", "debug", -4, CHECK_NUDGE, true)
-    hintUnder(timing, "Each score prints its name and how long that slice took. Off until you turn it on here. /jl debug toggles the same switch.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
+    hintUnder(timing, "Each score prints its name and how long that slice took. Click [copy] for the route and the timing. Off until you turn it on here. /jl debug toggles the same switch.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
 
     panel:SetScript("OnShow", function()
         JustLevelUI.SyncOptions()

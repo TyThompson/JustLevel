@@ -136,6 +136,60 @@ local function nowMs()
     return nil
 end
 
+-- Recent debug reports, keyed by the id in the chat link. Older ones drop off.
+local debugReports = { nextId = 0, text = {}, order = {}, hooked = false }
+
+-- Filled in after the map reader exists. sayRecalc runs later, on a rebuild.
+local fillRecalcDebug
+
+local function keepDebugReport(text)
+    local reports = debugReports
+    reports.nextId = reports.nextId + 1
+    local id = reports.nextId
+    reports.text[id] = text
+    reports.order[#reports.order + 1] = id
+    local keep = 20
+    while #reports.order > keep do
+        local old = table.remove(reports.order, 1)
+        reports.text[old] = nil
+    end
+    return id
+end
+
+function JustLevel.OpenDebugDump(id)
+    local text = debugReports.text[tonumber(id) or 0]
+    if type(text) ~= "string" or text == "" then
+        text = "This debug report has scrolled off. Recalculate again with debug on."
+    end
+    if JustLevelUI and JustLevelUI.ShowDebugCopy then
+        JustLevelUI.ShowDebugCopy(text)
+        return
+    end
+    if DEFAULT_CHAT_FRAME then
+        DEFAULT_CHAT_FRAME:AddMessage(text)
+    end
+end
+
+-- Unknown chat links fall through to SetHyperlink. Claim ours first.
+local function hookDebugLinks()
+    if debugReports.hooked or type(SetItemRef) ~= "function" then
+        return
+    end
+    debugReports.hooked = true
+    local previous = SetItemRef
+    function SetItemRef(link, text, button, chatFrame)
+        local id = JustLevelFilter and JustLevelFilter.DebugLinkId and JustLevelFilter.DebugLinkId(link)
+        if id then
+            JustLevel.OpenDebugDump(id)
+            return
+        end
+        if previous then
+            return previous(link, text, button, chatFrame)
+        end
+    end
+end
+
+-- Started is set only while debug is on, so this line and its link stay quiet otherwise.
 local function sayRecalc(started, note, name)
     if not started then
         return
@@ -144,7 +198,14 @@ local function sayRecalc(started, note, name)
     if not finished then
         return
     end
-    say(JustLevelFilter.RecalcLine(name, finished - started, note))
+    local ms = finished - started
+    local info
+    if fillRecalcDebug then
+        info = fillRecalcDebug(name, ms, note)
+    end
+    local id = keepDebugReport(JustLevelFilter.DebugReport(info))
+    hookDebugLinks()
+    say(JustLevelFilter.RecalcChat(name, ms, note, id))
 end
 
 -- One nickname per score. Later slices of that score keep it, so a hitch
@@ -1193,6 +1254,74 @@ local function playerMapPosition()
         x, y = pos.x, pos.y
     end
     return map, x, y, pos
+end
+
+fillRecalcDebug = function(name, ms, note)
+    local meta = JustLevel.meta
+    local state = JustLevelData and JustLevelData.DebugState and JustLevelData.DebugState()
+    if type(state) == "table" and type(meta) == "table" and state.guide and meta.guide and state.guide ~= meta.guide then
+        state = nil
+    end
+    local route = "none"
+    local routing = false
+    if type(meta) == "table" then
+        if type(meta.title) == "string" and meta.title ~= "" then
+            route = meta.title
+        elseif type(meta.blurb) == "string" and meta.blurb ~= "" then
+            route = meta.blurb
+        elseif type(meta.guide) == "string" and meta.guide ~= "" then
+            route = meta.guide
+        end
+        routing = meta.routing and true or false
+    end
+    local steps = JustLevel.steps
+    local step = type(steps) == "table" and steps[1] or nil
+    local quest = "none"
+    if type(step) == "table" and type(step.title) == "string" and step.title ~= "" then
+        quest = step.title
+    end
+    local phase = type(state) == "table" and state.phase or nil
+    local map, x, y = playerMapPosition()
+    local spot = { map = map, x = x, y = y }
+    if map and C_Map and C_Map.GetMapInfo then
+        local ok, mapInfo = pcall(C_Map.GetMapInfo, map)
+        if ok and type(mapInfo) == "table" and type(mapInfo.name) == "string" then
+            spot.name = mapInfo.name
+        end
+    end
+    local holds
+    local holdList = {}
+    if airborne then
+        holdList[#holdList + 1] = "in flight"
+    end
+    if JustLevel.RoutingPaused and JustLevel.RoutingPaused() then
+        holdList[#holdList + 1] = "routing paused"
+    end
+    if hubPauseUntil > ((GetTime and GetTime()) or 0) then
+        holdList[#holdList + 1] = "hub pause"
+    end
+    if #holdList > 0 then
+        holds = table.concat(holdList, ", ")
+    end
+    return {
+        name = name,
+        ms = ms,
+        note = note,
+        route = route,
+        quest = quest,
+        search = JustLevelFilter.DebugSearch(routing, phase),
+        beamWidth = type(state) == "table" and state.beamWidth or nil,
+        bestCost = type(state) == "table" and state.bestCost or nil,
+        map = JustLevelFilter.DebugPlace(spot),
+        front = JustLevelFilter.DebugFront(step),
+        filled = type(state) == "table" and state.filled or nil,
+        fillCount = type(state) == "table" and state.fillCount or nil,
+        nodes = type(state) == "table" and state.nodes or nil,
+        beamCount = type(state) == "table" and state.beamCount or nil,
+        playerLevel = type(state) == "table" and state.playerLevel or nil,
+        steps = type(steps) == "table" and #steps or nil,
+        holds = holds,
+    }
 end
 
 local function worldYards(playerMap, playerPos, stepMap, x, y)
@@ -2364,7 +2493,7 @@ function JustLevel.Slash(text)
     end
     if command == "debug" then
         JustLevelDB.debug = not JustLevelDB.debug
-        say(JustLevelDB.debug and "Debug is on. Each recalculation prints its name and timing in chat." or "Debug is off.")
+        say(JustLevelDB.debug and "Debug is on. Each recalculation prints its name and timing in chat. Click [copy] on that line." or "Debug is off.")
         return
     end
     if command == "recalc" or command == "rebuild" then
@@ -2388,7 +2517,7 @@ function JustLevel.Slash(text)
     say("/jl tax N adds that many yards when a step leaves the zone (0-" .. JustLevelFilter.CONTEXT_SWITCH_MAX .. ").")
     say("/jl arrow toggles the pathing arrow. /jl arrow status explains it.")
     say("/jl theme lists the colors for the quest log and the Targets window. /jl fade N sets both windows.")
-    say("/jl debug toggles recalculation timing in chat. The Debug section of the options does the same.")
+    say("/jl debug toggles recalculation timing in chat. Click [copy] on a line for the details. The Debug section of the options does the same.")
     say("/jl recalc scores the route now. Set that key under Key Bindings, JustLevel.")
     say("Key Bindings, Cycle targets, steps through the Targets window.")
 end
@@ -3104,3 +3233,4 @@ SlashCmdList.JUSTLEVEL = function(text)
 end
 
 JustLevelProfessions.Audit()
+hookDebugLinks()
