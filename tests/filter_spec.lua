@@ -720,6 +720,38 @@ check("the next character does not inherit that old dungeon tab",
     legacyDungeon.guide == "dynamic" and sameList(legacyDungeon.tabs, { "dynamic" }))
 end
 
+do
+local skipDb = {}
+check("skip waits until a character is known",
+    not JustLevelGuides.UseCharacterGuides(skipDb) and JustLevelGuides.CharacterSkip(skipDb) == nil)
+JustLevelGuides.UseCharacterGuides(skipDb, "Main")
+local mainSkip = JustLevelGuides.CharacterSkip(skipDb)
+check("a character starts with no skipped quests", type(mainSkip) == "table" and next(mainSkip) == nil)
+JustLevelFilter.SetQuestSkipped(mainSkip, 10, "10:kill", true)
+check("skipping writes onto that character",
+    skipDb.characters.Main.skip == mainSkip and mainSkip[10] == true and mainSkip["10:kill"] == true)
+JustLevelGuides.UseCharacterGuides(skipDb, "Alt")
+local altSkip = JustLevelGuides.CharacterSkip(skipDb)
+check("another character starts with their own skips", altSkip and altSkip ~= mainSkip and next(altSkip) == nil)
+JustLevelFilter.SetQuestSkipped(altSkip, 20, "20:turnin", true)
+JustLevelGuides.UseCharacterGuides(skipDb, "Main")
+local again = JustLevelGuides.CharacterSkip(skipDb)
+check("a character keeps the quests they skipped", again == mainSkip and again[10] == true and again[20] == nil)
+check("the other character still has their skip", skipDb.characters.Alt.skip[20] == true and skipDb.characters.Alt.skip[10] == nil)
+local junk = { [2] = true, ["2:kill"] = 1, bad = false, [0] = true, [""] = true }
+skipDb.characters.Main.skip = junk
+local cleaned = JustLevelGuides.CharacterSkip(skipDb)
+check("loading a character cleans the saved skips",
+    cleaned == junk and cleaned[2] == true and cleaned["2:kill"] == true and cleaned.bad == nil and cleaned[0] == nil and cleaned[""] == nil)
+local mainFile = io.open("JustLevel.lua", "r")
+local mainText = mainFile:read("*a")
+mainFile:close()
+local defaultsBody = mainText:match("local function copyDefaults%(%)\n(.-)\nlocal function say%(")
+check("login binds this character's skips",
+    defaultsBody and defaultsBody:find("JustLevelGuides.CharacterSkip(JustLevelDB)", 1, true)
+    and defaultsBody:find("JustLevel.skip = savedSkip", 1, true))
+end
+
 local allRows = JustLevelGuides.Query("")
 local guideRows = 0
 for i = 1, #allRows do
@@ -4683,8 +4715,15 @@ function checkDungeonDrops()
     check("the arrow gathers the outdoor quest instead of the door", aimed and aimed.map == 1426)
     check("the bag slot is the one that holds the map", JustLevelData.FindBagItem(274268) == 0 and select(2, JustLevelData.FindBagItem(274268)) == 1)
 
-    local dynamic = JustLevelData.Build({ guide = "dynamic", levelsBelow = 10, levelsAbove = 10 })
-    check("the leveling path uses the map before other pickups",
+    local dynamicOff = JustLevelData.Build({ guide = "dynamic", levelsBelow = 10, levelsAbove = 10 })
+    check("an unselected hall leaves the map off the leveling path", at(dynamicOff, 96391) == nil)
+    local dynamic = JustLevelData.Build({
+        guide = "dynamic",
+        levelsBelow = 10,
+        levelsAbove = 10,
+        instancePickups = { ["hall-of-thanes"] = true },
+    })
+    check("the leveling path uses the map before other pickups when the hall is selected",
         dynamic[1] and dynamic[1].questId == 96391 and dynamic[1].activateItem and dynamic[1].detail == "Use Underground Map")
     local grabList = JustLevelFilter.RecommendedLists(dynamic)
     check("the map quest is recommended to grab", grabList[1] and grabList[1].questId == 96391)
@@ -5097,20 +5136,20 @@ function checkDungeonPathPickups()
     end
 
     local near = build(34, {})
-    local path = findStep(near, 261, "pickup")
-    local antonStep = findStep(near, 6141, "pickup")
-    check("standing on brother anton recommends the scarlet path",
-        path and path.dungeonPickup and path.detail == "Talk to Brother Anton"
-        and type(path.yards) == "number" and path.yards <= 200)
-    check("standing on brother anton recommends his breadcrumb",
-        antonStep and antonStep.dungeonPickup and grabbed(near, 6141))
-    check("the scarlet path is a recommended pickup", grabbed(near, 261))
+    check("an unselected monastery stays off the leveling route",
+        findStep(near, 261) == nil and findStep(near, 6141) == nil)
     check("the letter waits until the ravagers are done", findStep(near, 1052) == nil)
     check("a world quest above the level window stays off", findStep(near, 88001) == nil)
 
     local checked = build(34, { sm = true })
-    check("a selected monastery still recommends the nearby giver",
-        findStep(checked, 261, "pickup") ~= nil)
+    local path = findStep(checked, 261, "pickup")
+    local antonStep = findStep(checked, 6141, "pickup")
+    check("a selected monastery recommends the nearby scarlet path",
+        path and path.dungeonPickup and path.detail == "Talk to Brother Anton"
+        and type(path.yards) == "number" and path.yards <= 200)
+    check("a selected monastery recommends the nearby breadcrumb",
+        antonStep and antonStep.dungeonPickup and grabbed(checked, 6141))
+    check("the scarlet path is a recommended pickup when the monastery is selected", grabbed(checked, 261))
 
     local early = build(33, { sm = true })
     check("the scarlet path still waits for level 34",
@@ -5124,9 +5163,12 @@ function checkDungeonPathPickups()
 
     C_Map.GetWorldPosFromMapPos = nil
     CreateVector2D = nil
-    local pinned = build(34, {})
+    local pinnedOff = build(34, {})
+    check("an unselected monastery stays off even on the same map pin",
+        findStep(pinnedOff, 261) == nil and findStep(pinnedOff, 6141) == nil)
+    local pinned = build(34, { sm = true })
     local pin = findStep(pinned, 261, "pickup")
-    check("the same map pin counts as next to brother anton",
+    check("the same map pin counts as next to brother anton when the monastery is selected",
         pin and pin.dungeonPickup and type(pin.yards) == "number" and pin.yards <= 200)
 
     CreateVector2D = function(x, y)
@@ -5144,8 +5186,10 @@ function checkDungeonPathPickups()
             return nil
         end,
     }
-    local listedByQuestie = build(34, {})
-    check("questie's list still recommends the nearby scarlet path",
+    local listedOff = build(34, {})
+    check("questie's list leaves an unselected monastery off", findStep(listedOff, 261) == nil)
+    local listedByQuestie = build(34, { sm = true })
+    check("questie's list recommends the nearby scarlet path when the monastery is selected",
         findStep(listedByQuestie, 261, "pickup") ~= nil)
     check("questie's list still hides the high world quest",
         findStep(listedByQuestie, 88001) == nil)
@@ -5175,15 +5219,20 @@ function checkDungeonPathPickups()
             return nil
         end,
     }
-    local omitted = build(34, {})
+    local omittedOff = build(34, {})
+    check("questie omitting an unselected scarlet path leaves it off",
+        findStep(omittedOff, 261) == nil and findStep(omittedOff, 6141) == nil)
+    local omitted = build(34, { sm = true })
     local omittedStep = findStep(omitted, 261, "pickup")
-    check("questie omitting the scarlet path still recommends the giver you are on",
+    check("questie omitting the scarlet path still recommends the giver when the monastery is selected",
         omittedStep and omittedStep.dungeonPickup and type(omittedStep.yards) == "number"
         and omittedStep.yards <= 200)
     check("questie omitting the chain still hides the high world quest",
         findStep(omitted, 88001) == nil)
-    local grey = build(60, {})
-    check("a grey scarlet path is still recommended beside the giver",
+    local greyOff = build(60, {})
+    check("a grey unselected scarlet path stays off", findStep(greyOff, 261) == nil)
+    local grey = build(60, { sm = true })
+    check("a grey scarlet path is still recommended beside the giver when the monastery is selected",
         findStep(grey, 261, "pickup") ~= nil)
     check("a grey world quest stays outside the level window",
         findStep(grey, 88001) == nil)
@@ -5203,8 +5252,11 @@ function checkDungeonPathPickups()
         }
     end
     local turningIn = build(34, {})
-    check("turning the breadcrumb in still recommends down the scarlet path",
-        findStep(turningIn, 6141, "turnin") ~= nil and findStep(turningIn, 261, "pickup") ~= nil)
+    check("turning the breadcrumb in stays on the route", findStep(turningIn, 6141, "turnin") ~= nil)
+    check("an unselected monastery is not picked up from that turn-in", findStep(turningIn, 261) == nil)
+    local turningInSelected = build(34, { sm = true })
+    check("turning the breadcrumb in recommends the scarlet path when the monastery is selected",
+        findStep(turningInSelected, 6141, "turnin") ~= nil and findStep(turningInSelected, 261, "pickup") ~= nil)
     C_QuestLog.GetNumQuestLogEntries = savedNum
     C_QuestLog.GetInfo = savedInfo
 

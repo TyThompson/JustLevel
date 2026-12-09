@@ -312,6 +312,36 @@ function JustLevelFilter.SetQuestSkipped(skip, questId, stepKey, on, nextOf, pla
     return skip
 end
 
+-- The saved skip set for one character. Quest ids and step keys stay.
+-- Anything else is dropped so a bad saved value cannot match a quest.
+function JustLevelFilter.NormalizeSkip(skip)
+    if type(skip) ~= "table" then
+        return {}
+    end
+    local drop = {}
+    for key, on in pairs(skip) do
+        local keep = false
+        if on then
+            if type(key) == "number" and key > 0 and key == math.floor(key) then
+                keep = true
+            elseif type(key) == "string" and key ~= "" then
+                keep = true
+            end
+        end
+        if keep then
+            if skip[key] ~= true then
+                skip[key] = true
+            end
+        else
+            drop[#drop + 1] = key
+        end
+    end
+    for i = 1, #drop do
+        skip[drop[i]] = nil
+    end
+    return skip
+end
+
 -- Skipped steps stay on the list, after the ones still to do, with skipped set.
 function JustLevelFilter.WithSkipped(steps, skip)
     local active, held = {}, {}
