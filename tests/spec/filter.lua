@@ -121,6 +121,36 @@ check("escort tag", JustLevelFilter.IsEscort({ tagId = 84 }))
 check("escort name", JustLevelFilter.IsEscort({ name = "The Escort" }))
 check("escort objective", JustLevelFilter.IsEscort({ texts = { "Escort Miran to the excavation site" } }))
 check("kill is not an escort", not JustLevelFilter.IsEscort({ name = "Riverpaw Gnoll Bounty", texts = { "Kill 8 Riverpaw Gnolls" } }))
+check("seeking refuge description is an escort", JustLevelFilter.IsEscort({
+    name = "Seeking Refuge",
+    texts = { "Help Bareth Dawnstone escape Crusader's Outpost, and report his safety to Shari Stilwell in Brill." },
+}))
+check("seeking refuge objective is an escort", JustLevelFilter.IsEscort({
+    name = "Seeking Refuge",
+    texts = JustLevelFilter.EscortTexts(
+        { "Report to Shari Stilwell in Brill." },
+        { "Escort Bareth Dawnstone out of Crusader's Outpost" },
+        { { { 275954, "Escort Bareth Dawnstone out of Crusader's Outpost" } } },
+        nil,
+        { { text = "Escort Bareth Dawnstone out of Crusader's Outpost", type = "monster" } }
+    ),
+}))
+check("a kill line that mentions escape is not an escort", not JustLevelFilter.IsEscort({
+    name = "Riverpaw Gnoll Bounty",
+    texts = { "Kill 8 Riverpaw Gnolls before they escape" },
+}))
+check("helping by killing escapees is not an escort", not JustLevelFilter.IsEscort({
+    name = "The Stockade",
+    texts = { "Help the guards by killing the escaped prisoners" },
+}))
+check("a creature kill objective is not an escort", not JustLevelFilter.IsEscort({
+    name = "Riverpaw Gnoll Bounty",
+    texts = JustLevelFilter.EscortTexts(
+        { "Kill 8 Riverpaw Gnolls" },
+        nil,
+        { { { 475, "Riverpaw Gnoll slain" } } }
+    ),
+}))
 
 check("the level window stops at ten", JustLevelFilter.LEVEL_SPAN == 10)
 check("a level offset stays inside the window", JustLevelFilter.ClampLevelOffset(4) == 4 and JustLevelFilter.ClampLevelOffset(0) == 0)

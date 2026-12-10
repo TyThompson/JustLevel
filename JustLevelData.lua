@@ -1573,7 +1573,13 @@ local function questInfo(questId, name)
         tagId = tagId,
         tagName = tagName,
         name = name,
-        texts = call(quest.objectivesText, questId),
+        texts = JustLevelFilter.EscortTexts(
+            call(quest.objectivesText, questId),
+            call(quest.triggerEnd, questId),
+            call(quest.objectives, questId),
+            call(quest.extraObjectives, questId),
+            clientObjectives(questId)
+        ),
         specialFlags = call(quest.specialFlags, questId),
         flags = flags,
         level = call(quest.questLevel, questId),

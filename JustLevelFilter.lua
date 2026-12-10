@@ -1113,6 +1113,72 @@ function JustLevelFilter.PrerequisitePickups(facts, ctx, canGet)
     return offer
 end
 
+-- "Help Bareth Dawnstone escape ..." is Seeking Refuge. The log description
+-- never says Escort; the objective line does, once it is on the tracker.
+local function helpEscape(text)
+    return text:find("^[Hh]elp %u[%a%'%-]* escape%f[%A]")
+        or text:find("^[Hh]elp %u[%a%'%-]* %u[%a%'%-]* escape%f[%A]")
+        or text:find("^[Hh]elp %u[%a%'%-]* %u[%a%'%-]* %u[%a%'%-]* escape%f[%A]")
+end
+
+local function escortLine(text)
+    if type(text) ~= "string" then
+        return false
+    end
+    if text:find("^[Ee]scort ") or text:find("Escort ", 1, true) then
+        return true
+    end
+    return helpEscape(text) and true or false
+end
+
+local function addEscortLine(texts, text)
+    if type(text) == "string" and text ~= "" then
+        texts[#texts + 1] = text
+    end
+end
+
+local function addEscortRows(texts, list)
+    if type(list) == "string" then
+        addEscortLine(texts, list)
+        return
+    end
+    if type(list) ~= "table" then
+        return
+    end
+    for i = 1, #list do
+        local row = list[i]
+        if type(row) == "string" then
+            addEscortLine(texts, row)
+        elseif type(row) == "table" then
+            addEscortLine(texts, row.text)
+            addEscortLine(texts, row[2])
+            addEscortLine(texts, row[3])
+        end
+    end
+end
+
+-- The log description, the completion trigger, each stored objective line,
+-- and the tracker's live lines. Seeking Refuge keeps "Escort Bareth Dawnstone..."
+-- on the objective, and "Help Bareth Dawnstone escape ..." on the description.
+function JustLevelFilter.EscortTexts(description, trigger, objectives, extra, client)
+    local texts = {}
+    addEscortRows(texts, description)
+    if type(trigger) == "table" then
+        addEscortLine(texts, trigger[1])
+        addEscortLine(texts, trigger.text)
+    else
+        addEscortLine(texts, trigger)
+    end
+    if type(objectives) == "table" then
+        for group = 1, 6 do
+            addEscortRows(texts, objectives[group])
+        end
+    end
+    addEscortRows(texts, extra)
+    addEscortRows(texts, client)
+    return texts
+end
+
 -- info.tagId 84 and the name "Escort" are the client quest tag.
 -- Objective lines such as "Escort Miran to ..." cover quests the tag misses.
 function JustLevelFilter.IsEscort(info)
@@ -1126,10 +1192,12 @@ function JustLevelFilter.IsEscort(info)
         return true
     end
     local texts = info.texts
+    if type(texts) == "string" then
+        return escortLine(texts)
+    end
     if type(texts) == "table" then
         for i = 1, #texts do
-            local text = texts[i]
-            if type(text) == "string" and (text:find("^[Ee]scort ") or text:find("Escort ", 1, true)) then
+            if escortLine(texts[i]) then
                 return true
             end
         end
