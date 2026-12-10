@@ -205,18 +205,25 @@ local frostfireIds = {
     "class-9099-all",
     "class-9098-all",
 }
+local illusionistIds = {
+    "class-8060-all",
+    "class-8104-all",
+    "class-8068-all",
+    "class-8069-all",
+}
 local mageRows = JustLevelGuides.Query("", mage, {})
 local mageHeader = rowFor(mageRows, "Mage")
 local tierHeader = rowFor(mageRows, "Tier 0.5")
+local zandalarHeader = rowFor(mageRows, "Tier 1.5")
 local beltRow = rowFor(mageRows, nil, "class-9101-all")
 local glyphRow = rowFor(mageRows, nil, "class-3104-1")
 local beforeRow = rowFor(mageRows, nil, "class-9364-all")
-local afterRow = rowFor(mageRows, nil, "class-8068-all")
+local wrapsRow = rowFor(mageRows, nil, "class-8060-all")
 local beforeIndex = rowIndex(mageRows, nil, "class-9364-all")
 local tierIndex = rowIndex(mageRows, "Tier 0.5")
+local zandalarIndex = rowIndex(mageRows, "Tier 1.5")
 local beltIndex = rowIndex(mageRows, nil, "class-9101-all")
 local lastFrost = rowIndex(mageRows, nil, "class-9098-all")
-local afterIndex = rowIndex(mageRows, nil, "class-8068-all")
 check("frostfire sits in Tier 0.5 under Mage",
     mageHeader and mageHeader.depth == 0 and mageHeader.path == "Mage" and mageHeader.open
     and tierHeader and tierHeader.depth == 1 and tierHeader.path == "Mage/Tier 0.5" and tierHeader.open
@@ -224,37 +231,59 @@ check("frostfire sits in Tier 0.5 under Mage",
     and glyphRow and glyphRow.depth == 1)
 check("Tier 0.5 holds every frostfire piece", sameList(guidesInFolder(mageRows, "Mage/Tier 0.5"), frostfireIds))
 check("Tier 0.5 keeps its place among the mage chains",
-    beforeIndex and tierIndex and beltIndex and lastFrost and afterIndex
-    and beforeIndex < tierIndex and tierIndex < beltIndex and lastFrost < afterIndex
-    and afterRow and afterRow.depth == 1
+    beforeIndex and tierIndex and beltIndex and lastFrost and zandalarIndex
+    and zandalarIndex < beforeIndex and beforeIndex < tierIndex and tierIndex < beltIndex
     and beforeRow and beforeRow.depth == 1)
+check("illusionist sits in Tier 1.5 under Mage",
+    zandalarHeader and zandalarHeader.depth == 1 and zandalarHeader.path == "Mage/Tier 1.5" and zandalarHeader.open
+    and wrapsRow and wrapsRow.depth == 2)
+check("Tier 1.5 holds every illusionist piece", sameList(guidesInFolder(mageRows, "Mage/Tier 1.5"), illusionistIds))
 local shutTier = JustLevelGuides.Query("", mage, {}, { ["Mage/Tier 0.5"] = false })
 check("a closed Tier 0.5 folder hides frostfire",
     rowFor(shutTier, "Tier 0.5") and not rowFor(shutTier, "Tier 0.5").open
     and not rowFor(shutTier, nil, "class-9101-all")
     and rowFor(shutTier, nil, "class-3104-1")
     and rowFor(shutTier, nil, "class-8068-all"))
+local shutZandalar = JustLevelGuides.Query("", mage, {}, { ["Mage/Tier 1.5"] = false })
+check("a closed Tier 1.5 folder hides illusionist",
+    rowFor(shutZandalar, "Tier 1.5") and not rowFor(shutZandalar, "Tier 1.5").open
+    and not rowFor(shutZandalar, nil, "class-8060-all")
+    and rowFor(shutZandalar, nil, "class-9101-all"))
 local shutMage = JustLevelGuides.Query("", mage, {}, { Mage = false })
 check("a closed Mage folder hides Tier 0.5",
     not rowFor(shutMage, "Tier 0.5") and not rowFor(shutMage, nil, "class-9101-all") and not rowFor(shutMage, nil, "class-3104-1"))
+check("a closed Mage folder hides Tier 1.5",
+    not rowFor(shutMage, "Tier 1.5") and not rowFor(shutMage, nil, "class-8060-all"))
 local tierSearch = JustLevelGuides.Query("tier 0.5", mage, {})
 check("searching tier 0.5 finds the frostfire pieces", sameList(idsOf(tierSearch), frostfireIds))
 local foundShut = JustLevelGuides.Query("frostfire belt", mage, {}, { ["Mage/Tier 0.5"] = false })
 check("a search opens Tier 0.5",
     rowFor(foundShut, "Tier 0.5") and rowFor(foundShut, "Tier 0.5").open and rowFor(foundShut, nil, "class-9101-all"))
+local zandalarSearch = JustLevelGuides.Query("tier 1.5", mage, {})
+check("searching tier 1.5 finds the illusionist pieces", sameList(idsOf(zandalarSearch), illusionistIds))
 local warriorRows = JustLevelGuides.Query("", human, {})
 local warriorTier = rowFor(warriorRows, "Tier 0.5")
+local warriorZandalar = rowFor(warriorRows, "Tier 1.5")
 local dread = rowFor(warriorRows, nil, "class-9042-all")
+local vindicator = rowFor(warriorRows, nil, "class-8058-all")
 check("dreadnaught sits in Tier 0.5 under Warrior",
     warriorTier and warriorTier.depth == 1 and warriorTier.path == "Warrior/Tier 0.5"
     and dread and dread.depth == 2)
+check("vindicator sits in Tier 1.5 under Warrior",
+    warriorZandalar and warriorZandalar.path == "Warrior/Tier 1.5"
+    and vindicator and vindicator.depth == 2)
 local paladin = { class = "PALADIN", race = "Human", faction = "Alliance" }
 local paladinRows = JustLevelGuides.Query("", paladin, {})
 local paladinTier = rowFor(paladinRows, "Tier 0.5")
+local paladinZandalar = rowFor(paladinRows, "Tier 1.5")
 local redemption = rowFor(paladinRows, nil, "class-9047-all")
+local freethinker = rowFor(paladinRows, nil, "class-8053-all")
 check("redemption sits in Tier 0.5 under Paladin",
     paladinTier and paladinTier.path == "Paladin/Tier 0.5"
     and redemption and redemption.depth == 2)
+check("freethinker sits in Tier 1.5 under Paladin",
+    paladinZandalar and paladinZandalar.path == "Paladin/Tier 1.5"
+    and freethinker and freethinker.depth == 2)
 local forsakenPaladin = { class = "PALADIN", race = "Scourge", faction = "Horde" }
 local lesson = classGuides(forsakenPaladin, "a lesson in divinity")
 check("forsaken paladins get a lesson in divinity", #lesson == 1 and lesson[1].id == "class-94441-16")
