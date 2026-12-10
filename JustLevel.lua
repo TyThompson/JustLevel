@@ -2222,6 +2222,301 @@ local function setGuide(id)
     JustLevel.Refresh(true)
 end
 
+-- Each slash word maps to its handler, called as handler(rest, command).
+local SLASH_COMMANDS = {}
+
+local function addSlash(words, handler)
+    for i = 1, #words do
+        SLASH_COMMANDS[words[i]] = handler
+    end
+end
+
+addSlash({ "prof", "profession", "professions" }, function(rest)
+    local named = rest ~= "" and JustLevelGuides.Find(rest)
+    if named and named.profession then
+        setGuide(named.id)
+        return
+    end
+    if JustLevelUI.OpenGuides then
+        JustLevelUI.OpenGuides()
+    end
+end)
+
+addSlash({ "onyxia", "ony" }, function()
+    local who = JustLevelGuides.Player()
+    local id = (who.faction == "Horde") and "onyxia-horde" or "onyxia-alliance"
+    setGuide(id)
+end)
+
+addSlash({ "mc", "molten", "moltencore", "core" }, function()
+    setGuide("moltencore")
+end)
+
+addSlash({ "class" }, function()
+    local player = JustLevelGuides.Player()
+    local done = {}
+    if JustLevelGuides.CLASS then
+        for i = 1, #JustLevelGuides.CLASS do
+            local chain = JustLevelGuides.CLASS[i]
+            local quests = JustLevelGuides.Matches(chain, player) and chain.quests
+            if quests then
+                for q = 1, #quests do
+                    local ids = quests[q].ids or { quests[q].id }
+                    for n = 1, #ids do
+                        local questId = ids[n]
+                        if JustLevelGuides.QuestCompleted(questId) then
+                            done[questId] = true
+                        end
+                    end
+                end
+            end
+        end
+    end
+    local id = JustLevelGuides.NextClass(player, done)
+    if not id then
+        say("No class quests left for this character.")
+        return
+    end
+    setGuide(id)
+end)
+
+addSlash({ "below", "above" }, function(rest, command)
+    local value = tonumber(rest)
+    local span = JustLevelFilter.LEVEL_SPAN
+    if not value then
+        say("Use /jl " .. command .. " 0-" .. span .. ".")
+        return
+    end
+    value = math.max(0, math.min(span, math.floor(value)))
+    if command == "below" then
+        JustLevelDB.levelsBelow = value
+    else
+        JustLevelDB.levelsAbove = value
+    end
+    routeKey = nil
+    JustLevel.Refresh(true)
+    if JustLevelUI.SyncOptions then
+        JustLevelUI.SyncOptions()
+    end
+    say(command .. " is " .. value .. ".")
+end)
+
+addSlash({ "escort", "repeat", "repeatable", "pvp", "elite", "group", "groups" }, function(rest, command)
+    local key, onText, offText
+    if command == "escort" then
+        key = "hideEscorts"
+        onText = "Escort quests are hidden."
+        offText = "Escort quests are included."
+    elseif command == "pvp" then
+        key = "hidePvp"
+        onText = "PvP quests are hidden."
+        offText = "PvP quests are included."
+    elseif command == "elite" or command == "group" or command == "groups" then
+        key = "hideElite"
+        onText = "Elite and group quests out in the world are hidden."
+        offText = "Elite and group quests out in the world are included."
+    else
+        key = "hideRepeatable"
+        onText = "Repeatable quests are hidden."
+        offText = "Repeatable quests are included."
+    end
+    JustLevelDB[key] = not JustLevelDB[key]
+    routeKey = nil
+    JustLevel.Refresh(true)
+    if JustLevelUI.SyncOptions then
+        JustLevelUI.SyncOptions()
+    end
+    say(JustLevelDB[key] and onText or offText)
+end)
+
+addSlash({ "grab", "complete" }, function(rest, command)
+    local key = command == "grab" and "autoGrab" or "autoComplete"
+    JustLevelDB[key] = not JustLevelDB[key]
+    if JustLevelUI.SyncOptions then
+        JustLevelUI.SyncOptions()
+    end
+    if command == "grab" then
+        say(JustLevelDB.autoGrab and "Recommended pickups are accepted when their window opens. A quest item in your bags is used first." or "Recommended pickups wait for you.")
+    else
+        say(JustLevelDB.autoComplete and "Recommended turn-ins complete when their window opens." or "Recommended turn-ins wait for you.")
+    end
+end)
+
+addSlash({ "theme" }, function(rest)
+    local name = (rest or ""):match("^%s*(.-)%s*$")
+    if name == "" then
+        say("Theme is " .. JustLevelUI.ThemeLabel(JustLevelDB.theme) .. ". Choices: " .. JustLevelUI.ThemeList() .. ".")
+        return
+    end
+    local theme = JustLevelUI.ThemeById(name)
+    if not theme then
+        say("Themes: " .. JustLevelUI.ThemeList() .. ".")
+        return
+    end
+    JustLevelDB.theme = theme.id
+    if JustLevelUI.ApplyTheme then
+        JustLevelUI.ApplyTheme()
+    end
+    if JustLevelUI.SyncOptions then
+        JustLevelUI.SyncOptions()
+    end
+    say("Theme is " .. theme.label .. ".")
+end)
+
+addSlash({ "tax", "context" }, function(rest)
+    local maxYards = JustLevelFilter.CONTEXT_SWITCH_MAX
+    local step = JustLevelFilter.CONTEXT_SWITCH_STEP
+    local value = tonumber(rest)
+    if not value then
+        say("Context switch is " .. JustLevelDB.contextSwitchYards .. " yards. Use /jl tax 0-" .. maxYards .. ", in steps of " .. step .. ".")
+        return
+    end
+    local yards = JustLevelFilter.ClampContextSwitch(value)
+    JustLevelDB.contextSwitchYards = yards
+    routeKey = nil
+    JustLevel.Refresh(true)
+    if JustLevelUI.SyncOptions then
+        JustLevelUI.SyncOptions()
+    end
+    say("Leaving a zone adds " .. yards .. " yards.")
+end)
+
+addSlash({ "fade" }, function(rest)
+    local value = JustLevelUI.ClampTransparency(rest)
+    if not value then
+        say("Use /jl fade 0-100. That sets both windows.")
+        return
+    end
+    JustLevelDB.transparency = value
+    JustLevelDB.targetTransparency = value
+    if JustLevelUI.ApplyTransparency then
+        JustLevelUI.ApplyTransparency()
+    end
+    if JustLevelUI.SyncOptions then
+        JustLevelUI.SyncOptions()
+    end
+    say("Both windows are " .. value .. "% transparent.")
+end)
+
+addSlash({ "path", "pathing" }, function(rest)
+    local name = (rest or ""):match("^%s*(.-)%s*$")
+    local pick
+    if name == "" then
+        pick = JustLevelPath.Next(JustLevelDB.pathing)
+    else
+        local choice = JustLevelPath.ByName(name)
+        if not choice then
+            say("Pathing: Shortest Path Forever or EasyFind.")
+            return
+        end
+        pick = choice.id
+    end
+    JustLevelDB.pathing = pick
+    routeKey = nil
+    clearedKey = nil
+    blockedKey = nil
+    JustLevel.Refresh(true)
+    local label = JustLevelPath.Label(pick)
+    if JustLevelPath.Ready(pick) then
+        say("Pathing is " .. label .. ".")
+    else
+        say(label .. " is not installed. The list still shows.")
+    end
+    if JustLevelUI.syncPath then
+        JustLevelUI.syncPath()
+    end
+end)
+
+addSlash({ "arrow" }, function(rest)
+    local restName = (rest or ""):match("^%s*(.-)%s*$")
+    if restName == "status" or restName == "why" then
+        if not JustLevelArrow or not JustLevelArrow.Status then
+            say("Pathing arrow module is not loaded. Update the addon files and /reload.")
+            return
+        end
+        local status = JustLevelArrow.Status()
+        if not status.enabled then
+            say("Pathing arrow is off.")
+            return
+        end
+        if status.shown and status.aim then
+            say(string.format(
+                "Arrow on (%s) aiming at %s via %s.",
+                tostring(status.art or "?"),
+                status.aim.title or "step",
+                status.aim.source or "?"
+            ))
+            return
+        end
+        if status.aim then
+            say(string.format(
+                "Arrow on, aiming at %s via %s (waiting to paint).",
+                status.aim.title or "step",
+                status.aim.source or "?"
+            ))
+            return
+        end
+        say("Arrow is on but hidden: " .. tostring(status.reason or "no step yet") .. ".")
+        return
+    end
+    JustLevelDB.arrow = not JustLevelDB.arrow
+    if JustLevelArrow and JustLevelArrow.Refresh then
+        JustLevelArrow.Refresh()
+    elseif JustLevelDB.arrow then
+        say("Pathing arrow module is not loaded. Update the addon files and /reload.")
+        return
+    end
+    say(JustLevelDB.arrow and "Pathing arrow is on. /jl arrow status explains it." or "Pathing arrow is off.")
+end)
+
+addSlash({ "dungeon", "dungeons", "dungeonpickups", "instances" }, function()
+    local ids = JustLevelGuides.DungeonIdList()
+    local selected = JustLevelDB.instancePickups
+    if JustLevelFilter.AnyInstanceSelected(selected, ids) then
+        JustLevelDB.instancePickups = JustLevelFilter.SelectNoInstances()
+        say("Instance quests stay off the dynamic route.")
+    else
+        JustLevelDB.instancePickups = JustLevelFilter.SelectAllInstances(ids)
+        say("Every dungeon quest in range is picked up on the dynamic route.")
+    end
+    routeKey = nil
+    JustLevel.Refresh(true)
+    if JustLevelUI.SyncOptions then
+        JustLevelUI.SyncOptions()
+    end
+end)
+
+addSlash({ "attune", "attunement" }, function()
+    local ids = JustLevelGuides.AttuneIdList()
+    local selected = JustLevelDB.attunePickups
+    if JustLevelFilter.AnyInstanceSelected(selected, ids) then
+        JustLevelDB.attunePickups = JustLevelFilter.SelectNoInstances()
+        say("Attunement chains stay off the dynamic route.")
+    else
+        JustLevelDB.attunePickups = JustLevelFilter.SelectAllInstances(ids)
+        say("Attunement chains are picked up on the dynamic route.")
+    end
+    routeKey = nil
+    JustLevel.Refresh(true)
+    if JustLevelUI.SyncOptions then
+        JustLevelUI.SyncOptions()
+    end
+end)
+
+addSlash({ "debug" }, function(rest)
+    local which = (rest or ""):match("^%s*(%S+)")
+    if which == "copy" or which == "last" then
+        JustLevel.OpenLatestDebugDump()
+        return
+    end
+    JustLevelDB.debug = not JustLevelDB.debug
+    say(JustLevelDB.debug and "Debug is on. Each recalculation prints its name and timing in chat. Click [copy] on that line, or /jl debug copy for the latest." or "Debug is off.")
+end)
+
+addSlash({ "recalc", "rebuild" }, function()
+    JustLevel.Recalculate()
+end)
+
 function JustLevel.Slash(text)
     text = (text or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
     local command, rest = text:match("^(%S+)%s*(.*)$")
@@ -2238,291 +2533,9 @@ function JustLevel.Slash(text)
         setGuide(GUIDE_ALIAS[command])
         return
     end
-    if command == "prof" or command == "profession" or command == "professions" then
-        local named = rest ~= "" and JustLevelGuides.Find(rest)
-        if named and named.profession then
-            setGuide(named.id)
-            return
-        end
-        if JustLevelUI.OpenGuides then
-            JustLevelUI.OpenGuides()
-        end
-        return
-    end
-    if command == "onyxia" or command == "ony" then
-        local who = JustLevelGuides.Player()
-        local id = (who.faction == "Horde") and "onyxia-horde" or "onyxia-alliance"
-        setGuide(id)
-        return
-    end
-    if command == "mc" or command == "molten" or command == "moltencore" or command == "core" then
-        setGuide("moltencore")
-        return
-    end
-    if command == "class" then
-        local player = JustLevelGuides.Player()
-        local done = {}
-        if JustLevelGuides.CLASS then
-            for i = 1, #JustLevelGuides.CLASS do
-                local chain = JustLevelGuides.CLASS[i]
-                local quests = JustLevelGuides.Matches(chain, player) and chain.quests
-                if quests then
-                    for q = 1, #quests do
-                        local ids = quests[q].ids or { quests[q].id }
-                        for n = 1, #ids do
-                            local questId = ids[n]
-                            if JustLevelGuides.QuestCompleted(questId) then
-                                done[questId] = true
-                            end
-                        end
-                    end
-                end
-            end
-        end
-        local id = JustLevelGuides.NextClass(player, done)
-        if not id then
-            say("No class quests left for this character.")
-            return
-        end
-        setGuide(id)
-        return
-    end
-    if command == "below" or command == "above" then
-        local value = tonumber(rest)
-        local span = JustLevelFilter.LEVEL_SPAN
-        if not value then
-            say("Use /jl " .. command .. " 0-" .. span .. ".")
-            return
-        end
-        value = math.max(0, math.min(span, math.floor(value)))
-        if command == "below" then
-            JustLevelDB.levelsBelow = value
-        else
-            JustLevelDB.levelsAbove = value
-        end
-        routeKey = nil
-        JustLevel.Refresh(true)
-        if JustLevelUI.SyncOptions then
-            JustLevelUI.SyncOptions()
-        end
-        say(command .. " is " .. value .. ".")
-        return
-    end
-    if command == "escort" or command == "repeat" or command == "repeatable" or command == "pvp"
-        or command == "elite" or command == "group" or command == "groups" then
-        local key, onText, offText
-        if command == "escort" then
-            key = "hideEscorts"
-            onText = "Escort quests are hidden."
-            offText = "Escort quests are included."
-        elseif command == "pvp" then
-            key = "hidePvp"
-            onText = "PvP quests are hidden."
-            offText = "PvP quests are included."
-        elseif command == "elite" or command == "group" or command == "groups" then
-            key = "hideElite"
-            onText = "Elite and group quests out in the world are hidden."
-            offText = "Elite and group quests out in the world are included."
-        else
-            key = "hideRepeatable"
-            onText = "Repeatable quests are hidden."
-            offText = "Repeatable quests are included."
-        end
-        JustLevelDB[key] = not JustLevelDB[key]
-        routeKey = nil
-        JustLevel.Refresh(true)
-        if JustLevelUI.SyncOptions then
-            JustLevelUI.SyncOptions()
-        end
-        say(JustLevelDB[key] and onText or offText)
-        return
-    end
-    if command == "grab" or command == "complete" then
-        local key = command == "grab" and "autoGrab" or "autoComplete"
-        JustLevelDB[key] = not JustLevelDB[key]
-        if JustLevelUI.SyncOptions then
-            JustLevelUI.SyncOptions()
-        end
-        if command == "grab" then
-            say(JustLevelDB.autoGrab and "Recommended pickups are accepted when their window opens. A quest item in your bags is used first." or "Recommended pickups wait for you.")
-        else
-            say(JustLevelDB.autoComplete and "Recommended turn-ins complete when their window opens." or "Recommended turn-ins wait for you.")
-        end
-        return
-    end
-    if command == "theme" then
-        local name = (rest or ""):match("^%s*(.-)%s*$")
-        if name == "" then
-            say("Theme is " .. JustLevelUI.ThemeLabel(JustLevelDB.theme) .. ". Choices: " .. JustLevelUI.ThemeList() .. ".")
-            return
-        end
-        local theme = JustLevelUI.ThemeById(name)
-        if not theme then
-            say("Themes: " .. JustLevelUI.ThemeList() .. ".")
-            return
-        end
-        JustLevelDB.theme = theme.id
-        if JustLevelUI.ApplyTheme then
-            JustLevelUI.ApplyTheme()
-        end
-        if JustLevelUI.SyncOptions then
-            JustLevelUI.SyncOptions()
-        end
-        say("Theme is " .. theme.label .. ".")
-        return
-    end
-    if command == "tax" or command == "context" then
-        local maxYards = JustLevelFilter.CONTEXT_SWITCH_MAX
-        local step = JustLevelFilter.CONTEXT_SWITCH_STEP
-        local value = tonumber(rest)
-        if not value then
-            say("Context switch is " .. JustLevelDB.contextSwitchYards .. " yards. Use /jl tax 0-" .. maxYards .. ", in steps of " .. step .. ".")
-            return
-        end
-        local yards = JustLevelFilter.ClampContextSwitch(value)
-        JustLevelDB.contextSwitchYards = yards
-        routeKey = nil
-        JustLevel.Refresh(true)
-        if JustLevelUI.SyncOptions then
-            JustLevelUI.SyncOptions()
-        end
-        say("Leaving a zone adds " .. yards .. " yards.")
-        return
-    end
-    if command == "fade" then
-        local value = JustLevelUI.ClampTransparency(rest)
-        if not value then
-            say("Use /jl fade 0-100. That sets both windows.")
-            return
-        end
-        JustLevelDB.transparency = value
-        JustLevelDB.targetTransparency = value
-        if JustLevelUI.ApplyTransparency then
-            JustLevelUI.ApplyTransparency()
-        end
-        if JustLevelUI.SyncOptions then
-            JustLevelUI.SyncOptions()
-        end
-        say("Both windows are " .. value .. "% transparent.")
-        return
-    end
-    if command == "path" or command == "pathing" then
-        local name = (rest or ""):match("^%s*(.-)%s*$")
-        local pick
-        if name == "" then
-            pick = JustLevelPath.Next(JustLevelDB.pathing)
-        else
-            local choice = JustLevelPath.ByName(name)
-            if not choice then
-                say("Pathing: Shortest Path Forever or EasyFind.")
-                return
-            end
-            pick = choice.id
-        end
-        JustLevelDB.pathing = pick
-        routeKey = nil
-        clearedKey = nil
-        blockedKey = nil
-        JustLevel.Refresh(true)
-        local label = JustLevelPath.Label(pick)
-        if JustLevelPath.Ready(pick) then
-            say("Pathing is " .. label .. ".")
-        else
-            say(label .. " is not installed. The list still shows.")
-        end
-        if JustLevelUI.syncPath then
-            JustLevelUI.syncPath()
-        end
-        return
-    end
-    if command == "arrow" then
-        local restName = (rest or ""):match("^%s*(.-)%s*$")
-        if restName == "status" or restName == "why" then
-            if not JustLevelArrow or not JustLevelArrow.Status then
-                say("Pathing arrow module is not loaded. Update the addon files and /reload.")
-                return
-            end
-            local status = JustLevelArrow.Status()
-            if not status.enabled then
-                say("Pathing arrow is off.")
-                return
-            end
-            if status.shown and status.aim then
-                say(string.format(
-                    "Arrow on (%s) aiming at %s via %s.",
-                    tostring(status.art or "?"),
-                    status.aim.title or "step",
-                    status.aim.source or "?"
-                ))
-                return
-            end
-            if status.aim then
-                say(string.format(
-                    "Arrow on, aiming at %s via %s (waiting to paint).",
-                    status.aim.title or "step",
-                    status.aim.source or "?"
-                ))
-                return
-            end
-            say("Arrow is on but hidden: " .. tostring(status.reason or "no step yet") .. ".")
-            return
-        end
-        JustLevelDB.arrow = not JustLevelDB.arrow
-        if JustLevelArrow and JustLevelArrow.Refresh then
-            JustLevelArrow.Refresh()
-        elseif JustLevelDB.arrow then
-            say("Pathing arrow module is not loaded. Update the addon files and /reload.")
-            return
-        end
-        say(JustLevelDB.arrow and "Pathing arrow is on. /jl arrow status explains it." or "Pathing arrow is off.")
-        return
-    end
-    if command == "dungeon" or command == "dungeons" or command == "dungeonpickups" or command == "instances" then
-        local ids = JustLevelGuides.DungeonIdList()
-        local selected = JustLevelDB.instancePickups
-        if JustLevelFilter.AnyInstanceSelected(selected, ids) then
-            JustLevelDB.instancePickups = JustLevelFilter.SelectNoInstances()
-            say("Instance quests stay off the dynamic route.")
-        else
-            JustLevelDB.instancePickups = JustLevelFilter.SelectAllInstances(ids)
-            say("Every dungeon quest in range is picked up on the dynamic route.")
-        end
-        routeKey = nil
-        JustLevel.Refresh(true)
-        if JustLevelUI.SyncOptions then
-            JustLevelUI.SyncOptions()
-        end
-        return
-    end
-    if command == "attune" or command == "attunement" then
-        local ids = JustLevelGuides.AttuneIdList()
-        local selected = JustLevelDB.attunePickups
-        if JustLevelFilter.AnyInstanceSelected(selected, ids) then
-            JustLevelDB.attunePickups = JustLevelFilter.SelectNoInstances()
-            say("Attunement chains stay off the dynamic route.")
-        else
-            JustLevelDB.attunePickups = JustLevelFilter.SelectAllInstances(ids)
-            say("Attunement chains are picked up on the dynamic route.")
-        end
-        routeKey = nil
-        JustLevel.Refresh(true)
-        if JustLevelUI.SyncOptions then
-            JustLevelUI.SyncOptions()
-        end
-        return
-    end
-    if command == "debug" then
-        local which = (rest or ""):match("^%s*(%S+)")
-        if which == "copy" or which == "last" then
-            JustLevel.OpenLatestDebugDump()
-            return
-        end
-        JustLevelDB.debug = not JustLevelDB.debug
-        say(JustLevelDB.debug and "Debug is on. Each recalculation prints its name and timing in chat. Click [copy] on that line, or /jl debug copy for the latest." or "Debug is off.")
-        return
-    end
-    if command == "recalc" or command == "rebuild" then
-        JustLevel.Recalculate()
+    local handler = SLASH_COMMANDS[command]
+    if handler then
+        handler(rest, command)
         return
     end
     local named = JustLevelGuides.Find(text) or JustLevelGuides.Find(command)
