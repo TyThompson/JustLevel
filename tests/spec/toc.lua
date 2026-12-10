@@ -4,7 +4,7 @@ checkRouteStops()
 
 check("questie and pathing addons are optional", toc:find("## OptionalDeps: Questie, EasyFind, EasyFind_GPS, ShortestPathForever", 1, true) ~= nil)
 check("only questiedb is required", (toc:match("## Dependencies: ([^\r\n]+)") or "") == "QuestieDB")
-check("the toc carries a dotted development version", toc:find("## Version: 1.0.43", 1, true) ~= nil)
+check("the toc carries a dotted development version", toc:find("## Version: 1.0.44", 1, true) ~= nil)
 check("the toc carries the packager update timestamp", toc:find("## X-JustLevel-Updated: @project-timestamp@", 1, true) ~= nil)
 check("display ids load with the addon", toc:find("\nJustLevelDisplays.lua\n", 1, true) ~= nil)
 check("gamepad support loads with the addon", toc:find("\nJustLevelGamepad.lua\n", 1, true) ~= nil)

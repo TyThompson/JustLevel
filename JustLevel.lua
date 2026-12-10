@@ -2551,7 +2551,13 @@ local GUIDE_ALIAS = {
     dynamic = JustLevelGuides.DYNAMIC,
 }
 
-local function setGuide(id)
+-- Last guide setGuide actually applied. closeTab may assign db.guide before
+-- calling onGuide, so matching db.guide alone is not enough to skip a rebuild.
+local appliedGuide
+
+-- Selecting the guide that is already open must not clear the route or force
+-- a rebuild. Pass force to rebuild the same guide on purpose.
+local function setGuide(id, force)
     local requested = id
     if JustLevelGuides.Canonical then
         id = JustLevelGuides.Canonical(id)
@@ -2559,6 +2565,9 @@ local function setGuide(id)
     local guide = JustLevelGuides.ById(id)
     if type(id) ~= "string" or guide.id ~= id then
         id = JustLevelGuides.DYNAMIC
+    end
+    if not force and appliedGuide == id and JustLevelDB and JustLevelDB.guide == id then
+        return
     end
     local tabs = JustLevelDB.tabs
     if type(tabs) ~= "table" then
@@ -2582,6 +2591,7 @@ local function setGuide(id)
     if not seen then
         tabs[#tabs + 1] = id
     end
+    appliedGuide = id
     JustLevelDB.guide = id
     JustLevelGuides.StoreCharacter(JustLevelDB)
     routeKey = nil
@@ -3401,6 +3411,8 @@ frame:SetScript("OnEvent", function(_, event, arg1)
     if event == "ADDON_LOADED" then
         if arg1 == ADDON then
             copyDefaults()
+            -- The saved guide is already the open one; re-selecting it must not rebuild.
+            appliedGuide = JustLevelDB and JustLevelDB.guide or nil
             JustLevelUI.Init(JustLevelDB, {
                 onGuide = setGuide,
                 onSkip = function(step)
@@ -3442,6 +3454,7 @@ frame:SetScript("OnEvent", function(_, event, arg1)
     end
     if event == "PLAYER_LOGIN" or event == "PLAYER_ENTERING_WORLD" then
         copyDefaults()
+        appliedGuide = JustLevelDB and JustLevelDB.guide or nil
         hookQuestie()
         if JustLevelProfessions.Invalidate then
             JustLevelProfessions.Invalidate()
