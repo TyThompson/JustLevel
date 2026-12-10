@@ -268,6 +268,9 @@ local function sayRecalc(started, note, name)
         info = fillRecalcDebug(name, ms, note)
     end
     local id = keepDebugReport(JustLevelFilter.DebugReport(info))
+    if JustLevelFilter.EndTickWork then
+        JustLevelFilter.EndTickWork()
+    end
     hookDebugLinks()
     -- Leave an open copy window alone. A new slice must not replace the text
     -- he is copying, and it must not hide that window.
@@ -1069,6 +1072,9 @@ local function yieldPublish(job, note)
             current.sliceAt = nowMs()
             if JustLevelDB and JustLevelDB.debug then
                 current.debugStarted = current.sliceAt
+                if JustLevelFilter.BeginTickWork then
+                    JustLevelFilter.BeginTickWork()
+                end
             else
                 current.debugStarted = nil
             end
@@ -1220,6 +1226,9 @@ function JustLevel.Rebuild()
     end
     local sliceAt = nowMs()
     local started = JustLevelDB.debug and sliceAt or nil
+    if started and JustLevelFilter.BeginTickWork then
+        JustLevelFilter.BeginTickWork()
+    end
     local label = recalcLabel()
     if not JustLevelDB.guide then
         JustLevel.steps = {}
@@ -1609,6 +1618,7 @@ fillRecalcDebug = function(name, ms, note)
         playerLevel = type(state) == "table" and state.playerLevel or nil,
         steps = type(steps) == "table" and #steps or nil,
         holds = holds,
+        work = JustLevelFilter.TickWorkLine and JustLevelFilter.TickWorkLine() or nil,
     }
 end
 
