@@ -194,7 +194,8 @@ end)()
 local warriorHeaders = headerTexts(JustLevelGuides.Query("", human))
 check("class chains follow the dungeon brackets",
     warriorHeaders[8] == "Extra"
-    and warriorHeaders[#warriorHeaders - 1] == "Warrior"
+    and warriorHeaders[#warriorHeaders - 2] == "Warrior"
+    and warriorHeaders[#warriorHeaders - 1] == "Tier 1.5"
     and warriorHeaders[#warriorHeaders] == "Tier 0.5")
 
 rfc = JustLevelGuides.DungeonById("rfc")

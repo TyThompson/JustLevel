@@ -949,7 +949,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Paragons of Power: The Vindicator's Armguards", class = "WARRIOR",
+        name = "Paragons of Power: The Vindicator's Armguards", class = "WARRIOR", folder = "Tier 1.5",
         quests = {
             {
                 id = 8058, name = "Paragons of Power: The Vindicator's Armguards", level = 58, questLevel = 60,
@@ -981,7 +981,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "The Rage of Mugamba", class = "WARRIOR",
+        name = "The Rage of Mugamba", class = "WARRIOR", folder = "Tier 1.5",
         quests = {
             {
                 id = 8041, name = "Strength of Mount Mugamba", level = 58, questLevel = 60,
@@ -1096,7 +1096,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Paragons of Power: The Vindicator's Belt", class = "WARRIOR",
+        name = "Paragons of Power: The Vindicator's Belt", class = "WARRIOR", folder = "Tier 1.5",
         quests = {
             {
                 id = 8078, name = "Paragons of Power: The Vindicator's Belt", level = 60, questLevel = 61,
@@ -1106,7 +1106,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Paragons of Power: The Vindicator's Breastplate", class = "WARRIOR",
+        name = "Paragons of Power: The Vindicator's Breastplate", class = "WARRIOR", folder = "Tier 1.5",
         quests = {
             {
                 id = 8079, name = "Paragons of Power: The Vindicator's Breastplate", level = 60, questLevel = 61,
@@ -1769,7 +1769,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Paragons of Power: The Freethinker's Armguards", class = "PALADIN",
+        name = "Paragons of Power: The Freethinker's Armguards", class = "PALADIN", folder = "Tier 1.5",
         quests = {
             {
                 id = 8053, name = "Paragons of Power: The Freethinker's Armguards", level = 58, questLevel = 60,
@@ -1779,7 +1779,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Paragons of Power: The Freethinker's Belt", class = "PALADIN",
+        name = "Paragons of Power: The Freethinker's Belt", class = "PALADIN", folder = "Tier 1.5",
         quests = {
             {
                 id = 8054, name = "Paragons of Power: The Freethinker's Belt", level = 58, questLevel = 60,
@@ -1789,7 +1789,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Paragons of Power: The Freethinker's Breastplate", class = "PALADIN",
+        name = "Paragons of Power: The Freethinker's Breastplate", class = "PALADIN", folder = "Tier 1.5",
         quests = {
             {
                 id = 8055, name = "Paragons of Power: The Freethinker's Breastplate", level = 58, questLevel = 60,
@@ -1810,7 +1810,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "The Hero's Brand", class = "PALADIN",
+        name = "The Hero's Brand", class = "PALADIN", folder = "Tier 1.5",
         quests = {
             {
                 id = 8045, name = "The Heathen's Brand", level = 58, questLevel = 60,
@@ -2367,7 +2367,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Maelstrom's Wrath", class = "HUNTER",
+        name = "Maelstrom's Wrath", class = "HUNTER", folder = "Tier 1.5",
         quests = {
             {
                 id = 8145, name = "The Maelstrom's Tendril", level = 58, questLevel = 60,
@@ -2392,7 +2392,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Paragons of Power: The Predator's Bracers", class = "HUNTER",
+        name = "Paragons of Power: The Predator's Bracers", class = "HUNTER", folder = "Tier 1.5",
         quests = {
             {
                 id = 8062, name = "Paragons of Power: The Predator's Bracers", level = 58, questLevel = 60,
@@ -2514,7 +2514,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Paragons of Power: The Predator's Belt", class = "HUNTER",
+        name = "Paragons of Power: The Predator's Belt", class = "HUNTER", folder = "Tier 1.5",
         quests = {
             {
                 id = 8066, name = "Paragons of Power: The Predator's Belt", level = 60, questLevel = 61,
@@ -2524,7 +2524,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Paragons of Power: The Predator's Mantle", class = "HUNTER",
+        name = "Paragons of Power: The Predator's Mantle", class = "HUNTER", folder = "Tier 1.5",
         quests = {
             {
                 id = 8067, name = "Paragons of Power: The Predator's Mantle", level = 60, questLevel = 61,
@@ -3124,7 +3124,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Paragons of Power: The Madcap's Bracers", class = "ROGUE",
+        name = "Paragons of Power: The Madcap's Bracers", class = "ROGUE", folder = "Tier 1.5",
         quests = {
             {
                 id = 8063, name = "Paragons of Power: The Madcap's Bracers", level = 58, questLevel = 60,
@@ -3156,7 +3156,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Zandalarian Shadow Mastery Talisman", class = "ROGUE",
+        name = "Zandalarian Shadow Mastery Talisman", class = "ROGUE", folder = "Tier 1.5",
         quests = {
             {
                 id = 8141, name = "Zandalarian Shadow Talisman", level = 58, questLevel = 60,
@@ -3291,7 +3291,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Paragons of Power: The Madcap's Mantle", class = "ROGUE",
+        name = "Paragons of Power: The Madcap's Mantle", class = "ROGUE", folder = "Tier 1.5",
         quests = {
             {
                 id = 8072, name = "Paragons of Power: The Madcap's Mantle", level = 60, questLevel = 61,
@@ -3301,7 +3301,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Paragons of Power: The Madcap's Tunic", class = "ROGUE",
+        name = "Paragons of Power: The Madcap's Tunic", class = "ROGUE", folder = "Tier 1.5",
         quests = {
             {
                 id = 8073, name = "Paragons of Power: The Madcap's Tunic", level = 60, questLevel = 61,
@@ -4132,7 +4132,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Paragons of Power: The Confessor's Wraps", class = "PRIEST",
+        name = "Paragons of Power: The Confessor's Wraps", class = "PRIEST", folder = "Tier 1.5",
         quests = {
             {
                 id = 8061, name = "Paragons of Power: The Confessor's Wraps", level = 58, questLevel = 60,
@@ -4164,7 +4164,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "The All-Seeing Eye of Zuldazar", class = "PRIEST",
+        name = "The All-Seeing Eye of Zuldazar", class = "PRIEST", folder = "Tier 1.5",
         quests = {
             {
                 id = 8049, name = "The Eye of Zuldazar", level = 58, questLevel = 60,
@@ -4262,7 +4262,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Paragons of Power: The Confessor's Bindings", class = "PRIEST",
+        name = "Paragons of Power: The Confessor's Bindings", class = "PRIEST", folder = "Tier 1.5",
         quests = {
             {
                 id = 8070, name = "Paragons of Power: The Confessor's Bindings", level = 60, questLevel = 61,
@@ -4272,7 +4272,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Paragons of Power: The Confessor's Mantle", class = "PRIEST",
+        name = "Paragons of Power: The Confessor's Mantle", class = "PRIEST", folder = "Tier 1.5",
         quests = {
             {
                 id = 8071, name = "Paragons of Power: The Confessor's Mantle", level = 60, questLevel = 61,
@@ -4908,7 +4908,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Paragons of Power: The Augur's Bracers", class = "SHAMAN",
+        name = "Paragons of Power: The Augur's Bracers", class = "SHAMAN", folder = "Tier 1.5",
         quests = {
             {
                 id = 8056, name = "Paragons of Power: The Augur's Bracers", level = 58, questLevel = 60,
@@ -4944,7 +4944,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "The Unmarred Vision of Voodress", class = "SHAMAN",
+        name = "The Unmarred Vision of Voodress", class = "SHAMAN", folder = "Tier 1.5",
         quests = {
             {
                 id = 8116, name = "Vision of Voodress", level = 58, questLevel = 60,
@@ -5069,7 +5069,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Paragons of Power: The Augur's Belt", class = "SHAMAN",
+        name = "Paragons of Power: The Augur's Belt", class = "SHAMAN", folder = "Tier 1.5",
         quests = {
             {
                 id = 8074, name = "Paragons of Power: The Augur's Belt", level = 60, questLevel = 61,
@@ -5079,7 +5079,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Paragons of Power: The Augur's Hauberk", class = "SHAMAN",
+        name = "Paragons of Power: The Augur's Hauberk", class = "SHAMAN", folder = "Tier 1.5",
         quests = {
             {
                 id = 8075, name = "Paragons of Power: The Augur's Hauberk", level = 60, questLevel = 61,
@@ -5596,7 +5596,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Paragons of Power: The Illusionist's Wraps", class = "MAGE",
+        name = "Paragons of Power: The Illusionist's Wraps", class = "MAGE", folder = "Tier 1.5",
         quests = {
             {
                 id = 8060, name = "Paragons of Power: The Illusionist's Wraps", level = 58, questLevel = 60,
@@ -5628,7 +5628,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "The Jewel of Kajaro", class = "MAGE",
+        name = "The Jewel of Kajaro", class = "MAGE", folder = "Tier 1.5",
         quests = {
             {
                 id = 8101, name = "The Pebble of Kajaro", level = 58, questLevel = 60,
@@ -5794,7 +5794,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Paragons of Power: The Illusionist's Mantle", class = "MAGE",
+        name = "Paragons of Power: The Illusionist's Mantle", class = "MAGE", folder = "Tier 1.5",
         quests = {
             {
                 id = 8068, name = "Paragons of Power: The Illusionist's Mantle", level = 60, questLevel = 61,
@@ -5804,7 +5804,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Paragons of Power: The Illusionist's Robes", class = "MAGE",
+        name = "Paragons of Power: The Illusionist's Robes", class = "MAGE", folder = "Tier 1.5",
         quests = {
             {
                 id = 8069, name = "Paragons of Power: The Illusionist's Robes", level = 60, questLevel = 61,
@@ -6513,7 +6513,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Kezan's Unstoppable Taint", class = "WARLOCK",
+        name = "Kezan's Unstoppable Taint", class = "WARLOCK", folder = "Tier 1.5",
         quests = {
             {
                 id = 8106, name = "Kezan's Taint", level = 58, questLevel = 60,
@@ -6538,7 +6538,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Paragons of Power: The Demoniac's Wraps", class = "WARLOCK",
+        name = "Paragons of Power: The Demoniac's Wraps", class = "WARLOCK", folder = "Tier 1.5",
         quests = {
             {
                 id = 8059, name = "Paragons of Power: The Demoniac's Wraps", level = 58, questLevel = 60,
@@ -6662,7 +6662,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Paragons of Power: The Demoniac's Mantle", class = "WARLOCK",
+        name = "Paragons of Power: The Demoniac's Mantle", class = "WARLOCK", folder = "Tier 1.5",
         quests = {
             {
                 id = 8076, name = "Paragons of Power: The Demoniac's Mantle", level = 60, questLevel = 61,
@@ -6672,7 +6672,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Paragons of Power: The Demoniac's Robes", class = "WARLOCK",
+        name = "Paragons of Power: The Demoniac's Robes", class = "WARLOCK", folder = "Tier 1.5",
         quests = {
             {
                 id = 8077, name = "Paragons of Power: The Demoniac's Robes", level = 60, questLevel = 61,
@@ -7214,7 +7214,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Paragons of Power: The Haruspex's Belt", class = "DRUID",
+        name = "Paragons of Power: The Haruspex's Belt", class = "DRUID", folder = "Tier 1.5",
         quests = {
             {
                 id = 8064, name = "Paragons of Power: The Haruspex's Belt", level = 58, questLevel = 60,
@@ -7224,7 +7224,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Paragons of Power: The Haruspex's Bracers", class = "DRUID",
+        name = "Paragons of Power: The Haruspex's Bracers", class = "DRUID", folder = "Tier 1.5",
         quests = {
             {
                 id = 8057, name = "Paragons of Power: The Haruspex's Bracers", level = 58, questLevel = 60,
@@ -7234,7 +7234,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Paragons of Power: The Haruspex's Tunic", class = "DRUID",
+        name = "Paragons of Power: The Haruspex's Tunic", class = "DRUID", folder = "Tier 1.5",
         quests = {
             {
                 id = 8065, name = "Paragons of Power: The Haruspex's Tunic", level = 58, questLevel = 60,
@@ -7244,7 +7244,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Pristine Enchanted South Seas Kelp", class = "DRUID",
+        name = "Pristine Enchanted South Seas Kelp", class = "DRUID", folder = "Tier 1.5",
         quests = {
             {
                 id = 8110, name = "Enchanted South Seas Kelp", level = 58, questLevel = 60,
