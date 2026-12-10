@@ -158,6 +158,7 @@ function JustLevelFilter.ClosestPlace(list, origin, onStep)
     if type(list) ~= "table" then
         return nil
     end
+    JustLevelFilter.NoteTickWork("closest", 1)
     origin = type(origin) == "table" and origin or {}
     local best, bestScore
     for i = 1, #list do
@@ -3332,6 +3333,83 @@ function JustLevelFilter.DebugVersionLine(version)
     return "Version: " .. version
 end
 
+-- Hot-helper counters for one RecalcChat slice. Hung on the filter table so
+-- JustLevelData stays under Lua 5.1's 200 locals. Begin only while debug is
+-- on; NoteTickWork is a no-op otherwise. The dump keeps one short line.
+JustLevelFilter.tickWork = JustLevelFilter.tickWork or {
+    on = false,
+    getAllIds = 0,
+    giverStep = 0,
+    closest = 0,
+    spawns = 0,
+}
+
+function JustLevelFilter.BeginTickWork()
+    local work = JustLevelFilter.tickWork
+    if not work then
+        work = {}
+        JustLevelFilter.tickWork = work
+    end
+    work.on = true
+    work.getAllIds = 0
+    work.giverStep = 0
+    work.closest = 0
+    work.spawns = 0
+end
+
+function JustLevelFilter.EndTickWork()
+    local work = JustLevelFilter.tickWork
+    if not work then
+        return
+    end
+    work.on = false
+    work.getAllIds = 0
+    work.giverStep = 0
+    work.closest = 0
+    work.spawns = 0
+end
+
+function JustLevelFilter.NoteTickWork(field, n)
+    local work = JustLevelFilter.tickWork
+    if not work or not work.on or type(field) ~= "string" then
+        return
+    end
+    n = tonumber(n)
+    if not n then
+        n = 1
+    end
+    if n == 0 then
+        return
+    end
+    work[field] = (tonumber(work[field]) or 0) + n
+end
+
+-- "Last tick work: GetAllIds×1, giverStep×3, ClosestPlace×8, spawns×120"
+-- Zero counters stay off the line so a quiet slice does not pad the dump.
+function JustLevelFilter.TickWorkLine(work)
+    if type(work) ~= "table" then
+        work = JustLevelFilter.tickWork
+    end
+    if type(work) ~= "table" then
+        return nil
+    end
+    local parts = {}
+    local function add(label, n)
+        n = tonumber(n) or 0
+        if n > 0 then
+            parts[#parts + 1] = label .. "×" .. tostring(n)
+        end
+    end
+    add("GetAllIds", work.getAllIds)
+    add("giverStep", work.giverStep)
+    add("ClosestPlace", work.closest)
+    add("spawns", work.spawns)
+    if #parts == 0 then
+        return nil
+    end
+    return "Last tick work: " .. table.concat(parts, ", ")
+end
+
 -- Plain text for the copy window. The chat line stays the short sentence.
 function JustLevelFilter.DebugReport(info)
     info = type(info) == "table" and info or {}
@@ -3354,6 +3432,10 @@ function JustLevelFilter.DebugReport(info)
     if version == nil and JustLevelUI and type(JustLevelUI.AddonVersion) == "function" then
         version = JustLevelUI.AddonVersion()
     end
+    local work = info.work
+    if type(work) ~= "string" or work == "" then
+        work = JustLevelFilter.TickWorkLine(info.tickWork)
+    end
     local lines = {
         "JustLevel debug",
         JustLevelFilter.DebugVersionLine(version),
@@ -3362,14 +3444,17 @@ function JustLevelFilter.DebugReport(info)
         string.format("Frame budget: %.1f ms", budget),
         "Over budget: " .. (taken >= budget and "yes" or "no"),
         "Note: " .. plain(info.note),
-        "Route: " .. plain(info.route),
-        "Quest: " .. plain(info.quest),
-        "Search: " .. plain(info.search),
-        "Beam width: " .. plain(info.beamWidth),
-        "Best cost: " .. costText,
-        "Player map: " .. plain(info.map),
-        "Front step: " .. plain(info.front),
     }
+    if type(work) == "string" and work ~= "" then
+        lines[#lines + 1] = work
+    end
+    lines[#lines + 1] = "Route: " .. plain(info.route)
+    lines[#lines + 1] = "Quest: " .. plain(info.quest)
+    lines[#lines + 1] = "Search: " .. plain(info.search)
+    lines[#lines + 1] = "Beam width: " .. plain(info.beamWidth)
+    lines[#lines + 1] = "Best cost: " .. costText
+    lines[#lines + 1] = "Player map: " .. plain(info.map)
+    lines[#lines + 1] = "Front step: " .. plain(info.front)
     if type(info.filled) == "number" and type(info.fillCount) == "number" then
         lines[#lines + 1] = string.format("Matrix: %d / %d", info.filled, info.fillCount)
     end

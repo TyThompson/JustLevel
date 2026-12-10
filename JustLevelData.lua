@@ -750,6 +750,7 @@ local function placesFromSpawns(spawns, onStep, preferMaps)
                         local x, y = normalizeXY(coord[1], coord[2])
                         if x then
                             list[#list + 1] = { map = uiMap, x = x, y = y, areaId = id }
+                            JustLevelFilter.NoteTickWork("spawns", 1)
                         end
                     end
                 end
@@ -2195,6 +2196,7 @@ local function objectiveSteps(questId, name, level, origin, logIndex, onStep)
 end
 
 local function giverStep(questId, name, level, role, origin, onStep)
+    JustLevelFilter.NoteTickWork("giverStep", 1)
     local places, targets = giverPlaces(questId, role, onStep, origin)
     local who = targets[1] and targets[1].name
     local detail
@@ -2529,6 +2531,8 @@ local function questIndex(tick)
     if type(tick) == "function" then
         tick()
     end
+    -- Count cold GetAllIds so a dump can blame this slice.
+    JustLevelFilter.NoteTickWork("getAllIds", 1)
     local ok, ids = pcall(quest.GetAllIds)
     if type(tick) == "function" then
         tick()
@@ -2684,6 +2688,7 @@ local function ensureItemStarts(onStep)
     if type(onStep) == "function" then
         onStep()
     end
+    JustLevelFilter.NoteTickWork("getAllIds", 1)
     local ok, ids = pcall(item.GetAllIds)
     if type(onStep) == "function" then
         onStep()

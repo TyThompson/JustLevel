@@ -522,11 +522,13 @@ local function checkPublishYield()
             if not at then
                 return false
             end
-            local body = dataText:sub(at - 400, at + 500)
+            local body = dataText:sub(at - 400, at + 700)
             local tickAt = select(2, body:find("tick()", 1, true))
             local getAt = select(2, body:find("pcall(quest.GetAllIds)", 1, true))
+            local noteAt = select(2, body:find('NoteTickWork("getAllIds"', 1, true))
             return body:find("cold catalog cannot spend", 1, true) ~= nil
                 and tickAt and getAt and tickAt < getAt
+                and noteAt and noteAt > tickAt and noteAt < getAt
         end)())
     check("the item-start index still yields when a later phase builds it",
         dataText:find("local function ensureItemStarts(onStep)", 1, true) ~= nil
