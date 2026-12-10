@@ -128,6 +128,11 @@ local allianceFel = JustLevelGuides.ClassChain(fel[1].id, { class = "WARLOCK", r
 check("alliance felsteed starts in Stormwind", allianceFel[1].map == 1453)
 local hordeFel = JustLevelGuides.ClassChain(fel[1].id, warlock, {}, {}, {})
 check("horde felsteed starts in Orgrimmar", hordeFel[1].map == 1454)
+local dread = classGuides(warlock, "dreadsteed")
+check("dreadsteed is one warlock chain", #dread == 1)
+local dreadReward = JustLevelGuides.ById(dread[1].id)
+check("dreadsteed teaches summon dreadsteed",
+    dreadReward and dreadReward.reward and dreadReward.reward.id == 23161)
 
 local nextId = JustLevelGuides.NextClass(human, {})
 local nextGuide = JustLevelGuides.ById(nextId)
