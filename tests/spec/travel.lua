@@ -489,10 +489,22 @@ local function checkPublishYield()
                 and not body:find("stampHeld(heldStarters()", 1, true)
                 and dataText:find("GetAllIds walk was blamed on \"reading the quest log\"", 1, true) ~= nil
         end)())
-    check("the item-start index yields while it is built",
+    check("checking pickups resolves bag starters without GetAllIds",
+        (function()
+            local at = dataText:find("local function heldStarters(onStep)", 1, true)
+            if not at then
+                return false
+            end
+            local body = dataText:sub(at, at + 900)
+            return body:find("call(item.startQuest, itemId)", 1, true) ~= nil
+                and body:find("ensureItemStarts", 1, true) == nil
+                and body:find("GetAllIds", 1, true) == nil
+                and dataText:find("cold GetAllIds index cannot blow this frame", 1, true) ~= nil
+        end)())
+    check("the item-start index still yields when a later phase builds it",
         dataText:find("local function ensureItemStarts(onStep)", 1, true) ~= nil
-        and dataText:find("local function heldStarters(onStep)", 1, true) ~= nil
-        and dataText:find("if not ensureItemStarts(onStep)", 1, true) ~= nil)
+        and dataText:find("pcall(item.GetAllIds)", 1, true) ~= nil
+        and dataText:find("Checking pickups no longer builds this", 1, true) ~= nil)
     check("choosePlace prefers the parent zone before the world pool",
         dataText:find("parentPool", 1, true) ~= nil
         and dataText:find("City maps such as Undercity then prefer the parent zone", 1, true) ~= nil)
