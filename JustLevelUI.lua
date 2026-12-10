@@ -40,13 +40,15 @@ local card = {
         lights = {},
         flakes = {},
         presents = {},
-        lightCount = 10,
+        lightCount = 12,
         flakeCount = 14,
         host = nil,
         snow = nil,
         lightBar = nil,
         giftBar = nil,
         cord = nil,
+        garland = {},
+        garlandCount = 24,
         tree = nil,
         marquee = nil,
         marqueeText = nil,
@@ -60,8 +62,8 @@ local card = {
         -- The guide blurb subtitle is gone for every theme, so the quest list
         -- starts higher; decor only reserves the holiday band.
         holidayTop = -30,
-        holidayHeight = 20,
-        questTop = -54,
+        holidayHeight = 26,
+        questTop = -60,
         questTopPlain = -32,
     },
 }
@@ -928,60 +930,168 @@ function JustLevelUI.FestiveMakeTree(parent, x, y)
     return trunk
 end
 
--- Compact Santa in a sleigh for the strip under the Leveling tab.
+-- One reindeer body. Rudolph is lighter with a green collar and glowing nose.
+function JustLevelUI.FestiveMakeDeer(parent, x, y, rudolph)
+    local deer = CreateFrame("Frame", nil, parent)
+    deer:SetSize(10, 10)
+    deer:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", x, y)
+    deer:EnableMouse(false)
+
+    local coatR, coatG, coatB = 0.57, 0.25, 0.05
+    local collarR, collarG, collarB = 0.78, 0.14, 0.16
+    if rudolph then
+        coatR, coatG, coatB = 0.71, 0.32, 0.04
+        collarR, collarG, collarB = 0.1, 0.55, 0.35
+    end
+
+    local body = deer:CreateTexture(nil, "ARTWORK")
+    body:SetSize(7, 4)
+    body:SetPoint("BOTTOMLEFT", deer, "BOTTOMLEFT", 1, 1)
+    JustLevelUI.FillSwatch(body, coatR, coatG, coatB, 0.96)
+    local head = deer:CreateTexture(nil, "ARTWORK")
+    head:SetSize(4, 3)
+    head:SetPoint("BOTTOMLEFT", body, "BOTTOMRIGHT", -1, 1)
+    JustLevelUI.FillSwatch(head, coatR + 0.04, coatG + 0.02, coatB + 0.02, 0.96)
+    local collar = deer:CreateTexture(nil, "OVERLAY")
+    collar:SetSize(7, 1)
+    collar:SetPoint("TOP", body, "TOP", 0, 0)
+    JustLevelUI.FillSwatch(collar, collarR, collarG, collarB, 0.95)
+    local antlerL = deer:CreateTexture(nil, "OVERLAY")
+    antlerL:SetSize(2, 3)
+    antlerL:SetPoint("BOTTOM", head, "TOP", -1, -1)
+    JustLevelUI.FillSwatch(antlerL, 0.45, 0.28, 0.12, 0.92)
+    local antlerR = deer:CreateTexture(nil, "OVERLAY")
+    antlerR:SetSize(2, 3)
+    antlerR:SetPoint("BOTTOM", head, "TOP", 1, -1)
+    JustLevelUI.FillSwatch(antlerR, 0.45, 0.28, 0.12, 0.92)
+    local legF = deer:CreateTexture(nil, "BORDER")
+    legF:SetSize(1, 3)
+    legF:SetPoint("TOP", body, "BOTTOMLEFT", 2, 1)
+    JustLevelUI.FillSwatch(legF, 0.32, 0.18, 0.08, 0.95)
+    local legB = deer:CreateTexture(nil, "BORDER")
+    legB:SetSize(1, 3)
+    legB:SetPoint("TOP", body, "BOTTOMRIGHT", -2, 1)
+    JustLevelUI.FillSwatch(legB, 0.32, 0.18, 0.08, 0.95)
+
+    if rudolph then
+        local nose = deer:CreateTexture(nil, "OVERLAY")
+        nose:SetSize(3, 3)
+        nose:SetPoint("LEFT", head, "RIGHT", -1, 0)
+        JustLevelUI.FillSwatch(nose, 1, 0.18, 0.18, 1)
+        local noseGlow = deer:CreateTexture(nil, "BACKGROUND")
+        noseGlow:SetSize(7, 7)
+        noseGlow:SetPoint("CENTER", nose, "CENTER", 0, 0)
+        JustLevelUI.FillSwatch(noseGlow, 1, 0.25, 0.15, 0.4)
+        deer.nose = nose
+        deer.noseGlow = noseGlow
+    else
+        local nose = deer:CreateTexture(nil, "OVERLAY")
+        nose:SetSize(2, 2)
+        nose:SetPoint("LEFT", head, "RIGHT", -1, 0)
+        JustLevelUI.FillSwatch(nose, 0.2, 0.12, 0.08, 0.95)
+    end
+    deer.baseX = x
+    deer.baseY = y
+    return deer
+end
+
+-- Mockup-style team: magic dust, red sleigh + Santa, golden reins, two deer
+-- with Rudolph leading on the right (facing the fly direction).
 function JustLevelUI.FestiveMakeSanta(parent)
     if not parent or not parent.CreateTexture or type(CreateFrame) ~= "function" then
         return nil
     end
     local santa = CreateFrame("Frame", "JustLevelFestiveSanta", parent)
-    santa:SetSize(42, 14)
+    santa:SetSize(78, 18)
     santa:EnableMouse(false)
 
-    local deer = santa:CreateTexture(nil, "ARTWORK")
-    deer:SetSize(5, 4)
-    deer:SetPoint("LEFT", santa, "LEFT", 0, -1)
-    JustLevelUI.FillSwatch(deer, 0.45, 0.28, 0.14, 0.95)
-    local antler = santa:CreateTexture(nil, "OVERLAY")
-    antler:SetSize(3, 2)
-    antler:SetPoint("BOTTOM", deer, "TOP", 0, -1)
-    JustLevelUI.FillSwatch(antler, 0.55, 0.35, 0.18, 0.9)
-
-    local harness = santa:CreateTexture(nil, "ARTWORK")
-    harness:SetSize(6, 1)
-    harness:SetPoint("LEFT", deer, "RIGHT", 0, 0)
-    JustLevelUI.FillSwatch(harness, 0.75, 0.55, 0.2, 0.9)
+    local dust = {}
+    for i = 1, 4 do
+        local spark = santa:CreateTexture(nil, "BACKGROUND")
+        spark:SetSize(2 + (i % 2), 2 + (i % 2))
+        spark:SetPoint("BOTTOMLEFT", santa, "BOTTOMLEFT", 2 + (i - 1) * 3, 4 + (i % 3))
+        JustLevelUI.FillSwatch(spark, 1, 0.85, 0.35, 0.35 + i * 0.1)
+        dust[i] = spark
+    end
+    local dustTrail = santa:CreateTexture(nil, "BACKGROUND")
+    dustTrail:SetSize(12, 2)
+    dustTrail:SetPoint("BOTTOMLEFT", santa, "BOTTOMLEFT", 2, 6)
+    JustLevelUI.FillSwatch(dustTrail, 0.95, 0.78, 0.28, 0.35)
+    santa.dust = dust
+    santa.dustTrail = dustTrail
 
     local sleigh = santa:CreateTexture(nil, "ARTWORK")
-    sleigh:SetSize(16, 6)
-    sleigh:SetPoint("LEFT", harness, "RIGHT", 0, -1)
-    JustLevelUI.FillSwatch(sleigh, 0.72, 0.14, 0.16, 0.95)
+    sleigh:SetSize(18, 7)
+    sleigh:SetPoint("BOTTOMLEFT", santa, "BOTTOMLEFT", 16, 3)
+    JustLevelUI.FillSwatch(sleigh, 0.78, 0.14, 0.16, 0.98)
+    local rail = santa:CreateTexture(nil, "ARTWORK")
+    rail:SetSize(16, 2)
+    rail:SetPoint("BOTTOM", sleigh, "TOP", 0, -1)
+    JustLevelUI.FillSwatch(rail, 0.85, 0.18, 0.2, 0.95)
     local runner = santa:CreateTexture(nil, "BORDER")
-    runner:SetSize(18, 1)
+    runner:SetSize(20, 2)
     runner:SetPoint("TOP", sleigh, "BOTTOM", 0, 1)
-    JustLevelUI.FillSwatch(runner, 0.25, 0.2, 0.14, 0.95)
+    JustLevelUI.FillSwatch(runner, 0.92, 0.78, 0.28, 0.98)
+    local runnerTip = santa:CreateTexture(nil, "BORDER")
+    runnerTip:SetSize(3, 2)
+    runnerTip:SetPoint("LEFT", runner, "RIGHT", -1, 1)
+    JustLevelUI.FillSwatch(runnerTip, 0.95, 0.82, 0.32, 0.95)
 
-    local bag = santa:CreateTexture(nil, "ARTWORK")
-    bag:SetSize(5, 5)
-    bag:SetPoint("RIGHT", sleigh, "RIGHT", -1, 2)
-    JustLevelUI.FillSwatch(bag, 0.18, 0.48, 0.26, 0.95)
+    local giftA = santa:CreateTexture(nil, "ARTWORK")
+    giftA:SetSize(5, 4)
+    giftA:SetPoint("BOTTOMRIGHT", sleigh, "TOPRIGHT", -2, -1)
+    JustLevelUI.FillSwatch(giftA, 0.18, 0.5, 0.28, 0.95)
+    local giftB = santa:CreateTexture(nil, "ARTWORK")
+    giftB:SetSize(4, 3)
+    giftB:SetPoint("RIGHT", giftA, "LEFT", 0, 0)
+    JustLevelUI.FillSwatch(giftB, 0.2, 0.35, 0.75, 0.95)
+    local ribbon = santa:CreateTexture(nil, "OVERLAY")
+    ribbon:SetSize(5, 1)
+    ribbon:SetPoint("CENTER", giftA, "CENTER", 0, 0)
+    JustLevelUI.FillSwatch(ribbon, 0.95, 0.78, 0.28, 0.95)
 
     local body = santa:CreateTexture(nil, "OVERLAY")
-    body:SetSize(6, 5)
-    body:SetPoint("LEFT", sleigh, "LEFT", 3, 3)
-    JustLevelUI.FillSwatch(body, 0.78, 0.16, 0.18, 0.98)
+    body:SetSize(7, 6)
+    body:SetPoint("BOTTOMLEFT", sleigh, "BOTTOMLEFT", 3, 4)
+    JustLevelUI.FillSwatch(body, 0.82, 0.14, 0.16, 0.98)
+    local belt = santa:CreateTexture(nil, "OVERLAY")
+    belt:SetSize(7, 1)
+    belt:SetPoint("CENTER", body, "CENTER", 0, -1)
+    JustLevelUI.FillSwatch(belt, 0.12, 0.1, 0.08, 0.95)
     local face = santa:CreateTexture(nil, "OVERLAY")
-    face:SetSize(3, 3)
+    face:SetSize(4, 3)
     face:SetPoint("BOTTOM", body, "TOP", 0, -1)
     JustLevelUI.FillSwatch(face, 0.96, 0.82, 0.7, 0.98)
+    local beard = santa:CreateTexture(nil, "OVERLAY")
+    beard:SetSize(4, 2)
+    beard:SetPoint("TOP", face, "BOTTOM", 0, 1)
+    JustLevelUI.FillSwatch(beard, 0.95, 0.95, 0.95, 0.95)
     local hat = santa:CreateTexture(nil, "OVERLAY")
-    hat:SetSize(4, 3)
+    hat:SetSize(5, 3)
     hat:SetPoint("BOTTOM", face, "TOP", 0, -1)
-    JustLevelUI.FillSwatch(hat, 0.78, 0.16, 0.18, 0.98)
+    JustLevelUI.FillSwatch(hat, 0.82, 0.14, 0.16, 0.98)
+    local brim = santa:CreateTexture(nil, "OVERLAY")
+    brim:SetSize(6, 1)
+    brim:SetPoint("TOP", hat, "BOTTOM", 0, 1)
+    JustLevelUI.FillSwatch(brim, 0.95, 0.95, 0.95, 0.98)
     local pom = santa:CreateTexture(nil, "OVERLAY")
     pom:SetSize(2, 2)
-    pom:SetPoint("BOTTOM", hat, "TOP", 1, -1)
+    pom:SetPoint("BOTTOMLEFT", hat, "TOPRIGHT", -1, -1)
     JustLevelUI.FillSwatch(pom, 0.95, 0.95, 0.95, 0.98)
 
+    local reinBack = santa:CreateTexture(nil, "ARTWORK")
+    reinBack:SetSize(10, 1)
+    reinBack:SetPoint("LEFT", sleigh, "RIGHT", 0, 2)
+    JustLevelUI.FillSwatch(reinBack, 0.92, 0.78, 0.28, 0.95)
+    local reinFront = santa:CreateTexture(nil, "ARTWORK")
+    reinFront:SetSize(8, 1)
+    reinFront:SetPoint("LEFT", reinBack, "RIGHT", 0, 0)
+    JustLevelUI.FillSwatch(reinFront, 0.95, 0.82, 0.32, 0.95)
+
+    -- Facing right: second deer mid-team, Rudolph leading at the front.
+    santa.deer = JustLevelUI.FestiveMakeDeer(santa, 46, 2, false)
+    santa.rudolph = JustLevelUI.FestiveMakeDeer(santa, 60, 2, true)
+    santa.baseY = 0
     return santa
 end
 
@@ -1046,43 +1156,52 @@ function JustLevelUI.FestiveEnsureHost()
     giftBar:EnableMouse(false)
     festive.giftBar = giftBar
 
-    -- Cord the bulbs hang from. A slight dark line reads as string, not free dots.
-    local cord = lightBar:CreateTexture(nil, "ARTWORK")
-    cord:SetHeight(2)
-    cord:SetPoint("TOPLEFT", lightBar, "TOPLEFT", 6, -1)
-    cord:SetPoint("TOPRIGHT", lightBar, "TOPRIGHT", -6, -1)
-    JustLevelUI.FillSwatch(cord, 0.18, 0.28, 0.16, 0.85)
-    festive.cord = cord
+    -- Scalloped green garland rope (mockup Q-curve path approximated with
+    -- short segments). A lighter dashed twin sits slightly above.
+    for i = 1, festive.garlandCount do
+        local segment = lightBar:CreateTexture(nil, "ARTWORK")
+        segment:SetSize(8, 3)
+        JustLevelUI.FillSwatch(segment, 0.08, 0.33, 0.18, 0.95)
+        festive.garland[i] = segment
+        local dash = lightBar:CreateTexture(nil, "BORDER")
+        dash:SetSize(4, 1)
+        JustLevelUI.FillSwatch(dash, 0.16, 0.45, 0.26, 0.55)
+        festive.garland[i + festive.garlandCount] = dash
+    end
+    festive.cord = festive.garland[1]
 
-    -- Hanging bulbs: socket + glowing body + soft halo, drooping on the cord.
+    -- Hanging glass bulbs: dark emerald socket + teardrop body + soft halo.
+    -- Cycle red / gold / green / blue like the mockup.
     local palette = {
-        { 0.85, 0.18, 0.22 },
-        { 0.22, 0.62, 0.32 },
-        { 0.95, 0.78, 0.28 },
-        { 0.35, 0.55, 0.95 },
-        { 0.85, 0.18, 0.22 },
-        { 0.22, 0.62, 0.32 },
-        { 0.95, 0.78, 0.28 },
-        { 0.85, 0.45, 0.2 },
-        { 0.22, 0.62, 0.32 },
-        { 0.85, 0.18, 0.22 },
+        { 1, 0.3, 0.43 },
+        { 1, 0.82, 0.4 },
+        { 0.02, 0.84, 0.63 },
+        { 0.22, 0.74, 0.97 },
     }
     local count = festive.lightCount
     for i = 1, count do
         local frac = (i - 0.5) / count
         local color = palette[((i - 1) % #palette) + 1]
         local glow = lightBar:CreateTexture(nil, "BACKGROUND")
-        glow:SetSize(8, 9)
-        JustLevelUI.FillSwatch(glow, color[1], color[2], color[3], 0.18)
+        glow:SetSize(10, 11)
+        JustLevelUI.FillSwatch(glow, color[1], color[2], color[3], 0.22)
         local socket = lightBar:CreateTexture(nil, "ARTWORK")
-        socket:SetSize(3, 2)
-        JustLevelUI.FillSwatch(socket, 0.22, 0.2, 0.16, 0.95)
+        socket:SetSize(4, 3)
+        JustLevelUI.FillSwatch(socket, 0.05, 0.28, 0.16, 0.98)
+        local stem = lightBar:CreateTexture(nil, "ARTWORK")
+        stem:SetSize(2, 2)
+        JustLevelUI.FillSwatch(stem, 0.08, 0.22, 0.14, 0.95)
         local bulb = lightBar:CreateTexture(nil, "OVERLAY")
-        bulb:SetSize(5, 6)
-        JustLevelUI.FillSwatch(bulb, color[1], color[2], color[3], 0.7)
+        bulb:SetSize(6, 7)
+        JustLevelUI.FillSwatch(bulb, color[1], color[2], color[3], 0.88)
+        local shine = lightBar:CreateTexture(nil, "OVERLAY")
+        shine:SetSize(2, 2)
+        JustLevelUI.FillSwatch(shine, 1, 1, 1, 0.45)
         festive.lights[i] = {
             tex = bulb,
             socket = socket,
+            stem = stem,
+            shine = shine,
             glow = glow,
             r = color[1],
             g = color[2],
@@ -1203,6 +1322,11 @@ function JustLevelUI.FestiveQuestTop()
     return card.festive.questTopPlain or -32
 end
 
+-- Scalloped wire Y offset matching the mockup Q-curve (high at posts, low mid-bay).
+function JustLevelUI.FestiveGarlandHang(frac)
+    return 1 + 6 * (0.5 - 0.5 * math.cos(frac * math.pi * 8))
+end
+
 function JustLevelUI.FestiveLayoutLights()
     local festive = card.festive
     local lightBar = festive.lightBar
@@ -1225,27 +1349,45 @@ function JustLevelUI.FestiveLayoutLights()
     elseif shakeY < -5 then
         shakeY = -5
     end
-    if festive.cord then
-        festive.cord:ClearAllPoints()
-        festive.cord:SetPoint("TOPLEFT", lightBar, "TOPLEFT", 6 + shakeX * 0.35, -1 + shakeY * 0.25)
-        festive.cord:SetPoint("TOPRIGHT", lightBar, "TOPRIGHT", -6 + shakeX * 0.35, -1 + shakeY * 0.25)
+    local pad = 8
+    local span = width - pad * 2
+    local garlandCount = festive.garlandCount
+    for i = 1, garlandCount do
+        local segment = festive.garland[i]
+        local dash = festive.garland[i + garlandCount]
+        if segment then
+            local frac = (i - 0.5) / garlandCount
+            local x = pad + frac * span + shakeX * 0.25
+            local hang = JustLevelUI.FestiveGarlandHang(frac) + shakeY * 0.2
+            segment:ClearAllPoints()
+            segment:SetPoint("TOPLEFT", lightBar, "TOPLEFT", x - 4, -hang)
+            if dash then
+                dash:ClearAllPoints()
+                dash:SetPoint("CENTER", segment, "CENTER", 0, 1)
+            end
+        end
     end
     local count = festive.lightCount
-    local span = width - 16
     for i = 1, count do
         local light = festive.lights[i]
         if light and light.tex then
             local sway = math.sin(light.phase) * 0.55 + 0.45
-            local x = 8 + light.frac * span + shakeX * sway
-            -- Middle of the string hangs a little lower, like a draped cord.
-            -- Drag shake adds a laggy swing so bulbs feel strung together.
-            local hang = math.sin(light.frac * math.pi) * 3 + shakeY * sway
+            local x = pad + light.frac * span + shakeX * sway
+            local hang = JustLevelUI.FestiveGarlandHang(light.frac) + shakeY * sway
             if light.socket then
                 light.socket:ClearAllPoints()
-                light.socket:SetPoint("TOP", lightBar, "TOPLEFT", x, -1 - hang)
+                light.socket:SetPoint("TOP", lightBar, "TOPLEFT", x, -hang)
+            end
+            if light.stem then
+                light.stem:ClearAllPoints()
+                light.stem:SetPoint("TOP", light.socket or lightBar, "BOTTOM", 0, 1)
             end
             light.tex:ClearAllPoints()
-            light.tex:SetPoint("TOP", light.socket or lightBar, "BOTTOM", 0, 1)
+            light.tex:SetPoint("TOP", light.stem or light.socket or lightBar, "BOTTOM", 0, 1)
+            if light.shine then
+                light.shine:ClearAllPoints()
+                light.shine:SetPoint("TOPLEFT", light.tex, "TOPLEFT", 1, -1)
+            end
             if light.glow then
                 light.glow:ClearAllPoints()
                 light.glow:SetPoint("CENTER", light.tex, "CENTER", 0, -0.5)
@@ -1330,6 +1472,51 @@ function JustLevelUI.TickFestive(_, delta)
             JustLevelUI.FestiveLayoutLights()
         end
 
+        local santa = festive.santa
+        if santa and santa:IsShown() then
+            -- Gentle sleigh bob; reindeer alternate hop like the mockup gallop.
+            local bob = math.sin(clock * 2.4) * 2
+            local tab
+            for i = 1, #tabButtons do
+                local button = tabButtons[i]
+                if button and button.guideId == "dynamic" and button.IsShown and button:IsShown() then
+                    tab = button
+                    break
+                end
+            end
+            if tab then
+                santa:ClearAllPoints()
+                santa:SetPoint("TOP", tab, "BOTTOM", 0, 1 + bob)
+            end
+            if santa.deer then
+                local hop = math.sin(clock * 8.4) * 1.5
+                santa.deer:ClearAllPoints()
+                santa.deer:SetPoint("BOTTOMLEFT", santa, "BOTTOMLEFT", santa.deer.baseX, santa.deer.baseY + hop)
+            end
+            if santa.rudolph then
+                local hop = math.sin(clock * 8.4 + 0.35 * math.pi) * 1.5
+                santa.rudolph:ClearAllPoints()
+                santa.rudolph:SetPoint("BOTTOMLEFT", santa, "BOTTOMLEFT", santa.rudolph.baseX, santa.rudolph.baseY + hop)
+                if santa.rudolph.noseGlow then
+                    local noseWave = 0.55 + 0.45 * math.sin(clock * 3.2)
+                    JustLevelUI.FillSwatch(santa.rudolph.noseGlow, 1, 0.25, 0.15, 0.25 + 0.35 * noseWave)
+                end
+            end
+            if santa.dust then
+                for i = 1, #santa.dust do
+                    local spark = santa.dust[i]
+                    if spark then
+                        local dustWave = 0.35 + 0.55 * (0.5 + 0.5 * math.sin(clock * 4.5 + i))
+                        JustLevelUI.FillSwatch(spark, 1, 0.85, 0.35, dustWave)
+                    end
+                end
+            end
+            if santa.dustTrail then
+                local trail = 0.25 + 0.35 * (0.5 + 0.5 * math.sin(clock * 3.1))
+                JustLevelUI.FillSwatch(santa.dustTrail, 0.95, 0.78, 0.28, trail)
+            end
+        end
+
         if festive.marquee and festive.marqueeText and festive.marquee:IsShown() then
             festive.marqueeX = (festive.marqueeX or 0) - 26 * delta
             local textWidth = 160
@@ -1354,10 +1541,13 @@ function JustLevelUI.TickFestive(_, delta)
             local light = festive.lights[i]
             if light and light.tex then
                 local wave = 0.5 + 0.5 * math.sin(clock * light.speed + light.phase)
-                local alpha = 0.42 + 0.48 * wave
+                local alpha = 0.38 + 0.55 * wave
                 JustLevelUI.FillSwatch(light.tex, light.r, light.g, light.b, alpha)
                 if light.glow then
-                    JustLevelUI.FillSwatch(light.glow, light.r, light.g, light.b, 0.1 + 0.22 * wave)
+                    JustLevelUI.FillSwatch(light.glow, light.r, light.g, light.b, 0.12 + 0.32 * wave)
+                end
+                if light.shine then
+                    JustLevelUI.FillSwatch(light.shine, 1, 1, 1, 0.2 + 0.4 * wave)
                 end
             end
         end

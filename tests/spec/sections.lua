@@ -824,14 +824,13 @@ check("theme menu lists the festive picks", (function()
     end
     return foundXmas and foundSnowyXmas and foundSnowy
 end)())
-check("festive lights hang from a cord with sockets", (function()
+check("festive lights hang from a scalloped garland", (function()
     local uiFile = io.open("JustLevelUI.lua", "r")
     local ui = uiFile:read("*a")
     uiFile:close()
-    return ui:find("JustLevelUI.FestiveMakeTree", 1, true) ~= nil
-        and ui:find("festive.cord", 1, true) ~= nil
+    return ui:find("JustLevelUI.FestiveGarlandHang", 1, true) ~= nil
+        and ui:find("festive.garland", 1, true) ~= nil
         and ui:find('light.socket', 1, true) ~= nil
-        and ui:find("math.sin(light.frac * math.pi)", 1, true) ~= nil
         and ui:find("Happy Holidays!", 1, true) ~= nil
         and ui:find("FestiveSampleShake", 1, true) ~= nil
         and ui:find('CreateFrame("Frame", "JustLevelFestiveMarquee", lightBar)', 1, true) ~= nil
@@ -844,11 +843,13 @@ check("festive gifts sit under a centered tree", (function()
         and ui:find('FestiveMakePresent(giftBar, "BOTTOM", -22, 2', 1, true) ~= nil
         and ui:find('FestiveMakePresent(giftBar, "BOTTOM", 18, 2', 1, true) ~= nil
 end)())
-check("santa sleigh sits under the leveling tab", (function()
+check("santa sleigh has rudolph leading in front", (function()
     local uiFile = io.open("JustLevelUI.lua", "r")
     local ui = uiFile:read("*a")
     uiFile:close()
     return ui:find("JustLevelUI.FestiveMakeSanta", 1, true) ~= nil
+        and ui:find("JustLevelUI.FestiveMakeDeer", 1, true) ~= nil
+        and ui:find("santa.rudolph", 1, true) ~= nil
         and ui:find('guideId == "dynamic"', 1, true) ~= nil
         and ui:find("FestiveLayoutSanta", 1, true) ~= nil
 end)())
@@ -865,10 +866,13 @@ check("decor quest top leaves room for the holiday band", (function()
     local uiFile = io.open("JustLevelUI.lua", "r")
     local ui = uiFile:read("*a")
     uiFile:close()
-    return ui:find("questTop = -54", 1, true) ~= nil
+    return ui:find("questTop = -60", 1, true) ~= nil
         and ui:find("questTopPlain = -32", 1, true) ~= nil
         and ui:find("holidayTop = -30", 1, true) ~= nil
+        and ui:find("holidayHeight = 26", 1, true) ~= nil
 end)())
+check("garland hang follows a scalloped curve", math.abs(JustLevelUI.FestiveGarlandHang(0) - 1) < 0.01
+    and JustLevelUI.FestiveGarlandHang(0.125) > 6)
 local swatchTextures = {}
 local swatchPoint
 local swatchButton = {
