@@ -159,6 +159,7 @@ Options live under Options → AddOns → JustLevel, or `/jl options`. Scroll th
 - **Theme** colors the open tab, its close mark, and the buttons at the top of the quest log.
   - Gold is the default.
   - Class colors (Warrior through Druid) are free picks; you are not locked to your own class.
+  - Xmas / Snowy Xmas / Snowy add Santa, lights, gifts, or snowfall on the quest log. Solid transparency keeps those decorations visible.
 - **Show quest level on tasks** appends the quest level in parentheses after each task name, like Gather Boar Meat (5). An elite quest adds a plus, like The Legend of Stalvan (19)+. On by default.
 - **Transparency.** Quest log transparency and target window transparency fade each window from solid to clear. The text stays. Type a number next to **Both windows** to set both at once.
 - **Gamepad.** With Forever's gamepad UI on, LT/RT can focus the quest log, Targets window, and guide picker.

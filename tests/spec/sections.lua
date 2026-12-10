@@ -872,6 +872,21 @@ check("festive overlays clip to the quest pane", (function()
     local clipAt = ui:find("host:SetClipsChildren(true)", 1, true)
     return hostAt and clipAt and clipAt > hostAt
 end)())
+do
+    local layers = JustLevelUI.FestiveLayerLevels(10)
+    check("festive host sits above a solid pane fill", layers.host == 11 and layers.snow == 11)
+    check("quest scroll sits above festive snow", layers.scroll == 12 and layers.scroll > layers.snow)
+    check("Santa and lights sit above the quest scroll",
+        layers.santa > layers.scroll and layers.lights > layers.scroll and layers.gifts > layers.scroll)
+end
+check("festive layers use the shared level helper", (function()
+    local uiFile = io.open("JustLevelUI.lua", "r")
+    local ui = uiFile:read("*a")
+    uiFile:close()
+    return ui:find("JustLevelUI.FestiveLayerLevels(base)", 1, true) ~= nil
+        and ui:find("JustLevelUI.FestiveLayerLevels(pane:GetFrameLevel() or 0)", 1, true) ~= nil
+        and ui:find("questScroll:SetFrameLevel(layers.scroll)", 1, true) ~= nil
+end)())
 check("the guide subtitle stays cleared for every theme", (function()
     local uiFile = io.open("JustLevelUI.lua", "r")
     local ui = uiFile:read("*a")
