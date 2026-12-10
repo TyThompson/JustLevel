@@ -46,6 +46,8 @@ local card = {
         snow = nil,
         lightBar = nil,
         giftBar = nil,
+        cord = nil,
+        tree = nil,
     },
 }
 for plateIndex = 1, 40 do
@@ -818,23 +820,74 @@ function JustLevelUI.FestiveMode(id)
 end
 
 -- Tiny gift box: dark wrap, bright ribbon cross. Static ARTWORK, no tick cost.
-function JustLevelUI.FestiveMakePresent(parent, anchor, x, y, wrapR, wrapG, wrapB)
+function JustLevelUI.FestiveMakePresent(parent, anchor, x, y, wrapR, wrapG, wrapB, width, height)
     if not parent or not parent.CreateTexture then
         return nil
     end
+    width = width or 10
+    height = height or 8
     local box = parent:CreateTexture(nil, "ARTWORK")
-    box:SetSize(10, 8)
+    box:SetSize(width, height)
     box:SetPoint(anchor, parent, anchor, x, y)
     JustLevelUI.FillSwatch(box, wrapR, wrapG, wrapB, 0.92)
     local vRibbon = parent:CreateTexture(nil, "OVERLAY")
-    vRibbon:SetSize(2, 8)
+    vRibbon:SetSize(2, height)
     vRibbon:SetPoint("CENTER", box, "CENTER", 0, 0)
     JustLevelUI.FillSwatch(vRibbon, 0.92, 0.78, 0.28, 0.95)
     local hRibbon = parent:CreateTexture(nil, "OVERLAY")
-    hRibbon:SetSize(10, 2)
+    hRibbon:SetSize(width, 2)
     hRibbon:SetPoint("CENTER", box, "CENTER", 0, 1)
     JustLevelUI.FillSwatch(hRibbon, 0.92, 0.78, 0.28, 0.95)
     return box
+end
+
+-- Layered evergreen with a gold star. Built from rectangles so it stays cheap
+-- and short enough for the quest log's bottom margin.
+function JustLevelUI.FestiveMakeTree(parent, x, y)
+    if not parent or not parent.CreateTexture then
+        return nil
+    end
+    local trunk = parent:CreateTexture(nil, "ARTWORK")
+    trunk:SetSize(3, 4)
+    trunk:SetPoint("BOTTOM", parent, "BOTTOM", x, y)
+    JustLevelUI.FillSwatch(trunk, 0.42, 0.26, 0.12, 0.95)
+
+    local bottom = parent:CreateTexture(nil, "ARTWORK")
+    bottom:SetSize(14, 4)
+    bottom:SetPoint("BOTTOM", trunk, "TOP", 0, -1)
+    JustLevelUI.FillSwatch(bottom, 0.16, 0.48, 0.24, 0.95)
+
+    local mid = parent:CreateTexture(nil, "ARTWORK")
+    mid:SetSize(10, 4)
+    mid:SetPoint("BOTTOM", bottom, "TOP", 0, -1)
+    JustLevelUI.FillSwatch(mid, 0.18, 0.54, 0.28, 0.95)
+
+    local top = parent:CreateTexture(nil, "ARTWORK")
+    top:SetSize(6, 3)
+    top:SetPoint("BOTTOM", mid, "TOP", 0, -1)
+    JustLevelUI.FillSwatch(top, 0.2, 0.58, 0.3, 0.95)
+
+    local tip = parent:CreateTexture(nil, "ARTWORK")
+    tip:SetSize(3, 3)
+    tip:SetPoint("BOTTOM", top, "TOP", 0, -1)
+    JustLevelUI.FillSwatch(tip, 0.22, 0.62, 0.32, 0.95)
+
+    local star = parent:CreateTexture(nil, "OVERLAY")
+    star:SetSize(3, 3)
+    star:SetPoint("BOTTOM", tip, "TOP", 0, -1)
+    JustLevelUI.FillSwatch(star, 0.98, 0.84, 0.28, 0.98)
+
+    -- A couple of quiet ornaments so the tree reads as decorated, not bare.
+    local ornL = parent:CreateTexture(nil, "OVERLAY")
+    ornL:SetSize(2, 2)
+    ornL:SetPoint("CENTER", mid, "CENTER", -3, 0)
+    JustLevelUI.FillSwatch(ornL, 0.85, 0.18, 0.22, 0.9)
+    local ornR = parent:CreateTexture(nil, "OVERLAY")
+    ornR:SetSize(2, 2)
+    ornR:SetPoint("CENTER", bottom, "CENTER", 4, 0)
+    JustLevelUI.FillSwatch(ornR, 0.95, 0.78, 0.28, 0.9)
+
+    return trunk
 end
 
 function JustLevelUI.FestiveEnsureHost()
@@ -860,22 +913,30 @@ function JustLevelUI.FestiveEnsureHost()
     festive.snow = snow
 
     local lightBar = CreateFrame("Frame", "JustLevelFestiveLights", host)
-    lightBar:SetHeight(8)
-    lightBar:SetPoint("TOPLEFT", host, "TOPLEFT", 0, -38)
-    lightBar:SetPoint("TOPRIGHT", host, "TOPRIGHT", 0, -38)
+    lightBar:SetHeight(16)
+    lightBar:SetPoint("TOPLEFT", host, "TOPLEFT", 0, -34)
+    lightBar:SetPoint("TOPRIGHT", host, "TOPRIGHT", 0, -34)
     lightBar:SetFrameLevel(base + 8)
     lightBar:EnableMouse(false)
     festive.lightBar = lightBar
 
     local giftBar = CreateFrame("Frame", "JustLevelFestiveGifts", host)
-    giftBar:SetHeight(16)
+    giftBar:SetHeight(22)
     giftBar:SetPoint("BOTTOMLEFT", host, "BOTTOMLEFT", 0, 2)
     giftBar:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", 0, 2)
     giftBar:SetFrameLevel(base + 8)
     giftBar:EnableMouse(false)
     festive.giftBar = giftBar
 
-    -- Soft string of lights under the tab row, above the quest list.
+    -- Cord the bulbs hang from. A slight dark line reads as string, not free dots.
+    local cord = lightBar:CreateTexture(nil, "ARTWORK")
+    cord:SetHeight(2)
+    cord:SetPoint("TOPLEFT", lightBar, "TOPLEFT", 6, -1)
+    cord:SetPoint("TOPRIGHT", lightBar, "TOPRIGHT", -6, -1)
+    JustLevelUI.FillSwatch(cord, 0.18, 0.28, 0.16, 0.85)
+    festive.cord = cord
+
+    -- Hanging bulbs: socket + glowing body + soft halo, drooping on the cord.
     local palette = {
         { 0.85, 0.18, 0.22 },
         { 0.22, 0.62, 0.32 },
@@ -890,14 +951,21 @@ function JustLevelUI.FestiveEnsureHost()
     }
     local count = festive.lightCount
     for i = 1, count do
-        local bulb = lightBar:CreateTexture(nil, "OVERLAY")
-        bulb:SetSize(5, 5)
         local frac = (i - 0.5) / count
-        bulb:SetPoint("LEFT", lightBar, "LEFT", 8 + frac * ((lightBar:GetWidth() or 240) - 16) - 2.5, 0)
         local color = palette[((i - 1) % #palette) + 1]
-        JustLevelUI.FillSwatch(bulb, color[1], color[2], color[3], 0.55)
+        local glow = lightBar:CreateTexture(nil, "BACKGROUND")
+        glow:SetSize(8, 9)
+        JustLevelUI.FillSwatch(glow, color[1], color[2], color[3], 0.18)
+        local socket = lightBar:CreateTexture(nil, "ARTWORK")
+        socket:SetSize(3, 2)
+        JustLevelUI.FillSwatch(socket, 0.22, 0.2, 0.16, 0.95)
+        local bulb = lightBar:CreateTexture(nil, "OVERLAY")
+        bulb:SetSize(5, 6)
+        JustLevelUI.FillSwatch(bulb, color[1], color[2], color[3], 0.7)
         festive.lights[i] = {
             tex = bulb,
+            socket = socket,
+            glow = glow,
             r = color[1],
             g = color[2],
             b = color[3],
@@ -906,10 +974,13 @@ function JustLevelUI.FestiveEnsureHost()
             frac = frac,
         }
     end
+    JustLevelUI.FestiveLayoutLights()
 
-    festive.presents[1] = JustLevelUI.FestiveMakePresent(giftBar, "BOTTOMLEFT", 8, 2, 0.72, 0.16, 0.2)
-    festive.presents[2] = JustLevelUI.FestiveMakePresent(giftBar, "BOTTOMRIGHT", -8, 2, 0.18, 0.48, 0.28)
-    festive.presents[3] = JustLevelUI.FestiveMakePresent(giftBar, "BOTTOMLEFT", 22, 2, 0.18, 0.48, 0.28)
+    -- Tree in the middle of the bottom margin; presents clustered at its base.
+    festive.tree = JustLevelUI.FestiveMakeTree(giftBar, 0, 2)
+    festive.presents[1] = JustLevelUI.FestiveMakePresent(giftBar, "BOTTOM", -22, 2, 0.72, 0.16, 0.2, 10, 8)
+    festive.presents[2] = JustLevelUI.FestiveMakePresent(giftBar, "BOTTOM", 18, 2, 0.18, 0.48, 0.28, 10, 8)
+    festive.presents[3] = JustLevelUI.FestiveMakePresent(giftBar, "BOTTOM", -10, 2, 0.55, 0.14, 0.18, 8, 7)
 
     -- Snowflakes are tiny soft squares. Positions live on the flake table so the
     -- tick never allocates. Snowy Xmas alone shows this layer.
@@ -944,12 +1015,29 @@ function JustLevelUI.FestiveLayoutLights()
     if width < 40 then
         width = 240
     end
+    if festive.cord then
+        festive.cord:ClearAllPoints()
+        festive.cord:SetPoint("TOPLEFT", lightBar, "TOPLEFT", 6, -1)
+        festive.cord:SetPoint("TOPRIGHT", lightBar, "TOPRIGHT", -6, -1)
+    end
     local count = festive.lightCount
+    local span = width - 16
     for i = 1, count do
         local light = festive.lights[i]
         if light and light.tex then
+            local x = 8 + light.frac * span
+            -- Middle of the string hangs a little lower, like a draped cord.
+            local hang = math.sin(light.frac * math.pi) * 3
+            if light.socket then
+                light.socket:ClearAllPoints()
+                light.socket:SetPoint("TOP", lightBar, "TOPLEFT", x, -1 - hang)
+            end
             light.tex:ClearAllPoints()
-            light.tex:SetPoint("LEFT", lightBar, "LEFT", 8 + light.frac * (width - 16) - 2.5, 0)
+            light.tex:SetPoint("TOP", light.socket or lightBar, "BOTTOM", 0, 1)
+            if light.glow then
+                light.glow:ClearAllPoints()
+                light.glow:SetPoint("CENTER", light.tex, "CENTER", 0, -0.5)
+            end
         end
     end
 end
@@ -994,8 +1082,11 @@ function JustLevelUI.TickFestive(_, delta)
         local light = festive.lights[i]
         if light and light.tex then
             local wave = 0.5 + 0.5 * math.sin(clock * light.speed + light.phase)
-            local alpha = 0.28 + 0.55 * wave
+            local alpha = 0.42 + 0.48 * wave
             JustLevelUI.FillSwatch(light.tex, light.r, light.g, light.b, alpha)
+            if light.glow then
+                JustLevelUI.FillSwatch(light.glow, light.r, light.g, light.b, 0.1 + 0.22 * wave)
+            end
         end
     end
 
@@ -8221,7 +8312,7 @@ do
             JustLevelUI.ApplyTheme()
         end)
         themeChoiceRefresh = themeRow.Refresh
-        local themeHint = hintUnder(themeRow, "Colors the open tab, its close mark, and the + , gear, and close buttons at the top of the quest log. The Targets window uses it for the title and the names. Class colors are free picks; you are not locked to your own class. Xmas adds soft lights and presents; Snowy Xmas adds a light snowfall behind the log.", 0, -2)
+        local themeHint = hintUnder(themeRow, "Colors the open tab, its close mark, and the + , gear, and close buttons at the top of the quest log. The Targets window uses it for the title and the names. Class colors are free picks; you are not locked to your own class. Xmas adds a cord of hanging lights plus a small tree and presents; Snowy Xmas adds a light snowfall behind the log.", 0, -2)
 
         local levelCheck = placeCheck(themeHint, "Show quest level on tasks", "showQuestLevel", -8, CHECK_NUDGE)
         local levelHint = hintUnder(levelCheck, "Appends the quest level in parentheses after each task name, like Gather Boar Meat (5). An elite quest adds a plus, like The Legend of Stalvan (19)+.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)

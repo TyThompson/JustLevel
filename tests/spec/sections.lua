@@ -808,6 +808,23 @@ check("theme menu lists both festive picks", (function()
     end
     return foundXmas and foundSnowy
 end)())
+check("festive lights hang from a cord with sockets", (function()
+    local uiFile = io.open("JustLevelUI.lua", "r")
+    local ui = uiFile:read("*a")
+    uiFile:close()
+    return ui:find("JustLevelUI.FestiveMakeTree", 1, true) ~= nil
+        and ui:find("festive.cord", 1, true) ~= nil
+        and ui:find('light.socket', 1, true) ~= nil
+        and ui:find("math.sin(light.frac * math.pi)", 1, true) ~= nil
+end)())
+check("festive gifts sit under a centered tree", (function()
+    local uiFile = io.open("JustLevelUI.lua", "r")
+    local ui = uiFile:read("*a")
+    uiFile:close()
+    return ui:find('FestiveMakeTree(giftBar, 0, 2)', 1, true) ~= nil
+        and ui:find('FestiveMakePresent(giftBar, "BOTTOM", -22, 2', 1, true) ~= nil
+        and ui:find('FestiveMakePresent(giftBar, "BOTTOM", 18, 2', 1, true) ~= nil
+end)())
 local swatchTextures = {}
 local swatchPoint
 local swatchButton = {
