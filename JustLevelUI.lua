@@ -941,6 +941,88 @@ function JustLevelUI.OptionsContentHeight()
     return 1480
 end
 
+-- Calendar date from a packager timestamp, or from an already-written YYYY-MM-DD.
+-- formatDate is WoW's date(); it turns a POSIX time into the player's local calendar.
+-- Same shape as TyGearUpdatedDate.
+function JustLevelUI.UpdatedDate(timestamp, formatDate)
+    if type(timestamp) == "string" then
+        timestamp = timestamp:match("^%s*(.-)%s*$")
+        if timestamp == "" or timestamp == "@project-timestamp@" or timestamp == "@project-date-iso@" then
+            return nil
+        end
+        local year, month, day = timestamp:match("^(%d%d%d%d)%-(%d%d)%-(%d%d)$")
+        if year then
+            year, month, day = tonumber(year), tonumber(month), tonumber(day)
+            if month < 1 or month > 12 or day < 1 or day > 31 then
+                return nil
+            end
+            return string.format("%04d-%02d-%02d", year, month, day)
+        end
+    end
+    local seconds = tonumber(timestamp)
+    if not seconds or seconds <= 0 then
+        return nil
+    end
+    if type(formatDate) ~= "function" then
+        return nil
+    end
+    local parts = formatDate("*t", seconds)
+    if type(parts) ~= "table" or type(parts.year) ~= "number" or type(parts.month) ~= "number" or type(parts.day) ~= "number" then
+        return nil
+    end
+    if parts.month < 1 or parts.month > 12 or parts.day < 1 or parts.day > 31 then
+        return nil
+    end
+    return string.format("%04d-%02d-%02d", parts.year, parts.month, parts.day)
+end
+
+-- Month-day-year for the settings header, from a YYYY-MM-DD calendar date.
+function JustLevelUI.MonthDayYear(iso)
+    if type(iso) ~= "string" then
+        return nil
+    end
+    local year, month, day = iso:match("^(%d%d%d%d)%-(%d%d)%-(%d%d)$")
+    if not year then
+        return nil
+    end
+    return month .. "-" .. day .. "-" .. year
+end
+
+-- Settings header, same shape as TyGear: "Version <tag>  |  <date>".
+-- A source checkout has no packager timestamp, so sourceUpdated is that date.
+function JustLevelUI.VersionHeader(version, timestamp, formatDate, sourceUpdated)
+    local label
+    if type(version) == "string" then
+        version = version:match("^%s*(.-)%s*$")
+    end
+    if type(version) ~= "string" or version == "" or version == "@project-version@" then
+        label = "dev"
+    else
+        label = version
+    end
+    if type(timestamp) == "string" then
+        timestamp = timestamp:match("^%s*(.-)%s*$")
+    end
+    local updated = JustLevelUI.UpdatedDate(timestamp, formatDate) or JustLevelUI.UpdatedDate(sourceUpdated, formatDate)
+    local shown = JustLevelUI.MonthDayYear(updated)
+    if not shown then
+        return "Version " .. label
+    end
+    return "Version " .. label .. "  |  " .. shown
+end
+
+-- TOC Version and X-JustLevel-Updated. The packager fills both on a release.
+-- Source checkouts keep the tokens, so the header uses the stamped commit date.
+function JustLevelUI.AddonVersionLabel()
+    local getMetadata = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+    local version, updated
+    if type(getMetadata) == "function" then
+        version = getMetadata("JustLevel", "Version")
+        updated = getMetadata("JustLevel", "X-JustLevel-Updated")
+    end
+    return JustLevelUI.VersionHeader(version, updated, date, "2026-12-09") -- justlevel-source-updated
+end
+
 -- The checkbox frame sits a few pixels left of its section header so the
 -- drawn box lines up with the heading. A note anchored to that checkbox
 -- adds the opposite offset and lands on the heading.
@@ -7798,8 +7880,18 @@ do
         page:SetSize(620, JustLevelUI.OptionsContentHeight())
         scroll:SetScrollChild(page)
 
+        -- Title left, version/date right: same layout as TyGear's options header.
+        local versionText = page:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+        versionText:SetPoint("TOPRIGHT", -16, -16)
+        versionText:SetJustifyH("RIGHT")
+        versionText:SetWordWrap(false)
+        versionText:SetTextColor(0.62, 0.62, 0.62)
+        versionText:SetText(JustLevelUI.AddonVersionLabel())
         local title = page:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
         title:SetPoint("TOPLEFT", 16, -16)
+        title:SetPoint("RIGHT", versionText, "LEFT", -12, 0)
+        title:SetJustifyH("LEFT")
+        title:SetWordWrap(false)
         title:SetText("JustLevel")
         local intro = page:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
         intro:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
