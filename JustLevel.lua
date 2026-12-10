@@ -26,6 +26,7 @@ local DEFAULTS = {
 }
 
 JustLevel = JustLevel or {}
+-- Replaced on login with this character's saved skip table.
 JustLevel.skip = {}
 
 -- Key Bindings UI labels (Bindings.xml). The category attribute is the
@@ -70,6 +71,9 @@ local movedFromRecalc
 local flightsDirty
 local airborne
 local logSignature
+local logGenN, logGenSum, logGenProg
+local platesDirty = false
+local bagFlushArmed = false
 
 local RETRY_LIMIT = 6
 local SUBMIT_BURST = 4
@@ -111,6 +115,11 @@ local function copyDefaults()
     )
     -- Open guides are saved for this character. The account fields are the live copy.
     JustLevelGuides.UseCharacterGuides(JustLevelDB)
+    -- Skipped quests are saved on that same character and kept across reloads.
+    local savedSkip = JustLevelGuides.CharacterSkip(JustLevelDB)
+    if savedSkip then
+        JustLevel.skip = savedSkip
+    end
 end
 
 local function say(text)
@@ -127,6 +136,78 @@ local function nowMs()
     return nil
 end
 
+-- Recent debug reports, keyed by the id in the chat link. Older ones drop off.
+local debugReports = { nextId = 0, text = {}, order = {}, hooked = false }
+
+-- Filled in after the map reader exists. sayRecalc runs later, on a rebuild.
+local fillRecalcDebug
+
+local function keepDebugReport(text)
+    local reports = debugReports
+    reports.nextId = reports.nextId + 1
+    local id = reports.nextId
+    reports.text[id] = text
+    -- Chat only keeps a few lines. The newest dump stays after those links go.
+    reports.latest = text
+    reports.order[#reports.order + 1] = id
+    local keep = 20
+    while #reports.order > keep do
+        local old = table.remove(reports.order, 1)
+        reports.text[old] = nil
+    end
+    return id
+end
+
+function JustLevel.OpenDebugDump(id)
+    local text = debugReports.text[tonumber(id) or 0]
+    if type(text) ~= "string" or text == "" then
+        text = debugReports.latest
+    end
+    if type(text) ~= "string" or text == "" then
+        if not (JustLevelDB and JustLevelDB.debug) then
+            return
+        end
+        say("No debug report yet.")
+        return
+    end
+    if JustLevelUI and JustLevelUI.ShowDebugCopy then
+        JustLevelUI.ShowDebugCopy(text)
+        return
+    end
+    if not (JustLevelDB and JustLevelDB.debug) then
+        return
+    end
+    if DEFAULT_CHAT_FRAME then
+        DEFAULT_CHAT_FRAME:AddMessage(text)
+    end
+end
+
+-- The chat link is gone once the line scrolls. This opens the newest dump
+-- without printing another line. An open copy window stays until it is closed.
+function JustLevel.OpenLatestDebugDump()
+    JustLevel.OpenDebugDump(nil)
+end
+
+-- Unknown chat links fall through to SetHyperlink. Claim ours first.
+local function hookDebugLinks()
+    if debugReports.hooked or type(SetItemRef) ~= "function" then
+        return
+    end
+    debugReports.hooked = true
+    local previous = SetItemRef
+    function SetItemRef(link, text, button, chatFrame)
+        local id = JustLevelFilter and JustLevelFilter.DebugLinkId and JustLevelFilter.DebugLinkId(link)
+        if id then
+            JustLevel.OpenDebugDump(id)
+            return
+        end
+        if previous then
+            return previous(link, text, button, chatFrame)
+        end
+    end
+end
+
+-- Started is set only while debug is on, so this line and its link stay quiet otherwise.
 local function sayRecalc(started, note, name)
     if not started then
         return
@@ -135,7 +216,16 @@ local function sayRecalc(started, note, name)
     if not finished then
         return
     end
-    say(JustLevelFilter.RecalcLine(name, finished - started, note))
+    local ms = finished - started
+    local info
+    if fillRecalcDebug then
+        info = fillRecalcDebug(name, ms, note)
+    end
+    local id = keepDebugReport(JustLevelFilter.DebugReport(info))
+    hookDebugLinks()
+    -- Leave an open copy window alone. A new slice must not replace the text
+    -- he is copying, and it must not hide that window.
+    say(JustLevelFilter.RecalcChat(name, ms, note, id))
 end
 
 -- One nickname per score. Later slices of that score keep it, so a hitch
@@ -702,14 +792,23 @@ JustLevelPath.OnCleared(function()
     clearedKey = triedKey or routeKey
 end)
 
+local campInArea = {}
+
+local function stepInCamp(step)
+    return campInArea[step] and true or false
+end
+
 local function orderFront(steps)
     if not JustLevelFilter.PreferKillArea then
         return
     end
-    JustLevelFilter.PreferKillArea(steps, function(step)
-        local state = JustLevel.KillTargetState(step)
-        return state and state.inArea and true or false
-    end)
+    if JustLevel.PrepareCamp then
+        JustLevel.PrepareCamp(steps)
+    end
+    JustLevelFilter.PreferKillArea(steps, stepInCamp)
+    if JustLevel.MergeCamp then
+        JustLevel.PublishCamp(JustLevel.MergeCamp(steps), steps)
+    end
 end
 
 -- The last list each guide showed. Switching away while Leveling is still
@@ -1060,6 +1159,18 @@ scheduleRecalcResume = function()
     end)
 end
 
+local function logQuiet()
+    if not (JustLevelData and JustLevelData.LogGeneration) then
+        return false
+    end
+    local n, sum, prog = JustLevelData.LogGeneration()
+    if n == logGenN and sum == logGenSum and prog == logGenProg then
+        return true
+    end
+    logGenN, logGenSum, logGenProg = n, sum, prog
+    return false
+end
+
 local function hookQuestie()
     if questieHooked or not (Questie and Questie.API and Questie.API.RegisterOnReady) then
         return
@@ -1079,6 +1190,9 @@ local function hookQuestie()
         Questie.API.RegisterForQuestUpdates(function()
             -- Questie reports a tick when its own tracker redraws. The same
             -- quests are not a new route.
+            if logQuiet() then
+                return
+            end
             local signature = JustLevelData.LogSignature and JustLevelData.LogSignature()
             if signature and signature == logSignature then
                 if JustLevel.SyncQuestProgress then
@@ -1162,6 +1276,74 @@ local function playerMapPosition()
     return map, x, y, pos
 end
 
+fillRecalcDebug = function(name, ms, note)
+    local meta = JustLevel.meta
+    local state = JustLevelData and JustLevelData.DebugState and JustLevelData.DebugState()
+    if type(state) == "table" and type(meta) == "table" and state.guide and meta.guide and state.guide ~= meta.guide then
+        state = nil
+    end
+    local route = "none"
+    local routing = false
+    if type(meta) == "table" then
+        if type(meta.title) == "string" and meta.title ~= "" then
+            route = meta.title
+        elseif type(meta.blurb) == "string" and meta.blurb ~= "" then
+            route = meta.blurb
+        elseif type(meta.guide) == "string" and meta.guide ~= "" then
+            route = meta.guide
+        end
+        routing = meta.routing and true or false
+    end
+    local steps = JustLevel.steps
+    local step = type(steps) == "table" and steps[1] or nil
+    local quest = "none"
+    if type(step) == "table" and type(step.title) == "string" and step.title ~= "" then
+        quest = step.title
+    end
+    local phase = type(state) == "table" and state.phase or nil
+    local map, x, y = playerMapPosition()
+    local spot = { map = map, x = x, y = y }
+    if map and C_Map and C_Map.GetMapInfo then
+        local ok, mapInfo = pcall(C_Map.GetMapInfo, map)
+        if ok and type(mapInfo) == "table" and type(mapInfo.name) == "string" then
+            spot.name = mapInfo.name
+        end
+    end
+    local holds
+    local holdList = {}
+    if airborne then
+        holdList[#holdList + 1] = "in flight"
+    end
+    if JustLevel.RoutingPaused and JustLevel.RoutingPaused() then
+        holdList[#holdList + 1] = "routing paused"
+    end
+    if hubPauseUntil > ((GetTime and GetTime()) or 0) then
+        holdList[#holdList + 1] = "hub pause"
+    end
+    if #holdList > 0 then
+        holds = table.concat(holdList, ", ")
+    end
+    return {
+        name = name,
+        ms = ms,
+        note = note,
+        route = route,
+        quest = quest,
+        search = JustLevelFilter.DebugSearch(routing, phase),
+        beamWidth = type(state) == "table" and state.beamWidth or nil,
+        bestCost = type(state) == "table" and state.bestCost or nil,
+        map = JustLevelFilter.DebugPlace(spot),
+        front = JustLevelFilter.DebugFront(step),
+        filled = type(state) == "table" and state.filled or nil,
+        fillCount = type(state) == "table" and state.fillCount or nil,
+        nodes = type(state) == "table" and state.nodes or nil,
+        beamCount = type(state) == "table" and state.beamCount or nil,
+        playerLevel = type(state) == "table" and state.playerLevel or nil,
+        steps = type(steps) == "table" and #steps or nil,
+        holds = holds,
+    }
+end
+
 local function worldYards(playerMap, playerPos, stepMap, x, y)
     if not (C_Map and C_Map.GetWorldPosFromMapPos and playerPos and CreateVector2D) then
         return nil
@@ -1202,6 +1384,31 @@ local function measurePoint(map, x, y, pos, pointMap, pointX, pointY)
     return math.sqrt(dx * dx + dy * dy), KILL_AREA_MAP
 end
 
+local scanMeasures = {}
+local measureRows = {}
+local measureCount = 0
+local rangeMap, rangeX, rangeY, rangePos
+
+local function addMeasure(pointMap, pointX, pointY)
+    local distance, limit = measurePoint(rangeMap, rangeX, rangeY, rangePos, pointMap, pointX, pointY)
+    if not distance then
+        return false
+    end
+    measureCount = measureCount + 1
+    local row = measureRows[measureCount]
+    if not row then
+        row = {}
+        measureRows[measureCount] = row
+    end
+    row.distance = distance
+    row.limit = limit
+    scanMeasures[measureCount] = row
+    if limit == KILL_AREA_YARDS and distance <= KILL_AREA_YARDS then
+        return true
+    end
+    return false
+end
+
 -- The route pin plus every spawn stored on the step. A satyr camp is much
 -- wider than 150 yards around one pin, so the nearest spawn is the camp.
 local function objectiveRange(step)
@@ -1212,30 +1419,26 @@ local function objectiveRange(step)
     if not map or type(x) ~= "number" or type(y) ~= "number" then
         return false, nil, nil
     end
-    local measures = {}
-    local function add(pointMap, pointX, pointY)
-        local distance, limit = measurePoint(map, x, y, pos, pointMap, pointX, pointY)
-        if distance then
-            measures[#measures + 1] = { distance = distance, limit = limit }
-            if limit == KILL_AREA_YARDS and distance <= KILL_AREA_YARDS then
-                return true
-            end
-        end
-        return false
+    for i = #scanMeasures, 1, -1 do
+        scanMeasures[i] = nil
     end
-    if add(step.map, step.x, step.y) then
-        return true, measures[#measures].distance, measures[#measures].limit
+    measureCount = 0
+    rangeMap, rangeX, rangeY, rangePos = map, x, y, pos
+    if addMeasure(step.map, step.x, step.y) then
+        local row = scanMeasures[measureCount]
+        return true, row.distance, row.limit
     end
     local places = step.places
     if type(places) == "table" then
         for i = 1, #places do
             local place = places[i]
-            if type(place) == "table" and add(place.map, place.x, place.y) then
-                return true, measures[#measures].distance, measures[#measures].limit
+            if type(place) == "table" and addMeasure(place.map, place.x, place.y) then
+                local row = scanMeasures[measureCount]
+                return true, row.distance, row.limit
             end
         end
     end
-    local best, bestLimit = JustLevelFilter.ClosestCamp(measures, KILL_AREA_YARDS)
+    local best, bestLimit = JustLevelFilter.ClosestCamp(scanMeasures, KILL_AREA_YARDS)
     if not best then
         return false, nil, nil
     end
@@ -1439,6 +1642,11 @@ local function plateUnit(plate)
     return nil
 end
 
+local plateTokens = {}
+for plateIndex = 1, 40 do
+    plateTokens[plateIndex] = "nameplate" .. plateIndex
+end
+
 local function eachNameplate(fn)
     if C_NamePlate and C_NamePlate.GetNamePlates then
         local plates = C_NamePlate.GetNamePlates()
@@ -1456,7 +1664,7 @@ local function eachNameplate(fn)
         return
     end
     for i = 1, 40 do
-        local unit = "nameplate" .. i
+        local unit = plateTokens[i]
         if UnitExists(unit) then
             fn(unit)
         end
@@ -1687,34 +1895,117 @@ local function exactDistance(unit)
     return math.sqrt(dx * dx + dy * dy + dz * dz)
 end
 
+local function nearUnit(unit, index)
+    local ok, value = pcall(CheckInteractDistance, unit, index)
+    return ok and value and true or false
+end
+
 local function closenessBand(unit)
     if not CheckInteractDistance then
         return 0
     end
-    local function near(index)
-        local ok, value = pcall(CheckInteractDistance, unit, index)
-        return ok and value and true or false
-    end
-    if near(3) then return 3 end
-    if near(2) then return 2 end
-    if near(1) or near(4) then return 1 end
+    if nearUnit(unit, 3) then return 3 end
+    if nearUnit(unit, 2) then return 2 end
+    if nearUnit(unit, 1) or nearUnit(unit, 4) then return 1 end
     return 0
 end
 
-local function objectiveNames(step)
-    local set, names = {}, {}
+local scanSet = {}
+local scanNames = {}
+local scanBuckets = {}
+local scanSeen = {}
+local scanByName = {}
+local scanResult = {}
+local bucketPool = {}
+local mobPool = {}
+local bucketCount = 0
+local mobCount = 0
+local scanSeenAny = false
+local statePool = {}
+local stateUsed = 0
+local campState = {}
+local mergeEntries = {}
+local mergedBoard = {
+    inArea = true,
+    names = {},
+    byName = {},
+    seenByName = {},
+    progressByName = {},
+    doneByName = {},
+    areaSteps = {},
+}
+
+local function clearKeys(t)
+    for key in pairs(t) do
+        t[key] = nil
+    end
+end
+
+local function clearArray(t)
+    for i = #t, 1, -1 do
+        t[i] = nil
+    end
+end
+
+local function fillObjectiveNames(step)
+    clearKeys(scanSet)
+    clearArray(scanNames)
     local targets = step and step.targets
     if type(targets) ~= "table" then
-        return set, names
+        return 0
     end
     for i = 1, #targets do
         local name = targets[i] and targets[i].name
-        if type(name) == "string" and name ~= "" and not set[name] then
-            set[name] = true
-            names[#names + 1] = name
+        if type(name) == "string" and name ~= "" and not scanSet[name] then
+            scanSet[name] = true
+            scanNames[#scanNames + 1] = name
         end
     end
-    return set, names
+    return #scanNames
+end
+
+local function visitPlate(unit)
+    if deadUnit(unit) or (UnitIsPlayer and UnitIsPlayer(unit)) then
+        return
+    end
+    if UnitCanAttack and not UnitCanAttack("player", unit) then
+        return
+    end
+    local name = UnitName and UnitName(unit)
+    if type(name) ~= "string" or not scanSet[name] then
+        return
+    end
+    scanSeenAny = true
+    scanSeen[name] = true
+    if not untapped(unit) then
+        return
+    end
+    if type(unit) ~= "string" or not unit:match("^nameplate%d+$") then
+        return
+    end
+    local bucket = scanBuckets[name]
+    if not bucket then
+        bucketCount = bucketCount + 1
+        bucket = bucketPool[bucketCount]
+        if not bucket then
+            bucket = {}
+            bucketPool[bucketCount] = bucket
+        else
+            clearArray(bucket)
+        end
+        scanBuckets[name] = bucket
+    end
+    mobCount = mobCount + 1
+    local mob = mobPool[mobCount]
+    if not mob then
+        mob = {}
+        mobPool[mobCount] = mob
+    end
+    mob.unit = unit
+    mob.name = name
+    mob.distance = exactDistance(unit)
+    mob.band = closenessBand(unit)
+    bucket[#bucket + 1] = mob
 end
 
 -- Kill steps and collect-from-mob item steps: named droppers get the target
@@ -1723,60 +2014,159 @@ function JustLevel.KillTargetState(step)
     if not step or not JustLevelFilter.IsMobCamp or not JustLevelFilter.IsMobCamp(step.kind) then
         return nil
     end
-    local set, names = objectiveNames(step)
-    if #names == 0 then
+    if fillObjectiveNames(step) == 0 then
         return nil
     end
-    local buckets = {}
-    local seenByName = {}
-    local seen = false
-    eachNameplate(function(unit)
-        if deadUnit(unit) or (UnitIsPlayer and UnitIsPlayer(unit)) then
-            return
-        end
-        if UnitCanAttack and not UnitCanAttack("player", unit) then
-            return
-        end
-        local name = UnitName and UnitName(unit)
-        if type(name) ~= "string" or not set[name] then
-            return
-        end
-        seen = true
-        seenByName[name] = true
-        if not untapped(unit) then
-            return
-        end
-        if type(unit) ~= "string" or not unit:match("^nameplate%d+$") then
-            return
-        end
-        local bucket = buckets[name]
-        if not bucket then
-            bucket = {}
-            buckets[name] = bucket
-        end
-        bucket[#bucket + 1] = {
-            unit = unit,
-            name = name,
-            distance = exactDistance(unit),
-            band = closenessBand(unit),
-        }
-    end)
-    local byName = {}
-    for i = 1, #names do
-        local picked = JustLevelFilter.PickKillTarget(buckets[names[i]])
+    clearKeys(scanBuckets)
+    clearKeys(scanSeen)
+    clearKeys(scanByName)
+    bucketCount = 0
+    mobCount = 0
+    scanSeenAny = false
+    eachNameplate(visitPlate)
+    for i = 1, #scanNames do
+        local picked = JustLevelFilter.PickKillTarget(scanBuckets[scanNames[i]])
         if picked then
-            byName[names[i]] = { unit = picked.unit, name = picked.name }
+            mobCount = mobCount + 1
+            local row = mobPool[mobCount]
+            if not row then
+                row = {}
+                mobPool[mobCount] = row
+            end
+            row.unit = picked.unit
+            row.name = picked.name
+            scanByName[scanNames[i]] = row
         end
     end
     local sameMap, distance, limit = objectiveRange(step)
-    return {
-        inArea = JustLevelFilter.InKillArea(step.kind, sameMap, distance, limit, seen),
-        names = names,
-        byName = byName,
-        seenByName = seenByName,
-        seen = seen,
-        progress = step.progress,
-    }
+    scanResult.inArea = JustLevelFilter.InKillArea(step.kind, sameMap, distance, limit, scanSeenAny)
+    scanResult.names = scanNames
+    scanResult.byName = scanByName
+    scanResult.seenByName = scanSeen
+    scanResult.seen = scanSeenAny
+    scanResult.progress = step.progress
+    return scanResult
+end
+
+local function campStepWanted(steps, step)
+    return JustLevelFilter.StepNeedsTarget(step)
+        and not (JustLevelFilter.PendingPickup and JustLevelFilter.PendingPickup(steps, step.questId))
+end
+
+local function copyCampState(state)
+    stateUsed = stateUsed + 1
+    local rec = statePool[stateUsed]
+    if not rec then
+        rec = { names = {}, byName = {}, seenByName = {}, rows = {} }
+        statePool[stateUsed] = rec
+    end
+    local names = rec.names
+    for n = 1, #state.names do
+        names[n] = state.names[n]
+    end
+    for n = #state.names + 1, #names do
+        names[n] = nil
+    end
+    clearKeys(rec.byName)
+    clearKeys(rec.seenByName)
+    local rowCount = 0
+    for name, row in pairs(state.byName) do
+        rowCount = rowCount + 1
+        local copy = rec.rows[rowCount]
+        if not copy then
+            copy = {}
+            rec.rows[rowCount] = copy
+        end
+        copy.unit = row.unit
+        copy.name = row.name
+        rec.byName[name] = copy
+    end
+    for name in pairs(state.seenByName) do
+        rec.seenByName[name] = true
+    end
+    rec.inArea = state.inArea
+    rec.seen = state.seen
+    rec.progress = state.progress
+    return rec
+end
+
+function JustLevel.PrepareCamp(steps)
+    platesDirty = false
+    clearKeys(campInArea)
+    clearKeys(campState)
+    stateUsed = 0
+    if not JustLevelFilter.IsMobCamp then
+        return
+    end
+    for i = 1, #(steps or {}) do
+        local step = steps[i]
+        if campStepWanted(steps, step) then
+            local state = JustLevel.KillTargetState(step)
+            if state then
+                campState[step] = copyCampState(state)
+                if state.inArea then
+                    campInArea[step] = true
+                end
+            end
+        end
+    end
+end
+
+function JustLevel.MergeCamp(steps)
+    if not JustLevelFilter.MergeCampNames then
+        return nil
+    end
+    clearKeys(mergedBoard.byName)
+    clearKeys(mergedBoard.seenByName)
+    clearArray(mergedBoard.areaSteps)
+    local count = 0
+    for i = 1, #(steps or {}) do
+        local step = steps[i]
+        local state = campState[step]
+        if state and state.inArea and campStepWanted(steps, step) then
+            count = count + 1
+            local entry = mergeEntries[count]
+            if not entry then
+                entry = {}
+                mergeEntries[count] = entry
+            end
+            entry.names = state.names
+            entry.progress = state.progress
+            mergedBoard.areaSteps[count] = step
+            for name, row in pairs(state.byName) do
+                if not mergedBoard.byName[name] then
+                    mergedBoard.byName[name] = row
+                end
+            end
+            for name in pairs(state.seenByName) do
+                mergedBoard.seenByName[name] = true
+            end
+        end
+    end
+    for i = #mergeEntries, count + 1, -1 do
+        mergeEntries[i] = nil
+    end
+    local names, progressByName, doneByName = JustLevelFilter.MergeCampNames(mergeEntries)
+    if #names == 0 then
+        return nil
+    end
+    mergedBoard.inArea = true
+    mergedBoard.names = names
+    mergedBoard.progressByName = progressByName
+    mergedBoard.doneByName = doneByName
+    return mergedBoard
+end
+
+function JustLevel.PublishCamp(board, steps)
+    JustLevel.campBoard = board
+    JustLevel.campSteps = steps
+end
+
+function JustLevel.CampBoardFor(steps)
+    if JustLevel.campSteps == steps then
+        return JustLevel.campBoard
+    end
+    return nil
 end
 
 -- Every kill/collect camp you are standing in, including overlapping quests:
@@ -1784,43 +2174,8 @@ end
 -- named it. A finished objective stays off, and so does a camp whose quest
 -- is still waiting on its pickup.
 function JustLevel.CampTargetBoard(steps)
-    if not JustLevelFilter.MergeCampNames then
-        return nil
-    end
-    local entries, byName, seenByName = {}, {}, {}
-    for i = 1, #(steps or {}) do
-        local step = steps[i]
-        if JustLevelFilter.StepNeedsTarget(step)
-            and not (JustLevelFilter.PendingPickup and JustLevelFilter.PendingPickup(steps, step.questId)) then
-            local state = JustLevel.KillTargetState(step)
-            if state and state.inArea then
-                entries[#entries + 1] = {
-                    names = state.names,
-                    progress = state.progress,
-                }
-                for name, row in pairs(state.byName or {}) do
-                    if not byName[name] then
-                        byName[name] = row
-                    end
-                end
-                for name in pairs(state.seenByName or {}) do
-                    seenByName[name] = true
-                end
-            end
-        end
-    end
-    local names, progressByName, doneByName = JustLevelFilter.MergeCampNames(entries)
-    if #names == 0 then
-        return nil
-    end
-    return {
-        inArea = true,
-        names = names,
-        byName = byName,
-        seenByName = seenByName,
-        progressByName = progressByName,
-        doneByName = doneByName,
-    }
+    JustLevel.PrepareCamp(steps)
+    return JustLevel.MergeCamp(steps)
 end
 
 local GUIDE_ALIAS = {
@@ -2157,8 +2512,13 @@ function JustLevel.Slash(text)
         return
     end
     if command == "debug" then
+        local which = (rest or ""):match("^%s*(%S+)")
+        if which == "copy" or which == "last" then
+            JustLevel.OpenLatestDebugDump()
+            return
+        end
         JustLevelDB.debug = not JustLevelDB.debug
-        say(JustLevelDB.debug and "Debug is on. Each recalculation prints its name and timing in chat." or "Debug is off.")
+        say(JustLevelDB.debug and "Debug is on. Each recalculation prints its name and timing in chat. Click [copy] on that line, or /jl debug copy for the latest." or "Debug is off.")
         return
     end
     if command == "recalc" or command == "rebuild" then
@@ -2182,7 +2542,7 @@ function JustLevel.Slash(text)
     say("/jl tax N adds that many yards when a step leaves the zone (0-" .. JustLevelFilter.CONTEXT_SWITCH_MAX .. ").")
     say("/jl arrow toggles the pathing arrow. /jl arrow status explains it.")
     say("/jl theme lists the colors for the quest log and the Targets window. /jl fade N sets both windows.")
-    say("/jl debug toggles recalculation timing in chat. The Debug section of the options does the same.")
+    say("/jl debug toggles recalculation timing in chat. Click [copy] on a line, or /jl debug copy, for the latest report. The Debug section of the options does the same.")
     say("/jl recalc scores the route now. Set that key under Key Bindings, JustLevel.")
     say("Key Bindings, Cycle targets, steps through the Targets window.")
 end
@@ -2478,6 +2838,11 @@ local function noteHeldStarters()
     JustLevel.Refresh(true)
 end
 
+local function flushHeldStarters()
+    bagFlushArmed = false
+    noteHeldStarters()
+end
+
 local function considerAutomationSoon(event)
     if event == "GOSSIP_SHOW" or event == "QUEST_GREETING" then
         if C_Timer and C_Timer.After then
@@ -2551,6 +2916,7 @@ frame:RegisterEvent("TAXIMAP_CLOSED")
 frame:RegisterEvent("PLAYER_CONTROL_LOST")
 frame:RegisterEvent("PLAYER_CONTROL_GAINED")
 frame:RegisterEvent("SPELLS_CHANGED")
+frame:RegisterEvent("TRAIT_CONFIG_UPDATED")
 
 local function learnFlights()
     if not (JustLevelFlights and JustLevelFlights.ObserveOpen) then
@@ -2600,7 +2966,15 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         return
     end
     if event == "BAG_UPDATE" then
-        noteHeldStarters()
+        if bagFlushArmed then
+            return
+        end
+        bagFlushArmed = true
+        if C_Timer and C_Timer.After then
+            C_Timer.After(0.2, flushHeldStarters)
+        else
+            flushHeldStarters()
+        end
         return
     end
     if event == "ADDON_LOADED" then
@@ -2653,6 +3027,9 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         end
         if JustLevelGuides.ForgetSpells then
             JustLevelGuides.ForgetSpells()
+        end
+        if JustLevelFlights and JustLevelFlights.ForgetFrequentFlier then
+            JustLevelFlights.ForgetFrequentFlier()
         end
         -- Zoning into an instance keeps the list already on screen. A reload
         -- inside one still builds that list, without asking the pathing addon.
@@ -2727,15 +3104,11 @@ frame:SetScript("OnEvent", function(_, event, arg1)
     end
     if event == "NAME_PLATE_UNIT_ADDED" then
         noteNameplate(arg1)
-        if JustLevelUI.RefreshKillWindow then
-            JustLevelUI.RefreshKillWindow()
-        end
+        platesDirty = true
         return
     end
     if event == "NAME_PLATE_UNIT_REMOVED" then
-        if JustLevelUI.RefreshKillWindow then
-            JustLevelUI.RefreshKillWindow()
-        end
+        platesDirty = true
         return
     end
     if event == "PLAYER_TARGET_CHANGED" then
@@ -2750,8 +3123,12 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         -- reads the log can fire it again. The same quests do not start
         -- another score.
         noteInstancePause()
+        if logQuiet() then
+            return
+        end
         JustLevel.SyncQuestProgress()
         local signature = JustLevelData.LogSignature and JustLevelData.LogSignature()
+        -- The same quests do not start another score.
         if signature and signature == logSignature then
             return
         end
@@ -2839,8 +3216,19 @@ frame:SetScript("OnEvent", function(_, event, arg1)
             routeKey = nil
             JustLevel.Refresh(true)
         end
+        if JustLevelFlights and JustLevelFlights.NoteFrequentFlier and JustLevelFlights.NoteFrequentFlier() then
+            routeKey = nil
+            JustLevel.Refresh(true)
+        end
         if JustLevelUI.RefreshGuides then
             JustLevelUI.RefreshGuides()
+        end
+        return
+    end
+    if event == "TRAIT_CONFIG_UPDATED" then
+        if JustLevelFlights and JustLevelFlights.NoteFrequentFlier and JustLevelFlights.NoteFrequentFlier() then
+            routeKey = nil
+            JustLevel.Refresh(true)
         end
         return
     end
@@ -2870,3 +3258,4 @@ SlashCmdList.JUSTLEVEL = function(text)
 end
 
 JustLevelProfessions.Audit()
+hookDebugLinks()

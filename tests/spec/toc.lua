@@ -48,5 +48,6 @@ function checkRecalcBinding()
     uiFile:close()
     check("the cycle button is the secure click target", ui:find('CreateFrame("Button", "JustLevelCycleTarget"', 1, true) ~= nil)
     check("the cycle button uses the shared click handler", ui:find("JustLevelFilter.CYCLE_TARGET_AFTER", 1, true) ~= nil)
+    check("the cycle wrap pre-body returns a message", ui:find('SecureHandlerWrapScript(cycleButton, "OnClick", cycleButton, "return nil, true"', 1, true) ~= nil)
 end
 checkRecalcBinding()

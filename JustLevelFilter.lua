@@ -312,6 +312,36 @@ function JustLevelFilter.SetQuestSkipped(skip, questId, stepKey, on, nextOf, pla
     return skip
 end
 
+-- The saved skip set for one character. Quest ids and step keys stay.
+-- Anything else is dropped so a bad saved value cannot match a quest.
+function JustLevelFilter.NormalizeSkip(skip)
+    if type(skip) ~= "table" then
+        return {}
+    end
+    local drop = {}
+    for key, on in pairs(skip) do
+        local keep = false
+        if on then
+            if type(key) == "number" and key > 0 and key == math.floor(key) then
+                keep = true
+            elseif type(key) == "string" and key ~= "" then
+                keep = true
+            end
+        end
+        if keep then
+            if skip[key] ~= true then
+                skip[key] = true
+            end
+        else
+            drop[#drop + 1] = key
+        end
+    end
+    for i = 1, #drop do
+        skip[drop[i]] = nil
+    end
+    return skip
+end
+
 -- Skipped steps stay on the list, after the ones still to do, with skipped set.
 function JustLevelFilter.WithSkipped(steps, skip)
     local active, held = {}, {}
@@ -1874,8 +1904,25 @@ end
 -- (overlapping quests that share a mob).
 -- entries: { { names = { "Boar", ... }, progress = { cur, max } }, ... }
 -- -> names, progressByName (name -> "2/10"), doneByName (name -> bool)
+local mergeSet = {}
+local mergeNames = {}
+local mergeProgress = {}
+local mergeDone = {}
+
+local function clearMerge(t)
+    for key in pairs(t) do
+        t[key] = nil
+    end
+end
+
 function JustLevelFilter.MergeCampNames(entries)
-    local set, names, progressByName, doneByName = {}, {}, {}, {}
+    clearMerge(mergeSet)
+    for i = #mergeNames, 1, -1 do
+        mergeNames[i] = nil
+    end
+    clearMerge(mergeProgress)
+    clearMerge(mergeDone)
+    local set, names, progressByName, doneByName = mergeSet, mergeNames, mergeProgress, mergeDone
     for i = 1, #(entries or {}) do
         local entry = entries[i]
         local list = entry and entry.names
@@ -2088,18 +2135,24 @@ local stableSpot
 local stablePending
 local stablePendingAt
 
+local scratchSpot = {}
+local pendingSpot = {}
+
+local function fillSpot(dest, spot)
+    dest.map = spot and spot.map or nil
+    dest.x = spot and spot.x or 0
+    dest.y = spot and spot.y or 0
+    dest.wx = spot and spot.wx or nil
+    dest.wy = spot and spot.wy or nil
+    dest.continent = spot and spot.continent or nil
+    return dest
+end
+
 local function copySpot(spot)
     if type(spot) ~= "table" then
         return nil
     end
-    return {
-        map = spot.map,
-        x = spot.x,
-        y = spot.y,
-        wx = spot.wx,
-        wy = spot.wy,
-        continent = spot.continent,
-    }
+    return fillSpot({}, spot)
 end
 
 -- World yards, when both pins have them on the same continent.
@@ -2185,48 +2238,57 @@ function JustLevelFilter.ResetPlayerSpot()
 end
 
 -- The spot the route should trust. `spot` is this frame's raw pin.
+local function adoptScratch()
+    stableSpot = copySpot(scratchSpot)
+    return stableSpot
+end
+
 function JustLevelFilter.NotePlayerSpot(spot)
-    spot = copySpot(spot) or { x = 0, y = 0 }
+    if spot ~= scratchSpot then
+        fillSpot(scratchSpot, spot)
+    end
+    spot = scratchSpot
     if not stableSpot then
-        stableSpot = spot
         stablePending = nil
         stablePendingAt = nil
-        return copySpot(stableSpot)
+        return adoptScratch()
     end
     -- The position API just woke up. Take the first real pin.
     if spotFixed(spot) and not spotFixed(stableSpot) then
-        stableSpot = spot
         stablePending = nil
         stablePendingAt = nil
-        return copySpot(stableSpot)
+        return adoptScratch()
     end
     if spotSettled(stableSpot, spot) then
         stablePending = nil
         stablePendingAt = nil
-        return copySpot(stableSpot)
+        return stableSpot
     end
     local now = nowSeconds()
-    if stablePending and sameReading(stablePending.spot, spot) then
+    if stablePending and sameReading(pendingSpot, spot) then
         -- Build and the relocation check can both read the pin in one frame.
         if now and stablePendingAt and (now - stablePendingAt) < 0.01 then
-            return copySpot(stableSpot)
+            return stableSpot
         end
         stablePending.reads = (stablePending.reads or 1) + 1
         stablePendingAt = now
         if stablePending.reads >= STABLE_READS then
-            stableSpot = spot
             stablePending = nil
             stablePendingAt = nil
+            return adoptScratch()
         end
-        return copySpot(stableSpot)
+        return stableSpot
     end
-    stablePending = { spot = spot, reads = 1 }
+    fillSpot(pendingSpot, spot)
+    stablePending = stablePending or { reads = 1 }
+    stablePending.spot = pendingSpot
+    stablePending.reads = 1
     stablePendingAt = now
-    return copySpot(stableSpot)
+    return stableSpot
 end
 
 local function readPlayerSpot()
-    local spot = { x = 0, y = 0 }
+    local spot = fillSpot(scratchSpot, nil)
     if not (C_Map and C_Map.GetBestMapForUnit) then
         return spot
     end
@@ -2474,7 +2536,8 @@ function JustLevelFilter.CycleTarget(names, index, previous)
 end
 
 -- Runs after the secure click, once the current macro has fired. Prepares
--- the following row. A repeated name uses the keep macro.
+-- the following row. A repeated name uses the keep macro. The wrap pre-body
+-- must return a message (`return nil, true`) or this post snippet never runs.
 JustLevelFilter.CYCLE_TARGET_AFTER = [[
 if down and not self:GetAttribute("useOnKeyDown") then
     return
@@ -2503,6 +2566,43 @@ if macro and macro ~= "" then
 end
 self:SetAttribute("index", nextIndex)
 ]]
+
+-- Same advance as CYCLE_TARGET_AFTER, for gamepad code that cannot Button:Click
+-- a SecureHandler-wrapped frame (Invalid 'header' frame handle).
+function JustLevelFilter.AdvanceCycleButton(button, down)
+    if not button or type(button.GetAttribute) ~= "function" then
+        return
+    end
+    if down and not button:GetAttribute("useOnKeyDown") then
+        return
+    end
+    if InCombatLockdown and InCombatLockdown() then
+        return
+    end
+    local count = button:GetAttribute("count") or 0
+    if count < 1 then
+        return
+    end
+    local index = button:GetAttribute("index") or 1
+    if index < 1 or index > count then
+        index = 1
+    end
+    local name = button:GetAttribute("name" .. index)
+    local nextIndex = index + 1
+    if nextIndex > count then
+        nextIndex = 1
+    end
+    local nextName = button:GetAttribute("name" .. nextIndex)
+    local which = "fresh"
+    if name and name ~= "" and name == nextName then
+        which = "keep"
+    end
+    local macro = button:GetAttribute(which .. nextIndex)
+    if macro and macro ~= "" then
+        button:SetAttribute("macrotext", macro)
+    end
+    button:SetAttribute("index", nextIndex)
+end
 
 local function hopSeconds(travel, from, to)
     local hop = travel(from, to)
@@ -2976,6 +3076,7 @@ end
 
 -- "Bramble took 49.2 ms." A slice note is added in parentheses.
 -- The time is always printed, including when a score finishes with no note.
+-- A slice at or over the frame budget adds "(too high)" after that.
 function JustLevelFilter.RecalcLine(name, ms, note)
     local who = name
     if type(who) ~= "string" or who == "" then
@@ -2985,10 +3086,159 @@ function JustLevelFilter.RecalcLine(name, ms, note)
     if not taken then
         taken = 0
     end
-    if note then
-        return string.format("%s took %.1f ms (%s).", who, taken, note)
+    local high = ""
+    if taken >= JustLevelFilter.FRAME_BUDGET_MS then
+        high = " (too high)"
     end
-    return string.format("%s took %.1f ms.", who, taken)
+    if note then
+        return string.format("%s took %.1f ms (%s)%s.", who, taken, note, high)
+    end
+    return string.format("%s took %.1f ms%s.", who, taken, high)
+end
+
+-- Clickable chat text for one stored report. The id is the link payload.
+function JustLevelFilter.DebugLink(id)
+    id = math.floor(tonumber(id) or 0)
+    if id < 1 then
+        return ""
+    end
+    return "|cff88ccff|Hjustlevel:" .. id .. "|h[copy]|h|r"
+end
+
+-- The id from a clicked chat link. Item links and other payloads stay nil.
+function JustLevelFilter.DebugLinkId(link)
+    if type(link) ~= "string" then
+        return nil
+    end
+    local id = string.match(link, "^justlevel:(%d+)$")
+    if not id then
+        id = string.match(link, "^|Hjustlevel:(%d+)|h")
+    end
+    id = tonumber(id)
+    if not id or id < 1 then
+        return nil
+    end
+    return id
+end
+
+-- The recalc sentence plus its copy link. No id leaves the sentence alone.
+function JustLevelFilter.RecalcChat(name, ms, note, dumpId)
+    local line = JustLevelFilter.RecalcLine(name, ms, note)
+    local link = JustLevelFilter.DebugLink(dumpId)
+    if link == "" then
+        return line
+    end
+    return line .. " " .. link
+end
+
+-- "still running (matrix)" while a slice is open, otherwise "finished".
+function JustLevelFilter.DebugSearch(routing, phase)
+    if routing then
+        if type(phase) == "string" and phase ~= "" then
+            return "still running (" .. phase .. ")"
+        end
+        return "still running"
+    end
+    return "finished"
+end
+
+-- Map id and percent, with the zone name when the client has one.
+function JustLevelFilter.DebugPlace(spot)
+    if type(spot) ~= "table" or spot.map == nil or spot.map == "" then
+        return "none"
+    end
+    local text = "map " .. tostring(spot.map)
+    if type(spot.x) == "number" and type(spot.y) == "number" then
+        text = string.format("%s at %.1f%%, %.1f%%", text, spot.x * 100, spot.y * 100)
+    end
+    if type(spot.name) == "string" and spot.name ~= "" then
+        text = spot.name .. " (" .. text .. ")"
+    end
+    return text
+end
+
+-- The step on screen: title, kind, quest, and where it sits.
+function JustLevelFilter.DebugFront(step)
+    if type(step) ~= "table" then
+        return "none"
+    end
+    local parts = {}
+    local title = step.title
+    if type(title) == "string" and title ~= "" then
+        parts[#parts + 1] = title
+    end
+    if type(step.kind) == "string" and step.kind ~= "" and step.kind ~= title then
+        parts[#parts + 1] = step.kind
+    end
+    local questId = tonumber(step.questId)
+    if questId and questId > 0 then
+        parts[#parts + 1] = "quest " .. questId
+    end
+    if step.map ~= nil and step.map ~= "" then
+        local where = "map " .. tostring(step.map)
+        if type(step.x) == "number" and type(step.y) == "number" then
+            where = string.format("%s at %.1f%%, %.1f%%", where, step.x * 100, step.y * 100)
+        end
+        parts[#parts + 1] = where
+    end
+    if #parts == 0 then
+        return "none"
+    end
+    return table.concat(parts, ", ")
+end
+
+-- Plain text for the copy window. The chat line stays the short sentence.
+function JustLevelFilter.DebugReport(info)
+    info = type(info) == "table" and info or {}
+    local taken = tonumber(info.ms)
+    if not taken then
+        taken = 0
+    end
+    local budget = JustLevelFilter.FRAME_BUDGET_MS
+    local function plain(value)
+        if value == nil or value == "" then
+            return "none"
+        end
+        return tostring(value)
+    end
+    local costText = "none"
+    if type(info.bestCost) == "number" then
+        costText = string.format("%.1f", info.bestCost)
+    end
+    local lines = {
+        "JustLevel debug",
+        "Name: " .. plain(info.name),
+        string.format("Time: %.1f ms", taken),
+        string.format("Frame budget: %.1f ms", budget),
+        "Over budget: " .. (taken >= budget and "yes" or "no"),
+        "Note: " .. plain(info.note),
+        "Route: " .. plain(info.route),
+        "Quest: " .. plain(info.quest),
+        "Search: " .. plain(info.search),
+        "Beam width: " .. plain(info.beamWidth),
+        "Best cost: " .. costText,
+        "Player map: " .. plain(info.map),
+        "Front step: " .. plain(info.front),
+    }
+    if type(info.filled) == "number" and type(info.fillCount) == "number" then
+        lines[#lines + 1] = string.format("Matrix: %d / %d", info.filled, info.fillCount)
+    end
+    if type(info.nodes) == "number" then
+        lines[#lines + 1] = "Stops: " .. tostring(info.nodes)
+    end
+    if type(info.beamCount) == "number" then
+        lines[#lines + 1] = "Beam count: " .. tostring(info.beamCount)
+    end
+    if type(info.playerLevel) == "number" then
+        lines[#lines + 1] = "Level: " .. tostring(info.playerLevel)
+    end
+    if type(info.steps) == "number" then
+        lines[#lines + 1] = "Steps: " .. tostring(info.steps)
+    end
+    if type(info.holds) == "string" and info.holds ~= "" then
+        lines[#lines + 1] = "Holds: " .. info.holds
+    end
+    return table.concat(lines, "\n")
 end
 
 -- Only the next few stops are scored. Farther ones wait until they are close.

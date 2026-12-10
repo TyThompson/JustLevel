@@ -95,7 +95,7 @@ function checkTravel()
     check("a hop across town stays a walk", acrossTheSquare and math.abs(acrossTheSquare - (10 / 7)) < 0.001)
     EasyFind = previousFind
     check("a known flight beats the walk", flown and walked and flown < walked - 1)
-    check("the flight is the taxi time between those roosts", flown and math.abs(flown - JustLevelFlights.FlightSeconds(stormwind, westfall)) < 0.05)
+    check("the flight is the taxi time between those roosts", flown and math.abs(flown - 78) < 0.05)
     local hordeOnly = JustLevelTravel.Seconds(stormwind, westfall, {
         speed = 7,
         faction = "Horde",

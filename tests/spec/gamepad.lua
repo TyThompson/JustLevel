@@ -9,6 +9,71 @@ function checkGamepad()
     check("cycle targets needs the secure button", JustLevelGamepad.CycleTargets() == false)
     check("use quest item needs the item button", JustLevelGamepad.UseQuestItem() == false)
 
+    do
+        local clicked, usedClick = {}, false
+        local attrs = {
+            count = 2,
+            index = 1,
+            useOnKeyDown = false,
+            name1 = "Boar",
+            name2 = "Wolf",
+            fresh2 = "/targetexact Wolf",
+            keep2 = "/targetexact Wolf",
+            macrotext = "/targetexact Boar",
+        }
+        _G.JustLevelCycleTarget = {
+            GetAttribute = function(_, key)
+                return attrs[key]
+            end,
+            SetAttribute = function(_, key, value)
+                attrs[key] = value
+            end,
+            GetScript = function()
+                return nil
+            end,
+            Click = function()
+                usedClick = true
+            end,
+        }
+        function SecureActionButton_OnClick(button, inputButton, down, isKeyPress, isSecureAction)
+            clicked[#clicked + 1] = {
+                button = button,
+                inputButton = inputButton,
+                down = down and true or false,
+                isKeyPress = isKeyPress and true or false,
+                isSecureAction = isSecureAction and true or false,
+            }
+        end
+        local ok = JustLevelGamepad.CycleTargets()
+        check("cycle targets drives SecureActionButton_OnClick", ok and #clicked == 1 and clicked[1].button == _G.JustLevelCycleTarget)
+        check("cycle targets fires the release edge", clicked[1] and clicked[1].down == false and clicked[1].isKeyPress == true)
+        check("cycle targets does not Button:Click the secure header", usedClick == false)
+        check("cycle targets advances the secure row", attrs.index == 2 and attrs.macrotext == "/targetexact Wolf")
+        _G.JustLevelCycleTarget = nil
+        SecureActionButton_OnClick = nil
+
+        local itemClicks = 0
+        usedClick = false
+        _G.JustLevelItemButton = {
+            IsShown = function()
+                return true
+            end,
+            GetScript = function()
+                return nil
+            end,
+            Click = function()
+                usedClick = true
+            end,
+        }
+        function SecureActionButton_OnClick()
+            itemClicks = itemClicks + 1
+        end
+        check("use quest item drives SecureActionButton_OnClick", JustLevelGamepad.UseQuestItem() == true and itemClicks == 1)
+        check("use quest item does not Button:Click", usedClick == false)
+        _G.JustLevelItemButton = nil
+        SecureActionButton_OnClick = nil
+    end
+
     local shown, hidden, focused, skipped = {}, {}, nil, {}
     InputUtil = {
         IsGamepadUIEnabled = function()

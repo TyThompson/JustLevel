@@ -98,6 +98,38 @@ check("the next character does not inherit that old dungeon tab",
     legacyDungeon.guide == "dynamic" and sameList(legacyDungeon.tabs, { "dynamic" }))
 end
 
+do
+local skipDb = {}
+check("skip waits until a character is known",
+    not JustLevelGuides.UseCharacterGuides(skipDb) and JustLevelGuides.CharacterSkip(skipDb) == nil)
+JustLevelGuides.UseCharacterGuides(skipDb, "Main")
+local mainSkip = JustLevelGuides.CharacterSkip(skipDb)
+check("a character starts with no skipped quests", type(mainSkip) == "table" and next(mainSkip) == nil)
+JustLevelFilter.SetQuestSkipped(mainSkip, 10, "10:kill", true)
+check("skipping writes onto that character",
+    skipDb.characters.Main.skip == mainSkip and mainSkip[10] == true and mainSkip["10:kill"] == true)
+JustLevelGuides.UseCharacterGuides(skipDb, "Alt")
+local altSkip = JustLevelGuides.CharacterSkip(skipDb)
+check("another character starts with their own skips", altSkip and altSkip ~= mainSkip and next(altSkip) == nil)
+JustLevelFilter.SetQuestSkipped(altSkip, 20, "20:turnin", true)
+JustLevelGuides.UseCharacterGuides(skipDb, "Main")
+local again = JustLevelGuides.CharacterSkip(skipDb)
+check("a character keeps the quests they skipped", again == mainSkip and again[10] == true and again[20] == nil)
+check("the other character still has their skip", skipDb.characters.Alt.skip[20] == true and skipDb.characters.Alt.skip[10] == nil)
+local junk = { [2] = true, ["2:kill"] = 1, bad = false, [0] = true, [""] = true }
+skipDb.characters.Main.skip = junk
+local cleaned = JustLevelGuides.CharacterSkip(skipDb)
+check("loading a character cleans the saved skips",
+    cleaned == junk and cleaned[2] == true and cleaned["2:kill"] == true and cleaned.bad == nil and cleaned[0] == nil and cleaned[""] == nil)
+local mainFile = io.open("JustLevel.lua", "r")
+local mainText = mainFile:read("*a")
+mainFile:close()
+local defaultsBody = mainText:match("local function copyDefaults%(%)\n(.-)\nlocal function say%(")
+check("login binds this character's skips",
+    defaultsBody and defaultsBody:find("JustLevelGuides.CharacterSkip(JustLevelDB)", 1, true)
+    and defaultsBody:find("JustLevel.skip = savedSkip", 1, true))
+end
+
 local allRows = JustLevelGuides.Query("")
 local guideRows = 0
 for i = 1, #allRows do

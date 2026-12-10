@@ -291,6 +291,30 @@ function checkCycleTarget()
     check("the cycle click keeps a repeated name", snippet:find("name == nextName", 1, true) and snippet:find('which = "keep"', 1, true))
     check("the cycle click advances to the next row", snippet:find('self:SetAttribute("index", nextIndex)', 1, true) ~= nil)
     check("the cycle click is valid lua", loadstring(snippet) ~= nil)
+    check("advance cycle button mirrors the secure click", type(JustLevelFilter.AdvanceCycleButton) == "function")
+    do
+        local attrs = {
+            count = 2,
+            index = 1,
+            useOnKeyDown = false,
+            name1 = "Boar",
+            name2 = "Wolf",
+            fresh2 = "/targetexact Wolf",
+            keep2 = "/targetexact Wolf",
+        }
+        local button = {
+            GetAttribute = function(_, key)
+                return attrs[key]
+            end,
+            SetAttribute = function(_, key, value)
+                attrs[key] = value
+            end,
+        }
+        JustLevelFilter.AdvanceCycleButton(button, true)
+        check("advance skips the down edge when useOnKeyDown is off", attrs.index == 1)
+        JustLevelFilter.AdvanceCycleButton(button, false)
+        check("advance moves to the next cycle row", attrs.index == 2 and attrs.macrotext == "/targetexact Wolf")
+    end
     local dropped = JustLevelFilter.ReleaseTargetMacro()
     check("a tagged target drops its mark, then the target",
         dropped and dropped:find("/tm [@target,harm,exists] 0", 1, true) == 1

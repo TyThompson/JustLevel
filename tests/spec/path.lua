@@ -367,5 +367,81 @@ CreateVector2D = previousVector
 
 EasyFind = nil
 ShortestPathForever = nil
+
+do
+    local scripts = {}
+    local shown = false
+    local previousCreate = CreateFrame
+    local previousParent = UIParent
+    local previousLevel = JustLevel
+    local previousDB = JustLevelDB
+    local function noop() end
+    local function child()
+        return setmetatable({}, { __index = function() return noop end })
+    end
+    local function host()
+        return setmetatable({}, {
+            __index = function(_, key)
+                if key == "SetScript" then
+                    return function(_, name, fn)
+                        scripts[name] = fn
+                    end
+                elseif key == "CreateTexture" or key == "CreateFontString" then
+                    return function()
+                        return child()
+                    end
+                elseif key == "Hide" then
+                    return function()
+                        shown = false
+                    end
+                elseif key == "Show" then
+                    return function()
+                        shown = true
+                    end
+                elseif key == "IsShown" then
+                    return function()
+                        return shown
+                    end
+                elseif key == "GetEffectiveScale" then
+                    return function()
+                        return 1
+                    end
+                end
+                return noop
+            end,
+        })
+    end
+    UIParent = host()
+    CreateFrame = function()
+        return host()
+    end
+    JustLevel = { steps = { { map = 1429, x = 0.1, y = 0.2, title = "Step" } } }
+    JustLevelDB = { enabled = true, arrow = true, pathing = "spf" }
+    JustLevelArrow.Refresh()
+    check("the arrow shows while its setting is on",
+        shown and scripts.OnUpdate ~= nil and JustLevelArrow.CurrentAim() ~= nil)
+    JustLevelDB.arrow = false
+    local offOk, offErr = pcall(scripts.OnUpdate, {}, 0.041)
+    check("turning the arrow off does not call a nil function", offOk and offErr == nil)
+    check("the arrow stays hidden while its setting is off",
+        shown == false and JustLevelArrow.CurrentAim() == nil)
+    local painted = false
+    local realPaint = JustLevelArrow._Paint
+    JustLevelArrow._Paint = function()
+        painted = true
+    end
+    local stillOff = pcall(scripts.OnUpdate, {}, 0.041)
+    JustLevelArrow._Paint = realPaint
+    check("an off arrow does not aim", stillOff and painted == false and JustLevelArrow.CurrentAim() == nil)
+    JustLevelDB.arrow = true
+    local onOk = pcall(scripts.OnUpdate, {}, 0.041)
+    check("the arrow aims again when its setting is on",
+        onOk and shown and JustLevelArrow.CurrentAim() ~= nil)
+    JustLevelArrow.Shutdown()
+    CreateFrame = previousCreate
+    UIParent = previousParent
+    JustLevel = previousLevel
+    JustLevelDB = previousDB
+end
 end
 checkPathing()
