@@ -478,6 +478,10 @@ check("navigate sits with the other quest actions",
     menuNav[1] == "Share" and menuNav[2] == "Abandon" and menuNav[3] == "Navigate"
     and menuNav[4] == "Skip" and menuNav[5] == "Copy Wowhead URL")
 check("navigate is offered on a step you do not have", JustLevelFilter.QuestMenu(false, false, false, false, false, true)[1] == "Navigate")
+check("the aimed card says stop navigating",
+    JustLevelFilter.QuestMenu(true, false, false, false, false, true, true)[2] == "Stop Navigating")
+check("a card that is not aimed still says navigate",
+    JustLevelFilter.QuestMenu(true, false, false, false, false, true, false)[2] == "Navigate")
 check("a skipped step can still be navigated",
     JustLevelFilter.RouteStop({ skipped = true, map = 1429, x = 0.2, y = 0.3, title = "Held" }, false, true) ~= nil)
 check("a skipped step stays off the walked route",
@@ -508,7 +512,8 @@ check("handing the quest in finishes a navigate turn-in",
 local uiMenu = io.open("JustLevelUI.lua", "r")
 local uiMenuText = uiMenu:read("*a")
 uiMenu:close()
-check("the quest menu runs navigate", uiMenuText:find('label == "Navigate"', 1, true) ~= nil)
+check("the quest menu runs navigate", uiMenuText:find('label == "Navigate" or label == "Stop Navigating"', 1, true) ~= nil)
+check("the quest menu passes the aimed card", uiMenuText:find("navigating and true or false", 1, true) ~= nil)
 check("navigate is limited to a place on the map", uiMenuText:find("RouteStop(step, false, true)", 1, true) ~= nil)
 check("summon imp is the spell url", JustLevelFilter.WowheadUrl("spell", 688, "Summon Imp") == "https://www.wowhead.com/forever/spell=688/summon-imp")
 check("an apostrophe drops out of the wowhead slug", JustLevelFilter.WowheadUrl("quest", 465, "Nek'rosh's Gambit") == "https://www.wowhead.com/forever/quest=465/nekroshs-gambit")

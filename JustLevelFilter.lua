@@ -709,10 +709,10 @@ function JustLevelFilter.CanShareQuest(pushable, inGroup)
 end
 
 -- Share only when the quest can be pushed. Abandon is every quest in the log.
--- Navigate points the arrow at this card. Skip is any step that can be set aside.
--- A step already set aside says Unskip.
--- Copy Wowhead URL is any step whose quest the site can open.
-function JustLevelFilter.QuestMenu(inLog, pushable, canSkip, skipped, canLink, canNavigate)
+-- Navigate points the arrow at this card. The same card already aimed says
+-- Stop Navigating. Skip is any step that can be set aside. A step already set
+-- aside says Unskip. Copy Wowhead URL is any step whose quest the site can open.
+function JustLevelFilter.QuestMenu(inLog, pushable, canSkip, skipped, canLink, canNavigate, navigating)
     local options = {}
     if inLog then
         if pushable then
@@ -721,7 +721,7 @@ function JustLevelFilter.QuestMenu(inLog, pushable, canSkip, skipped, canLink, c
         options[#options + 1] = "Abandon"
     end
     if canNavigate then
-        options[#options + 1] = "Navigate"
+        options[#options + 1] = navigating and "Stop Navigating" or "Navigate"
     end
     if canSkip then
         options[#options + 1] = skipped and "Unskip" or "Skip"
