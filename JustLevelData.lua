@@ -3252,15 +3252,12 @@ local function leaderboardOpen(questId, name, level, origin, logIndex)
     return steps
 end
 
--- A quest item you already hold is used first, so the quest is accepted
--- before you go in. An outside quest such as the Underground Map is finished
--- next, objectives and turn-in, before the door. Other outdoor pickups follow.
--- Then the closest entrance. A quest item that only drops inside is listed
--- after the door. A quest from this dungeon that is already complete is a
--- turn-in. Once every quest is turned in, the guide is finished and the door
--- stays off.
-local metaFor
-local function buildDungeonGuide(dungeon, settings, origin, travel, playerLevel)
+-- One table, not six locals. This file is at Lua 5.1's limit of 200.
+JustLevelData.dungeonGuide = {}
+
+-- Pickups this guide adds: quests found for the instance, then the chain
+-- steps finished outside it.
+function JustLevelData.dungeonGuide.pickups(dungeon, settings, origin, playerLevel)
     local inLog = {}
     eachLog(function(questId)
         inLog[questId] = true
@@ -3346,6 +3343,10 @@ local function buildDungeonGuide(dungeon, settings, origin, travel, playerLevel)
             addPick(questId)
         end
     end
+    return picks, picked, discovered, preludes
+end
+
+function JustLevelData.dungeonGuide.logSteps(dungeon, settings, origin, playerLevel, picks, picked)
     -- A quest in the log is not turned in yet. Outside work is finished before
     -- the door. A finished quest is handed to its NPC instead of walked back inside.
     -- Work that happens in the instance is the entrance: the route is the player
@@ -3432,7 +3433,11 @@ local function buildDungeonGuide(dungeon, settings, origin, travel, playerLevel)
             end
         end
     end)
-    local inside = alreadyInside
+    return pendingInside, alreadyInside
+end
+
+-- The route to the door, plus the steps you skipped.
+function JustLevelData.dungeonGuide.routeSteps(dungeon, picks, origin, travel, settings, inside)
     local steps = JustLevelGuides.DungeonRoute(dungeon, picks, origin, travel, settings.skip, inside)
     if settings.skip then
         for i = 1, #picks do
@@ -3451,6 +3456,11 @@ local function buildDungeonGuide(dungeon, settings, origin, travel, playerLevel)
         end
         steps = JustLevelFilter.WithSkipped(steps, settings.skip)
     end
+    return steps
+end
+
+-- Whether work waits inside, and whether a turn-in is ready out here.
+function JustLevelData.dungeonGuide.workLeft(picks, settings, pendingInside)
     local hasInsideWork = pendingInside
     local readyTurnin = false
     if not hasInsideWork then
@@ -3466,6 +3476,10 @@ local function buildDungeonGuide(dungeon, settings, origin, travel, playerLevel)
             end
         end
     end
+    return hasInsideWork, readyTurnin
+end
+
+function JustLevelData.dungeonGuide.cleared(dungeon, discovered, preludes)
     -- Quests this dungeon already handed in. Empty data is not finished; that still
     -- points at the door. Once something from here is done and nothing remains, stop.
     local function questDoneHere(questId)
@@ -3497,16 +3511,11 @@ local function buildDungeonGuide(dungeon, settings, origin, travel, playerLevel)
             end
         end
     end
-    -- Turn-ins leave the door off. A cleared dungeon does too: the guide is done.
-    if not inside and not hasInsideWork and (readyTurnin or cleared) then
-        local kept = {}
-        for i = 1, #steps do
-            if steps[i].kind ~= "enter" then
-                kept[#kept + 1] = steps[i]
-            end
-        end
-        steps = kept
-    end
+    return cleared
+end
+
+-- The note under the guide once nothing is left to list.
+function JustLevelData.dungeonGuide.note(dungeon, steps, cleared, inside)
     local note
     local finished = false
     local listed = 0
@@ -3532,6 +3541,36 @@ local function buildDungeonGuide(dungeon, settings, origin, travel, playerLevel)
     else
         finishedDungeons[dungeon.id] = nil
     end
+    return steps, note, finished
+end
+
+-- A quest item you already hold is used first, so the quest is accepted
+-- before you go in. An outside quest such as the Underground Map is finished
+-- next, objectives and turn-in, before the door. Other outdoor pickups follow.
+-- Then the closest entrance. A quest item that only drops inside is listed
+-- after the door. A quest from this dungeon that is already complete is a
+-- turn-in. Once every quest is turned in, the guide is finished and the door
+-- stays off.
+local metaFor
+local function buildDungeonGuide(dungeon, settings, origin, travel, playerLevel)
+    local picks, picked, discovered, preludes = JustLevelData.dungeonGuide.pickups(dungeon, settings, origin, playerLevel)
+    local pendingInside, alreadyInside = JustLevelData.dungeonGuide.logSteps(dungeon, settings, origin, playerLevel, picks, picked)
+    local inside = alreadyInside
+    local steps = JustLevelData.dungeonGuide.routeSteps(dungeon, picks, origin, travel, settings, inside)
+    local hasInsideWork, readyTurnin = JustLevelData.dungeonGuide.workLeft(picks, settings, pendingInside)
+    local cleared = JustLevelData.dungeonGuide.cleared(dungeon, discovered, preludes)
+    -- Turn-ins leave the door off. A cleared dungeon does too: the guide is done.
+    if not inside and not hasInsideWork and (readyTurnin or cleared) then
+        local kept = {}
+        for i = 1, #steps do
+            if steps[i].kind ~= "enter" then
+                kept[#kept + 1] = steps[i]
+            end
+        end
+        steps = kept
+    end
+    local note, finished
+    steps, note, finished = JustLevelData.dungeonGuide.note(dungeon, steps, cleared, inside)
     return steps, metaFor(dungeon.id, nil, note, playerLevel, finished)
 end
 
