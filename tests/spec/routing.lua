@@ -439,6 +439,21 @@ check("a slow slice links a debug report", JustLevelFilter.RecalcChat("Bramble",
 check("a fast slice keeps its link", JustLevelFilter.RecalcChat("Bramble", 1, nil, 2)
     == "Bramble took 1.0 ms. |cff88ccff|Hjustlevel:2|h[copy]|h|r")
 check("a recalc line without a report stays plain", JustLevelFilter.RecalcChat("Bramble", 1) == "Bramble took 1.0 ms.")
+JustLevelFilter.ResetRecalcWorst()
+check("the first slice for a note is a new worst",
+    JustLevelFilter.RecalcNewWorst("Pebble", "checking pickups", 3.8) == true)
+check("a quieter resume for that note stays silent",
+    JustLevelFilter.RecalcNewWorst("Pebble", "checking pickups", 3.5) == false)
+check("a tied resume for that note stays silent",
+    JustLevelFilter.RecalcNewWorst("Pebble", "checking pickups", 3.8) == false)
+check("a slower resume for that note is a new worst",
+    JustLevelFilter.RecalcNewWorst("Pebble", "checking pickups", 12.1) == true)
+check("a different note keeps its own worst",
+    JustLevelFilter.RecalcNewWorst("Pebble", "placing pickups", 2.5) == true
+    and JustLevelFilter.RecalcNewWorst("Pebble", "checking pickups", 11) == false)
+check("a new nickname clears the previous pass highs",
+    JustLevelFilter.RecalcNewWorst("Moss", "checking pickups", 1) == true
+    and JustLevelFilter.RecalcNewWorst("Moss", "checking pickups", 1) == false)
 check("a debug link is the report id", JustLevelFilter.DebugLinkId("justlevel:3") == 3
     and JustLevelFilter.DebugLinkId("|Hjustlevel:4|h[copy]|h") == 4
     and JustLevelFilter.DebugLinkId("|cff88ccff|Hjustlevel:5|h[copy]|h|r") == 5
@@ -531,8 +546,9 @@ debugMain:close()
 check("the latest debug report outlives the chat line",
     debugText:find("reports.latest = text", 1, true) ~= nil
     and debugText:find("function JustLevel.OpenLatestDebugDump()", 1, true) ~= nil)
--- A rebuild can print far more than one nickname pass of ticks; keep enough
--- that older [copy] links in that window still open. /jl debug copy stays latest.
+-- Chat only prints new worsts, but a climb still stores several dumps; keep
+-- enough that older [copy] links in that window still open. Quiet resumes still
+-- refresh latest for /jl debug copy.
 local keepAt = debugText:find("local DEBUG_REPORT_KEEP = ", 1, true)
 local keepVal = keepAt and tonumber(debugText:match("local DEBUG_REPORT_KEEP = (%d+)", keepAt))
 check("debug dumps keep a full recalc of ticks",
@@ -551,6 +567,10 @@ filterFile:close()
 local dataFile = io.open("JustLevelData.lua", "r")
 local dataTickText = dataFile:read("*a")
 dataFile:close()
+check("debug chat prints only a new worst per section",
+    filterText:find("function JustLevelFilter.RecalcNewWorst", 1, true) ~= nil
+    and debugText:find("JustLevelFilter.RecalcNewWorst(name, note, ms)", 1, true) ~= nil
+    and debugText:find("debugReports.latest = dump", 1, true) ~= nil)
 check("tick work counts the hot helpers",
     filterText:find('JustLevelFilter.NoteTickWork("closest", 1)', 1, true) ~= nil
     and filterText:find('function JustLevelFilter.TickWorkLine', 1, true) ~= nil

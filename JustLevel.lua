@@ -141,9 +141,9 @@ local function nowMs()
 end
 
 -- Recent debug reports, keyed by the id in the chat link. Older ones drop off.
--- One rebuild can print tens–hundreds of RecalcChat ticks (routing slices plus
--- publish yields). Keep enough that every [copy] in that window still opens;
--- /jl debug copy still uses latest. Bounded so dumps do not grow forever.
+-- Chat only prints a new worst per note, but a climb still stores several
+-- dumps; keep enough that those [copy] links still open. /jl debug copy still
+-- uses latest (including quiet resumes). Bounded so dumps do not grow forever.
 local DEBUG_REPORT_KEEP = 512
 local debugReports = { nextId = 0, text = {}, order = {}, hooked = false }
 
@@ -255,6 +255,8 @@ local function hookDebugLinks()
 end
 
 -- Started is set only while debug is on, so this line and its link stay quiet otherwise.
+-- Quiet resumes still refresh /jl debug copy latest; chat only speaks a new
+-- worst for that nickname + note so one section is not a wall of lines.
 local function sayRecalc(started, note, name)
     if not started then
         return
@@ -268,10 +270,16 @@ local function sayRecalc(started, note, name)
     if fillRecalcDebug then
         info = fillRecalcDebug(name, ms, note)
     end
-    local id = keepDebugReport(JustLevelFilter.DebugReport(info))
+    local dump = JustLevelFilter.DebugReport(info)
     if JustLevelFilter.EndTickWork then
         JustLevelFilter.EndTickWork()
     end
+    -- Always keep the newest dump for /jl debug copy, even when chat is quiet.
+    debugReports.latest = dump
+    if JustLevelFilter.RecalcNewWorst and not JustLevelFilter.RecalcNewWorst(name, note, ms) then
+        return
+    end
+    local id = keepDebugReport(dump)
     hookDebugLinks()
     -- Leave an open copy window alone. A new slice must not replace the text
     -- he is copying, and it must not hide that window.

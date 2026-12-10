@@ -3310,6 +3310,69 @@ function JustLevelFilter.RecalcChat(name, ms, note, dumpId)
     return line .. " " .. link
 end
 
+-- One nickname's scan/publish notes share a table of max slice times. Chat
+-- only prints when a resume sets a new worst for that note, so "checking
+-- pickups" is one line (or a short climb) instead of every yield.
+JustLevelFilter.recalcWorst = JustLevelFilter.recalcWorst or {
+    name = nil,
+    max = {},
+}
+
+function JustLevelFilter.ResetRecalcWorst()
+    local worst = JustLevelFilter.recalcWorst
+    if not worst then
+        worst = { name = nil, max = {} }
+        JustLevelFilter.recalcWorst = worst
+        return
+    end
+    worst.name = nil
+    local max = worst.max
+    if type(max) ~= "table" then
+        worst.max = {}
+        return
+    end
+    for key in pairs(max) do
+        max[key] = nil
+    end
+end
+
+-- True when this slice is a new high for (name, note). A new nickname clears
+-- the previous pass so each recalculation reports its own section highs.
+function JustLevelFilter.RecalcNewWorst(name, note, ms)
+    if type(name) ~= "string" then
+        name = ""
+    end
+    if type(note) ~= "string" then
+        note = ""
+    end
+    local taken = tonumber(ms)
+    if not taken then
+        taken = 0
+    end
+    local worst = JustLevelFilter.recalcWorst
+    if type(worst) ~= "table" then
+        worst = { name = nil, max = {} }
+        JustLevelFilter.recalcWorst = worst
+    end
+    local max = worst.max
+    if type(max) ~= "table" then
+        max = {}
+        worst.max = max
+    end
+    if worst.name ~= name then
+        worst.name = name
+        for key in pairs(max) do
+            max[key] = nil
+        end
+    end
+    local prev = tonumber(max[note])
+    if prev and taken <= prev then
+        return false
+    end
+    max[note] = taken
+    return true
+end
+
 -- "still running (matrix)" while a slice is open, otherwise "finished".
 function JustLevelFilter.DebugSearch(routing, phase)
     if routing then
