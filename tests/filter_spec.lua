@@ -720,6 +720,38 @@ check("the next character does not inherit that old dungeon tab",
     legacyDungeon.guide == "dynamic" and sameList(legacyDungeon.tabs, { "dynamic" }))
 end
 
+do
+local skipDb = {}
+check("skip waits until a character is known",
+    not JustLevelGuides.UseCharacterGuides(skipDb) and JustLevelGuides.CharacterSkip(skipDb) == nil)
+JustLevelGuides.UseCharacterGuides(skipDb, "Main")
+local mainSkip = JustLevelGuides.CharacterSkip(skipDb)
+check("a character starts with no skipped quests", type(mainSkip) == "table" and next(mainSkip) == nil)
+JustLevelFilter.SetQuestSkipped(mainSkip, 10, "10:kill", true)
+check("skipping writes onto that character",
+    skipDb.characters.Main.skip == mainSkip and mainSkip[10] == true and mainSkip["10:kill"] == true)
+JustLevelGuides.UseCharacterGuides(skipDb, "Alt")
+local altSkip = JustLevelGuides.CharacterSkip(skipDb)
+check("another character starts with their own skips", altSkip and altSkip ~= mainSkip and next(altSkip) == nil)
+JustLevelFilter.SetQuestSkipped(altSkip, 20, "20:turnin", true)
+JustLevelGuides.UseCharacterGuides(skipDb, "Main")
+local again = JustLevelGuides.CharacterSkip(skipDb)
+check("a character keeps the quests they skipped", again == mainSkip and again[10] == true and again[20] == nil)
+check("the other character still has their skip", skipDb.characters.Alt.skip[20] == true and skipDb.characters.Alt.skip[10] == nil)
+local junk = { [2] = true, ["2:kill"] = 1, bad = false, [0] = true, [""] = true }
+skipDb.characters.Main.skip = junk
+local cleaned = JustLevelGuides.CharacterSkip(skipDb)
+check("loading a character cleans the saved skips",
+    cleaned == junk and cleaned[2] == true and cleaned["2:kill"] == true and cleaned.bad == nil and cleaned[0] == nil and cleaned[""] == nil)
+local mainFile = io.open("JustLevel.lua", "r")
+local mainText = mainFile:read("*a")
+mainFile:close()
+local defaultsBody = mainText:match("local function copyDefaults%(%)\n(.-)\nlocal function say%(")
+check("login binds this character's skips",
+    defaultsBody and defaultsBody:find("JustLevelGuides.CharacterSkip(JustLevelDB)", 1, true)
+    and defaultsBody:find("JustLevel.skip = savedSkip", 1, true))
+end
+
 local allRows = JustLevelGuides.Query("")
 local guideRows = 0
 for i = 1, #allRows do
@@ -2082,6 +2114,30 @@ function checkCycleTarget()
     check("the cycle click keeps a repeated name", snippet:find("name == nextName", 1, true) and snippet:find('which = "keep"', 1, true))
     check("the cycle click advances to the next row", snippet:find('self:SetAttribute("index", nextIndex)', 1, true) ~= nil)
     check("the cycle click is valid lua", loadstring(snippet) ~= nil)
+    check("advance cycle button mirrors the secure click", type(JustLevelFilter.AdvanceCycleButton) == "function")
+    do
+        local attrs = {
+            count = 2,
+            index = 1,
+            useOnKeyDown = false,
+            name1 = "Boar",
+            name2 = "Wolf",
+            fresh2 = "/targetexact Wolf",
+            keep2 = "/targetexact Wolf",
+        }
+        local button = {
+            GetAttribute = function(_, key)
+                return attrs[key]
+            end,
+            SetAttribute = function(_, key, value)
+                attrs[key] = value
+            end,
+        }
+        JustLevelFilter.AdvanceCycleButton(button, true)
+        check("advance skips the down edge when useOnKeyDown is off", attrs.index == 1)
+        JustLevelFilter.AdvanceCycleButton(button, false)
+        check("advance moves to the next cycle row", attrs.index == 2 and attrs.macrotext == "/targetexact Wolf")
+    end
     local dropped = JustLevelFilter.ReleaseTargetMacro()
     check("a tagged target drops its mark, then the target",
         dropped and dropped:find("/tm [@target,harm,exists] 0", 1, true) == 1
@@ -3277,10 +3333,89 @@ for i = 1, #JustLevelFilter.RECALC_NAMES do
     seenName[nick] = true
 end
 check("recalculation nicknames do not repeat in one pass", namesUnique and #JustLevelFilter.RECALC_NAMES == 20)
-check("a finished recalculation prints the time", JustLevelFilter.RecalcLine("Bramble", 49.2317) == "Bramble took 49.2 ms.")
-check("a routing slice names why it paused", JustLevelFilter.RecalcLine("Bramble", 12.04, "still routing") == "Bramble took 12.0 ms (still routing).")
+check("a finished recalculation prints the time", JustLevelFilter.RecalcLine("Bramble", 49.2317) == "Bramble took 49.2 ms (too high).")
+check("a routing slice names why it paused", JustLevelFilter.RecalcLine("Bramble", 12.04, "still routing") == "Bramble took 12.0 ms (still routing) (too high).")
+check("a slice on the frame budget is too high", JustLevelFilter.RecalcLine("Bramble", JustLevelFilter.FRAME_BUDGET_MS) == "Bramble took 4.0 ms (too high).")
+check("a slice under the frame budget stays plain", JustLevelFilter.RecalcLine("Bramble", 3.94) == "Bramble took 3.9 ms.")
 check("a blank recalculation name still prints the time", JustLevelFilter.RecalcLine("", 1) == "Recalculation took 1.0 ms.")
 check("a missing recalculation time still prints", JustLevelFilter.RecalcLine("Bramble", nil) == "Bramble took 0.0 ms.")
+check("a slow slice links a debug report", JustLevelFilter.RecalcChat("Bramble", 12.04, "still routing", 3)
+    == "Bramble took 12.0 ms (still routing) (too high). |cff88ccff|Hjustlevel:3|h[copy]|h|r")
+check("a fast slice keeps its link", JustLevelFilter.RecalcChat("Bramble", 1, nil, 2)
+    == "Bramble took 1.0 ms. |cff88ccff|Hjustlevel:2|h[copy]|h|r")
+check("a recalc line without a report stays plain", JustLevelFilter.RecalcChat("Bramble", 1) == "Bramble took 1.0 ms.")
+check("a debug link is the report id", JustLevelFilter.DebugLinkId("justlevel:3") == 3
+    and JustLevelFilter.DebugLinkId("|Hjustlevel:4|h[copy]|h") == 4
+    and JustLevelFilter.DebugLinkId("item:3") == nil
+    and JustLevelFilter.DebugLinkId("justlevel:0") == nil)
+local report = JustLevelFilter.DebugReport({
+    name = "Bramble",
+    ms = 12.04,
+    note = "still routing",
+    route = "Leveling",
+    quest = "Kill Defias",
+    search = JustLevelFilter.DebugSearch(true, "matrix"),
+    beamWidth = 8,
+    bestCost = 120.5,
+    map = JustLevelFilter.DebugPlace({ name = "Elwynn Forest", map = 1429, x = 0.452, y = 0.621 }),
+    front = JustLevelFilter.DebugFront({ title = "Kill Defias", kind = "kill", questId = 18, map = 1429, x = 0.46, y = 0.63 }),
+    filled = 4,
+    fillCount = 20,
+    nodes = 6,
+    beamCount = 8,
+    playerLevel = 5,
+    steps = 3,
+    holds = "hub pause",
+})
+check("a debug report names the slice and the route", report == table.concat({
+    "JustLevel debug",
+    "Name: Bramble",
+    "Time: 12.0 ms",
+    string.format("Frame budget: %.1f ms", JustLevelFilter.FRAME_BUDGET_MS),
+    "Over budget: yes",
+    "Note: still routing",
+    "Route: Leveling",
+    "Quest: Kill Defias",
+    "Search: still running (matrix)",
+    "Beam width: 8",
+    "Best cost: 120.5",
+    "Player map: Elwynn Forest (map 1429 at 45.2%, 62.1%)",
+    "Front step: Kill Defias, kill, quest 18, map 1429 at 46.0%, 63.0%",
+    "Matrix: 4 / 20",
+    "Stops: 6",
+    "Beam count: 8",
+    "Level: 5",
+    "Steps: 3",
+    "Holds: hub pause",
+}, "\n"))
+check("a short slice is inside the frame budget", string.find(JustLevelFilter.DebugReport({
+    ms = 3.94,
+    search = JustLevelFilter.DebugSearch(false),
+}), "Over budget: no", 1, true) ~= nil and JustLevelFilter.DebugSearch(false) == "finished"
+    and JustLevelFilter.DebugSearch(true) == "still running")
+local debugMain = io.open("JustLevel.lua", "r")
+local debugText = debugMain:read("*a")
+debugMain:close()
+check("the latest debug report outlives the chat line",
+    debugText:find("reports.latest = text", 1, true) ~= nil
+    and debugText:find("function JustLevel.OpenLatestDebugDump()", 1, true) ~= nil)
+check("debug copy reopens that report without toggling debug",
+    debugText:find('which == "copy" or which == "last"', 1, true) ~= nil
+    and debugText:find("JustLevel.OpenLatestDebugDump()", 1, true) ~= nil)
+local openAt = debugText:find("function JustLevel.OpenDebugDump(id)", 1, true)
+local openEnd = openAt and debugText:find("\nend\n\n-- The chat link", openAt, true)
+local openBody = openAt and openEnd and debugText:sub(openAt, openEnd)
+check("a missing report stays quiet while debug is off",
+    openBody
+    and openBody:find("if not (JustLevelDB and JustLevelDB.debug) then", 1, true) ~= nil
+    and openBody:find("No debug report yet.", 1, true) ~= nil
+    and openBody:find("DEFAULT_CHAT_FRAME:AddMessage(text)", 1, true) ~= nil)
+local uiFile = io.open("JustLevelUI.lua", "r")
+local uiText = uiFile:read("*a")
+uiFile:close()
+check("the copy window waits for him to close it",
+    uiText:find("The window stays up until the close button or Escape.", 1, true) ~= nil
+    and uiText:find("A later chat line", 1, true) ~= nil)
 check("a frame budget stops the search", pacedDone == false)
 local pacedGuard = 0
 local pacedPath
@@ -3452,6 +3587,7 @@ function checkRecalcBinding()
     uiFile:close()
     check("the cycle button is the secure click target", ui:find('CreateFrame("Button", "JustLevelCycleTarget"', 1, true) ~= nil)
     check("the cycle button uses the shared click handler", ui:find("JustLevelFilter.CYCLE_TARGET_AFTER", 1, true) ~= nil)
+    check("the cycle wrap pre-body returns a message", ui:find('SecureHandlerWrapScript(cycleButton, "OnClick", cycleButton, "return nil, true"', 1, true) ~= nil)
 end
 checkRecalcBinding()
 
@@ -3463,6 +3599,71 @@ function checkGamepad()
     check("gamepad refresh is a no-op without APIs", JustLevelGamepad.Refresh({}) == nil)
     check("cycle targets needs the secure button", JustLevelGamepad.CycleTargets() == false)
     check("use quest item needs the item button", JustLevelGamepad.UseQuestItem() == false)
+
+    do
+        local clicked, usedClick = {}, false
+        local attrs = {
+            count = 2,
+            index = 1,
+            useOnKeyDown = false,
+            name1 = "Boar",
+            name2 = "Wolf",
+            fresh2 = "/targetexact Wolf",
+            keep2 = "/targetexact Wolf",
+            macrotext = "/targetexact Boar",
+        }
+        _G.JustLevelCycleTarget = {
+            GetAttribute = function(_, key)
+                return attrs[key]
+            end,
+            SetAttribute = function(_, key, value)
+                attrs[key] = value
+            end,
+            GetScript = function()
+                return nil
+            end,
+            Click = function()
+                usedClick = true
+            end,
+        }
+        function SecureActionButton_OnClick(button, inputButton, down, isKeyPress, isSecureAction)
+            clicked[#clicked + 1] = {
+                button = button,
+                inputButton = inputButton,
+                down = down and true or false,
+                isKeyPress = isKeyPress and true or false,
+                isSecureAction = isSecureAction and true or false,
+            }
+        end
+        local ok = JustLevelGamepad.CycleTargets()
+        check("cycle targets drives SecureActionButton_OnClick", ok and #clicked == 1 and clicked[1].button == _G.JustLevelCycleTarget)
+        check("cycle targets fires the release edge", clicked[1] and clicked[1].down == false and clicked[1].isKeyPress == true)
+        check("cycle targets does not Button:Click the secure header", usedClick == false)
+        check("cycle targets advances the secure row", attrs.index == 2 and attrs.macrotext == "/targetexact Wolf")
+        _G.JustLevelCycleTarget = nil
+        SecureActionButton_OnClick = nil
+
+        local itemClicks = 0
+        usedClick = false
+        _G.JustLevelItemButton = {
+            IsShown = function()
+                return true
+            end,
+            GetScript = function()
+                return nil
+            end,
+            Click = function()
+                usedClick = true
+            end,
+        }
+        function SecureActionButton_OnClick()
+            itemClicks = itemClicks + 1
+        end
+        check("use quest item drives SecureActionButton_OnClick", JustLevelGamepad.UseQuestItem() == true and itemClicks == 1)
+        check("use quest item does not Button:Click", usedClick == false)
+        _G.JustLevelItemButton = nil
+        SecureActionButton_OnClick = nil
+    end
 
     local shown, hidden, focused, skipped = {}, {}, nil, {}
     InputUtil = {
@@ -3994,6 +4195,82 @@ CreateVector2D = previousVector
 
 EasyFind = nil
 ShortestPathForever = nil
+
+do
+    local scripts = {}
+    local shown = false
+    local previousCreate = CreateFrame
+    local previousParent = UIParent
+    local previousLevel = JustLevel
+    local previousDB = JustLevelDB
+    local function noop() end
+    local function child()
+        return setmetatable({}, { __index = function() return noop end })
+    end
+    local function host()
+        return setmetatable({}, {
+            __index = function(_, key)
+                if key == "SetScript" then
+                    return function(_, name, fn)
+                        scripts[name] = fn
+                    end
+                elseif key == "CreateTexture" or key == "CreateFontString" then
+                    return function()
+                        return child()
+                    end
+                elseif key == "Hide" then
+                    return function()
+                        shown = false
+                    end
+                elseif key == "Show" then
+                    return function()
+                        shown = true
+                    end
+                elseif key == "IsShown" then
+                    return function()
+                        return shown
+                    end
+                elseif key == "GetEffectiveScale" then
+                    return function()
+                        return 1
+                    end
+                end
+                return noop
+            end,
+        })
+    end
+    UIParent = host()
+    CreateFrame = function()
+        return host()
+    end
+    JustLevel = { steps = { { map = 1429, x = 0.1, y = 0.2, title = "Step" } } }
+    JustLevelDB = { enabled = true, arrow = true, pathing = "spf" }
+    JustLevelArrow.Refresh()
+    check("the arrow shows while its setting is on",
+        shown and scripts.OnUpdate ~= nil and JustLevelArrow.CurrentAim() ~= nil)
+    JustLevelDB.arrow = false
+    local offOk, offErr = pcall(scripts.OnUpdate, {}, 0.041)
+    check("turning the arrow off does not call a nil function", offOk and offErr == nil)
+    check("the arrow stays hidden while its setting is off",
+        shown == false and JustLevelArrow.CurrentAim() == nil)
+    local painted = false
+    local realPaint = JustLevelArrow._Paint
+    JustLevelArrow._Paint = function()
+        painted = true
+    end
+    local stillOff = pcall(scripts.OnUpdate, {}, 0.041)
+    JustLevelArrow._Paint = realPaint
+    check("an off arrow does not aim", stillOff and painted == false and JustLevelArrow.CurrentAim() == nil)
+    JustLevelDB.arrow = true
+    local onOk = pcall(scripts.OnUpdate, {}, 0.041)
+    check("the arrow aims again when its setting is on",
+        onOk and shown and JustLevelArrow.CurrentAim() ~= nil)
+    JustLevelArrow.Shutdown()
+    CreateFrame = previousCreate
+    UIParent = previousParent
+    JustLevel = previousLevel
+    JustLevelDB = previousDB
+end
 end
 checkPathing()
 
@@ -4593,8 +4870,15 @@ function checkDungeonDrops()
     check("the arrow gathers the outdoor quest instead of the door", aimed and aimed.map == 1426)
     check("the bag slot is the one that holds the map", JustLevelData.FindBagItem(274268) == 0 and select(2, JustLevelData.FindBagItem(274268)) == 1)
 
-    local dynamic = JustLevelData.Build({ guide = "dynamic", levelsBelow = 10, levelsAbove = 10 })
-    check("the leveling path uses the map before other pickups",
+    local dynamicOff = JustLevelData.Build({ guide = "dynamic", levelsBelow = 10, levelsAbove = 10 })
+    check("an unselected hall leaves the map off the leveling path", at(dynamicOff, 96391) == nil)
+    local dynamic = JustLevelData.Build({
+        guide = "dynamic",
+        levelsBelow = 10,
+        levelsAbove = 10,
+        instancePickups = { ["hall-of-thanes"] = true },
+    })
+    check("the leveling path uses the map before other pickups when the hall is selected",
         dynamic[1] and dynamic[1].questId == 96391 and dynamic[1].activateItem and dynamic[1].detail == "Use Underground Map")
     local grabList = JustLevelFilter.RecommendedLists(dynamic)
     check("the map quest is recommended to grab", grabList[1] and grabList[1].questId == 96391)
@@ -5007,20 +5291,20 @@ function checkDungeonPathPickups()
     end
 
     local near = build(34, {})
-    local path = findStep(near, 261, "pickup")
-    local antonStep = findStep(near, 6141, "pickup")
-    check("standing on brother anton recommends the scarlet path",
-        path and path.dungeonPickup and path.detail == "Talk to Brother Anton"
-        and type(path.yards) == "number" and path.yards <= 200)
-    check("standing on brother anton recommends his breadcrumb",
-        antonStep and antonStep.dungeonPickup and grabbed(near, 6141))
-    check("the scarlet path is a recommended pickup", grabbed(near, 261))
+    check("an unselected monastery stays off the leveling route",
+        findStep(near, 261) == nil and findStep(near, 6141) == nil)
     check("the letter waits until the ravagers are done", findStep(near, 1052) == nil)
     check("a world quest above the level window stays off", findStep(near, 88001) == nil)
 
     local checked = build(34, { sm = true })
-    check("a selected monastery still recommends the nearby giver",
-        findStep(checked, 261, "pickup") ~= nil)
+    local path = findStep(checked, 261, "pickup")
+    local antonStep = findStep(checked, 6141, "pickup")
+    check("a selected monastery recommends the nearby scarlet path",
+        path and path.dungeonPickup and path.detail == "Talk to Brother Anton"
+        and type(path.yards) == "number" and path.yards <= 200)
+    check("a selected monastery recommends the nearby breadcrumb",
+        antonStep and antonStep.dungeonPickup and grabbed(checked, 6141))
+    check("the scarlet path is a recommended pickup when the monastery is selected", grabbed(checked, 261))
 
     local early = build(33, { sm = true })
     check("the scarlet path still waits for level 34",
@@ -5034,9 +5318,12 @@ function checkDungeonPathPickups()
 
     C_Map.GetWorldPosFromMapPos = nil
     CreateVector2D = nil
-    local pinned = build(34, {})
+    local pinnedOff = build(34, {})
+    check("an unselected monastery stays off even on the same map pin",
+        findStep(pinnedOff, 261) == nil and findStep(pinnedOff, 6141) == nil)
+    local pinned = build(34, { sm = true })
     local pin = findStep(pinned, 261, "pickup")
-    check("the same map pin counts as next to brother anton",
+    check("the same map pin counts as next to brother anton when the monastery is selected",
         pin and pin.dungeonPickup and type(pin.yards) == "number" and pin.yards <= 200)
 
     CreateVector2D = function(x, y)
@@ -5054,8 +5341,10 @@ function checkDungeonPathPickups()
             return nil
         end,
     }
-    local listedByQuestie = build(34, {})
-    check("questie's list still recommends the nearby scarlet path",
+    local listedOff = build(34, {})
+    check("questie's list leaves an unselected monastery off", findStep(listedOff, 261) == nil)
+    local listedByQuestie = build(34, { sm = true })
+    check("questie's list recommends the nearby scarlet path when the monastery is selected",
         findStep(listedByQuestie, 261, "pickup") ~= nil)
     check("questie's list still hides the high world quest",
         findStep(listedByQuestie, 88001) == nil)
@@ -5085,15 +5374,20 @@ function checkDungeonPathPickups()
             return nil
         end,
     }
-    local omitted = build(34, {})
+    local omittedOff = build(34, {})
+    check("questie omitting an unselected scarlet path leaves it off",
+        findStep(omittedOff, 261) == nil and findStep(omittedOff, 6141) == nil)
+    local omitted = build(34, { sm = true })
     local omittedStep = findStep(omitted, 261, "pickup")
-    check("questie omitting the scarlet path still recommends the giver you are on",
+    check("questie omitting the scarlet path still recommends the giver when the monastery is selected",
         omittedStep and omittedStep.dungeonPickup and type(omittedStep.yards) == "number"
         and omittedStep.yards <= 200)
     check("questie omitting the chain still hides the high world quest",
         findStep(omitted, 88001) == nil)
-    local grey = build(60, {})
-    check("a grey scarlet path is still recommended beside the giver",
+    local greyOff = build(60, {})
+    check("a grey unselected scarlet path stays off", findStep(greyOff, 261) == nil)
+    local grey = build(60, { sm = true })
+    check("a grey scarlet path is still recommended beside the giver when the monastery is selected",
         findStep(grey, 261, "pickup") ~= nil)
     check("a grey world quest stays outside the level window",
         findStep(grey, 88001) == nil)
@@ -5113,8 +5407,11 @@ function checkDungeonPathPickups()
         }
     end
     local turningIn = build(34, {})
-    check("turning the breadcrumb in still recommends down the scarlet path",
-        findStep(turningIn, 6141, "turnin") ~= nil and findStep(turningIn, 261, "pickup") ~= nil)
+    check("turning the breadcrumb in stays on the route", findStep(turningIn, 6141, "turnin") ~= nil)
+    check("an unselected monastery is not picked up from that turn-in", findStep(turningIn, 261) == nil)
+    local turningInSelected = build(34, { sm = true })
+    check("turning the breadcrumb in recommends the scarlet path when the monastery is selected",
+        findStep(turningInSelected, 6141, "turnin") ~= nil and findStep(turningInSelected, 261, "pickup") ~= nil)
     C_QuestLog.GetNumQuestLogEntries = savedNum
     C_QuestLog.GetInfo = savedInfo
 
@@ -5352,11 +5649,8 @@ check("a roost across the zone is not the flight card",
     JustLevelFlights.Hop({ map = 1453, continent = 0, wx = -7840.6, wy = 489.7 }, { westfallStep }, knownRoosts, "Alliance", "WARRIOR") == nil)
 check("an unlearned network has no flight card",
     JustLevelFlights.Hop(atStormwind, { westfallStep }, emptyFlights, "Alliance", "WARRIOR") == nil)
-local dx = -10628.9 - (-8840.6)
-local dy = 1036.7 - 489.7
-local expectedSeconds = math.sqrt(dx * dx + dy * dy) / JustLevelFlights.TAXI_YARDS_PER_SECOND
-check("a flight estimate uses taxi speed",
-    flyWestfall and math.abs(flyWestfall.seconds - expectedSeconds) < 0.01)
+check("Stormwind to Sentinel Hill takes 1:18",
+    flyWestfall and flyWestfall.seconds == 78 and flyWestfall.clock == "01:18")
 
 JustLevelFlights.Note(flyWestfall)
 local taken = JustLevelFlights.Takeoff("Sentinel Hill, Westfall")
@@ -5394,14 +5688,14 @@ local leg = JustLevelFlights.PathFraction({
 }, 100, 50)
 check("the second leg is three quarters of the path", leg and math.abs(leg - 0.75) < 0.001)
 local straightHop = JustLevelFlights.FlightSeconds(
-    { id = 2, wx = 0, wy = 0, continent = 0 },
-    { id = 4, wx = 100, wy = 0, continent = 0 }
+    { id = 9002, wx = 0, wy = 0, continent = 0 },
+    { id = 9004, wx = 100, wy = 0, continent = 0 }
 )
 local previousTaxi = C_TaxiMap
 local previousMap = C_Map
 C_TaxiMap = {
     GetTaxiPaths = function()
-        return { { pathID = 9, fromNodeID = 2, toNodeID = 4 } }
+        return { { pathID = 9, fromNodeID = 9002, toNodeID = 9004 } }
     end,
     GetTaxiPathWaypoints = function()
         return {
@@ -5413,18 +5707,18 @@ C_TaxiMap = {
 }
 JustLevelFlights.ClearPaths()
 local bentHop = JustLevelFlights.FlightSeconds(
-    { id = 2, wx = 0, wy = 0, continent = 0 },
-    { id = 4, wx = 100, wy = 0, continent = 0 }
+    { id = 9002, wx = 0, wy = 0, continent = 0 },
+    { id = 9004, wx = 100, wy = 0, continent = 0 }
 )
 check("a flight follows the bends instead of the straight line",
     straightHop and bentHop and bentHop > straightHop + 1
     and math.abs(bentHop - (200 / 32)) < 0.01)
 JustLevelFlights.Note({
-    destId = 4,
+    destId = 9004,
     dest = "Sentinel Hill",
     origin = "Stormwind",
     seconds = straightHop,
-    departId = 2,
+    departId = 9002,
     departWx = 0,
     departWy = 0,
     continent = 0,
@@ -5441,7 +5735,7 @@ C_Map = {
         return 0, { x = 50, y = 0 }
     end,
 }
-local slowRide = JustLevelFlights.Takeoff("Sentinel Hill, Westfall", { 2, 4 })
+local slowRide = JustLevelFlights.Takeoff("Sentinel Hill, Westfall", { 9002, 9004 })
 local slow = JustLevelFlights.RideProgress((slowRide and slowRide.started or 0) + (bentHop / 2))
 check("the bar stays with the path when the estimate runs ahead",
     slowRide and math.abs(slowRide.seconds - bentHop) < 0.01
@@ -5451,6 +5745,210 @@ JustLevelFlights.ClearRide()
 JustLevelFlights.ClearPaths()
 C_TaxiMap = previousTaxi
 C_Map = previousMap
+
+local ironforgeNode, menethilNode
+for i = 1, #flightNodes do
+    if flightNodes[i].id == 6 then
+        ironforgeNode = flightNodes[i]
+    elseif flightNodes[i].id == 7 then
+        menethilNode = flightNodes[i]
+    end
+end
+check("Ironforge to Menethil Harbor takes 2:08",
+    ironforgeNode and menethilNode
+    and JustLevelFlights.FlightSeconds(ironforgeNode, menethilNode) == 128
+    and JustLevelFlights.Clock(128) == "02:08")
+check("Menethil Harbor back to Ironforge takes 1:29",
+    ironforgeNode and menethilNode
+    and JustLevelFlights.FlightSeconds(menethilNode, ironforgeNode) == 89
+    and JustLevelFlights.Clock(89) == "01:29")
+local heldTaxi = C_TaxiMap
+local heldMap = C_Map
+C_TaxiMap = {
+    GetTaxiPaths = function()
+        return { { pathID = 6, fromNodeID = 6, toNodeID = 7 } }
+    end,
+    GetTaxiPathWaypoints = function()
+        return {
+            { x = ironforgeNode.wx, y = ironforgeNode.wy, z = 0 },
+            { x = menethilNode.wx, y = menethilNode.wy, z = 0 },
+        }
+    end,
+}
+C_Map = {
+    GetBestMapForUnit = function()
+        return 1437
+    end,
+    GetPlayerMapPosition = function()
+        return { x = 0, y = 0 }
+    end,
+    GetWorldPosFromMapPos = function()
+        return 0, { x = menethilNode.wx, y = menethilNode.wy }
+    end,
+}
+JustLevelFlights.ClearPaths()
+check("the mountain line is not the Ironforge flight",
+    JustLevelFlights.FlightSeconds(ironforgeNode, menethilNode) == 128)
+JustLevelFlights.Note({
+    destId = 7,
+    dest = "Menethil Harbor",
+    origin = "Ironforge",
+    seconds = 30,
+    departId = 6,
+    departWx = ironforgeNode.wx,
+    departWy = ironforgeNode.wy,
+    continent = 0,
+})
+local harborRide = JustLevelFlights.Takeoff("Menethil Harbor, Wetlands", { 6, 8, 7 })
+local earlyHarbor = JustLevelFlights.RideProgress((harborRide and harborRide.started or 0) + 10)
+check("the Ironforge flight still has time left at the harbor pin",
+    harborRide and harborRide.seconds == 128
+    and earlyHarbor and earlyHarbor.remaining > 100
+    and earlyHarbor.progress < 0.2)
+JustLevelFlights.ClearRide()
+JustLevelFlights.ClearPaths()
+C_TaxiMap = heldTaxi
+C_Map = heldMap
+
+local function flightNode(id)
+    for i = 1, #flightNodes do
+        if flightNodes[i].id == id then
+            return flightNodes[i]
+        end
+    end
+end
+local stormwindNode = flightNode(2)
+local thelsamarNode = flightNode(8)
+local farholdeNode = flightNode(3276)
+local rogmarNode = flightNode(3203)
+local hammerfallNode = flightNode(17)
+local ratchetNode = flightNode(80)
+local refugeNode = flightNode(79)
+check("Stormwind to Ironforge takes 4:19",
+    stormwindNode and ironforgeNode
+    and JustLevelFlights.FlightSeconds(stormwindNode, ironforgeNode) == 259
+    and JustLevelFlights.Clock(259) == "04:19")
+check("Ironforge back to Stormwind takes 3:30",
+    stormwindNode and ironforgeNode
+    and JustLevelFlights.FlightSeconds(ironforgeNode, stormwindNode) == 210
+    and JustLevelFlights.Clock(210) == "03:30")
+check("Thelsamar to Menethil Harbor takes 2:33",
+    thelsamarNode and menethilNode
+    and JustLevelFlights.FlightSeconds(thelsamarNode, menethilNode) == 153
+    and JustLevelFlights.Clock(153) == "02:33")
+check("Menethil Harbor back to Thelsamar takes 2:43",
+    thelsamarNode and menethilNode
+    and JustLevelFlights.FlightSeconds(menethilNode, thelsamarNode) == 163
+    and JustLevelFlights.Clock(163) == "02:43")
+check("Farholde Keep to Thelsamar takes 2:53",
+    farholdeNode and thelsamarNode
+    and JustLevelFlights.FlightSeconds(farholdeNode, thelsamarNode) == 173)
+check("Rog'mar to Hammerfall takes 5:28",
+    rogmarNode and hammerfallNode
+    and JustLevelFlights.FlightSeconds(rogmarNode, hammerfallNode) == 328
+    and JustLevelFlights.Clock(328) == "05:28")
+check("Alliance flies Ratchet to Marshal's Refuge in 6:06",
+    ratchetNode and refugeNode
+    and JustLevelFlights.FlightSeconds(ratchetNode, refugeNode, "Alliance") == 366
+    and JustLevelFlights.FlightSeconds(refugeNode, ratchetNode, "Alliance") == 364)
+check("Horde flies Ratchet to Marshal's Refuge in 7:32",
+    ratchetNode and refugeNode
+    and JustLevelFlights.FlightSeconds(ratchetNode, refugeNode, "Horde") == 452
+    and JustLevelFlights.FlightSeconds(refugeNode, ratchetNode, "Horde") == 443
+    and JustLevelFlights.Clock(452) == "07:32")
+
+local previousTraits = C_Traits
+local previousSpell = IsPlayerSpell
+local previousConstants = Constants
+C_Traits = {
+    GetConfigIDByTreeID = function(tree)
+        if tree == 1188 then
+            return 7
+        end
+        return nil
+    end,
+    GetNodeInfo = function(_, nodeId)
+        if nodeId == 110300 then
+            return { activeRank = 1 }
+        end
+        return { activeRank = 0 }
+    end,
+}
+JustLevelFlights.ForgetFrequentFlier()
+local flierOut = JustLevelFlights.FlightSeconds(ironforgeNode, menethilNode)
+local flierBack = JustLevelFlights.FlightSeconds(menethilNode, ironforgeNode)
+check("Frequent Flier shortens Ironforge to Menethil Harbor",
+    JustLevelFlights.FrequentFlier()
+    and math.abs(flierOut - (128 / 1.2)) < 0.001
+    and JustLevelFlights.Clock(flierOut) == "01:47")
+check("Frequent Flier shortens the flight back to Ironforge",
+    math.abs(flierBack - (89 / 1.2)) < 0.001)
+local plainEstimate = JustLevelFlights.FlightSeconds(
+    { id = 9002, wx = 0, wy = 0, continent = 0 },
+    { id = 9004, wx = 96, wy = 0, continent = 0 }
+)
+check("Frequent Flier shortens an unmeasured hop",
+    math.abs(plainEstimate - ((96 / 32) / 1.2)) < 0.001)
+JustLevelFlights.Note({
+    destId = 7,
+    dest = "Menethil Harbor",
+    origin = "Ironforge",
+    seconds = 30,
+    departId = 6,
+    departWx = ironforgeNode.wx,
+    departWy = ironforgeNode.wy,
+    continent = 0,
+    faction = "Alliance",
+})
+local flierRide = JustLevelFlights.Takeoff("Menethil Harbor, Wetlands", { 6, 8, 7 })
+check("Frequent Flier shortens the ride clock once",
+    flierRide and flierRide.timed
+    and math.abs(flierRide.seconds - (128 / 1.2)) < 0.001)
+JustLevelFlights.ClearRide()
+
+C_Traits.GetNodeInfo = function()
+    return { activeRank = 0 }
+end
+IsPlayerSpell = function(spellId)
+    return spellId == 1225490
+end
+JustLevelFlights.ForgetFrequentFlier()
+check("a perk that is not purchased keeps the timed flight",
+    not JustLevelFlights.FrequentFlier()
+    and JustLevelFlights.FlightSeconds(ironforgeNode, menethilNode) == 128)
+
+C_Traits = nil
+JustLevelFlights.ForgetFrequentFlier()
+check("Frequent Flier is known from its spell when the trait tree is unreadable",
+    JustLevelFlights.FrequentFlier()
+    and math.abs(JustLevelFlights.FlightSeconds(ironforgeNode, menethilNode) - (128 / 1.2)) < 0.001)
+
+local seenTree
+C_Traits = {
+    GetConfigIDByTreeID = function(tree)
+        seenTree = tree
+        if tree == 4242 then
+            return 9
+        end
+        return nil
+    end,
+    GetNodeInfo = function()
+        return { activeRank = 0 }
+    end,
+}
+Constants = { LegacyConsts = { LEGACY_TREE_ADVENTURE_ID = 4242 } }
+IsPlayerSpell = nil
+JustLevelFlights.ForgetFrequentFlier()
+local readTree = JustLevelFlights.FrequentFlier()
+check("Frequent Flier reads the Adventure legacy tree",
+    not readTree and seenTree == 4242)
+
+IsPlayerSpell = previousSpell
+C_Traits = previousTraits
+Constants = previousConstants
+JustLevelFlights.ForgetFrequentFlier()
+check("clearing Frequent Flier restores the timed flight",
+    JustLevelFlights.FlightSeconds(ironforgeNode, menethilNode) == 128)
 
 local uiFile = io.open("JustLevelUI.lua", "r")
 local ui = uiFile:read("*a")
@@ -5935,7 +6433,7 @@ function checkTravel()
     check("a hop across town stays a walk", acrossTheSquare and math.abs(acrossTheSquare - (10 / 7)) < 0.001)
     EasyFind = previousFind
     check("a known flight beats the walk", flown and walked and flown < walked - 1)
-    check("the flight is the taxi time between those roosts", flown and math.abs(flown - JustLevelFlights.FlightSeconds(stormwind, westfall)) < 0.05)
+    check("the flight is the taxi time between those roosts", flown and math.abs(flown - 78) < 0.05)
     local hordeOnly = JustLevelTravel.Seconds(stormwind, westfall, {
         speed = 7,
         faction = "Horde",

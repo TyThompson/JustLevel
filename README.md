@@ -20,7 +20,7 @@ The leveling pane opens on a **dynamic** path: every quest in your log, ordered 
 - **Quest order.** A quest is its start, its objectives, and its turn-in, and that order stays fixed.
 - **Rescoring.** Walking rescores the quests and objectives within 200 yards. Accepting a quest puts its objectives on the pane immediately. The route score is queued with the other hand-ins and runs after the short wait, one slice at a time, including quests outside the nearby range.
 - **Pickups.** A few quests you can still pick up are woven in where they add the least walking.
-  - A dungeon quest, including the chain that leads to the door, is one of those only when its giver is already nearby. The level window does not hide that pickup.
+  - A dungeon quest, including the chain that leads to the door, is one of those only when that dungeon is checked and its giver is already nearby. The level window does not hide that pickup.
   - Opening that dungeon's guide is what walks you out to collect the chain.
 - The distance to each one sits on the right of its row.
 
@@ -111,7 +111,8 @@ Options live under Options → AddOns → JustLevel, or `/jl options`. Scroll th
 
 - **Select All** and **Select None** set every dungeon and both attunements.
 - Level brackets and **Attunements** start collapsed; expand one to unselect specific instances.
-- A dungeon quest, including the chain that leads to the door, is picked up on the leveling route when its giver is already next to you. The level window does not hide it. Farther givers stay off that route.
+- A checked dungeon adds its quests, including the chain that leads to the door, when the giver is already next to you. The level window does not hide that pickup. Farther givers stay off that route.
+- An unchecked dungeon stays off the leveling route.
 - A checked attunement adds its pickup.
 - A dungeon guide still gathers that instance's chain and quests, then walks you to the entrance.
 
@@ -171,7 +172,7 @@ Options live under Options → AddOns → JustLevel, or `/jl options`. Scroll th
 
 ### Row menu
 
-- Right-click a row and choose **Skip** to set that quest aside until you choose **Unskip** or reload.
+- Right-click a row and choose **Skip** to set that quest aside for this character until you choose **Unskip**. That choice is kept after a reload or logout.
 - Skipped quests in the zone you are in sit in a **Skipped quests** list at the bottom of the pane. Click a row there to put it back. That list stays hidden when this zone has none.
 - The same menu shares a quest you have when the quest log will share it, abandons it, or opens its Wowhead URL so you can copy it.
 

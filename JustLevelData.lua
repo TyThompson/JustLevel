@@ -1,9 +1,9 @@
 -- Turns QuestieDB and the quest log into steps the path planner can score.
 -- Quest facts come from QuestieDB. When Questie has finished its own scan, its
 -- available set is used, then checked against prerequisites. A dungeon quest
--- Questie left out is still checked, and the nearby filter keeps it only when
--- you are already next to the giver. Until Questie is ready, the database
--- picks the closest quest in range.
+-- Questie left out is still checked when that dungeon is selected, and the
+-- nearby filter keeps it only when you are already next to the giver. Until
+-- Questie is ready, the database picks the closest quest in range.
 -- Travel seconds come from world yards. The client map places the pin, so the
 -- score matches the distance on the row. HereBeDragons places a pin the client
 -- does not know.
@@ -518,6 +518,18 @@ local function isCompleted(questId)
     return JustLevelGuides.QuestCompleted(questId)
 end
 
+-- Scratch for the quest-log and bag walks. One local; the tables hang off it.
+local reuse = {}
+
+local function clearReuse(t)
+    if not t then
+        return
+    end
+    for k in pairs(t) do
+        t[k] = nil
+    end
+end
+
 local function eachLog(fn)
     if C_QuestLog and C_QuestLog.GetNumQuestLogEntries and C_QuestLog.GetInfo then
         local count = C_QuestLog.GetNumQuestLogEntries()
@@ -532,16 +544,22 @@ local function eachLog(fn)
     if not GetNumQuestLogEntries or not GetQuestLogTitle then
         return
     end
+    local info = reuse.classicInfo
+    if not info then
+        info = {}
+        reuse.classicInfo = info
+    end
     for i = 1, GetNumQuestLogEntries() do
         local title, level, questTagName, suggestedGroup, isHeader, _, isComplete, _, questID = GetQuestLogTitle(i)
         if not isHeader and questID and questID > 0 then
-            fn(questID, {
-                title = title,
-                level = level,
-                questTag = questTagName,
-                suggestedGroup = tonumber(suggestedGroup),
-                isComplete = isComplete,
-            }, i)
+            info.title = title
+            info.level = level
+            info.questTag = questTagName
+            info.suggestedGroup = tonumber(suggestedGroup)
+            info.isComplete = isComplete
+            info.isHeader = nil
+            info.questID = questID
+            fn(questID, info, i)
         end
     end
 end
@@ -1043,36 +1061,78 @@ end
 
 -- Which quests are in the log, and whether each one is failed, ready, or
 -- still open. Kill counts stay out, so 3/8 becoming 4/8 is the same log.
-function JustLevelData.LogSignature()
-    local parts = {}
-    eachLog(function(questId, info)
-        local state = info and info.isComplete
-        local mark = "o"
-        if state == -1 then
-            mark = "f"
-        elseif state == 1 or state == true then
-            mark = "r"
-        end
-        local known, open = 0, 0
-        local objectives = clientObjectives(questId)
-        if type(objectives) == "table" then
-            for i = 1, #objectives do
-                local obj = objectives[i]
-                if type(obj) == "table" then
-                    known = known + 1
-                    if not obj.finished then
-                        open = open + 1
-                    end
+local function noteLogQuest(questId, info)
+    local parts = reuse.logParts
+    local state = info and info.isComplete
+    local mark = "o"
+    if state == -1 then
+        mark = "f"
+    elseif state == 1 or state == true then
+        mark = "r"
+    end
+    local known, open = 0, 0
+    local objectives = clientObjectives(questId)
+    if type(objectives) == "table" then
+        for i = 1, #objectives do
+            local obj = objectives[i]
+            if type(obj) == "table" then
+                known = known + 1
+                if not obj.finished then
+                    open = open + 1
                 end
             end
         end
-        if mark == "o" and known > 0 and open == 0 then
-            mark = "r"
-        end
-        parts[#parts + 1] = string.format("%d:%s:%d:%d", questId, mark, known, open)
-    end)
+    end
+    if mark == "o" and known > 0 and open == 0 then
+        mark = "r"
+    end
+    parts[#parts + 1] = string.format("%d:%s:%d:%d", questId, mark, known, open)
+end
+
+function JustLevelData.LogSignature()
+    local parts = reuse.logParts
+    if not parts then
+        parts = {}
+        reuse.logParts = parts
+    end
+    for i = #parts, 1, -1 do
+        parts[i] = nil
+    end
+    eachLog(noteLogQuest)
     table.sort(parts)
     return table.concat(parts, ",")
+end
+
+local genN, genSum, genProg
+
+local function noteLogGeneration(questId, info)
+    genN = genN + 1
+    genSum = genSum + (questId or 0)
+    local state = info and info.isComplete
+    if state == -1 then
+        genProg = genProg + 3
+    elseif state == 1 or state == true then
+        genProg = genProg + 2
+    else
+        genProg = genProg + 1
+    end
+    local objectives = clientObjectives(questId)
+    if type(objectives) == "table" then
+        for i = 1, #objectives do
+            local obj = objectives[i]
+            if type(obj) == "table" then
+                genProg = genProg + (tonumber(obj.numFulfilled) or 0) + (obj.finished and 17 or 0)
+            end
+        end
+    end
+end
+
+-- Cheap log stamp: quest ids, completion, and objective counts. Unchanged
+-- ticks can skip the route walk.
+function JustLevelData.LogGeneration()
+    genN, genSum, genProg = 0, 0, 0
+    eachLog(noteLogGeneration)
+    return genN, genSum, genProg
 end
 
 -- Live quest-log lines for a card. Nil when the log has fewer than two,
@@ -1186,56 +1246,105 @@ end
 -- Update counts on the listed steps from the quest log. Does not rebuild the route.
 -- Returns changed step indexes, whether an objective just finished, and the
 -- indexes that just finished so those cards can turn light green.
+local syncAny, syncAnyCompleted, syncFinished
+
+local function noteFinished(step, index)
+    if step.objectiveDone then
+        return
+    end
+    local max = step.progress and tonumber(step.progress.max)
+    local cur = step.progress and tonumber(step.progress.cur)
+    if max and max > 0 and (not cur or cur < max) then
+        step.progress = { cur = max, max = max }
+    end
+    if step.progress and type(step.detail) == "string" then
+        local detail = JustLevelFilter.ObjectiveDetail(step.detail, step.progress)
+        if detail then
+            step.detail = detail
+        end
+    end
+    step.objectiveDone = true
+    reuse.syncCompleted[index] = true
+    syncAnyCompleted = true
+    reuse.syncChanged[index] = true
+    syncAny = true
+    syncFinished = true
+end
+
+local function syncRow(index, step)
+    local rows = reuse.syncRows
+    local n = (reuse.syncRowN or 0) + 1
+    reuse.syncRowN = n
+    local row = rows[n]
+    if not row then
+        row = {}
+        rows[n] = row
+    end
+    row.index = index
+    row.step = step
+    return row
+end
+
+local function syncList(questId)
+    local byQuest = reuse.syncByQuest
+    local list = byQuest[questId]
+    if list then
+        return list
+    end
+    local lists = reuse.syncLists
+    local n = (reuse.syncListN or 0) + 1
+    reuse.syncListN = n
+    list = lists[n]
+    if not list then
+        list = {}
+        lists[n] = list
+    else
+        for i = #list, 1, -1 do
+            list[i] = nil
+        end
+    end
+    byQuest[questId] = list
+    return list
+end
+
 function JustLevelData.SyncProgress(steps)
     if type(steps) ~= "table" then
         return nil, false, nil
     end
-    local changed = {}
-    local completed = {}
-    local any = false
-    local anyCompleted = false
-    local finished = false
-    local byQuest = {}
+    if not reuse.syncChanged then
+        reuse.syncChanged = {}
+        reuse.syncCompleted = {}
+        reuse.syncByQuest = {}
+        reuse.syncLists = {}
+        reuse.syncRows = {}
+    end
+    clearReuse(reuse.syncChanged)
+    clearReuse(reuse.syncCompleted)
+    clearReuse(reuse.syncByQuest)
+    reuse.syncListN = 0
+    reuse.syncRowN = 0
+    syncAny = false
+    syncAnyCompleted = false
+    syncFinished = false
     for i = 1, #steps do
         local step = steps[i]
         if type(step) == "table" and type(step.questId) == "number" and not step.skipped
             and step.kind ~= "pickup" and step.kind ~= "turnin" and step.kind ~= "enter" then
-            local list = byQuest[step.questId]
-            if not list then
-                list = {}
-                byQuest[step.questId] = list
-            end
-            list[#list + 1] = { index = i, step = step }
+            local list = syncList(step.questId)
+            list[#list + 1] = syncRow(i, step)
         end
     end
 
-    local function noteFinished(step, index)
-        if step.objectiveDone then
-            return
-        end
-        local max = step.progress and tonumber(step.progress.max)
-        local cur = step.progress and tonumber(step.progress.cur)
-        if max and max > 0 and (not cur or cur < max) then
-            step.progress = { cur = max, max = max }
-        end
-        if step.progress and type(step.detail) == "string" then
-            local detail = JustLevelFilter.ObjectiveDetail(step.detail, step.progress)
-            if detail then
-                step.detail = detail
-            end
-        end
-        step.objectiveDone = true
-        completed[index] = true
-        anyCompleted = true
-        changed[index] = true
-        any = true
-        finished = true
-    end
-
-    for questId, list in pairs(byQuest) do
+    for questId, list in pairs(reuse.syncByQuest) do
         local objectives = clientObjectives(questId)
         if type(objectives) == "table" then
-            local used = {}
+            local used = reuse.syncUsed
+            if not used then
+                used = {}
+                reuse.syncUsed = used
+            else
+                clearReuse(used)
+            end
             local wasComplete = true
             for i = 1, #list do
                 if not stepSatisfied(list[i].step) then
@@ -1255,8 +1364,8 @@ function JustLevelData.SyncProgress(steps)
                     if progress then
                         step.progress = progress
                         if progressChanged(before, progress) then
-                            changed[index] = true
-                            any = true
+                            reuse.syncChanged[index] = true
+                            syncAny = true
                         end
                     end
                     if type(obj.text) == "string" and obj.text ~= "" then
@@ -1267,8 +1376,8 @@ function JustLevelData.SyncProgress(steps)
                             step.detail = obj.text
                         end
                         if step.detail ~= beforeDetail then
-                            changed[index] = true
-                            any = true
+                            reuse.syncChanged[index] = true
+                            syncAny = true
                         end
                     end
                     if not wasSatisfied and (obj.finished or stepSatisfied(step)) then
@@ -1289,22 +1398,22 @@ function JustLevelData.SyncProgress(steps)
                     local step = list[i].step
                     local had = type(step.questObjectives) == "table"
                     if had and JustLevelFilter.ObjectiveLinesStamp(step.questObjectives) ~= stamp then
-                        changed[list[i].index] = true
-                        any = true
+                        reuse.syncChanged[list[i].index] = true
+                        syncAny = true
                     elseif not had then
                         -- First time the log publishes the rest of the quest.
                         -- Refresh the card without flashing it as new progress.
-                        any = true
+                        syncAny = true
                     end
                     step.questObjectives = lines
                 end
             end
         end
     end
-    if not any then
-        return nil, finished, nil
+    if not syncAny then
+        return nil, syncFinished, nil
     end
-    return changed, finished, anyCompleted and completed or nil
+    return reuse.syncChanged, syncFinished, syncAnyCompleted and reuse.syncCompleted or nil
 end
 
 local function triggerPlaces(questId)
@@ -1530,14 +1639,18 @@ function JustLevelData.PlaceOf(step, origin)
     end
     if type(step.map) == "number" and step.map > 0
         and type(step.x) == "number" and type(step.y) == "number" then
-        return {
-            map = step.map,
-            x = step.x,
-            y = step.y,
-            title = stepTitle(step),
-            source = "step",
-            npcId = step.npcId,
-        }
+        local place = JustLevelData.placeScratch
+        if not place then
+            place = {}
+            JustLevelData.placeScratch = place
+        end
+        place.map = step.map
+        place.x = step.x
+        place.y = step.y
+        place.title = stepTitle(step)
+        place.source = "step"
+        place.npcId = step.npcId
+        return place
     end
     origin = origin or playerOrigin()
     local npcId = step.npcId
@@ -1563,14 +1676,18 @@ function JustLevelData.PlaceOf(step, origin)
         return nil
     end
     applyPlace(step, place, inside)
-    return {
-        map = step.map,
-        x = step.x,
-        y = step.y,
-        title = stepTitle(step),
-        source = source or "resolved",
-        npcId = step.npcId,
-    }
+    local resolved = JustLevelData.placeScratch
+    if not resolved then
+        resolved = {}
+        JustLevelData.placeScratch = resolved
+    end
+    resolved.map = step.map
+    resolved.x = step.x
+    resolved.y = step.y
+    resolved.title = stepTitle(step)
+    resolved.source = source or "resolved"
+    resolved.npcId = step.npcId
+    return resolved
 end
 
 local function finishStep(step, count)
@@ -1992,8 +2109,9 @@ end
 -- required level is met. In the Name of the Light is level 39 and available
 -- from 34, inside Scarlet Monastery's 33-41 band.
 -- The leveling route keeps a dungeon quest, and the chain that leads to its
--- door, once that required level is met. Down the Scarlet Path is level 39
--- and accepted from 34, while you are standing on Brother Anton.
+-- door, once that dungeon is checked and the required level is met. Down the
+-- Scarlet Path is level 39 and accepted from 34, while you are standing on
+-- Brother Anton with Scarlet Monastery selected.
 local function passesLevel(questId, level, playerLevel, settings, forPickup, dungeon, allowPath)
     if forPickup then
         local quest = dbQuest()
@@ -2409,6 +2527,25 @@ local function itemIdFromValues(values)
 end
 
 -- Backpack and equipped bags. Bank slots are not bags you are carrying.
+local function packItemInfo(ok, ...)
+    if not ok then
+        return nil
+    end
+    local packed = reuse.infoPack
+    if not packed then
+        packed = {}
+        reuse.infoPack = packed
+    end
+    local n = select("#", ...)
+    for i = 1, n do
+        packed[i] = select(i, ...)
+    end
+    for i = n + 1, #packed do
+        packed[i] = nil
+    end
+    return packed
+end
+
 local function eachHeldItem(fn)
     local slotsFn = (C_Container and C_Container.GetContainerNumSlots) or GetContainerNumSlots
     if type(slotsFn) ~= "function" then
@@ -2440,9 +2577,8 @@ local function eachHeldItem(fn)
                 end
             end
             if not id and type(infoFn) == "function" then
-                local packed = { pcall(infoFn, bag, slot) }
-                if packed[1] then
-                    table.remove(packed, 1)
+                local packed = packItemInfo(pcall(infoFn, bag, slot))
+                if packed then
                     id = itemIdFromValues(packed)
                 end
             end
@@ -2463,22 +2599,45 @@ local function itemNameOf(itemId)
 end
 
 -- questId -> { id, name } for a quest-starting item currently in the bags.
-local function heldStarters()
-    local map = {}
-    if not ensureItemStarts() or type(itemQuestByItem) ~= "table" then
-        return map
+local function noteHeldItem(itemId)
+    local questId = itemQuestByItem[itemId]
+    local map = reuse.heldMap
+    if type(questId) ~= "number" or questId <= 0 or map[questId] then
+        return
     end
-    eachHeldItem(function(itemId)
-        local questId = itemQuestByItem[itemId]
-        if type(questId) == "number" and questId > 0 and not map[questId] then
-            map[questId] = { id = itemId, name = itemNameOf(itemId) }
-        end
-    end)
-    return map
+    local items = reuse.heldItems
+    local item = items[questId]
+    if not item then
+        item = {}
+        items[questId] = item
+    end
+    item.id = itemId
+    item.name = itemNameOf(itemId)
+    map[questId] = item
+end
+
+local function heldStarters()
+    if not reuse.heldMap then
+        reuse.heldMap = {}
+        reuse.heldItems = {}
+    end
+    clearReuse(reuse.heldMap)
+    if not ensureItemStarts() or type(itemQuestByItem) ~= "table" then
+        return reuse.heldMap
+    end
+    eachHeldItem(noteHeldItem)
+    return reuse.heldMap
 end
 
 local function stampHeld(held)
-    local ids = {}
+    local ids = reuse.heldIds
+    if not ids then
+        ids = {}
+        reuse.heldIds = ids
+    end
+    for i = #ids, 1, -1 do
+        ids[i] = nil
+    end
     for _, item in pairs(held) do
         if type(item) == "table" and type(item.id) == "number" then
             ids[#ids + 1] = item.id
@@ -3744,7 +3903,81 @@ local function continueBest(job)
     elseif job.scoreFar then
         meta.scoredFar = true
     end
+    JustLevelData.RememberDebug(job, done)
     return finishGuide(job.cacheKey, steps, meta)
+end
+
+-- The last slice, kept after the job is cleared so the debug line can still
+-- name the beam that just finished.
+function JustLevelData.RememberDebug(job, done)
+    if type(job) ~= "table" then
+        JustLevelData.routeDebug = nil
+        return
+    end
+    local solver = job.solver
+    local best
+    local width, filled, fillCount, nodes, beamCount
+    if type(solver) == "table" then
+        best = solver.best
+        if not best and type(solver.beam) == "table" then
+            best = solver.beam[1]
+        end
+        width = solver.width
+        if type(solver.fillAt) == "number" and type(solver.fills) == "table" then
+            filled = solver.fillAt - 1
+            if filled < 0 then
+                filled = 0
+            end
+            fillCount = #solver.fills
+        end
+        if type(solver.nodes) == "table" then
+            nodes = #solver.nodes
+        end
+        if type(solver.beam) == "table" then
+            beamCount = #solver.beam
+        end
+    end
+    local phase = job.phase
+    if type(solver) == "table" and type(solver.phase) == "string" then
+        phase = solver.phase
+    end
+    if job.phase == "scan" and type(job.scanNote) == "string" and job.scanNote ~= "" then
+        phase = job.scanNote
+    end
+    if type(job.weaveNote) == "string" and job.weaveNote ~= "" then
+        phase = job.weaveNote
+    end
+    JustLevelData.routeDebug = {
+        guide = job.guide,
+        phase = phase,
+        routing = not done,
+        beamWidth = width,
+        bestCost = best and best.cost,
+        filled = filled,
+        fillCount = fillCount,
+        nodes = nodes,
+        beamCount = beamCount,
+        playerLevel = job.playerLevel,
+    }
+end
+
+function JustLevelData.DebugState()
+    local src = JustLevelData.routeDebug
+    if type(src) ~= "table" then
+        return nil
+    end
+    return {
+        guide = src.guide,
+        phase = src.phase,
+        routing = src.routing,
+        beamWidth = src.beamWidth,
+        bestCost = src.bestCost,
+        filled = src.filled,
+        fillCount = src.fillCount,
+        nodes = src.nodes,
+        beamCount = src.beamCount,
+        playerLevel = src.playerLevel,
+    }
 end
 
 -- The scan has not finished. Keep the list already on screen.
@@ -3765,6 +3998,7 @@ local function continueRoute(job)
     if job.phase == "scan" and type(job.co) == "thread" then
         if coroutine.status(job.co) == "dead" then
             routeJob = nil
+            JustLevelData.RememberDebug(job, true)
             return finishGuide(job.cacheKey, {}, metaFor(job.guide, nil, "No quests in this level range.", job.playerLevel))
         end
         local budget, clock
@@ -3781,11 +4015,13 @@ local function continueRoute(job)
             error(err)
         end
         if job.phase ~= "score" then
+            JustLevelData.RememberDebug(job, false)
             return scanPreview(job)
         end
         if type(job.started) == "number" and type(clock) == "function" and type(budget) == "number" then
             local now = clock()
             if type(now) == "number" and (now - job.started) >= budget then
+                JustLevelData.RememberDebug(job, false)
                 return scanPreview(job)
             end
         end
@@ -4210,9 +4446,9 @@ function JustLevelData.Build(settings)
         return JustLevelGuides.DungeonsForQuest(questId, zone, parentZone(zone))
     end
 
-    -- Attunements still follow their checkbox. A dungeon quest is picked up
-    -- when its giver is already next to you, including when that instance
-    -- is not checked. Far givers stay off this route.
+    -- A dungeon quest, including the chain that leads to the door, is picked
+    -- up only when that instance is checked. The giver still has to be nearby.
+    -- Attunements follow their own checkbox. A world quest is not gated here.
     local function pickupAllowed(questId, dungeon)
         local attuneId = JustLevelGuides.AttuneIdForQuest(questId)
         if attuneId then
@@ -4220,6 +4456,12 @@ function JustLevelData.Build(settings)
                 attuneId = attuneId,
                 dungeonIds = dungeon and questDungeonIds(questId) or nil,
                 attunePickups = settings.attunePickups,
+                instancePickups = settings.instancePickups,
+            })
+        end
+        if dungeon or questOnDungeonPath(questId) then
+            return JustLevelFilter.AllowInstancePickup({
+                dungeonIds = questDungeonIds(questId),
                 instancePickups = settings.instancePickups,
             })
         end
@@ -4360,9 +4602,9 @@ function JustLevelData.Build(settings)
                 local row = rows[i]
                 local level = catalogLevel(row)
                 local inWindow = JustLevelFilter.InLevelWindow(level, playerLevel, settings.levelsBelow, settings.levelsAbove)
-                -- Dungeon quests, and the chain that leads to the door, are
+                -- A checked dungeon, and the chain that leads to the door, is
                 -- kept once the required level is met. The quest level is
-                -- when you run the instance.
+                -- when you run the instance. The checkbox is applied on add.
                 if inWindow or questOnDungeonPath(row.id) then
                     considerAvailable(row.id)
                 end
@@ -4372,8 +4614,8 @@ function JustLevelData.Build(settings)
     end
     -- Questie's available list hides a grey quest, a breadcrumb it has not
     -- drawn, and a chain it filed under the dungeon. Down the Scarlet Path is
-    -- one of those while you are standing on Brother Anton. The nearby filter
-    -- still drops a giver that is not already next to you.
+    -- one of those while you are standing on Brother Anton with the monastery
+    -- checked. The nearby filter still drops a giver that is not next to you.
     if set then
         local rows = questIndex(tick)
         if rows then
@@ -4402,7 +4644,10 @@ function JustLevelData.Build(settings)
                 local level = questLevelOf(questId)
                 if passesLevel(questId, level, playerLevel, settings, true) then
                     local forDungeon = questIsDungeon(questId) or heldForDungeon(questId)
-                    activate[#activate + 1] = useStarterStep(questId, name, level, bagStarters[questId], forDungeon)
+                    local dungeonQuest = forDungeon or questOnDungeonPath(questId)
+                    if not dungeonQuest or pickupAllowed(questId, true) then
+                        activate[#activate + 1] = useStarterStep(questId, name, level, bagStarters[questId], forDungeon)
+                    end
                 end
             end
         end
@@ -4571,10 +4816,11 @@ function JustLevelData.Build(settings)
     for i = 1, #lookaheadPlans do
         frontier[#frontier + 1] = lookaheadPlans[i]
     end
-    -- Dungeon givers, including the chain that leads to the door, are picked
-    -- up while leveling only when you are already next to them. Brother Anton
-    -- is one of those. Opening that dungeon's guide is what walks you across
-    -- the world to start the rest of the chain.
+    -- A checked dungeon's givers, including the chain that leads to the door,
+    -- are picked up while leveling only when you are already next to them.
+    -- Brother Anton is one of those when Scarlet Monastery is selected.
+    -- Opening that dungeon's guide is what walks you across the world to
+    -- start the rest of the chain.
     frontier = JustLevelFilter.WithoutFarDungeonPickups(frontier, JustLevelFilter.NEAR_YARDS)
     optional = JustLevelFilter.WithoutFarDungeonPickups(optional, JustLevelFilter.NEAR_YARDS)
     local farPlans = {}

@@ -5,47 +5,21 @@ local TRUTHSEEKER = { map = 1456, x = 0.344, y = 0.469, where = "Sage Truthseeke
 local BENA = { map = 1456, x = 0.466, y = 0.332, where = "Bena Winterhoof" }
 
 -- The Platinum Discs, through the turn-in that awards the Thawpelt Sack.
-function JustLevelGuides.Discs(faction, done, logged)
-    faction = JustLevelGuides.SideOf(faction)
-    done = done or {}
-    logged = logged or {}
-    local follow = (faction == "Horde") and 2280 or 2279
-    local voucher = (faction == "Horde") and 2440 or 2439
-    if done[voucher] then
-        return {}
-    end
-    local steps = {}
-    local function add(step)
-        steps[#steps + 1] = step
-    end
-    local function got(questId)
-        return done[questId] or logged[questId]
-    end
-    if not got(follow) then
-        add(JustLevelGuides.Place("discs", "discs-touch", 2278, "The Platinum Discs",
-            "Uldaman's back door. In the Map Chamber, touch the Discs of Norgannon, hear the Stone Watcher, then touch them again",
-            "object", ULDAMAN, 47, 8200))
-    end
-    if not got(voucher) then
-        if faction == "Horde" then
-            add(JustLevelGuides.Place("discs", "discs-sage", 2280, "The Platinum Discs",
-                "Bring the miniature discs to Sage Truthseeker", "turnin", TRUTHSEEKER, 47, 5250))
-        else
-            add(JustLevelGuides.Place("discs", "discs-magellas", 2279, "The Platinum Discs",
-                "Bring the miniature discs to High Explorer Magellas", "turnin", MAGELLAS, 47, 5250))
-        end
-    end
-    if not done[voucher] then
-        if faction == "Horde" then
-            add(JustLevelGuides.Place("discs", "discs-bena", 2440, "The Platinum Discs",
-                "Turn the voucher in to Bena Winterhoof and take the Thawpelt Sack", "turnin", BENA, 47, 420))
-        else
-            add(JustLevelGuides.Place("discs", "discs-dinita", 2439, "The Platinum Discs",
-                "Turn the voucher in to Dinita Stonemantle and take the Thawpelt Sack", "turnin", DINITA, 47, 420))
-        end
-    end
-    return steps
-end
+local TOUCH = "Uldaman's back door. In the Map Chamber, touch the Discs of Norgannon, "
+    .. "hear the Stone Watcher, then touch them again"
+
+JustLevelGuides.Discs = JustLevelGuides.Chain("discs", { Alliance = 2439, Horde = 2440 }, {
+    { side = "Alliance", got = 2279, "discs-touch", 2278, "The Platinum Discs", TOUCH, "object", ULDAMAN, 47, 8200 },
+    { side = "Horde", got = 2280, "discs-touch", 2278, "The Platinum Discs", TOUCH, "object", ULDAMAN, 47, 8200 },
+    { side = "Alliance", got = 2439, "discs-magellas", 2279, "The Platinum Discs",
+        "Bring the miniature discs to High Explorer Magellas", "turnin", MAGELLAS, 47, 5250 },
+    { side = "Horde", got = 2440, "discs-sage", 2280, "The Platinum Discs",
+        "Bring the miniature discs to Sage Truthseeker", "turnin", TRUTHSEEKER, 47, 5250 },
+    { side = "Alliance", done = 2439, "discs-dinita", 2439, "The Platinum Discs",
+        "Turn the voucher in to Dinita Stonemantle and take the Thawpelt Sack", "turnin", DINITA, 47, 420 },
+    { side = "Horde", done = 2440, "discs-bena", 2440, "The Platinum Discs",
+        "Turn the voucher in to Bena Winterhoof and take the Thawpelt Sack", "turnin", BENA, 47, 420 },
+})
 
 JustLevelGuides.DefineExtra({
     id = "discs",
