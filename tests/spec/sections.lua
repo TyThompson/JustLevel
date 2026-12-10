@@ -679,12 +679,15 @@ C_QuestLog = nil
 
 check("share stays hidden when you are not in a group", JustLevelFilter.CanShareQuest(true, false) == false)
 check("a missing group check does not hide a share the log allows", JustLevelFilter.CanShareQuest(true, nil) == true)
-check("a solid quest log keeps its background", JustLevelUI.BackdropAlpha(0.94, 0) == 0.94)
+check("a solid quest log keeps its background", JustLevelUI.BackdropAlpha(1, 0) == 1)
+check("a solid painted alpha stays opaque", JustLevelUI.BackdropAlpha(0.94, 0) == 0.94)
 check("halfway transparency halves the background", JustLevelUI.BackdropAlpha(1, 50) == 0.5)
 check("a clear quest log drops the background", JustLevelUI.BackdropAlpha(0.94, 100) == 0)
 check("transparency below zero stays solid", JustLevelUI.BackdropAlpha(0.8, -10) == 0.8)
 check("transparency above 100 is clear", JustLevelUI.BackdropAlpha(0.8, 140) == 0)
 check("a missing transparency is solid", JustLevelUI.BackdropAlpha(0.95) == 0.95)
+check("backdrop alpha above one is clamped", JustLevelUI.BackdropAlpha(1.4, 0) == 1)
+check("backdrop alpha below zero is clamped", JustLevelUI.BackdropAlpha(-0.2, 0) == 0)
 check("a typed transparency is clamped", JustLevelUI.ClampTransparency("40") == 40 and JustLevelUI.ClampTransparency(140) == 100 and JustLevelUI.ClampTransparency(-4) == 0)
 check("a blank transparency is ignored", JustLevelUI.ClampTransparency("") == nil and JustLevelUI.ClampTransparency("nope") == nil)
 check("a quest title keeps its name when levels are off", JustLevelUI.QuestTitle("Gather Boar Meat", 5, false) == "Gather Boar Meat")
@@ -757,6 +760,11 @@ local goldR, goldG, goldB = JustLevelUI.ThemeColor("gold")
 check("gold matches the old header color", goldR == 1 and goldG == 0.82 and goldB == 0)
 local washR = JustLevelUI.ThemeWash("gold")
 check("the gold tab wash stays dark", washR > 0.15 and washR < 0.25)
+local paneR, paneG, paneB = JustLevelUI.ThemePaneWash("gold")
+check("the gold pane wash is lighter than near-black", paneR > 0.2 and paneR < 0.35 and paneG > 0.15 and paneB > 0.1)
+local rowR = JustLevelUI.ThemeRowWash("gold", false)
+local rowHotR = JustLevelUI.ThemeRowWash("gold", true)
+check("row wash sits above the pane fill", rowR > paneR and rowHotR > rowR)
 local classThemes = { "warrior", "paladin", "hunter", "rogue", "priest", "shaman", "mage", "warlock", "druid" }
 local classThemeOk = true
 for i = 1, #classThemes do
