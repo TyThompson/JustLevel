@@ -7357,7 +7357,7 @@ do
         local autoLabel = sectionUnder(avoidHint, "Automation")
         local grab = placeCheck(autoLabel, "Grab recommended quests", "autoGrab", -4, CHECK_NUDGE)
         local complete = placeCheck(grab, "Complete recommended quests", "autoComplete", -2)
-        local autoHint = hintUnder(complete, "Grab accepts a recommended pickup when its window opens. Complete turns a recommended quest in once it is ready. A reward with several choices waits for you.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
+        local autoHint = hintUnder(complete, "Grab accepts a recommended pickup when its window opens. Complete turns a recommended quest in once it is ready. A reward with several choices waits for you. Ctrl, Shift, or Alt leaves that accept or complete for you.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
         return autoHint
     end
 

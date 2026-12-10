@@ -2536,9 +2536,9 @@ addSlash({ "grab", "complete" }, function(rest, command)
         JustLevelUI.SyncOptions()
     end
     if command == "grab" then
-        say(JustLevelDB.autoGrab and "Recommended pickups are accepted when their window opens. A quest item in your bags is used first." or "Recommended pickups wait for you.")
+        say(JustLevelDB.autoGrab and "Recommended pickups are accepted when their window opens. A quest item in your bags is used first. Ctrl, Shift, or Alt leaves the accept for you." or "Recommended pickups wait for you.")
     else
-        say(JustLevelDB.autoComplete and "Recommended turn-ins complete when their window opens." or "Recommended turn-ins wait for you.")
+        say(JustLevelDB.autoComplete and "Recommended turn-ins complete when their window opens. Ctrl, Shift, or Alt leaves the complete for you." or "Recommended turn-ins wait for you.")
     end
 end)
 
@@ -2782,7 +2782,8 @@ end
 -- Automation only touches a quest the open guide is recommending.
 -- Grab uses a quest item in your bags, then accepts that pickup when its
 -- window is open. Complete turns a ready quest in. A reward with several
--- choices stays on screen.
+-- choices stays on screen. Ctrl, Shift, or Alt leaves that accept and that
+-- complete for the player.
 local autoTried = {}
 local actionTried = {}
 local automating = false
@@ -2923,6 +2924,20 @@ local function questIsWanted(questId, title, wanted)
     return JustLevelFilter.PickOffered({ { questId = questId, title = title, index = 1 } }, wanted) ~= nil
 end
 
+-- A held Ctrl, Shift, or Alt skips accept and complete.
+local function questModifierHeld()
+    if type(IsControlKeyDown) == "function" and IsControlKeyDown() then
+        return true
+    end
+    if type(IsShiftKeyDown) == "function" and IsShiftKeyDown() then
+        return true
+    end
+    if type(IsAltKeyDown) == "function" and IsAltKeyDown() then
+        return true
+    end
+    return false
+end
+
 local function considerAutomation(event)
     if automating or not JustLevelDB then
         return
@@ -2941,6 +2956,7 @@ local function considerAutomation(event)
         return
     end
     local grab, complete = JustLevelFilter.RecommendedLists(JustLevel.steps)
+    local handsOff = questModifierHeld()
     automating = true
     if event == "GOSSIP_SHOW" or event == "QUEST_GREETING" then
         local api = event == "QUEST_GREETING" and "greeting" or nil
@@ -2952,7 +2968,7 @@ local function considerAutomation(event)
             active, api = gossipOffers("active")
             available = gossipOffers("available")
         end
-        if completeOn then
+        if completeOn and not handsOff then
             local picked = JustLevelFilter.PickOffered(untriedOffers(active), complete)
             if picked then
                 selectOffer("active", api, picked)
@@ -2960,13 +2976,13 @@ local function considerAutomation(event)
                 return
             end
         end
-        if grabOn then
+        if grabOn and not handsOff then
             local picked = JustLevelFilter.PickOffered(untriedOffers(available), grab)
             if picked then
                 selectOffer("available", api, picked)
             end
         end
-    elseif event == "QUEST_DETAIL" and grabOn then
+    elseif event == "QUEST_DETAIL" and grabOn and not handsOff then
         local questId, title = openQuestIdentity()
         local key = offerKey({ questId = questId, title = title })
         key = key and ("detail:" .. key)
@@ -2974,7 +2990,7 @@ local function considerAutomation(event)
             actionTried[key] = true
             pcall(AcceptQuest)
         end
-    elseif event == "QUEST_PROGRESS" and completeOn then
+    elseif event == "QUEST_PROGRESS" and completeOn and not handsOff then
         local questId, title = openQuestIdentity()
         local key = offerKey({ questId = questId, title = title })
         key = key and ("progress:" .. key)
@@ -2987,7 +3003,7 @@ local function considerAutomation(event)
             actionTried[key] = true
             pcall(CompleteQuest)
         end
-    elseif event == "QUEST_COMPLETE" and completeOn then
+    elseif event == "QUEST_COMPLETE" and completeOn and not handsOff then
         local questId, title = openQuestIdentity()
         local key = offerKey({ questId = questId, title = title })
         key = key and ("reward:" .. key)
@@ -3014,6 +3030,9 @@ considerHeldStarter = function()
         return
     end
     if InCombatLockdown and InCombatLockdown() then
+        return
+    end
+    if questModifierHeld() then
         return
     end
     local step = JustLevelFilter.StarterToActivate(JustLevel.steps)
