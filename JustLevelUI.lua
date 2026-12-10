@@ -50,20 +50,17 @@ local card = {
         garland = {},
         garlandCount = 24,
         tree = nil,
-        marquee = nil,
-        marqueeText = nil,
-        marqueeX = 0,
         santa = nil,
         shakeX = 0,
         shakeY = 0,
         lastLeft = nil,
         lastBottom = nil,
-        -- Xmas decor: lights live in the Happy Holidays band under the tabs.
-        -- The guide blurb subtitle is gone for every theme, so the quest list
-        -- starts higher; decor only reserves the holiday band.
-        holidayTop = -30,
+        -- Xmas decor stacks under the tabs: Santa on top, lights below him.
+        -- The guide blurb subtitle is gone for every theme.
+        santaTop = -30,
+        lightTop = -54,
         holidayHeight = 26,
-        questTop = -60,
+        questTop = -84,
         questTopPlain = -32,
     },
 }
@@ -640,8 +637,8 @@ JustLevelUI.THEMES = {
     { id = "warlock", label = "Warlock", r = 0.58, g = 0.51, b = 0.79 },
     { id = "druid", label = "Druid", r = 1, g = 0.49, b = 0.04 },
     -- Festive seasonal picks. Chrome uses the swatch color; Xmas overlays add
-    -- lights, a tree, presents, and a Happy Holidays marquee. Snowy Xmas keeps
-    -- those and adds snowfall; plain Snowy is snowfall only.
+    -- Santa above a garland of lights, plus a tree and presents. Snowy Xmas
+    -- keeps those and adds snowfall; plain Snowy is snowfall only.
     { id = "xmas", label = "Xmas", r = 0.78, g = 0.16, b = 0.22 },
     { id = "snowyxmas", label = "Snowy Xmas", r = 0.55, g = 0.78, b = 0.72 },
     { id = "snowy", label = "Snowy", r = 0.82, g = 0.9, b = 0.96 },
@@ -847,7 +844,7 @@ function JustLevelUI.FestiveMode(id)
     return nil
 end
 
--- Lights, tree, presents, and the Happy Holidays marquee (not plain Snowy).
+-- Santa, lights, tree, and presents (not plain Snowy).
 function JustLevelUI.FestiveHasDecor(mode)
     mode = mode or (card.festive and card.festive.mode)
     return mode == "xmas" or mode == "snowyxmas"
@@ -1117,36 +1114,20 @@ function JustLevelUI.FestiveEnsureHost()
     snow:Hide()
     festive.snow = snow
 
-    -- Holiday band under the tabs: Happy Holidays marquee with lights around it.
-    local lightBar = CreateFrame("Frame", "JustLevelFestiveLights", host)
-    lightBar:SetHeight(festive.holidayHeight)
-    lightBar:SetPoint("TOPLEFT", host, "TOPLEFT", 0, festive.holidayTop)
-    lightBar:SetPoint("TOPRIGHT", host, "TOPRIGHT", 0, festive.holidayTop)
-    lightBar:SetFrameLevel(base + 8)
-    lightBar:EnableMouse(false)
-    festive.lightBar = lightBar
-
-    local marquee = CreateFrame("Frame", "JustLevelFestiveMarquee", lightBar)
-    marquee:SetPoint("TOPLEFT", lightBar, "TOPLEFT", 10, -4)
-    marquee:SetPoint("BOTTOMRIGHT", lightBar, "BOTTOMRIGHT", -10, 2)
-    marquee:EnableMouse(false)
-    if marquee.SetClipsChildren then
-        marquee:SetClipsChildren(true)
-    end
-    local marqueeText = marquee:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
-    marqueeText:SetJustifyH("LEFT")
-    marqueeText:SetText("Happy Holidays!     Happy Holidays!     Happy Holidays!     ")
-    marqueeText:SetTextColor(0.95, 0.78, 0.35)
-    marqueeText:SetPoint("LEFT", marquee, "LEFT", 0, 0)
-    festive.marquee = marquee
-    festive.marqueeText = marqueeText
-    festive.marqueeX = 0
-
+    -- Santa rides under the tabs; the light garland sits on its own row below.
     festive.santa = JustLevelUI.FestiveMakeSanta(host)
     if festive.santa then
         festive.santa:SetFrameLevel(base + 12)
         festive.santa:Hide()
     end
+
+    local lightBar = CreateFrame("Frame", "JustLevelFestiveLights", host)
+    lightBar:SetHeight(festive.holidayHeight)
+    lightBar:SetPoint("TOPLEFT", host, "TOPLEFT", 0, festive.lightTop)
+    lightBar:SetPoint("TOPRIGHT", host, "TOPRIGHT", 0, festive.lightTop)
+    lightBar:SetFrameLevel(base + 8)
+    lightBar:EnableMouse(false)
+    festive.lightBar = lightBar
 
     local giftBar = CreateFrame("Frame", "JustLevelFestiveGifts", host)
     giftBar:SetHeight(22)
@@ -1250,7 +1231,7 @@ function JustLevelUI.ClearGuideSubtitle()
     end
 end
 
--- Santa sits under the Leveling tab when that tab is visible.
+-- Santa sits on the top festive row under the Leveling tab when visible.
 function JustLevelUI.FestiveLayoutSanta()
     local festive = card.festive
     if not festive.santa then
@@ -1268,43 +1249,40 @@ function JustLevelUI.FestiveLayoutSanta()
             break
         end
     end
-    if not tab then
+    festive.santa:ClearAllPoints()
+    if tab then
+        festive.santa:SetPoint("TOP", tab, "BOTTOM", 0, 2)
+    elseif festive.host then
+        festive.santa:SetPoint("TOPLEFT", festive.host, "TOPLEFT", 10, festive.santaTop)
+    else
         festive.santa:Hide()
         return
     end
-    festive.santa:ClearAllPoints()
-    festive.santa:SetPoint("TOP", tab, "BOTTOM", 0, 1)
     festive.santa:Show()
 end
 
--- Holiday band (lights + Happy Holidays) while Xmas decor is on. Plain Snowy
--- keeps the tighter quest-list top with no holiday strip.
+-- Stack Santa above the light garland while Xmas decor is on. Plain Snowy
+-- keeps the tighter quest-list top with no festive strip.
 function JustLevelUI.FestiveLayoutHeader()
     local festive = card.festive
     JustLevelUI.ClearGuideSubtitle()
     local decor = JustLevelUI.FestiveHasDecor(festive.mode)
     if decor then
+        JustLevelUI.FestiveLayoutSanta()
         if festive.lightBar and festive.host then
             festive.lightBar:ClearAllPoints()
             festive.lightBar:SetHeight(festive.holidayHeight)
-            festive.lightBar:SetPoint("TOPLEFT", festive.host, "TOPLEFT", 0, festive.holidayTop)
-            festive.lightBar:SetPoint("TOPRIGHT", festive.host, "TOPRIGHT", 0, festive.holidayTop)
+            festive.lightBar:SetPoint("TOPLEFT", festive.host, "TOPLEFT", 0, festive.lightTop)
+            festive.lightBar:SetPoint("TOPRIGHT", festive.host, "TOPRIGHT", 0, festive.lightTop)
             festive.lightBar:Show()
-        end
-        if festive.marquee then
-            festive.marquee:Show()
         end
         if festive.giftBar then
             festive.giftBar:Show()
         end
         JustLevelUI.FestiveLayoutLights()
-        JustLevelUI.FestiveLayoutSanta()
     else
         if festive.lightBar then
             festive.lightBar:Hide()
-        end
-        if festive.marquee then
-            festive.marquee:Hide()
         end
         if festive.giftBar then
             festive.giftBar:Hide()
@@ -1515,26 +1493,6 @@ function JustLevelUI.TickFestive(_, delta)
                 local trail = 0.25 + 0.35 * (0.5 + 0.5 * math.sin(clock * 3.1))
                 JustLevelUI.FillSwatch(santa.dustTrail, 0.95, 0.78, 0.28, trail)
             end
-        end
-
-        if festive.marquee and festive.marqueeText and festive.marquee:IsShown() then
-            festive.marqueeX = (festive.marqueeX or 0) - 26 * delta
-            local textWidth = 160
-            if festive.marqueeText.GetStringWidth then
-                textWidth = festive.marqueeText:GetStringWidth() or textWidth
-            end
-            -- Three copies in the string; wrap by one third for a seamless loop.
-            local loop = textWidth / 3
-            if loop < 40 then
-                loop = 120
-            end
-            while festive.marqueeX <= -loop do
-                festive.marqueeX = festive.marqueeX + loop
-            end
-            festive.marqueeText:ClearAllPoints()
-            festive.marqueeText:SetPoint("LEFT", festive.marquee, "LEFT", festive.marqueeX, 0)
-            local pulse = 0.75 + 0.2 * math.sin(clock * 1.4)
-            festive.marqueeText:SetTextColor(0.95, 0.72 + 0.1 * pulse, 0.28 + 0.08 * pulse)
         end
 
         for i = 1, festive.lightCount do
@@ -8816,7 +8774,7 @@ do
             JustLevelUI.ApplyTheme()
         end)
         themeChoiceRefresh = themeRow.Refresh
-        local themeHint = hintUnder(themeRow, "Colors the open tab, its close mark, and the + , gear, and close buttons at the top of the quest log. The Targets window uses it for the title and the names. Class colors are free picks; you are not locked to your own class. Xmas wraps Happy Holidays in hanging lights with Santa under Leveling, plus a small tree and presents; Snowy Xmas keeps those and adds snowfall; Snowy is snowfall only.", 0, -2)
+        local themeHint = hintUnder(themeRow, "Colors the open tab, its close mark, and the + , gear, and close buttons at the top of the quest log. The Targets window uses it for the title and the names. Class colors are free picks; you are not locked to your own class. Xmas puts Santa under Leveling with hanging lights below him, plus a small tree and presents; Snowy Xmas keeps those and adds snowfall; Snowy is snowfall only.", 0, -2)
 
         local levelCheck = placeCheck(themeHint, "Show quest level on tasks", "showQuestLevel", -8, CHECK_NUDGE)
         local levelHint = hintUnder(levelCheck, "Appends the quest level in parentheses after each task name, like Gather Boar Meat (5). An elite quest adds a plus, like The Legend of Stalvan (19)+.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
