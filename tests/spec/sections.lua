@@ -851,7 +851,9 @@ check("santa sleigh has rudolph leading in front", (function()
     return ui:find("JustLevelUI.FestiveMakeSanta", 1, true) ~= nil
         and ui:find("JustLevelUI.FestiveMakeDeer", 1, true) ~= nil
         and ui:find("santa.rudolph", 1, true) ~= nil
-        and ui:find('guideId == "dynamic"', 1, true) ~= nil
+        and ui:find("santa.leadRope", 1, true) ~= nil
+        and ui:find("santaLoopX", 1, true) ~= nil
+        and ui:find("santaLoopSpeed", 1, true) ~= nil
         and ui:find("FestiveLayoutSanta", 1, true) ~= nil
 end)())
 check("the guide subtitle stays cleared for every theme", (function()

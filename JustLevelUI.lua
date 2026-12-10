@@ -51,6 +51,9 @@ local card = {
         garlandCount = 24,
         tree = nil,
         santa = nil,
+        santaLoopX = nil,
+        -- Slow cruise across the festive strip under the tabs (px/sec).
+        santaLoopSpeed = 22,
         shakeX = 0,
         shakeY = 0,
         lastLeft = nil,
@@ -993,7 +996,8 @@ function JustLevelUI.FestiveMakeDeer(parent, x, y, rudolph)
 end
 
 -- Mockup-style team: magic dust, red sleigh + Santa, golden reins, two deer
--- with Rudolph leading on the right (facing the fly direction).
+-- with Rudolph leading on the right (facing the fly direction), plus a short
+-- rope from the team deer to lead Rudolph.
 function JustLevelUI.FestiveMakeSanta(parent)
     if not parent or not parent.CreateTexture or type(CreateFrame) ~= "function" then
         return nil
@@ -1081,13 +1085,21 @@ function JustLevelUI.FestiveMakeSanta(parent)
     reinBack:SetPoint("LEFT", sleigh, "RIGHT", 0, 2)
     JustLevelUI.FillSwatch(reinBack, 0.92, 0.78, 0.28, 0.95)
     local reinFront = santa:CreateTexture(nil, "ARTWORK")
-    reinFront:SetSize(8, 1)
+    reinFront:SetHeight(1)
     reinFront:SetPoint("LEFT", reinBack, "RIGHT", 0, 0)
     JustLevelUI.FillSwatch(reinFront, 0.95, 0.82, 0.32, 0.95)
 
     -- Facing right: second deer mid-team, Rudolph leading at the front.
     santa.deer = JustLevelUI.FestiveMakeDeer(santa, 46, 2, false)
     santa.rudolph = JustLevelUI.FestiveMakeDeer(santa, 60, 2, true)
+    -- Stretch the forward rein into the team deer, then a short rope to Rudolph.
+    reinFront:SetPoint("RIGHT", santa.deer, "LEFT", 1, 3)
+    local leadRope = santa:CreateTexture(nil, "ARTWORK")
+    leadRope:SetHeight(1)
+    leadRope:SetPoint("LEFT", santa.deer, "RIGHT", -1, 3)
+    leadRope:SetPoint("RIGHT", santa.rudolph, "LEFT", 1, 3)
+    JustLevelUI.FillSwatch(leadRope, 0.58, 0.38, 0.18, 0.96)
+    santa.leadRope = leadRope
     santa.baseY = 0
     return santa
 end
@@ -1231,33 +1243,21 @@ function JustLevelUI.ClearGuideSubtitle()
     end
 end
 
--- Santa sits on the top festive row under the Leveling tab when visible.
+-- Santa cruises the festive strip under the tabs (loop X is advanced in tick).
 function JustLevelUI.FestiveLayoutSanta()
     local festive = card.festive
     if not festive.santa then
         return
     end
-    if not JustLevelUI.FestiveHasDecor(festive.mode) then
+    if not JustLevelUI.FestiveHasDecor(festive.mode) or not festive.host then
         festive.santa:Hide()
         return
     end
-    local tab
-    for i = 1, #tabButtons do
-        local button = tabButtons[i]
-        if button and button.guideId == "dynamic" and button.IsShown and button:IsShown() then
-            tab = button
-            break
-        end
+    if type(festive.santaLoopX) ~= "number" then
+        festive.santaLoopX = 8
     end
     festive.santa:ClearAllPoints()
-    if tab then
-        festive.santa:SetPoint("TOP", tab, "BOTTOM", 0, 2)
-    elseif festive.host then
-        festive.santa:SetPoint("TOPLEFT", festive.host, "TOPLEFT", 10, festive.santaTop)
-    else
-        festive.santa:Hide()
-        return
-    end
+    festive.santa:SetPoint("TOPLEFT", festive.host, "TOPLEFT", festive.santaLoopX, festive.santaTop)
     festive.santa:Show()
 end
 
@@ -1451,21 +1451,21 @@ function JustLevelUI.TickFestive(_, delta)
         end
 
         local santa = festive.santa
-        if santa and santa:IsShown() then
-            -- Gentle sleigh bob; reindeer alternate hop like the mockup gallop.
+        if santa and santa:IsShown() and festive.host then
+            -- Slow rightward loop across the strip under the tabs, with a gentle bob.
             local bob = math.sin(clock * 2.4) * 2
-            local tab
-            for i = 1, #tabButtons do
-                local button = tabButtons[i]
-                if button and button.guideId == "dynamic" and button.IsShown and button:IsShown() then
-                    tab = button
-                    break
-                end
+            local santaW = santa:GetWidth() or 78
+            local trackW = festive.host:GetWidth() or 240
+            local speed = festive.santaLoopSpeed or 22
+            if type(festive.santaLoopX) ~= "number" then
+                festive.santaLoopX = -santaW
             end
-            if tab then
-                santa:ClearAllPoints()
-                santa:SetPoint("TOP", tab, "BOTTOM", 0, 1 + bob)
+            festive.santaLoopX = festive.santaLoopX + speed * delta
+            if festive.santaLoopX > trackW then
+                festive.santaLoopX = -santaW
             end
+            santa:ClearAllPoints()
+            santa:SetPoint("TOPLEFT", festive.host, "TOPLEFT", festive.santaLoopX, festive.santaTop + bob)
             if santa.deer then
                 local hop = math.sin(clock * 8.4) * 1.5
                 santa.deer:ClearAllPoints()
@@ -8774,7 +8774,7 @@ do
             JustLevelUI.ApplyTheme()
         end)
         themeChoiceRefresh = themeRow.Refresh
-        local themeHint = hintUnder(themeRow, "Colors the open tab, its close mark, and the + , gear, and close buttons at the top of the quest log. The Targets window uses it for the title and the names. Class colors are free picks; you are not locked to your own class. Xmas puts Santa under Leveling with hanging lights below him, plus a small tree and presents; Snowy Xmas keeps those and adds snowfall; Snowy is snowfall only.", 0, -2)
+        local themeHint = hintUnder(themeRow, "Colors the open tab, its close mark, and the + , gear, and close buttons at the top of the quest log. The Targets window uses it for the title and the names. Class colors are free picks; you are not locked to your own class. Xmas sends Santa looping slowly under the tabs with hanging lights below, plus a small tree and presents; Snowy Xmas keeps those and adds snowfall; Snowy is snowfall only.", 0, -2)
 
         local levelCheck = placeCheck(themeHint, "Show quest level on tasks", "showQuestLevel", -8, CHECK_NUDGE)
         local levelHint = hintUnder(levelCheck, "Appends the quest level in parentheses after each task name, like Gather Boar Meat (5). An elite quest adds a plus, like The Legend of Stalvan (19)+.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
