@@ -17,12 +17,6 @@ JustLevelData = JustLevelData or {}
 local guideGeneration = 0
 local guideCache = {}
 local guideCacheCount = 0
-local availableGrouped
-local availableGroupedSet
-local availableGroupedGeneration = -1
-local rowGrouped
-local rowGroupedSource
-local rowGroupedReady = false
 local parentCache = {}
 local routeJob
 local areaToUiCache
@@ -51,9 +45,6 @@ function JustLevelData.Invalidate()
     guideGeneration = guideGeneration + 1
     guideCache = {}
     guideCacheCount = 0
-    availableGrouped = nil
-    availableGroupedSet = nil
-    availableGroupedGeneration = -1
     parentCache = {}
     routeJob = nil
     areaToUiCache = nil
@@ -63,9 +54,6 @@ function JustLevelData.Invalidate()
     workCache = {}
     claimMemo = {}
     pickupCache = {}
-    rowGrouped = nil
-    rowGroupedSource = nil
-    rowGroupedReady = false
     -- uiMap / full-world spawn expansions stay valid for the session. Clearing
     -- them on every rescore made checking pickups decode the same giver lists
     -- again after each quest log change. Local-prefer pins are cheap to redo
@@ -3485,49 +3473,6 @@ local function heldForDungeon(questId)
         end
     end
     return false
-end
-
-local function entriesFromSet(set)
-    local entries = {}
-    for questId in pairs(set) do
-        if type(questId) == "number" then
-            entries[#entries + 1] = questEntry(questId, questZone(questId))
-        end
-    end
-    return entries
-end
-
-local function availableByDungeon(set)
-    local indexed = ensureItemStarts()
-    if availableGrouped and availableGroupedSet == set and availableGroupedGeneration == guideGeneration and Zone() and indexed then
-        return availableGrouped
-    end
-    local grouped = JustLevelGuides.QuestsByDungeon(entriesFromSet(set))
-    if Zone() and indexed then
-        availableGrouped = grouped
-        availableGroupedSet = set
-        availableGroupedGeneration = guideGeneration
-    end
-    return grouped
-end
-
-local function rowsByDungeon(rows)
-    local indexed = ensureItemStarts()
-    if rowGrouped and rowGroupedSource == rows and rowGroupedReady and Zone() and indexed then
-        return rowGrouped
-    end
-    local entries = {}
-    for i = 1, #rows do
-        local row = rows[i]
-        entries[i] = questEntry(row.id, row.zone)
-    end
-    local grouped = JustLevelGuides.QuestsByDungeon(entries)
-    if Zone() and indexed then
-        rowGrouped = grouped
-        rowGroupedSource = rows
-        rowGroupedReady = true
-    end
-    return grouped
 end
 
 -- Open quest-log objectives, or an empty list when every one is finished.
