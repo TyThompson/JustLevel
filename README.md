@@ -129,6 +129,7 @@ Options live under Options → AddOns → JustLevel, or `/jl options`. Scroll th
 - **Grab recommended quests** and **Complete recommended quests** start off.
 - Grab accepts a recommended pickup when its window opens. A quest item in your bags that starts a quest in the level window is used first, and that quest is accepted.
 - Complete turns a recommended quest in once it is ready. A reward with more than one choice waits for you.
+- Ctrl, Shift, or Alt leaves that accept or complete for you.
 
 ### Pathing
 
