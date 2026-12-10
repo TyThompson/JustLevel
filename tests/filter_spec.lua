@@ -17,6 +17,7 @@ local specs = {
     "sections",
     "routing",
     "toc",
+    "version",
     "gamepad",
     "path",
     "data",
