@@ -3637,6 +3637,49 @@ function JustLevelFilter.SplitQuest(quest, limit)
     return questFromStops(quest, nearStops), questFromStops(quest, farStops)
 end
 
+-- A walk scores stops inside NEAR_YARDS. When none of them are that close,
+-- the nearest farther stops are scored instead. An empty frontier finishes
+-- the search at cost 0, and the yard list is what gets shown.
+function JustLevelFilter.ScoreFrontier(frontier, farPlans)
+    if type(frontier) ~= "table" then
+        frontier = {}
+    end
+    if type(farPlans) ~= "table" then
+        farPlans = {}
+    end
+    if frontier[1] or not farPlans[1] then
+        return frontier, farPlans
+    end
+    return farPlans, {}
+end
+
+-- The list paint measures the pin and every spawn. Visit them here so the
+-- scan can yield between map reads. A finished list then finds those pins
+-- already placed.
+function JustLevelFilter.VisitPins(step, visit)
+    if type(step) ~= "table" or type(visit) ~= "function" then
+        return 0
+    end
+    local seen = 0
+    local function one(pin)
+        if type(pin) ~= "table" then
+            return
+        end
+        seen = seen + 1
+        visit(pin)
+    end
+    one(step)
+    local places = step.places
+    if type(places) == "table" then
+        for i = 1, #places do
+            if places[i] ~= step then
+                one(places[i])
+            end
+        end
+    end
+    return seen
+end
+
 -- Cheap order for stops the pathing addon is not scoring. Chain order stays,
 -- and a follow-up stays behind the turn-in that unlocks it. A stop outside
 -- the zone `origin` is in pays `taxYards` on top of its distance.
