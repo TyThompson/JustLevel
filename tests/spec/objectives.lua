@@ -200,9 +200,11 @@ check("a turn-in is not a kill",
     JustLevelFilter.SkullMark("target", "McBride", { kind = "turnin", targets = { { name = "McBride" } } }, nil, true, false, false) == nil)
 check("a finished kill is not marked",
     JustLevelFilter.SkullMark("target", "Boar", { kind = "kill", targets = { { name = "Boar" } }, progress = { cur = 8, max = 8 } }, nil, true, false, false) == nil)
-local meatStep = { key = "q:item", kind = "item", questId = 3, targets = { { name = "Boar" } }, progress = { cur = 0, max = 5 } }
-check("a collect mob of the current step is marked",
-    JustLevelFilter.SkullMark("mouseover", "Boar", meatStep, { meatStep }, true, false, false) == 8)
+local meatStep = { key = "q:item", kind = "item", questId = 381, targets = { { name = "Scarlet Convert" } }, progress = { cur = 0, max = 10 } }
+check("a collect step is not an open kill",
+    JustLevelFilter.SkullMark("target", "Scarlet Convert", meatStep, { meatStep }, true, false, false) == nil)
+check("a skipped kill is not open",
+    JustLevelFilter.SkullMark("target", "Boar", { kind = "kill", skipped = true, targets = { { name = "Boar" } }, progress = { cur = 1, max = 8 } }, nil, true, false, false) == nil)
 local pendingKill = { key = "q:kill", kind = "kill", questId = 9, targets = { { name = "Boar" } }, progress = { cur = 0, max = 5 } }
 check("a kill waiting on its pickup is not marked",
     JustLevelFilter.SkullMark("target", "Boar", pendingKill, { pendingKill, { kind = "pickup", questId = 9 } }, true, false, false) == nil)
@@ -228,12 +230,22 @@ do
         and targetBranch:find("RefreshTargetState", 1, true)
         and not targetBranch:find("SetRaidTarget", 1, true)
         and not targetBranch:find("MarkKillSkull", 1, true))
+    local markBody = main:match("function JustLevel%.MarkKillSkull%(watch, step, steps%)(.-)\nfunction JustLevel%.MarkKillSkulls%(%)")
+    local setAt = markBody and markBody:find("SetRaidTarget(watch, icon)", 1, true)
+    local lockAt = markBody and markBody:find("skullCombatLocked()", 1, true)
     check("highlight and target set the skull from the watcher",
         main:find("function JustLevel.MarkKillSkulls()", 1, true)
         and main:find('JustLevel.MarkKillSkull("mouseover"', 1, true)
         and main:find('JustLevel.MarkKillSkull("target"', 1, true)
-        and main:find("SetRaidTarget(watch, icon)", 1, true)
+        and setAt
         and main:find("JustLevel.MarkKillSkulls()", 1, true))
+    check("the skull call waits until combat lockdown ends",
+        lockAt and setAt and lockAt < setAt
+        and markBody:find("skullWatch.pending = true", 1, true)
+        and markBody:find("skullWatch.pending = true", 1, true) < setAt)
+    local regen = main:match('event == "PLAYER_REGEN_ENABLED" then(.-)\n        return')
+    check("leaving combat applies a skull that combat blocked",
+        regen and regen:find("skullWatch.pending", 1, true) and regen:find("MarkKillSkulls()", 1, true))
     check("a target click still writes the secure macro",
         ui:find('button:SetScript("PreClick"', 1, true) ~= nil
         and ui:find("killPressMacro", 1, true) ~= nil

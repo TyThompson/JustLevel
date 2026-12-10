@@ -1787,8 +1787,8 @@ end
 
 -- Raid icon 8, the skull. Highlight ("mouseover") and the current target
 -- ("target") both ask for it. The mob has to be a living hostile named by
--- the current step, and that step has to be an open kill or collect camp.
--- A later step, a friendly, a corpse, a player, and a camp still waiting on
+-- the current step, and that step has to be an open kill. A collect camp,
+-- a later step, a friendly, a corpse, a player, and a camp still waiting on
 -- its pickup return nil so they are left unmarked.
 function JustLevelFilter.SkullMark(watch, name, step, steps, attackable, dead, player)
     if watch ~= "mouseover" and watch ~= "target" then
@@ -1804,7 +1804,7 @@ function JustLevelFilter.SkullMark(watch, name, step, steps, attackable, dead, p
     if type(steps) == "table" then
         step = steps[1]
     end
-    if type(step) ~= "table" or not JustLevelFilter.IsMobCamp(step.kind) then
+    if type(step) ~= "table" or step.kind ~= "kill" then
         return nil
     end
     if not JustLevelFilter.StepNeedsTarget(step) then

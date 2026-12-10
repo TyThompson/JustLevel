@@ -1800,6 +1800,22 @@ local skullWatch = {
     target = {},
 }
 
+-- SetRaidTarget is protected while combat lockdown is up. A secret or
+-- unreadable answer counts as locked so the call is not attempted.
+local function skullCombatLocked()
+    if type(InCombatLockdown) ~= "function" then
+        return false
+    end
+    local ok, locked = pcall(InCombatLockdown)
+    if not ok then
+        return true
+    end
+    if canaccessvalue and not canaccessvalue(locked) then
+        return true
+    end
+    return locked and true or false
+end
+
 local function skullStepKey(step)
     if type(step) ~= "table" then
         return ""
@@ -1815,11 +1831,11 @@ local function skullStepKey(step)
         .. ":" .. tostring(cur) .. "/" .. tostring(max)
 end
 
--- Highlight and target both put the skull on the current kill objective.
--- SetRaidTarget from PLAYER_TARGET_CHANGED is tainted, because a world click
--- runs that event inside CameraOrSelectOrMoveStop. A timer started there
--- stays tainted and the client shows ADDON_ACTION_FORBIDDEN. This runs from
--- the load-time update, after that click has returned, and only out of combat.
+-- Highlight and target both put the skull on the current open kill.
+-- SetRaidTarget is protected during combat lockdown, and a call then shows
+-- ADDON_ACTION_FORBIDDEN. Leave the body unstamped so the same mob is marked
+-- once combat ends. A world click also taints PLAYER_TARGET_CHANGED, so this
+-- stays on the load-time watcher.
 function JustLevel.MarkKillSkull(watch, step, steps)
     local seen = skullWatch[watch]
     if not seen then
@@ -1891,13 +1907,18 @@ function JustLevel.MarkKillSkull(watch, step, steps)
             end
         end
     end
+    if skullCombatLocked() then
+        skullWatch.pending = true
+        return false
+    end
     SetRaidTarget(watch, icon)
     seen.guid, seen.key, seen.attackable, seen.dead, seen.player = guid, key, attackable, dead, player
     return true
 end
 
 function JustLevel.MarkKillSkulls()
-    if InCombatLockdown and InCombatLockdown() then
+    if skullCombatLocked() then
+        skullWatch.pending = true
         return
     end
     if not JustLevelDB or not JustLevelDB.enabled or type(SetRaidTarget) ~= "function" then
@@ -1910,6 +1931,9 @@ function JustLevel.MarkKillSkulls()
     local step = steps and steps[1]
     JustLevel.MarkKillSkull("mouseover", step, steps)
     JustLevel.MarkKillSkull("target", step, steps)
+    if not skullCombatLocked() then
+        skullWatch.pending = nil
+    end
 end
 
 -- Portraits are remembered for the whole account. A later character, or the
@@ -3288,6 +3312,11 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         end
         if JustLevelUI.RefreshKillWindow then
             JustLevelUI.RefreshKillWindow()
+        end
+        -- Combat blocked the skull. The body was left unstamped, so this
+        -- applies it now that SetRaidTarget is allowed again.
+        if skullWatch.pending then
+            JustLevel.MarkKillSkulls()
         end
         return
     end
