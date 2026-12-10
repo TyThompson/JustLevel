@@ -1,0 +1,250 @@
+-- Travel times and walking.
+
+function checkTravel()
+    JustLevelTravel.Reset()
+    local previousStub = LibStub
+    local previousMap = C_Map
+    local previousVector = CreateVector2D
+    local previousFind = EasyFind
+    local hbdCalls = { zone = 0 }
+    local hbd = {
+        GetWorldCoordinatesFromZone = function(_, x, y, map)
+            hbdCalls.zone = hbdCalls.zone + 1
+            if map == 9001 then
+                return nil
+            end
+            if map == 1429 then
+                return 1000 + (x or 0) * 1000, 2000 + (y or 0) * 1000, 0
+            end
+            return nil
+        end,
+        GetZoneDistance = function()
+            error("zone distance")
+        end,
+    }
+    LibStub = function(name, silent)
+        if name == "HereBeDragons-2.0" then
+            return hbd
+        end
+        if silent then
+            return nil
+        end
+        error("missing " .. tostring(name))
+    end
+    local stormwind = { map = 1453, x = 0.663, y = 0.627, wx = -8840.6, wy = 489.7, continent = 0 }
+    local westfall = { map = 1436, x = 0.566, y = 0.527, wx = -10628.9, wy = 1036.7, continent = 0 }
+    local walked = JustLevelTravel.Seconds(stormwind, westfall, { speed = 7 })
+    local known = { ids = { [2] = true, [4] = true }, names = {} }
+    local flown = JustLevelTravel.Seconds(stormwind, westfall, {
+        speed = 7,
+        faction = "Alliance",
+        class = "WARRIOR",
+        known = known,
+    })
+    check("a walk is world yards over run speed", walked and math.abs(walked - (JustLevelFlights.FlightSeconds(stormwind, westfall) * 32 / 7)) < 0.05)
+    local previousSpeed = GetUnitSpeed
+    local previousAccess = canaccessvalue
+    GetUnitSpeed = function()
+        return 14
+    end
+    canaccessvalue = function()
+        return false
+    end
+    local secretWalk = JustLevelTravel.Seconds(stormwind, westfall, { faction = "Alliance" })
+    check("a secret run speed stays the standing rate", JustLevelTravel.RunSpeed() == 7)
+    check("a secret run speed still scores the walk", secretWalk and walked and math.abs(secretWalk - walked) < 0.05)
+    canaccessvalue = function()
+        error("unreadable")
+    end
+    check("a speed check that throws stays the standing rate", JustLevelTravel.RunSpeed() == 7)
+    canaccessvalue = function()
+        return true
+    end
+    check("a readable mount speed replaces the standing rate", JustLevelTravel.RunSpeed() == 14)
+    GetUnitSpeed = function()
+        return 0
+    end
+    check("standing still keeps the run rate", JustLevelTravel.RunSpeed() == 7)
+    canaccessvalue = nil
+    GetUnitSpeed = function()
+        error("tainted")
+    end
+    check("a failed speed read stays the standing rate", JustLevelTravel.RunSpeed() == 7)
+    GetUnitSpeed = function()
+        return 14
+    end
+    check("a plain speed is used when the client has no secret check", JustLevelTravel.RunSpeed() == 14)
+    GetUnitSpeed = previousSpeed
+    canaccessvalue = previousAccess
+    local townBoat = {
+        kind = "boat",
+        faction = "Alliance",
+        sec = 0,
+        wait = 0,
+        from = { m = 1453, wx = 0, wy = 0, ci = 0, x = 0.5, y = 0.5 },
+        to = { m = 1453, wx = 10, wy = 0, ci = 0, x = 0.51, y = 0.5 },
+    }
+    EasyFind = { _ns = { GPSData = { edges = { townBoat } } } }
+    local squareFrom = { map = 1453, x = 0.50, y = 0.50, wx = 0, wy = 0, continent = 0 }
+    local squareTo = { map = 1453, x = 0.51, y = 0.50, wx = 10, wy = 0, continent = 0 }
+    local acrossTheSquare = JustLevelTravel.Seconds(squareFrom, squareTo, {
+        speed = 7,
+        faction = "Alliance",
+        known = known,
+    })
+    check("a hop across town stays a walk", acrossTheSquare and math.abs(acrossTheSquare - (10 / 7)) < 0.001)
+    EasyFind = previousFind
+    check("a known flight beats the walk", flown and walked and flown < walked - 1)
+    check("the flight is the taxi time between those roosts", flown and math.abs(flown - 78) < 0.05)
+    local hordeOnly = JustLevelTravel.Seconds(stormwind, westfall, {
+        speed = 7,
+        faction = "Horde",
+        known = known,
+    })
+    check("another faction does not take this flight", hordeOnly and math.abs(hordeOnly - walked) < 0.05)
+
+    local elwynnA = { map = 1429, x = 0.2, y = 0.4 }
+    local elwynnB = { map = 1429, x = 0.5, y = 0.4 }
+    C_Map = nil
+    CreateVector2D = nil
+    JustLevelTravel.Reset()
+    hbdCalls.zone = 0
+    local pinSeconds = JustLevelTravel.Seconds(elwynnA, elwynnB, { speed = 7 })
+    check("here be dragons places a zone pin", hbdCalls.zone >= 2 and pinSeconds and math.abs(pinSeconds - (300 / 7)) < 0.001)
+    check("zone distance is not the score", pinSeconds ~= nil)
+
+    C_Map = {
+        GetWorldPosFromMapPos = function(_, vec)
+            return 7, { x = (vec.x or 0) * 100, y = (vec.y or 0) * 100 }
+        end,
+    }
+    CreateVector2D = function(x, y)
+        return { x = x, y = y }
+    end
+    JustLevelTravel.Reset()
+    local customA = { map = 9001, x = 0.1, y = 0.2 }
+    local customB = { map = 9001, x = 0.4, y = 0.2 }
+    local customSeconds = JustLevelTravel.Seconds(customA, customB, { speed = 7 })
+    check("a custom map falls back to the client", customSeconds and math.abs(customSeconds - (30 / 7)) < 0.001)
+
+    -- Coldridge is next to the character. HereBeDragons reports that pin as the
+    -- long walk and Ironforge as the short one. The row uses the client, so the
+    -- route has to as well.
+    hbd.GetWorldCoordinatesFromZone = function(_, _, _, map)
+        hbdCalls.zone = hbdCalls.zone + 1
+        if map == 1426 then
+            return 9000, 9000, 0
+        end
+        if map == 1455 then
+            return 3100, 7400, 0
+        end
+        if map == 9001 then
+            return nil
+        end
+        if map == 1429 then
+            return 1000, 2000, 0
+        end
+        return nil
+    end
+    C_Map = {
+        GetWorldPosFromMapPos = function(map, vec)
+            local x = vec and vec.x or 0
+            local y = vec and vec.y or 0
+            if map == 1426 then
+                return 0, { x = x * 10000, y = y * 10000 }
+            end
+            if map == 1455 then
+                return 0, { x = 8000, y = 8000 }
+            end
+            return 7, { x = x * 100, y = y * 100 }
+        end,
+    }
+    JustLevelTravel.Reset()
+    local coldridge = { map = 1426, x = 0.30, y = 0.74, wx = 3000, wy = 7400, continent = 0 }
+    local besideYou = { map = 1426, x = 0.3018, y = 0.74 }
+    local ironforge = { map = 1455, x = 0.55, y = 0.48 }
+    local besideYards = JustLevelTravel.Yards(coldridge, besideYou)
+    local ironYards = JustLevelTravel.Yards(coldridge, ironforge)
+    check("the quest beside you stays closer than Ironforge",
+        besideYards and ironYards and besideYards < 50 and ironYards > 1000 and besideYards < ironYards)
+    local besideSeconds = JustLevelTravel.Seconds(coldridge, besideYou, { speed = 7 })
+    local ironSeconds = JustLevelTravel.Seconds(coldridge, ironforge, { speed = 7 })
+    check("the walk to the quest beside you is the shorter one",
+        besideSeconds and ironSeconds and besideSeconds < ironSeconds)
+    local giver = JustLevelFilter.ClosestPlace({
+        { map = 1455, x = 0.55, y = 0.48 },
+        { map = 1426, x = 0.3018, y = 0.74 },
+    }, { map = 9999, x = 0.5, y = 0.5, wx = 3000, wy = 7400, continent = 0 })
+    check("the nearest giver wins when an earlier spawn is across the world",
+        giver and giver.map == 1426)
+    local sameMap = JustLevelFilter.ClosestPlace({
+        { map = 1426, x = 0.90, y = 0.90 },
+        { map = 1426, x = 0.3018, y = 0.74 },
+    }, coldridge)
+    check("a same-map giver still prefers the pin you are standing on",
+        sameMap and sameMap.x == 0.3018)
+
+    local east = { map = 9101, x = 0.5, y = 0.5, wx = 0, wy = 0, continent = 0 }
+    local west = { map = 9102, x = 0.5, y = 0.5, wx = 500, wy = 0, continent = 1 }
+    local blocked = JustLevelTravel.Seconds(east, west, { speed = 7, faction = "Alliance" })
+    check("a continent gap is not a straight walk", blocked == JustLevelTravel.CROSS_SECONDS)
+    EasyFind = {
+        _ns = {
+            GPSData = {
+                edges = {
+                    {
+                        kind = "boat",
+                        faction = "Alliance",
+                        sec = 40,
+                        wait = 20,
+                        from = { m = 9101, wx = 0, wy = 0, ci = 0 },
+                        to = { m = 9102, wx = 500, wy = 0, ci = 1 },
+                    },
+                    {
+                        kind = "boat",
+                        faction = "Alliance",
+                        sec = 90,
+                        wait = 20,
+                        from = { m = 9102, wx = 500, wy = 0, ci = 1 },
+                        to = { m = 9101, wx = 0, wy = 0, ci = 0 },
+                    },
+                },
+            },
+        },
+    }
+    local over = JustLevelTravel.Seconds(east, west, { speed = 7, faction = "Alliance" })
+    local back = JustLevelTravel.Seconds(west, east, { speed = 7, faction = "Alliance" })
+    check("an easyfind boat replaces the continent gap", over == 40 + 20 + JustLevelTravel.LOAD_SECONDS)
+    check("the boat back is not the same ride", back == 90 + 20 + JustLevelTravel.LOAD_SECONDS and back ~= over)
+    local hordeBoat = JustLevelTravel.Seconds(east, west, { speed = 7, faction = "Horde" })
+    check("the other faction waits on its own boat", hordeBoat == JustLevelTravel.CROSS_SECONDS)
+
+    local together = JustLevelFilter.PlanRoute({
+        {
+            questId = 1,
+            inLog = true,
+            ready = true,
+            turnin = { questId = 1, kind = "turnin", map = 1429, x = 0.2, y = 0.2, wx = 0, wy = 0, continent = 0 },
+        },
+        {
+            questId = 2,
+            inLog = true,
+            ready = true,
+            turnin = { questId = 2, kind = "turnin", map = 1429, x = 0.21, y = 0.2, wx = 40, wy = 0, continent = 0 },
+        },
+    }, { map = 1429, x = 0, y = 0, wx = -200, wy = 0, continent = 0 }, function(from, to)
+        local yards = JustLevelTravel.Yards(from, to)
+        if yards then
+            return yards / 7
+        end
+        return 2400
+    end)
+    check("turn-ins inside the hub radius stay one stop apart in cost", together and #together == 2)
+
+    LibStub = previousStub
+    C_Map = previousMap
+    CreateVector2D = previousVector
+    EasyFind = previousFind
+    JustLevelTravel.Reset()
+end
+checkTravel()

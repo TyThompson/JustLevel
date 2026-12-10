@@ -1,0 +1,369 @@
+-- Guide tabs, the guide list, search, and Extra icons.
+
+local freshTabs, freshActive = JustLevelGuides.NormalizeTabs(nil, nil)
+check("first run opens dynamic", sameList(freshTabs, { "dynamic" }) and freshActive == "dynamic")
+
+local keptTabs, keptActive = JustLevelGuides.NormalizeTabs(nil, "sleepingbag")
+check("saved guide becomes the first tab", sameList(keptTabs, { "sleepingbag" }) and keptActive == "sleepingbag")
+
+local cleaned, cleanedActive = JustLevelGuides.NormalizeTabs(
+    { "knapsack", "nope", "knapsack", "sleepingbag" },
+    "missing"
+)
+check("tabs drop unknown ids and duplicates", sameList(cleaned, { "knapsack", "sleepingbag" }) and cleanedActive == "knapsack")
+
+local sweep = { guide = "dungeon", tabs = { "dungeon", "sleepingbag" }, dungeonPickups = false }
+JustLevelGuides.MigrateSaved(sweep)
+check("a saved dungeon quests guide becomes the pickup setting",
+    sweep.dungeonPickups == true and sweep.guide == "dynamic" and sameList(sweep.tabs, { "dynamic", "sleepingbag" }))
+
+local beside = { guide = "rfc", tabs = { "rfc", "dungeon" }, dungeonPickups = false }
+JustLevelGuides.MigrateSaved(beside)
+check("a dungeon quests tab turns pickups on",
+    beside.dungeonPickups == true and beside.guide == "rfc" and sameList(beside.tabs, { "rfc", "dynamic" }))
+
+local untouched = { guide = "dynamic", tabs = { "dynamic" }, dungeonPickups = false }
+JustLevelGuides.MigrateSaved(untouched)
+check("a dynamic route keeps its pickup setting",
+    untouched.dungeonPickups == false and untouched.guide == "dynamic" and sameList(untouched.tabs, { "dynamic" }))
+
+local bagTabs, bagActive = JustLevelGuides.NormalizeTabs({ "knapsack", "nope" }, "knapsack")
+check("a bag chain stays open as a tab", sameList(bagTabs, { "knapsack" }) and bagActive == "knapsack")
+
+local closed, closedActive = JustLevelGuides.NormalizeTabs({}, "dynamic")
+check("closing every tab stays empty", #closed == 0 and closedActive == nil)
+
+do
+local shared = { guide = "sleepingbag", tabs = { "sleepingbag", "knapsack" } }
+check("a guide list waits until a character is known", not JustLevelGuides.UseCharacterGuides(shared))
+check("an unknown character shows Leveling", sameList(shared.tabs, { "dynamic" }) and shared.guide == "dynamic")
+check("an unknown character does not claim the shared list", shared.guidesClaimed ~= true)
+JustLevelGuides.UseCharacterGuides(shared)
+check("looking again still leaves the shared list for the first character", shared.guidesClaimed ~= true)
+JustLevelGuides.UseCharacterGuides(shared, "Main")
+check("the first character keeps the guides that used to be shared",
+    shared.guide == "sleepingbag" and sameList(shared.tabs, { "sleepingbag", "knapsack" }) and shared.guidesClaimed == true and shared.legacyGuideTabs == nil)
+JustLevelGuides.UseCharacterGuides(shared, "Alt")
+check("another character starts on Leveling", shared.guide == "dynamic" and sameList(shared.tabs, { "dynamic" }))
+shared.tabs[#shared.tabs + 1] = "discs"
+shared.guide = "discs"
+JustLevelGuides.StoreCharacter(shared)
+JustLevelGuides.UseCharacterGuides(shared, "Main")
+check("opening a guide on one character leaves the other character's tabs",
+    shared.guide == "sleepingbag" and sameList(shared.tabs, { "sleepingbag", "knapsack" }))
+JustLevelGuides.UseCharacterGuides(shared, "Alt")
+check("the character who opened a guide keeps it", shared.guide == "discs" and sameList(shared.tabs, { "dynamic", "discs" }))
+
+local owned = {
+    guide = "rfc",
+    tabs = { "rfc" },
+    characterGuides = true,
+    guidesClaimed = true,
+    characters = {
+        Alt = { tabs = { "knapsack" }, guide = "knapsack" },
+    },
+}
+JustLevelGuides.UseCharacterGuides(owned, "Alt")
+check("a saved character keeps their own guides", owned.guide == "knapsack" and sameList(owned.tabs, { "knapsack" }))
+JustLevelGuides.UseCharacterGuides(owned, "New")
+check("a new character does not inherit another character's guides", owned.guide == "dynamic" and sameList(owned.tabs, { "dynamic" }))
+JustLevelGuides.UseCharacterGuides(owned, "Alt")
+check("the saved character still has their guides", owned.guide == "knapsack" and sameList(owned.tabs, { "knapsack" }))
+
+local fresh = {}
+JustLevelGuides.UseCharacterGuides(fresh, "One")
+check("a first character with nothing saved opens Leveling", fresh.guide == "dynamic" and sameList(fresh.tabs, { "dynamic" }))
+fresh.tabs[#fresh.tabs + 1] = "sleepingbag"
+fresh.guide = "sleepingbag"
+JustLevelGuides.StoreCharacter(fresh)
+JustLevelGuides.UseCharacterGuides(fresh, "Two")
+check("a second new character stays on Leveling", fresh.guide == "dynamic" and sameList(fresh.tabs, { "dynamic" }))
+JustLevelGuides.UseCharacterGuides(fresh, "One")
+check("the first character still has the guide they opened", fresh.guide == "sleepingbag" and sameList(fresh.tabs, { "dynamic", "sleepingbag" }))
+
+local shut = { tabs = {}, guide = "dynamic" }
+JustLevelGuides.UseCharacterGuides(shut, "Main")
+check("a character who closed every tab stays closed", #shut.tabs == 0 and shut.guide == nil)
+JustLevelGuides.UseCharacterGuides(shut, "Alt")
+check("a closed list is not how the next character starts", shut.guide == "dynamic" and sameList(shut.tabs, { "dynamic" }))
+JustLevelGuides.UseCharacterGuides(shut, "Main")
+check("the character who closed every tab is still closed", #shut.tabs == 0 and shut.guide == nil)
+
+local legacyDungeon = { guide = "dungeon", tabs = { "dungeon", "sleepingbag" }, dungeonPickups = false }
+JustLevelGuides.UseCharacterGuides(legacyDungeon, "Main")
+check("the character who claims an old dungeon tab gets Leveling",
+    legacyDungeon.dungeonPickups == true and legacyDungeon.guide == "dynamic" and sameList(legacyDungeon.tabs, { "dynamic", "sleepingbag" }))
+JustLevelGuides.UseCharacterGuides(legacyDungeon, "Alt")
+check("the next character does not inherit that old dungeon tab",
+    legacyDungeon.guide == "dynamic" and sameList(legacyDungeon.tabs, { "dynamic" }))
+end
+
+do
+local skipDb = {}
+check("skip waits until a character is known",
+    not JustLevelGuides.UseCharacterGuides(skipDb) and JustLevelGuides.CharacterSkip(skipDb) == nil)
+JustLevelGuides.UseCharacterGuides(skipDb, "Main")
+local mainSkip = JustLevelGuides.CharacterSkip(skipDb)
+check("a character starts with no skipped quests", type(mainSkip) == "table" and next(mainSkip) == nil)
+JustLevelFilter.SetQuestSkipped(mainSkip, 10, "10:kill", true)
+check("skipping writes onto that character",
+    skipDb.characters.Main.skip == mainSkip and mainSkip[10] == true and mainSkip["10:kill"] == true)
+JustLevelGuides.UseCharacterGuides(skipDb, "Alt")
+local altSkip = JustLevelGuides.CharacterSkip(skipDb)
+check("another character starts with their own skips", altSkip and altSkip ~= mainSkip and next(altSkip) == nil)
+JustLevelFilter.SetQuestSkipped(altSkip, 20, "20:turnin", true)
+JustLevelGuides.UseCharacterGuides(skipDb, "Main")
+local again = JustLevelGuides.CharacterSkip(skipDb)
+check("a character keeps the quests they skipped", again == mainSkip and again[10] == true and again[20] == nil)
+check("the other character still has their skip", skipDb.characters.Alt.skip[20] == true and skipDb.characters.Alt.skip[10] == nil)
+local junk = { [2] = true, ["2:kill"] = 1, bad = false, [0] = true, [""] = true }
+skipDb.characters.Main.skip = junk
+local cleaned = JustLevelGuides.CharacterSkip(skipDb)
+check("loading a character cleans the saved skips",
+    cleaned == junk and cleaned[2] == true and cleaned["2:kill"] == true and cleaned.bad == nil and cleaned[0] == nil and cleaned[""] == nil)
+local mainFile = io.open("JustLevel.lua", "r")
+local mainText = mainFile:read("*a")
+mainFile:close()
+local defaultsBody = mainText:match("local function copyDefaults%(%)\n(.-)\nlocal function say%(")
+check("login binds this character's skips",
+    defaultsBody and defaultsBody:find("JustLevelGuides.CharacterSkip(JustLevelDB)", 1, true)
+    and defaultsBody:find("JustLevel.skip = savedSkip", 1, true))
+end
+
+local allRows = JustLevelGuides.Query("")
+local guideRows = 0
+for i = 1, #allRows do
+    if allRows[i].kind == "guide" then
+        guideRows = guideRows + 1
+    end
+end
+check("empty search lists every guide", guideRows == #JustLevelGuides.LIST and allRows[1].kind == "header")
+
+local bagRows = JustLevelGuides.Query("bag")
+local foundSleeping = false
+for i = 1, #bagRows do
+    if bagRows[i].guide and bagRows[i].guide.id == "sleepingbag" then
+        foundSleeping = true
+    end
+end
+check("search finds the sleeping bag in Extra", foundSleeping and bagRows[1].kind == "header" and bagRows[1].text == "Extra")
+
+local noneRows = JustLevelGuides.Query("zzzz")
+check("search can miss", #noneRows == 0)
+
+local function checkProfessionFolders()
+    local function guidesUntilHeader(rows, header)
+        local names = {}
+        local started
+        for i = 1, #rows do
+            local row = rows[i]
+            if not started then
+                if row.kind == "header" and row.text == header then
+                    started = row
+                end
+            elseif row.kind == "header" then
+                break
+            elseif row.kind == "guide" then
+                names[#names + 1] = row.guide.name
+            end
+        end
+        return names, started
+    end
+
+    local function hasName(list, name)
+        for i = 1, #list do
+            if list[i] == name then
+                return true
+            end
+        end
+        return false
+    end
+
+    local learned = {
+        professions = {
+            Alchemy = { name = "Alchemy", rank = 60, maxRank = 75, active = true },
+            Cooking = { name = "Cooking", rank = 20, maxRank = 75, active = true },
+            Mining = { name = "Mining", rank = 40, maxRank = 75, active = false },
+            Enchanting = { name = "Enchanting", rank = 300, maxRank = 300, active = true },
+        },
+    }
+    local tree = JustLevelGuides.Query("", learned)
+    local activeNames, profHeader = guidesUntilHeader(tree, "Professions")
+    local inactiveNames, inactiveHeader = guidesUntilHeader(tree, "Inactive")
+    local completedNames = guidesUntilHeader(tree, "Completed")
+    check("learned professions are listed by name", profHeader and profHeader.open and activeNames[1] == "Alchemy" and activeNames[2] == "Cooking" and #activeNames == 2)
+    check("inactive starts closed", inactiveHeader and not inactiveHeader.open and inactiveHeader.depth == 1 and #inactiveNames == 0)
+    check("a maxed profession is listed under Completed", hasName(completedNames, "Enchanting") and not hasName(activeNames, "Enchanting"))
+
+    local opened = JustLevelGuides.Query("", learned, nil, { ["Professions/Inactive"] = true })
+    local openedInactive = guidesUntilHeader(opened, "Inactive")
+    check("inactive holds the other professions", openedInactive[1] == "Blacksmithing" and hasName(openedInactive, "Mining") and hasName(openedInactive, "First Aid") and not hasName(openedInactive, "Alchemy") and not hasName(openedInactive, "Cooking") and not hasName(openedInactive, "Enchanting") and #openedInactive == 9)
+
+    local alchemyRow, miningRow, smithRow
+    for i = 1, #opened do
+        local row = opened[i]
+        if row.guide and row.guide.name == "Alchemy" then
+            alchemyRow = row
+        elseif row.guide and row.guide.name == "Mining" then
+            miningRow = row
+        elseif row.guide and row.guide.name == "Blacksmithing" then
+            smithRow = row
+        end
+    end
+    check("profession rows use the profession name and rank", alchemyRow.guide.name == "Alchemy" and alchemyRow.depth == 1 and alchemyRow.blurb == "60 / 75" and miningRow.depth == 2 and miningRow.blurb == "40 / 75" and smithRow.blurb == "Learn it")
+
+    local searched = JustLevelGuides.Query("inact", learned)
+    local searchedNames, searchedHeader = guidesUntilHeader(searched, "Inactive")
+    check("searching inactive opens that folder", searchedHeader and searchedHeader.open and hasName(searchedNames, "Blacksmithing") and not hasName(guidesUntilHeader(searched, "Professions"), "Alchemy"))
+
+    local shut = JustLevelGuides.Query("", nil, nil, { Extra = false })
+    local sawBag, sawExtra = false, false
+    for i = 1, #shut do
+        if shut[i].kind == "header" and shut[i].text == "Extra" and shut[i].open == false then
+            sawExtra = true
+        end
+        if shut[i].guide and shut[i].guide.id == "sleepingbag" then
+            sawBag = true
+        end
+    end
+    check("a closed folder hides its guides", sawExtra and not sawBag)
+
+    local maxedProf = {
+        class = "WARRIOR",
+        race = "Human",
+        faction = "Alliance",
+        professions = {
+            Alchemy = { name = "Alchemy", rank = 300, maxRank = 300, active = true },
+            Cooking = { name = "Cooking", rank = 200, maxRank = 225, active = true },
+            Mining = { name = "Mining", rank = 300, maxRank = 300, active = false },
+        },
+    }
+    local maxedTree = JustLevelGuides.Query("", maxedProf, {})
+    local maxedActive = guidesUntilHeader(maxedTree, "Professions")
+    local maxedDone = guidesUntilHeader(maxedTree, "Completed")
+    check("a maxed profession leaves Professions", not hasName(maxedActive, "Alchemy") and hasName(maxedActive, "Cooking"))
+    check("a maxed profession is under Completed", hasName(maxedDone, "Alchemy") and hasName(maxedDone, "Mining"))
+    check("a finished profession card keeps Professions", JustLevelUI.GuideSection(JustLevelGuides.ById("prof-alchemy")) == "Professions")
+    local alchemyDoneRow
+    for i = 1, #maxedTree do
+        if maxedTree[i].guide and maxedTree[i].guide.id == "prof-alchemy" then
+            alchemyDoneRow = maxedTree[i]
+            break
+        end
+    end
+    check("a finished profession keeps its rank blurb", alchemyDoneRow and alchemyDoneRow.blurb == "300 / 300")
+    local alchemySearch = JustLevelGuides.Query("alchemy", maxedProf, {})
+    check("search finds a maxed profession under Completed",
+        alchemySearch[1].text == "Completed" and alchemySearch[2].guide.id == "prof-alchemy")
+
+    local profCount = 0
+    for i = 1, #JustLevelGuides.LIST do
+        local guide = JustLevelGuides.LIST[i]
+        if guide.profession then
+            profCount = profCount + 1
+            if guide.name ~= guide.profession or guide.name:find("Active", 1, true) or guide.name:find("Inactive", 1, true) then
+                profCount = -100
+            end
+        end
+    end
+    check("twelve professions and no active label", profCount == 12)
+
+    local iconCount = 0
+    local iconsOk = true
+    local seenIcon = {}
+    for i = 1, #JustLevelGuides.LIST do
+        local guide = JustLevelGuides.LIST[i]
+        if guide.profession then
+            local icon = JustLevelProfessions.Icon(guide.profession)
+            if guide.icon ~= icon or type(icon) ~= "string" or seenIcon[icon] then
+                iconsOk = false
+            else
+                iconCount = iconCount + 1
+                seenIcon[icon] = true
+            end
+        elseif guide.group ~= "Extra" and guide.group ~= "Attune" and guide.icon then
+            iconsOk = false
+        end
+    end
+    check("each profession guide carries its own icon", iconsOk and iconCount == 12)
+    check("profession icons are the spellbook textures",
+        JustLevelGuides.ById("prof-alchemy").icon == "Interface\\Icons\\Trade_Alchemy"
+        and JustLevelGuides.ById("prof-first-aid").icon == "Interface\\Icons\\Spell_Holy_SealOfSacrifice"
+        and JustLevelGuides.ById("prof-herbalism").icon == "Interface\\Icons\\Spell_Nature_NatureTouchGrow"
+        and JustLevelGuides.ById("prof-skinning").icon == "Interface\\Icons\\INV_Misc_Pelt_Wolf_01"
+        and JustLevelProfessions.Icon("Basket Weaving") == nil
+        and JustLevelGuides.ById("dynamic").icon == nil)
+    local scanned = JustLevelProfessions.Scan()
+    check("skill scan is empty outside the game", #scanned == 0)
+    check("a skill scan is reused until skills change", JustLevelProfessions.Scan() == scanned)
+    JustLevelProfessions.Invalidate()
+    check("dropping the skill cache reads them again", JustLevelProfessions.Scan() ~= scanned)
+end
+checkProfessionFolders()
+
+do
+    local expected = {
+        sleepingbag = { icon = "Interface\\Icons\\INV_Misc_Bag_BigBagofEnchantments", item = 211527 },
+        knapsack = { icon = "Interface\\Icons\\INV_Misc_Bag_19", item = 11324 },
+        discs = { icon = "Interface\\Icons\\INV_Misc_Bag_17", item = 9587 },
+        demon = { icon = "Interface\\Icons\\INV_Misc_Bag_13", item = 10959 },
+        redbag = { icon = "Interface\\Icons\\INV_Misc_Bag_22", item = 226697 },
+        post = { icon = "Interface\\Icons\\INV_Misc_Bag_18", item = 260307 },
+    }
+    local ok = true
+    local count = 0
+    for i = 1, #JustLevelGuides.LIST do
+        local guide = JustLevelGuides.LIST[i]
+        if guide.group == "Extra" then
+            count = count + 1
+            local want = expected[guide.id]
+            if not want or guide.icon ~= want.icon or guide.item ~= want.item then
+                ok = false
+            end
+        end
+    end
+    check("every Extra guide carries its reward item icon", ok and count == 6)
+    check("Extra icons are the reward item textures",
+        JustLevelGuides.ById("sleepingbag").icon == expected.sleepingbag.icon
+        and JustLevelGuides.ById("knapsack").icon == expected.knapsack.icon
+        and JustLevelGuides.ById("discs").icon == expected.discs.icon
+        and JustLevelGuides.ById("demon").icon == expected.demon.icon
+        and JustLevelGuides.ById("redbag").icon == expected.redbag.icon
+        and JustLevelGuides.ById("post").icon == expected.post.icon)
+    check("Extra guides name the reward item for the icon tooltip",
+        JustLevelGuides.ById("sleepingbag").item == 211527
+        and JustLevelGuides.ById("knapsack").item == 11324
+        and JustLevelGuides.ById("discs").item == 9587
+        and JustLevelGuides.ById("demon").item == 10959
+        and JustLevelGuides.ById("redbag").item == 226697
+        and JustLevelGuides.ById("post").item == 260307)
+    check("an Extra tab keeps room beside its icon",
+        JustLevelUI.TabWidth("Cozy Sleeping Bag", expected.sleepingbag.icon)
+            == JustLevelUI.TabWidth("Cozy Sleeping Bag") + 18)
+end
+
+function classGuides(player, text)
+    local rows = JustLevelGuides.Query(text, player)
+    local list = {}
+    for i = 1, #rows do
+        if rows[i].kind == "guide" and rows[i].guide.class then
+            list[#list + 1] = rows[i].guide
+        end
+    end
+    return list
+end
+
+local hidden = classGuides(nil, "")
+check("class chains stay hidden until a character is known", #hidden == 0)
+
+human = { class = "WARRIOR", race = "Human", faction = "Alliance" }
+orc = { class = "WARRIOR", race = "Orc", faction = "Horde" }
+local warriorGuides = classGuides(human, "")
+local foreign = false
+for i = 1, #warriorGuides do
+    if warriorGuides[i].class ~= "WARRIOR" then
+        foreign = true
+    end
+end
+check("a human warrior gets warrior chains", #warriorGuides > 0 and not foreign)
+check("a mage does not get warrior chains", #classGuides({ class = "MAGE", race = "Human", faction = "Alliance" }, "bartleby") == 0)

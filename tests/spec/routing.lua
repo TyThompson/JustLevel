@@ -1,0 +1,620 @@
+-- Route strategy, held objectives, and route stops.
+
+local function routeStrategyChecks()
+local function spot(id, kind, x)
+    return { questId = id, key = id .. ":" .. kind, kind = kind, map = 1, x = x, y = 0 }
+end
+local function logged(id, objX, turnX, ready)
+    local quest = { questId = id, inLog = true, ready = ready and true or false }
+    if not ready then
+        quest.objectives = { spot(id, "kill", objX) }
+    end
+    quest.turnin = spot(id, "turnin", turnX)
+    return quest
+end
+local here = { map = 1, x = 0, y = 0 }
+
+local scoredSkip = JustLevelFilter.PlanRoute({
+    {
+        questId = 1, inLog = true, skipped = true,
+        objectives = { spot(1, "kill", 0) },
+        turnin = spot(1, "turnin", 0),
+    },
+    logged(2, 5, 0, false),
+}, here, alongX)
+check("pathing ignores a skipped quest", #scoredSkip >= 1 and scoredSkip[1].questId == 2)
+
+check("a dungeon pauses routing", JustLevelFilter.PausesRouting("party"))
+check("a raid pauses routing", JustLevelFilter.PausesRouting("raid"))
+check("a battleground pauses routing", JustLevelFilter.PausesRouting("pvp"))
+check("the open world keeps routing", not JustLevelFilter.PausesRouting("none") and not JustLevelFilter.PausesRouting(nil))
+check("an arena keeps routing", not JustLevelFilter.PausesRouting("arena"))
+local collected = {
+    { questId = 1, kind = "item", objectiveDone = true },
+    { questId = 1, kind = "item", detail = "1/4 Wolf Meat" },
+    { questId = 1, kind = "turnin" },
+    { questId = 2, kind = "kill", objectiveDone = true, skipped = true },
+}
+local keptLog, droppedLog = JustLevelFilter.DropFinishedObjectives(collected)
+check("a collected objective leaves the quest log", droppedLog and #keptLog == 3 and keptLog[1].detail == "1/4 Wolf Meat" and keptLog[2].kind == "turnin")
+check("a skipped objective stays in the quest log", keptLog[3].skipped and keptLog[3].questId == 2)
+local droppedQuest, didDrop = JustLevelFilter.DropQuestSteps({
+    { questId = 1, kind = "kill", inLog = true },
+    { questId = 2, kind = "pickup" },
+    { questId = 1, kind = "kill", inLog = true, skipped = true },
+}, 1, "logged")
+check("turning a quest in drops its logged rows", didDrop and #droppedQuest == 2 and droppedQuest[1].questId == 2)
+check("a skipped row stays when the quest leaves the log", droppedQuest[2].skipped and droppedQuest[2].questId == 1)
+local shownLog = {
+    spot(1, "pickup", 0),
+    spot(2, "kill", 10),
+    spot(2, "turnin", 0),
+    { questId = 3, kind = "kill", skipped = true, map = 1, x = 0, y = 0 },
+}
+local acceptedStops = { spot(1, "kill", 4), spot(1, "turnin", 0) }
+acceptedStops[1].inLog = true
+acceptedStops[2].inLog = true
+local spliced = JustLevelFilter.SpliceLoggedQuest(shownLog, acceptedStops, here, alongX)
+local function atKind(list, id, kind)
+    for i = 1, #list do
+        if list[i].questId == id and list[i].kind == kind then
+            return i
+        end
+    end
+    return nil
+end
+check("accepting removes the pickup", atKind(spliced, 1, "pickup") == nil)
+check("the new objective is on the quest log", atKind(spliced, 1, "kill") ~= nil)
+check("the objective stays ahead of its turn-in", atKind(spliced, 1, "kill") < atKind(spliced, 1, "turnin"))
+check("the quest you already had stays", atKind(spliced, 2, "kill") ~= nil and atKind(spliced, 2, "turnin") ~= nil)
+check("a skipped quest stays at the bottom", spliced[#spliced].skipped and spliced[#spliced].questId == 3)
+local sameLog, stillThere = JustLevelFilter.DropFinishedObjectives(keptLog)
+check("an open objective stays in the quest log", not stillThere and sameLog == keptLog)
+local _, missingDrop = JustLevelFilter.DropFinishedObjectives(nil)
+check("a missing list drops nothing", missingDrop == false)
+check("scoring keeps eight steps at a time", JustLevelFilter.SCORE_STEPS == 8)
+check("a hub handoff waits five seconds", JustLevelFilter.HUB_PAUSE_SECONDS == 5)
+check("a finished recalculation waits five seconds", JustLevelFilter.RECALC_COOLDOWN_SECONDS == 5)
+check("nearby scoring stays inside 200 yards", JustLevelFilter.NEAR_YARDS == 200)
+
+local scorePool = {}
+for i = 1, 12 do
+    scorePool[i] = logged(100 + i, i * 10, i * 10 + 5, false)
+end
+local scored = JustLevelFilter.CapScoreQuests(scorePool, here, alongX, 8)
+local scoredStops = 0
+for i = 1, #scored do
+    scoredStops = scoredStops + 1 + #(scored[i].objectives or {})
+end
+check("the score cap keeps the nearest quests", scored[1].questId == 101 and scored[#scored].questId < 112)
+check("the score cap fills about eight stops", scoredStops >= 8 and scoredStops <= 10)
+check("a small score list is left alone", #JustLevelFilter.CapScoreQuests({ logged(1, 2, 3, false) }, here, alongX, 8) == 1)
+
+function checkCapHopPauses()
+    local hopPauses = 0
+    JustLevelFilter.CapScoreQuests(scorePool, here, alongX, 8, function()
+        hopPauses = hopPauses + 1
+    end)
+    check("the score cap pauses after each pathing hop", hopPauses == #scorePool)
+end
+checkCapHopPauses()
+
+local function yardStep(id, kind, yards)
+    local step = spot(id, kind, 0)
+    step.yards = yards
+    return step
+end
+local closeWork = {
+    questId = 1,
+    inLog = true,
+    objectives = { yardStep(1, "kill", 40) },
+    turnin = yardStep(1, "turnin", 800),
+}
+local nearQuest, farQuest = JustLevelFilter.SplitQuest(closeWork, 200)
+check("a nearby objective is scored", nearQuest and nearQuest.objectives and nearQuest.objectives[1].yards == 40 and not nearQuest.turnin)
+check("the far turn-in waits", farQuest and farQuest.ready and farQuest.turnin and farQuest.turnin.yards == 800 and not farQuest.objectives)
+local away = {
+    questId = 2,
+    inLog = true,
+    objectives = { yardStep(2, "kill", 500) },
+    turnin = yardStep(2, "turnin", 500),
+}
+local noneNear, allFar = JustLevelFilter.SplitQuest(away, 200)
+check("a far quest stays out of the nearby score", noneNear == nil and allFar == away)
+local whole = {
+    questId = 3,
+    inLog = true,
+    objectives = { yardStep(3, "kill", 20) },
+    turnin = yardStep(3, "turnin", 90),
+}
+local allNear, noFar = JustLevelFilter.SplitQuest(whole, 200)
+check("a quest inside 200 yards is scored whole", allNear == whole and noFar == nil)
+local parent = {
+    questId = 1,
+    inLog = true,
+    ready = true,
+    turnin = yardStep(1, "turnin", 400),
+}
+local follow = {
+    questId = 9,
+    afterQuest = 1,
+    start = yardStep(9, "pickup", 300),
+}
+local farOrder = JustLevelFilter.OrderByYards({ follow, parent })
+check("far quests wait in yard order behind the turn-in that unlocks them",
+    farOrder[1].questId == 1 and farOrder[1].kind == "turnin" and farOrder[2].questId == 9)
+check("beam width stays between 6 and 10",
+    JustLevelFilter.BeamWidth(1) == 6 and JustLevelFilter.BeamWidth(8) == 8 and JustLevelFilter.BeamWidth(40) == 10)
+
+local fresh = {
+    questId = 9,
+    start = spot(9, "pickup", 0),
+    objectives = { spot(9, "kill", 5), spot(9, "object", 8) },
+    turnin = spot(9, "turnin", 0),
+}
+local chain = JustLevelFilter.PlanRoute({ fresh }, here, alongX)
+check("a quest starts before its objectives", chain[1].kind == "pickup" and chain[2].kind == "kill" and chain[3].kind == "object")
+check("the turn-in is after the objectives", chain[4].kind == "turnin" and #chain == 4)
+
+local camp = { map = 1, x = 20, y = 0 }
+local beside = {
+    logged(1, nil, 0, true),
+    logged(2, 22, 0, false),
+}
+local leastCamp, leastSeconds, leastId = JustLevelFilter.PlanRoute(beside, camp, alongX)
+check("the best path stays for the kill", leastCamp[1].questId == 2 and leastId == "least" and leastSeconds < 300)
+
+local wrongWay = {
+    logged(1, nil, -5, true),
+    logged(2, 30, -5, false),
+    logged(3, 32, 30, false),
+}
+local area, areaSeconds, areaId = JustLevelFilter.PlanRoute(wrongWay, here, alongX)
+check("the best path does not cross the zone to turn in early",
+    areaId == "least" and area[1].questId == 2 and area[2].questId == 3 and area[3].kind == "turnin")
+check("the area route is the shorter one", areaSeconds == 690)
+
+local function secondsX(from, to)
+    if not from or not to or not from.x or not to.x then
+        return 2400
+    end
+    local dx = from.x - to.x
+    if dx < 0 then dx = -dx end
+    return dx * 10
+end
+local function taxedTravel(from, to)
+    return JustLevelFilter.TaxedSeconds(secondsX, 700, zoneParent, zoneKind)(from, to)
+end
+local home = { map = 1429, x = 0, y = 0 }
+local function readyTurn(id, map, x, yards)
+    return {
+        questId = id,
+        inLog = true,
+        ready = true,
+        turnin = { questId = id, key = id .. ":turnin", kind = "turnin", map = map, x = x, y = 0, yards = yards },
+    }
+end
+local plainLeave = JustLevelFilter.PlanRoute({
+    readyTurn(1, 1429, 8),
+    readyTurn(2, 1436, 1),
+}, home, secondsX)
+local stickyLeave = JustLevelFilter.PlanRoute({
+    readyTurn(1, 1429, 8),
+    readyTurn(2, 1436, 1),
+}, home, taxedTravel)
+check("without a tax the closer zone wins", plainLeave[1].questId == 2)
+check("a context switch tax keeps the route in this zone", stickyLeave[1].questId == 1)
+local bounce = {
+    questId = 3,
+    inLog = true,
+    objectives = { { questId = 3, kind = "kill", map = 1436, x = 1, y = 0 } },
+    turnin = { questId = 3, kind = "turnin", map = 1429, x = 2, y = 0 },
+}
+local _, bounceSeconds = JustLevelFilter.PlanRoute({ bounce }, home, taxedTravel)
+check("each zone change pays the tax", bounceSeconds == 220)
+local stayQuest = {
+    questId = 4,
+    inLog = true,
+    objectives = { { questId = 4, kind = "kill", map = 1429, x = 4, y = 0 } },
+    turnin = { questId = 4, kind = "turnin", map = 1429, x = 5, y = 0 },
+}
+local _, staySeconds = JustLevelFilter.PlanRoute({ stayQuest }, home, taxedTravel)
+check("staying in the zone skips the tax", staySeconds == 50)
+local farHome = readyTurn(1, 1429, 0, 180)
+local nearOther = readyTurn(2, 1436, 0, 100)
+local untaxedFar = JustLevelFilter.OrderByYards({ farHome, nearOther }, home)
+local taxedFar = JustLevelFilter.OrderByYards({ farHome, nearOther }, home, 700, zoneParent, zoneKind)
+check("far stops follow yards when the tax is off", untaxedFar[1].questId == 2)
+check("far stops pay the tax for leaving the zone", taxedFar[1].questId == 1)
+
+local mandatory = JustLevelFilter.PlanRoute({ logged(4, 30, 0, false) }, here, alongX)
+local woven = JustLevelFilter.SpliceQuestChains(mandatory, {
+    {
+        questId = 8,
+        start = spot(8, "pickup", 10),
+        objectives = { spot(8, "kill", 30) },
+        turnin = spot(8, "turnin", 0),
+    },
+}, here, alongX, 4)
+local function indexOf(path, id, kind)
+    for i = 1, #path do
+        if path[i].questId == id and path[i].kind == kind then
+            return i
+        end
+    end
+    return nil
+end
+local startAt = indexOf(woven, 8, "pickup")
+local objAt = indexOf(woven, 8, "kill")
+local handAt = indexOf(woven, 8, "turnin")
+local haveAt = indexOf(woven, 4, "kill")
+check("a pickup on the way is taken before its objective", startAt and objAt and startAt < objAt)
+check("the pickup turn-in stays after its objective", handAt and objAt and objAt < handAt)
+check("the pickup turn-in is not before the objective you already have", handAt and haveAt and haveAt < handAt)
+check("the giver is the first stop when it is on the way out", woven[1].kind == "pickup")
+
+function checkWeavePauses()
+    local pauses = 0
+    JustLevelFilter.SpliceQuestChains(mandatory, {
+        {
+            questId = 8,
+            start = spot(8, "pickup", 10),
+            objectives = { spot(8, "kill", 30) },
+            turnin = spot(8, "turnin", 0),
+        },
+    }, here, alongX, 4, nil, function()
+        pauses = pauses + 1
+    end)
+    check("weaving a pickup pauses between pathing hops", pauses > 0)
+end
+checkWeavePauses()
+
+local kept = JustLevelFilter.SpliceQuestChains(mandatory, {
+    {
+        questId = 7,
+        capSeconds = 45,
+        start = spot(7, "pickup", 100),
+        objectives = { spot(7, "kill", 100) },
+        turnin = spot(7, "turnin", 100),
+    },
+}, here, alongX, 4)
+check("a long detour is left out", #kept == #mandatory and indexOf(kept, 7, "pickup") == nil)
+
+local townPath = {}
+for i = 1, 8 do
+    townPath[i] = spot(1, "kill", i * 5)
+end
+local townQuests = {}
+for q = 1, 16 do
+    townQuests[q] = {
+        questId = 100 + q,
+        start = spot(100 + q, "pickup", q),
+        objectives = { spot(100 + q, "kill", q + 2) },
+        turnin = spot(100 + q, "turnin", q + 1),
+    }
+end
+local townCalls = 0
+local function countingTravel(from, to)
+    townCalls = townCalls + 1
+    return alongX(from, to)
+end
+local townWoven = JustLevelFilter.SpliceQuestChains(townPath, townQuests, here, countingTravel, 4)
+check("a town of pickups is woven in", #townWoven > #townPath)
+check("a town of pickups does not try every arrangement", townCalls < 12000)
+
+local chainMap = { [10] = 11, [11] = 12, [12] = 13, [13] = 14 }
+local look = JustLevelFilter.ChainLookahead({ 10 }, function(id)
+    return chainMap[id]
+end, function(id, depth)
+    return depth <= 3 and id ~= 14
+end, 3)
+check("lookahead stops at three turn-ins", #look == 3 and look[1].id == 11 and look[3].id == 13)
+check("lookahead records the parent link", look[2].from == 11 and look[2].depth == 2)
+check("lookahead allow can cut a chain early", (function()
+    for i = 1, #look do
+        if look[i].id == 14 then return false end
+    end
+    return true
+end)())
+
+local clustered = JustLevelFilter.ClusterObjectives({
+    spot(1, "kill", 0),
+    spot(2, "kill", 1),
+    spot(3, "kill", 20),
+    spot(4, "turnin", 0),
+}, alongX, 25)
+check("nearby objectives collapse into one stop", #clustered == 3)
+check("a turn-in is never clustered away", clustered[3].kind == "turnin" and clustered[3].questId == 4)
+check("the kept kill remembers the clustered quest", clustered[1].clustered and clustered[1].clustered[1] == 2)
+
+local tied = {
+    logged(1, 10, 0, false),
+    logged(2, 10, 0, false),
+}
+tied[1].nextChain = 99
+tied[2].nextChain = nil
+local prefer = JustLevelFilter.PlanRoute(tied, here, alongX)
+check("an equidistant follow-up unlock goes first", prefer[1].questId == 1)
+
+local beamPath, beamSeconds, beamId = JustLevelFilter.PlanRoute(beside, camp, alongX)
+check("the scored route is the best path", beamId == "least" and #beamPath > 0 and type(beamSeconds) == "number")
+check("the scored route stays for the kill beside the camp", beamPath[1].questId == 2 and beamPath[1].kind == "kill")
+
+local calls = 0
+local function countingTravel(from, to)
+    calls = calls + 1
+    return alongX(from, to)
+end
+JustLevelFilter.PlanRoute(beside, camp, countingTravel)
+check("the beam asks the pathing addon once per hop", calls == 12)
+
+local unlocks = {
+    { questId = 1, inLog = true, ready = true, nextChain = 3, turnin = spot(1, "turnin", 0) },
+    {
+        questId = 2, inLog = true,
+        objectives = { spot(2, "kill", 12) },
+        turnin = spot(2, "turnin", 0),
+    },
+    {
+        questId = 3, afterQuest = 1,
+        objectives = { spot(3, "kill", 12) },
+        turnin = spot(3, "turnin", 0),
+    },
+}
+local between = { map = 1, x = 10, y = 0 }
+local bestOrder, bestTravel = JustLevelFilter.PlanRoute(unlocks, between, alongX)
+check("the best path turns that quest in before leaving", bestOrder[1].questId == 1 and bestOrder[1].kind == "turnin")
+local function kindAt(path, id, kind)
+    for i = 1, #path do
+        if path[i].questId == id and path[i].kind == kind then
+            return i
+        end
+    end
+    return nil
+end
+local followKill = kindAt(bestOrder, 3, "kill")
+local campKill = kindAt(bestOrder, 2, "kill")
+local followHand = kindAt(bestOrder, 3, "turnin")
+check("the follow-up is cleared beside the kill you already walked to",
+    followKill and campKill and followKill > campKill and followHand and followKill < followHand)
+check("turning in first is the shorter route once the follow-up counts", bestTravel == 340)
+
+local locked = {
+    { questId = 1, inLog = true, ready = true, turnin = spot(1, "turnin", 30) },
+    {
+        questId = 3, afterQuest = 1,
+        objectives = { spot(3, "kill", 0) },
+        turnin = spot(3, "turnin", 30),
+    },
+}
+local lockedOrder = JustLevelFilter.PlanRoute(locked, here, alongX)
+check("a follow-up on top of you stays locked", lockedOrder[1].questId == 1 and lockedOrder[1].kind == "turnin")
+check("the follow-up is next once that quest is in", lockedOrder[2].questId == 3 and lockedOrder[2].kind == "kill")
+
+local ticks = 0
+local function clock()
+    ticks = ticks + 1
+    return ticks
+end
+local paced = JustLevelFilter.StartBestPath(beside, camp, alongX)
+local _, _, pacedDone = JustLevelFilter.StepBestPath(paced, 1, clock)
+check("the first recalculation is Bramble", JustLevelFilter.RecalcName(1) == "Bramble")
+check("recalculation names stay in order", JustLevelFilter.RecalcName(2) == "Cedar" and JustLevelFilter.RecalcName(20) == "Copper")
+check("recalculation names repeat with a number", JustLevelFilter.RecalcName(21) == "Bramble 2" and JustLevelFilter.RecalcName(41) == "Bramble 3")
+check("a missing recalculation index still has a name", JustLevelFilter.RecalcName(nil) == "Bramble" and JustLevelFilter.RecalcName(0) == "Bramble")
+local seenName = {}
+local namesUnique = true
+for i = 1, #JustLevelFilter.RECALC_NAMES do
+    local nick = JustLevelFilter.RecalcName(i)
+    if seenName[nick] then
+        namesUnique = false
+    end
+    seenName[nick] = true
+end
+check("recalculation nicknames do not repeat in one pass", namesUnique and #JustLevelFilter.RECALC_NAMES == 20)
+check("a finished recalculation prints the time", JustLevelFilter.RecalcLine("Bramble", 49.2317) == "Bramble took 49.2 ms (too high).")
+check("a routing slice names why it paused", JustLevelFilter.RecalcLine("Bramble", 12.04, "still routing") == "Bramble took 12.0 ms (still routing) (too high).")
+check("a slice on the frame budget is too high", JustLevelFilter.RecalcLine("Bramble", JustLevelFilter.FRAME_BUDGET_MS) == "Bramble took 4.0 ms (too high).")
+check("a slice under the frame budget stays plain", JustLevelFilter.RecalcLine("Bramble", 3.94) == "Bramble took 3.9 ms.")
+check("a blank recalculation name still prints the time", JustLevelFilter.RecalcLine("", 1) == "Recalculation took 1.0 ms.")
+check("a missing recalculation time still prints", JustLevelFilter.RecalcLine("Bramble", nil) == "Bramble took 0.0 ms.")
+check("a slow slice links a debug report", JustLevelFilter.RecalcChat("Bramble", 12.04, "still routing", 3)
+    == "Bramble took 12.0 ms (still routing) (too high). |cff88ccff|Hjustlevel:3|h[copy]|h|r")
+check("a fast slice keeps its link", JustLevelFilter.RecalcChat("Bramble", 1, nil, 2)
+    == "Bramble took 1.0 ms. |cff88ccff|Hjustlevel:2|h[copy]|h|r")
+check("a recalc line without a report stays plain", JustLevelFilter.RecalcChat("Bramble", 1) == "Bramble took 1.0 ms.")
+check("a debug link is the report id", JustLevelFilter.DebugLinkId("justlevel:3") == 3
+    and JustLevelFilter.DebugLinkId("|Hjustlevel:4|h[copy]|h") == 4
+    and JustLevelFilter.DebugLinkId("item:3") == nil
+    and JustLevelFilter.DebugLinkId("justlevel:0") == nil)
+local report = JustLevelFilter.DebugReport({
+    name = "Bramble",
+    ms = 12.04,
+    note = "still routing",
+    route = "Leveling",
+    quest = "Kill Defias",
+    search = JustLevelFilter.DebugSearch(true, "matrix"),
+    beamWidth = 8,
+    bestCost = 120.5,
+    map = JustLevelFilter.DebugPlace({ name = "Elwynn Forest", map = 1429, x = 0.452, y = 0.621 }),
+    front = JustLevelFilter.DebugFront({ title = "Kill Defias", kind = "kill", questId = 18, map = 1429, x = 0.46, y = 0.63 }),
+    filled = 4,
+    fillCount = 20,
+    nodes = 6,
+    beamCount = 8,
+    playerLevel = 5,
+    steps = 3,
+    holds = "hub pause",
+})
+check("a debug report names the slice and the route", report == table.concat({
+    "JustLevel debug",
+    "Name: Bramble",
+    "Time: 12.0 ms",
+    string.format("Frame budget: %.1f ms", JustLevelFilter.FRAME_BUDGET_MS),
+    "Over budget: yes",
+    "Note: still routing",
+    "Route: Leveling",
+    "Quest: Kill Defias",
+    "Search: still running (matrix)",
+    "Beam width: 8",
+    "Best cost: 120.5",
+    "Player map: Elwynn Forest (map 1429 at 45.2%, 62.1%)",
+    "Front step: Kill Defias, kill, quest 18, map 1429 at 46.0%, 63.0%",
+    "Matrix: 4 / 20",
+    "Stops: 6",
+    "Beam count: 8",
+    "Level: 5",
+    "Steps: 3",
+    "Holds: hub pause",
+}, "\n"))
+check("a short slice is inside the frame budget", string.find(JustLevelFilter.DebugReport({
+    ms = 3.94,
+    search = JustLevelFilter.DebugSearch(false),
+}), "Over budget: no", 1, true) ~= nil and JustLevelFilter.DebugSearch(false) == "finished"
+    and JustLevelFilter.DebugSearch(true) == "still running")
+local debugMain = io.open("JustLevel.lua", "r")
+local debugText = debugMain:read("*a")
+debugMain:close()
+check("the latest debug report outlives the chat line",
+    debugText:find("reports.latest = text", 1, true) ~= nil
+    and debugText:find("function JustLevel.OpenLatestDebugDump()", 1, true) ~= nil)
+check("debug copy reopens that report without toggling debug",
+    debugText:find('which == "copy" or which == "last"', 1, true) ~= nil
+    and debugText:find("JustLevel.OpenLatestDebugDump()", 1, true) ~= nil)
+local openAt = debugText:find("function JustLevel.OpenDebugDump(id)", 1, true)
+local openEnd = openAt and debugText:find("\nend\n\n-- The chat link", openAt, true)
+local openBody = openAt and openEnd and debugText:sub(openAt, openEnd)
+check("a missing report stays quiet while debug is off",
+    openBody
+    and openBody:find("if not (JustLevelDB and JustLevelDB.debug) then", 1, true) ~= nil
+    and openBody:find("No debug report yet.", 1, true) ~= nil
+    and openBody:find("DEFAULT_CHAT_FRAME:AddMessage(text)", 1, true) ~= nil)
+local uiFile = io.open("JustLevelUI.lua", "r")
+local uiText = uiFile:read("*a")
+uiFile:close()
+check("the copy window waits for him to close it",
+    uiText:find("The window stays up until the close button or Escape.", 1, true) ~= nil
+    and uiText:find("A later chat line", 1, true) ~= nil)
+check("a frame budget stops the search", pacedDone == false)
+local pacedGuard = 0
+local pacedPath
+while not pacedDone and pacedGuard < 500 do
+    pacedGuard = pacedGuard + 1
+    pacedPath, _, pacedDone = JustLevelFilter.StepBestPath(paced, 1, clock)
+end
+check("the budgeted search finishes", pacedDone == true and pacedGuard > 0)
+check("the budgeted order matches the full search",
+    pacedPath and pacedPath[1] == beamPath[1] and #pacedPath == #beamPath)
+
+local matrix = JustLevelFilter.TravelMatrix({
+    { map = 1, x = 0, y = 0 },
+    { map = 1, x = 2, y = 0 },
+    { map = 1, x = 5, y = 0 },
+}, alongX)
+check("the travel matrix is symmetric", matrix[1][2] == matrix[2][1] and matrix[1][2] == 20)
+check("the travel matrix diagonal is zero", matrix[2][2] == 0)
+end
+routeStrategyChecks()
+
+function checkRouteStops()
+    local heldStop = JustLevelFilter.RouteStop({
+        map = 1429, x = 0.5, y = 0.4,
+        title = "Wolves", stopKind = "objective",
+        hold = true, radius = 45, questId = 33,
+    })
+    check("a held objective keeps its pin and radius", heldStop.hold == true and heldStop.radius == 45 and heldStop.kind == "objective" and heldStop.title == "Wolves")
+    check("a held objective does not name the quest area", heldStop.questID == nil)
+
+    local worked = JustLevelFilter.RouteStop({
+        map = 1429, x = 0.5, y = 0.4,
+        title = "Gather Boar Meat", questLevel = 5,
+        detail = "Kill 8 Boars",
+        stopKind = "objective", hold = true, questId = 33,
+    }, true)
+    check("a pin is named for the work at that step", worked.title == "Kill 8 Boars")
+    check("the quest task sits on the pin tooltip with its level", worked.tooltip == "Gather Boar Meat (5)")
+
+    local quietLevel = JustLevelFilter.RouteStop({
+        map = 1429, x = 0.5, y = 0.4,
+        title = "Gather Boar Meat", questLevel = 5,
+        detail = "Kill 8 Boars",
+    })
+    check("a pin leaves the level off when tasks hide it", quietLevel.tooltip == "Gather Boar Meat")
+
+    local counted = JustLevelFilter.RouteStop({
+        map = 1429, x = 0.5, y = 0.4,
+        title = "Riverpaw Gnoll Bounty",
+        detail = "Riverpaw Gnoll slain: 2/10",
+        stopKind = "objective", hold = true,
+    })
+    check("a pin keeps the objective and drops the live count", counted.title == "Riverpaw Gnoll")
+    local countedAgain = JustLevelFilter.RouteStop({
+        map = 1429, x = 0.5, y = 0.4,
+        title = "Riverpaw Gnoll Bounty",
+        detail = "8/10 Riverpaw Gnoll",
+        stopKind = "objective", hold = true,
+    })
+    check("a later count keeps the same pin name", countedAgain.title == counted.title)
+
+    local rank = JustLevelFilter.RouteStop({
+        map = 1453, x = 0.2, y = 0.2,
+        title = "Alchemy 1 - 75",
+        detail = "Train with Lilyssia Nightbreeze here in Stormwind to go from 1 - 75 Alchemy",
+        routeTitle = "Lilyssia Nightbreeze",
+        stopKind = "talk",
+    })
+    check("a profession pin is named for the training", rank.title == "Train with Lilyssia Nightbreeze here in Stormwind to go from 1 - 75 Alchemy")
+    check("a profession pin keeps the rank on the tooltip", rank.tooltip == "Alchemy 1 - 75")
+
+    local turninStop = JustLevelFilter.RouteStop({
+        map = 1429, x = 50, y = 40,
+        title = "Kobold Camp Cleanup", routeTitle = "Marshal",
+        detail = "Turn in to Marshal McBride",
+        stopKind = "turnin", hold = false,
+        questId = 33, handins = { 33, "nope" }, npcId = 197,
+    })
+    check("a turn-in pin is named for the hand-in", turninStop.title == "Turn in to Marshal McBride" and turninStop.tooltip == "Kobold Camp Cleanup" and turninStop.questID == 33 and turninStop.kind == "turnin")
+    check("a turn-in is not a held stop", turninStop.hold == nil)
+    check("percent coordinates become map fractions", turninStop.x == 0.5 and turninStop.y == 0.4)
+    check("a turn-in keeps the hand-in and the npc", turninStop.handins[1] == 33 and #turninStop.handins == 1 and turninStop.npc == 197)
+
+    local clamped = JustLevelFilter.RouteStop({ map = 1429, x = 101, y = 0, stopKind = "pickup" })
+    check("a coordinate just past the map is kept", clamped and clamped.x == 1 and clamped.y == 0)
+    check("the corner of a map is a real place", JustLevelFilter.RouteStop({ map = 1429, x = 0, y = 0 }).x == 0)
+
+    local sent = JustLevelFilter.RouteStops({
+        { map = 0, x = 0.2, y = 0.2, title = "nope" },
+        { map = 1429, x = 0.2, y = 0.2, title = "yes", stopKind = "pickup", questId = 8 },
+        { skipped = true, map = 1429, x = 0.3, y = 0.3, title = "skip" },
+        { map = 1429, x = 250, y = 0.3, title = "off the map" },
+    }, 8)
+    check("one bad place does not drop the route", #sent == 1 and sent[1].title == "yes" and sent[1].questID == 8)
+
+    local mixed = JustLevelFilter.RouteStops({
+        { map = 1455, x = 0.27, y = 0.47, title = "Enter", stopKind = "objective" },
+        { map = 16919, x = 0.4, y = 0.5, title = "Underground Map", insideDungeon = true, kind = "item" },
+    }, 8)
+    check("an inside drop is left off the world route", #mixed == 1 and mixed[1].title == "Enter")
+
+    local manyStops = {}
+    for i = 1, 9 do
+        manyStops[i] = { map = 1429, x = i / 100, y = 0.1, title = "s" .. i }
+    end
+    local firstEight = JustLevelFilter.RouteStops(manyStops)
+    check("the route keeps the first eight places", #firstEight == 8 and firstEight[8].title == "s8")
+
+    local dirty = JustLevelFilter.RouteStop({
+        map = 1453, x = 0.2, y = 0.2,
+        hold = true, radius = 45,
+        npcId = 0, handins = {},
+        questId = 9, stopKind = "objective",
+    })
+    check("a held place drops fields that would refuse the route", dirty.npc == nil and dirty.handins == nil and dirty.questID == nil and dirty.hold == true)
+
+    local ranks = {
+        { guide = "prof-alchemy", map = 1453, x = 0.2, y = 0.2, title = "next" },
+        { guide = "prof-alchemy", map = 1453, x = 0.3, y = 0.3, title = "later" },
+    }
+    local nextRank = JustLevelFilter.RouteStops(ranks)
+    check("a profession guide points at the next rank only", #nextRank == 1 and nextRank[1].title == "next")
+end

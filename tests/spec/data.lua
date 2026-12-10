@@ -1,0 +1,1161 @@
+-- Quest data, Questie lookups, and dungeon path pickups.
+
+dofile("JustLevelFlights.lua")
+dofile("JustLevelTravel.lua")
+dofile("JustLevelData.lua")
+
+local function checkPlaceOf()
+    JustLevelData.Invalidate()
+    LibQuestieDB = {
+        Support = {
+            Get = function(name)
+                if name ~= "ZoneDB" then
+                    return nil
+                end
+                return {
+                    private = {
+                        areaIdToUiMapId = "return { [38] = 1432, [925] = 0 }",
+                        areaIdToUiMapIdOverride = "return {}",
+                        subZoneToParentZone = "return { [925] = 38 }",
+                        subZoneToParentZoneOverride = "return {}",
+                    },
+                }
+            end,
+        },
+        Npc = {
+            spawns = function(id)
+                if id == 1343 then
+                    return { [925] = { { 24.0, 18.0 } } }
+                end
+                return nil
+            end,
+            name = function()
+                return "Mountaineer Stormpike"
+            end,
+        },
+        Quest = {
+            finishedBy = function(id)
+                if id == 353 then
+                    return { { 1343 }, {} }
+                end
+                return nil
+            end,
+            startedBy = function()
+                return nil
+            end,
+        },
+    }
+    NpcDB = nil
+    QuestDB = nil
+    QuestieLoader = nil
+
+    local step = {
+        kind = "turnin",
+        questId = 353,
+        title = "Stormpike's Delivery",
+        targets = { { npcId = 1343, name = "Mountaineer Stormpike" } },
+    }
+    local place = JustLevelData.PlaceOf(step)
+    check("a turn-in with no map gets a pin from the NPC", place and place.map == 1432 and math.abs(place.x - 0.24) < 0.0001 and place.source == "npc")
+    check("the resolved pin is written back onto the step", step.map == 1432 and math.abs(step.x - 0.24) < 0.0001 and step.npcId == 1343)
+
+    ShortestPathForever = {
+        API = {
+            version = 2,
+            Guidance = function()
+                return nil
+            end,
+        },
+    }
+    local aim = JustLevelArrow.AimPlace({
+        {
+            kind = "turnin",
+            questId = 353,
+            title = "Stormpike's Delivery",
+            targets = { { npcId = 1343, name = "Mountaineer Stormpike" } },
+        },
+    }, "spf")
+    check("the arrow aims at a listed step that had no map", aim and aim.map == 1432 and aim.source == "npc")
+
+    local stop = JustLevelFilter.RouteStop({
+        kind = "turnin",
+        questId = 353,
+        title = "Stormpike's Delivery",
+        targets = { { npcId = 1343, name = "Mountaineer Stormpike" } },
+    })
+    check("route stops resolve the same pin", stop and stop.map == 1432 and math.abs(stop.x - 0.24) < 0.0001)
+
+    JustLevel = {
+        steps = {
+            {
+                kind = "turnin",
+                questId = 353,
+                title = "Stormpike's Delivery",
+                targets = { { npcId = 1343, name = "Mountaineer Stormpike" } },
+            },
+            {
+                kind = "turnin",
+                questId = 65,
+                title = "The Defias Brotherhood",
+                targets = { { npcId = 266, name = "Wiley the Black" } },
+            },
+        },
+    }
+    JustLevelDB = { enabled = true, arrow = true, pathing = "spf" }
+    local status = JustLevelArrow.Status()
+    check("status can aim once PlaceOf fills the first step", status.aim and status.aim.map == 1432)
+
+    JustLevelData.Invalidate()
+    LibQuestieDB.Npc.spawns = function()
+        return nil
+    end
+    JustLevel.steps = {
+        {
+            kind = "turnin",
+            questId = 999,
+            title = "Nowhere",
+            targets = { { npcId = 1, name = "Missing" } },
+        },
+    }
+    ShortestPathForever.API.Guidance = function()
+        return nil
+    end
+    local blank = JustLevelArrow.Status()
+    check("status explains listed steps with no map pin", blank.aim == nil and blank.steps == 1 and blank.mapped == 0 and type(blank.reason) == "string" and blank.reason:find("no map pin", 1, true))
+
+    JustLevel = nil
+    JustLevelDB = nil
+    LibQuestieDB = nil
+    ShortestPathForever = nil
+end
+checkPlaceOf()
+
+local function checkSyncProgress()
+    local previous = C_QuestLog
+    local quests = {}
+    local complete = {}
+    C_QuestLog = {
+        GetQuestObjectives = function(id)
+            return quests[id]
+        end,
+        IsComplete = function(id)
+            return complete[id] and true or false
+        end,
+    }
+
+    local function sync(steps)
+        return JustLevelData.SyncProgress(steps)
+    end
+
+    quests[10] = {
+        { text = "Boar Meat: 5/6", type = "item", numFulfilled = 5, numRequired = 6, finished = false },
+    }
+    local partial = {
+        { questId = 10, kind = "item", detail = "4/6 Boar Meat", progress = { cur = 4, max = 6 } },
+    }
+    local changed, finished, completed = sync(partial)
+    check("a later item updates the card count", changed and changed[1] and partial[1].progress.cur == 5 and partial[1].detail == "5/6 Boar Meat")
+    check("a later item is not the finished objective", not finished and not (completed and completed[1]) and not partial[1].objectiveDone)
+
+    quests[10] = {
+        { text = "Boar Meat: 5/6", type = "item", numFulfilled = 5, numRequired = 6, finished = true },
+    }
+    local last = {
+        { questId = 10, kind = "item", detail = "5/6 Boar Meat", progress = { cur = 5, max = 6 } },
+    }
+    changed, finished, completed = sync(last)
+    check("the final item fills the card to done", last[1].progress.cur == 6 and last[1].progress.max == 6 and last[1].detail == "6/6 Boar Meat")
+    check("the final item is the card that turns green", finished and completed and completed[1] and changed and changed[1])
+    changed, finished, completed = sync(last)
+    check("the same finished item does not complete again", not finished and not (completed and completed[1]))
+
+    quests[11] = {
+        { text = "Use the beacon", type = "event", finished = true },
+    }
+    local used = {
+        { questId = 11, kind = "use", detail = "Use the beacon" },
+    }
+    changed, finished, completed = sync(used)
+    check("using the quest item completes that objective", finished and completed and completed[1] and used[1].objectiveDone)
+    changed, finished, completed = sync(used)
+    check("the used quest item stays completed", not finished and not (completed and completed[1]))
+
+    quests[12] = {}
+    complete[12] = true
+    local ready = {
+        { questId = 12, kind = "item", detail = "5/6 Buzzard Wing", progress = { cur = 5, max = 6 } },
+    }
+    changed, finished, completed = sync(ready)
+    check("a completed quest with no objective lines still fills the card", finished and completed and completed[1] and ready[1].progress.cur == 6 and ready[1].detail == "6/6 Buzzard Wing")
+
+    quests[30] = {
+        { text = "Boar Meat: 6/6", type = "item", numFulfilled = 6, numRequired = 6, finished = true },
+        { text = "Wolf Meat: 1/4", type = "item", numFulfilled = 1, numRequired = 4, finished = false },
+    }
+    local both = {
+        { questId = 30, kind = "item", detail = "5/6 Boar Meat", progress = { cur = 5, max = 6 } },
+        { questId = 30, kind = "item", detail = "1/4 Wolf Meat", progress = { cur = 1, max = 4 } },
+    }
+    changed, finished, completed = sync(both)
+    check("only the finished objective turns green", finished and completed and completed[1] and not completed[2])
+    check("the open objective keeps its count", both[1].detail == "6/6 Boar Meat" and both[2].progress.cur == 1 and both[2].detail == "1/4 Wolf Meat")
+    check("both cards learn the full quest log", both[1].questObjectives and #both[1].questObjectives == 2
+        and both[1].questObjectives[1].detail == "6/6 Boar Meat"
+        and both[1].questObjectives[2].detail == "1/4 Wolf Meat"
+        and both[2].questObjectives == both[1].questObjectives)
+
+    quests[31] = {
+        { text = "Skeletal Raider slain: 0/15", type = "monster", numFulfilled = 0, numRequired = 15, finished = false },
+        { text = "Skeletal Healer slain: 1/3", type = "monster", numFulfilled = 1, numRequired = 3, finished = false },
+        { text = "Skeletal Warder slain: 0/3", type = "monster", numFulfilled = 0, numRequired = 3, finished = false },
+    }
+    local camp = {
+        {
+            questId = 31,
+            kind = "kill",
+            detail = "0/15 Skeletal Raider",
+            progress = { cur = 0, max = 15 },
+            questObjectives = {
+                { detail = "0/15 Skeletal Raider", finished = false },
+                { detail = "0/3 Skeletal Healer", finished = false },
+                { detail = "0/3 Skeletal Warder", finished = false },
+            },
+        },
+    }
+    changed, finished, completed = sync(camp)
+    check("a sibling objective updates the quest log", changed and changed[1]
+        and camp[1].questObjectives[2].detail == "1/3 Skeletal Healer"
+        and camp[1].detail == "0/15 Skeletal Raider"
+        and not finished)
+
+    C_QuestLog = previous
+end
+checkSyncProgress()
+
+function checkDungeonDrops()
+    local function idsOf(step)
+        local list = {}
+        for i = 1, #(step and step.targets or {}) do
+            list[#list + 1] = step.targets[i].npcId
+        end
+        table.sort(list)
+        return table.concat(list, ",")
+    end
+    local function at(steps, questId)
+        return findStep(steps, questId)
+    end
+    local function kindAt(steps, kind)
+        for i = 1, #steps do
+            if steps[i].kind == kind then
+                return i
+            end
+        end
+    end
+    local function indexOf(steps, questId)
+        for i = 1, #steps do
+            if steps[i].questId == questId then
+                return i
+            end
+        end
+    end
+
+    JustLevelData.Invalidate()
+    local quests = {
+        [96391] = {
+            name = "The Underground Map",
+            zone = 1,
+            startedBy = { {}, {}, { 274268 } },
+            objectives = { { { 82, 8 } } },
+        },
+        [3000] = { name = "Defias Orders", zone = 0 },
+        [111] = {
+            name = "Meet the Thane",
+            zone = 16919,
+            startedBy = { { 6125 }, {}, {} },
+        },
+        [222] = {
+            name = "Ironforge Summons",
+            zone = 16919,
+            startedBy = { { 80 }, {}, {} },
+        },
+        [4000] = { name = "Westfall Letter", zone = 12 },
+        [7000] = {
+            name = "Sealed Tablet",
+            zone = 0,
+            startedBy = { {}, {}, { 88 } },
+        },
+        [96392] = {
+            name = "The Dark Iron Map",
+            zone = 1,
+            startedBy = { { 80 }, {}, { 274269 } },
+            objectives = { { { 6123, 1 } } },
+        },
+        [8000] = {
+            name = "A Later Dungeon",
+            level = 60,
+            zone = 1,
+            startedBy = { {}, {}, { 8000 } },
+            objectives = { { { 9999, 1 } } },
+        },
+        [7802] = {
+            name = "A Donation of Wool",
+            zone = 1581,
+            startedBy = { { 80 }, {}, {} },
+        },
+    }
+    local items = {
+        [274268] = { name = "Underground Map", quest = 96391, npcs = { 82 } },
+        [555] = { name = "Defias Orders", quest = 3000, objects = { 77 } },
+        [9] = { name = "Westfall Letter", quest = 4000, npcs = { 15 } },
+        [88] = { name = "Sealed Tablet", quest = 7000, npcs = { 90 } },
+        [274269] = { name = "Dark Iron Map", quest = 96392, npcs = { 81 } },
+        [8000] = { name = "Later Map", quest = 8000, npcs = { 9999 } },
+    }
+    local itemIds = { 274268, 555, 9, 88, 274269, 8000 }
+    local npcSpawns = {
+        [6123] = { [16919] = { { 40, 50 } } },
+        [6124] = { [16919] = { { 42, 50 } } },
+        [6125] = { [16919] = { { 30, 30 } } },
+        [80] = { [1] = { { 30, 40 } } },
+        [15] = { [12] = { { 20, 20 } } },
+        [90] = { [50001] = { { 80, 80 } } },
+        [81] = { [1] = { { 25, 35 } } },
+        [82] = { [1] = { { 28, 36 } } },
+        [3515] = { [1] = { { 55, 48 } } },
+        [9999] = { [16919] = { { 10, 10 } } },
+    }
+    local npcNames = {
+        [6123] = "Shadowforge Surveyor",
+        [6124] = "Shadowforge Digger",
+        [6125] = "Thane",
+        [80] = "Prospector",
+        [15] = "Defias Messenger",
+        [90] = "Stone Keeper",
+        [81] = "Dark Iron Courier",
+        [82] = "Dark Iron Surveyor",
+        [3515] = "Historian Karnik",
+    }
+    QuestieLoader = {
+        ImportModule = function(_, name)
+            if name ~= "ZoneDB" then
+                return nil
+            end
+            return {
+                IsDungeonZone = function(areaId)
+                    return areaId == 16919 or areaId == 1581 or areaId == 50001
+                end,
+                GetUiMapIdByAreaId = function(_, id)
+                    local maps = {
+                        [16919] = 16919,
+                        [1581] = 1581,
+                        [1] = 1426,
+                        [12] = 1429,
+                        [50001] = 16919,
+                    }
+                    return maps[id]
+                end,
+                GetParentZoneId = function(_, id)
+                    if id == 50001 then
+                        return 16919
+                    end
+                    return nil
+                end,
+            }
+        end,
+    }
+    local spawnReads = 0
+    LibQuestieDB = {
+        Quest = {
+            GetAllIds = function()
+                return { 96391, 3000, 111, 222, 4000, 7000, 96392, 8000, 7802 }
+            end,
+            objectives = function(id)
+                local row = quests[id]
+                return row and row.objectives
+            end,
+            name = function(id)
+                local row = quests[id]
+                return row and row.name
+            end,
+            questLevel = function(id)
+                local row = quests[id]
+                return (row and row.level) or 1
+            end,
+            zoneOrSort = function(id)
+                local row = quests[id]
+                return row and row.zone or 0
+            end,
+            startedBy = function(id)
+                local row = quests[id]
+                return row and row.startedBy
+            end,
+            finishedBy = function(id)
+                local row = quests[id]
+                return row and row.finishedBy
+            end,
+        },
+        Item = {
+            GetAllIds = function()
+                return itemIds
+            end,
+            name = function(id)
+                local row = items[id]
+                return row and row.name
+            end,
+            startQuest = function(id)
+                local row = items[id]
+                return row and row.quest
+            end,
+            npcDrops = function(id)
+                local row = items[id]
+                return row and row.npcs
+            end,
+            objectDrops = function(id)
+                local row = items[id]
+                return row and row.objects
+            end,
+        },
+        Npc = {
+            name = function(id)
+                return npcNames[id]
+            end,
+            spawns = function(id)
+                if id == 9999 then
+                    spawnReads = spawnReads + 1
+                end
+                return npcSpawns[id]
+            end,
+        },
+        Object = {
+            spawns = function(id)
+                if id == 77 then
+                    return { [1581] = { { 50, 60 } } }
+                end
+                return nil
+            end,
+        },
+    }
+
+    local settings = { guide = "hall-of-thanes", levelsBelow = 10, levelsAbove = 10 }
+    local hall = JustLevelData.Build(settings)
+    local underground = at(hall, 96391)
+    local tablet = at(hall, 7000)
+    local summons = at(hall, 222)
+    local door = kindAt(hall, "enter")
+    check("the underground map is looted before the door",
+        underground and underground.kind == "item" and underground.detail == "Loot Underground Map"
+        and not underground.insideDungeon and underground.map == 1426 and idsOf(underground) == "82"
+        and indexOf(hall, 96391) < door)
+    check("a subzone drop in the same instance is listed", tablet and tablet.kind == "item" and tablet.detail == "Loot Sealed Tablet" and tablet.insideDungeon and tablet.targets[1].npcId == 90)
+    check("an outdoor giver still leads the hall guide", summons and summons.kind == "pickup" and summons.map == 1426 and not summons.insideDungeon)
+    local darkMap = at(hall, 96392)
+    check("inside drops come after the entrance",
+        door and indexOf(hall, 222) and indexOf(hall, 222) < door
+        and indexOf(hall, 96391) < door and door < indexOf(hall, 7000))
+    check("a starter that drops outside is gathered before the door",
+        darkMap and indexOf(hall, 96392) < door and darkMap.kind == "item"
+        and darkMap.detail == "Loot Dark Iron Map" and not darkMap.insideDungeon
+        and darkMap.map == 1426 and darkMap.targets[1].npcId == 81)
+    check("an inside giver is left out", at(hall, 111) == nil)
+    check("a world drop and another instance stay out of hall", at(hall, 4000) == nil and at(hall, 3000) == nil)
+    check("a quest above the level window is not scanned for this dungeon", at(hall, 8000) == nil and spawnReads == 0)
+    local reads = spawnReads
+    JustLevelData.DropBuiltGuides()
+    JustLevelData.Build(settings)
+    check("walking refreshes the three steps without reading spawns again", spawnReads == reads)
+
+    C_QuestLog = {
+        GetNumQuestLogEntries = function()
+            return 1
+        end,
+        GetInfo = function()
+            return { questID = 7000, isHeader = false, title = "Sealed Tablet", isComplete = 0 }
+        end,
+    }
+    GetNumQuestLeaderBoards = function()
+        return 1
+    end
+    GetQuestLogLeaderBoard = function()
+        return "Durgen Dirgehammer's Head: 0/1", "item", false
+    end
+    JustLevelData.Invalidate()
+    local oneQuest = JustLevelData.Build(settings)
+    local head = at(oneQuest, 7000)
+    local doorAt = kindAt(oneQuest, "enter")
+    check("a quest done in the instance is the door, not its own path",
+        head and head.insideDungeon and not head.map and doorAt and doorAt < indexOf(oneQuest, 7000))
+    local oneStops = JustLevelFilter.RouteStops(oneQuest, 8)
+    local routedHead = false
+    local routedDoor = false
+    for i = 1, #oneStops do
+        if oneStops[i].questID == 7000 then
+            routedHead = true
+        end
+        if oneStops[i].map == 1455 then
+            routedDoor = true
+        end
+    end
+    check("the route uses the entrance and skips the inside objective", routedDoor and not routedHead)
+    C_QuestLog = nil
+    GetNumQuestLeaderBoards = nil
+    GetQuestLogLeaderBoard = nil
+    JustLevelData.Invalidate()
+    check("hall still has quests to do", not (select(2, JustLevelData.Build(settings)).note or ""):find("No quests", 1, true))
+    local sent = JustLevelFilter.RouteStops(hall, 8)
+    local sentInside = false
+    for i = 1, #sent do
+        if sent[i].map == 16919 then
+            sentInside = true
+        end
+    end
+    check("the world route stops at the door", not sentInside and sent[#sent] and sent[#sent].map == 1455)
+
+    local mines = JustLevelData.Build({ guide = "deadmines", levelsBelow = 10, levelsAbove = 10 })
+    local orders = at(mines, 3000)
+    check("deadmines lists an object drop that only startQuest names", orders and orders.kind == "item" and orders.detail == "Loot Defias Orders" and orders.insideDungeon and orders.map == 1581 and math.abs(orders.x - 0.5) < 0.001 and #(orders.targets or {}) == 0)
+    check("the hall drop is not a deadmines quest", at(mines, 96391) == nil and at(mines, 96392) == nil and at(mines, 4000) == nil and kindAt(mines, "enter") == 1 and kindAt(mines, "enter") < kindAt(mines, "item"))
+    check("a donation of wool is not a deadmines quest", at(mines, 7802) == nil)
+
+    IsInInstance = function()
+        return true
+    end
+    GetInstanceInfo = function()
+        return "The Hall of Thanes"
+    end
+    C_Map = {
+        GetBestMapForUnit = function()
+            return 16919
+        end,
+    }
+    JustLevelData.Invalidate()
+    local insideHall = JustLevelData.Build(settings)
+    check("inside the hall, the inside drop leads and the door is gone",
+        insideHall[1].questId == 7000 and insideHall[1].kind == "item" and kindAt(insideHall, "enter") == nil
+        and at(insideHall, 96391) and not at(insideHall, 96391).insideDungeon)
+
+    IsInInstance = nil
+    GetInstanceInfo = nil
+    local bags = { [0] = { 274268 } }
+    GetContainerNumSlots = function(bag)
+        local slots = bags[bag]
+        if type(slots) ~= "table" then
+            return 0
+        end
+        return #slots
+    end
+    GetContainerItemID = function(bag, slot)
+        local slots = bags[bag]
+        return slots and slots[slot]
+    end
+    JustLevelData.Invalidate()
+    local carried = JustLevelData.Build(settings)
+    local useMap = at(carried, 96391)
+    local useAt = kindAt(carried, "pickup")
+    check("a map in bags is used before the hall door",
+        useMap and useMap.activateItem and useMap.kind == "pickup" and useMap.detail == "Use Underground Map"
+        and useMap.item.id == 274268 and not useMap.insideDungeon and useMap.dungeonPickup
+        and useAt == 1 and useAt < kindAt(carried, "enter") and indexOf(carried, 7000) > kindAt(carried, "enter"))
+    check("holding the map removes the inside loot step", at(carried, 96391).kind ~= "item")
+    check("a missing map is still gathered while another is used",
+        indexOf(carried, 96392) < kindAt(carried, "enter")
+        and at(carried, 96392).kind == "item" and at(carried, 96392).detail == "Loot Dark Iron Map")
+    bags[0] = { 274269 }
+    JustLevelData.Invalidate()
+    local darkHeld = JustLevelData.Build(settings)
+    local useDark = at(darkHeld, 96392)
+    check("the hall guide uses the map once it is in your bags",
+        useDark and useDark.activateItem and useDark.kind == "pickup" and useDark.detail == "Use Dark Iron Map"
+        and useDark.item.id == 274269 and not useDark.insideDungeon
+        and indexOf(darkHeld, 96392) < kindAt(darkHeld, "enter") and at(darkHeld, 96392).kind ~= "item")
+    local importForDark = QuestieLoader.ImportModule
+    Questie = { API = { isReady = true } }
+    QuestieLoader.ImportModule = function(self, name)
+        if name == "AvailableQuests" then
+            return { __availableQuests = { [222] = true } }
+        end
+        return importForDark(self, name)
+    end
+    JustLevelData.Invalidate()
+    local darkMissed = JustLevelData.Build(settings)
+    check("a held map is used when questie has not listed the dungeon quest",
+        at(darkMissed, 96392) and at(darkMissed, 96392).activateItem and at(darkMissed, 96392).detail == "Use Dark Iron Map")
+    Questie = nil
+    QuestieLoader.ImportModule = importForDark
+    bags[0] = { 274268 }
+    JustLevelData.Invalidate()
+    local carriedStops = JustLevelFilter.RouteStops(carried, 8)
+    local doorSent = false
+    for i = 1, #carriedStops do
+        if carriedStops[i].map == 1455 then
+            doorSent = true
+        end
+    end
+    check("the door waits until the map is used", not doorSent and carriedStops[1].map == 1426)
+    check("the map is used where you stand", JustLevelData.PlaceOf(useMap) == nil and JustLevelFilter.RouteStop(useMap) == nil)
+    local aimed = JustLevelArrow.AimPlace(carried, "spf")
+    check("the arrow gathers the outdoor quest instead of the door", aimed and aimed.map == 1426)
+    check("the bag slot is the one that holds the map", JustLevelData.FindBagItem(274268) == 0 and select(2, JustLevelData.FindBagItem(274268)) == 1)
+
+    local dynamicOff = JustLevelData.Build({ guide = "dynamic", levelsBelow = 10, levelsAbove = 10 })
+    check("an unselected hall leaves the map off the leveling path", at(dynamicOff, 96391) == nil)
+    local dynamic = JustLevelData.Build({
+        guide = "dynamic",
+        levelsBelow = 10,
+        levelsAbove = 10,
+        instancePickups = { ["hall-of-thanes"] = true },
+    })
+    check("the leveling path uses the map before other pickups when the hall is selected",
+        dynamic[1] and dynamic[1].questId == 96391 and dynamic[1].activateItem and dynamic[1].detail == "Use Underground Map")
+    local grabList = JustLevelFilter.RecommendedLists(dynamic)
+    check("the map quest is recommended to grab", grabList[1] and grabList[1].questId == 96391)
+
+    UnitLevel = function()
+        return 60
+    end
+    JustLevelData.Invalidate()
+    local tooHigh = JustLevelData.Build({ guide = "dynamic", levelsBelow = 0, levelsAbove = 0 })
+    check("a starter above the level window stays off the leveling path", at(tooHigh, 96391) == nil)
+    UnitLevel = nil
+
+    local importModule = QuestieLoader.ImportModule
+    Questie = { API = { isReady = true } }
+    QuestieLoader.ImportModule = function(self, name)
+        if name == "AvailableQuests" then
+            return { __availableQuests = { [222] = true } }
+        end
+        return importModule(self, name)
+    end
+    JustLevelData.Invalidate()
+    local missed = JustLevelData.Build(settings)
+    check("a held map is still accepted when questie has not listed it",
+        at(missed, 96391) and at(missed, 96391).activateItem and at(missed, 222))
+    check("a missing starter is gathered when questie has not listed it",
+        at(missed, 96392) and at(missed, 96392).kind == "item"
+        and at(missed, 96392).detail == "Loot Dark Iron Map" and not at(missed, 96392).insideDungeon)
+    Questie = nil
+    QuestieLoader.ImportModule = importModule
+
+    JustLevelData.Invalidate()
+    local minesHeld = JustLevelData.Build({ guide = "deadmines", levelsBelow = 10, levelsAbove = 10 })
+    check("the hall map is not a deadmines quest", at(minesHeld, 96391) == nil)
+
+    C_QuestLog = {
+        GetNumQuestLogEntries = function()
+            return 1
+        end,
+        GetInfo = function()
+            return { questID = 96391, isHeader = false, title = "The Underground Map" }
+        end,
+    }
+    JustLevelData.Invalidate()
+    local logged = JustLevelData.Build(settings)
+    local accepted = at(logged, 96391)
+    check("an accepted map quest is finished before the door",
+        accepted and accepted.kind == "kill" and not accepted.insideDungeon
+        and accepted.targets[1].npcId == 82 and indexOf(logged, 96391) < kindAt(logged, "enter")
+        and not accepted.activateItem)
+    GetNumQuestLeaderBoards = function()
+        return 1
+    end
+    GetQuestLogLeaderBoard = function()
+        return "Dark Iron Surveyor slain: 8/8", "monster", true
+    end
+    JustLevelData.Invalidate()
+    local boardsDone = JustLevelData.Build(settings)
+    check("finished log objectives turn the map in before the door",
+        at(boardsDone, 96391) and at(boardsDone, 96391).kind == "turnin"
+        and not at(boardsDone, 96391).insideDungeon
+        and indexOf(boardsDone, 96391) < kindAt(boardsDone, "enter"))
+    GetNumQuestLeaderBoards = nil
+    GetQuestLogLeaderBoard = nil
+
+    quests[96391].finishedBy = { { 3515 }, {} }
+    local function logOf(rows)
+        C_QuestLog = {
+            GetNumQuestLogEntries = function()
+                return #rows
+            end,
+            GetInfo = function(i)
+                return rows[i]
+            end,
+        }
+    end
+    local function doneRow(questId, title)
+        return { questID = questId, isHeader = false, title = title, isComplete = 1 }
+    end
+    logOf({
+        doneRow(96391, "The Underground Map"),
+        doneRow(4000, "Westfall Letter"),
+    })
+    JustLevelData.Invalidate()
+    local handed = JustLevelData.Build(settings)
+    local hand = at(handed, 96391)
+    local handDoor = kindAt(handed, "enter")
+    check("a finished hall quest turns in before the door",
+        hand and hand.kind == "turnin" and hand.detail == "Turn in to Historian Karnik"
+        and hand.map == 1426 and not hand.insideDungeon and hand.inLog
+        and indexOf(handed, 96391) < handDoor)
+    check("a finished quest from elsewhere stays off the hall guide", at(handed, 4000) == nil)
+    check("other hall quests still lead inside", handDoor and indexOf(handed, 222) < handDoor and indexOf(handed, 7000) > handDoor)
+    check("the turn-in leads the other outdoor steps", indexOf(handed, 96391) < indexOf(handed, 222))
+    JustLevelData.Invalidate()
+    local handedMines = JustLevelData.Build({ guide = "deadmines", levelsBelow = 10, levelsAbove = 10 })
+    check("a finished hall quest is not a deadmines turn-in", at(handedMines, 96391) == nil)
+
+    logOf({
+        doneRow(96391, "The Underground Map"),
+        doneRow(222, "Ironforge Summons"),
+        doneRow(7000, "Sealed Tablet"),
+        doneRow(96392, "The Dark Iron Map"),
+    })
+    JustLevelData.Invalidate()
+    local handedOnly = JustLevelData.Build(settings)
+    local handedNote = select(2, JustLevelData.Build(settings)).note
+    local handedStops = JustLevelFilter.RouteStops(handedOnly, 8)
+    check("the hall guide leads to the turn-in once the dungeon quests are done",
+        handedOnly[1] and handedOnly[1].questId == 96391 and handedOnly[1].kind == "turnin"
+        and kindAt(handedOnly, "enter") == nil and kindAt(handedOnly, "item") == nil
+        and kindAt(handedOnly, "pickup") == nil)
+    check("the route leaves the dungeon for the turn-in",
+        #handedStops == 1 and handedStops[1].map == 1426 and (handedNote == nil or not handedNote:find("entrance", 1, true)))
+    local aimedHand = JustLevelArrow.AimPlace(handedOnly, "spf")
+    check("the arrow aims at the turn-in", aimedHand and aimedHand.map == 1426)
+
+    local turnedIn = {
+        [96391] = true,
+        [111] = true,
+        [222] = true,
+        [7000] = true,
+        [96392] = true,
+    }
+    C_QuestLog = {
+        GetNumQuestLogEntries = function()
+            return 0
+        end,
+        GetInfo = function()
+            return nil
+        end,
+        IsQuestFlaggedCompleted = function(id)
+            return turnedIn[id] and true or false
+        end,
+    }
+    JustLevelGuides.ForgetQuestCache()
+    JustLevelData.Invalidate()
+    local clearedSteps, clearedMeta = JustLevelData.Build(settings)
+    check("a cleared hall guide has no entrance", #clearedSteps == 0)
+    check("a cleared hall guide is finished",
+        clearedMeta.finished and clearedMeta.note == "The Hall of Thanes is finished.")
+    check("a cleared hall guide is marked done", JustLevelData.DungeonFinished("hall-of-thanes"))
+    check("a cleared hall guide sits under Completed",
+        JustLevelGuides.IsFinished(JustLevelGuides.ById("hall-of-thanes"), { faction = "Alliance" }, nil))
+
+    C_QuestLog = nil
+    JustLevelGuides.ForgetQuestCache()
+    IsInInstance = function()
+        return true
+    end
+    GetInstanceInfo = function()
+        return "The Hall of Thanes"
+    end
+    JustLevelData.Invalidate()
+    local insideWithMap = JustLevelData.Build(settings)
+    check("inside the hall, the map in bags is used before the other drops",
+        insideWithMap[1].questId == 96391 and insideWithMap[1].activateItem and kindAt(insideWithMap, "enter") == nil
+        and insideWithMap[1].kind ~= "item")
+
+    GetContainerNumSlots = nil
+    GetContainerItemID = nil
+    IsInInstance = nil
+    GetInstanceInfo = nil
+    C_Map = nil
+    QuestieLoader = nil
+    LibQuestieDB = nil
+    JustLevelData.Invalidate()
+end
+checkDungeonDrops()
+
+function checkScarletChain()
+    local rows = {
+        [6141] = { name = "Brother Anton", level = 39, requiredLevel = 34, nextQuestInChain = 261 },
+        [261] = { name = "Down the Scarlet Path", level = 39, requiredLevel = 34, nextQuestInChain = 1052 },
+        [1052] = {
+            name = "Down the Scarlet Path",
+            level = 40,
+            requiredLevel = 34,
+            preQuestSingle = { 261 },
+            nextQuestInChain = 1053,
+        },
+        [1053] = {
+            name = "In the Name of the Light",
+            level = 40,
+            requiredLevel = 34,
+            preQuestSingle = { 1052 },
+            zone = 796,
+        },
+        [91053] = { name = "A Later Monastery Quest", level = 60, requiredLevel = 1 },
+    }
+    local function field(id, key)
+        local row = rows[id]
+        return row and row[key]
+    end
+    LibQuestieDB = {
+        Quest = {
+            GetAllIds = function()
+                return { 6141, 261, 1052, 1053, 91053 }
+            end,
+            name = function(id) return field(id, "name") end,
+            questLevel = function(id) return field(id, "level") end,
+            requiredLevel = function(id) return field(id, "requiredLevel") end,
+            zoneOrSort = function(id) return field(id, "zone") or 0 end,
+            nextQuestInChain = function(id) return field(id, "nextQuestInChain") end,
+            preQuestSingle = function(id) return field(id, "preQuestSingle") end,
+        },
+    }
+    Questie = nil
+    QuestieLoader = nil
+    local done = {}
+    C_QuestLog = {
+        IsQuestFlaggedCompleted = function(id)
+            return done[id] and true or false
+        end,
+    }
+    local sm = JustLevelGuides.DungeonById("sm")
+    local savedOutside, savedList = sm.outside, sm.outsideQuests
+    sm.outside = {}
+    for id, on in pairs(savedOutside) do
+        if on then
+            sm.outside[id] = true
+        end
+    end
+    sm.outside[91053] = true
+    sm.outsideQuests = {}
+    for i = 1, #savedList do
+        sm.outsideQuests[i] = savedList[i]
+    end
+    sm.outsideQuests[#sm.outsideQuests + 1] = 91053
+    local function build(level)
+        UnitLevel = function()
+            return level
+        end
+        JustLevelGuides.ForgetQuestCache()
+        JustLevelData.Invalidate()
+        return JustLevelData.Build({ guide = "sm", levelsBelow = 4, levelsAbove = 2 })
+    end
+    local open = build(34)
+    check("scarlet offers brother anton at 34", findStep(open, 6141, "pickup") ~= nil)
+    check("scarlet offers the first scarlet path at 34", findStep(open, 261, "pickup") ~= nil)
+    check("the letter waits until the ravagers are done", findStep(open, 1052) == nil)
+    check("a quest above the monastery band stays off", findStep(open, 91053) == nil)
+    local early = build(33)
+    check("the scarlet chain waits for level 34", findStep(early, 6141) == nil and findStep(early, 261) == nil)
+    done[261] = true
+    local letter = build(34)
+    check("the letter is offered once the ravagers are done", findStep(letter, 1052, "pickup") ~= nil)
+    check("a finished scarlet path step leaves the guide", findStep(letter, 261) == nil)
+    sm.outside = savedOutside
+    sm.outsideQuests = savedList
+    LibQuestieDB = nil
+    Questie = nil
+    QuestieLoader = nil
+    C_QuestLog = nil
+    UnitLevel = nil
+    JustLevelGuides.ForgetQuestCache()
+    JustLevelData.Invalidate()
+end
+checkScarletChain()
+
+function checkDungeonPathPickups()
+    local function listed(ids, want)
+        for i = 1, #(ids or {}) do
+            if ids[i] == want then
+                return true
+            end
+        end
+        return false
+    end
+    check("down the scarlet path belongs to scarlet monastery",
+        listed(JustLevelGuides.DungeonsForQuest(261, 405, nil), "sm"))
+    check("brother anton belongs to scarlet monastery",
+        listed(JustLevelGuides.DungeonsForQuest(6141, 1519, nil), "sm"))
+
+    local previousLib = LibQuestieDB
+    local previousQuestie = Questie
+    local previousLoader = QuestieLoader
+    local previousLog = C_QuestLog
+    local previousMap = C_Map
+    local previousVector = CreateVector2D
+    local previousLevel = UnitLevel
+    local previousStub = LibStub
+    local anton = { 50, 50 }
+    local spawns = {
+        [61410] = { [1] = { anton } },
+        [88002] = { [1] = { { 50, 50 } } },
+    }
+    local quests = {
+        [6141] = {
+            name = "Brother Anton",
+            level = 39,
+            requiredLevel = 34,
+            zone = 1519,
+            nextQuestInChain = 261,
+            startedBy = { { 61410 } },
+        },
+        [261] = {
+            name = "Down the Scarlet Path",
+            level = 39,
+            requiredLevel = 34,
+            zone = 405,
+            nextQuestInChain = 1052,
+            startedBy = { { 61410 } },
+        },
+        [1052] = {
+            name = "Down the Scarlet Path",
+            level = 40,
+            requiredLevel = 34,
+            zone = 405,
+            preQuestSingle = { 261 },
+            nextQuestInChain = 1053,
+            startedBy = { { 61410 } },
+        },
+        [88001] = {
+            name = "A High Trail Quest",
+            level = 39,
+            requiredLevel = 34,
+            zone = 1,
+            startedBy = { { 88002 } },
+        },
+    }
+    local function field(id, key)
+        local row = quests[id]
+        return row and row[key]
+    end
+    LibQuestieDB = {
+        Quest = {
+            GetAllIds = function()
+                return { 6141, 261, 1052, 88001 }
+            end,
+            name = function(id) return field(id, "name") end,
+            questLevel = function(id) return field(id, "level") end,
+            requiredLevel = function(id) return field(id, "requiredLevel") end,
+            zoneOrSort = function(id) return field(id, "zone") or 0 end,
+            nextQuestInChain = function(id) return field(id, "nextQuestInChain") end,
+            preQuestSingle = function(id) return field(id, "preQuestSingle") end,
+            startedBy = function(id) return field(id, "startedBy") end,
+            finishedBy = function(id) return field(id, "startedBy") end,
+        },
+        Npc = {
+            name = function(id)
+                if id == 61410 then
+                    return "Brother Anton"
+                end
+                return "A Local"
+            end,
+            spawns = function(id)
+                return spawns[id]
+            end,
+        },
+    }
+    Questie = nil
+    QuestieLoader = nil
+    LibStub = function()
+        return nil
+    end
+    C_QuestLog = {
+        IsQuestFlaggedCompleted = function()
+            return false
+        end,
+        GetSuggestedGroupSize = function(id)
+            if id == 261 or id == 6141 then
+                return 5
+            end
+            return 1
+        end,
+    }
+    C_Map = {
+        GetBestMapForUnit = function()
+            return 1426
+        end,
+        GetPlayerMapPosition = function()
+            return { x = 0.50, y = 0.50 }
+        end,
+        GetWorldPosFromMapPos = function(_, vec)
+            return 0, { x = (vec.x or 0) * 10000, y = (vec.y or 0) * 10000 }
+        end,
+    }
+    CreateVector2D = function(x, y)
+        return { x = x, y = y }
+    end
+    local function build(level, pickups)
+        UnitLevel = function()
+            return level
+        end
+        JustLevelGuides.ForgetQuestCache()
+        JustLevelData.Invalidate()
+        local steps, meta
+        for _ = 1, 8 do
+            steps, meta = JustLevelData.Build({
+                guide = "dynamic",
+                levelsBelow = 4,
+                levelsAbove = 2,
+                hideElite = true,
+                instancePickups = pickups,
+            })
+            if not (meta and meta.routing) then
+                break
+            end
+        end
+        return steps or {}, meta
+    end
+    local function grabbed(steps, questId)
+        local grab = JustLevelFilter.RecommendedLists(steps)
+        for i = 1, #grab do
+            if grab[i].questId == questId then
+                return true
+            end
+        end
+        return false
+    end
+
+    local near = build(34, {})
+    check("an unselected monastery stays off the leveling route",
+        findStep(near, 261) == nil and findStep(near, 6141) == nil)
+    check("the letter waits until the ravagers are done", findStep(near, 1052) == nil)
+    check("a world quest above the level window stays off", findStep(near, 88001) == nil)
+
+    local checked = build(34, { sm = true })
+    local path = findStep(checked, 261, "pickup")
+    local antonStep = findStep(checked, 6141, "pickup")
+    check("a selected monastery recommends the nearby scarlet path",
+        path and path.dungeonPickup and path.detail == "Talk to Brother Anton"
+        and type(path.yards) == "number" and path.yards <= 200)
+    check("a selected monastery recommends the nearby breadcrumb",
+        antonStep and antonStep.dungeonPickup and grabbed(checked, 6141))
+    check("the scarlet path is a recommended pickup when the monastery is selected", grabbed(checked, 261))
+
+    local early = build(33, { sm = true })
+    check("the scarlet path still waits for level 34",
+        findStep(early, 261) == nil and findStep(early, 6141) == nil)
+
+    anton[1], anton[2] = 90, 50
+    local far = build(34, { sm = true })
+    check("a far scarlet giver stays off the leveling route",
+        findStep(far, 261) == nil and findStep(far, 6141) == nil)
+    anton[1], anton[2] = 50, 50
+
+    C_Map.GetWorldPosFromMapPos = nil
+    CreateVector2D = nil
+    local pinnedOff = build(34, {})
+    check("an unselected monastery stays off even on the same map pin",
+        findStep(pinnedOff, 261) == nil and findStep(pinnedOff, 6141) == nil)
+    local pinned = build(34, { sm = true })
+    local pin = findStep(pinned, 261, "pickup")
+    check("the same map pin counts as next to brother anton when the monastery is selected",
+        pin and pin.dungeonPickup and type(pin.yards) == "number" and pin.yards <= 200)
+
+    CreateVector2D = function(x, y)
+        return { x = x, y = y }
+    end
+    C_Map.GetWorldPosFromMapPos = function(_, vec)
+        return 0, { x = (vec.x or 0) * 10000, y = (vec.y or 0) * 10000 }
+    end
+    Questie = { API = { isReady = true } }
+    QuestieLoader = {
+        ImportModule = function(_, name)
+            if name == "AvailableQuests" then
+                return { __availableQuests = { [261] = true, [88001] = true } }
+            end
+            return nil
+        end,
+    }
+    local listedOff = build(34, {})
+    check("questie's list leaves an unselected monastery off", findStep(listedOff, 261) == nil)
+    local listedByQuestie = build(34, { sm = true })
+    check("questie's list recommends the nearby scarlet path when the monastery is selected",
+        findStep(listedByQuestie, 261, "pickup") ~= nil)
+    check("questie's list still hides the high world quest",
+        findStep(listedByQuestie, 88001) == nil)
+
+    -- Questie leaves the chain off its available list: a grey quest, a
+    -- breadcrumb still in the log, or a dungeon icon it did not draw. The
+    -- giver is still this spot. A library position in another space must not
+    -- make that spot look far.
+    LibStub = function(name)
+        if name == "HereBeDragons-2.0" then
+            return {
+                GetWorldCoordinatesFromZone = function(_, x, y, map)
+                    if map == 1426 then
+                        return 100000 + (x or 0), 100000 + (y or 0), 0
+                    end
+                    return nil
+                end,
+            }
+        end
+        return nil
+    end
+    QuestieLoader = {
+        ImportModule = function(_, name)
+            if name == "AvailableQuests" then
+                return { __availableQuests = {} }
+            end
+            return nil
+        end,
+    }
+    local omittedOff = build(34, {})
+    check("questie omitting an unselected scarlet path leaves it off",
+        findStep(omittedOff, 261) == nil and findStep(omittedOff, 6141) == nil)
+    local omitted = build(34, { sm = true })
+    local omittedStep = findStep(omitted, 261, "pickup")
+    check("questie omitting the scarlet path still recommends the giver when the monastery is selected",
+        omittedStep and omittedStep.dungeonPickup and type(omittedStep.yards) == "number"
+        and omittedStep.yards <= 200)
+    check("questie omitting the chain still hides the high world quest",
+        findStep(omitted, 88001) == nil)
+    local greyOff = build(60, {})
+    check("a grey unselected scarlet path stays off", findStep(greyOff, 261) == nil)
+    local grey = build(60, { sm = true })
+    check("a grey scarlet path is still recommended beside the giver when the monastery is selected",
+        findStep(grey, 261, "pickup") ~= nil)
+    check("a grey world quest stays outside the level window",
+        findStep(grey, 88001) == nil)
+
+    local savedNum = C_QuestLog.GetNumQuestLogEntries
+    local savedInfo = C_QuestLog.GetInfo
+    C_QuestLog.GetNumQuestLogEntries = function()
+        return 1
+    end
+    C_QuestLog.GetInfo = function()
+        return {
+            questID = 6141,
+            title = "Brother Anton",
+            isHeader = false,
+            level = 39,
+            isComplete = 1,
+        }
+    end
+    local turningIn = build(34, {})
+    check("turning the breadcrumb in stays on the route", findStep(turningIn, 6141, "turnin") ~= nil)
+    check("an unselected monastery is not picked up from that turn-in", findStep(turningIn, 261) == nil)
+    local turningInSelected = build(34, { sm = true })
+    check("turning the breadcrumb in recommends the scarlet path when the monastery is selected",
+        findStep(turningInSelected, 6141, "turnin") ~= nil and findStep(turningInSelected, 261, "pickup") ~= nil)
+    C_QuestLog.GetNumQuestLogEntries = savedNum
+    C_QuestLog.GetInfo = savedInfo
+
+    anton[1], anton[2] = 90, 50
+    local omittedFar = build(34, {})
+    check("questie omitting a far scarlet giver still leaves it off",
+        findStep(omittedFar, 261) == nil and findStep(omittedFar, 6141) == nil)
+    anton[1], anton[2] = 50, 50
+
+    LibQuestieDB = previousLib
+    Questie = previousQuestie
+    QuestieLoader = previousLoader
+    C_QuestLog = previousLog
+    C_Map = previousMap
+    CreateVector2D = previousVector
+    UnitLevel = previousLevel
+    LibStub = previousStub
+    JustLevelGuides.ForgetQuestCache()
+    JustLevelData.Invalidate()
+end
+checkDungeonPathPickups()

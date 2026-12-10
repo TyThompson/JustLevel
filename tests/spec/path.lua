@@ -1,0 +1,447 @@
+-- Pathing addons and the pathing arrow.
+
+function checkPathing()
+dofile("JustLevelPath.lua")
+dofile("JustLevelArrow.lua")
+
+check("an unknown pathing addon is shortest path", JustLevelPath.Normalize("nope") == "spf" and JustLevelPath.Normalize(nil) == "spf")
+check("easyfind is a pathing choice", JustLevelPath.Normalize("EasyFind") == "easyfind" and JustLevelPath.Normalize("gps") == "easyfind")
+check("easyfind walks one step", JustLevelPath.OneStep("easyfind") == true and JustLevelPath.OneStep("spf") == false)
+check("shortest path aliases stay on shortest path", JustLevelPath.ByName("shortest path forever").id == "spf")
+check("pathing cycles between the two", JustLevelPath.Next("spf") == "easyfind" and JustLevelPath.Next("easyfind") == "spf")
+check("there are two pathing addons", #JustLevelPath.Choices() == 2)
+check("a missing pathing addon stays in the list", JustLevelPath.MenuLabel("easyfind", false) == "EasyFind (not installed)")
+check("an installed pathing addon is named plain", JustLevelPath.MenuLabel("spf", true) == "Shortest Path Forever")
+check("missing easyfind names easyfind", JustLevelPath.MissingText("easyfind") == "no EasyFind")
+check("missing shortest path names shortest path", JustLevelPath.MissingText("spf") == "no Shortest Path")
+check("nothing is ready until an addon is there", JustLevelPath.Ready("spf") == false and JustLevelPath.Ready("easyfind") == false)
+
+ShortestPathForever = {
+    API = {
+        version = 2,
+        Estimate = function(map, x, y, map2, x2, y2)
+            return map == 1 and map2 == 2 and 40 or -1
+        end,
+    },
+}
+check("shortest path is ready at version 2", JustLevelPath.Ready("spf") == true)
+check("shortest path estimates the trip", JustLevelPath.Estimate("spf", { map = 1, x = 0, y = 0 }, { map = 2, x = 1, y = 1 }) == 40)
+check("a bad estimate is ignored", JustLevelPath.Estimate("spf", { map = 3, x = 0, y = 0 }, { map = 3, x = 1, y = 1 }) == nil)
+check("easyfind does not borrow a shortest path time", JustLevelPath.Estimate("easyfind", { map = 1, x = 0, y = 0 }, { map = 2, x = 1, y = 1 }) == nil)
+ShortestPathForever.API.version = 3
+check("a newer shortest path api is left alone", JustLevelPath.Ready("spf") == false)
+ShortestPathForever = nil
+
+local gpsCalls = {}
+local gpsHandlers = {}
+local gpsDest
+local gpsActions = { navigate = true, navigateTrip = true, clear = true, destination = true }
+EasyFind = {
+    API = {
+        HasAction = function(id, name)
+            return id == "gps" and gpsActions[name] and true or false
+        end,
+        CallAction = function(id, name, a, b)
+            gpsCalls[#gpsCalls + 1] = { name = name, a = a, b = b }
+            if name == "clear" and gpsHandlers.routeCleared then
+                gpsHandlers.routeCleared()
+            end
+            if name == "destination" then
+                return gpsDest
+            end
+            if name == "navigate" or name == "navigateTrip" then
+                return true
+            end
+            return nil
+        end,
+        On = function(id, event, fn)
+            gpsHandlers[event] = fn
+        end,
+    },
+}
+check("easyfind without its gps is named", JustLevelPath.MissingText("easyfind") == "no EasyFind GPS")
+gpsActions.navigate = false
+check("easyfind without navigate is not ready", JustLevelPath.Ready("easyfind") == false)
+gpsActions.navigate = true
+check("easyfind gps is ready", JustLevelPath.Ready("easyfind") == true)
+check("one pathing addon is not a conflict", JustLevelPath.Conflict() == false and JustLevelPath.ConflictText() == nil)
+ShortestPathForever = {
+    API = {
+        version = 2,
+    },
+}
+check("both pathing addons are a conflict", JustLevelPath.Conflict() == true)
+do
+    local warn = JustLevelPath.ConflictText() or ""
+    check("the conflict warning names both addons", warn:find("EasyFind", 1, true) ~= nil and warn:find("Shortest Path Forever", 1, true) ~= nil)
+end
+ShortestPathForever = nil
+check("clearing shortest path clears the conflict", JustLevelPath.Conflict() == false and JustLevelPath.ConflictText() == nil)
+
+local trip = JustLevelPath.Destinations({
+    { map = 10, x = 0.2, y = 0.3, title = "Pick up", kind = "pickup", questID = 5, npcName = "Innkeeper" },
+    { map = 11, x = 0.4, y = 0.5, title = "Kill", kind = "objective", hold = true },
+})
+check("a pickup is an offer", trip[1].questMark == "offer" and trip[1].questID == 5 and trip[1].npcName == "Innkeeper")
+check("the stop before the last arrives quietly", trip[1].quietArrival == true and trip[1].mapID == 10)
+check("a held objective stays held", trip[2].hold == true and trip[2].quietArrival == nil and trip[2].questMark == nil)
+
+local cleared = 0
+JustLevelPath.OnCleared(function()
+    cleared = cleared + 1
+end)
+gpsCalls = {}
+check("a trip goes to navigateTrip", JustLevelPath.Navigate("easyfind", {
+    { map = 10, x = 0.2, y = 0.3, title = "Pick up", kind = "pickup" },
+    { map = 11, x = 0.4, y = 0.5, title = "Kill", kind = "objective", hold = true },
+}) == true)
+check("the trip stays quiet and keeps the hearthstone", gpsCalls[1].name == "navigateTrip" and gpsCalls[1].b.quiet == true and gpsCalls[1].b.avoid.hearth == true)
+check("the plan counts as leading", JustLevelPath.Leading() == true)
+gpsHandlers.routeStarted({ mapID = 11, x = 0.4, y = 0.5, name = "Kill" })
+gpsDest = { mapID = 11, x = 0.4, y = 0.5 }
+check("the landed route still leads", JustLevelPath.Leading() == true and cleared == 0)
+gpsCalls = {}
+JustLevelPath.Release("easyfind")
+local clearedOurs = false
+for i = 1, #gpsCalls do
+    if gpsCalls[i].name == "clear" then
+        clearedOurs = true
+    end
+end
+check("our route is cleared", clearedOurs and cleared == 0 and JustLevelPath.Leading() == false)
+
+gpsCalls = {}
+JustLevelPath.Navigate("easyfind", { { map = 12, x = 0.1, y = 0.2, title = "One", kind = "turnin", questID = 9 } })
+check("one stop uses navigate", gpsCalls[1].name == "navigate" and gpsCalls[1].a.questMark == "turnin" and gpsCalls[1].a.questID == 9)
+gpsHandlers.routeStarted({ mapID = 12, x = 0.1, y = 0.2 })
+gpsHandlers.routeStarted({ mapID = 99, x = 0.9, y = 0.9 })
+check("someone else's route is left alone", cleared == 1 and JustLevelPath.Leading() == false)
+gpsCalls = {}
+JustLevelPath.Release("easyfind")
+check("a route we do not own is not cleared", #gpsCalls == 0)
+
+JustLevelPath.Navigate("easyfind", { { map = 13, x = 0.5, y = 0.5, title = "Wait" } })
+local before = cleared
+gpsHandlers.routeCleared()
+check("a clear during the plan is the planner", cleared == before and JustLevelPath.Leading() == true)
+gpsHandlers.routeStarted({ mapID = 13, x = 0.5, y = 0.5 })
+gpsDest = { mapID = 13, x = 0.5, y = 0.5 }
+gpsHandlers.routeCleared()
+check("the player putting the arrow away is remembered", cleared == before + 1 and JustLevelPath.Leading() == false)
+
+JustLevelPath.Navigate("easyfind", { { map = 14, x = 0.2, y = 0.2, title = "Drop" } })
+JustLevelPath.Release("easyfind")
+gpsCalls = {}
+gpsHandlers.routeStarted({ mapID = 14, x = 0.2, y = 0.2 })
+check("the dropped plan is cleared when it starts", #gpsCalls == 1 and gpsCalls[1].name == "clear" and JustLevelPath.Leading() == false)
+
+gpsDest = nil
+local clock = 100
+GetTime = function()
+    return clock
+end
+JustLevelPath.Navigate("easyfind", { { map = 15, x = 0.3, y = 0.3, title = "Slow" } })
+check("a plan that has not landed yet still leads", JustLevelPath.Leading() == true)
+clock = 109
+check("a plan that never lands stops leading", JustLevelPath.Leading() == false)
+GetTime = nil
+
+clock = 400
+GetTime = function()
+    return clock
+end
+JustLevelPath.Navigate("easyfind", {
+    { map = 16, x = 0.1, y = 0.2, title = "Boars" },
+    { map = 16, x = 0.8, y = 0.9, title = "Turn in" },
+})
+gpsDest = { mapID = 16, x = 0.8, y = 0.9 }
+check("the line still up is not the new quest order", JustLevelPath.Leading() == true)
+clock = 409
+check("a reorder that never draws is given up", JustLevelPath.Leading() == false)
+JustLevelPath.Navigate("easyfind", {
+    { map = 16, x = 0.1, y = 0.2, title = "Boars" },
+    { map = 16, x = 0.8, y = 0.9, title = "Turn in" },
+})
+gpsHandlers.routeStarted({ mapID = 16, x = 0.8, y = 0.9, name = "Turn in" })
+clock = 430
+check("a drawn reorder keeps the line", JustLevelPath.Leading() == true)
+JustLevelPath.Release("easyfind")
+GetTime = nil
+
+check("turn delta takes the short way round", math.abs(JustLevelArrow.TurnDelta(0.1, math.pi * 2 - 0.1) - 0.2) < 0.0001)
+check("bearing faces the pin", math.abs(JustLevelArrow.Bearing(0, 0, 1, 0)) < 0.0001)
+local bendX, bendY = JustLevelArrow.NextBend({ 0, 0, 8, 0, 8, 12, 30, 12 }, { 0, 8, 20, 42 }, 0)
+check("a bend inside the lookahead is the aim", bendX == 8 and bendY == 0)
+local straightX, straightY = JustLevelArrow.NextBend({ 0, 0, 5, 0, 10, 0, 15, 0, 25, 0, 40, 0 }, { 0, 5, 10, 15, 25, 40 }, 0)
+check("a straight path aims ahead along it", straightX == 15 and straightY == 0)
+local nextX, nextY = JustLevelArrow.NextBend({ 0, 0, 8, 0, 8, 12, 30, 12 }, { 0, 8, 20, 42 }, 8)
+check("a reached bend hands the arrow to the next one", nextX == 8 and nextY == 12)
+local bareX, bareY = JustLevelArrow.NextBend({ 0, 0, 20, 0, 20, 20 }, nil, 0)
+check("a path without yard marks still aims at the first bend", bareX == 20 and bareY == 0)
+check("an empty path has no bend", JustLevelArrow.NextBend({}, nil, 0) == nil)
+
+local spfStop = 1
+ShortestPathForever = {
+    API = {
+        version = 2,
+        CurrentStop = function(owner)
+            if owner == "JustLevel" then
+                return spfStop
+            end
+            return nil
+        end,
+        Guidance = function()
+            return { map = 1429, x = 0.55, y = 0.44, title = "Bend" }
+        end,
+    },
+}
+local guided = JustLevelArrow.AimPlace({ { map = 1429, x = 0.1, y = 0.2, title = "Step" } }, "spf")
+check("shortest path aims at guidance", guided and guided.source == "spf" and guided.x == 0.55 and guided.title == "Bend")
+ShortestPathForever.API.Guidance = function()
+    return {
+        leg = 1,
+        point = { map = 1429, x = 0.40, y = 0.30 },
+        waypoints = {
+            { map = 1429, x = 0.10, y = 0.20 },
+            { map = 1429, x = 0.40, y = 0.30 },
+            { map = 1429, x = 0.90, y = 0.80 },
+        },
+        index = 3,
+    }
+end
+local curved = JustLevelArrow.AimPlace({
+    { map = 1429, x = 0.90, y = 0.80, title = "Wolves", routeTitle = "Wolves" },
+}, "spf")
+check("a curved path aims at the next bend", curved and curved.source == "spf" and curved.x == 0.40 and curved.y == 0.30 and curved.title == "Wolves")
+ShortestPathForever.API.Guidance = function()
+    return {
+        waypoints = {
+            { map = 1429, x = 0.20, y = 0.20 },
+            { map = 1429, x = 0.50, y = 0.20 },
+            { map = 1429, x = 0.90, y = 0.90 },
+        },
+        index = 2,
+    }
+end
+local indexed = JustLevelArrow.AimPlace({ { map = 1429, x = 0.90, y = 0.90, title = "Camp" } }, "spf")
+check("a bend index is used when the point is missing", indexed and indexed.x == 0.50 and indexed.y == 0.20 and indexed.title == "Camp")
+ShortestPathForever.API.Guidance = function()
+    return { map = 1429, x = 0.55, y = 0.44, title = "Bend" }
+end
+spfStop = 3
+local ahead = JustLevelArrow.AimPlace({
+    { map = 1429, x = 0.1, y = 0.2, title = "Blackwood", routeTitle = "Blackwood" },
+    { map = 1429, x = 0.4, y = 0.5, title = "Gyromast's Retrieval" },
+}, "spf")
+check("a later SPF stop keeps the arrow on step 1", ahead and ahead.source == "step" and ahead.title == "Blackwood" and ahead.x == 0.1)
+spfStop = 1
+ShortestPathForever.API.Guidance = function()
+    return nil, "paused"
+end
+local stepped = JustLevelArrow.AimPlace({ { map = 1429, x = 0.1, y = 0.2, title = "Step", routeTitle = "Wolves" } }, "spf")
+check("a quiet guidance falls back to the step", stepped and stepped.source == "step" and stepped.title == "Wolves" and stepped.x == 0.1)
+local afterSkip = JustLevelArrow.AimPlace({
+    { skipped = true, map = 1429, x = 0.9, y = 0.9, title = "Done" },
+    { map = 1429, x = 0.1, y = 0.2, title = "Next", routeTitle = "Next" },
+}, "spf")
+check("a skipped step is not the aim", afterSkip and afterSkip.title == "Next")
+spfStop = 1
+ShortestPathForever.API.Guidance = function()
+    return {
+        point = { map = 1429, x = 0.40, y = 0.30 },
+        waypoints = {
+            { map = 1429, x = 0.40, y = 0.30 },
+            { map = 1436, x = 0.80, y = 0.80 },
+        },
+    }
+end
+local pulled = JustLevelArrow.AimPlace({
+    { map = 1429, x = 0.10, y = 0.20, title = "Stay", routeTitle = "Stay" },
+}, "spf", 700)
+check("a context switch tax keeps the arrow on the quest log step",
+    pulled and pulled.source == "step" and pulled.map == 1429 and pulled.title == "Stay" and pulled.x == 0.10)
+local untaxedPull = JustLevelArrow.AimPlace({
+    { map = 1429, x = 0.10, y = 0.20, title = "Stay", routeTitle = "Stay" },
+}, "spf")
+check("without a tax the arrow follows the pin in the other zone",
+    untaxedPull and untaxedPull.source == "spf" and untaxedPull.x == 0.40)
+ShortestPathForever.API.Guidance = function()
+    return {
+        point = { map = 1429, x = 0.40, y = 0.30 },
+        waypoints = {
+            { map = 1429, x = 0.40, y = 0.30 },
+            { map = 1429, x = 0.90, y = 0.90 },
+        },
+    }
+end
+local taxedBend = JustLevelArrow.AimPlace({
+    { map = 1429, x = 0.90, y = 0.90, title = "Stay", routeTitle = "Stay" },
+}, "spf", 700)
+check("a taxed route still follows the bend to that step",
+    taxedBend and taxedBend.source == "spf" and taxedBend.x == 0.40 and taxedBend.y == 0.30)
+local savedMapInfo = C_Map
+C_Map = {
+    GetMapInfo = function(id)
+        if id == 1429 then return { mapType = 3, parentMapID = 1415 } end
+        if id == 50 then return { mapType = 5, parentMapID = 1429 } end
+        return nil
+    end,
+}
+ShortestPathForever.API.Guidance = function()
+    return {
+        point = { map = 1429, x = 0.40, y = 0.30 },
+        waypoints = {
+            { map = 1429, x = 0.40, y = 0.30 },
+            { map = 50, x = 0.20, y = 0.20 },
+        },
+    }
+end
+local caveAim = JustLevelArrow.AimPlace({
+    { map = 1429, x = 0.10, y = 0.20, title = "Cave", routeTitle = "Cave" },
+}, "spf", 700)
+check("a taxed arrow still follows the path into a cave",
+    caveAim and caveAim.source == "spf" and caveAim.x == 0.40)
+C_Map = savedMapInfo
+ShortestPathForever.API.CurrentStop = nil
+ShortestPathForever.API.Guidance = function()
+    return { map = 1429, x = 0.55, y = 0.44, title = "Stray" }
+end
+local unowned = JustLevelArrow.AimPlace({ { map = 1429, x = 0.1, y = 0.2, title = "Step", routeTitle = "Owned" } }, "spf")
+check("guidance without ownership falls back to the step", unowned and unowned.source == "step" and unowned.title == "Owned")
+
+gpsDest = { mapID = 1431, x = 0.7, y = 0.8, name = "GPS" }
+local gpsAim = JustLevelArrow.AimPlace({ { map = 1429, x = 0.1, y = 0.2, title = "Step" } }, "easyfind")
+check("easyfind aims at its destination", gpsAim and gpsAim.source == "easyfind" and gpsAim.map == 1431 and gpsAim.title == "GPS")
+local taxedGps = JustLevelArrow.AimPlace({
+    { map = 1429, x = 0.1, y = 0.2, title = "Stay", routeTitle = "Stay" },
+}, "easyfind", 700)
+check("a context switch tax keeps the arrow off an easyfind pin in another zone",
+    taxedGps and taxedGps.source == "step" and taxedGps.map == 1429 and taxedGps.title == "Stay")
+
+local previousMap = C_Map
+local previousVector = CreateVector2D
+C_Map = {
+    GetMapPosFromWorldPos = function(_, vec)
+        return 1431, { x = vec.x / 100, y = vec.y / 100 }
+    end,
+}
+CreateVector2D = function(x, y)
+    return { x = x, y = y }
+end
+EasyFind._ns = {
+    GPSFollow = {
+        Now = function()
+            return {
+                ci = 1415,
+                along = 0,
+                path = {
+                    pts = { 0, 0, 10, 0, 10, 40 },
+                    cum = { 0, 10, 50 },
+                },
+                tx = 10,
+                ty = 40,
+            }
+        end,
+    },
+}
+local alongPath = JustLevelArrow.AimPlace({ { map = 1429, x = 0.1, y = 0.2, title = "Step" } }, "easyfind")
+check("a curved easyfind path aims at the next bend",
+    alongPath and alongPath.source == "easyfind" and alongPath.map == 1431 and alongPath.title == "GPS"
+    and math.abs(alongPath.x - 0.10) < 0.0001 and math.abs(alongPath.y - 0) < 0.0001)
+local savedDest = gpsDest
+gpsDest = { mapID = 1429, x = 0.9, y = 0.9, name = "Stay" }
+local taxedEasyBend = JustLevelArrow.AimPlace({
+    { map = 1429, x = 0.9, y = 0.9, title = "Stay", routeTitle = "Stay" },
+}, "easyfind", 700)
+check("a taxed easyfind path still aims at the next bend",
+    taxedEasyBend and taxedEasyBend.source == "easyfind" and taxedEasyBend.map == 1431
+    and math.abs(taxedEasyBend.x - 0.10) < 0.0001 and taxedEasyBend.title == "Stay")
+gpsDest = savedDest
+EasyFind._ns.GPSFollow.Now = function()
+    error("follow down")
+end
+local fallen = JustLevelArrow.AimPlace({ { map = 1429, x = 0.1, y = 0.2, title = "Step" } }, "easyfind")
+check("a missing walk still aims at the destination", fallen and fallen.x == 0.7 and fallen.y == 0.8)
+C_Map = previousMap
+CreateVector2D = previousVector
+
+EasyFind = nil
+ShortestPathForever = nil
+
+do
+    local scripts = {}
+    local shown = false
+    local previousCreate = CreateFrame
+    local previousParent = UIParent
+    local previousLevel = JustLevel
+    local previousDB = JustLevelDB
+    local function noop() end
+    local function child()
+        return setmetatable({}, { __index = function() return noop end })
+    end
+    local function host()
+        return setmetatable({}, {
+            __index = function(_, key)
+                if key == "SetScript" then
+                    return function(_, name, fn)
+                        scripts[name] = fn
+                    end
+                elseif key == "CreateTexture" or key == "CreateFontString" then
+                    return function()
+                        return child()
+                    end
+                elseif key == "Hide" then
+                    return function()
+                        shown = false
+                    end
+                elseif key == "Show" then
+                    return function()
+                        shown = true
+                    end
+                elseif key == "IsShown" then
+                    return function()
+                        return shown
+                    end
+                elseif key == "GetEffectiveScale" then
+                    return function()
+                        return 1
+                    end
+                end
+                return noop
+            end,
+        })
+    end
+    UIParent = host()
+    CreateFrame = function()
+        return host()
+    end
+    JustLevel = { steps = { { map = 1429, x = 0.1, y = 0.2, title = "Step" } } }
+    JustLevelDB = { enabled = true, arrow = true, pathing = "spf" }
+    JustLevelArrow.Refresh()
+    check("the arrow shows while its setting is on",
+        shown and scripts.OnUpdate ~= nil and JustLevelArrow.CurrentAim() ~= nil)
+    JustLevelDB.arrow = false
+    local offOk, offErr = pcall(scripts.OnUpdate, {}, 0.041)
+    check("turning the arrow off does not call a nil function", offOk and offErr == nil)
+    check("the arrow stays hidden while its setting is off",
+        shown == false and JustLevelArrow.CurrentAim() == nil)
+    local painted = false
+    local realPaint = JustLevelArrow._Paint
+    JustLevelArrow._Paint = function()
+        painted = true
+    end
+    local stillOff = pcall(scripts.OnUpdate, {}, 0.041)
+    JustLevelArrow._Paint = realPaint
+    check("an off arrow does not aim", stillOff and painted == false and JustLevelArrow.CurrentAim() == nil)
+    JustLevelDB.arrow = true
+    local onOk = pcall(scripts.OnUpdate, {}, 0.041)
+    check("the arrow aims again when its setting is on",
+        onOk and shown and JustLevelArrow.CurrentAim() ~= nil)
+    JustLevelArrow.Shutdown()
+    CreateFrame = previousCreate
+    UIParent = previousParent
+    JustLevel = previousLevel
+    JustLevelDB = previousDB
+end
+end
+checkPathing()

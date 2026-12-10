@@ -1,0 +1,53 @@
+-- Toc load order, dependencies, and key bindings.
+
+checkRouteStops()
+
+check("questie and pathing addons are optional", toc:find("## OptionalDeps: Questie, EasyFind, EasyFind_GPS, ShortestPathForever", 1, true) ~= nil)
+check("only questiedb is required", (toc:match("## Dependencies: ([^\r\n]+)") or "") == "QuestieDB")
+check("display ids load with the addon", toc:find("\nJustLevelDisplays.lua\n", 1, true) ~= nil)
+check("gamepad support loads with the addon", toc:find("\nJustLevelGamepad.lua\n", 1, true) ~= nil)
+check("gamepad support loads before the UI", (function()
+    local gamepadAt = toc:find("\nJustLevelGamepad.lua\n", 1, true)
+    local uiAt = toc:find("\nJustLevelUI.lua\n", 1, true)
+    return gamepadAt and uiAt and gamepadAt < uiAt
+end)())
+check("pathing loads with the addon", toc:find("\nJustLevelPath.lua\n", 1, true) ~= nil)
+check("the pathing arrow loads with the addon", toc:find("\nJustLevelArrow.lua\n", 1, true) ~= nil)
+check("flight paths load with the addon", toc:find("\nJustLevelFlights.lua\n", 1, true) ~= nil)
+check("travel loads after flights and before the quest data", (function()
+    local flightsAt = toc:find("\nJustLevelFlights.lua\n", 1, true)
+    local travelAt = toc:find("\nJustLevelTravel.lua\n", 1, true)
+    local dataAt = toc:find("\nJustLevelData.lua\n", 1, true)
+    return flightsAt and travelAt and dataAt and flightsAt < travelAt and travelAt < dataAt
+end)())
+check("the binding file stays out of the toc", not toc:find("Bindings.xml", 1, true))
+
+function checkRecalcBinding()
+    local bindingsFile = io.open("Bindings.xml", "r")
+    local bindings = bindingsFile:read("*a")
+    bindingsFile:close()
+    local bindingsCode = bindings:gsub("<!%-%-[^>]*%-%->", "")
+    local _, bindingCategories = bindingsCode:gsub('category="BINDING_HEADER_JUSTLEVEL"', "")
+    check("the recalc binding is in the JustLevel category", bindingsCode:find('<Binding name="JUSTLEVEL_RECALCULATE" category="BINDING_HEADER_JUSTLEVEL">', 1, true) ~= nil)
+    check("both keys use the JustLevel category global", bindingCategories == 2)
+    check("the category is not a raw HEADER_ token", not bindingsCode:find("header=", 1, true) and not bindingsCode:find('category="HEADER_JUSTLEVEL"', 1, true) and not bindingsCode:find("BINDING_HEADER_HEADER_", 1, true))
+    check("the recalc binding presses JustLevelBindingRecalculate", bindings:find("JustLevelBindingRecalculate();", 1, true) ~= nil)
+
+    local mainFile = io.open("JustLevel.lua", "r")
+    local main = mainFile:read("*a")
+    mainFile:close()
+    check("the key bindings menu names JustLevel", main:find('_G["BINDING_HEADER_JUSTLEVEL"] = "JustLevel"', 1, true) ~= nil)
+    check("the key bindings menu names the recalc key", main:find('_G["BINDING_NAME_JUSTLEVEL_RECALCULATE"] = "Recalculate route"', 1, true) ~= nil)
+    check("the binding handler is global", main:find("function JustLevelBindingRecalculate()", 1, true) ~= nil)
+    check("slash recalc uses the binding action", main:find("JustLevel.Recalculate()", 1, true) ~= nil)
+    check("cycle targets clicks the secure target button", bindings:find('<Binding name="CLICK JustLevelCycleTarget:LeftButton" category="BINDING_HEADER_JUSTLEVEL">', 1, true) ~= nil)
+    check("the key bindings menu names cycle targets", main:find('_G["BINDING_NAME_CLICK JustLevelCycleTarget:LeftButton"] = "Cycle targets"', 1, true) ~= nil)
+
+    local uiFile = io.open("JustLevelUI.lua", "r")
+    local ui = uiFile:read("*a")
+    uiFile:close()
+    check("the cycle button is the secure click target", ui:find('CreateFrame("Button", "JustLevelCycleTarget"', 1, true) ~= nil)
+    check("the cycle button uses the shared click handler", ui:find("JustLevelFilter.CYCLE_TARGET_AFTER", 1, true) ~= nil)
+    check("the cycle wrap pre-body returns a message", ui:find('SecureHandlerWrapScript(cycleButton, "OnClick", cycleButton, "return nil, true"', 1, true) ~= nil)
+end
+checkRecalcBinding()

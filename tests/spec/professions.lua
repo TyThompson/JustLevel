@@ -1,0 +1,158 @@
+-- Profession trainer and book steps.
+
+local hop = JustLevelProfessions.LandSeconds
+
+local stormwind = { map = 1453, x = 0.555, y = 0.854 }
+local goldshire = { map = 1429, x = 0.443, y = 0.660 }
+local ironforge = { map = 1455, x = 0.516, y = 0.424 }
+
+local function skill(name, rank, maxRank)
+    return { name = name, rank = rank, maxRank = maxRank }
+end
+
+local function findStep(list, profession)
+    for i = 1, #list do
+        if list[i].profession == profession then
+            return list[i]
+        end
+    end
+    return nil
+end
+
+local alchemy = JustLevelProfessions.Steps({ skill("Alchemy", 60, 75) }, "Alliance", 20, stormwind, hop)
+check("journeyman alchemy trains in Stormwind", alchemy[1].npcName == "Lilyssia Nightbreeze" and alchemy[1].kind == "train")
+check("journeyman bracket is 75 - 150", alchemy[1].detail:find("75 - 150 Alchemy", 1, true) ~= nil)
+check("train sentence names the trainer", alchemy[1].detail:find("Train with Lilyssia Nightbreeze here in Stormwind to go from 75 - 150 Alchemy", 1, true) == 1)
+
+local earlyCook = JustLevelProfessions.Steps({ skill("Cooking", 100, 150) }, "Alliance", 20, goldshire, hop)
+check("cooking under 125 stays off the list", #earlyCook == 0)
+
+local cookBook = JustLevelProfessions.Steps({ skill("Cooking", 130, 150) }, "Alliance", 20, goldshire, hop)
+check("expert cooking is the Ashenvale book", cookBook[1].npcName == "Shandrina" and cookBook[1].map == 1440 and cookBook[1].kind == "buy")
+check("book sentence is the next bracket", cookBook[1].detail:find("Buy Expert Cookbook from Shandrina here in Silverwind Refuge to go from 150 - 225 Cooking", 1, true) == 1)
+
+local hordeCook = JustLevelProfessions.Steps({ skill("Cooking", 130, 150) }, "Horde", 30, { map = 1454, x = 0.5, y = 0.5 }, hop)
+check("horde expert cooking is Wulan", hordeCook[1].npcName == "Wulan" and hordeCook[1].map == 1443)
+
+local goldshireCook = JustLevelProfessions.Steps({ skill("Cooking", 60, 75) }, "Alliance", 12, goldshire, hop)
+check("journeyman cooking uses the Goldshire trainer", goldshireCook[1].npcName == "Tomas")
+
+local artisanCook = JustLevelProfessions.Steps({ skill("Cooking", 225, 225) }, "Alliance", 40, goldshire, hop)
+check("artisan cooking is Dirge in Gadgetzan", artisanCook[1].npcName == "Dirge Quikcleave" and artisanCook[1].kind == "talk" and artisanCook[1].map == 1446)
+check("artisan cooking is 225 - 300", artisanCook[1].detail:find("to go from 225 - 300 Cooking", 1, true) ~= nil)
+check("artisan cooking is not the cookbook", artisanCook[1].detail:find("Cookbook", 1, true) == nil)
+
+local lowArtisan = JustLevelProfessions.Steps({ skill("Blacksmithing", 200, 225) }, "Alliance", 20, ironforge, hop)
+check("artisan blacksmithing is Brikk", lowArtisan[1].npcName == "Brikk Keencraft" and lowArtisan[1].map == 1434)
+check("level gate stays on the row", lowArtisan[1].detail:find("Requires level 35", 1, true) ~= nil)
+
+local expertSmith = JustLevelProfessions.Steps({ skill("Blacksmithing", 130, 150) }, "Alliance", 25, ironforge, hop)
+check("expert blacksmithing stays in Ironforge", expertSmith[1].npcName == "Bengus Deepforge")
+
+local fishing = JustLevelProfessions.Steps({ skill("Fishing", 130, 150) }, "Horde", 25, { map = 1413, x = 0.5, y = 0.5 }, hop)
+check("fishing book is Old Man Heming", fishing[1].npcName == "Old Man Heming" and fishing[1].kind == "buy")
+check("fishing book names the bracket", fishing[1].detail:find("Buy Expert Fishing - The Bass and You from Old Man Heming here in Booty Bay to go from 150 - 225 Fishing", 1, true) == 1)
+
+local enchant = JustLevelProfessions.Steps({ skill("Enchanting", 210, 225) }, "Horde", 40, { map = 1454, x = 0.5, y = 0.4 }, hop)
+check("artisan enchanting points at the Uldaman entrance", enchant[1].npcName == "Annora" and enchant[1].map == 1418)
+check("annora is inside the dungeon", enchant[1].detail:find("Train with Annora inside Uldaman to go from 225 - 300 Enchanting", 1, true) == 1)
+
+local both = JustLevelProfessions.Steps({
+    skill("Alchemy", 60, 75),
+    skill("Cooking", 140, 150),
+    skill("Defense", 1, 400),
+}, "Alliance", 25, stormwind, hop)
+check("closest profession is first", both[1].profession == "Alchemy" and both[2].profession == "Cooking")
+check("weapon skills are ignored", #both == 2)
+
+local done, doneNote = JustLevelProfessions.Steps({ skill("Mining", 300, 300) }, "Alliance", 60, stormwind, hop)
+check("a finished profession is quiet", #done == 0 and doneNote == "Every profession is already at 300.")
+
+local none, noneNote = JustLevelProfessions.Steps({}, "Horde", 10, stormwind, hop)
+check("no professions has its own note", #none == 0 and noneNote == "No professions to train.")
+
+local waiting, waitingNote = JustLevelProfessions.Steps({ skill("First Aid", 80, 150) }, "Horde", 20, { map = 1454, x = 0.34, y = 0.84 }, hop)
+check("first aid under 125 waits", #waiting == 0 and waitingNote == "No profession is ready for the next rank.")
+
+local aid = JustLevelProfessions.Steps({ skill("First Aid", 130, 150) }, "Horde", 20, { map = 1454, x = 0.34, y = 0.84 }, hop)
+check("horde first aid book is Balai", aid[1].npcName == "Balai Lok'Wein" and aid[1].detail:find("Expert First Aid - Under Wraps", 1, true) ~= nil)
+
+local aidArtisan = JustLevelProfessions.Steps({ skill("First Aid", 225, 225) }, "Alliance", 36, stormwind, hop)
+check("alliance triage is the Theramore doctor", aidArtisan[1].npcName == "Doctor Gustaf VanHowzen")
+
+local function checkOneProfession()
+    local senjin = { map = 1411, x = 0.554, y = 0.751 }
+    local dolanaar = { map = 1438, x = 0.577, y = 0.606 }
+
+    local goldshireAlchemy = JustLevelProfessions.Steps({ skill("Alchemy", 60, 75) }, "Alliance", 20, goldshire, hop)
+    check("goldshire alchemy prefers Stormwind over Darnassus", goldshireAlchemy[1].npcName == "Lilyssia Nightbreeze" and goldshireAlchemy[1].map == 1453)
+
+    local senjinHerb = JustLevelProfessions.Guide("Herbalism", skill("Herbalism", 40, 75), "Horde", 20, senjin, hop)
+    check("sen'jin herbalism uses the local trainer", senjinHerb[1].npcName == "Mishiki" and senjinHerb[1].map == 1411)
+
+    local dolanaarHerb = JustLevelProfessions.Guide("Herbalism", skill("Herbalism", 40, 75), "Alliance", 20, dolanaar, hop)
+    check("dolanaar herbalism uses the local trainer", dolanaarHerb[1].npcName == "Malorne Bladeleaf" and dolanaarHerb[1].map == 1438)
+
+    local allianceRanks = JustLevelProfessions.Guide("Alchemy", skill("Alchemy", 60, 75), "Alliance", 20, goldshire, hop)
+    check("alliance alchemy never picks a horde trainer", allianceRanks[1].npcName == "Lilyssia Nightbreeze")
+    for i = 1, #allianceRanks do
+        local npc = allianceRanks[i].npcName
+        check("alliance alchemy rank stays alliance or both", npc ~= "Yelmak" and npc ~= "Rogvar" and npc ~= "Doctor Herbert Halsey" and npc ~= "Bena Winterhoof")
+    end
+
+    local learn = JustLevelProfessions.Guide("Alchemy", nil, "Alliance", 20, stormwind, hop)
+    check("an unlearned profession points at the nearest trainer", learn[1].npcName == "Lilyssia Nightbreeze" and learn[1].guide == "prof-alchemy")
+    check("the learn sentence names the profession", learn[1].detail == "Train with Lilyssia Nightbreeze here in Stormwind to learn Alchemy")
+    check("an unlearned profession lists every rank", #learn == 4 and learn[4].title == "Alchemy 225 - 300" and learn[4].npcName == "Kylanna Windwhisper")
+    check("the ranks after learning say when they open", learn[2].detail:find("Opens at 50", 1, true) ~= nil and learn[3].npcName == "Linzy Blackbolt")
+
+    local one, oneNote = JustLevelProfessions.Guide("Alchemy", skill("Alchemy", 60, 75), "Alliance", 20, stormwind, hop)
+    check("one profession trains on its own", one[1].npcName == "Lilyssia Nightbreeze" and one[1].guide == "prof-alchemy" and oneNote == nil)
+    check("alchemy lists the ranks through 300", #one == 3 and one[1].detail:find("Opens at", 1, true) == nil)
+    check("alchemy expert is the closest EK trainer", one[2].npcName == "Linzy Blackbolt" and one[2].map == 1416 and one[2].detail:find("Opens at 125", 1, true) ~= nil)
+    check("alchemy artisan is Kylanna and needs level 35", one[3].npcName == "Kylanna Windwhisper" and one[3].detail:find("Opens at 200. Requires level 35", 1, true) ~= nil)
+
+    local darnassusAlchemy = JustLevelProfessions.Guide("Alchemy", skill("Alchemy", 130, 150), "Alliance", 25, dolanaar, hop)
+    check("kalimdor alchemy expert stays in Darnassus", darnassusAlchemy[1].npcName == "Ainethil" and darnassusAlchemy[1].map == 1457)
+
+    local waitingOne, waitingText = JustLevelProfessions.Guide("First Aid", skill("First Aid", 80, 150), "Horde", 20, { map = 1454, x = 0.34, y = 0.84 }, hop)
+    check("one profession says when the next rank opens", waitingText == "First Aid is 80 / 150. The next rank opens at 125.")
+    check("a closed rank still shows the book", waitingOne[1].npcName == "Balai Lok'Wein" and waitingOne[1].kind == "buy")
+    check("the closed rank names the next bracket", waitingOne[1].detail:find("Buy Expert First Aid - Under Wraps from Balai Lok'Wein here in Brackenwall Village to go from 150 - 225 First Aid. Opens at 125", 1, true) == 1)
+    check("first aid continues to the artisan quest", #waitingOne == 2 and waitingOne[2].npcName == "Doctor Gregory Victor" and waitingOne[2].detail:find("Opens at 225. Requires level 35", 1, true) ~= nil)
+
+    local earlyEnchant, enchantText = JustLevelProfessions.Guide("Enchanting", skill("Enchanting", 189, 225), "Alliance", 40, stormwind, hop)
+    check("enchanting names the skill the next rank needs", enchantText == "Enchanting is 189 / 225. The next rank opens at 200.")
+    check("enchanting previews Annora before 200", #earlyEnchant == 1 and earlyEnchant[1].npcName == "Annora" and earlyEnchant[1].map == 1418)
+    check("the preview says Annora is inside Uldaman", earlyEnchant[1].detail:find("Train with Annora inside Uldaman to go from 225 - 300 Enchanting. Opens at 200", 1, true) == 1)
+
+    local earlyCookGuide, cookText = JustLevelProfessions.Guide("Cooking", skill("Cooking", 100, 150), "Alliance", 20, goldshire, hop)
+    check("cooking says the book opens at 125", cookText == "Cooking is 100 / 150. The next rank opens at 125.")
+    check("cooking previews the Ashenvale book", earlyCookGuide[1].npcName == "Shandrina" and earlyCookGuide[1].kind == "buy")
+    check("cooking continues to Dirge", #earlyCookGuide == 2 and earlyCookGuide[2].npcName == "Dirge Quikcleave" and earlyCookGuide[2].detail:find("Opens at 225. Requires level 35", 1, true) ~= nil)
+
+    local earlySmith, smithText = JustLevelProfessions.Guide("Blacksmithing", skill("Blacksmithing", 180, 225), "Alliance", 20, ironforge, hop)
+    check("blacksmithing keeps the level on the skill line", smithText == "Blacksmithing is 180 / 225. The next rank opens at 200. Requires level 35.")
+    check("blacksmithing previews Brikk before 200", #earlySmith == 1 and earlySmith[1].npcName == "Brikk Keencraft" and earlySmith[1].detail:find("Opens at 200. Requires level 35", 1, true) ~= nil)
+
+    local earlyHerb, herbText = JustLevelProfessions.Guide("Herbalism", skill("Herbalism", 40, 75), "Alliance", 20, stormwind, hop)
+    check("herbalism says journeyman opens at 50", herbText == "Herbalism is 40 / 75. The next rank opens at 50.")
+    check("herbalism previews the nearest trainer", earlyHerb[1].npcName == "Tannysa" and earlyHerb[1].kind == "train")
+    check("herbalism lists the same trainer through 300", #earlyHerb == 3 and earlyHerb[2].npcName == "Tannysa" and earlyHerb[3].npcName == "Tannysa" and earlyHerb[3].title == "Herbalism 225 - 300")
+
+    local capped, cappedText = JustLevelProfessions.Guide("Mining", skill("Mining", 300, 300), "Alliance", 60, stormwind, hop)
+    check("one finished profession is at 300", #capped == 0 and cappedText == "Mining is already at 300.")
+end
+checkOneProfession()
+
+function sameList(a, b)
+    if #a ~= #b then
+        return false
+    end
+    for i = 1, #a do
+        if a[i] ~= b[i] then
+            return false
+        end
+    end
+    return true
+end

@@ -1,0 +1,143 @@
+-- Class chains.
+
+local function checkClassIcons()
+    local classIconOk = true
+    local classIconCount = 0
+    local seenClassIcon = {}
+    for i = 1, #JustLevelGuides.CLASS do
+        local guide = JustLevelGuides.CLASS[i]
+        local icon = JustLevelGuides.ClassIcon(guide.class)
+        if guide.icon ~= icon or type(icon) ~= "string" then
+            classIconOk = false
+        else
+            classIconCount = classIconCount + 1
+            seenClassIcon[guide.class] = icon
+        end
+    end
+    local classIconClasses = 0
+    for _ in pairs(seenClassIcon) do
+        classIconClasses = classIconClasses + 1
+    end
+    check("every class chain carries its class icon", classIconOk and classIconCount == #JustLevelGuides.CLASS and classIconClasses == 9)
+    check("class icons are the class crests",
+        JustLevelGuides.ById("class-3100-1").icon == "Interface\\Icons\\ClassIcon_Warrior"
+        and seenClassIcon.WARRIOR == "Interface\\Icons\\ClassIcon_Warrior"
+        and seenClassIcon.PALADIN == "Interface\\Icons\\ClassIcon_Paladin"
+        and seenClassIcon.HUNTER == "Interface\\Icons\\ClassIcon_Hunter"
+        and seenClassIcon.ROGUE == "Interface\\Icons\\ClassIcon_Rogue"
+        and seenClassIcon.PRIEST == "Interface\\Icons\\ClassIcon_Priest"
+        and seenClassIcon.SHAMAN == "Interface\\Icons\\ClassIcon_Shaman"
+        and seenClassIcon.MAGE == "Interface\\Icons\\ClassIcon_Mage"
+        and seenClassIcon.WARLOCK == "Interface\\Icons\\ClassIcon_Warlock"
+        and seenClassIcon.DRUID == "Interface\\Icons\\ClassIcon_Druid"
+        and JustLevelGuides.ClassIcon("DEATHKNIGHT") == nil
+        and JustLevelGuides.ClassIcon(nil) == nil)
+    check("a class tab keeps room beside its icon",
+        JustLevelUI.TabWidth("Simple Letter", JustLevelGuides.ById("class-3100-1").icon) == JustLevelUI.TabWidth("Simple Letter") + 18)
+end
+checkClassIcons()
+
+local bart = classGuides(human, "bartleby")
+check("bartleby is the human defensive chain", #bart == 1 and bart[1].id == "class-1667-all")
+check("horde warriors do not get bartleby", #classGuides(orc, "bartleby") == 0)
+
+local defense = JustLevelGuides.ClassChain(bart[1].id, human, {}, {}, {})
+check("defensive chain starts with the training letter", defense[1].map == 1453 and defense[1].kind == "pickup" and defense[1].questId == 1638)
+check("defensive chain ends on Dead-tooth Jack", defense[#defense].questId == 1667)
+
+local accepted = JustLevelGuides.ClassChain(bart[1].id, human, { [1638] = true }, { [1639] = true }, {})
+check("an accepted bartleby quest skips the accept", accepted[1].questId == 1639 and accepted[1].kind == "turnin")
+
+local defenseDone = { [1638] = true, [1639] = true, [1640] = true, [1665] = true, [1666] = true, [1667] = true }
+check("a finished defensive chain is empty", #JustLevelGuides.ClassChain(bart[1].id, human, defenseDone, {}, {}) == 0)
+
+do
+    local function sameQuestIds(id, expected)
+        local guide = JustLevelGuides.ById(id)
+        if not guide or guide.id ~= id or #guide.quests ~= #expected then
+            return false
+        end
+        for i = 1, #expected do
+            if guide.quests[i].id ~= expected[i] then
+                return false
+            end
+        end
+        return true
+    end
+    local function rewardOf(id)
+        local guide = JustLevelGuides.ById(id)
+        return guide and guide.reward
+    end
+
+    check("the training letter opens the defensive chain", JustLevelGuides.ById("class-1638-all").id == "class-1667-all")
+    local oldLetter = JustLevelGuides.ClassChain("class-1638-all", human, {}, {}, {})
+    check("an old training tab still walks the chain", oldLetter[1] and oldLetter[1].questId == 1638 and oldLetter[#oldLetter].questId == 1667)
+    local training = classGuides(human, "a warrior's training")
+    check("search finds the training letter on the defensive chain", #training == 1 and training[1].id == "class-1667-all")
+    check("the defensive chain is one card", sameQuestIds("class-1667-all", { 1638, 1639, 1640, 1665, 1666, 1667 }))
+
+    local stance = rewardOf("class-1667-all")
+    check("defensive stance sits beside the class icon",
+        JustLevelGuides.ById("class-1667-all").icon == "Interface\\Icons\\ClassIcon_Warrior"
+        and stance and stance.kind == "spell" and stance.id == 71)
+    check("a reward icon widens the class tab",
+        JustLevelUI.TabWidth("Dead-tooth Jack", JustLevelGuides.ById("class-1667-all").icon, JustLevelGuides.RewardTexture(stance))
+            == JustLevelUI.TabWidth("Dead-tooth Jack") + 36)
+    check("the other defensive chains teach the stance",
+        rewardOf("class-1682-all") and rewardOf("class-1682-all").id == 71
+        and rewardOf("class-1693-all") and rewardOf("class-1693-all").id == 71
+        and rewardOf("class-1503-all") and rewardOf("class-1503-all").id == 71
+        and rewardOf("class-1822-all") and rewardOf("class-1822-all").id == 71)
+    check("a starter letter has no reward icon", rewardOf("class-3100-1") == nil)
+
+    check("the charger quests are one card",
+        JustLevelGuides.ById("class-7640-all").id == "class-7666-all"
+        and JustLevelGuides.ById("class-7648-all").id == "class-7666-all"
+        and sameQuestIds("class-7666-all", { 7637, 7639, 7640, 7641, 7642, 7648, 7643, 7644, 7646, 7647, 7666 }))
+    local charger = rewardOf("class-7666-all")
+    check("the charger card teaches summon charger", charger and charger.kind == "spell" and charger.id == 23215)
+    check("the horse feed stays its own card", JustLevelGuides.ById("class-7645-all").id == "class-7645-all")
+
+    check("the fel orb and infernal orb stay separate", JustLevelGuides.ById("class-4964-all").id ~= JustLevelGuides.ById("class-4975-all").id)
+    check("each orb card keeps the cleansed orb lead-in",
+        sameQuestIds("class-4964-all", { 4965, 1799, 4962, 4961, 4976, 4964 })
+        and sameQuestIds("class-4975-all", { 4965, 1799, 4963, 4961, 4976, 4975 }))
+    check("the cleansed orb card opens the fel orb", JustLevelGuides.ById("class-4976-all").id == "class-4964-all")
+
+    check("the earth sapta stays its own card", JustLevelGuides.ById("class-1463-all").id == "class-1463-all")
+    check("essence of the exile stays its own card", JustLevelGuides.ById("class-1714-all").id == "class-1714-all")
+    check("whirlwind shows berserker stance", rewardOf("class-1792-all") and rewardOf("class-1792-all").kind == "spell" and rewardOf("class-1792-all").id == 2458)
+    check("call of earth shows stoneskin totem", rewardOf("class-1518-all") and rewardOf("class-1518-all").id == 8071)
+    check("call of air shows the air totem", rewardOf("class-1531-all") and rewardOf("class-1531-all").kind == "item" and rewardOf("class-1531-all").id == 5178)
+    check("desperate prayer shows the spell", rewardOf("class-5634-5") and rewardOf("class-5634-5").id == 19338)
+    check("dreamwalker wristguards show the bracers", rewardOf("class-9093-all") and rewardOf("class-9093-all").kind == "item" and rewardOf("class-9093-all").id == 22495)
+    check("mirror lake has no single reward", rewardOf("class-1861-all") == nil)
+end
+
+local affray = classGuides(orc, "the affray")
+check("the affray is a warrior chain", #affray >= 1 and affray[1].class == "WARRIOR")
+local orcAffray = JustLevelGuides.ClassChain(affray[1].id, orc, {}, {}, {})
+check("an orc starts the affray in Orgrimmar", orcAffray[1].map == 1454 and orcAffray[1].kind == "pickup")
+local humanAffray = JustLevelGuides.ClassChain(affray[1].id, human, {}, {}, {})
+check("a human starts the affray in Stormwind", humanAffray[1].map == 1453 and humanAffray[1].kind == "pickup")
+
+local warlock = { class = "WARLOCK", race = "Orc", faction = "Horde" }
+local fel = classGuides({ class = "WARLOCK", race = "Human", faction = "Alliance" }, "felsteed")
+check("felsteed is one warlock chain", #fel == 1)
+local allianceFel = JustLevelGuides.ClassChain(fel[1].id, { class = "WARLOCK", race = "Human", faction = "Alliance" }, {}, {}, {})
+check("alliance felsteed starts in Stormwind", allianceFel[1].map == 1453)
+local hordeFel = JustLevelGuides.ClassChain(fel[1].id, warlock, {}, {}, {})
+check("horde felsteed starts in Orgrimmar", hordeFel[1].map == 1454)
+
+local nextId = JustLevelGuides.NextClass(human, {})
+local nextGuide = JustLevelGuides.ById(nextId)
+check("the next class chain is the lowest level one", nextGuide.class == "WARRIOR" and nextGuide.level == 1)
+
+function hasIndex(list, value)
+    for i = 1, #list do
+        if list[i] == value then
+            return true
+        end
+    end
+    return false
+end

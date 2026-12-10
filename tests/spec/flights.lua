@@ -1,0 +1,555 @@
+-- Flight paths and the flight ring.
+
+function checkFlights()
+local function flightById(list, id)
+    for i = 1, #(list or {}) do
+        if list[i].flightNode == id then
+            return list[i]
+        end
+    end
+    return nil
+end
+
+local flightNodes = JustLevelFlights.Nodes()
+local stormwindNode
+for i = 1, #flightNodes do
+    if flightNodes[i].id == 2 then
+        stormwindNode = flightNodes[i]
+    end
+end
+check("the flight catalog covers both continents", #flightNodes >= 60)
+check("stormwind sits on the era map",
+    stormwindNode and stormwindNode.map == 1453 and stormwindNode.x > 0.6 and stormwindNode.x < 0.7
+    and stormwindNode.faction == "Alliance" and stormwindNode.who == "Dungar Longdrink")
+
+local emptyFlights = { ids = {}, names = {} }
+local allianceFlights = JustLevelFlights.Unknown("Alliance", "WARRIOR", emptyFlights)
+local hordeFlights = JustLevelFlights.Unknown("Horde", "WARRIOR", emptyFlights)
+local sentinel = flightById(allianceFlights, 4)
+check("an unexplored alliance flight path is Sentinel Hill",
+    sentinel and sentinel.kind == "flight" and sentinel.map == 1436
+    and sentinel.detail == "Get the flight path" and sentinel.targets[1].name == "Thor"
+    and sentinel.routeTitle == "Sentinel Hill flight path")
+check("horde flight paths stay off an alliance route", flightById(allianceFlights, 25) == nil)
+check("alliance flight paths stay off a horde route", flightById(hordeFlights, 4) == nil)
+check("the crossroads is a horde flight path", flightById(hordeFlights, 25) ~= nil)
+check("ratchet is open to both factions",
+    flightById(allianceFlights, 80) ~= nil and flightById(hordeFlights, 80) ~= nil)
+check("nighthaven waits for a druid",
+    flightById(allianceFlights, 62) == nil
+    and flightById(JustLevelFlights.Unknown("Alliance", "DRUID", emptyFlights), 62) ~= nil)
+check("a known flight path is left off the route",
+    flightById(JustLevelFlights.Unknown("Alliance", "WARRIOR", { ids = { [4] = true }, names = {} }), 4) == nil)
+check("a flight path label is Flight", JustLevelFilter.KindLabel("flight") == "Flight")
+check("getting a flight path is a short stop", JustLevelFilter.WorkSeconds("flight", 1) == 20)
+
+local sentinelStop = JustLevelFilter.RouteStop(sentinel)
+check("a flight path is a place with no quest",
+    sentinelStop and sentinelStop.map == 1436 and sentinelStop.questID == nil
+    and sentinelStop.title == "Get the flight path" and sentinelStop.tooltip == "Sentinel Hill"
+    and sentinelStop.kind == "talk")
+
+local learned, learnedChanged = JustLevelFlights.Remember(emptyFlights, {
+    { id = 4, name = "Sentinel Hill, Westfall", kind = "REACHABLE" },
+    { id = 2, name = "Stormwind, Elwynn", kind = "CURRENT" },
+    { id = 6, name = "Ironforge, Dun Morogh", kind = "DISTANT" },
+    { id = 12, name = "Darkshire, Duskwood", kind = "NONE" },
+})
+check("an open flight map caches the paths it shows as known",
+    learnedChanged and learned.ids[4] and learned.ids[2] and not learned.ids[6] and not learned.ids[12]
+    and learned.names["sentinel hill, westfall"] and learned.names["stormwind, elwynn"])
+local again, againChanged = JustLevelFlights.Remember(learned, {
+    { id = 4, name = "Sentinel Hill, Westfall", kind = "REACHABLE" },
+})
+check("the same flight map does not rewrite the cache", not againChanged and again.ids[4])
+local forgotten, forgottenChanged = JustLevelFlights.Remember(learned, {
+    { id = 4, name = "Sentinel Hill, Westfall", kind = "DISTANT" },
+})
+check("a distant node clears a path the cache had wrong",
+    forgottenChanged and not forgotten.ids[4] and not forgotten.names["sentinel hill, westfall"] and forgotten.ids[2])
+local byName, byNameChanged = JustLevelFlights.Remember(emptyFlights, {
+    { name = "Sentinel Hill, Westfall", kind = "CURRENT" },
+})
+check("a flight path learned by name is known",
+    byNameChanged and JustLevelFlights.Known(byName, 4, "Sentinel Hill, Westfall")
+    and flightById(JustLevelFlights.Unknown("Alliance", "WARRIOR", byName), 4) == nil)
+local keptIds = JustLevelFlights.Remember({ ids = { ["4"] = true }, names = {} }, {})
+check("a saved flight path id is still a number", keptIds.ids[4] and JustLevelFlights.Stamp(keptIds) ~= "")
+check("no known flight paths leave a blank stamp", JustLevelFlights.Stamp(emptyFlights) == "")
+check("a closed taxi map records nothing", JustLevelFlights.ObserveOpen() == false)
+
+local function flightAlong(from, to)
+    if not from or not to or from.map ~= to.map then
+        return 5000
+    end
+    local dx = (from.x or 0) - (to.x or 0)
+    local dy = (from.y or 0) - (to.y or 0)
+    if dx < 0 then dx = -dx end
+    if dy < 0 then dy = -dy end
+    return (dx + dy) * 200
+end
+local westfall = { map = 1436, x = 0.50, y = 0.50, wx = -10628, wy = 1036, continent = 0 }
+local westfallPath = {
+    { key = "quest", map = 1436, x = 0.40, y = 0.50 },
+    { key = "next", map = 1436, x = 0.80, y = 0.50 },
+}
+local nearbyFlights = JustLevelFlights.CloseEnough(allianceFlights, westfall, westfallPath)
+local withFlight = JustLevelFilter.SpliceDetours(
+    westfallPath, nearbyFlights, westfall, flightAlong, JustLevelFlights.DETOUR_SECONDS
+)
+check("a nearby unexplored flight path joins the route", flightById(withFlight, 4) ~= nil and withFlight[1].key == "quest")
+check("a flight path on the other side of the run stays off", flightById(withFlight, 2) == nil)
+local knownNearby = JustLevelFlights.CloseEnough(
+    JustLevelFlights.Unknown("Alliance", "WARRIOR", { ids = { [4] = true }, names = {} }),
+    westfall, westfallPath
+)
+local withoutFlight = JustLevelFilter.SpliceDetours(
+    westfallPath, knownNearby, westfall, flightAlong, JustLevelFlights.DETOUR_SECONDS
+)
+check("a cached flight path is not gathered again", flightById(withoutFlight, 4) == nil and #withoutFlight == 2)
+
+check("a current pin is the flight master you are at", JustLevelFlights.NodeKind(nil, 0) == "CURRENT")
+check("a reachable pin can be taken", JustLevelFlights.NodeKind(nil, 1) == "REACHABLE")
+check("an unreachable pin is still unknown", JustLevelFlights.NodeKind(nil, 2) == "DISTANT")
+check("a named taxi type wins over the pin state", JustLevelFlights.NodeKind("REACHABLE", 2) == "REACHABLE")
+check("standing at a flight master is not a flight", not JustLevelFlights.OnTaxi())
+UnitOnTaxi = function()
+    return true
+end
+check("a taxi ride is a flight", JustLevelFlights.OnTaxi())
+UnitOnTaxi = function()
+    error("taxi query failed")
+end
+check("a failed taxi query is not a flight", not JustLevelFlights.OnTaxi())
+UnitOnTaxi = nil
+
+local stormwindOpen = {
+    { id = 2, name = "Stormwind, Elwynn", kind = "CURRENT", slot = 1 },
+    { id = 4, name = "Sentinel Hill, Westfall", kind = "REACHABLE", slot = 2 },
+    { id = 5, name = "Lakeshire, Redridge", kind = "REACHABLE", slot = 3 },
+    { id = 6, name = "Ironforge, Dun Morogh", kind = "DISTANT", slot = 4 },
+}
+local westfallStep = {
+    map = 1436, continent = 0, wx = -10628.9, wy = 1036.7, title = "Defias",
+}
+local toSentinel = JustLevelFlights.Suggest(stormwindOpen, { westfallStep })
+check("the flight map suggests Sentinel Hill for a Westfall step",
+    toSentinel and toSentinel.id == 4 and toSentinel.slot == 2 and toSentinel.title == "Defias")
+local lakeshireStep = {
+    map = 1433, continent = 0, wx = -9429.1, wy = -2231.4, title = "Redridge",
+}
+local toLakeshire = JustLevelFlights.Suggest(stormwindOpen, { lakeshireStep })
+check("the closer flight is the one the map suggests",
+    toLakeshire and toLakeshire.id == 5 and toLakeshire.slot == 3)
+local inStormwind = JustLevelFlights.Suggest(stormwindOpen, {
+    { map = 1453, continent = 0, wx = -8840.6, wy = 489.7, title = "Stormwind" },
+})
+check("a step at this flight master is not a flight", inStormwind == nil)
+local shortHop = JustLevelFlights.Suggest(stormwindOpen, {
+    { map = 1436, continent = 0, wx = -10003.0, wy = 845.25, title = "Between" },
+})
+check("a hop that saves little walking stays off the map", shortHop == nil)
+local unknownIronforge = JustLevelFlights.Suggest(stormwindOpen, {
+    { map = 1455, continent = 0, wx = -4821.8, wy = -1155.4, title = "Ironforge" },
+})
+check("an unknown flight path is not offered", unknownIronforge == nil)
+local afterThisStop = JustLevelFlights.Suggest(stormwindOpen, {
+    { kind = "flight", flightNode = 2, map = 1453, title = "Stormwind flight path" },
+    westfallStep,
+})
+check("learning the path you are at defers to the next step",
+    afterThisStop and afterThisStop.id == 4)
+local skipped = JustLevelFlights.Suggest(stormwindOpen, {
+    { map = 1436, continent = 0, wx = -10628.9, wy = 1036.7, title = "Skipped", skipped = true },
+    lakeshireStep,
+})
+check("a skipped step does not pick the flight", skipped and skipped.id == 5)
+local crossroads = JustLevelFlights.Suggest(stormwindOpen, {
+    { map = 1413, continent = 1, wx = -441.8, wy = -2596.1, title = "Crossroads" },
+})
+check("the other continent is not a flight from here", crossroads == nil)
+local byName = JustLevelFlights.Suggest({
+    { name = "Stormwind, Elwynn", kind = "CURRENT", slot = 1 },
+    { name = "Sentinel Hill, Westfall", kind = "REACHABLE", slot = 7 },
+}, { westfallStep })
+check("a flight pin matched by name keeps its slot",
+    byName and byName.id == 4 and byName.slot == 7)
+local noHere = JustLevelFlights.Suggest({
+    { id = 4, name = "Sentinel Hill, Westfall", kind = "REACHABLE", slot = 2 },
+}, { westfallStep })
+check("a map with no current pin does not guess a flight", noHere == nil)
+
+GetTaxiMapID = function()
+    return 1436
+end
+C_TaxiMap = {
+    GetAllTaxiNodes = function()
+        return {
+            { nodeID = 2, slotIndex = 1, name = "Stormwind, Elwynn", state = 0 },
+            { nodeID = 4, slotIndex = 2, name = "Sentinel Hill, Westfall", state = 1 },
+        }
+    end,
+}
+check("the suggested hop waits until its pin is drawn", JustLevelFlights.PaintSuggestion({ westfallStep }) == false)
+JustLevelFlights.ClearSuggestion()
+GetTaxiMapID = nil
+C_TaxiMap = nil
+
+check("a flight clock is minutes and seconds",
+    JustLevelFlights.Clock(134) == "02:14" and JustLevelFlights.Clock(78) == "01:18"
+    and JustLevelFlights.Clock(0) == "00:00" and JustLevelFlights.Clock(nil) == "00:00")
+local knownRoosts = { ids = { [2] = true, [4] = true, [5] = true }, names = {} }
+local atStormwind = { map = 1453, continent = 0, wx = -8840.6, wy = 489.7 }
+local flyWestfall = JustLevelFlights.Hop(atStormwind, { westfallStep }, knownRoosts, "Alliance", "WARRIOR")
+check("the quest log offers the flight to the next step",
+    flyWestfall and flyWestfall.title == "Fly to Sentinel Hill" and flyWestfall.origin == "Stormwind"
+    and flyWestfall.destId == 4 and flyWestfall.clock == JustLevelFlights.Clock(flyWestfall.seconds))
+local flyLakeshire = JustLevelFlights.Hop(atStormwind, { lakeshireStep }, knownRoosts, "Alliance", "WARRIOR")
+check("the quest log offers the closer roost",
+    flyLakeshire and flyLakeshire.title == "Fly to Lakeshire" and flyLakeshire.destId == 5)
+check("a step at this roost has no flight card",
+    JustLevelFlights.Hop(atStormwind, {
+        { map = 1453, continent = 0, wx = -8840.6, wy = 489.7, title = "Stormwind" },
+    }, knownRoosts, "Alliance", "WARRIOR") == nil)
+check("a roost across the zone is not the flight card",
+    JustLevelFlights.Hop({ map = 1453, continent = 0, wx = -7840.6, wy = 489.7 }, { westfallStep }, knownRoosts, "Alliance", "WARRIOR") == nil)
+check("an unlearned network has no flight card",
+    JustLevelFlights.Hop(atStormwind, { westfallStep }, emptyFlights, "Alliance", "WARRIOR") == nil)
+check("Stormwind to Sentinel Hill takes 1:18",
+    flyWestfall and flyWestfall.seconds == 78 and flyWestfall.clock == "01:18")
+
+JustLevelFlights.Note(flyWestfall)
+local taken = JustLevelFlights.Takeoff("Sentinel Hill, Westfall")
+local remaining = JustLevelFlights.RideProgress((taken and taken.started or 0) + 10)
+local left = taken and math.max(0, (taken.seconds or 0) - 10) or 0
+check("time remaining counts down after takeoff",
+    taken and taken.dest == "Sentinel Hill" and remaining
+    and remaining.clock == JustLevelFlights.Clock(left)
+    and remaining.progress > 0 and remaining.progress < 1)
+local atHalf = JustLevelFlights.RideProgress((taken and taken.started or 0) + (taken and taken.seconds or 0) / 2)
+check("half the flight time fills half the bar",
+    atHalf and math.abs(atHalf.progress - 0.5) < 0.0001
+    and math.abs(atHalf.remaining - (taken.seconds / 2)) < 0.0001
+    and JustLevelFlights.RideBarWidth(208, atHalf.progress) == 100)
+check("the ride bar is empty before it starts", JustLevelFlights.RideBarWidth(208, 0) == 0)
+check("the ride bar fills from the left", JustLevelFlights.RideBarWidth(208, 0.25) == 50)
+check("the ride bar reaches the right edge", JustLevelFlights.RideBarWidth(208, 1) == 200)
+check("the ride bar stops at the right edge", JustLevelFlights.RideBarWidth(208, 2) == 200)
+check("a narrow card hides the ride bar", JustLevelFlights.RideBarWidth(20, 1) == 0)
+local halfway = JustLevelFlights.RideBarWidth(208, remaining.progress)
+check("time remaining moves the ride bar toward the right",
+    remaining and halfway > 0 and halfway < 200)
+JustLevelFlights.ClearRide()
+
+check("a flight path is the length of its bends",
+    math.abs((JustLevelFlights.PathYards({
+        { x = 0, y = 0, z = 0 },
+        { x = 30, y = 0, z = 0 },
+        { x = 30, y = 40, z = 0 },
+    }) or 0) - 70) < 0.001)
+local leg = JustLevelFlights.PathFraction({
+    { x = 0, y = 0 },
+    { x = 100, y = 0 },
+    { x = 100, y = 100 },
+}, 100, 50)
+check("the second leg is three quarters of the path", leg and math.abs(leg - 0.75) < 0.001)
+local straightHop = JustLevelFlights.FlightSeconds(
+    { id = 9002, wx = 0, wy = 0, continent = 0 },
+    { id = 9004, wx = 100, wy = 0, continent = 0 }
+)
+local previousTaxi = C_TaxiMap
+local previousMap = C_Map
+C_TaxiMap = {
+    GetTaxiPaths = function()
+        return { { pathID = 9, fromNodeID = 9002, toNodeID = 9004 } }
+    end,
+    GetTaxiPathWaypoints = function()
+        return {
+            { x = 0, y = 0, z = 0 },
+            { x = 100, y = 0, z = 0 },
+            { x = 100, y = 100, z = 0 },
+        }
+    end,
+}
+JustLevelFlights.ClearPaths()
+local bentHop = JustLevelFlights.FlightSeconds(
+    { id = 9002, wx = 0, wy = 0, continent = 0 },
+    { id = 9004, wx = 100, wy = 0, continent = 0 }
+)
+check("a flight follows the bends instead of the straight line",
+    straightHop and bentHop and bentHop > straightHop + 1
+    and math.abs(bentHop - (200 / 32)) < 0.01)
+JustLevelFlights.Note({
+    destId = 9004,
+    dest = "Sentinel Hill",
+    origin = "Stormwind",
+    seconds = straightHop,
+    departId = 9002,
+    departWx = 0,
+    departWy = 0,
+    continent = 0,
+    reason = "Westfall",
+})
+C_Map = {
+    GetBestMapForUnit = function()
+        return 1436
+    end,
+    GetPlayerMapPosition = function()
+        return { x = 0, y = 0 }
+    end,
+    GetWorldPosFromMapPos = function()
+        return 0, { x = 50, y = 0 }
+    end,
+}
+local slowRide = JustLevelFlights.Takeoff("Sentinel Hill, Westfall", { 9002, 9004 })
+local slow = JustLevelFlights.RideProgress((slowRide and slowRide.started or 0) + (bentHop / 2))
+check("the bar stays with the path when the estimate runs ahead",
+    slowRide and math.abs(slowRide.seconds - bentHop) < 0.01
+    and slow and math.abs(slow.progress - 0.25) < 0.02
+    and slow.remaining > slow.elapsed)
+JustLevelFlights.ClearRide()
+JustLevelFlights.ClearPaths()
+C_TaxiMap = previousTaxi
+C_Map = previousMap
+
+local ironforgeNode, menethilNode
+for i = 1, #flightNodes do
+    if flightNodes[i].id == 6 then
+        ironforgeNode = flightNodes[i]
+    elseif flightNodes[i].id == 7 then
+        menethilNode = flightNodes[i]
+    end
+end
+check("Ironforge to Menethil Harbor takes 2:08",
+    ironforgeNode and menethilNode
+    and JustLevelFlights.FlightSeconds(ironforgeNode, menethilNode) == 128
+    and JustLevelFlights.Clock(128) == "02:08")
+check("Menethil Harbor back to Ironforge takes 1:29",
+    ironforgeNode and menethilNode
+    and JustLevelFlights.FlightSeconds(menethilNode, ironforgeNode) == 89
+    and JustLevelFlights.Clock(89) == "01:29")
+local heldTaxi = C_TaxiMap
+local heldMap = C_Map
+C_TaxiMap = {
+    GetTaxiPaths = function()
+        return { { pathID = 6, fromNodeID = 6, toNodeID = 7 } }
+    end,
+    GetTaxiPathWaypoints = function()
+        return {
+            { x = ironforgeNode.wx, y = ironforgeNode.wy, z = 0 },
+            { x = menethilNode.wx, y = menethilNode.wy, z = 0 },
+        }
+    end,
+}
+C_Map = {
+    GetBestMapForUnit = function()
+        return 1437
+    end,
+    GetPlayerMapPosition = function()
+        return { x = 0, y = 0 }
+    end,
+    GetWorldPosFromMapPos = function()
+        return 0, { x = menethilNode.wx, y = menethilNode.wy }
+    end,
+}
+JustLevelFlights.ClearPaths()
+check("the mountain line is not the Ironforge flight",
+    JustLevelFlights.FlightSeconds(ironforgeNode, menethilNode) == 128)
+JustLevelFlights.Note({
+    destId = 7,
+    dest = "Menethil Harbor",
+    origin = "Ironforge",
+    seconds = 30,
+    departId = 6,
+    departWx = ironforgeNode.wx,
+    departWy = ironforgeNode.wy,
+    continent = 0,
+})
+local harborRide = JustLevelFlights.Takeoff("Menethil Harbor, Wetlands", { 6, 8, 7 })
+local earlyHarbor = JustLevelFlights.RideProgress((harborRide and harborRide.started or 0) + 10)
+check("the Ironforge flight still has time left at the harbor pin",
+    harborRide and harborRide.seconds == 128
+    and earlyHarbor and earlyHarbor.remaining > 100
+    and earlyHarbor.progress < 0.2)
+JustLevelFlights.ClearRide()
+JustLevelFlights.ClearPaths()
+C_TaxiMap = heldTaxi
+C_Map = heldMap
+
+local function flightNode(id)
+    for i = 1, #flightNodes do
+        if flightNodes[i].id == id then
+            return flightNodes[i]
+        end
+    end
+end
+local stormwindNode = flightNode(2)
+local thelsamarNode = flightNode(8)
+local farholdeNode = flightNode(3276)
+local rogmarNode = flightNode(3203)
+local hammerfallNode = flightNode(17)
+local ratchetNode = flightNode(80)
+local refugeNode = flightNode(79)
+check("Stormwind to Ironforge takes 4:19",
+    stormwindNode and ironforgeNode
+    and JustLevelFlights.FlightSeconds(stormwindNode, ironforgeNode) == 259
+    and JustLevelFlights.Clock(259) == "04:19")
+check("Ironforge back to Stormwind takes 3:30",
+    stormwindNode and ironforgeNode
+    and JustLevelFlights.FlightSeconds(ironforgeNode, stormwindNode) == 210
+    and JustLevelFlights.Clock(210) == "03:30")
+check("Thelsamar to Menethil Harbor takes 2:33",
+    thelsamarNode and menethilNode
+    and JustLevelFlights.FlightSeconds(thelsamarNode, menethilNode) == 153
+    and JustLevelFlights.Clock(153) == "02:33")
+check("Menethil Harbor back to Thelsamar takes 2:43",
+    thelsamarNode and menethilNode
+    and JustLevelFlights.FlightSeconds(menethilNode, thelsamarNode) == 163
+    and JustLevelFlights.Clock(163) == "02:43")
+check("Farholde Keep to Thelsamar takes 2:53",
+    farholdeNode and thelsamarNode
+    and JustLevelFlights.FlightSeconds(farholdeNode, thelsamarNode) == 173)
+check("Rog'mar to Hammerfall takes 5:28",
+    rogmarNode and hammerfallNode
+    and JustLevelFlights.FlightSeconds(rogmarNode, hammerfallNode) == 328
+    and JustLevelFlights.Clock(328) == "05:28")
+check("Alliance flies Ratchet to Marshal's Refuge in 6:06",
+    ratchetNode and refugeNode
+    and JustLevelFlights.FlightSeconds(ratchetNode, refugeNode, "Alliance") == 366
+    and JustLevelFlights.FlightSeconds(refugeNode, ratchetNode, "Alliance") == 364)
+check("Horde flies Ratchet to Marshal's Refuge in 7:32",
+    ratchetNode and refugeNode
+    and JustLevelFlights.FlightSeconds(ratchetNode, refugeNode, "Horde") == 452
+    and JustLevelFlights.FlightSeconds(refugeNode, ratchetNode, "Horde") == 443
+    and JustLevelFlights.Clock(452) == "07:32")
+
+local previousTraits = C_Traits
+local previousSpell = IsPlayerSpell
+local previousConstants = Constants
+C_Traits = {
+    GetConfigIDByTreeID = function(tree)
+        if tree == 1188 then
+            return 7
+        end
+        return nil
+    end,
+    GetNodeInfo = function(_, nodeId)
+        if nodeId == 110300 then
+            return { activeRank = 1 }
+        end
+        return { activeRank = 0 }
+    end,
+}
+JustLevelFlights.ForgetFrequentFlier()
+local flierOut = JustLevelFlights.FlightSeconds(ironforgeNode, menethilNode)
+local flierBack = JustLevelFlights.FlightSeconds(menethilNode, ironforgeNode)
+check("Frequent Flier shortens Ironforge to Menethil Harbor",
+    JustLevelFlights.FrequentFlier()
+    and math.abs(flierOut - (128 / 1.2)) < 0.001
+    and JustLevelFlights.Clock(flierOut) == "01:47")
+check("Frequent Flier shortens the flight back to Ironforge",
+    math.abs(flierBack - (89 / 1.2)) < 0.001)
+local plainEstimate = JustLevelFlights.FlightSeconds(
+    { id = 9002, wx = 0, wy = 0, continent = 0 },
+    { id = 9004, wx = 96, wy = 0, continent = 0 }
+)
+check("Frequent Flier shortens an unmeasured hop",
+    math.abs(plainEstimate - ((96 / 32) / 1.2)) < 0.001)
+JustLevelFlights.Note({
+    destId = 7,
+    dest = "Menethil Harbor",
+    origin = "Ironforge",
+    seconds = 30,
+    departId = 6,
+    departWx = ironforgeNode.wx,
+    departWy = ironforgeNode.wy,
+    continent = 0,
+    faction = "Alliance",
+})
+local flierRide = JustLevelFlights.Takeoff("Menethil Harbor, Wetlands", { 6, 8, 7 })
+check("Frequent Flier shortens the ride clock once",
+    flierRide and flierRide.timed
+    and math.abs(flierRide.seconds - (128 / 1.2)) < 0.001)
+JustLevelFlights.ClearRide()
+
+C_Traits.GetNodeInfo = function()
+    return { activeRank = 0 }
+end
+IsPlayerSpell = function(spellId)
+    return spellId == 1225490
+end
+JustLevelFlights.ForgetFrequentFlier()
+check("a perk that is not purchased keeps the timed flight",
+    not JustLevelFlights.FrequentFlier()
+    and JustLevelFlights.FlightSeconds(ironforgeNode, menethilNode) == 128)
+
+C_Traits = nil
+JustLevelFlights.ForgetFrequentFlier()
+check("Frequent Flier is known from its spell when the trait tree is unreadable",
+    JustLevelFlights.FrequentFlier()
+    and math.abs(JustLevelFlights.FlightSeconds(ironforgeNode, menethilNode) - (128 / 1.2)) < 0.001)
+
+local seenTree
+C_Traits = {
+    GetConfigIDByTreeID = function(tree)
+        seenTree = tree
+        if tree == 4242 then
+            return 9
+        end
+        return nil
+    end,
+    GetNodeInfo = function()
+        return { activeRank = 0 }
+    end,
+}
+Constants = { LegacyConsts = { LEGACY_TREE_ADVENTURE_ID = 4242 } }
+IsPlayerSpell = nil
+JustLevelFlights.ForgetFrequentFlier()
+local readTree = JustLevelFlights.FrequentFlier()
+check("Frequent Flier reads the Adventure legacy tree",
+    not readTree and seenTree == 4242)
+
+IsPlayerSpell = previousSpell
+C_Traits = previousTraits
+Constants = previousConstants
+JustLevelFlights.ForgetFrequentFlier()
+check("clearing Frequent Flier restores the timed flight",
+    JustLevelFlights.FlightSeconds(ironforgeNode, menethilNode) == 128)
+
+local uiFile = io.open("JustLevelUI.lua", "r")
+local ui = uiFile:read("*a")
+uiFile:close()
+check("a quest step stays one row tall", ui:find("row:SetHeight(36)", 1, true) ~= nil)
+local flightsFile = io.open("JustLevelFlights.lua", "r")
+local flights = flightsFile:read("*a")
+flightsFile:close()
+check("the flight card matches a quest step", flights:find("row:SetHeight(36)", 1, true) ~= nil)
+check("the flight card counts the time remaining",
+    flights:find('label = "Remaining"', 1, true) ~= nil
+    and flights:find('label = "Elapsed"', 1, true) == nil)
+check("the flight card bar grows from the left",
+    flights:find('row.track:SetPoint("BOTTOMLEFT", 4, 4)', 1, true) ~= nil
+    and flights:find('row.bar:SetPoint("BOTTOMRIGHT", row.track, "BOTTOMLEFT", fill, 0)', 1, true) ~= nil
+    and flights:find("RideBarWidth", 1, true) ~= nil)
+
+local mainFile = io.open("JustLevel.lua", "r")
+local main = mainFile:read("*a")
+mainFile:close()
+local _, flightGates = main:gsub("JustLevel%.InFlight%(", "")
+check("recalculation waits while a flight is underway", flightGates >= 6)
+check("landing scores from the ground", main:find("function resumeAfterFlight()", 1, true) ~= nil)
+check("an open flight map paints the suggested hop", main:find("PaintSuggestion", 1, true) ~= nil)
+check("the next hop on the flight map is a donut",
+    flights:find("JustLevelTaxiRing", 1, true) ~= nil
+    and flights:find("SetBlendMode(\"BLEND\")", 1, true) ~= nil
+    and flights:find("UI-ActionButton-Border", 1, true) == nil)
+check("the flight donut is drawn around the node",
+    flights:find("function markHost(button)", 1, true) ~= nil
+    and flights:find("button.GetParent", 1, true) ~= nil)
+local ringFile = io.open("JustLevelTaxiRing.tga", "rb")
+local ringHeader = ringFile:read(18)
+ringFile:close()
+check("the flight donut texture is bottom-up with an alpha channel",
+    ringHeader and ringHeader:byte(18) == 8 and ringHeader:byte(17) == 32)
+end
+checkFlights()
