@@ -241,6 +241,78 @@ function checkTravel()
     end)
     check("turn-ins inside the hub radius stay one stop apart in cost", together and #together == 2)
 
+    -- A finished list of this size used to convert the player and every spawn
+    -- again while painting. The route build already cached those pins.
+    local previousFrame = CreateFrame
+    local previousSlash = SlashCmdList
+    SlashCmdList = SlashCmdList or {}
+    CreateFrame = function()
+        return {
+            RegisterEvent = function() end,
+            SetScript = function() end,
+        }
+    end
+    if not JustLevel or not JustLevel.BeginRangePass then
+        dofile("JustLevel.lua")
+    end
+    local mapCalls = 0
+    C_Map = {
+        GetBestMapForUnit = function()
+            return 1420
+        end,
+        GetPlayerMapPosition = function()
+            return {
+                x = 0.341,
+                y = 0.647,
+                GetXY = function(self)
+                    return self.x, self.y
+                end,
+            }
+        end,
+        GetWorldPosFromMapPos = function(_, vec)
+            mapCalls = mapCalls + 1
+            local x = vec and vec.x or 0
+            local y = vec and vec.y or 0
+            return 0, { x = x * 10000, y = y * 10000 }
+        end,
+    }
+    CreateVector2D = function(x, y)
+        return { x = x, y = y }
+    end
+    JustLevelTravel.Reset()
+    local stood = { map = 1420, x = 0.30, y = 0.60, wx = 3000, wy = 6000, continent = 0 }
+    local spawns = {}
+    for i = 1, 40 do
+        spawns[i] = { map = 1420, x = 0.10 + i * 0.01, y = 0.50 }
+        JustLevelTravel.Yards(stood, spawns[i])
+    end
+    local steps = {}
+    for n = 1, 54 do
+        local pin = { map = 1420, x = 0.40, y = 0.40 + n * 0.001 }
+        JustLevelTravel.Yards(stood, pin)
+        local places = (n == 1) and spawns or { pin }
+        if n ~= 1 then
+            JustLevelTravel.Yards(stood, places[1])
+        end
+        steps[n] = {
+            kind = (n == 1) and "object" or "kill",
+            title = (n == 1) and "Marla's Last Wish" or "Step",
+            map = pin.map,
+            x = pin.x,
+            y = pin.y,
+            places = places,
+        }
+    end
+    mapCalls = 0
+    JustLevel.BeginRangePass()
+    for i = 1, #steps do
+        JustLevel.StepYards(steps[i])
+    end
+    JustLevel.EndRangePass()
+    check("a fifty-step object list does not convert the world again", mapCalls <= 1)
+
+    CreateFrame = previousFrame
+    SlashCmdList = previousSlash
     LibStub = previousStub
     C_Map = previousMap
     CreateVector2D = previousVector
