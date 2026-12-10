@@ -1,13 +1,13 @@
 # JustLevel
 
-Minimalist WoW Forever leveling addon. QuestieDB supplies the quests. EasyFind walks the next step, or Shortest Path Forever when you pick that instead.
+Minimalist WoW Forever leveling addon. QuestieDB supplies the quests. Built-in aims JustLevel's arrow at the next step, or EasyFind / Shortest Path Forever when you pick those instead.
 
 ## Getting started
 
 - Requires **QuestieDB**.
 - Optional: **Questie**, **EasyFind**, **EasyFind_GPS** (EasyFind's GPS extension), and **Shortest Path Forever**. See `JustLevel.toc`.
-- Pick the pathing addon under Options or with `/jl path`.
-- The pane still lists steps if the one you picked is missing; it just does not draw the route. The pathing arrow still points at the current step.
+- Pick the route under Options or with `/jl path` (Built-in, EasyFind, or Shortest Path Forever).
+- The pane still lists steps if the one you picked is missing; it just does not draw the route. Built-in keeps JustLevel's arrow on the current step.
 - `/jl` shows or hides the pane. `/jl options` opens Options.
 
 ## The dynamic path
@@ -133,23 +133,25 @@ Options live under Options → AddOns → JustLevel, or `/jl options`. Scroll th
 
 ### Pathing
 
-- One list: **EasyFind** or **Shortest Path Forever**.
+- One list: **Built-in**, **EasyFind**, or **Shortest Path Forever**.
   - The order comes from world-yard travel time, not from a path search.
-  - EasyFind is the default and walks the closest step. Shortest Path Forever draws the route when you pick it.
-  - `/jl path` cycles them. `/jl path easyfind` sets one.
-  - The list still shows when the one you pick is not installed.
+  - Built-in is the default: JustLevel's arrow under your character, aimed at the current step.
+  - EasyFind walks the closest step. Shortest Path Forever draws the route when you pick it.
+  - Picking EasyFind or Shortest Path Forever turns the Built-in arrow off.
+  - `/jl path` cycles them. `/jl path builtin` sets one.
+  - A disabled or missing addon stays in the list greyed as `(not loaded)`.
   - Options warns when both pathing addons are loaded at once.
 - Each map pin is named for the work at that step, such as Kill 8 Boars or Turn in to Marshal McBride. The quest task sits on the pin tooltip, with its level when **Show quest level on tasks** is on.
 - **Context switch** adds extra yards each time the route leaves one zone for another.
   - A cave counts as the zone around it.
   - It starts at 0, which adds nothing. The slider runs from 0 to 3000 in steps of 50.
   - `/jl tax N` sets it.
-  - While it is set, the pathing arrow follows the quest log's current step, so a nearer pin in another zone does not pull the arrow off that step.
+  - With Built-in selected, the arrow follows the quest log's current step, so a nearer pin in another zone does not pull the arrow off that step.
 
-### Pathing arrow
+### Built-in arrow
 
-- JustLevel draws a directional arrow under your character along the next bend of the path, from Shortest Path Forever or EasyFind, and from the current step when those stay quiet.
-- On by default. `/jl arrow` toggles it. `/jl arrow status` says what it is aiming at.
+- JustLevel draws a directional arrow under your character aimed at the current step when Route is **Built-in**.
+- On by default. `/jl arrow` toggles Built-in (same as the Route list). `/jl arrow status` says what it is aiming at.
 - Drag to move; right-click resets.
 
 ### UI
@@ -195,11 +197,11 @@ Options live under Options → AddOns → JustLevel, or `/jl options`. Scroll th
 | `/jl options` | Opens Options. |
 | `/jl dynamic`, `/jl prof`, `/jl alchemy`, `/jl class`, `/jl onyxia`, `/jl mc`, `/jl rfc`, `/jl deadmines` | Open that guide or list. The other dungeon and profession names work too. |
 | `/jl below N`, `/jl above N` | Set the level window (0–10). |
-| `/jl path` | Cycles the pathing addon. |
-| `/jl path easyfind`, `/jl path shortest` | Set EasyFind or Shortest Path Forever. |
+| `/jl path` | Cycles Built-in, EasyFind, and Shortest Path Forever. |
+| `/jl path builtin`, `/jl path easyfind`, `/jl path shortest` | Set one. |
 | `/jl tax N`, `/jl context N` | Set the context switch tax in yards (0–3000, steps of 50). |
 | `/jl tax` | Reports the current number. |
-| `/jl arrow` | Toggles the pathing arrow. |
+| `/jl arrow` | Toggles the Built-in arrow (same as Route → Built-in). |
 | `/jl arrow status` | Says why it is hidden. |
 | `/jl escort`, `/jl repeat`, `/jl pvp`, `/jl elite` | Toggle those quests. |
 | `/jl group` | Toggles elite and group quests too. |

@@ -4,18 +4,23 @@ function checkPathing()
 dofile("JustLevelPath.lua")
 dofile("JustLevelArrow.lua")
 
-check("an unknown pathing addon is shortest path", JustLevelPath.Normalize("nope") == "spf" and JustLevelPath.Normalize(nil) == "spf")
+check("an unknown pathing addon is built-in", JustLevelPath.Normalize("nope") == "builtin" and JustLevelPath.Normalize(nil) == "builtin")
 check("easyfind is a pathing choice", JustLevelPath.Normalize("EasyFind") == "easyfind" and JustLevelPath.Normalize("gps") == "easyfind")
-check("easyfind walks one step", JustLevelPath.OneStep("easyfind") == true and JustLevelPath.OneStep("spf") == false)
+check("built-in is a pathing choice", JustLevelPath.Normalize("Built-in") == "builtin" and JustLevelPath.Normalize("arrow") == "builtin")
+check("easyfind walks one step", JustLevelPath.OneStep("easyfind") == true and JustLevelPath.OneStep("spf") == false and JustLevelPath.OneStep("builtin") == false)
 check("shortest path aliases stay on shortest path", JustLevelPath.ByName("shortest path forever").id == "spf")
-check("pathing cycles between the two", JustLevelPath.Next("spf") == "easyfind" and JustLevelPath.Next("easyfind") == "spf")
-check("there are two pathing addons", #JustLevelPath.Choices() == 2)
-check("a missing pathing addon stays in the list", JustLevelPath.MenuLabel("easyfind", false) == "EasyFind (not installed)")
-check("an installed pathing addon is named plain", JustLevelPath.MenuLabel("spf", true) == "Shortest Path Forever")
+check("pathing cycles through built-in", JustLevelPath.Next("builtin") == "easyfind" and JustLevelPath.Next("easyfind") == "spf" and JustLevelPath.Next("spf") == "builtin")
+check("there are three route choices", #JustLevelPath.Choices() == 3)
+check("a missing pathing addon stays in the list", JustLevelPath.MenuLabel("easyfind", false) == "EasyFind (not loaded)")
+check("a loaded pathing addon is named plain", JustLevelPath.MenuLabel("spf", true) == "Shortest Path Forever")
+check("built-in has no not-loaded suffix", JustLevelPath.MenuLabel("builtin", false) == "Built-in")
+check("built-in keeps the arrow on", JustLevelPath.UsesArrow("builtin") == true and JustLevelPath.UsesArrow("easyfind") == false)
 check("missing easyfind names easyfind", JustLevelPath.MissingText("easyfind") == "no EasyFind")
 check("missing shortest path names shortest path", JustLevelPath.MissingText("spf") == "no Shortest Path")
+check("built-in is always ready", JustLevelPath.Ready("builtin") == true and JustLevelPath.Loaded("builtin") == true)
 check("nothing is ready until an addon is there", JustLevelPath.Ready("spf") == false and JustLevelPath.Ready("easyfind") == false)
 check("nothing is installed until GetAddOnInfo says so", JustLevelPath.Installed("spf") == false and JustLevelPath.Installed("easyfind") == false)
+check("nothing is loaded until IsAddOnLoaded says so", JustLevelPath.Loaded("spf") == false and JustLevelPath.Loaded("easyfind") == false)
 
 do
     local previousInfo, previousLoaded, previousExists = GetAddOnInfo, IsAddOnLoaded, C_AddOns
@@ -30,6 +35,7 @@ do
     end
     C_AddOns = nil
     check("a disabled pathing addon still counts as installed", JustLevelPath.Installed("spf") == true)
+    check("a disabled pathing addon is not loaded", JustLevelPath.Loaded("spf") == false)
     check("a missing folder is not installed", JustLevelPath.Installed("easyfind") == false)
     GetAddOnInfo = function(name)
         if name == "EasyFind" then
@@ -45,18 +51,36 @@ do
         return name == "ShortestPathForever"
     end
     check("a loaded pathing addon counts as installed", JustLevelPath.Installed("spf") == true)
+    check("a loaded pathing addon counts as loaded", JustLevelPath.Loaded("spf") == true)
     GetAddOnInfo = previousInfo
     IsAddOnLoaded = previousLoaded
     C_AddOns = previousExists
 end
 
 do
+    local saved = { pathing = "easyfind", arrow = true }
+    JustLevelPath.SyncArrow(saved)
+    check("easyfind turns the built-in arrow off", saved.arrow == false)
+    saved.pathing = "builtin"
+    JustLevelPath.SyncArrow(saved)
+    check("built-in turns the arrow on", saved.arrow == true)
+    saved.pathing = "spf"
+    JustLevelPath.SyncArrow(saved)
+    check("shortest path turns the built-in arrow off", saved.arrow == false)
+end
+
+do
     local uiFile = io.open("JustLevelUI.lua", "r")
     local ui = uiFile:read("*a")
     uiFile:close()
-    check("pathing options ask whether the addon is installed",
-        ui:find("JustLevelPath.Installed(opt.id)", 1, true) ~= nil
-            and ui:find("muted = not installed", 1, true) ~= nil)
+    check("pathing options ask whether the addon is loaded",
+        ui:find("JustLevelPath.Loaded(opt.id)", 1, true) ~= nil
+            and ui:find("muted = not loaded", 1, true) ~= nil)
+    check("pathing options sync the built-in arrow to the route",
+        ui:find("JustLevelPath.SyncArrow(db)", 1, true) ~= nil)
+    check("pathing options no longer keep a separate arrow checkbox",
+        ui:find("Show the pathing arrow", 1, true) == nil
+            and ui:find("function Section.arrow", 1, true) == nil)
     check("pathing options grey the closed dropdown for a missing addon",
         ui:find("setDropdownMuted(dropdown, currentMuted())", 1, true) ~= nil)
     check("pathing options grey missing rows in the open menu",

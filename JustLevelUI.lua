@@ -1799,7 +1799,7 @@ end
 -- How tall the AddOns options page is. The Settings canvas is shorter than this
 -- page, so BuildOptions puts the controls in a scroll child of this height.
 function JustLevelUI.OptionsContentHeight()
-    return 1480
+    return 1410
 end
 
 -- Calendar date from a packager timestamp, or from an already-written YYYY-MM-DD.
@@ -8730,11 +8730,11 @@ do
             local entries = {}
             for i = 1, #options do
                 local opt = options[i]
-                local installed = JustLevelPath.Installed(opt.id)
+                local loaded = JustLevelPath.Loaded(opt.id)
                 entries[i] = {
                     value = opt.id,
-                    label = JustLevelPath.MenuLabel(opt.id, installed),
-                    muted = not installed,
+                    label = JustLevelPath.MenuLabel(opt.id, loaded),
+                    muted = not loaded,
                 }
             end
             return entries
@@ -8744,13 +8744,17 @@ do
             local nextId = JustLevelPath.Normalize(value)
             local same = JustLevelPath.Normalize(db.pathing) == nextId
             db.pathing = nextId
+            JustLevelPath.SyncArrow(db)
             playCheck(true)
+            if JustLevelArrow and JustLevelArrow.Refresh then
+                JustLevelArrow.Refresh()
+            end
             if same or not onChanged then
                 return
             end
             onChanged()
         end)
-        local pathHint = hintUnder(pathRow, "World yards score the order. EasyFind walks the closest step. Shortest Path Forever draws the route when you pick it. The list still shows when the one you pick is not installed.", 0, -2)
+        local pathHint = hintUnder(pathRow, "Built-in is JustLevel's arrow under your character. EasyFind walks the closest step. Shortest Path Forever draws the route when you pick it. Picking EasyFind or Shortest Path Forever turns the Built-in arrow off. A disabled or missing addon stays in the list greyed as (not loaded).", 0, -2)
 
         local pathConflict = page:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
         pathConflict:SetPoint("TOPLEFT", pathHint, "BOTTOMLEFT", 0, -6)
@@ -8787,24 +8791,16 @@ do
         -- The slider frame sits 4px right of the section so its low label, drawn
         -- left of the frame, meets that edge.
         tax:SetPoint("TOPLEFT", pathConflict, "BOTTOMLEFT", 4, -18)
-        local taxHint = hintUnder(tax, "Each time the route leaves one zone for another, that step costs this many extra yards. A cave counts as the zone around it. 0 adds nothing. /jl tax N sets the same number. The pathing arrow follows the quest log's current step.", -4, -20)
+        local taxHint = hintUnder(tax, "Each time the route leaves one zone for another, that step costs this many extra yards. A cave counts as the zone around it. 0 adds nothing. /jl tax N sets the same number. With Built-in selected, the arrow follows the quest log's current step.", -4, -20)
         taxRefresh = function()
             tax:SetValue(JustLevelFilter.ClampContextSwitch(db.contextSwitchYards))
         end
         return taxHint
     end
 
-    function Section.arrow(kit, taxHint)
-        local hintUnder, CHECK_NUDGE, placeCheck = kit.hintUnder, kit.CHECK_NUDGE, kit.placeCheck
-        -- The route row, its note, and the conflict line share the section's left edge.
-        local arrowCheck = placeCheck(taxHint, "Show the pathing arrow", "arrow", -8, CHECK_NUDGE)
-        local arrowHint = hintUnder(arrowCheck, "JustLevel draws the arrow under your character along the next bend of the path, from Shortest Path Forever or EasyFind, and from the current step when those stay quiet. Drag to move it. Right-click to reset. /jl arrow status explains a missing arrow.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
-        return arrowHint
-    end
-
-    function Section.theme(kit, arrowHint)
+    function Section.theme(kit, pathHint)
         local hintUnder, sectionUnder, CHECK_NUDGE, placeCheck, addChoice = kit.hintUnder, kit.sectionUnder, kit.CHECK_NUDGE, kit.placeCheck, kit.addChoice
-        local uiLabel = sectionUnder(arrowHint, "UI")
+        local uiLabel = sectionUnder(pathHint, "UI")
         local themeRow = addChoice(uiLabel, "JustLevelThemeDropdown", "Theme", 160, function()
             return JustLevelUI.ThemeEntries()
         end, function()
@@ -8985,8 +8981,7 @@ do
         local avoidHint = Section.avoid(kit, instanceEnd)
         local autoHint = Section.automation(kit, avoidHint)
         local taxHint = Section.pathing(kit, autoHint)
-        local arrowHint = Section.arrow(kit, taxHint)
-        local levelHint = Section.theme(kit, arrowHint)
+        local levelHint = Section.theme(kit, taxHint)
         local fadeHint = Section.transparency(kit, levelHint)
         Section.debug(kit, fadeHint)
 

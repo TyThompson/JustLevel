@@ -70,7 +70,7 @@ local function pathingId()
     if JustLevelPath and JustLevelPath.Normalize then
         pathingNorm = JustLevelPath.Normalize(raw)
     else
-        pathingNorm = "spf"
+        pathingNorm = "builtin"
     end
     return pathingNorm
 end
