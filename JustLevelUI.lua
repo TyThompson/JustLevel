@@ -588,18 +588,21 @@ function JustLevelUI.TabDragScroll(scroll, maxScroll, offset, clipWidth, edge, s
     return nextScroll
 end
 
--- Quest log background alpha. transparency is 0 (the color as drawn) through
--- 100 (no background). Text is not part of this, so the list stays readable.
+-- Quest log background alpha. transparency is 0 (Solid: the painted alpha)
+-- through 100 (Clear: no background). Fades linearly so the slider matches
+-- the Solid/Clear labels. Text is not part of this, so the list stays readable.
 function JustLevelUI.BackdropAlpha(base, transparency)
     base = tonumber(base) or 0
+    if base < 0 then
+        base = 0
+    elseif base > 1 then
+        base = 1
+    end
     transparency = tonumber(transparency) or 0
     if transparency < 0 then
         transparency = 0
     elseif transparency > 100 then
         transparency = 100
-    end
-    if transparency == 0 then
-        return base
     end
     return base * (1 - transparency / 100)
 end
@@ -831,6 +834,22 @@ end
 function JustLevelUI.ThemeButtonWash(id)
     local r, g, b = JustLevelUI.ThemeColor(id)
     return 0.06 + r * 0.08, 0.055 + g * 0.08, 0.045 + b * 0.05
+end
+
+-- Quest log / Targets panel fill. Lifted off near-black so transparency 0
+-- (Solid) stays opaque and readable instead of a crushed void.
+function JustLevelUI.ThemePaneWash(id)
+    local r, g, b = JustLevelUI.ThemeColor(id)
+    return 0.14 + r * 0.10, 0.13 + g * 0.09, 0.12 + b * 0.06
+end
+
+-- List rows sit a step above the pane fill. Emphasized rows pick up more theme.
+function JustLevelUI.ThemeRowWash(id, emphasize)
+    local r, g, b = JustLevelUI.ThemeColor(id)
+    if emphasize then
+        return 0.18 + r * 0.14, 0.15 + g * 0.12, 0.11 + b * 0.08
+    end
+    return 0.17 + r * 0.08, 0.16 + g * 0.07, 0.15 + b * 0.05
 end
 
 function JustLevelUI.ThemeBorder(id)
@@ -3975,9 +3994,11 @@ function JustLevelUI.PaintTargetSelection()
                 selected = UnitName and JustLevelUI.UnitNameMatches(UnitName("target"), name)
             end
             if selected then
-                paint(button, 0.22, 0.16, 0.05, 0.95)
+                local rr, rg, rb = JustLevelUI.ThemeRowWash(themeKey(), true)
+                paint(button, rr, rg, rb, 1)
             else
-                paint(button, 0.1, 0.1, 0.11, 0.94)
+                local rr, rg, rb = JustLevelUI.ThemeRowWash(themeKey(), false)
+                paint(button, rr, rg, rb, 1)
             end
         end
     end
@@ -4242,9 +4263,11 @@ end
 
 local function rowBasePaint(index)
     if index == 1 then
-        return 0.18, 0.14, 0.07, 0.96
+        local r, g, b = JustLevelUI.ThemeRowWash(themeKey(), true)
+        return r, g, b, 1
     end
-    return 0.1, 0.1, 0.11, 0.9
+    local r, g, b = JustLevelUI.ThemeRowWash(themeKey(), false)
+    return r, g, b, 1
 end
 
 local function stepDetailText(step)
@@ -4947,7 +4970,10 @@ local function ensureRows(count)
         local index = #rows + 1
         local row = CreateFrame("Frame", nil, questContent or pane, "BackdropTemplate")
         row:SetHeight(36)
-        paint(row, 0.11, 0.11, 0.12, 0.9)
+        do
+            local rr, rg, rb = JustLevelUI.ThemeRowWash(themeKey(), false)
+            paint(row, rr, rg, rb, 1)
+        end
         row.flash = row:CreateTexture(nil, "ARTWORK")
         row.flash:SetAllPoints()
         row.flash:SetTexture("Interface\\ChatFrame\\ChatFrameBackground")
@@ -5651,6 +5677,18 @@ function JustLevelUI.ApplyTheme()
         db.theme = JustLevelUI.NormalizeTheme(db.theme)
     end
     local r, g, b = chromeColor()
+    if pane then
+        local pr, pg, pb = JustLevelUI.ThemePaneWash(themeKey())
+        paint(pane, pr, pg, pb, 1)
+    end
+    if targetPane then
+        local pr, pg, pb = JustLevelUI.ThemePaneWash(themeKey())
+        paint(targetPane, pr, pg, pb, 1)
+    end
+    if skip and skip.pane then
+        local pr, pg, pb = JustLevelUI.ThemeRowWash(themeKey(), false)
+        paint(skip.pane, pr, pg, pb, 1)
+    end
     if pane and pane.plus and pane.plus.text then
         pane.plus.text:SetTextColor(r, g, b)
         paintChrome(pane.plus, false)
@@ -6235,7 +6273,10 @@ end
 local function buildItemButton()
     itemButton = CreateFrame("Button", "JustLevelItemButton", UIParent, "SecureActionButtonTemplate,BackdropTemplate")
     itemButton:SetSize(52, 52)
-    paint(itemButton, 0.08, 0.08, 0.09, 0.95)
+    do
+        local pr, pg, pb = JustLevelUI.ThemePaneWash(themeKey())
+        paint(itemButton, pr, pg, pb, 1)
+    end
     itemButton.icon = itemButton:CreateTexture(nil, "ARTWORK")
     itemButton.icon:SetPoint("TOPLEFT", 6, -6)
     itemButton.icon:SetPoint("BOTTOMRIGHT", -6, 6)
@@ -6287,7 +6328,10 @@ end
 
 local function buildTargets()
     targetPane = CreateFrame("Frame", "JustLevelTargetPane", UIParent, "BackdropTemplate")
-    paint(targetPane, 0.07, 0.07, 0.08, 0.94)
+    do
+        local pr, pg, pb = JustLevelUI.ThemePaneWash(themeKey())
+        paint(targetPane, pr, pg, pb, 1)
+    end
     targetPane:SetSize(LAYOUT.TARGET_PANE_WIDTH, LAYOUT.TARGET_TITLE_H + LAYOUT.TARGET_PANE_PAD * 2)
     targetPane:SetClampedToScreen(true)
     targetPane:SetMovable(true)
@@ -6351,7 +6395,10 @@ local function buildTargets()
     for i = 1, LAYOUT.TARGET_ROWS do
         local button = CreateFrame("Button", "JustLevelTarget" .. i, targetPane, "SecureActionButtonTemplate,BackdropTemplate")
         button:SetHeight(36)
-        paint(button, 0.1, 0.1, 0.11, 0.94)
+        do
+            local rr, rg, rb = JustLevelUI.ThemeRowWash(themeKey(), false)
+            paint(button, rr, rg, rb, 1)
+        end
         button.portrait = button:CreateTexture(nil, "BACKGROUND")
         button.portrait:SetPoint("TOPLEFT", 0, 0)
         button.portrait:SetPoint("BOTTOMLEFT", 0, 0)
@@ -7265,7 +7312,10 @@ end
 
 function skip.build()
     skip.pane = CreateFrame("Frame", "JustLevelSkipped", pane, "BackdropTemplate")
-    paint(skip.pane, 0.09, 0.09, 0.1, 0.96)
+    do
+        local pr, pg, pb = JustLevelUI.ThemeRowWash(themeKey(), false)
+        paint(skip.pane, pr, pg, pb, 1)
+    end
     skip.pane:Hide()
     skip.pane:EnableMouse(true)
     skip.pane:EnableMouseWheel(true)
@@ -7307,7 +7357,10 @@ function JustLevelUI.Init(saved, callbacks)
     end
 
     pane = CreateFrame("Frame", "JustLevelPane", UIParent, "BackdropTemplate")
-    paint(pane, 0.07, 0.07, 0.08, 0.94)
+    do
+        local pr, pg, pb = JustLevelUI.ThemePaneWash(themeKey())
+        paint(pane, pr, pg, pb, 1)
+    end
     pane:SetClampedToScreen(true)
     pane:SetMovable(true)
     pane:SetResizable(true)
@@ -7482,7 +7535,10 @@ function skip.ensureRows(count)
     while #skip.rows < count do
         local row = CreateFrame("Frame", nil, skip.content or skip.pane, "BackdropTemplate")
         row:SetHeight(skip.rowH)
-        paint(row, 0.1, 0.1, 0.11, 0.9)
+        do
+            local rr, rg, rb = JustLevelUI.ThemeRowWash(themeKey(), false)
+            paint(row, rr, rg, rb, 1)
+        end
         row.action = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         row.action:SetPoint("RIGHT", -6, 0)
         row.action:SetText("Unskip")
@@ -7516,11 +7572,13 @@ function skip.ensureRows(count)
             return true
         end
         row:SetScript("OnEnter", function(self)
-            paint(self, 0.16, 0.14, 0.1, 0.98)
+            local rr, rg, rb = JustLevelUI.ThemeRowWash(themeKey(), true)
+            paint(self, rr, rg, rb, 1)
             showRowTip(self)
         end)
         row:SetScript("OnLeave", function(self)
-            paint(self, 0.1, 0.1, 0.11, 0.9)
+            local rr, rg, rb = JustLevelUI.ThemeRowWash(themeKey(), false)
+            paint(self, rr, rg, rb, 1)
             GameTooltip:Hide()
         end)
         skip.rows[#skip.rows + 1] = row
@@ -7554,7 +7612,10 @@ function skip.fill()
             else
                 row.tip = "Click to unskip"
             end
-            paint(row, 0.1, 0.1, 0.11, 0.9)
+            do
+                local rr, rg, rb = JustLevelUI.ThemeRowWash(themeKey(), false)
+                paint(row, rr, rg, rb, 1)
+            end
         end
     end
 end
@@ -7645,7 +7706,10 @@ function JustLevelUI.Show(steps, meta, paintFrom, stop)
                 rows[1].detail:SetText("Use + to open one.")
                 rows[1].title:SetTextColor(0.7, 0.7, 0.7)
                 rows[1].kind:SetText("")
-                paint(rows[1], 0.1, 0.1, 0.11, 0.9)
+                do
+                    local rr, rg, rb = JustLevelUI.ThemeRowWash(themeKey(), false)
+                    paint(rows[1], rr, rg, rb, 1)
+                end
             elseif shownMeta.finished then
                 rows[1].title:SetText("|TInterface\\RAIDFRAME\\ReadyCheck-Ready:16:16:0:0|t  Completed")
                 rows[1].detail:SetText(shownMeta.note or ((shownMeta.title or "Guide") .. " is finished."))
@@ -7657,7 +7721,10 @@ function JustLevelUI.Show(steps, meta, paintFrom, stop)
                 rows[1].detail:SetText(shownMeta.note or shownMeta.blurb or "Change the level range, or pick another guide.")
                 rows[1].title:SetTextColor(0.7, 0.7, 0.7)
                 rows[1].kind:SetText("")
-                paint(rows[1], 0.1, 0.1, 0.11, 0.9)
+                do
+                    local rr, rg, rb = JustLevelUI.ThemeRowWash(themeKey(), false)
+                    paint(rows[1], rr, rg, rb, 1)
+                end
             end
             placeRowText(rows[1], false)
             rows[1].xp:SetText("")
@@ -7717,7 +7784,10 @@ function JustLevelUI.Show(steps, meta, paintFrom, stop)
                 row.title:SetText(number .. "  " .. label)
                 if step.skipped then
                     row.title:SetTextColor(0.45, 0.45, 0.45)
-                    paint(row, 0.08, 0.08, 0.09, 0.75)
+                    do
+                        local rr, rg, rb = JustLevelUI.ThemePaneWash(themeKey())
+                        paint(row, rr, rg, rb, 0.75)
+                    end
                 else
                     card.showIcon(row, step.kind, step.dungeonPickup)
                     local r, g, b = levelColor(step.questLevel, shownMeta.playerLevel)
@@ -7728,10 +7798,9 @@ function JustLevelUI.Show(steps, meta, paintFrom, stop)
                     else
                         row.kind:SetTextColor(1, 0.82, 0)
                     end
-                    if number == 1 then
-                        paint(row, 0.18, 0.14, 0.07, 0.96)
-                    else
-                        paint(row, 0.1, 0.1, 0.11, 0.9)
+                    do
+                        local rr, rg, rb, ra = rowBasePaint(number)
+                        paint(row, rr, rg, rb, ra)
                     end
                 end
                 row.tipTitle = label
