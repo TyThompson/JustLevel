@@ -1770,70 +1770,13 @@ function JustLevelFilter.WagoDisplay(npcId)
     return display
 end
 
--- Skull is raid icon 8. true means that icon and it can come off. false means
--- some other icon, or none, and it stays. nil means the index could not be
--- read. GetRaidTargetIndex can return a secret number while this addon is on
--- the stack, and comparing that throws, so the caller passes readable false
--- and the icon is left alone.
-function JustLevelFilter.RaidMarkIsSkull(index, readable)
-    if readable == false then
-        return nil
-    end
-    if index == 8 then
-        return true
-    end
-    return false
-end
-
--- Raid icon 8, the skull. Highlight ("mouseover") and the current target
--- ("target") both ask for it. The mob has to be a living hostile named by
--- the current step, and that step has to be an open kill. A collect camp,
--- a later step, a friendly, a corpse, a player, and a camp still waiting on
--- its pickup return nil so they are left unmarked.
-function JustLevelFilter.SkullMark(watch, name, step, steps, attackable, dead, player)
-    if watch ~= "mouseover" and watch ~= "target" then
-        return nil
-    end
-    if player or dead or attackable ~= true then
-        return nil
-    end
-    if type(name) ~= "string" or name == "" then
-        return nil
-    end
-    -- The route's first step is the current one. A later camp does not count.
-    if type(steps) == "table" then
-        step = steps[1]
-    end
-    if type(step) ~= "table" or step.kind ~= "kill" then
-        return nil
-    end
-    if not JustLevelFilter.StepNeedsTarget(step) then
-        return nil
-    end
-    if JustLevelFilter.PendingPickup(steps, step.questId) then
-        return nil
-    end
-    local targets = step.targets
-    if type(targets) ~= "table" then
-        return nil
-    end
-    for i = 1, #targets do
-        local row = targets[i]
-        if type(row) == "table" and row.name == name then
-            return 8
-        end
-    end
-    return nil
-end
-
 -- A tagged mob, and a dead camp mob's skull, are cleared by the secure click
--- macro (/tm and /cleartarget). Clearing must not call SetRaidTarget or
--- ClearTarget from addon Lua. A world click reports the new target from inside
+-- macro (/tm and /cleartarget). The same click puts the skull on. Neither
+-- runs from addon Lua: SetRaidTarget and a slash mark only work from a secure
+-- hardware click or key. A world click reports the new target from inside
 -- CameraOrSelectOrMoveStop, so those calls are tainted there and one frame
 -- later they are still tainted. The client shows ADDON_ACTION_FORBIDDEN.
--- pcall does not hide that message. Putting the skull on is separate: the
--- load-time watcher marks the highlight and the target once that click has
--- returned.
+-- pcall does not hide that message.
 function JustLevelFilter.TapClearPlan()
     return "macro"
 end
