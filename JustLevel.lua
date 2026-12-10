@@ -1015,12 +1015,14 @@ function JustLevel.Rebuild()
         sayRecalc(started, (shownMeta and (shownMeta.scanNote or shownMeta.note)) or "still routing", label)
         return
     end
+    JustLevel.BeginRangePass()
     if steps and meta and meta.guide == JustLevelGuides.DYNAMIC then
         orderFront(steps)
     end
     JustLevel.steps = steps
     JustLevel.meta = meta
     JustLevelUI.Show(steps, meta)
+    JustLevel.EndRangePass()
     local note
     if JustLevel.RoutingPaused() or JustLevel.HubPaused() then
         note = "paused"
@@ -1369,28 +1371,83 @@ local function worldYards(playerMap, playerPos, stepMap, x, y)
     return math.sqrt(dx * dx + dy * dy)
 end
 
-local function measurePoint(map, x, y, pos, pointMap, pointX, pointY)
-    if not pointMap or type(pointX) ~= "number" or type(pointY) ~= "number" then
-        return nil
-    end
-    local yards = worldYards(map, pos, pointMap, pointX, pointY)
-    if yards then
-        return yards, KILL_AREA_YARDS
-    end
-    if map ~= pointMap then
-        return nil
-    end
-    local dx, dy = x - pointX, y - pointY
-    return math.sqrt(dx * dx + dy * dy), KILL_AREA_MAP
-end
-
 local scanMeasures = {}
 local measureRows = {}
 local measureCount = 0
-local rangeMap, rangeX, rangeY, rangePos
+-- One player read for a whole list. A finished route of about fifty steps
+-- was asking the map again for every row and every spawn on it. An object
+-- step can carry dozens of spawns, so that second walk was the whole frame.
+-- The route already placed those pins. The yards come from that cache.
+local rangePass = { depth = 0 }
 
-local function addMeasure(pointMap, pointX, pointY)
-    local distance, limit = measurePoint(rangeMap, rangeX, rangeY, rangePos, pointMap, pointX, pointY)
+local function readRangePlayer()
+    local map, x, y, pos = playerMapPosition()
+    if not map or type(x) ~= "number" or type(y) ~= "number" then
+        return nil
+    end
+    local spot = { map = map, x = x, y = y, pos = pos }
+    if JustLevelTravel and JustLevelTravel.World then
+        local wx, wy, instance = JustLevelTravel.World(spot)
+        if type(wx) == "number" and type(wy) == "number" then
+            spot.wx = wx
+            spot.wy = wy
+            spot.continent = instance
+        end
+    end
+    return spot
+end
+
+function JustLevel.BeginRangePass()
+    if rangePass.depth == 0 then
+        rangePass.spot = readRangePlayer() or false
+    end
+    rangePass.depth = rangePass.depth + 1
+end
+
+function JustLevel.EndRangePass()
+    if rangePass.depth > 0 then
+        rangePass.depth = rangePass.depth - 1
+    end
+    if rangePass.depth == 0 then
+        rangePass.spot = nil
+    end
+end
+
+local function rangePlayer()
+    if rangePass.depth > 0 then
+        if not rangePass.spot then
+            return nil
+        end
+        return rangePass.spot
+    end
+    return readRangePlayer()
+end
+
+local function addMeasure(player, point)
+    if type(point) ~= "table" then
+        return false
+    end
+    local pointMap, pointX, pointY = point.map, point.x, point.y
+    if not pointMap or type(pointX) ~= "number" or type(pointY) ~= "number" then
+        return false
+    end
+    local distance, limit
+    if JustLevelTravel and JustLevelTravel.Yards and type(player.wx) == "number" then
+        local yards = JustLevelTravel.Yards(player, point)
+        if type(yards) == "number" then
+            distance, limit = yards, KILL_AREA_YARDS
+        end
+    elseif player.pos then
+        local yards = worldYards(player.map, player.pos, pointMap, pointX, pointY)
+        if yards then
+            distance, limit = yards, KILL_AREA_YARDS
+        end
+    end
+    if not distance and player.map == pointMap then
+        local dx, dy = player.x - pointX, player.y - pointY
+        distance = math.sqrt(dx * dx + dy * dy)
+        limit = KILL_AREA_MAP
+    end
     if not distance then
         return false
     end
@@ -1415,16 +1472,15 @@ local function objectiveRange(step)
     if not step then
         return false, nil, nil
     end
-    local map, x, y, pos = playerMapPosition()
-    if not map or type(x) ~= "number" or type(y) ~= "number" then
+    local player = rangePlayer()
+    if not player then
         return false, nil, nil
     end
     for i = #scanMeasures, 1, -1 do
         scanMeasures[i] = nil
     end
     measureCount = 0
-    rangeMap, rangeX, rangeY, rangePos = map, x, y, pos
-    if addMeasure(step.map, step.x, step.y) then
+    if addMeasure(player, step) then
         local row = scanMeasures[measureCount]
         return true, row.distance, row.limit
     end
@@ -1432,7 +1488,7 @@ local function objectiveRange(step)
     if type(places) == "table" then
         for i = 1, #places do
             local place = places[i]
-            if type(place) == "table" and addMeasure(place.map, place.x, place.y) then
+            if type(place) == "table" and addMeasure(player, place) then
                 local row = scanMeasures[measureCount]
                 return true, row.distance, row.limit
             end

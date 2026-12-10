@@ -3134,6 +3134,9 @@ function JustLevelUI.RefreshRanges()
     if not pane or not db or not db.enabled or not pane:IsShown() then
         return
     end
+    if JustLevel and JustLevel.BeginRangePass then
+        JustLevel.BeginRangePass()
+    end
     for i = 1, #shown do
         local step = shown[i]
         local row = rows[i]
@@ -3144,6 +3147,9 @@ function JustLevelUI.RefreshRanges()
                 placeRange(row, yards)
             end
         end
+    end
+    if JustLevel and JustLevel.EndRangePass then
+        JustLevel.EndRangePass()
     end
 end
 
@@ -6332,6 +6338,9 @@ function JustLevelUI.Show(steps, meta)
         applyPaneVisibility()
         return
     end
+    if JustLevel and JustLevel.BeginRangePass then
+        JustLevel.BeginRangePass()
+    end
     shown = steps or {}
     shownMeta = meta or {}
     local panel, hidden = JustLevelFilter.SplitSkipped(shown, skip.playerMap(), skip.mapParent, skip.mapKind)
@@ -6486,6 +6495,9 @@ function JustLevelUI.Show(steps, meta)
     applySecure()
     if JustLevelGamepad and JustLevelGamepad.Refresh then
         JustLevelGamepad.Refresh(pane)
+    end
+    if JustLevel and JustLevel.EndRangePass then
+        JustLevel.EndRangePass()
     end
 end
 
