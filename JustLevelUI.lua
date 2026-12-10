@@ -6486,92 +6486,137 @@ function skip.fill()
     end
 end
 
-function JustLevelUI.Show(steps, meta)
+-- paintFrom resumes a list that already painted the rows before it.
+-- stop() is true once this frame has spent its budget. The return is the
+-- next row still waiting, or nil when every row has been shown. Rows that
+-- have not been reached stay as they were, so a slice does not drop them.
+function JustLevelUI.Show(steps, meta, paintFrom, stop)
     if not pane or not db or not db.enabled then
         applyPaneVisibility()
         return
     end
+    if type(steps) ~= "table" then
+        steps = {}
+    end
+    local resume = type(paintFrom) == "number" and paintFrom >= 1 and shown == steps
+    if stop and stop() then
+        if resume then
+            return paintFrom
+        end
+        return 1
+    end
     if JustLevel and JustLevel.BeginRangePass then
         JustLevel.BeginRangePass()
     end
-    shown = steps or {}
-    shownMeta = meta or {}
-    local panel, hidden = JustLevelFilter.SplitSkipped(shown, skip.playerMap(), skip.mapParent, skip.mapKind)
-    skip.list = panel or {}
-    skip.hide = hidden or {}
-    applyPaneVisibility()
-    refreshTabs()
-    if picker and picker:IsShown() then
-        if pickerSourceNow and pickerSource == pickerSourceNow() then
-            paintPickerSelection()
-        else
-            refreshPicker()
+    local function endPass()
+        if JustLevel and JustLevel.EndRangePass then
+            JustLevel.EndRangePass()
         end
     end
-
-    local sub = shownMeta.blurb or ""
-    if shownMeta.rate and shownMeta.guide == JustLevelGuides.DYNAMIC then
-        sub = JustLevelFilter.FormatRate(shownMeta.rate)
-        if shownMeta.blurb then
-            sub = sub .. "  ·  " .. shownMeta.blurb
+    local startAt = 1
+    local seenObjectives = {}
+    local number = 0
+    local paintRows = resume
+    if resume then
+        startAt = math.floor(paintFrom)
+        if startAt < 1 then
+            startAt = 1
         end
-    end
-    if shownMeta.note and shownMeta.note ~= "" then
-        sub = shownMeta.note
-    end
-    if shownMeta.missingPath then
-        sub = sub .. "  ·  " .. (shownMeta.missingPathText or "no Shortest Path")
-    end
-    pane.sub:SetText(sub)
-
-    local visible = 0
-    for i = 1, #shown do
-        if not skip.hide[shown[i]] then
-            visible = visible + 1
-        end
-    end
-    local placeholder = visible == 0 and #skip.list == 0
-    ensureRows(math.max(#shown, 1))
-    if placeholder then
-        rows[1]:Show()
-        card.stop(rows[1])
-        rows[1].objectiveLines = 1
-        rows[1].showAllObjectives = nil
-        rows[1].justLevelBorder = nil
-        if not shownMeta.guide then
-            rows[1].title:SetText("No guide open")
-            rows[1].detail:SetText("Use + to open one.")
-            rows[1].title:SetTextColor(0.7, 0.7, 0.7)
-            rows[1].kind:SetText("")
-            paint(rows[1], 0.1, 0.1, 0.11, 0.9)
-        elseif shownMeta.finished then
-            rows[1].title:SetText("|TInterface\\RAIDFRAME\\ReadyCheck-Ready:16:16:0:0|t  Completed")
-            rows[1].detail:SetText(shownMeta.note or ((shownMeta.title or "Guide") .. " is finished."))
-            rows[1].title:SetTextColor(0.45, 0.85, 0.45)
-            rows[1].kind:SetText("")
-            paint(rows[1], card.green[1], card.green[2], card.green[3], card.green[4])
-        else
-            rows[1].title:SetText("Nothing to do")
-            rows[1].detail:SetText(shownMeta.note or shownMeta.blurb or "Change the level range, or pick another guide.")
-            rows[1].title:SetTextColor(0.7, 0.7, 0.7)
-            rows[1].kind:SetText("")
-            paint(rows[1], 0.1, 0.1, 0.11, 0.9)
-        end
-        placeRowText(rows[1], false)
-        rows[1].xp:SetText("")
-        rows[1].tip = nil
-        for i = 2, #rows do
-            card.stop(rows[i])
-            rows[i]:Hide()
-        end
-    elseif visible == 0 then
-        for i = 1, #rows do
-            rows[i]:Hide()
+        for i = 1, startAt - 1 do
+            local step = shown[i]
+            if step and not skip.hide[step] then
+                number = number + 1
+                JustLevelUI.ShowsAllObjectives(step, seenObjectives)
+            end
         end
     else
-        local number = 0
-        local seenObjectives = {}
-        for i = 1, #rows do
+        shown = steps
+        shownMeta = meta or {}
+        local panel, hidden = JustLevelFilter.SplitSkipped(shown, skip.playerMap(), skip.mapParent, skip.mapKind)
+        skip.list = panel or {}
+        skip.hide = hidden or {}
+        applyPaneVisibility()
+        refreshTabs()
+        if picker and picker:IsShown() then
+            if pickerSourceNow and pickerSource == pickerSourceNow() then
+                paintPickerSelection()
+            else
+                refreshPicker()
+            end
+        end
+
+        local sub = shownMeta.blurb or ""
+        if shownMeta.rate and shownMeta.guide == JustLevelGuides.DYNAMIC then
+            sub = JustLevelFilter.FormatRate(shownMeta.rate)
+            if shownMeta.blurb then
+                sub = sub .. "  ·  " .. shownMeta.blurb
+            end
+        end
+        if shownMeta.note and shownMeta.note ~= "" then
+            sub = shownMeta.note
+        end
+        if shownMeta.missingPath then
+            sub = sub .. "  ·  " .. (shownMeta.missingPathText or "no Shortest Path")
+        end
+        pane.sub:SetText(sub)
+
+        local visible = 0
+        for i = 1, #shown do
+            if not skip.hide[shown[i]] then
+                visible = visible + 1
+            end
+        end
+        local placeholder = visible == 0 and #skip.list == 0
+        local hadRows = #rows
+        ensureRows(math.max(#shown, 1))
+        for i = hadRows + 1, #rows do
+            rows[i]:Hide()
+        end
+        paintRows = not placeholder and visible > 0
+        if placeholder then
+            rows[1]:Show()
+            card.stop(rows[1])
+            rows[1].objectiveLines = 1
+            rows[1].showAllObjectives = nil
+            rows[1].justLevelBorder = nil
+            if not shownMeta.guide then
+                rows[1].title:SetText("No guide open")
+                rows[1].detail:SetText("Use + to open one.")
+                rows[1].title:SetTextColor(0.7, 0.7, 0.7)
+                rows[1].kind:SetText("")
+                paint(rows[1], 0.1, 0.1, 0.11, 0.9)
+            elseif shownMeta.finished then
+                rows[1].title:SetText("|TInterface\\RAIDFRAME\\ReadyCheck-Ready:16:16:0:0|t  Completed")
+                rows[1].detail:SetText(shownMeta.note or ((shownMeta.title or "Guide") .. " is finished."))
+                rows[1].title:SetTextColor(0.45, 0.85, 0.45)
+                rows[1].kind:SetText("")
+                paint(rows[1], card.green[1], card.green[2], card.green[3], card.green[4])
+            else
+                rows[1].title:SetText("Nothing to do")
+                rows[1].detail:SetText(shownMeta.note or shownMeta.blurb or "Change the level range, or pick another guide.")
+                rows[1].title:SetTextColor(0.7, 0.7, 0.7)
+                rows[1].kind:SetText("")
+                paint(rows[1], 0.1, 0.1, 0.11, 0.9)
+            end
+            placeRowText(rows[1], false)
+            rows[1].xp:SetText("")
+            rows[1].tip = nil
+            for i = 2, #rows do
+                card.stop(rows[i])
+                rows[i]:Hide()
+            end
+        elseif visible == 0 then
+            for i = 1, #rows do
+                rows[i]:Hide()
+            end
+        end
+    end
+    if paintRows then
+        for i = startAt, #rows do
+            if stop and stop() then
+                endPass()
+                return i
+            end
             local step = shown[i]
             local row = rows[i]
             if not step or skip.hide[step] then
@@ -6632,6 +6677,10 @@ function JustLevelUI.Show(steps, meta)
                 row.tip = stepTipText(step, detail)
             end
         end
+        if stop and stop() then
+            endPass()
+            return #rows + 1
+        end
     end
     skip.fill()
     if JustLevelFlights and JustLevelFlights.ShowHop and questContent then
@@ -6649,9 +6698,7 @@ function JustLevelUI.Show(steps, meta)
     if JustLevelGamepad and JustLevelGamepad.Refresh then
         JustLevelGamepad.Refresh(pane)
     end
-    if JustLevel and JustLevel.EndRangePass then
-        JustLevel.EndRangePass()
-    end
+    endPass()
 end
 
 function JustLevelUI.Toggle()

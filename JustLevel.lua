@@ -51,6 +51,9 @@ local refreshSerial = 0
 local refreshArmed = false
 local refreshFirst = 0
 local routeContinue = false
+-- Set while a finished score is still publishing, so a pane tick does not
+-- paint the whole list again on top of that slice.
+local publishJob
 local instancePaused = false
 local ignorePathClear = false
 local hubPauseUntil = 0
@@ -841,6 +844,15 @@ local function stepInCamp(step)
     return campInArea[step] and true or false
 end
 
+local function settleFront(steps)
+    if JustLevelFilter.PreferKillArea then
+        JustLevelFilter.PreferKillArea(steps, stepInCamp)
+    end
+    if JustLevel.MergeCamp then
+        JustLevel.PublishCamp(JustLevel.MergeCamp(steps), steps)
+    end
+end
+
 local function orderFront(steps)
     if not JustLevelFilter.PreferKillArea then
         return
@@ -848,10 +860,7 @@ local function orderFront(steps)
     if JustLevel.PrepareCamp then
         JustLevel.PrepareCamp(steps)
     end
-    JustLevelFilter.PreferKillArea(steps, stepInCamp)
-    if JustLevel.MergeCamp then
-        JustLevel.PublishCamp(JustLevel.MergeCamp(steps), steps)
-    end
+    settleFront(steps)
 end
 
 -- The last list each guide showed. Switching away while Leveling is still
@@ -904,7 +913,7 @@ end
 -- The pane tick calls this so a kill or collect camp you walk into leads,
 -- and its target row shows, without waiting for a quest event.
 function JustLevel.SyncFront()
-    if JustLevel.InFlight() then
+    if publishJob or JustLevel.InFlight() then
         return false
     end
     local steps = JustLevel.steps
@@ -982,7 +991,129 @@ local function continueRebuild()
     end)
 end
 
+-- The search stops on its own 4 ms clock. This only asks whether the publish
+-- that runs after that score returns has used the rest of the same frame.
+local function publishOver(job)
+    if type(job.sliceAt) ~= "number" then
+        return false
+    end
+    if type(debugprofilestop) ~= "function" or not (C_Timer and C_Timer.After) then
+        return false
+    end
+    local now = nowMs()
+    local budget = JustLevelFilter.FRAME_BUDGET_MS or 4
+    return type(now) == "number" and (now - job.sliceAt) >= budget
+end
+
+local publishSerial = 0
+local runPublish
+
+local function yieldPublish(job, note)
+    local serial = job.serial
+    if not job.armed and C_Timer and C_Timer.After then
+        job.armed = true
+        C_Timer.After(0, function()
+            local current = publishJob
+            if not current or current.serial ~= serial then
+                return
+            end
+            current.armed = false
+            current.sliceAt = nowMs()
+            if JustLevelDB and JustLevelDB.debug then
+                current.debugStarted = current.sliceAt
+            else
+                current.debugStarted = nil
+            end
+            runPublish()
+        end)
+    end
+    sayRecalc(job.debugStarted, note, job.label)
+end
+
+-- Camps, every row, the pathing handoff, and the arrow. Each one waits for
+-- the next frame once this slice has spent the budget. The list stays whole.
+runPublish = function()
+    local job = publishJob
+    if not job then
+        return
+    end
+    local steps = job.steps
+    local meta = job.meta
+    local function stop()
+        return publishOver(job)
+    end
+    if job.phase == "camp" then
+        JustLevel.BeginRangePass()
+        local nextAt = JustLevel.PrepareCamp(steps, job.index, stop)
+        JustLevel.EndRangePass()
+        if type(nextAt) == "number" then
+            job.index = nextAt
+            yieldPublish(job, "preparing camps")
+            return
+        end
+        if stop() then
+            job.phase = "front"
+            yieldPublish(job, "preparing camps")
+            return
+        end
+        job.phase = "front"
+    end
+    if job.phase == "front" then
+        if meta and meta.guide == JustLevelGuides.DYNAMIC then
+            settleFront(steps)
+        end
+        job.phase = "show"
+        job.index = nil
+    end
+    if job.phase == "show" then
+        if not job.listed then
+            -- The full route is the list, even while later rows are still painting.
+            JustLevel.steps = steps
+            JustLevel.meta = meta
+            job.listed = true
+        end
+        local nextRow = JustLevelUI.Show(steps, meta, job.index, stop)
+        if type(nextRow) == "number" then
+            job.index = nextRow
+            yieldPublish(job, "showing the list")
+            return
+        end
+        job.phase = "path"
+    end
+    if job.phase == "path" then
+        if stop() then
+            yieldPublish(job, "handing off the path")
+            return
+        end
+        if JustLevel.RoutingPaused() or JustLevel.HubPaused() then
+            job.pauseNote = "paused"
+        elseif not JustLevel.InFlight() then
+            submitRoute(steps, true)
+            if noteRouteOrigin then
+                noteRouteOrigin()
+            end
+        end
+        job.phase = "arrow"
+    end
+    if job.phase == "arrow" then
+        if not JustLevel.InFlight() and stop() then
+            yieldPublish(job, "aiming the arrow")
+            return
+        end
+        if not JustLevel.InFlight() and JustLevelArrow and JustLevelArrow.Refresh then
+            JustLevelArrow.Refresh()
+        end
+        if considerHeldStarter then
+            considerHeldStarter()
+        end
+        publishJob = nil
+        sayRecalc(job.debugStarted, job.pauseNote, job.label)
+    end
+end
+
 function JustLevel.Rebuild()
+    publishSerial = publishSerial + 1
+    publishJob = nil
     if JustLevel.InFlight() then
         recalcSame = false
         return
@@ -991,7 +1122,8 @@ function JustLevel.Rebuild()
         recalcSame = false
         return
     end
-    local started = JustLevelDB.debug and nowMs() or nil
+    local sliceAt = nowMs()
+    local started = JustLevelDB.debug and sliceAt or nil
     local label = recalcLabel()
     if not JustLevelDB.guide then
         JustLevel.steps = {}
@@ -1058,30 +1190,25 @@ function JustLevel.Rebuild()
         sayRecalc(started, (shownMeta and (shownMeta.scanNote or shownMeta.note)) or "still routing", label)
         return
     end
-    JustLevel.BeginRangePass()
-    if steps and meta and meta.guide == JustLevelGuides.DYNAMIC then
-        orderFront(steps)
+    -- The beam and the pickup weave already stopped at 4 ms. What is left is
+    -- the publish: camps, every row, the pathing handoff, and the arrow.
+    local phase = "show"
+    local index
+    if type(steps) == "table" and meta and meta.guide == JustLevelGuides.DYNAMIC then
+        phase = "camp"
+        index = 0
     end
-    JustLevel.steps = steps
-    JustLevel.meta = meta
-    JustLevelUI.Show(steps, meta)
-    JustLevel.EndRangePass()
-    local note
-    if JustLevel.RoutingPaused() or JustLevel.HubPaused() then
-        note = "paused"
-    else
-        submitRoute(steps, true)
-        if noteRouteOrigin then
-            noteRouteOrigin()
-        end
-    end
-    if JustLevelArrow and JustLevelArrow.Refresh then
-        JustLevelArrow.Refresh()
-    end
-    if considerHeldStarter then
-        considerHeldStarter()
-    end
-    sayRecalc(started, note, label)
+    publishJob = {
+        serial = publishSerial,
+        steps = type(steps) == "table" and steps or {},
+        meta = meta,
+        phase = phase,
+        index = index,
+        label = label,
+        debugStarted = started,
+        sliceAt = sliceAt,
+    }
+    runPublish()
 end
 
 -- A click updates the tab immediately. The route waits until the clicks pause,
@@ -2189,17 +2316,30 @@ local function copyCampState(state)
     return rec
 end
 
-function JustLevel.PrepareCamp(steps)
-    platesDirty = false
-    clearKeys(campInArea)
-    clearKeys(campState)
-    stateUsed = 0
-    if not JustLevelFilter.IsMobCamp then
-        return
+-- `from` resumes a slice that already stored earlier camps. Nil runs the
+-- whole list, which is what a pane tick still does. `stop` returns the next
+-- index once this frame has spent its budget, before the following kill or
+-- item step. Nil means every camp was prepared.
+function JustLevel.PrepareCamp(steps, from, stop)
+    local list = steps or {}
+    if type(from) ~= "number" or from < 1 then
+        if stop and stop() then
+            return 0
+        end
+        platesDirty = false
+        clearKeys(campInArea)
+        clearKeys(campState)
+        stateUsed = 0
+        from = 1
+    elseif stop and stop() then
+        return from
     end
-    for i = 1, #(steps or {}) do
-        local step = steps[i]
-        if campStepWanted(steps, step) then
+    if not JustLevelFilter.IsMobCamp then
+        return nil
+    end
+    for i = from, #list do
+        local step = list[i]
+        if campStepWanted(list, step) then
             local state = JustLevel.KillTargetState(step)
             if state then
                 campState[step] = copyCampState(state)
@@ -2208,7 +2348,12 @@ function JustLevel.PrepareCamp(steps)
                 end
             end
         end
+        local nextAt = i + 1
+        if nextAt <= #list and stop and stop() then
+            return nextAt
+        end
     end
+    return nil
 end
 
 function JustLevel.MergeCamp(steps)

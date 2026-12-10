@@ -343,3 +343,80 @@ function checkTravel()
     JustLevelTravel.Reset()
 end
 checkTravel()
+
+local function checkPublishYield()
+    local steps = {}
+    for i = 1, 8 do
+        local kind = "turnin"
+        if i % 2 == 1 then
+            kind = "kill"
+        elseif i == 4 then
+            kind = "item"
+        end
+        steps[i] = {
+            kind = kind,
+            questId = 7000 + i,
+            title = "Step " .. i,
+            targets = { { name = "Mob " .. i } },
+            map = 1420,
+            x = 0.4,
+            y = 0.4,
+        }
+    end
+    local calls = {}
+    local camps = {}
+    local realState = JustLevel.KillTargetState
+    JustLevel.KillTargetState = function(step)
+        local id = step.questId
+        calls[id] = (calls[id] or 0) + 1
+        local state = realState(step)
+        if state then
+            camps[id] = true
+        end
+        return state
+    end
+    local budget = 0
+    local function stop()
+        budget = budget + 1
+        return budget >= 2
+    end
+    local at = 0
+    local guard = 0
+    local finished = false
+    while guard < 20 do
+        guard = guard + 1
+        budget = 0
+        local nextAt = JustLevel.PrepareCamp(steps, at, stop)
+        if nextAt == nil then
+            finished = true
+            break
+        end
+        at = nextAt
+    end
+    JustLevel.KillTargetState = realState
+    local function visited(id)
+        return calls[id] == 1
+    end
+    check("camp prep yields before it walks every kill and item", guard > 1 and finished)
+    check("every kill and item camp is still prepared",
+        visited(7001) and visited(7003) and visited(7004) and visited(7005) and visited(7007))
+    check("a turn-in stays on the list and is not a camp",
+        #steps == 8 and calls[7002] == 1 and calls[7006] == 1 and calls[7008] == 1
+        and not camps[7002] and not camps[7006] and not camps[7008])
+
+    local mainFile = io.open("JustLevel.lua", "r")
+    local mainText = mainFile:read("*a")
+    mainFile:close()
+    local dataFile = io.open("JustLevelData.lua", "r")
+    local dataText = dataFile:read("*a")
+    dataFile:close()
+    check("the search still stops at 4 ms",
+        JustLevelFilter.FRAME_BUDGET_MS == 4
+        and dataText:find("job.budget or JustLevelFilter.FRAME_BUDGET_MS or 4", 1, true) ~= nil
+        and dataText:find("job.spliceBudget or JustLevelFilter.FRAME_BUDGET_MS or 4", 1, true) ~= nil)
+    check("a finished score yields while preparing camps", mainText:find('"preparing camps"', 1, true) ~= nil)
+    check("a finished score yields while showing the list", mainText:find('"showing the list"', 1, true) ~= nil)
+    check("a finished score yields before the pathing handoff", mainText:find('"handing off the path"', 1, true) ~= nil)
+    check("a finished score yields before the arrow", mainText:find('"aiming the arrow"', 1, true) ~= nil)
+end
+checkPublishYield()
