@@ -2347,6 +2347,110 @@ function JustLevelUI.ItemButtonAnchorAction(anchor, inCombat)
     return "place"
 end
 
+-- The quest item button shows that item's cooldown the way an action button
+-- does: a radial sweep, and a countdown once the cooldown is long enough.
+-- CooldownFrame_Set starts the sweep only when the item cooldown API reports
+-- a start and a duration. Zero is not a cooldown. SetCooldown(0, 0) would
+-- play the finished-cooldown flash, so that case only clears the sweep.
+function JustLevelUI.ItemCooldownAction(start, duration, enable)
+    if type(start) == "table" then
+        local info = start
+        if info.isActive == false or info.isEnabled == false or info.isEnabled == 0 then
+            return "clear"
+        end
+        return JustLevelUI.ItemCooldownAction(info.startTime, info.duration, info.isEnabled)
+    end
+    if not enable or enable == 0 then
+        return "clear"
+    end
+    start = tonumber(start)
+    duration = tonumber(duration)
+    if not start or not duration or start <= 0 or duration <= 0 then
+        return "clear"
+    end
+    return "show"
+end
+
+function JustLevelUI.ReadItemCooldown(item)
+    if item == nil or item == "" then
+        return nil
+    end
+    if C_Item and type(C_Item.GetItemCooldown) == "function" then
+        local ok, start, duration, enable = pcall(C_Item.GetItemCooldown, item)
+        if ok and start ~= nil then
+            return start, duration, enable
+        end
+    end
+    if type(GetItemCooldown) == "function" then
+        local ok, start, duration, enable = pcall(GetItemCooldown, item)
+        if ok and start ~= nil then
+            return start, duration, enable
+        end
+    end
+    if C_Container and type(C_Container.GetItemCooldown) == "function" then
+        local ok, start, duration, enable = pcall(C_Container.GetItemCooldown, item)
+        if ok and start ~= nil then
+            return start, duration, enable
+        end
+    end
+    if C_Spell and type(C_Spell.GetItemCooldown) == "function" then
+        local ok, info = pcall(C_Spell.GetItemCooldown, item)
+        if ok and type(info) == "table" then
+            if info.isActive == false then
+                return 0, 0, false
+            end
+            return info.startTime, info.duration, info.isEnabled, info.modRate
+        end
+    end
+    return nil
+end
+
+function JustLevelUI.ApplyItemCooldown(cooldown, start, duration, enable, modRate)
+    local action = "clear"
+    local ok, decided = pcall(JustLevelUI.ItemCooldownAction, start, duration, enable)
+    if ok and decided == "show" then
+        action = "show"
+    end
+    if not cooldown then
+        return action
+    end
+    if action == "show" then
+        if type(CooldownFrame_Set) == "function" then
+            if type(modRate) == "number" then
+                CooldownFrame_Set(cooldown, start, duration, enable, false, modRate)
+            else
+                CooldownFrame_Set(cooldown, start, duration, enable, false)
+            end
+        elseif type(cooldown.SetCooldown) == "function" then
+            if type(modRate) == "number" then
+                cooldown:SetCooldown(start, duration, modRate)
+            else
+                cooldown:SetCooldown(start, duration)
+            end
+        end
+    elseif type(CooldownFrame_Clear) == "function" then
+        CooldownFrame_Clear(cooldown)
+    elseif type(cooldown.Clear) == "function" then
+        cooldown:Clear()
+    elseif type(cooldown.Hide) == "function" then
+        cooldown:Hide()
+    end
+    return action
+end
+
+function JustLevelUI.RefreshItemCooldown()
+    if not itemButton or not itemButton.cooldown then
+        return
+    end
+    local item = itemButton.itemId
+    if item == nil or item == "" then
+        JustLevelUI.ApplyItemCooldown(itemButton.cooldown, 0, 0, false)
+        return
+    end
+    local start, duration, enable, modRate = JustLevelUI.ReadItemCooldown(item)
+    JustLevelUI.ApplyItemCooldown(itemButton.cooldown, start, duration, enable, modRate)
+end
+
 local function layout()
     if not pane then
         return
@@ -2916,6 +3020,8 @@ local function applySecure()
             targetButtons[i]:Hide()
         end
         if itemButton then
+            itemButton.itemId = nil
+            JustLevelUI.RefreshItemCooldown()
             itemButton:Hide()
         end
         if targetPane then
@@ -3035,6 +3141,7 @@ local function applySecure()
         if step and step.item and step.item.name then
             itemButton:SetAttribute("type", "item")
             itemButton:SetAttribute("item", step.item.name)
+            itemButton.itemId = step.item.id or step.item.name
             local icon
             if GetItemIcon then
                 icon = GetItemIcon(step.item.id)
@@ -3043,7 +3150,10 @@ local function applySecure()
             end
             itemButton.icon:SetTexture(icon or "Interface\\Icons\\INV_Misc_QuestionMark")
             itemButton:Show()
+            JustLevelUI.RefreshItemCooldown()
         else
+            itemButton.itemId = nil
+            JustLevelUI.RefreshItemCooldown()
             itemButton:Hide()
         end
     end
@@ -5130,6 +5240,31 @@ local function buildItemButton()
     itemButton.icon = itemButton:CreateTexture(nil, "ARTWORK")
     itemButton.icon:SetPoint("TOPLEFT", 6, -6)
     itemButton.icon:SetPoint("BOTTOMRIGHT", -6, 6)
+    -- The sweep covers the icon, same as an action button. Events stay on a
+    -- plain frame so the secure item button is not registered for them.
+    itemButton.cooldown = CreateFrame("Cooldown", "JustLevelItemButtonCooldown", itemButton, "CooldownFrameTemplate")
+    itemButton.cooldown:SetAllPoints(itemButton.icon)
+    if itemButton.cooldown.EnableMouse then
+        itemButton.cooldown:EnableMouse(false)
+    end
+    if itemButton.cooldown.SetMouseClickEnabled then
+        itemButton.cooldown:SetMouseClickEnabled(false)
+    end
+    if itemButton.cooldown.SetMouseMotionEnabled then
+        itemButton.cooldown:SetMouseMotionEnabled(false)
+    end
+    if itemButton.cooldown.SetDrawSwipe then
+        itemButton.cooldown:SetDrawSwipe(true)
+    end
+    itemButton.cooldownWatch = CreateFrame("Frame")
+    itemButton.cooldownWatch:SetScript("OnEvent", function(_, event)
+        if event == "BAG_UPDATE_COOLDOWN" or event == "SPELL_UPDATE_COOLDOWN" or event == "ACTIONBAR_UPDATE_COOLDOWN" then
+            JustLevelUI.RefreshItemCooldown()
+        end
+    end)
+    pcall(itemButton.cooldownWatch.RegisterEvent, itemButton.cooldownWatch, "BAG_UPDATE_COOLDOWN")
+    pcall(itemButton.cooldownWatch.RegisterEvent, itemButton.cooldownWatch, "SPELL_UPDATE_COOLDOWN")
+    pcall(itemButton.cooldownWatch.RegisterEvent, itemButton.cooldownWatch, "ACTIONBAR_UPDATE_COOLDOWN")
     wireSecureClick(itemButton)
     itemButton:SetScript("OnEnter", function(self)
         local step = shown[1]
