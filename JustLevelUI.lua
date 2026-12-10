@@ -7073,6 +7073,9 @@ do
 
     -- Dropdown rows for the pathing and theme choices.
     function Section.choiceAdder(page, TRACK_W)
+        local MUTED_R, MUTED_G, MUTED_B = 0.55, 0.55, 0.55
+        local LIVE_R, LIVE_G, LIVE_B = 1, 1, 1
+
         local function setDropdownText(dropdown, text)
             text = text or ""
             if dropdown.OverrideText then
@@ -7085,6 +7088,41 @@ do
             end
             if dropdown.SetText then
                 dropdown:SetText(text)
+            end
+        end
+
+        local function dropdownFontString(dropdown)
+            if not dropdown then
+                return nil
+            end
+            if dropdown.Text then
+                return dropdown.Text
+            end
+            if dropdown.SelectionText then
+                return dropdown.SelectionText
+            end
+            if dropdown.GetFontString then
+                return dropdown:GetFontString()
+            end
+            return nil
+        end
+
+        local function setDropdownMuted(dropdown, muted)
+            local fontString = dropdownFontString(dropdown)
+            if not fontString or not fontString.SetTextColor then
+                return
+            end
+            if muted then
+                fontString:SetTextColor(MUTED_R, MUTED_G, MUTED_B)
+            else
+                fontString:SetTextColor(LIVE_R, LIVE_G, LIVE_B)
+            end
+        end
+
+        local function paintMutedLabel(menuButton)
+            local fontString = menuButton and (menuButton.fontString or menuButton.Text)
+            if fontString and fontString.SetTextColor then
+                fontString:SetTextColor(MUTED_R, MUTED_G, MUTED_B)
             end
         end
 
@@ -7113,19 +7151,31 @@ do
                 dropdown.fallback = true
             end
             label:SetPoint("RIGHT", dropdown, "LEFT", -8, 0)
-            local function currentLabel()
+            local function currentEntry()
                 local value = getValue()
                 local entries = entriesFn()
                 for i = 1, #entries do
                     if entries[i].value == value then
-                        return entries[i].label
+                        return entries[i]
                     end
                 end
-                return entries[1] and entries[1].label or ""
+                return entries[1]
+            end
+            local function currentLabel()
+                local entry = currentEntry()
+                return entry and entry.label or ""
+            end
+            local function currentMuted()
+                local entry = currentEntry()
+                return entry and entry.muted and true or false
+            end
+            local function paintSelection()
+                setDropdownText(dropdown, currentLabel())
+                setDropdownMuted(dropdown, currentMuted())
             end
             local function choose(value)
                 setValue(value)
-                setDropdownText(dropdown, currentLabel())
+                paintSelection()
                 if dropdown.CloseMenu then
                     dropdown:CloseMenu()
                 elseif CloseDropDownMenus then
@@ -7159,10 +7209,16 @@ do
                         end, function()
                             choose(entry.value)
                         end)
-                        if entry.r ~= nil and radio and radio.AddInitializer then
+                        if radio and radio.AddInitializer then
                             local swatchR, swatchG, swatchB = entry.r, entry.g, entry.b
+                            local muted = entry.muted
                             radio:AddInitializer(function(menuButton)
-                                JustLevelUI.AttachThemeSwatch(menuButton, swatchR, swatchG, swatchB)
+                                if swatchR ~= nil then
+                                    JustLevelUI.AttachThemeSwatch(menuButton, swatchR, swatchG, swatchB)
+                                end
+                                if muted then
+                                    paintMutedLabel(menuButton)
+                                end
                             end)
                         end
                     end
@@ -7178,17 +7234,23 @@ do
                         info.func = function()
                             choose(entry.value)
                         end
+                        if entry.muted then
+                            info.colorCode = "|cff8c8c8c"
+                        end
                         UIDropDownMenu_AddButton(info)
                         local level = UIDROPDOWNMENU_MENU_LEVEL or 1
                         local listName = "DropDownList" .. level
                         local list = _G[listName]
                         local menuButton = list and list.numButtons and _G[listName .. "Button" .. list.numButtons]
                         JustLevelUI.LegacyThemeSwatch(menuButton, entry.r, entry.g, entry.b)
+                        if entry.muted then
+                            paintMutedLabel(menuButton)
+                        end
                     end
                 end)
             end
             row.Refresh = function()
-                setDropdownText(dropdown, currentLabel())
+                paintSelection()
             end
             row:Refresh()
             return row
@@ -7758,9 +7820,11 @@ do
             local entries = {}
             for i = 1, #options do
                 local opt = options[i]
+                local installed = JustLevelPath.Installed(opt.id)
                 entries[i] = {
                     value = opt.id,
-                    label = JustLevelPath.MenuLabel(opt.id, JustLevelPath.Ready(opt.id)),
+                    label = JustLevelPath.MenuLabel(opt.id, installed),
+                    muted = not installed,
                 }
             end
             return entries

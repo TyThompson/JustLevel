@@ -4,7 +4,7 @@
 ## Title: JustLevel
 ## Notes: Leveling path for WoW Forever. Dynamic XP per hour, a guide per dungeon, class quests, toys and 14-slot bag chains, attunement keys, and a guide per profession.
 ## Author: Ty
-## Version: 1.0.12
+## Version: 1.0.13
 # Last commit time (POSIX seconds). The packager fills this in; settings shows the date.
 ## X-JustLevel-Updated: @project-timestamp@
 ## IconTexture: Interface\AddOns\JustLevel\JustLevel
