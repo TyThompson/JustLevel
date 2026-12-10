@@ -2511,7 +2511,9 @@ end
 
 -- One pass over QuestieDB, cached for the session. Level and zone are enough
 -- to throw out quests before the heavier acceptance reads. A replaced
--- database, as in tests, is scanned again.
+-- database, as in tests, is scanned again. GetAllIds is one Questie call with
+-- no internal yield; tick before and after so a cold catalog cannot spend the
+-- whole checking-pickups frame when Questie has not published availability.
 local questRows
 local questRowsSource
 local function questIndex(tick)
@@ -2524,7 +2526,13 @@ local function questIndex(tick)
     if not quest or type(quest.GetAllIds) ~= "function" then
         return nil
     end
+    if type(tick) == "function" then
+        tick()
+    end
     local ok, ids = pcall(quest.GetAllIds)
+    if type(tick) == "function" then
+        tick()
+    end
     if not ok or type(ids) ~= "table" then
         return nil
     end
@@ -4932,16 +4940,25 @@ function JustLevelData.Build(settings)
     -- Questie's available list hides a grey quest, a breadcrumb it has not
     -- drawn, and a chain it filed under the dungeon. Down the Scarlet Path is
     -- one of those while you are standing on Brother Anton with the monastery
-    -- checked. The nearby filter still drops a giver that is not next to you.
+    -- checked. Walk selected dungeons' outside chains instead of a cold
+    -- quest.GetAllIds catalog under this note. The nearby filter still drops a
+    -- giver that is not next to you.
     if set then
-        local rows = questIndex(tick)
-        if rows then
-            for i = 1, #rows do
-                local id = rows[i].id
-                if not listedByQuestie(id) and questOnDungeonPath(id) then
-                    considerAvailable(id)
+        local list = JustLevelGuides.DUNGEON_LIST or {}
+        for i = 1, #list do
+            tick()
+            local dungeon = list[i]
+            if JustLevelFilter.InstanceSelected(settings.instancePickups, dungeon.id) then
+                local extras = dungeon.outsideQuests
+                if type(extras) == "table" then
+                    for j = 1, #extras do
+                        local id = extras[j]
+                        if not listedByQuestie(id) then
+                            considerAvailable(id)
+                        end
+                        tick()
+                    end
                 end
-                tick()
             end
         end
     end
