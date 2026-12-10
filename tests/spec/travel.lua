@@ -311,6 +311,29 @@ function checkTravel()
     JustLevel.EndRangePass()
     check("a fifty-step object list does not convert the world again", mapCalls <= 1)
 
+    -- The score used to place only the pin. The list then converted every
+    -- spawn of an object step on the frame that published the route.
+    JustLevelTravel.Reset()
+    local cold = {
+        map = 1420,
+        x = 0.41,
+        y = 0.54,
+        places = {},
+    }
+    for i = 1, 40 do
+        cold.places[i] = { map = 1420, x = 0.20 + i * 0.01, y = 0.48 }
+    end
+    mapCalls = 0
+    JustLevelFilter.VisitPins(cold, function(pin)
+        JustLevelTravel.Yards(stood, pin)
+    end)
+    local warmed = mapCalls
+    mapCalls = 0
+    JustLevel.BeginRangePass()
+    JustLevel.StepYards(cold)
+    JustLevel.EndRangePass()
+    check("placing an object's spawns leaves the list paint on the cache", warmed >= 40 and mapCalls <= 1)
+
     CreateFrame = previousFrame
     SlashCmdList = previousSlash
     LibStub = previousStub

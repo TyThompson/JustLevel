@@ -4817,23 +4817,31 @@ function JustLevelData.Build(settings)
 
     local function stampPlan(plan)
         eachPlanStep(plan, function(step)
-            local yards = yardsApart(origin, step)
-            if step.dungeonPickup then
-                -- The row measures with the client map. That distance decides
-                -- whether a dungeon giver is already next to you.
-                local client = clientYards(origin, step)
-                if type(client) == "number" then
-                    yards = client
-                elseif type(yards) ~= "number" then
-                    yards = sameMapYards(origin, step)
+            -- Place the pin and every spawn now. The finished list measures
+            -- those same points, and an object step can carry dozens of them.
+            JustLevelFilter.VisitPins(step, function(pin)
+                local yards = yardsApart(origin, pin)
+                if pin == step then
+                    if step.dungeonPickup then
+                        -- The row measures with the client map. That distance decides
+                        -- whether a dungeon giver is already next to you.
+                        local client = clientYards(origin, step)
+                        if type(client) == "number" then
+                            yards = client
+                        elseif type(yards) ~= "number" then
+                            yards = sameMapYards(origin, step)
+                        end
+                    end
+                    if type(yards) == "number" then
+                        step.yards = yards
+                    end
                 end
-            end
-            if type(yards) == "number" then
-                step.yards = yards
-            end
+                tick()
+            end)
         end)
     end
     local measured = type(origin.wx) == "number" and type(origin.wy) == "number"
+    job.scanNote = "placing pins"
     for i = 1, #mandatory do
         stampPlan(mandatory[i])
         tick()
@@ -4889,6 +4897,7 @@ function JustLevelData.Build(settings)
         end
         optional = nearOptional
     end
+    frontier, farPlans = JustLevelFilter.ScoreFrontier(frontier, farPlans)
     job.scanNote = scoreFar and "scoring far stops" or "scoring nearby stops"
     local function cappedFrontier(quests)
         local capped = JustLevelFilter.CapScoreQuests(quests, origin, travel, JustLevelFilter.SCORE_STEPS, tick)

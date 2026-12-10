@@ -129,6 +129,22 @@ local whole = {
 }
 local allNear, noFar = JustLevelFilter.SplitQuest(whole, 200)
 check("a quest inside 200 yards is scored whole", allNear == whole and noFar == nil)
+local closeQuest = { questId = 1 }
+local awayQuest = { questId = 2 }
+local keptNear, later = JustLevelFilter.ScoreFrontier({ closeQuest }, { awayQuest })
+check("a nearby quest leaves farther stops out of the score", keptNear[1] == closeQuest and later[1] == awayQuest)
+local scoredFar, noFarLeft = JustLevelFilter.ScoreFrontier({}, { awayQuest, closeQuest })
+check("nothing nearby still scores the farther stops", scoredFar[1] == awayQuest and scoredFar[2] == closeQuest and not noFarLeft[1])
+local noQuests, noRest = JustLevelFilter.ScoreFrontier({}, {})
+check("an empty frontier stays empty", not noQuests[1] and not noRest[1])
+local pumpkin = { map = 1420, x = 0.41, y = 0.54, places = { { map = 1420, x = 0.42, y = 0.55 }, { map = 1420, x = 0.40, y = 0.53 } } }
+local placed = {}
+local pauses = 0
+local placedCount = JustLevelFilter.VisitPins(pumpkin, function(pin)
+    placed[#placed + 1] = pin
+    pauses = pauses + 1
+end)
+check("a step places its pin and every spawn", placedCount == 3 and placed[1] == pumpkin and placed[2] == pumpkin.places[1] and pauses == 3)
 local parent = {
     questId = 1,
     inLog = true,
