@@ -140,6 +140,10 @@ local function nowMs()
 end
 
 -- Recent debug reports, keyed by the id in the chat link. Older ones drop off.
+-- One rebuild can print tens–hundreds of RecalcChat ticks (routing slices plus
+-- publish yields). Keep enough that every [copy] in that window still opens;
+-- /jl debug copy still uses latest. Bounded so dumps do not grow forever.
+local DEBUG_REPORT_KEEP = 512
 local debugReports = { nextId = 0, text = {}, order = {}, hooked = false }
 
 -- Filled in after the map reader exists. sayRecalc runs later, on a rebuild.
@@ -153,7 +157,7 @@ local function keepDebugReport(text)
     -- Chat only keeps a few lines. The newest dump stays after those links go.
     reports.latest = text
     reports.order[#reports.order + 1] = id
-    local keep = 20
+    local keep = DEBUG_REPORT_KEEP
     while #reports.order > keep do
         local old = table.remove(reports.order, 1)
         reports.text[old] = nil

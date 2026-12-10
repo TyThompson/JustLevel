@@ -495,6 +495,13 @@ debugMain:close()
 check("the latest debug report outlives the chat line",
     debugText:find("reports.latest = text", 1, true) ~= nil
     and debugText:find("function JustLevel.OpenLatestDebugDump()", 1, true) ~= nil)
+-- A rebuild can print far more than one nickname pass of ticks; keep enough
+-- that older [copy] links in that window still open. /jl debug copy stays latest.
+local keepAt = debugText:find("local DEBUG_REPORT_KEEP = ", 1, true)
+local keepVal = keepAt and tonumber(debugText:match("local DEBUG_REPORT_KEEP = (%d+)", keepAt))
+check("debug dumps keep a full recalc of ticks",
+    keepVal and keepVal >= 256
+    and debugText:find("local keep = DEBUG_REPORT_KEEP", 1, true) ~= nil)
 check("debug copy reopens that report without toggling debug",
     debugText:find('which == "copy" or which == "last"', 1, true) ~= nil
     and debugText:find("JustLevel.OpenLatestDebugDump()", 1, true) ~= nil)
