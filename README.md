@@ -183,6 +183,7 @@ Options live under Options → AddOns → JustLevel, or `/jl options`. Scroll th
 ### Targets
 
 - Targets live in their own window, separate from the quest list: drag it to move, right-click to reset.
+- When Blizzard will not let that protected window click-target, it hides instead of sitting disabled.
 - A talk step shows a target button. A turn-in shows one for the NPC you hand the quest to. Click it to target them and mark a friendly with a star.
 - On a kill or collect-from-mob step, once you are in the objective area, that goal moves to the front and a target row shows the mob and how far the quest is (2/10).
 - Overlapping camps list every mob from every in-area quest you already have; a camp still waiting on its pickup stays off the Targets window.

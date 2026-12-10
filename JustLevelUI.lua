@@ -3125,16 +3125,113 @@ function JustLevelUI.TargetSavedHeight(height, contentH)
     return height
 end
 
+-- A Targets row can click-target only when it is shown, enabled, and wired
+-- with a secure action type. A disabled or unwired row is a dead shell.
+function JustLevelUI.TargetRowCanTarget(info)
+    info = type(info) == "table" and info or {}
+    if info.shown == false then
+        return false
+    end
+    if info.enabled == false then
+        return false
+    end
+    local typ = info.type
+    if typ == nil or typ == "" then
+        return false
+    end
+    return true
+end
+
+-- Forever can refuse mouse edges while a protected Targets pane is up.
+-- useOnKeyDown is false on these buttons, so MouseUp is the click that fires.
+function JustLevelUI.TargetClickAllowed(info)
+    info = type(info) == "table" and info or {}
+    if info.mouseUpAllowed == false then
+        return false
+    end
+    return true
+end
+
+-- When Blizzard will not let this protected Targets window target, keep it
+-- hidden instead of leaving a disabled shell on screen.
+function JustLevelUI.TargetPaneShouldShow(info)
+    info = type(info) == "table" and info or {}
+    if not info.hasUsableRow then
+        return false
+    end
+    if not info.dbEnabled then
+        return false
+    end
+    if not info.questPaneShown then
+        return false
+    end
+    if not JustLevelUI.TargetClickAllowed(info) then
+        return false
+    end
+    return true
+end
+
+local function limitedMouseUpAllowed()
+    if not (C_LimitedInput and C_LimitedInput.LimitedInputAllowed) then
+        return nil
+    end
+    local mouseUp = Enum and Enum.LimitedInputType and Enum.LimitedInputType.MouseUp
+    if mouseUp == nil then
+        return nil
+    end
+    local ok, allowed = pcall(C_LimitedInput.LimitedInputAllowed, mouseUp)
+    if not ok then
+        return nil
+    end
+    if type(canaccessvalue) == "function" then
+        local accessOk, readable = pcall(canaccessvalue, allowed)
+        if not accessOk or not readable then
+            return nil
+        end
+    elseif issecretvalue and issecretvalue(allowed) then
+        return nil
+    end
+    return allowed and true or false
+end
+
+local function targetButtonCanTarget(button)
+    if not button then
+        return false
+    end
+    local shown = button.IsShown and button:IsShown()
+    local enabled = true
+    if button.IsEnabled then
+        enabled = button:IsEnabled() and true or false
+    end
+    local typ = button.GetAttribute and button:GetAttribute("type") or nil
+    return JustLevelUI.TargetRowCanTarget({
+        shown = shown and true or false,
+        enabled = enabled,
+        type = typ,
+    })
+end
+
 local function layoutTargets()
     if not targetPane then
         return
     end
     local anchorY = -LAYOUT.TARGET_TITLE_H - 4
-    local any = false
+    local usable = false
     for i = 1, #targetButtons do
         local button = targetButtons[i]
-        if button:IsShown() then
-            any = true
+        if button:IsShown() and not targetButtonCanTarget(button) then
+            -- A protected Targets row Blizzard has disabled (or left unwired)
+            -- is a dead shell. Hide it when combat allows instead of greying.
+            if canMove(button) then
+                button:SetAttribute("type", nil)
+                button:SetAttribute("macrotext", nil)
+                button:Hide()
+            else
+                secureDirty = true
+            end
+        end
+        if targetButtonCanTarget(button) then
+            usable = true
             if canMove(button) then
                 button:ClearAllPoints()
                 button:SetPoint("TOPLEFT", targetPane, "TOPLEFT", LAYOUT.TARGET_PANE_PAD, anchorY)
@@ -3145,6 +3242,12 @@ local function layoutTargets()
     end
     local contentH = JustLevelUI.TargetContentHeight(anchorY)
     targetPane.justLevelContentH = contentH
+    local wantShown = JustLevelUI.TargetPaneShouldShow({
+        hasUsableRow = usable,
+        dbEnabled = db and db.enabled and true or false,
+        questPaneShown = pane and pane:IsShown() and true or false,
+        mouseUpAllowed = limitedMouseUpAllowed(),
+    })
     if canMove(targetPane) then
         -- A drag on the corner grip is already changing the size. Writing
         -- it here would snap the window back to the saved size.
@@ -3164,13 +3267,16 @@ local function layoutTargets()
             end
             setFrameResizeBounds(targetPane, JustLevelUI.TargetMinWidth(), boundH)
         end
-        if any and db and db.enabled and pane and pane:IsShown() then
+        if wantShown then
             targetPane:Show()
         else
             targetPane:Hide()
         end
-    elseif any and db and db.enabled then
-        secureDirty = true
+    else
+        local shown = targetPane:IsShown() and true or false
+        if shown ~= wantShown then
+            secureDirty = true
+        end
     end
     if JustLevelGamepad and JustLevelGamepad.Refresh then
         JustLevelGamepad.Refresh(targetPane)
@@ -4056,12 +4162,10 @@ local function applySecure()
         for i = 1, #targetButtons do
             local button = targetButtons[i]
             local name = names[i]
-            if name then
-                local macro = JustLevelFilter.TargetMacro(name)
-                if macro then
-                    button:SetAttribute("type", "macro")
-                    button:SetAttribute("macrotext", macro)
-                end
+            local macro = name and JustLevelFilter.TargetMacro(name) or nil
+            if name and macro then
+                button:SetAttribute("type", "macro")
+                button:SetAttribute("macrotext", macro)
                 local progress = board.progressByName and board.progressByName[name]
                 local done = board.doneByName and board.doneByName[name]
                 button.mode = "kill"
@@ -4075,6 +4179,8 @@ local function applySecure()
                 button:Show()
             else
                 clearKillRow(button)
+                button:SetAttribute("type", nil)
+                button:SetAttribute("macrotext", nil)
                 button:Hide()
             end
         end
@@ -4127,6 +4233,8 @@ local function applySecure()
                 end
                 button:Show()
             else
+                button:SetAttribute("type", nil)
+                button:SetAttribute("macrotext", nil)
                 button:Hide()
             end
         end

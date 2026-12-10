@@ -244,6 +244,46 @@ check("a slightly off hug still follows the list", JustLevelUI.TargetSavedHeight
 check("extra target height is remembered", JustLevelUI.TargetSavedHeight(260, 164) == 260)
 check("a missing target height follows the list", JustLevelUI.TargetSavedHeight(nil, 164) == nil)
 
+check("a wired enabled target row can target", JustLevelUI.TargetRowCanTarget({
+    shown = true, enabled = true, type = "macro",
+}) == true)
+check("a disabled target row cannot target", JustLevelUI.TargetRowCanTarget({
+    shown = true, enabled = false, type = "macro",
+}) == false)
+check("an unwired target row cannot target", JustLevelUI.TargetRowCanTarget({
+    shown = true, enabled = true, type = nil,
+}) == false)
+check("a hidden target row cannot target", JustLevelUI.TargetRowCanTarget({
+    shown = false, enabled = true, type = "macro",
+}) == false)
+check("mouse up allowed keeps target clicks", JustLevelUI.TargetClickAllowed({ mouseUpAllowed = true }) == true)
+check("mouse up refused blocks target clicks", JustLevelUI.TargetClickAllowed({ mouseUpAllowed = false }) == false)
+check("missing limited-input keeps target clicks", JustLevelUI.TargetClickAllowed({}) == true)
+check("a usable targets window shows", JustLevelUI.TargetPaneShouldShow({
+    hasUsableRow = true, dbEnabled = true, questPaneShown = true, mouseUpAllowed = true,
+}) == true)
+check("no usable row hides the targets window", JustLevelUI.TargetPaneShouldShow({
+    hasUsableRow = false, dbEnabled = true, questPaneShown = true, mouseUpAllowed = true,
+}) == false)
+check("refused clicks hide the targets window", JustLevelUI.TargetPaneShouldShow({
+    hasUsableRow = true, dbEnabled = true, questPaneShown = true, mouseUpAllowed = false,
+}) == false)
+check("a closed quest log hides the targets window", JustLevelUI.TargetPaneShouldShow({
+    hasUsableRow = true, dbEnabled = true, questPaneShown = false, mouseUpAllowed = true,
+}) == false)
+do
+    local uiFile = io.open("JustLevelUI.lua", "r")
+    local ui = uiFile:read("*a")
+    uiFile:close()
+    check("layout hides a targets window Blizzard will not let target",
+        ui:find("JustLevelUI.TargetPaneShouldShow({", 1, true) ~= nil
+        and ui:find("limitedMouseUpAllowed()", 1, true) ~= nil
+        and ui:find("targetButtonCanTarget(button)", 1, true) ~= nil)
+    check("a kill row without a macro stays hidden",
+        ui:find("local macro = name and JustLevelFilter.TargetMacro(name) or nil", 1, true) ~= nil
+        and ui:find("if name and macro then", 1, true) ~= nil)
+end
+
 check("an item cooldown is shown", JustLevelUI.ItemCooldownAction(10, 30, true) == "show")
 check("an item cooldown enable of 1 is shown", JustLevelUI.ItemCooldownAction(10, 30, 1) == "show")
 check("spell cooldown info on cooldown is shown", JustLevelUI.ItemCooldownAction({
