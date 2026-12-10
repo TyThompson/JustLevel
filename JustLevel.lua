@@ -442,7 +442,9 @@ local function routeStopLimit()
 end
 
 -- EasyFind's target button wants the creature's name. Shortest Path uses the npc id.
-local function namedStops(steps)
+-- `limit` overrides the usual stop count so a publish handoff can send only the
+-- current step while a later tick expands a multi-stop SPF journey.
+local function namedStops(steps, limit)
     -- Navigate replaces step 1 with that card. One stop, so the pathing addon
     -- cannot walk past it or reorder toward a nearer pin. A finished card
     -- clears here and the list below is step 1 again.
@@ -450,8 +452,11 @@ local function namedStops(steps)
     if navStop then
         return { navStop }
     end
+    if limit == nil then
+        limit = routeStopLimit()
+    end
     local showLevel = JustLevelDB and JustLevelDB.showQuestLevel and true or false
-    local stops = JustLevelFilter.RouteStops(steps, routeStopLimit(), showLevel)
+    local stops = JustLevelFilter.RouteStops(steps, limit, showLevel)
     if selectedPath() ~= "easyfind" or type(steps) ~= "table" then
         return stops
     end
@@ -509,7 +514,7 @@ end
 -- The arrow is Shortest Path Forever's. A held objective used to carry its
 -- quest id, and the quest blob then counted as arrival, so the arrow never
 -- drew while you were still in that area. RouteStop leaves the quest id off.
-local function submitShortest(steps, resetBurst)
+local function submitShortest(steps, resetBurst, limit)
     local api = pathApi()
     if not api then
         JustLevel.routePending = true
@@ -525,7 +530,7 @@ local function submitShortest(steps, resetBurst)
         cancelRoute(api)
         return
     end
-    local stops = namedStops(steps)
+    local stops = namedStops(steps, limit)
     local key = stopKey(stops)
     if key ~= triedKey then
         triedKey = key
@@ -619,7 +624,7 @@ end
 -- EasyFind's GPS plans these stops in quest-log order. It has no owner id,
 -- so a route the player clears stays cleared until the steps change. The
 -- line on the map is the previous order until that plan starts.
-local function submitEasyFind(steps, resetBurst)
+local function submitEasyFind(steps, resetBurst, limit)
     if not JustLevelPath.Ready("easyfind") then
         JustLevel.routePending = true
         scheduleRouteRetry()
@@ -633,7 +638,7 @@ local function submitEasyFind(steps, resetBurst)
         JustLevelPath.Release("easyfind")
         return
     end
-    local stops = namedStops(steps)
+    local stops = namedStops(steps, limit)
     local key = stopKey(stops)
     if key ~= triedKey then
         triedKey = key
@@ -826,7 +831,7 @@ local function noteInstancePause()
     return true
 end
 
-submitRoute = function(steps, resetBurst)
+submitRoute = function(steps, resetBurst, limit)
     if JustLevel.InFlight() then
         return
     end
@@ -841,10 +846,10 @@ submitRoute = function(steps, resetBurst)
     local id = selectedPath()
     adoptPath(id)
     if id == "easyfind" then
-        submitEasyFind(steps, resetBurst)
+        submitEasyFind(steps, resetBurst, limit)
         return
     end
-    submitShortest(steps, resetBurst)
+    submitShortest(steps, resetBurst, limit)
 end
 
 function JustLevel.Retarget()
@@ -1122,6 +1127,10 @@ runPublish = function()
             return
         end
         job.phase = "path"
+        -- List paint can spend this frame. Always hand the path off on the
+        -- next one so showing rows is not labeled "handing off the path".
+        yieldPublish(job, stop() and "showing the list" or "handing off the path")
+        return
     end
     if job.phase == "path" then
         if stop() then
@@ -1131,9 +1140,16 @@ runPublish = function()
         if JustLevel.RoutingPaused() or JustLevel.HubPaused() then
             job.pauseNote = "paused"
         elseif not JustLevel.InFlight() then
-            submitRoute(steps, true)
+            -- Only the current step on this frame. NavigateRoute with a full
+            -- stop list can spend far past the budget; the rest of a SPF
+            -- journey waits until this publish finishes.
+            submitRoute(steps, true, 1)
             if noteRouteOrigin then
                 noteRouteOrigin()
+            end
+            local want = routeStopLimit()
+            if want == nil or want > 1 then
+                job.expandJourney = true
             end
         end
         job.phase = "arrow"
@@ -1154,8 +1170,22 @@ runPublish = function()
         if considerHeldStarter then
             considerHeldStarter()
         end
+        local expand = job.expandJourney
+        local expandSteps = steps
+        local serial = job.serial
         publishJob = nil
         sayRecalc(job.debugStarted, job.pauseNote, job.label)
+        if expand and C_Timer and C_Timer.After then
+            C_Timer.After(0, function()
+                if publishSerial ~= serial then
+                    return
+                end
+                if JustLevel.InFlight and JustLevel.InFlight() then
+                    return
+                end
+                submitRoute(expandSteps, true)
+            end)
+        end
     end
 end
 
