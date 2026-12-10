@@ -1006,7 +1006,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Drape of Unyielding Strength", class = "WARRIOR",
+        name = "Drape of Unyielding Strength", class = "WARRIOR", folder = "Tier 1.5",
         quests = {
             {
                 id = 8557, name = "Drape of Unyielding Strength", level = 60,
@@ -1116,7 +1116,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Sickle of Unyielding Strength", class = "WARRIOR",
+        name = "Sickle of Unyielding Strength", class = "WARRIOR", folder = "Tier 1.5",
         quests = {
             {
                 id = 8558, name = "Sickle of Unyielding Strength", level = 60,
@@ -1126,7 +1126,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Signet of Unyielding Strength", class = "WARRIOR",
+        name = "Signet of Unyielding Strength", class = "WARRIOR", folder = "Tier 1.5",
         quests = {
             {
                 id = 8556, name = "Signet of Unyielding Strength", level = 60,
@@ -1862,7 +1862,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Blade of Eternal Justice", class = "PALADIN",
+        name = "Blade of Eternal Justice", class = "PALADIN", folder = "Tier 1.5",
         quests = {
             {
                 id = 8711, name = "Blade of Eternal Justice", level = 60,
@@ -1872,7 +1872,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Cape of Eternal Justice", class = "PALADIN",
+        name = "Cape of Eternal Justice", class = "PALADIN", folder = "Tier 1.5",
         quests = {
             {
                 id = 8695, name = "Cape of Eternal Justice", level = 60,
@@ -2042,7 +2042,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Ring of Eternal Justice", class = "PALADIN",
+        name = "Ring of Eternal Justice", class = "PALADIN", folder = "Tier 1.5",
         quests = {
             {
                 id = 8703, name = "Ring of Eternal Justice", level = 60,
@@ -2424,7 +2424,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Cloak of the Unseen Path", class = "HUNTER",
+        name = "Cloak of the Unseen Path", class = "HUNTER", folder = "Tier 1.5",
         quests = {
             {
                 id = 8696, name = "Cloak of the Unseen Path", level = 60,
@@ -2534,7 +2534,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Scythe of the Unseen Path", class = "HUNTER",
+        name = "Scythe of the Unseen Path", class = "HUNTER", folder = "Tier 1.5",
         quests = {
             {
                 id = 8712, name = "Scythe of the Unseen Path", level = 60,
@@ -2544,7 +2544,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Signet of the Unseen Path", class = "HUNTER",
+        name = "Signet of the Unseen Path", class = "HUNTER", folder = "Tier 1.5",
         quests = {
             {
                 id = 8704, name = "Signet of the Unseen Path", level = 60,
@@ -3181,7 +3181,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Band of Veiled Shadows", class = "ROGUE",
+        name = "Band of Veiled Shadows", class = "ROGUE", folder = "Tier 1.5",
         quests = {
             {
                 id = 8701, name = "Band of Veiled Shadows", level = 60,
@@ -3271,7 +3271,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Cloak of Veiled Shadows", class = "ROGUE",
+        name = "Cloak of Veiled Shadows", class = "ROGUE", folder = "Tier 1.5",
         quests = {
             {
                 id = 8693, name = "Cloak of Veiled Shadows", level = 60,
@@ -3281,7 +3281,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Dagger of Veiled Shadows", class = "ROGUE",
+        name = "Dagger of Veiled Shadows", class = "ROGUE", folder = "Tier 1.5",
         quests = {
             {
                 id = 8709, name = "Dagger of Veiled Shadows", level = 60,
@@ -4232,7 +4232,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Gavel of Infinite Wisdom", class = "PRIEST",
+        name = "Gavel of Infinite Wisdom", class = "PRIEST", folder = "Tier 1.5",
         quests = {
             {
                 id = 8705, name = "Gavel of Infinite Wisdom", level = 60,
@@ -4282,7 +4282,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Ring of Infinite Wisdom", class = "PRIEST",
+        name = "Ring of Infinite Wisdom", class = "PRIEST", folder = "Tier 1.5",
         quests = {
             {
                 id = 8697, name = "Ring of Infinite Wisdom", level = 60,
@@ -4322,7 +4322,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Shroud of Infinite Wisdom", class = "PRIEST",
+        name = "Shroud of Infinite Wisdom", class = "PRIEST", folder = "Tier 1.5",
         quests = {
             {
                 id = 8689, name = "Shroud of Infinite Wisdom", level = 60,
@@ -4969,7 +4969,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Cloak of the Gathering Storm", class = "SHAMAN",
+        name = "Cloak of the Gathering Storm", class = "SHAMAN", folder = "Tier 1.5",
         quests = {
             {
                 id = 8690, name = "Cloak of the Gathering Storm", level = 60,
@@ -5059,7 +5059,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Hammer of the Gathering Storm", class = "SHAMAN",
+        name = "Hammer of the Gathering Storm", class = "SHAMAN", folder = "Tier 1.5",
         quests = {
             {
                 id = 8706, name = "Hammer of the Gathering Storm", level = 60,
@@ -5089,7 +5089,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Ring of the Gathering Storm", class = "SHAMAN",
+        name = "Ring of the Gathering Storm", class = "SHAMAN", folder = "Tier 1.5",
         quests = {
             {
                 id = 8698, name = "Ring of the Gathering Storm", level = 60,
@@ -5666,7 +5666,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Band of Vaulted Secrets", class = "MAGE",
+        name = "Band of Vaulted Secrets", class = "MAGE", folder = "Tier 1.5",
         quests = {
             {
                 id = 8699, name = "Band of Vaulted Secrets", level = 60,
@@ -5676,7 +5676,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Blade of Vaulted Secrets", class = "MAGE",
+        name = "Blade of Vaulted Secrets", class = "MAGE", folder = "Tier 1.5",
         quests = {
             {
                 id = 8707, name = "Blade of Vaulted Secrets", level = 60,
@@ -5686,7 +5686,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Drape of Vaulted Secrets", class = "MAGE",
+        name = "Drape of Vaulted Secrets", class = "MAGE", folder = "Tier 1.5",
         quests = {
             {
                 id = 8691, name = "Drape of Vaulted Secrets", level = 60,
@@ -6652,7 +6652,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Kris of Unspoken Names", class = "WARLOCK",
+        name = "Kris of Unspoken Names", class = "WARLOCK", folder = "Tier 1.5",
         quests = {
             {
                 id = 8710, name = "Kris of Unspoken Names", level = 60,
@@ -6762,7 +6762,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Ring of Unspoken Names", class = "WARLOCK",
+        name = "Ring of Unspoken Names", class = "WARLOCK", folder = "Tier 1.5",
         quests = {
             {
                 id = 8702, name = "Ring of Unspoken Names", level = 60,
@@ -6772,7 +6772,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Shroud of Unspoken Names", class = "WARLOCK",
+        name = "Shroud of Unspoken Names", class = "WARLOCK", folder = "Tier 1.5",
         quests = {
             {
                 id = 8694, name = "Shroud of Unspoken Names", level = 60,
@@ -7304,7 +7304,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Band of Unending Life", class = "DRUID",
+        name = "Band of Unending Life", class = "DRUID", folder = "Tier 1.5",
         quests = {
             {
                 id = 8700, name = "Band of Unending Life", level = 60,
@@ -7314,7 +7314,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Cloak of Unending Life", class = "DRUID",
+        name = "Cloak of Unending Life", class = "DRUID", folder = "Tier 1.5",
         quests = {
             {
                 id = 8692, name = "Cloak of Unending Life", level = 60,
@@ -7404,7 +7404,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Mace of Unending Life", class = "DRUID",
+        name = "Mace of Unending Life", class = "DRUID", folder = "Tier 1.5",
         quests = {
             {
                 id = 8708, name = "Mace of Unending Life", level = 60,
