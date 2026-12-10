@@ -961,8 +961,9 @@ local function paintAngle(angle)
     end
 end
 
-local function refreshAim()
-    local place = fillAim(JustLevel and JustLevel.steps, pathingId(), contextTax(), aimSlot)
+-- Show one aim pin. Bearing and yards wait for a facing and a map when the
+-- client has them; the frame still comes up so Refresh can stay light.
+local function showAim(place)
     if not place then
         hideFrame("no step")
         return false
@@ -1013,6 +1014,20 @@ local function refreshAim()
         frame:Show()
     end
     return true
+end
+
+local function refreshAim()
+    return showAim(fillAim(JustLevel and JustLevel.steps, pathingId(), contextTax(), aimSlot))
+end
+
+-- Navigate pin or the quest-log step only. EasyFind and SPF stay off this
+-- path so a finished publish does not pull their guidance on the same frame.
+local function stepAim(steps)
+    local nav = currentWaypoint(steps)
+    if nav then
+        return writePlace(aimSlot, nav.map, nav.x, nav.y, nav.title, "step", nav.map, nil)
+    end
+    return stepPlace(steps, aimSlot)
 end
 
 function JustLevelArrow._Paint(elapsed)
@@ -1069,13 +1084,19 @@ local function ensureTicker()
     end)
 end
 
+-- Keep the arrow on the quest-log step. Pathing bends wait for the paint
+-- loop's poll, so this call stays near the frame budget after a publish.
 function JustLevelArrow.Refresh()
     if not enabled() then
         hideFrame("off")
         return
     end
     ensureTicker()
-    JustLevelArrow._Paint(POLL)
+    if not showAim(stepAim(JustLevel and JustLevel.steps)) then
+        return
+    end
+    -- The next paint adopts EasyFind or SPF bends once they are ready.
+    aimAccum = POLL
 end
 
 function JustLevelArrow.Shutdown()

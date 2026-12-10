@@ -526,16 +526,40 @@ do
     end
     JustLevel = { steps = { { map = 1429, x = 0.1, y = 0.2, title = "Step" } } }
     JustLevelDB = { enabled = true, arrow = true, pathing = "spf" }
+    local guideCalls = 0
+    ShortestPathForever = {
+        API = {
+            version = 2,
+            CurrentStop = function()
+                return 1
+            end,
+            Guidance = function()
+                guideCalls = guideCalls + 1
+                return { map = 1413, x = 0.9, y = 0.9, title = "Bend" }
+            end,
+        },
+    }
+    local painted = false
+    local realPaint = JustLevelArrow._Paint
+    JustLevelArrow._Paint = function(...)
+        painted = true
+        return realPaint(...)
+    end
     JustLevelArrow.Refresh()
+    JustLevelArrow._Paint = realPaint
+    local aim = JustLevelArrow.CurrentAim()
     check("the arrow shows while its setting is on",
-        shown and scripts.OnUpdate ~= nil and JustLevelArrow.CurrentAim() ~= nil)
+        shown and scripts.OnUpdate ~= nil and aim ~= nil)
+    check("refresh keeps the arrow on the quest-log step",
+        aim and aim.map == 1429 and aim.x == 0.1 and aim.y == 0.2 and aim.title == "Step")
+    check("refresh does not paint through pathing guidance",
+        painted == false and guideCalls == 0)
     JustLevelDB.arrow = false
     local offOk, offErr = pcall(scripts.OnUpdate, {}, 0.041)
     check("turning the arrow off does not call a nil function", offOk and offErr == nil)
     check("the arrow stays hidden while its setting is off",
         shown == false and JustLevelArrow.CurrentAim() == nil)
-    local painted = false
-    local realPaint = JustLevelArrow._Paint
+    painted = false
     JustLevelArrow._Paint = function()
         painted = true
     end
@@ -547,6 +571,7 @@ do
     check("the arrow aims again when its setting is on",
         onOk and shown and JustLevelArrow.CurrentAim() ~= nil)
     JustLevelArrow.Shutdown()
+    ShortestPathForever = nil
     CreateFrame = previousCreate
     UIParent = previousParent
     JustLevel = previousLevel

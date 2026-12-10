@@ -418,5 +418,14 @@ local function checkPublishYield()
     check("a finished score yields while showing the list", mainText:find('"showing the list"', 1, true) ~= nil)
     check("a finished score yields before the pathing handoff", mainText:find('"handing off the path"', 1, true) ~= nil)
     check("a finished score yields before the arrow", mainText:find('"aiming the arrow"', 1, true) ~= nil)
+    local arrowFile = io.open("JustLevelArrow.lua", "r")
+    local arrowText = arrowFile:read("*a")
+    arrowFile:close()
+    local refreshBody = arrowText:match("function JustLevelArrow%.Refresh%(%)(.-)\nend\n")
+    check("arrow refresh skips the pathing paint",
+        type(refreshBody) == "string"
+        and refreshBody:find("_Paint", 1, true) == nil
+        and refreshBody:find("stepAim", 1, true) ~= nil
+        and refreshBody:find("showAim", 1, true) ~= nil)
 end
 checkPublishYield()
