@@ -114,6 +114,17 @@ function checkQuestPane()
     local _, scanning = JustLevelData.Build({ guide = "dynamic", levelsBelow = 4, levelsAbove = 2, playerLevel = 10 })
     check("a route score yields before it calculates every quest", scanning and scanning.scanning and scanning.routing)
     JustLevelData.Invalidate()
+    ticks = 0
+    local _, dungeonScan = JustLevelData.Build({
+        guide = "hall-of-thanes",
+        levelsBelow = 10,
+        levelsAbove = 10,
+        playerLevel = 10,
+    })
+    check("a dungeon guide yields before keep walks every spawn",
+        dungeonScan and dungeonScan.scanning and dungeonScan.routing
+        and dungeonScan.scanNote == "checking pickups")
+    JustLevelData.Invalidate()
 
     logRows = {
         { questID = 42, title = "Boars", isHeader = false, level = 5 },
