@@ -298,6 +298,26 @@ local lessonReward = JustLevelGuides.ById("class-94441-16")
 check("a lesson in divinity teaches redemption",
     lessonReward and lessonReward.reward and lessonReward.reward.kind == "spell" and lessonReward.reward.id == 7328)
 check("alliance paladins do not get a lesson in divinity", #classGuides(paladin, "a lesson in divinity") == 0)
+local oldFire = classGuides(forsakenPaladin, "old fire-eye")
+check("forsaken paladins get old fire-eye", #oldFire == 1 and oldFire[1].id == "class-95140-16")
+local wolfsbane = JustLevelGuides.ById("class-95140-16")
+check("old fire-eye rewards wolfsbane",
+    wolfsbane and wolfsbane.reward and wolfsbane.reward.kind == "item" and wolfsbane.reward.id == 267369)
+local korGem = classGuides(forsakenPaladin, "seeking the kor gem")
+check("forsaken kor gem stays its own card", #korGem == 1 and korGem[1].id == "class-95042-16")
+local steed = classGuides(forsakenPaladin, "a paladin's steed")
+check("forsaken paladins get a paladin's steed", #steed == 1 and steed[1].id == "class-94971-16")
+local steedReward = JustLevelGuides.ById("class-94971-16")
+check("a paladin's steed teaches summon warhorse",
+    steedReward and steedReward.reward and steedReward.reward.kind == "spell" and steedReward.reward.id == 1279399)
+check("alliance paladins do not get a paladin's steed", #classGuides(paladin, "a paladin's steed") == 0)
+local forsakenCharger = classGuides(forsakenPaladin, "justice and retribution")
+check("forsaken charger is one card", #forsakenCharger == 1 and forsakenCharger[1].id == "class-97185-16")
+local forsakenChargerReward = JustLevelGuides.ById("class-97185-16")
+check("justice and retribution teaches forsaken charger",
+    forsakenChargerReward and forsakenChargerReward.reward and forsakenChargerReward.reward.kind == "spell"
+        and forsakenChargerReward.reward.id == 1296534)
+check("alliance paladins do not get justice and retribution", #classGuides(paladin, "justice and retribution") == 0)
 local beltDone = { [9101] = true }
 local beltDoneRows = JustLevelGuides.Query("", mage, beltDone)
 check("a finished frostfire piece leaves Tier 0.5", not hasId(guidesInFolder(beltDoneRows, "Mage/Tier 0.5"), "class-9101-all"))

@@ -1512,6 +1512,106 @@ JustLevelGuides.CLASS = {
         },
     },
     {
+        name = "Old Fire-Eye", class = "PALADIN", faction = "Horde", races = { "Scourge" },
+        quests = {
+            {
+                id = 91858, name = "Diplomatic Incident", level = 18, questLevel = 22,
+                starts = { map = 1420, x = 0.221, y = 0.447, where = "Danitha Morr", npcId = 246378 },
+                ends = { map = 1421, x = 0.434, y = 0.411, where = "Trevan Rol", npcId = 248840 },
+                note = "Speak with Trevan Rol in the Sepulcher about the missing Earthen Ring travelers.",
+            },
+            {
+                id = 91859, name = "A Curious Pair", level = 18, questLevel = 22,
+                starts = { map = 1421, x = 0.434, y = 0.411, where = "Trevan Rol", npcId = 248840 },
+                ends = { map = 1421, x = 0.458, y = 0.419, where = "Deathguard Baldren", npcId = 259611 },
+                note = "Ask Deathguard Baldren about the Earthen Ring travelers.",
+            },
+            {
+                id = 91860, name = "A Grim Fate", level = 18, questLevel = 22,
+                starts = { map = 1421, x = 0.458, y = 0.419, where = "Deathguard Baldren", npcId = 259611 },
+                ends = { map = 1421, x = 0.650, y = 0.341, where = "Charred Remains" },
+                note = "Investigate the pyre on Fenris Isle and examine the Charred Remains.",
+            },
+            {
+                id = 91861, name = "Into Fenris Keep", level = 18, questLevel = 22,
+                starts = { map = 1421, x = 0.650, y = 0.341, where = "Charred Remains" },
+                ends = { map = 1421, x = 0.655, y = 0.233, where = "Lumina Windsinger", npcId = 248755 },
+                note = "Search Fenris Keep for the missing Earthen Ring traveler.",
+            },
+            {
+                id = 91862, name = "Lumina Windsinger", level = 18, questLevel = 22,
+                starts = { map = 1421, x = 0.655, y = 0.233, where = "Lumina Windsinger", npcId = 248755 },
+                ends = { map = 1421, x = 0.655, y = 0.233, where = "Lumina Windsinger", npcId = 248755 },
+                note = "Loot the Fenris Isle Key from Rot Hide gnolls, then free Lumina before starting the escort.",
+                objectives = {
+                    { kind = "kill", where = "Rot Hide gnoll", detail = "Loot Fenris Isle Key", map = 1421, x = 0.658, y = 0.240 },
+                },
+            },
+            {
+                id = 96204, name = "The Windshaper's Wrath", level = 18, questLevel = 22,
+                starts = { map = 1421, x = 0.655, y = 0.233, where = "Lumina Windsinger", npcId = 248755 },
+                ends = { map = 1421, x = 0.434, y = 0.410, where = "Lumina Windsinger", npcId = 259620 },
+                note = "Escort Lumina Windsinger out of Fenris Keep, then meet her in the Sepulcher.",
+            },
+            {
+                id = 95034, name = "The Debt", level = 18, questLevel = 24,
+                starts = { map = 1421, x = 0.434, y = 0.410, where = "Lumina Windsinger", npcId = 259620 },
+                ends = { map = 1421, x = 0.434, y = 0.410, where = "Lumina Windsinger", npcId = 259620 },
+                note = "Hear Lumina's story through to the end in the Sepulcher.",
+            },
+            {
+                id = 95036, name = "A Moon-Kissed Blade", level = 20, questLevel = 25,
+                starts = { map = 1421, x = 0.434, y = 0.410, where = "Lumina Windsinger", npcId = 259620 },
+                ends = { map = 1421, x = 0.434, y = 0.411, where = "Trevan Rol", npcId = 248840 },
+                note = "Gather Trevan's Weapon Notes, Whitestone Oak Lumber from the Deadmines, the Enchanted Silver Ingot from Shadowfang Keep, and the Purified Kor Gem.",
+            },
+            {
+                id = 95111, name = "An Underrated Talent", level = 20, questLevel = 25,
+                starts = { map = 1421, x = 0.434, y = 0.411, where = "Trevan Rol", npcId = 248840 },
+                ends = { map = 1424, x = 0.604, y = 0.262, where = "Ott", npcId = 3539 },
+                note = "Take Trevan's Bundle of Blacksmithing Materials to Ott in Tarren Mill.",
+            },
+            {
+                id = 95125, name = "Ott's Masterwork", level = 20, questLevel = 25,
+                starts = { map = 1424, x = 0.604, y = 0.262, where = "Ott", npcId = 3539 },
+                ends = { map = 1424, x = 0.604, y = 0.262, where = "Ott", npcId = 3539 },
+                note = "Watch Ott forge the blade, then speak with him again.",
+            },
+            {
+                id = 95126, name = "The Moonsilver Blade", level = 20, questLevel = 25,
+                starts = { map = 1424, x = 0.604, y = 0.262, where = "Ott", npcId = 3539 },
+                ends = { map = 1421, x = 0.434, y = 0.411, where = "Trevan Rol", npcId = 248840 },
+                note = "Return Ott's Masterwork to Trevan Rol for the Moonsilver Blade.",
+            },
+            {
+                id = 95140, name = "Old Fire-Eye", level = 20, questLevel = 26,
+                starts = { map = 1421, x = 0.434, y = 0.410, where = "Lumina Windsinger", npcId = 259620 },
+                ends = { map = 1421, x = 0.434, y = 0.410, where = "Lumina Windsinger", npcId = 259620 },
+                note = "Equip the Moonsilver Blade, slay Old Fire-Eye south of the Sepulcher, then return for Wolfsbane.",
+                objectives = {
+                    { kind = "kill", where = "Old Fire-Eye", npcId = 259897, detail = "Kill Old Fire-Eye", map = 1421, x = 0.479, y = 0.853 },
+                },
+            },
+        },
+    },
+    {
+        name = "Seeking the Kor Gem", class = "PALADIN", faction = "Horde", races = { "Scourge" },
+        quests = {
+            {
+                id = 95036, name = "A Moon-Kissed Blade", level = 20, questLevel = 25,
+                starts = { map = 1421, x = 0.434, y = 0.410, where = "Lumina Windsinger", npcId = 259620 },
+                ends = { map = 1421, x = 0.434, y = 0.411, where = "Trevan Rol", npcId = 248840 },
+                note = "Gather the materials Trevan needs for the blade.",
+            },
+            {
+                id = 95042, name = "Seeking the Kor Gem", level = 20, questLevel = 25,
+                starts = { map = 1440, x = 0.118, y = 0.345, where = "Ulric Frostveil", npcId = 259649 },
+                ends = { map = 1440, x = 0.118, y = 0.345, where = "Ulric Frostveil", npcId = 259649 },
+                note = "Bring a Corrupted Kor Gem from the naga near Blackfathom Deeps to Ulric Frostveil at Zoram'gar Outpost.",
+            },
+        },
+    },
+    {
         name = "Bailor's Ore Shipment", class = "PALADIN", faction = "Alliance",
         quests = {
             {
@@ -1693,6 +1793,31 @@ JustLevelGuides.CLASS = {
                 starts = { map = 1455, x = 0.231, y = 0.061, where = "Brandur Ironhammer", npcId = 5149 },
                 ends = { map = 1453, x = 0.398, y = 0.298, where = "Duthorian Rall", npcId = 6171 },
                 note = "Speak to Duthorian Rall in Stormwind.",
+            },
+        },
+    },
+    {
+        name = "Report to Danitha", class = "PALADIN", faction = "Horde", races = { "Scourge" },
+        quests = {
+            {
+                id = 97022, name = "Report to Danitha", level = 40,
+                starts = {
+                    { map = 1458, x = 0.475, y = 0.150, where = "Garen Largo", npcId = 260093 },
+                    { map = 1456, x = 0.254, y = 0.146, where = "Alodan the Hopeful", npcId = 246344 },
+                },
+                ends = { map = 1420, x = 0.221, y = 0.447, where = "Danitha Morr", npcId = 246378 },
+                note = "Speak with Danitha Morr at Bandarion Keep.",
+            },
+        },
+    },
+    {
+        name = "A Paladin's Steed", class = "PALADIN", faction = "Horde", races = { "Scourge" },
+        quests = {
+            {
+                id = 94971, name = "A Paladin's Steed", level = 40,
+                starts = { map = 1420, x = 0.221, y = 0.447, where = "Danitha Morr", npcId = 246378 },
+                ends = { map = 1420, x = 0.221, y = 0.447, where = "Danitha Morr", npcId = 246378 },
+                note = "Speak with Danitha Morr to learn Summon Warhorse.",
             },
         },
     },
@@ -1958,6 +2083,109 @@ JustLevelGuides.CLASS = {
                 id = 7645, name = "Manna-Enriched Horse Feed", level = 60,
                 starts = { map = 1424, x = 0.522, y = 0.555, where = "Merideth Carlson", npcId = 2357 },
                 ends = { map = 1424, x = 0.522, y = 0.555, where = "Merideth Carlson", npcId = 2357 },
+            },
+        },
+    },
+    {
+        name = "A Worthy Endeavor", class = "PALADIN", faction = "Horde", races = { "Scourge" },
+        quests = {
+            {
+                id = 97174, name = "A Worthy Endeavor", level = 60,
+                starts = {
+                    { map = 1458, x = 0.475, y = 0.150, where = "Garen Largo", npcId = 260093 },
+                    { map = 1420, x = 0.219, y = 0.452, where = "Breton Samuels", npcId = 246349 },
+                    { map = 1456, x = 0.254, y = 0.146, where = "Alodan the Hopeful", npcId = 246344 },
+                },
+                ends = { map = 1420, x = 0.221, y = 0.447, where = "Danitha Morr", npcId = 246378 },
+                note = "Speak with Danitha Morr at Bandarion Keep.",
+            },
+        },
+    },
+    {
+        name = "Exorcising Terrordale", class = "PALADIN", faction = "Horde", races = { "Scourge" },
+        quests = {
+            {
+                id = 97175, name = "Due Sacrifice", level = 60,
+                starts = { map = 1420, x = 0.221, y = 0.447, where = "Danitha Morr", npcId = 246378 },
+                ends = { map = 1454, x = 0.357, y = 0.869, where = "Zayus", npcId = 5994 },
+                note = "Donate 150 gold to High Priest Zayus in Orgrimmar for his Exorcism Censer.",
+            },
+            {
+                id = 97177, name = "Acts of Mercy", level = 60,
+                starts = { map = 1454, x = 0.357, y = 0.869, where = "Zayus", npcId = 5994 },
+                ends = { map = 1420, x = 0.221, y = 0.447, where = "Danitha Morr", npcId = 246378 },
+                note = "Return Zayus's Exorcism Censer to Danitha Morr.",
+            },
+            {
+                id = 97176, name = "Exorcising Terrordale", level = 60,
+                starts = { map = 1420, x = 0.221, y = 0.447, where = "Danitha Morr", npcId = 246378 },
+                ends = { map = 1420, x = 0.221, y = 0.447, where = "Danitha Morr", npcId = 246378 },
+                note = "Use the Exorcism Censer to destroy 25 Terrordale Spirits.",
+                objectives = {
+                    { kind = "kill", where = "Terrordale Spirit", detail = "Kill Terrordale Spirit" },
+                },
+            },
+        },
+    },
+    {
+        name = "Ott's Finest Work", class = "PALADIN", faction = "Horde", races = { "Scourge" },
+        quests = {
+            {
+                id = 97178, name = "Ott of Tarren Mill", level = 60,
+                starts = { map = 1420, x = 0.221, y = 0.447, where = "Danitha Morr", npcId = 246378 },
+                ends = { map = 1424, x = 0.604, y = 0.262, where = "Ott", npcId = 3539 },
+                note = "Speak with Ott in Tarren Mill.",
+            },
+            {
+                id = 97179, name = "Collection of Goods", level = 60,
+                starts = { map = 1424, x = 0.604, y = 0.262, where = "Ott", npcId = 3539 },
+                ends = { map = 1424, x = 0.604, y = 0.262, where = "Ott", npcId = 3539 },
+                note = "Bring 40 Runecloth, 6 Arcanite Bars, 10 Arthas' Tears, 5 Stratholme Holy Water, and 150 gold to Ott.",
+            },
+            {
+                id = 97180, name = "Ott's Finest Work", level = 60,
+                starts = { map = 1424, x = 0.604, y = 0.262, where = "Ott", npcId = 3539 },
+                ends = { map = 1420, x = 0.221, y = 0.447, where = "Danitha Morr", npcId = 246378 },
+                note = "Take the Arcanite Barding to Danitha Morr for inspection.",
+            },
+        },
+    },
+    {
+        name = "Manna-Enriched Horse Feed", class = "PALADIN", faction = "Horde", races = { "Scourge" },
+        quests = {
+            {
+                id = 97182, name = "An Offering of Vengeance", level = 60,
+                starts = { map = 1420, x = 0.221, y = 0.447, where = "Danitha Morr", npcId = 246378 },
+            },
+            {
+                id = 97186, name = "Manna-Enriched Horse Feed", level = 60,
+                starts = { map = 1423, x = 0.222, y = 0.635, where = "Nathanos Blightcaller", npcId = 11878 },
+                ends = { map = 1423, x = 0.222, y = 0.635, where = "Nathanos Blightcaller", npcId = 11878 },
+                note = "Bring 20 Enriched Manna Biscuits and 50 gold to Nathanos Blightcaller.",
+            },
+        },
+    },
+    {
+        name = "Justice and Retribution", class = "PALADIN", faction = "Horde", races = { "Scourge" },
+        quests = {
+            {
+                id = 97182, name = "An Offering of Vengeance", level = 60,
+                starts = { map = 1420, x = 0.221, y = 0.447, where = "Danitha Morr", npcId = 246378 },
+            },
+            {
+                id = 97183, name = "Blessed Arcanite Barding", level = 60,
+                ends = { map = 1420, x = 0.221, y = 0.447, where = "Danitha Morr", npcId = 246378 },
+            },
+            {
+                id = 97184, name = "The Divination Scryer", level = 60,
+                starts = { map = 1420, x = 0.221, y = 0.447, where = "Danitha Morr", npcId = 246378 },
+                ends = { map = 1420, x = 0.221, y = 0.447, where = "Danitha Morr", npcId = 246378 },
+                note = "Bring an Azerothian Diamond and a Pristine Black Diamond to Danitha Morr.",
+            },
+            {
+                id = 97185, name = "Justice and Retribution", level = 60,
+                starts = { map = 1420, x = 0.221, y = 0.447, where = "Danitha Morr", npcId = 246378 },
+                note = "Use the Divination Scryer in Scholomance's Great Ossuary, reclaim the charger's soul, and learn Summon Forsaken Charger.",
             },
         },
     },
@@ -7625,6 +7853,28 @@ local CHAIN_PREV = {
     [94438] = 94436,
     [94440] = 94438,
     [94441] = 94440,
+    [91859] = 91858,
+    [91860] = 91859,
+    [91861] = 91860,
+    [91862] = 91861,
+    [96204] = 91862,
+    [95034] = 96204,
+    [95036] = 95034,
+    [95042] = -95036,
+    [95111] = 95036,
+    [95125] = 95111,
+    [95126] = 95125,
+    [95140] = 95126,
+    [97177] = 97175,
+    [97176] = 97177,
+    [97178] = 97176,
+    [97179] = 97178,
+    [97180] = 97179,
+    [97182] = 97180,
+    [97183] = 97182,
+    [97184] = 97183,
+    [97185] = 97184,
+    [97186] = -97182,
     [1791] = 1719,
     [1792] = 1713,
     [1795] = 1805,
@@ -7918,6 +8168,7 @@ local CHAIN_EXCL = {
     [6721] = 6071,
     [6722] = 6071,
     [7638] = 7638,
+    [97174] = 97174,
     [8419] = 8419,
     [8420] = 8419,
     [9257] = 9257,
@@ -7971,6 +8222,11 @@ local CHAIN_REWARD = {
     [1785] = { kind = "spell", id = 7328, icon = "Interface\\Icons\\spell_holy_resurrection" },
     [1788] = { kind = "spell", id = 7328, icon = "Interface\\Icons\\spell_holy_resurrection" },
     [94441] = { kind = "spell", id = 7328, icon = "Interface\\Icons\\spell_holy_resurrection" },
+    [94971] = { kind = "spell", id = 1279399, icon = "Interface\\Icons\\spell_nature_swiftness" },
+    [95126] = { kind = "item", id = 268484, icon = "Interface\\Icons\\inv_sword_27" },
+    [95140] = { kind = "item", id = 267369, icon = "Interface\\Icons\\inv_sword_27" },
+    [97185] = { kind = "spell", id = 1296534, icon = "Interface\\Icons\\spell_nature_swiftness" },
+    [97186] = { kind = "item", id = 18775, icon = "Interface\\Icons\\inv_misc_food_wheat_01" },
     [1789] = { kind = "item", id = 6866, icon = "Interface\\Icons\\inv_jewelry_talisman_06" },
     [1790] = { kind = "item", id = 6866, icon = "Interface\\Icons\\inv_jewelry_talisman_06" },
     [1793] = { kind = "item", id = 6776, icon = "Interface\\Icons\\inv_misc_book_07" },
