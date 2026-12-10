@@ -2603,7 +2603,9 @@ end
 
 -- itemId -> quests that item starts. Nil until ItemDB can answer. A quest
 -- record often leaves startedBy empty when the start is the drop itself.
-local function ensureItemStarts()
+-- `onStep` yields while the cold GetAllIds walk runs so the first score does
+-- not burn a whole frame building this index under another scan note.
+local function ensureItemStarts(onStep)
     if itemStartByQuest ~= nil then
         return true
     end
@@ -2618,6 +2620,9 @@ local function ensureItemStarts()
     local index = {}
     local byItem = {}
     for i = 1, #ids do
+        if type(onStep) == "function" then
+            onStep()
+        end
         local itemId = ids[i]
         local started = call(item.startQuest, itemId)
         if type(started) == "number" and started > 0 and type(itemId) == "number" and itemId > 0 then
@@ -2760,16 +2765,19 @@ local function noteHeldItem(itemId)
     map[questId] = item
 end
 
-local function heldStarters()
+local function heldStarters(onStep)
     if not reuse.heldMap then
         reuse.heldMap = {}
         reuse.heldItems = {}
     end
     clearReuse(reuse.heldMap)
-    if not ensureItemStarts() or type(itemQuestByItem) ~= "table" then
+    if not ensureItemStarts(onStep) or type(itemQuestByItem) ~= "table" then
         return reuse.heldMap
     end
     eachHeldItem(noteHeldItem)
+    if type(onStep) == "function" then
+        onStep()
+    end
     return reuse.heldMap
 end
 
@@ -2791,8 +2799,33 @@ local function stampHeld(held)
     return table.concat(ids, ",")
 end
 
+-- Bag item ids only. Does not build Questie's item→quest index. Build used to
+-- call heldStarters() here before the scan coroutine could yield, so a cold
+-- GetAllIds walk was blamed on "reading the quest log" and blew the frame.
+-- Inlined on JustLevelData (no extra file local) to stay under Lua 5.1's limit.
 function JustLevelData.HeldStarterStamp()
-    return stampHeld(heldStarters())
+    local ids = reuse.bagStampIds
+    if not ids then
+        ids = {}
+        reuse.bagStampIds = ids
+    end
+    for i = #ids, 1, -1 do
+        ids[i] = nil
+    end
+    local seen = reuse.bagStampSeen
+    if not seen then
+        seen = {}
+        reuse.bagStampSeen = seen
+    end
+    clearReuse(seen)
+    eachHeldItem(function(itemId)
+        if type(itemId) == "number" and itemId > 0 and not seen[itemId] then
+            seen[itemId] = true
+            ids[#ids + 1] = itemId
+        end
+    end)
+    table.sort(ids)
+    return table.concat(ids, ",")
 end
 
 function JustLevelData.FindBagItem(itemId)
@@ -4773,7 +4806,9 @@ function JustLevelData.Build(settings)
         end
     end
     job.scanNote = "checking pickups"
-    bagStarters = heldStarters()
+    -- Cold item→quest index + bag walk belong here, not under the quest-log
+    -- note and not before the scan coroutine starts (see HeldStarterStamp).
+    bagStarters = heldStarters(tick)
     tick()
     local set = questieAvailable()
     local function listedByQuestie(questId)
