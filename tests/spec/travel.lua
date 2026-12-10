@@ -414,6 +414,24 @@ local function checkPublishYield()
         JustLevelFilter.FRAME_BUDGET_MS == 4
         and dataText:find("job.budget or JustLevelFilter.FRAME_BUDGET_MS or 4", 1, true) ~= nil
         and dataText:find("job.spliceBudget or JustLevelFilter.FRAME_BUDGET_MS or 4", 1, true) ~= nil)
+    check("placing pickups yields inside fleshPickup",
+        dataText:find('job.scanNote = "placing pickups"', 1, true) ~= nil
+        and dataText:find("fleshPickup(stub, origin, questXp(stub.questId, stub.level, playerLevel), tick)", 1, true) ~= nil
+        and dataText:find("fleshPickup(stub, origin, questXp(row.id, level, playerLevel), tick)", 1, true) ~= nil)
+    check("closest place yields between spawn candidates",
+        JustLevelFilter.ClosestPlace ~= nil
+        and (function()
+            local hits = 0
+            local places = {
+                { map = 1420, x = 0.1, y = 0.1 },
+                { map = 1420, x = 0.2, y = 0.2 },
+                { map = 1420, x = 0.3, y = 0.3 },
+            }
+            local pick = JustLevelFilter.ClosestPlace(places, { map = 1420, x = 0.21, y = 0.21 }, function()
+                hits = hits + 1
+            end)
+            return hits == #places and pick and pick.x == 0.2
+        end)())
     check("a finished score yields while preparing camps", mainText:find('"preparing camps"', 1, true) ~= nil)
     check("a finished score yields while showing the list", mainText:find('"showing the list"', 1, true) ~= nil)
     check("a finished score yields before the pathing handoff", mainText:find('"handing off the path"', 1, true) ~= nil)

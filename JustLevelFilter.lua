@@ -151,7 +151,8 @@ end
 -- The spawn closest to the character. World yards win, including a spawn on
 -- another map. A pin the client cannot place falls back to this map, then to
 -- list order. The first off-map spawn is not closer just because it is first.
-function JustLevelFilter.ClosestPlace(list, origin)
+-- `onStep` runs after each candidate so a long spawn list can yield mid-pick.
+function JustLevelFilter.ClosestPlace(list, origin, onStep)
     if type(list) ~= "table" then
         return nil
     end
@@ -179,6 +180,9 @@ function JustLevelFilter.ClosestPlace(list, origin)
             if not best or score < bestScore then
                 best, bestScore = place, score
             end
+        end
+        if type(onStep) == "function" then
+            onStep()
         end
     end
     return best
