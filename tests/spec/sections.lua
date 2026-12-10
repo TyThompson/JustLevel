@@ -545,6 +545,19 @@ local skipBody = skipMainText:match("onSkip = function%(step%)(.-)\n            
 local parkAt = skipBody and skipBody:find("WithSkipped", 1, true)
 local refreshAt = skipBody and skipBody:find("JustLevel.Refresh(true)", 1, true)
 check("skip paints the pane before the route score", parkAt and refreshAt and parkAt < refreshAt)
+do
+    local setGuideBody = skipMainText:match("local function setGuide%(id, force%)(.-)\nend\n\n%-%- Each slash word")
+    local earlyAt = setGuideBody and setGuideBody:find(
+        "if not force and appliedGuide == id and JustLevelDB and JustLevelDB.guide == id then",
+        1,
+        true
+    )
+    local rebuildAt = setGuideBody and setGuideBody:find("JustLevel.Refresh(true)", 1, true)
+    local clearAt = setGuideBody and setGuideBody:find("routeKey = nil", 1, true)
+    local appliedAt = skipMainText:find("local appliedGuide", 1, true)
+    check("selecting the open guide returns before a rebuild",
+        appliedAt and earlyAt and rebuildAt and clearAt and earlyAt < clearAt and earlyAt < rebuildAt)
+end
 local uiSkip = io.open("JustLevelUI.lua", "r")
 local uiSkipText = uiSkip:read("*a")
 uiSkip:close()
