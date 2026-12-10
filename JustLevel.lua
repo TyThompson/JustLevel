@@ -161,17 +161,29 @@ local function keepDebugReport(text)
     return id
 end
 
+-- A chat [copy] link always opens that id's dump. A missing id must not
+-- silently show a later slice's report (that was the mismatch bug).
 function JustLevel.OpenDebugDump(id)
-    local text = debugReports.text[tonumber(id) or 0]
-    if type(text) ~= "string" or text == "" then
-        text = debugReports.latest
-    end
-    if type(text) ~= "string" or text == "" then
-        if not (JustLevelDB and JustLevelDB.debug) then
+    local wantId = tonumber(id)
+    local text
+    if wantId and wantId > 0 then
+        text = debugReports.text[wantId]
+        if type(text) ~= "string" or text == "" then
+            if not (JustLevelDB and JustLevelDB.debug) then
+                return
+            end
+            say("This debug report has scrolled off. Recalculate again with debug on.")
             return
         end
-        say("No debug report yet.")
-        return
+    else
+        text = debugReports.latest
+        if type(text) ~= "string" or text == "" then
+            if not (JustLevelDB and JustLevelDB.debug) then
+                return
+            end
+            say("No debug report yet.")
+            return
+        end
     end
     if JustLevelUI and JustLevelUI.ShowDebugCopy then
         JustLevelUI.ShowDebugCopy(text)
@@ -191,17 +203,44 @@ function JustLevel.OpenLatestDebugDump()
     JustLevel.OpenDebugDump(nil)
 end
 
--- Unknown chat links fall through to SetHyperlink. Claim ours first.
+-- Forever routes clicks through LinkUtil when the type is registered; older
+-- clients still call SetItemRef. Claim both so the id in the href is used.
 local function hookDebugLinks()
-    if debugReports.hooked or type(SetItemRef) ~= "function" then
+    if debugReports.hooked then
         return
     end
     debugReports.hooked = true
-    local previous = SetItemRef
-    function SetItemRef(link, text, button, chatFrame)
+    local function openFromLink(link, text, linkData)
         local id = JustLevelFilter and JustLevelFilter.DebugLinkId and JustLevelFilter.DebugLinkId(link)
+        if not id and JustLevelFilter and JustLevelFilter.DebugLinkId then
+            id = JustLevelFilter.DebugLinkId(text)
+        end
+        if not id and type(linkData) == "table" then
+            id = tonumber(linkData.options)
+            if not id or id < 1 then
+                id = nil
+            end
+        end
         if id then
             JustLevel.OpenDebugDump(id)
+            return true
+        end
+        return false
+    end
+    if LinkUtil and LinkUtil.RegisterLinkHandler then
+        local taken = LinkUtil.IsLinkHandlerRegistered and LinkUtil.IsLinkHandlerRegistered("justlevel")
+        if not taken then
+            LinkUtil.RegisterLinkHandler("justlevel", function(link, text, linkData)
+                openFromLink(link, text, linkData)
+            end)
+        end
+    end
+    if type(SetItemRef) ~= "function" then
+        return
+    end
+    local previous = SetItemRef
+    function SetItemRef(link, text, button, chatFrame)
+        if openFromLink(link, text) then
             return
         end
         if previous then
