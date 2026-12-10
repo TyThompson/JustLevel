@@ -878,6 +878,21 @@ function JustLevelUI.FestiveHasSnow(mode)
     return mode == "snowy" or mode == "snowyxmas"
 end
 
+-- Solid pane fills are opaque. Festive layers must sit above that backdrop
+-- or Santa, lights, snow, and gifts disappear at transparency 0. Snow stays
+-- under the quest scroll; Santa, lights, and gifts stay above it.
+function JustLevelUI.FestiveLayerLevels(paneLevel)
+    paneLevel = tonumber(paneLevel) or 0
+    return {
+        host = paneLevel + 1,
+        snow = paneLevel + 1,
+        scroll = paneLevel + 2,
+        lights = paneLevel + 4,
+        gifts = paneLevel + 4,
+        santa = paneLevel + 5,
+    }
+end
+
 -- Tiny gift box: dark wrap, bright ribbon cross. Static ARTWORK, no tick cost.
 function JustLevelUI.FestiveMakePresent(parent, anchor, x, y, wrapR, wrapG, wrapB, width, height)
     if not parent or not parent.CreateTexture then
@@ -1129,12 +1144,13 @@ function JustLevelUI.FestiveEnsureHost()
         return festive.host
     end
     local base = pane:GetFrameLevel() or 0
-    -- Host stays at the pane's level so snowfall paints behind the quest scroll
-    -- and other children. Thin light/gift bars sit a step above so ornaments
-    -- show in the header gap and bottom margin.
+    local layers = JustLevelUI.FestiveLayerLevels(base)
+    -- Host sits above the opaque pane fill so Solid transparency cannot bury
+    -- the decorations. Snow stays under the quest scroll; lights and Santa
+    -- sit above it in the header strip and bottom margin.
     local host = CreateFrame("Frame", "JustLevelFestiveHost", pane)
     host:SetAllPoints(pane)
-    host:SetFrameLevel(base)
+    host:SetFrameLevel(layers.host)
     host:EnableMouse(false)
     -- Keep Santa's loop (and snow/lights) inside the quest pane on every theme.
     if host.SetClipsChildren then
@@ -1144,7 +1160,7 @@ function JustLevelUI.FestiveEnsureHost()
 
     local snow = CreateFrame("Frame", "JustLevelFestiveSnow", host)
     snow:SetAllPoints(host)
-    snow:SetFrameLevel(base)
+    snow:SetFrameLevel(layers.snow)
     snow:EnableMouse(false)
     snow:Hide()
     festive.snow = snow
@@ -1152,7 +1168,7 @@ function JustLevelUI.FestiveEnsureHost()
     -- Santa rides under the tabs; the light garland sits on its own row below.
     festive.santa = JustLevelUI.FestiveMakeSanta(host)
     if festive.santa then
-        festive.santa:SetFrameLevel(base + 12)
+        festive.santa:SetFrameLevel(layers.santa)
         festive.santa:Hide()
     end
 
@@ -1160,7 +1176,7 @@ function JustLevelUI.FestiveEnsureHost()
     lightBar:SetHeight(festive.holidayHeight)
     lightBar:SetPoint("TOPLEFT", host, "TOPLEFT", 0, festive.lightTop)
     lightBar:SetPoint("TOPRIGHT", host, "TOPRIGHT", 0, festive.lightTop)
-    lightBar:SetFrameLevel(base + 8)
+    lightBar:SetFrameLevel(layers.lights)
     lightBar:EnableMouse(false)
     festive.lightBar = lightBar
 
@@ -1168,7 +1184,7 @@ function JustLevelUI.FestiveEnsureHost()
     giftBar:SetHeight(22)
     giftBar:SetPoint("BOTTOMLEFT", host, "BOTTOMLEFT", 0, 2)
     giftBar:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", 0, 2)
-    giftBar:SetFrameLevel(base + 8)
+    giftBar:SetFrameLevel(layers.gifts)
     giftBar:EnableMouse(false)
     festive.giftBar = giftBar
 
@@ -1590,19 +1606,22 @@ function JustLevelUI.SyncFestiveTheme()
         return
     end
     festive.mode = mode
-    local base = pane:GetFrameLevel() or 0
-    host:SetFrameLevel(base)
+    local layers = JustLevelUI.FestiveLayerLevels(pane:GetFrameLevel() or 0)
+    host:SetFrameLevel(layers.host)
     if festive.snow then
-        festive.snow:SetFrameLevel(base)
+        festive.snow:SetFrameLevel(layers.snow)
     end
     if festive.lightBar then
-        festive.lightBar:SetFrameLevel(base + 8)
+        festive.lightBar:SetFrameLevel(layers.lights)
     end
     if festive.santa then
-        festive.santa:SetFrameLevel(base + 12)
+        festive.santa:SetFrameLevel(layers.santa)
     end
     if festive.giftBar then
-        festive.giftBar:SetFrameLevel(base + 8)
+        festive.giftBar:SetFrameLevel(layers.gifts)
+    end
+    if questScroll and questScroll.SetFrameLevel then
+        questScroll:SetFrameLevel(layers.scroll)
     end
     host:Show()
     JustLevelUI.FestiveLayoutHeader()
@@ -7378,6 +7397,10 @@ end
 
 local function buildQuestScroll()
     questScroll = CreateFrame("ScrollFrame", "JustLevelQuestScroll", pane)
+    do
+        local layers = JustLevelUI.FestiveLayerLevels(pane:GetFrameLevel() or 0)
+        questScroll:SetFrameLevel(layers.scroll)
+    end
     questScroll:EnableMouseWheel(true)
     questScroll:SetScript("OnMouseWheel", function(_, delta)
         scrollQuestList(delta)
