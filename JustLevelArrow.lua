@@ -1084,8 +1084,9 @@ local function ensureTicker()
     end)
 end
 
--- Keep the arrow on the quest-log step. Pathing bends wait for the paint
--- loop's poll, so this call stays near the frame budget after a publish.
+-- Keep the arrow on the quest-log step. Pathing bends wait for a full paint
+-- poll after this call, so a finished publish does not pull EasyFind / SPF
+-- on the same frame as Refresh (aimAccum = POLL would force that).
 function JustLevelArrow.Refresh()
     if not enabled() then
         hideFrame("off")
@@ -1095,8 +1096,7 @@ function JustLevelArrow.Refresh()
     if not showAim(stepAim(JustLevel and JustLevel.steps)) then
         return
     end
-    -- The next paint adopts EasyFind or SPF bends once they are ready.
-    aimAccum = POLL
+    aimAccum = 0
 end
 
 function JustLevelArrow.Shutdown()

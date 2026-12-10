@@ -28,17 +28,17 @@ check("header date is month-day-year", JustLevelUI.MonthDayYear("2026-11-30") ==
 check("an impossible month is ignored", JustLevelUI.UpdatedDate("2026-13-01") == nil)
 check("the packager token is not a date", JustLevelUI.UpdatedDate("@project-timestamp@") == nil)
 check("missing metadata reads as dev", JustLevelUI.AddonVersion() == "dev")
-check("debug dump version uses a colon", JustLevelFilter.DebugVersionLine("1.0.6") == "Version: 1.0.6")
+check("debug dump version uses a colon", JustLevelFilter.DebugVersionLine("1.0.7") == "Version: 1.0.7")
 check("blank dump version stays dev", JustLevelFilter.DebugVersionLine("  ") == "Version: dev")
 check("packager dump version stays dev", JustLevelFilter.DebugVersionLine("@project-version@") == "Version: dev")
 check("debug report pulls the addon version helper", (function()
     local previous = JustLevelUI.AddonVersion
     JustLevelUI.AddonVersion = function()
-        return "1.0.6"
+        return "1.0.7"
     end
     local text = JustLevelFilter.DebugReport({ ms = 1 })
     JustLevelUI.AddonVersion = previous
-    return string.find(text, "Version: 1.0.6\n", 1, true) ~= nil
+    return string.find(text, "Version: 1.0.7\n", 1, true) ~= nil
 end)())
 
 do

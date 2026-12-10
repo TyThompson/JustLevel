@@ -465,6 +465,13 @@ local function checkPublishYield()
     check("a finished score yields while showing the list", mainText:find('"showing the list"', 1, true) ~= nil)
     check("a finished score yields before the pathing handoff", mainText:find('"handing off the path"', 1, true) ~= nil)
     check("a finished score yields before the arrow", mainText:find('"aiming the arrow"', 1, true) ~= nil)
+    local pathBlock = mainText:match('if job%.phase == "path" then(.-)\n    end\n    if job%.phase == "arrow" then')
+    check("path handoff always yields before aiming",
+        type(pathBlock) == "string"
+        and pathBlock:find('job.phase = "arrow"', 1, true) ~= nil
+        and pathBlock:find("yieldPublish(job, stop() and \"handing off the path\" or \"aiming the arrow\")", 1, true) ~= nil
+        and pathBlock:find("return", 1, true) ~= nil
+        and pathBlock:find("JustLevelArrow.Refresh", 1, true) == nil)
     local arrowFile = io.open("JustLevelArrow.lua", "r")
     local arrowText = arrowFile:read("*a")
     arrowFile:close()
@@ -474,5 +481,9 @@ local function checkPublishYield()
         and refreshBody:find("_Paint", 1, true) == nil
         and refreshBody:find("stepAim", 1, true) ~= nil
         and refreshBody:find("showAim", 1, true) ~= nil)
+    check("arrow refresh defers pathing bends for a full poll",
+        type(refreshBody) == "string"
+        and refreshBody:find("aimAccum = 0", 1, true) ~= nil
+        and refreshBody:find("aimAccum = POLL", 1, true) == nil)
 end
 checkPublishYield()

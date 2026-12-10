@@ -1137,6 +1137,11 @@ runPublish = function()
             end
         end
         job.phase = "arrow"
+        -- NavigateRoute / EasyFind can spend this frame. Always aim on the
+        -- next one so Refresh stays inside the budget and the handoff's cost
+        -- is not labeled "aiming the arrow".
+        yieldPublish(job, stop() and "handing off the path" or "aiming the arrow")
+        return
     end
     if job.phase == "arrow" then
         if not JustLevel.InFlight() and stop() then

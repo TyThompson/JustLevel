@@ -554,6 +554,10 @@ do
         aim and aim.map == 1429 and aim.x == 0.1 and aim.y == 0.2 and aim.title == "Step")
     check("refresh does not paint through pathing guidance",
         painted == false and guideCalls == 0)
+    local sameFrame = pcall(scripts.OnUpdate, {}, 0)
+    check("the same frame after refresh still skips pathing guidance",
+        sameFrame and guideCalls == 0 and JustLevelArrow.CurrentAim()
+        and JustLevelArrow.CurrentAim().source == "step")
     JustLevelDB.arrow = false
     local offOk, offErr = pcall(scripts.OnUpdate, {}, 0.041)
     check("turning the arrow off does not call a nil function", offOk and offErr == nil)
