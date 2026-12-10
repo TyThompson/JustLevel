@@ -473,6 +473,43 @@ check("a step you do not have can still be skipped", #menuOnly == 1 and menuOnly
 menuCopy = JustLevelFilter.QuestMenu(true, false, true, false, true)
 check("copy follows abandon and skip", menuCopy[1] == "Abandon" and menuCopy[2] == "Skip" and menuCopy[3] == "Copy Wowhead URL")
 check("a quest you do not have can still copy its url", JustLevelFilter.QuestMenu(false, false, false, false, true)[1] == "Copy Wowhead URL")
+menuNav = JustLevelFilter.QuestMenu(true, true, true, false, true, true)
+check("navigate sits with the other quest actions",
+    menuNav[1] == "Share" and menuNav[2] == "Abandon" and menuNav[3] == "Navigate"
+    and menuNav[4] == "Skip" and menuNav[5] == "Copy Wowhead URL")
+check("navigate is offered on a step you do not have", JustLevelFilter.QuestMenu(false, false, false, false, false, true)[1] == "Navigate")
+check("a skipped step can still be navigated",
+    JustLevelFilter.RouteStop({ skipped = true, map = 1429, x = 0.2, y = 0.3, title = "Held" }, false, true) ~= nil)
+check("a skipped step stays off the walked route",
+    JustLevelFilter.RouteStop({ skipped = true, map = 1429, x = 0.2, y = 0.3, title = "Held" }) == nil)
+local wolfCard = { key = "2:kill:1", questId = 2, kind = "kill", progress = { cur = 1, max = 6 } }
+local wolfNav = { key = "2:kill:1", questId = 2, kind = "kill", label = "Wolf", index = 1 }
+check("an open navigate card stays put", JustLevelFilter.NavigateCardState(wolfNav, { wolfCard }) == "open")
+wolfCard.objectiveDone = true
+check("a finished navigate card is done", JustLevelFilter.NavigateCardState(wolfNav, { wolfCard }) == "done")
+wolfCard.objectiveDone = nil
+wolfCard.progress = { cur = 6, max = 6 }
+check("a full count finishes the navigate card", JustLevelFilter.NavigateCardState(wolfNav, { wolfCard }) == "done")
+check("a card that left the pane is not finished by itself", JustLevelFilter.NavigateCardState(wolfNav, {}) == "absent")
+check("turning the quest in finishes the navigate card",
+    JustLevelFilter.NavigateCardState(wolfNav, {}, { complete = true }) == "done")
+check("that objective finishing clears it after the card leaves",
+    JustLevelFilter.NavigateCardState(wolfNav, {}, { objectiveFinished = true }) == "done")
+local giver = { key = "3:pickup", questId = 3, kind = "pickup" }
+local giverNav = { key = "3:pickup", questId = 3, kind = "pickup" }
+check("a pickup still on the pane stays", JustLevelFilter.NavigateCardState(giverNav, { giver }) == "open")
+check("accepting the quest finishes a navigate pickup",
+    JustLevelFilter.NavigateCardState(giverNav, {}, { inLog = true }) == "done")
+local handNav = { key = "3:turnin", questId = 3, kind = "turnin" }
+check("a turn-in stays until the quest is handed in",
+    JustLevelFilter.NavigateCardState(handNav, {}, { objectiveFinished = true }) == "absent")
+check("handing the quest in finishes a navigate turn-in",
+    JustLevelFilter.NavigateCardState(handNav, {}, { complete = true }) == "done")
+local uiMenu = io.open("JustLevelUI.lua", "r")
+local uiMenuText = uiMenu:read("*a")
+uiMenu:close()
+check("the quest menu runs navigate", uiMenuText:find('label == "Navigate"', 1, true) ~= nil)
+check("navigate is limited to a place on the map", uiMenuText:find("RouteStop(step, false, true)", 1, true) ~= nil)
 check("summon imp is the spell url", JustLevelFilter.WowheadUrl("spell", 688, "Summon Imp") == "https://www.wowhead.com/forever/spell=688/summon-imp")
 check("an apostrophe drops out of the wowhead slug", JustLevelFilter.WowheadUrl("quest", 465, "Nek'rosh's Gambit") == "https://www.wowhead.com/forever/quest=465/nekroshs-gambit")
 check("a sea lion keeps its words", JustLevelFilter.WowheadUrl("quest", 272, "Trial of the Sea Lion") == "https://www.wowhead.com/forever/quest=272/trial-of-the-sea-lion")

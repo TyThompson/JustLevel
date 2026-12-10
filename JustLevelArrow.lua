@@ -2,6 +2,8 @@
 -- Shortest Path Forever and EasyFind plan the route. This frame points at the
 -- next bend on that path, so a curve is followed instead of a straight line
 -- to the stop at the end. The current step is the aim when those addons stay quiet.
+-- Navigate on a quest card replaces that step until the card is finished or
+-- the player changes the waypoint. It is the same arrow.
 
 JustLevelArrow = JustLevelArrow or {}
 
@@ -332,14 +334,21 @@ local function placeFromGuidance(dest)
     -- The last waypoint is the stop the arrow is walking toward. The point
     -- itself may only be the next bend, still in this zone.
     local destMap = point.map
+    local endX, endY = point.x, point.y
     local waypoints = guidance.waypoints
     if type(waypoints) == "table" then
         local last = waypoints[#waypoints]
         if type(last) == "table" and type(last.map) == "number" then
             destMap = last.map
+            if type(last.x) == "number" and type(last.y) == "number" then
+                endX, endY = last.x, last.y
+            end
         end
     end
-    return writePlace(dest, point.map, point.x, point.y, type(title) == "string" and title or nil, "spf", destMap, nil)
+    local place = writePlace(dest, point.map, point.x, point.y, type(title) == "string" and title or nil, "spf", destMap, nil)
+    place.destX = endX
+    place.destY = endY
+    return place
 end
 
 local function projectWorld(continent, wx, wy)
@@ -411,12 +420,20 @@ local function placeFromEasyFind(dest)
     end
     local map, x, y = easyFollowPoint()
     if map then
-        return writePlace(dest, map, x, y, easyPin.map and easyPin.title or nil, "easyfind", easyPin.map, nil)
+        local place = writePlace(dest, map, x, y, easyPin.map and easyPin.title or nil, "easyfind", easyPin.map, nil)
+        if easyPin.map then
+            place.destX = easyPin.x
+            place.destY = easyPin.y
+        end
+        return place
     end
     if not easyPin.map then
         return nil
     end
-    return writePlace(dest, easyPin.map, easyPin.x, easyPin.y, easyPin.title, "easyfind", easyPin.destMap, nil)
+    local place = writePlace(dest, easyPin.map, easyPin.x, easyPin.y, easyPin.title, "easyfind", easyPin.destMap, nil)
+    place.destX = easyPin.x
+    place.destY = easyPin.y
+    return place
 end
 
 local function titleFromSteps(steps)
@@ -477,7 +494,172 @@ local function guidanceLeaves(place, steps, taxYards)
     return place.destMap ~= step.map
 end
 
+-- One manual pin. Nil until Navigate is chosen. The same record is the
+-- pathing stop, so the arrow and the route cannot disagree.
+local navigate
+local questScratch = { inLog = false, complete = false, objectiveFinished = false }
+
+local function objectiveIndex(key)
+    if type(key) ~= "string" then
+        return nil
+    end
+    local digits = key:match(":(%d+)$")
+    if not digits then
+        return nil
+    end
+    return tonumber(digits)
+end
+
+local function questInLog(questId)
+    if type(questId) ~= "number" or questId <= 0 then
+        return false
+    end
+    if C_QuestLog and C_QuestLog.GetLogIndexForQuestID then
+        local ok, index = pcall(C_QuestLog.GetLogIndexForQuestID, questId)
+        if ok and type(index) == "number" and index > 0 then
+            return true
+        end
+    end
+    if not (C_QuestLog and C_QuestLog.GetNumQuestLogEntries and C_QuestLog.GetInfo) then
+        return false
+    end
+    local countOk, count = pcall(C_QuestLog.GetNumQuestLogEntries)
+    if not countOk or type(count) ~= "number" then
+        return false
+    end
+    for i = 1, count do
+        local infoOk, info = pcall(C_QuestLog.GetInfo, i)
+        if infoOk and type(info) == "table" and not info.isHeader and info.questID == questId then
+            return true
+        end
+    end
+    return false
+end
+
+local function objectiveTextMatches(nav, list)
+    if type(list) ~= "table" then
+        return false
+    end
+    local at = type(nav.index) == "number" and list[nav.index] or nil
+    if type(at) == "table" and at.finished then
+        return true
+    end
+    if type(nav.label) ~= "string" or not JustLevelFilter then
+        return false
+    end
+    for i = 1, #list do
+        local obj = list[i]
+        if type(obj) == "table" and obj.finished then
+            local have = JustLevelFilter.KillTargetName(obj.text) or JustLevelFilter.ObjectiveLabel(obj.text)
+            if have == nav.label then
+                return true
+            end
+        end
+    end
+    return false
+end
+
+local function readQuest(nav)
+    local id = nav.questId
+    questScratch.inLog = questInLog(id)
+    questScratch.complete = false
+    questScratch.objectiveFinished = false
+    if JustLevelGuides and JustLevelGuides.QuestCompleted and JustLevelGuides.QuestCompleted(id) then
+        questScratch.complete = true
+    end
+    if not questScratch.complete and C_QuestLog and C_QuestLog.GetQuestObjectives then
+        local ok, list = pcall(C_QuestLog.GetQuestObjectives, id)
+        if ok then
+            questScratch.objectiveFinished = objectiveTextMatches(nav, list)
+        end
+    end
+    return questScratch
+end
+
+-- The listed card finishes on its own flag or a full count. Once it has left
+-- the pane, the quest log has to say that objective is done. Asking the log
+-- on every paint is limited to a card that is already gone, and then to
+-- twice a second.
+local function cardFinished(nav, steps)
+    if type(steps) ~= "table" then
+        steps = JustLevel and JustLevel.steps
+    end
+    local report = JustLevelFilter and JustLevelFilter.NavigateCardState
+    if not report then
+        return false
+    end
+    local state = report(nav, steps)
+    if state == "done" then
+        return true
+    end
+    if state ~= "absent" then
+        return false
+    end
+    local now = GetTime and GetTime()
+    if type(now) == "number" and type(nav.asked) == "number" and (now - nav.asked) < 0.5 then
+        return false
+    end
+    if type(now) == "number" then
+        nav.asked = now
+    end
+    return report(nav, steps, readQuest(nav)) == "done"
+end
+
+local function currentWaypoint(steps)
+    local nav = navigate
+    if not nav then
+        return nil
+    end
+    if cardFinished(nav, steps) then
+        navigate = nil
+        return nil
+    end
+    return nav
+end
+
+-- Guidance is the path to this pin only when the path ends on it. A bend
+-- toward step 1 is still the old route.
+local function endsAt(place, nav)
+    if type(place) ~= "table" or place.destMap ~= nav.map then
+        return false
+    end
+    local x, y = place.destX, place.destY
+    if type(x) ~= "number" or type(y) ~= "number" then
+        return false
+    end
+    local dx = x - nav.x
+    local dy = y - nav.y
+    if dx < 0 then
+        dx = -dx
+    end
+    if dy < 0 then
+        dy = -dy
+    end
+    return dx <= 0.0005 and dy <= 0.0005
+end
+
 local function fillAim(steps, pathing, taxYards, dest)
+    local had = navigate ~= nil
+    local nav = currentWaypoint(steps)
+    if had and not nav and JustLevel and JustLevel.Retarget and not JustLevel.retargeting then
+        JustLevel.Retarget()
+    end
+    if nav then
+        pathing = pathing or pathingId()
+        local guided
+        if pathing == "spf" then
+            guided = placeFromGuidance(dest)
+        elseif pathing == "easyfind" then
+            guided = placeFromEasyFind(dest)
+        end
+        if guided and endsAt(guided, nav) then
+            if not guided.title then
+                guided.title = nav.title
+            end
+            return guided
+        end
+        return writePlace(dest, nav.map, nav.x, nav.y, nav.title, "step", nav.map, nil)
+    end
     pathing = pathing or pathingId()
     local place
     if pathing == "spf" then
@@ -495,6 +677,73 @@ local function fillAim(steps, pathing, taxYards, dest)
         return place
     end
     return stepPlace(steps, dest)
+end
+
+function JustLevelArrow.IsWaypoint(step)
+    return navigate ~= nil and JustLevelFilter and JustLevelFilter.SameNavigateCard(step, navigate) or false
+end
+
+-- True when this card becomes the pin. False when the same card clears it.
+-- Nil when the card has nowhere to walk.
+function JustLevelArrow.ToggleWaypoint(step)
+    if JustLevelArrow.IsWaypoint(step) then
+        navigate = nil
+        return false
+    end
+    if type(step) ~= "table" or not (JustLevelFilter and JustLevelFilter.RouteStop) then
+        return nil
+    end
+    local showLevel = JustLevelDB and JustLevelDB.showQuestLevel and true or false
+    local stop = JustLevelFilter.RouteStop(step, showLevel, true)
+    if not stop then
+        return nil
+    end
+    local who = step.npcName
+    if type(who) ~= "string" or who == "" then
+        local target = step.targets and step.targets[1]
+        who = target and target.name
+    end
+    if type(who) == "string" and who ~= "" then
+        stop.npcName = who
+    end
+    local label
+    if JustLevelFilter.KillTargetName then
+        label = JustLevelFilter.KillTargetName(step.detail)
+    end
+    if not label and JustLevelFilter.ObjectiveLabel then
+        label = JustLevelFilter.ObjectiveLabel(step.detail)
+    end
+    navigate = {
+        key = type(step.key) == "string" and step.key ~= "" and step.key or nil,
+        questId = step.questId,
+        kind = step.kind,
+        label = label,
+        index = objectiveIndex(step.key),
+        map = stop.map,
+        x = stop.x,
+        y = stop.y,
+        title = stop.title,
+        stop = stop,
+    }
+    return true
+end
+
+-- The player cleared or replaced the pathing waypoint. The navigate pin
+-- goes with it, and the caller puts step 1 back.
+function JustLevelArrow.ReleaseManual()
+    if not navigate then
+        return false
+    end
+    navigate = nil
+    return true
+end
+
+function JustLevelArrow.RouteStop()
+    local nav = currentWaypoint(JustLevel and JustLevel.steps)
+    if not nav then
+        return nil
+    end
+    return nav.stop
 end
 
 function JustLevelArrow.AimPlace(steps, pathing, taxYards)

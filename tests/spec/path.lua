@@ -365,6 +365,115 @@ check("a missing walk still aims at the destination", fallen and fallen.x == 0.7
 C_Map = previousMap
 CreateVector2D = previousVector
 
+do
+    local boars = {
+        key = "1:kill:1", questId = 1, kind = "kill",
+        map = 1429, x = 0.1, y = 0.2, title = "Boars", routeTitle = "Boars",
+    }
+    local wolves = {
+        key = "2:kill:1", questId = 2, kind = "kill",
+        map = 1431, x = 0.4, y = 0.5, title = "Wolves", routeTitle = "Wolves",
+    }
+    local steps = { boars, wolves }
+    local previousLevel = JustLevel
+    local previousLog = C_QuestLog
+    local previousStop = ShortestPathForever.API.CurrentStop
+    local previousGuide = ShortestPathForever.API.Guidance
+    JustLevel = { steps = steps }
+    ShortestPathForever.API.CurrentStop = function(owner)
+        if owner == "JustLevel" then
+            return 1
+        end
+        return nil
+    end
+    ShortestPathForever.API.Guidance = function()
+        return { map = 1429, x = 0.55, y = 0.44, title = "Bend" }
+    end
+    check("navigate sets the waypoint", JustLevelArrow.ToggleWaypoint(wolves) == true)
+    check("a step with no place does not replace it", JustLevelArrow.ToggleWaypoint({ title = "Nowhere" }) == nil)
+    check("the pin is still that quest", JustLevelArrow.IsWaypoint(wolves) and not JustLevelArrow.IsWaypoint(boars))
+    local aimed = JustLevelArrow.AimPlace(steps, "spf", 700)
+    check("a navigate waypoint replaces step 1",
+        aimed and aimed.source == "step" and aimed.map == 1431 and aimed.x == 0.4 and aimed.title == "Wolves")
+    check("a context switch tax does not drop the navigate pin", aimed and aimed.map == 1431)
+    local sent = JustLevelArrow.RouteStop()
+    check("the pathing stop is the navigate pin", sent and sent.map == 1431 and sent.x == 0.4 and sent.title == "Wolves")
+    ShortestPathForever.API.Guidance = function()
+        return {
+            point = { map = 1431, x = 0.2, y = 0.2 },
+            waypoints = {
+                { map = 1431, x = 0.2, y = 0.2 },
+                { map = 1431, x = 0.4, y = 0.5 },
+            },
+        }
+    end
+    local along = JustLevelArrow.AimPlace(steps, "spf", 700)
+    check("guidance that ends on the navigate pin still leads",
+        along and along.source == "spf" and along.x == 0.2 and along.y == 0.2 and along.title == "Wolves")
+    ShortestPathForever.API.Guidance = function()
+        return {
+            point = { map = 1429, x = 0.2, y = 0.2 },
+            waypoints = {
+                { map = 1429, x = 0.2, y = 0.2 },
+                { map = 1429, x = 0.1, y = 0.2 },
+            },
+        }
+    end
+    local held = JustLevelArrow.AimPlace(steps, "spf")
+    check("guidance for step 1 does not steal a navigate pin",
+        held and held.source == "step" and held.map == 1431 and held.x == 0.4)
+    check("navigate on the same card clears it", JustLevelArrow.ToggleWaypoint(wolves) == false)
+    local restored = JustLevelArrow.AimPlace(steps, "spf")
+    check("clearing navigate returns step 1",
+        restored and restored.source == "spf" and restored.map == 1429 and restored.x == 0.2)
+    check("navigate on another card replaces the pin",
+        JustLevelArrow.ToggleWaypoint(wolves) == true and JustLevelArrow.ToggleWaypoint(boars) == true
+        and JustLevelArrow.IsWaypoint(boars) and not JustLevelArrow.IsWaypoint(wolves))
+    JustLevelArrow.ReleaseManual()
+    local calls = 0
+    JustLevel.Retarget = function()
+        calls = calls + 1
+    end
+    wolves.objectiveDone = true
+    check("navigate can target the finished card", JustLevelArrow.ToggleWaypoint(wolves) == true)
+    local finished = JustLevelArrow.AimPlace(steps, "spf")
+    check("a finished navigate card returns step 1",
+        finished and finished.map == 1429 and finished.x == 0.2 and calls == 1 and JustLevelArrow.RouteStop() == nil)
+    wolves.objectiveDone = nil
+    wolves.progress = { cur = 6, max = 6 }
+    JustLevel.Retarget = nil
+    JustLevelArrow.ToggleWaypoint(wolves)
+    local counted = JustLevelArrow.AimPlace(steps, "spf")
+    check("a full objective count returns step 1", counted and counted.map == 1429 and JustLevelArrow.RouteStop() == nil)
+    wolves.progress = nil
+    C_QuestLog = nil
+    JustLevelArrow.ToggleWaypoint(wolves)
+    local away = JustLevelArrow.AimPlace({ boars }, "spf")
+    check("a card that left the pane keeps its pin", away and away.source == "step" and away.map == 1431 and away.x == 0.4)
+    C_QuestLog = {
+        IsQuestFlaggedCompleted = function(id)
+            return id == 2
+        end,
+    }
+    local handed = JustLevelArrow.AimPlace({ boars }, "spf")
+    check("turning that quest in returns step 1",
+        handed and handed.map == 1429 and JustLevelArrow.RouteStop() == nil)
+    JustLevelArrow.ToggleWaypoint(wolves)
+    check("a manual waypoint change drops the pin", JustLevelArrow.ReleaseManual() == true and JustLevelArrow.RouteStop() == nil)
+    check("a second manual change is already clear", JustLevelArrow.ReleaseManual() == false)
+    local routeFile = io.open("JustLevel.lua", "r")
+    local routeText = routeFile:read("*a")
+    routeFile:close()
+    check("the navigate pin replaces the submitted step", routeText:find("JustLevelArrow.RouteStop", 1, true) ~= nil)
+    check("a manual pathing change restores step 1",
+        routeText:find("ReleaseManual", 1, true) ~= nil and routeText:find("JustLevel.Retarget", 1, true) ~= nil)
+    JustLevelArrow.ReleaseManual()
+    ShortestPathForever.API.CurrentStop = previousStop
+    ShortestPathForever.API.Guidance = previousGuide
+    JustLevel = previousLevel
+    C_QuestLog = previousLog
+end
+
 EasyFind = nil
 ShortestPathForever = nil
 

@@ -6062,7 +6062,8 @@ openQuestMenu = function(step, anchor)
         inLog and questIsPushable(questId),
         step.key and true or false,
         step.skipped and true or false,
-        JustLevelFilter.WowheadUrl("quest", questId, step.title) ~= nil
+        JustLevelFilter.WowheadUrl("quest", questId, step.title) ~= nil,
+        JustLevelFilter.RouteStop(step, false, true) ~= nil
     )
     if #options == 0 then
         hideQuestMenu()
@@ -6109,6 +6110,23 @@ openQuestMenu = function(step, anchor)
                 button.label:SetTextColor(1, 0.95, 0.8)
                 button.run = function()
                     shareQuest(questId)
+                end
+            elseif label == "Navigate" then
+                if JustLevelArrow and JustLevelArrow.IsWaypoint and JustLevelArrow.IsWaypoint(step) then
+                    button.label:SetTextColor(1, 0.82, 0)
+                else
+                    button.label:SetTextColor(1, 0.95, 0.8)
+                end
+                button.run = function()
+                    if not (JustLevelArrow and JustLevelArrow.ToggleWaypoint) then
+                        return
+                    end
+                    if JustLevelArrow.ToggleWaypoint(step) == nil then
+                        return
+                    end
+                    if JustLevel and JustLevel.Retarget then
+                        JustLevel.Retarget()
+                    end
                 end
             else
                 button.run = nil
