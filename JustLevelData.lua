@@ -68,6 +68,7 @@ function JustLevelData.Invalidate()
     rowGroupedReady = false
     JustLevelData.dungeonZoneMemo = nil
     JustLevelData.spawnPlaceMemo = nil
+    JustLevelData.uiMapMemo = nil
     if clearQuestFacts then
         clearQuestFacts()
     end
@@ -206,6 +207,15 @@ local function uiMapForArea(areaId)
     if not id then
         return nil
     end
+    local memo = JustLevelData.uiMapMemo
+    if not memo then
+        memo = {}
+        JustLevelData.uiMapMemo = memo
+    end
+    local cached = memo[id]
+    if cached ~= nil then
+        return cached or nil
+    end
     local zone = Zone()
     if zone and zone.GetUiMapIdByAreaId then
         local ok, mapped = pcall(function()
@@ -213,6 +223,7 @@ local function uiMapForArea(areaId)
         end)
         local uiMap = ok and positiveUiMap(mapped) or nil
         if uiMap then
+            memo[id] = uiMap
             return uiMap
         end
         if zone.GetParentZoneId then
@@ -225,6 +236,7 @@ local function uiMapForArea(areaId)
                 end)
                 uiMap = ok and positiveUiMap(mapped) or nil
                 if uiMap then
+                    memo[id] = uiMap
                     return uiMap
                 end
             end
@@ -238,6 +250,7 @@ local function uiMapForArea(areaId)
             uiMap = positiveUiMap(maps[parent])
         end
     end
+    memo[id] = uiMap or false
     return uiMap
 end
 
@@ -804,10 +817,13 @@ end
 -- pickup placement cannot spend the whole frame budget alone.
 -- Same-map outdoor pins are preferred so a world-wide spawn list is not
 -- measured with Travel.Yards when a local pin exists (comparable scores only).
+-- City maps such as Undercity then prefer the parent zone before the world pool.
 local function choosePlace(places, origin, onStep)
     local outdoor = {}
     local sameMap = {}
+    local parentPool = {}
     local originMap = origin and origin.map
+    local parentMap = originMap and JustLevelFilter.MapParent and JustLevelFilter.MapParent(originMap)
     for i = 1, #places do
         if type(onStep) == "function" then
             onStep()
@@ -817,12 +833,18 @@ local function choosePlace(places, origin, onStep)
             outdoor[#outdoor + 1] = place
             if originMap and place.map == originMap then
                 sameMap[#sameMap + 1] = place
+            elseif parentMap and place.map == parentMap then
+                parentPool[#parentPool + 1] = place
+            elseif originMap and JustLevelFilter.MapParent and JustLevelFilter.MapParent(place.map) == originMap then
+                parentPool[#parentPool + 1] = place
             end
         end
     end
     local pool
     if #sameMap > 0 then
         pool = sameMap
+    elseif #parentPool > 0 then
+        pool = parentPool
     elseif #outdoor > 0 then
         pool = outdoor
     else
@@ -1503,13 +1525,16 @@ function JustLevelData.SyncProgress(steps)
     return reuse.syncChanged, syncFinished, syncAnyCompleted and reuse.syncCompleted or nil
 end
 
-local function triggerPlaces(questId)
+local function triggerPlaces(questId, onStep)
+    if type(onStep) == "function" then
+        onStep()
+    end
     local quest = dbQuest()
     local trigger = call(quest.triggerEnd, questId)
     if type(trigger) ~= "table" then
         return {}
     end
-    return placesFromSpawns(trigger[2])
+    return placesFromSpawns(trigger[2], onStep)
 end
 
 local function itemSource(itemId, onStep)
@@ -1947,7 +1972,7 @@ local function stepFromClientObj(questId, name, level, origin, obj, buckets, cur
         local itemName = item and call(item.name, row.extra) or "Quest item"
         step.item = { id = row.extra, name = itemName }
     end
-    local place, inside = choosePlace(triggerPlaces(questId), origin, onStep)
+    local place, inside = choosePlace(triggerPlaces(questId, onStep), origin, onStep)
     applyPlace(step, place, inside)
     return finishStep(step, 1)
 end
@@ -2071,10 +2096,10 @@ local function objectiveSteps(questId, name, level, origin, logIndex, onStep)
                 local itemDb = dbItem()
                 item = { id = row.extra, name = itemDb and call(itemDb.name, row.extra) or "Quest item" }
             end
-            push(row.extra and "use" or "explore", nextText(), triggerPlaces(questId), {}, 1, item)
+            push(row.extra and "use" or "explore", nextText(), triggerPlaces(questId, onStep), {}, 1, item)
         end
         if #steps == 0 then
-            local places = triggerPlaces(questId)
+            local places = triggerPlaces(questId, onStep)
             if #places > 0 then
                 push("explore", nextText(), places, {}, 1)
             end
@@ -4480,8 +4505,9 @@ function JustLevelData.Build(settings)
         end
     end
     job.scanNote = "reading the quest log"
-    local travel = makeTravel(origin)
-    job.travelFn = travel
+    -- Flight/boat travel is built later under the scoring note. heldStarters
+    -- waits until checking pickups. Both used to run cold under this note and
+    -- could spend the frame before the quest-log tick loop started.
     local mandatory, stubs, held = {}, {}, {}
     local inLog = {}
 
@@ -4631,11 +4657,12 @@ function JustLevelData.Build(settings)
         return true
     end
 
-    local bagStarters = heldStarters()
+    -- bagStarters is filled when checking pickups begins (see below).
+    local bagStarters
     -- `onStep` yields while the pickup giver's spawn list is read, so one
     -- available quest cannot spend the whole frame under "checking pickups".
     local function addPickup(questId, name, level, onStep)
-        if bagStarters[questId] then
+        if bagStarters and bagStarters[questId] then
             return
         end
         local step = giverStep(questId, name, level, "pickup", origin, onStep)
@@ -4746,6 +4773,8 @@ function JustLevelData.Build(settings)
         end
     end
     job.scanNote = "checking pickups"
+    bagStarters = heldStarters()
+    tick()
     local set = questieAvailable()
     local function listedByQuestie(questId)
         if type(set) ~= "table" then
@@ -5035,6 +5064,9 @@ function JustLevelData.Build(settings)
     end
     frontier, farPlans = JustLevelFilter.ScoreFrontier(frontier, farPlans)
     job.scanNote = scoreFar and "scoring far stops" or "scoring nearby stops"
+    local travel = makeTravel(origin)
+    job.travelFn = travel
+    tick()
     local function cappedFrontier(quests)
         local capped = JustLevelFilter.CapScoreQuests(quests, origin, travel, JustLevelFilter.SCORE_STEPS, tick)
         local chosen = {}
