@@ -178,6 +178,34 @@ check("another raid icon is not our mark", JustLevelFilter.RaidMarkIsSkull(1, tr
 check("no raid icon is not our mark", JustLevelFilter.RaidMarkIsSkull(nil, true) == false)
 check("an unreadable raid icon stays unknown", JustLevelFilter.RaidMarkIsSkull(8, false) == nil)
 check("a tagged target is cleared by the secure click", JustLevelFilter.TapClearPlan() == "macro")
+local boarStep = { key = "q:kill", kind = "kill", questId = 1, targets = { { name = "Boar" } }, progress = { cur = 1, max = 8 } }
+local boarRoute = { boarStep, { key = "q:kill:2", kind = "kill", questId = 2, targets = { { name = "Wolf" } }, progress = { cur = 0, max = 5 } } }
+check("highlight of the current kill sets the skull",
+    JustLevelFilter.SkullMark("mouseover", "Boar", boarStep, boarRoute, true, false, false) == 8)
+check("target of the current kill sets the skull",
+    JustLevelFilter.SkullMark("target", "Boar", boarStep, boarRoute, true, false, false) == 8)
+check("a mob that is not the current kill is not marked",
+    JustLevelFilter.SkullMark("target", "Wolf", boarStep, boarRoute, true, false, false) == nil)
+check("a later step does not supply the kill",
+    JustLevelFilter.SkullMark("mouseover", "Wolf", boarRoute[2], boarRoute, true, false, false) == nil)
+check("a friendly is not marked",
+    JustLevelFilter.SkullMark("target", "Boar", boarStep, boarRoute, false, false, false) == nil)
+check("a dead kill is not marked",
+    JustLevelFilter.SkullMark("target", "Boar", boarStep, boarRoute, true, true, false) == nil)
+check("a player is not marked",
+    JustLevelFilter.SkullMark("mouseover", "Boar", boarStep, boarRoute, true, false, true) == nil)
+check("a nameplate token is not the highlight or the target",
+    JustLevelFilter.SkullMark("nameplate1", "Boar", boarStep, boarRoute, true, false, false) == nil)
+check("a turn-in is not a kill",
+    JustLevelFilter.SkullMark("target", "McBride", { kind = "turnin", targets = { { name = "McBride" } } }, nil, true, false, false) == nil)
+check("a finished kill is not marked",
+    JustLevelFilter.SkullMark("target", "Boar", { kind = "kill", targets = { { name = "Boar" } }, progress = { cur = 8, max = 8 } }, nil, true, false, false) == nil)
+local meatStep = { key = "q:item", kind = "item", questId = 3, targets = { { name = "Boar" } }, progress = { cur = 0, max = 5 } }
+check("a collect mob of the current step is marked",
+    JustLevelFilter.SkullMark("mouseover", "Boar", meatStep, { meatStep }, true, false, false) == 8)
+local pendingKill = { key = "q:kill", kind = "kill", questId = 9, targets = { { name = "Boar" } }, progress = { cur = 0, max = 5 } }
+check("a kill waiting on its pickup is not marked",
+    JustLevelFilter.SkullMark("target", "Boar", pendingKill, { pendingKill, { kind = "pickup", questId = 9 } }, true, false, false) == nil)
 do
     local mainFile = io.open("JustLevel.lua", "r")
     local main = mainFile:read("*a")
@@ -187,13 +215,25 @@ do
     uiFile:close()
     local function callsProtected(text)
         return text:find("ClearTarget", 1, true)
-            or text:find("SetRaidTarget", 1, true)
             or text:find("TargetUnit", 1, true)
             or text:find("RunMacroText", 1, true)
             or text:find("RunMacro(", 1, true)
     end
-    check("addon lua does not call a protected target action",
+    check("addon lua does not target or run a macro",
         not callsProtected(main) and not callsProtected(ui))
+    check("the ui does not set a raid icon", not ui:find("SetRaidTarget", 1, true))
+    local targetBranch = main:match('event == "PLAYER_TARGET_CHANGED" then(.-)\n        return')
+    check("a new target only repaints the row",
+        targetBranch
+        and targetBranch:find("RefreshTargetState", 1, true)
+        and not targetBranch:find("SetRaidTarget", 1, true)
+        and not targetBranch:find("MarkKillSkull", 1, true))
+    check("highlight and target set the skull from the watcher",
+        main:find("function JustLevel.MarkKillSkulls()", 1, true)
+        and main:find('JustLevel.MarkKillSkull("mouseover"', 1, true)
+        and main:find('JustLevel.MarkKillSkull("target"', 1, true)
+        and main:find("SetRaidTarget(watch, icon)", 1, true)
+        and main:find("JustLevel.MarkKillSkulls()", 1, true))
     check("a target click still writes the secure macro",
         ui:find('button:SetScript("PreClick"', 1, true) ~= nil
         and ui:find("killPressMacro", 1, true) ~= nil

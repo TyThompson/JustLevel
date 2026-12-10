@@ -1785,12 +1785,55 @@ function JustLevelFilter.RaidMarkIsSkull(index, readable)
     return false
 end
 
+-- Raid icon 8, the skull. Highlight ("mouseover") and the current target
+-- ("target") both ask for it. The mob has to be a living hostile named by
+-- the current step, and that step has to be an open kill or collect camp.
+-- A later step, a friendly, a corpse, a player, and a camp still waiting on
+-- its pickup return nil so they are left unmarked.
+function JustLevelFilter.SkullMark(watch, name, step, steps, attackable, dead, player)
+    if watch ~= "mouseover" and watch ~= "target" then
+        return nil
+    end
+    if player or dead or attackable ~= true then
+        return nil
+    end
+    if type(name) ~= "string" or name == "" then
+        return nil
+    end
+    -- The route's first step is the current one. A later camp does not count.
+    if type(steps) == "table" then
+        step = steps[1]
+    end
+    if type(step) ~= "table" or not JustLevelFilter.IsMobCamp(step.kind) then
+        return nil
+    end
+    if not JustLevelFilter.StepNeedsTarget(step) then
+        return nil
+    end
+    if JustLevelFilter.PendingPickup(steps, step.questId) then
+        return nil
+    end
+    local targets = step.targets
+    if type(targets) ~= "table" then
+        return nil
+    end
+    for i = 1, #targets do
+        local row = targets[i]
+        if type(row) == "table" and row.name == name then
+            return 8
+        end
+    end
+    return nil
+end
+
 -- A tagged mob, and a dead camp mob's skull, are cleared by the secure click
--- macro (/tm and /cleartarget). Addon Lua must not call SetRaidTarget or
--- ClearTarget. A world click reports the new target from inside
+-- macro (/tm and /cleartarget). Clearing must not call SetRaidTarget or
+-- ClearTarget from addon Lua. A world click reports the new target from inside
 -- CameraOrSelectOrMoveStop, so those calls are tainted there and one frame
 -- later they are still tainted. The client shows ADDON_ACTION_FORBIDDEN.
--- pcall does not hide that message.
+-- pcall does not hide that message. Putting the skull on is separate: the
+-- load-time watcher marks the highlight and the target once that click has
+-- returned.
 function JustLevelFilter.TapClearPlan()
     return "macro"
 end

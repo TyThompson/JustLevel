@@ -1792,6 +1792,126 @@ function JustLevel.TargetIsTapDenied(name)
     return readTap("target") == true
 end
 
+-- The mob under the cursor and the current target. A changed body is marked
+-- once. The same body is left alone so the skull is not sent again.
+local skullWatch = {
+    elapsed = 0,
+    mouseover = {},
+    target = {},
+}
+
+local function skullStepKey(step)
+    if type(step) ~= "table" then
+        return ""
+    end
+    local targets = step.targets
+    local count = type(targets) == "table" and #targets or 0
+    local first = count > 0 and targets[1]
+    local named = type(first) == "table" and first.name or ""
+    local progress = step.progress
+    local cur = progress and progress.cur or ""
+    local max = progress and progress.max or ""
+    return (step.key or "") .. ":" .. (step.kind or "") .. ":" .. count .. ":" .. named
+        .. ":" .. tostring(cur) .. "/" .. tostring(max)
+end
+
+-- Highlight and target both put the skull on the current kill objective.
+-- SetRaidTarget from PLAYER_TARGET_CHANGED is tainted, because a world click
+-- runs that event inside CameraOrSelectOrMoveStop. A timer started there
+-- stays tainted and the client shows ADDON_ACTION_FORBIDDEN. This runs from
+-- the load-time update, after that click has returned, and only out of combat.
+function JustLevel.MarkKillSkull(watch, step, steps)
+    local seen = skullWatch[watch]
+    if not seen then
+        return false
+    end
+    if not UnitExists or not UnitExists(watch) then
+        seen.guid = nil
+        return false
+    end
+    local name
+    if UnitName then
+        local ok, value = pcall(UnitName, watch)
+        if ok and type(value) == "string" then
+            name = value
+        end
+    end
+    if not name or name == "" then
+        return false
+    end
+    local guid = name
+    if UnitGUID then
+        local ok, value = pcall(UnitGUID, watch)
+        if ok and type(value) == "string" and value ~= "" then
+            guid = value
+        end
+    end
+    local attackable = true
+    if UnitCanAttack then
+        local ok, value = pcall(UnitCanAttack, "player", watch)
+        if ok then
+            attackable = value and true or false
+        end
+    end
+    local dead = deadUnit(watch)
+    local player = false
+    if UnitIsPlayer then
+        local ok, value = pcall(UnitIsPlayer, watch)
+        if ok and value then
+            player = true
+        end
+    end
+    local key = skullStepKey(step)
+    local compared, same = pcall(function()
+        return seen.guid == guid and seen.key == key and seen.attackable == attackable
+            and seen.dead == dead and seen.player == player
+    end)
+    if compared and same then
+        return false
+    end
+    local icon = JustLevelFilter.SkullMark(watch, name, step, steps, attackable, dead, player)
+    if icon ~= 8 then
+        seen.guid, seen.key, seen.attackable, seen.dead, seen.player = guid, key, attackable, dead, player
+        return false
+    end
+    -- A readable skull is already on this body. An index that cannot be read
+    -- still gets the skull once; leaving it unmarked was the bug.
+    if GetRaidTargetIndex and JustLevelFilter.RaidMarkIsSkull then
+        local ok, index = pcall(GetRaidTargetIndex, watch)
+        if ok then
+            local read, skull = pcall(function()
+                if canaccessvalue and not canaccessvalue(index) then
+                    return nil
+                end
+                return JustLevelFilter.RaidMarkIsSkull(index, true)
+            end)
+            if read and skull == true then
+                seen.guid, seen.key, seen.attackable, seen.dead, seen.player = guid, key, attackable, dead, player
+                return false
+            end
+        end
+    end
+    SetRaidTarget(watch, icon)
+    seen.guid, seen.key, seen.attackable, seen.dead, seen.player = guid, key, attackable, dead, player
+    return true
+end
+
+function JustLevel.MarkKillSkulls()
+    if InCombatLockdown and InCombatLockdown() then
+        return
+    end
+    if not JustLevelDB or not JustLevelDB.enabled or type(SetRaidTarget) ~= "function" then
+        return
+    end
+    if not JustLevelFilter or not JustLevelFilter.SkullMark then
+        return
+    end
+    local steps = JustLevel.steps
+    local step = steps and steps[1]
+    JustLevel.MarkKillSkull("mouseover", step, steps)
+    JustLevel.MarkKillSkull("target", step, steps)
+end
+
 -- Portraits are remembered for the whole account. A later character, or the
 -- next login, can draw a mob that is not on screen yet.
 local function portraitStore()
@@ -3318,6 +3438,15 @@ frame:SetScript("OnEvent", function(_, event, arg1)
     end
     invalidateGuideData()
     JustLevel.Refresh()
+end)
+
+frame:SetScript("OnUpdate", function(_, elapsed)
+    skullWatch.elapsed = skullWatch.elapsed + (elapsed or 0)
+    if skullWatch.elapsed < 0.1 then
+        return
+    end
+    skullWatch.elapsed = 0
+    JustLevel.MarkKillSkulls()
 end)
 
 SLASH_JUSTLEVEL1 = "/jl"
