@@ -784,6 +784,30 @@ for i = 1, #themeEntries do
     end
 end
 check("each theme in the list carries its color", themeEntryOk)
+local xmas = JustLevelUI.ThemeById("xmas")
+check("xmas is a theme choice", xmas and xmas.id == "xmas" and JustLevelUI.ThemeLabel("XMAS") == "Xmas")
+local xmasR, xmasG, xmasB = JustLevelUI.ThemeColor("xmas")
+check("xmas uses a christmas red", xmasR == 0.78 and xmasG == 0.16 and xmasB == 0.22)
+local snowy = JustLevelUI.ThemeById("Snowy Xmas")
+check("snowy xmas is a theme choice", snowy and snowy.id == "snowyxmas" and JustLevelUI.ThemeLabel("snowyxmas") == "Snowy Xmas")
+local snowyR, snowyG, snowyB = JustLevelUI.ThemeColor("snowyxmas")
+check("snowy xmas uses a frosted green", snowyR == 0.55 and snowyG == 0.78 and snowyB == 0.72)
+check("festive mode follows the theme id", JustLevelUI.FestiveMode("xmas") == "xmas"
+    and JustLevelUI.FestiveMode("snowyxmas") == "snowyxmas"
+    and JustLevelUI.FestiveMode("gold") == nil)
+check("theme menu lists both festive picks", (function()
+    local foundXmas, foundSnowy = false, false
+    local entries = JustLevelUI.ThemeEntries()
+    for i = 1, #entries do
+        if entries[i].value == "xmas" and entries[i].label == "Xmas" then
+            foundXmas = true
+        end
+        if entries[i].value == "snowyxmas" and entries[i].label == "Snowy Xmas" then
+            foundSnowy = true
+        end
+    end
+    return foundXmas and foundSnowy
+end)())
 local swatchTextures = {}
 local swatchPoint
 local swatchButton = {

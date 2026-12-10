@@ -33,6 +33,20 @@ local card = {
         { 1, 0 },
     },
     killSnap = { names = {}, progress = {}, done = {}, away = true, count = 0 },
+    -- Festive theme overlays hang here so the chunk stays under Lua's local limit.
+    festive = {
+        mode = nil,
+        clock = 0,
+        lights = {},
+        flakes = {},
+        presents = {},
+        lightCount = 10,
+        flakeCount = 14,
+        host = nil,
+        snow = nil,
+        lightBar = nil,
+        giftBar = nil,
+    },
 }
 for plateIndex = 1, 40 do
     card.plates[plateIndex] = "nameplate" .. plateIndex
@@ -597,6 +611,10 @@ JustLevelUI.THEMES = {
     { id = "mage", label = "Mage", r = 0.41, g = 0.8, b = 0.94 },
     { id = "warlock", label = "Warlock", r = 0.58, g = 0.51, b = 0.79 },
     { id = "druid", label = "Druid", r = 1, g = 0.49, b = 0.04 },
+    -- Festive seasonal picks. Chrome uses the swatch color; overlays add lights,
+    -- corner presents, and (for Snowy Xmas) a soft snowfall behind the quest log.
+    { id = "xmas", label = "Xmas", r = 0.78, g = 0.16, b = 0.22 },
+    { id = "snowyxmas", label = "Snowy Xmas", r = 0.55, g = 0.78, b = 0.72 },
 }
 
 function JustLevelUI.ThemeById(id)
@@ -788,6 +806,281 @@ end
 function JustLevelUI.ThemeBorder(id)
     local r, g, b = JustLevelUI.ThemeColor(id)
     return r * 0.5, g * 0.48, b * 0.35
+end
+
+-- Festive theme mode from a theme id. nil means plain chrome only.
+function JustLevelUI.FestiveMode(id)
+    local key = JustLevelUI.NormalizeTheme(id)
+    if key == "xmas" or key == "snowyxmas" then
+        return key
+    end
+    return nil
+end
+
+-- Tiny gift box: dark wrap, bright ribbon cross. Static ARTWORK, no tick cost.
+function JustLevelUI.FestiveMakePresent(parent, anchor, x, y, wrapR, wrapG, wrapB)
+    if not parent or not parent.CreateTexture then
+        return nil
+    end
+    local box = parent:CreateTexture(nil, "ARTWORK")
+    box:SetSize(10, 8)
+    box:SetPoint(anchor, parent, anchor, x, y)
+    JustLevelUI.FillSwatch(box, wrapR, wrapG, wrapB, 0.92)
+    local vRibbon = parent:CreateTexture(nil, "OVERLAY")
+    vRibbon:SetSize(2, 8)
+    vRibbon:SetPoint("CENTER", box, "CENTER", 0, 0)
+    JustLevelUI.FillSwatch(vRibbon, 0.92, 0.78, 0.28, 0.95)
+    local hRibbon = parent:CreateTexture(nil, "OVERLAY")
+    hRibbon:SetSize(10, 2)
+    hRibbon:SetPoint("CENTER", box, "CENTER", 0, 1)
+    JustLevelUI.FillSwatch(hRibbon, 0.92, 0.78, 0.28, 0.95)
+    return box
+end
+
+function JustLevelUI.FestiveEnsureHost()
+    local festive = card.festive
+    if festive.host or type(CreateFrame) ~= "function" or not pane then
+        return festive.host
+    end
+    local base = pane:GetFrameLevel() or 0
+    -- Host stays at the pane's level so snowfall paints behind the quest scroll
+    -- and other children. Thin light/gift bars sit a step above so ornaments
+    -- show in the header gap and bottom margin.
+    local host = CreateFrame("Frame", "JustLevelFestiveHost", pane)
+    host:SetAllPoints(pane)
+    host:SetFrameLevel(base)
+    host:EnableMouse(false)
+    festive.host = host
+
+    local snow = CreateFrame("Frame", "JustLevelFestiveSnow", host)
+    snow:SetAllPoints(host)
+    snow:SetFrameLevel(base)
+    snow:EnableMouse(false)
+    snow:Hide()
+    festive.snow = snow
+
+    local lightBar = CreateFrame("Frame", "JustLevelFestiveLights", host)
+    lightBar:SetHeight(8)
+    lightBar:SetPoint("TOPLEFT", host, "TOPLEFT", 0, -38)
+    lightBar:SetPoint("TOPRIGHT", host, "TOPRIGHT", 0, -38)
+    lightBar:SetFrameLevel(base + 8)
+    lightBar:EnableMouse(false)
+    festive.lightBar = lightBar
+
+    local giftBar = CreateFrame("Frame", "JustLevelFestiveGifts", host)
+    giftBar:SetHeight(16)
+    giftBar:SetPoint("BOTTOMLEFT", host, "BOTTOMLEFT", 0, 2)
+    giftBar:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", 0, 2)
+    giftBar:SetFrameLevel(base + 8)
+    giftBar:EnableMouse(false)
+    festive.giftBar = giftBar
+
+    -- Soft string of lights under the tab row, above the quest list.
+    local palette = {
+        { 0.85, 0.18, 0.22 },
+        { 0.22, 0.62, 0.32 },
+        { 0.95, 0.78, 0.28 },
+        { 0.35, 0.55, 0.95 },
+        { 0.85, 0.18, 0.22 },
+        { 0.22, 0.62, 0.32 },
+        { 0.95, 0.78, 0.28 },
+        { 0.85, 0.45, 0.2 },
+        { 0.22, 0.62, 0.32 },
+        { 0.85, 0.18, 0.22 },
+    }
+    local count = festive.lightCount
+    for i = 1, count do
+        local bulb = lightBar:CreateTexture(nil, "OVERLAY")
+        bulb:SetSize(5, 5)
+        local frac = (i - 0.5) / count
+        bulb:SetPoint("LEFT", lightBar, "LEFT", 8 + frac * ((lightBar:GetWidth() or 240) - 16) - 2.5, 0)
+        local color = palette[((i - 1) % #palette) + 1]
+        JustLevelUI.FillSwatch(bulb, color[1], color[2], color[3], 0.55)
+        festive.lights[i] = {
+            tex = bulb,
+            r = color[1],
+            g = color[2],
+            b = color[3],
+            phase = i * 0.73,
+            speed = 1.1 + (i % 3) * 0.35,
+            frac = frac,
+        }
+    end
+
+    festive.presents[1] = JustLevelUI.FestiveMakePresent(giftBar, "BOTTOMLEFT", 8, 2, 0.72, 0.16, 0.2)
+    festive.presents[2] = JustLevelUI.FestiveMakePresent(giftBar, "BOTTOMRIGHT", -8, 2, 0.18, 0.48, 0.28)
+    festive.presents[3] = JustLevelUI.FestiveMakePresent(giftBar, "BOTTOMLEFT", 22, 2, 0.18, 0.48, 0.28)
+
+    -- Snowflakes are tiny soft squares. Positions live on the flake table so the
+    -- tick never allocates. Snowy Xmas alone shows this layer.
+    for i = 1, festive.flakeCount do
+        local flake = snow:CreateTexture(nil, "BACKGROUND")
+        local size = 2 + (i % 3)
+        flake:SetSize(size, size)
+        JustLevelUI.FillSwatch(flake, 0.92, 0.95, 1, 0.28 + (i % 4) * 0.07)
+        festive.flakes[i] = {
+            tex = flake,
+            x = (i * 37) % 220,
+            y = (i * 53) % 180,
+            speed = 16 + (i % 5) * 5,
+            drift = 5 + (i % 4) * 2.5,
+            phase = i * 1.17,
+            size = size,
+        }
+        flake:SetPoint("TOPLEFT", snow, "TOPLEFT", festive.flakes[i].x, -festive.flakes[i].y)
+    end
+
+    host:Hide()
+    return host
+end
+
+function JustLevelUI.FestiveLayoutLights()
+    local festive = card.festive
+    local lightBar = festive.lightBar
+    if not lightBar then
+        return
+    end
+    local width = lightBar:GetWidth() or 240
+    if width < 40 then
+        width = 240
+    end
+    local count = festive.lightCount
+    for i = 1, count do
+        local light = festive.lights[i]
+        if light and light.tex then
+            light.tex:ClearAllPoints()
+            light.tex:SetPoint("LEFT", lightBar, "LEFT", 8 + light.frac * (width - 16) - 2.5, 0)
+        end
+    end
+end
+
+function JustLevelUI.FestiveResetFlake(flake, width, height, fromTop)
+    if width < 40 then
+        width = 240
+    end
+    if height < 40 then
+        height = 180
+    end
+    flake.x = (flake.x * 1.7 + flake.phase * 13) % (width - 4)
+    if fromTop then
+        flake.y = -flake.size
+    else
+        flake.y = (flake.y * 1.3 + flake.phase * 29) % height
+    end
+end
+
+function JustLevelUI.TickFestive(_, delta)
+    local festive = card.festive
+    if not festive.mode or not festive.host or not festive.host:IsShown() then
+        return
+    end
+    if not pane or (pane.IsShown and not pane:IsShown()) then
+        return
+    end
+    delta = delta or 0
+    if delta < 0 then
+        delta = 0
+    elseif delta > 0.1 then
+        -- A hitch should not teleport flakes across the pane.
+        delta = 0.1
+    end
+    festive.clock = festive.clock + delta
+    local clock = festive.clock
+    if type(GetTime) == "function" then
+        clock = GetTime()
+    end
+
+    for i = 1, festive.lightCount do
+        local light = festive.lights[i]
+        if light and light.tex then
+            local wave = 0.5 + 0.5 * math.sin(clock * light.speed + light.phase)
+            local alpha = 0.28 + 0.55 * wave
+            JustLevelUI.FillSwatch(light.tex, light.r, light.g, light.b, alpha)
+        end
+    end
+
+    if festive.mode ~= "snowyxmas" or not festive.snow or not festive.snow:IsShown() then
+        return
+    end
+    local width = festive.snow:GetWidth() or 240
+    local height = festive.snow:GetHeight() or 180
+    for i = 1, festive.flakeCount do
+        local flake = festive.flakes[i]
+        if flake and flake.tex then
+            flake.y = flake.y + flake.speed * delta
+            flake.x = flake.x + math.sin(clock * 0.9 + flake.phase) * flake.drift * delta
+            if flake.y > height + flake.size then
+                JustLevelUI.FestiveResetFlake(flake, width, height, true)
+            elseif flake.x < -4 then
+                flake.x = width - 4
+            elseif flake.x > width then
+                flake.x = -2
+            end
+            flake.tex:ClearAllPoints()
+            flake.tex:SetPoint("TOPLEFT", festive.snow, "TOPLEFT", flake.x, -flake.y)
+        end
+    end
+end
+
+function JustLevelUI.SyncFestiveTheme()
+    local mode = JustLevelUI.FestiveMode(themeKey())
+    local festive = card.festive
+    local previous = festive.mode
+    if not mode then
+        festive.mode = nil
+        if festive.host then
+            festive.host:Hide()
+            festive.host:SetScript("OnUpdate", nil)
+        end
+        if festive.snow then
+            festive.snow:Hide()
+        end
+        return
+    end
+    if type(CreateFrame) ~= "function" or not pane then
+        festive.mode = mode
+        return
+    end
+    local host = JustLevelUI.FestiveEnsureHost()
+    if not host then
+        festive.mode = mode
+        return
+    end
+    festive.mode = mode
+    local base = pane:GetFrameLevel() or 0
+    host:SetFrameLevel(base)
+    if festive.snow then
+        festive.snow:SetFrameLevel(base)
+    end
+    if festive.lightBar then
+        festive.lightBar:SetFrameLevel(base + 8)
+    end
+    if festive.giftBar then
+        festive.giftBar:SetFrameLevel(base + 8)
+    end
+    host:Show()
+    JustLevelUI.FestiveLayoutLights()
+    if mode == "snowyxmas" and festive.snow then
+        if previous ~= "snowyxmas" then
+            local width = festive.snow:GetWidth() or 240
+            local height = festive.snow:GetHeight() or 180
+            for i = 1, festive.flakeCount do
+                local flake = festive.flakes[i]
+                if flake then
+                    JustLevelUI.FestiveResetFlake(flake, width, height, false)
+                    if flake.tex then
+                        flake.tex:ClearAllPoints()
+                        flake.tex:SetPoint("TOPLEFT", festive.snow, "TOPLEFT", flake.x, -flake.y)
+                        flake.tex:Show()
+                    end
+                end
+            end
+        end
+        festive.snow:Show()
+    elseif festive.snow then
+        festive.snow:Hide()
+    end
+    host:SetScript("OnUpdate", JustLevelUI.TickFestive)
 end
 
 -- Quest-log task name. When showLevel is on and the step has a level, append
@@ -4832,6 +5125,9 @@ function JustLevelUI.ApplyTheme()
     if JustLevelUI.PaintTargetFonts then
         JustLevelUI.PaintTargetFonts()
     end
+    if JustLevelUI.SyncFestiveTheme then
+        JustLevelUI.SyncFestiveTheme()
+    end
 end
 
 local function wireSecureClick(button)
@@ -6469,10 +6765,17 @@ function JustLevelUI.Init(saved, callbacks)
         if tabButtons.drag.active or tabButtons.drag.reclick then
             tabButtons.drag.stop()
         end
+        local festive = card.festive
+        if festive.host then
+            festive.host:SetScript("OnUpdate", nil)
+        end
     end)
     pane:SetScript("OnShow", function()
         if paneDrag.pending and combatLocked() then
             paneDrag.showOutline(paneDrag.left, paneDrag.bottom, paneDrag.width, paneDrag.height)
+        end
+        if JustLevelUI.SyncFestiveTheme then
+            JustLevelUI.SyncFestiveTheme()
         end
     end)
     pane:SetFrameStrata("MEDIUM")
@@ -6543,6 +6846,9 @@ function JustLevelUI.Init(saved, callbacks)
         layout()
         if refreshTabs then
             refreshTabs()
+        end
+        if JustLevelUI.FestiveLayoutLights then
+            JustLevelUI.FestiveLayoutLights()
         end
     end)
     applyPaneSize()
@@ -7915,7 +8221,7 @@ do
             JustLevelUI.ApplyTheme()
         end)
         themeChoiceRefresh = themeRow.Refresh
-        local themeHint = hintUnder(themeRow, "Colors the open tab, its close mark, and the + , gear, and close buttons at the top of the quest log. The Targets window uses it for the title and the names. Class colors are free picks; you are not locked to your own class.", 0, -2)
+        local themeHint = hintUnder(themeRow, "Colors the open tab, its close mark, and the + , gear, and close buttons at the top of the quest log. The Targets window uses it for the title and the names. Class colors are free picks; you are not locked to your own class. Xmas adds soft lights and presents; Snowy Xmas adds a light snowfall behind the log.", 0, -2)
 
         local levelCheck = placeCheck(themeHint, "Show quest level on tasks", "showQuestLevel", -8, CHECK_NUDGE)
         local levelHint = hintUnder(levelCheck, "Appends the quest level in parentheses after each task name, like Gather Boar Meat (5). An elite quest adds a plus, like The Legend of Stalvan (19)+.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
