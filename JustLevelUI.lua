@@ -1270,7 +1270,16 @@ local function showSideArrow(arrow, side, visible)
     paintChrome(arrow, overflowSide == side)
 end
 
+function card.hideMenuMark()
+    local mark = card.menuMark
+    if mark then
+        mark:Hide()
+        mark.anchor = nil
+    end
+end
+
 local function hideQuestMenu()
+    card.hideMenuMark()
     if questMenu then
         questMenu:Hide()
     end
@@ -4777,6 +4786,13 @@ function JustLevelUI.ApplyTheme()
             paintChrome(rightArrow, overflowSide == "right")
         end
     end
+    local menuMark = card.menuMark
+    if menuMark and menuMark.text then
+        menuMark.text:SetTextColor(r, g, b)
+        if menuMark:IsShown() then
+            paint(menuMark, 0.14, 0.12, 0.08, 0.95)
+        end
+    end
     if refreshTabs then
         refreshTabs()
     end
@@ -6073,6 +6089,53 @@ function JustLevelUI.ShowDebugCopy(text)
     end
 end
 
+-- Small chrome arrow on the pane that points at the right-clicked card.
+-- Methods hang off `card` so this file stays under Lua's local limit.
+function card.ensureMenuMark()
+    local mark = card.menuMark
+    if mark then
+        return mark
+    end
+    if not pane then
+        return nil
+    end
+    mark = CreateFrame("Frame", "JustLevelQuestMenuMark", pane, "BackdropTemplate")
+    mark:SetSize(14, 18)
+    paint(mark, 0.14, 0.12, 0.08, 0.95)
+    mark.text = mark:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    mark.text:SetPoint("CENTER", 0, 1)
+    mark.text:SetText(">")
+    local r, g, b = chromeColor()
+    mark.text:SetTextColor(r, g, b)
+    mark:EnableMouse(false)
+    mark:SetFrameLevel((pane:GetFrameLevel() or 0) + 40)
+    mark:Hide()
+    if JustLevelGamepad and JustLevelGamepad.Ignore then
+        JustLevelGamepad.Ignore(mark)
+    end
+    card.menuMark = mark
+    return mark
+end
+
+function card.showMenuMark(anchor)
+    card.hideMenuMark()
+    if not (anchor and pane and pane:IsShown()) then
+        return
+    end
+    local mark = card.ensureMenuMark()
+    if not mark then
+        return
+    end
+    local r, g, b = chromeColor()
+    mark.text:SetTextColor(r, g, b)
+    paint(mark, 0.14, 0.12, 0.08, 0.95)
+    mark:ClearAllPoints()
+    -- Sit just left of the card and point into it, clear of the menu on the right.
+    mark:SetPoint("RIGHT", anchor, "LEFT", -1, 0)
+    mark.anchor = anchor
+    mark:Show()
+end
+
 local function ensureQuestMenu()
     if questMenu then
         return
@@ -6093,6 +6156,7 @@ local function ensureQuestMenu()
     paint(questMenu, 0.07, 0.07, 0.08, 0.96)
     questMenu:Hide()
     questMenu:SetScript("OnHide", function()
+        card.hideMenuMark()
         if questCatcher then
             questCatcher:Hide()
         end
@@ -6240,6 +6304,7 @@ openQuestMenu = function(step, anchor)
         end
         questMenu:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / scale, y / scale)
     end
+    card.showMenuMark(anchor)
     questMenu:Show()
 end
 

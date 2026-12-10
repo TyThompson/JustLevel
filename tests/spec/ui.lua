@@ -298,4 +298,8 @@ do
     uiFile:close()
     check("the quest item button has a cooldown frame", ui:find('CreateFrame("Cooldown", "JustLevelItemButtonCooldown"', 1, true) ~= nil)
     check("the quest item cooldown watches item cooldown events", ui:find('"BAG_UPDATE_COOLDOWN"', 1, true) ~= nil)
+    check("the quest menu paints a mark on the pane", ui:find('CreateFrame("Frame", "JustLevelQuestMenuMark"', 1, true) ~= nil)
+    check("the quest menu mark points at the clicked card", ui:find('mark:SetPoint("RIGHT", anchor, "LEFT", -1, 0)', 1, true) ~= nil)
+    check("closing the quest menu hides its mark", ui:find("card.hideMenuMark()", 1, true) ~= nil)
+    check("opening the quest menu shows its mark", ui:find("card.showMenuMark(anchor)", 1, true) ~= nil)
 end
