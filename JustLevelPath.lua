@@ -10,11 +10,13 @@ local CHOICES = {
     {
         id = "spf",
         label = "Shortest Path Forever",
+        folders = { "ShortestPathForever" },
         aliases = { "spf", "shortest", "shortestpath", "forever", "shortest path", "shortest path forever" },
     },
     {
         id = "easyfind",
         label = "EasyFind",
+        folders = { "EasyFind", "EasyFind_GPS" },
         aliases = { "easyfind", "easy", "gps", "easyfind gps" },
     },
 }
@@ -75,6 +77,62 @@ function JustLevelPath.MenuLabel(id, ready)
         return label .. " (not installed)"
     end
     return label
+end
+
+local function addonInfo(folder)
+    local getInfo = (C_AddOns and C_AddOns.GetAddOnInfo) or GetAddOnInfo
+    if type(getInfo) ~= "function" then
+        return nil
+    end
+    local name, title, notes, loadable, reason = getInfo(folder)
+    return name, title, notes, loadable, reason
+end
+
+local function addonLoaded(folder)
+    local isLoaded = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
+    if type(isLoaded) ~= "function" then
+        return false
+    end
+    local ok, loaded = pcall(isLoaded, folder)
+    return ok and loaded and true or false
+end
+
+local function addonExists(folder)
+    local exists = C_AddOns and C_AddOns.DoesAddOnExist
+    if type(exists) == "function" then
+        local ok, value = pcall(exists, folder)
+        if ok then
+            return value and true or false
+        end
+    end
+    local name, title, _, _, reason = addonInfo(folder)
+    if reason == "MISSING" then
+        return false
+    end
+    if type(name) == "string" and name ~= "" then
+        return true
+    end
+    if type(title) == "string" and title ~= "" then
+        return true
+    end
+    return false
+end
+
+-- True when the folder is on disk. Disabled-but-installed stays true; Ready
+-- still needs the addon loaded for routing.
+function JustLevelPath.Installed(id)
+    local choice = JustLevelPath.ByName(id)
+    local folders = choice and choice.folders
+    if type(folders) ~= "table" then
+        return false
+    end
+    for i = 1, #folders do
+        local folder = folders[i]
+        if addonLoaded(folder) or addonExists(folder) then
+            return true
+        end
+    end
+    return false
 end
 
 function JustLevelPath.Next(id)

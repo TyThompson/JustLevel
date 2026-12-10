@@ -15,6 +15,54 @@ check("an installed pathing addon is named plain", JustLevelPath.MenuLabel("spf"
 check("missing easyfind names easyfind", JustLevelPath.MissingText("easyfind") == "no EasyFind")
 check("missing shortest path names shortest path", JustLevelPath.MissingText("spf") == "no Shortest Path")
 check("nothing is ready until an addon is there", JustLevelPath.Ready("spf") == false and JustLevelPath.Ready("easyfind") == false)
+check("nothing is installed until GetAddOnInfo says so", JustLevelPath.Installed("spf") == false and JustLevelPath.Installed("easyfind") == false)
+
+do
+    local previousInfo, previousLoaded, previousExists = GetAddOnInfo, IsAddOnLoaded, C_AddOns
+    GetAddOnInfo = function(name)
+        if name == "ShortestPathForever" then
+            return "ShortestPathForever", "Shortest Path Forever", "", true, "DISABLED"
+        end
+        return name, "", "", false, "MISSING"
+    end
+    IsAddOnLoaded = function()
+        return false
+    end
+    C_AddOns = nil
+    check("a disabled pathing addon still counts as installed", JustLevelPath.Installed("spf") == true)
+    check("a missing folder is not installed", JustLevelPath.Installed("easyfind") == false)
+    GetAddOnInfo = function(name)
+        if name == "EasyFind" then
+            return "EasyFind", "EasyFind", "", true, nil
+        end
+        return name, "", "", false, "MISSING"
+    end
+    check("easyfind is installed from its folder", JustLevelPath.Installed("easyfind") == true)
+    GetAddOnInfo = function()
+        return nil, nil, nil, false, "MISSING"
+    end
+    IsAddOnLoaded = function(name)
+        return name == "ShortestPathForever"
+    end
+    check("a loaded pathing addon counts as installed", JustLevelPath.Installed("spf") == true)
+    GetAddOnInfo = previousInfo
+    IsAddOnLoaded = previousLoaded
+    C_AddOns = previousExists
+end
+
+do
+    local uiFile = io.open("JustLevelUI.lua", "r")
+    local ui = uiFile:read("*a")
+    uiFile:close()
+    check("pathing options ask whether the addon is installed",
+        ui:find("JustLevelPath.Installed(opt.id)", 1, true) ~= nil
+            and ui:find("muted = not installed", 1, true) ~= nil)
+    check("pathing options grey the closed dropdown for a missing addon",
+        ui:find("setDropdownMuted(dropdown, currentMuted())", 1, true) ~= nil)
+    check("pathing options grey missing rows in the open menu",
+        ui:find('info.colorCode = "|cff8c8c8c"', 1, true) ~= nil
+            and ui:find("paintMutedLabel(menuButton)", 1, true) ~= nil)
+end
 
 ShortestPathForever = {
     API = {
