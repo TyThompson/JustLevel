@@ -502,9 +502,17 @@ local function checkPublishYield()
         dataText:find("JustLevelFilter.SliceLoadOver", 1, true) ~= nil
         and dataText:find("Work-unit caps stop checking pickups", 1, true) ~= nil
         and dataText:find("JustLevelFilter.ResetSliceLoad", 1, true) ~= nil
-        and JustLevelFilter.SLICE_GIVER_CAP == 2
-        and JustLevelFilter.SLICE_CLOSEST_CAP == 4
+        and JustLevelFilter.SLICE_GIVER_CAP == 1
+        and JustLevelFilter.SLICE_CLOSEST_CAP == 1
+        and JustLevelFilter.SLICE_YARDS_CAP == 2
         and JustLevelFilter.SLICE_SPAWNS_CAP == 48)
+    check("giverStep ticks again after noting so the giver cap yields before the expand",
+        dataText:find("note this expand, then tick again so a one-giver", 1, true) ~= nil
+        and dataText:find("JustLevelFilter.NoteTickWork(\"giverStep\", 1)", 1, true) ~= nil)
+    check("mid-scan rebuilds skip arrow aim when the slice is already over budget",
+        mainText:find("billed arrow aim and bag starters to \"reading the quest log\"", 1, true) ~= nil
+        and mainText:find("not overBudget and not unchanged and JustLevelArrow", 1, true) ~= nil
+        and mainText:find("not overBudget and considerHeldStarter", 1, true) ~= nil)
     check("the item-start index yields around GetAllIds",
         dataText:find("GetAllIds is one Questie call with no internal yield", 1, true) ~= nil
         and select(2, dataText:find("onStep()", dataText:find("GetAllIds is one Questie call", 1, true)))
@@ -630,7 +638,8 @@ local function checkPublishYield()
         dataText:find("prefer = JustLevelFilter.MapLine(originMap)", 1, true) ~= nil
         and dataText:find("Bandarion Keep and other nested micros", 1, true) ~= nil)
     check("giverStep yields before another expand",
-        dataText:find("Yield before another giver expand when the slice is already on budget", 1, true) ~= nil)
+        dataText:find("Yield before another giver expand when the slice is already on budget", 1, true) ~= nil
+        and dataText:find("stacked two cold expands", 1, true) ~= nil)
     check("closest place yields before measuring each candidate",
         JustLevelFilter.ClosestPlace ~= nil
         and (function()
@@ -662,7 +671,7 @@ local function checkPublishYield()
             return calls == 0 and pick and pick.x == 0.22
         end)())
     check("closest place caps off-map World/Yards reads",
-        JustLevelFilter.CLOSEST_YARDS_CAP == 8
+        JustLevelFilter.CLOSEST_YARDS_CAP == 2
         and (function()
             local calls = 0
             local previous = JustLevelTravel.Yards
@@ -677,6 +686,30 @@ local function checkPublishYield()
             local pick = JustLevelFilter.ClosestPlace(places, { map = 1420, x = 0.2, y = 0.2 })
             JustLevelTravel.Yards = previous
             return calls == JustLevelFilter.CLOSEST_YARDS_CAP and pick and pick.x == 0.01
+        end)())
+    check("closest place ticks after each off-map Yards read",
+        (function()
+            local ticks = 0
+            local previous = JustLevelTravel.Yards
+            JustLevelTravel.Yards = function(from, to)
+                return (to.x or 0) * 1000
+            end
+            JustLevelFilter.ResetSliceLoad()
+            JustLevelFilter.BeginTickWork()
+            local places = {
+                { map = 1415, x = 0.1, y = 0.5 },
+                { map = 1415, x = 0.2, y = 0.5 },
+                { map = 1415, x = 0.3, y = 0.5 },
+            }
+            JustLevelFilter.ClosestPlace(places, { map = 1420, x = 0.2, y = 0.2 }, function()
+                ticks = ticks + 1
+            end)
+            local yards = JustLevelFilter.tickWork.yards
+            JustLevelFilter.EndTickWork()
+            JustLevelTravel.Yards = previous
+            -- Opening tick + before each of 3 candidates + after each of 2 Yards.
+            return ticks == 1 + #places + JustLevelFilter.CLOSEST_YARDS_CAP
+                and yards == JustLevelFilter.CLOSEST_YARDS_CAP
         end)())
     check("a finished score yields while preparing camps", mainText:find('"preparing camps"', 1, true) ~= nil)
     check("a finished score yields while showing the list", mainText:find('"showing the list"', 1, true) ~= nil)

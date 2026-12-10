@@ -511,13 +511,15 @@ JustLevelFilter.BeginTickWork()
 JustLevelFilter.NoteTickWork("getAllIds", 1)
 JustLevelFilter.NoteTickWork("giverStep", 2)
 JustLevelFilter.NoteTickWork("closest", 4)
+JustLevelFilter.NoteTickWork("yards", 2)
 JustLevelFilter.NoteTickWork("spawns", 9)
 JustLevelFilter.NoteTickWork("matrix", 3)
 check("tick work names the hot helpers",
-    JustLevelFilter.TickWorkLine() == "Last tick work: GetAllIds×1, giverStep×2, ClosestPlace×4, spawns×9, matrix×3")
+    JustLevelFilter.TickWorkLine() == "Last tick work: GetAllIds×1, giverStep×2, ClosestPlace×4, yards×2, spawns×9, matrix×3")
 check("slice load tracks helpers with debug off or on",
     JustLevelFilter.sliceLoad.giverStep == 2
     and JustLevelFilter.sliceLoad.closest == 4
+    and JustLevelFilter.sliceLoad.yards == 2
     and JustLevelFilter.sliceLoad.spawns == 9
     and JustLevelFilter.sliceLoad.matrix == 3)
 JustLevelFilter.EndTickWork()
@@ -525,6 +527,12 @@ check("tick work stays quiet while counters are off", JustLevelFilter.TickWorkLi
 JustLevelFilter.ResetSliceLoad()
 JustLevelFilter.NoteTickWork("giverStep", JustLevelFilter.SLICE_GIVER_CAP)
 check("slice load is over after the giver cap", JustLevelFilter.SliceLoadOver() == true)
+JustLevelFilter.ResetSliceLoad()
+JustLevelFilter.NoteTickWork("closest", JustLevelFilter.SLICE_CLOSEST_CAP)
+check("slice load is over after the closest cap", JustLevelFilter.SliceLoadOver() == true)
+JustLevelFilter.ResetSliceLoad()
+JustLevelFilter.NoteTickWork("yards", JustLevelFilter.SLICE_YARDS_CAP)
+check("slice load is over after the yards cap", JustLevelFilter.SliceLoadOver() == true)
 JustLevelFilter.ResetSliceLoad()
 JustLevelFilter.NoteTickWork("spawns", JustLevelFilter.SLICE_SPAWNS_CAP)
 check("slice load is over after the spawns cap", JustLevelFilter.SliceLoadOver() == true)
@@ -581,11 +589,17 @@ check("tick work stays under the Data local budget",
     filterText:find("Hung on the filter table so", 1, true) ~= nil
     and filterText:find("JustLevelFilter.tickWork = JustLevelFilter.tickWork or", 1, true) ~= nil)
 check("slice load caps keep checking pickups near the frame budget",
-    filterText:find("JustLevelFilter.SLICE_GIVER_CAP = 2", 1, true) ~= nil
+    filterText:find("JustLevelFilter.SLICE_GIVER_CAP = 1", 1, true) ~= nil
+    and filterText:find("JustLevelFilter.SLICE_CLOSEST_CAP = 1", 1, true) ~= nil
+    and filterText:find("JustLevelFilter.SLICE_YARDS_CAP = 2", 1, true) ~= nil
     and filterText:find("JustLevelFilter.SLICE_MATRIX_CAP = 4", 1, true) ~= nil
     and filterText:find("function JustLevelFilter.SliceLoadOver", 1, true) ~= nil
     and filterText:find("function JustLevelFilter.ResetSliceLoad", 1, true) ~= nil
     and dataTickText:find("JustLevelFilter.SliceLoadOver()", 1, true) ~= nil)
+check("closest place counts off-map Yards in tick work",
+    filterText:find('JustLevelFilter.NoteTickWork("yards", 1)', 1, true) ~= nil
+    and filterText:find('add("yards", work.yards)', 1, true) ~= nil
+    and JustLevelFilter.CLOSEST_YARDS_CAP == 2)
 local openAt = debugText:find("function JustLevel.OpenDebugDump(id)", 1, true)
 local openEnd = openAt and debugText:find("\nend\n\n-- The chat link", openAt, true)
 local openBody = openAt and openEnd and debugText:sub(openAt, openEnd)
