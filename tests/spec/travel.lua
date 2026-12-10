@@ -419,6 +419,11 @@ local function checkPublishYield()
         and dataText:find("logPlan(questId, name, level, isReady(info, questId) or objectivesDone(questId), index, tick)", 1, true) ~= nil
         and dataText:find("objectiveSteps(questId, name, level, origin, logIndex, onStep)", 1, true) ~= nil
         and dataText:find("giverStep(questId, name, level, \"turnin\", origin, onStep)", 1, true) ~= nil)
+    check("checking pickups yields inside addPickup",
+        dataText:find('job.scanNote = "checking pickups"', 1, true) ~= nil
+        and dataText:find("addPickup(questId, name, level, tick)", 1, true) ~= nil
+        and dataText:find("giverStep(questId, name, level, \"pickup\", origin, onStep)", 1, true) ~= nil
+        and dataText:find("giverStep(questId, name, level, \"pickup\", origin, tick)", 1, true) ~= nil)
     check("placing pickups yields inside fleshPickup",
         dataText:find('job.scanNote = "placing pickups"', 1, true) ~= nil
         and dataText:find("fleshPickup(stub, origin, questXp(stub.questId, stub.level, playerLevel), tick)", 1, true) ~= nil
