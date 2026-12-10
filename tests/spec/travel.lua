@@ -414,6 +414,22 @@ local function checkPublishYield()
         JustLevelFilter.FRAME_BUDGET_MS == 4
         and dataText:find("job.budget or JustLevelFilter.FRAME_BUDGET_MS or 4", 1, true) ~= nil
         and dataText:find("job.spliceBudget or JustLevelFilter.FRAME_BUDGET_MS or 4", 1, true) ~= nil)
+    local filterFile = io.open("JustLevelFilter.lua", "r")
+    local filterText = filterFile:read("*a")
+    filterFile:close()
+    local travelFile = io.open("JustLevelTravel.lua", "r")
+    local travelText = travelFile:read("*a")
+    travelFile:close()
+    check("matrix scoring yields before another travel hop",
+        JustLevelFilter.SLICE_MATRIX_CAP == 4
+        and filterText:find("Yield before another hop when this slice is already on budget", 1, true) ~= nil
+        and filterText:find("JustLevelFilter.NoteTickWork(\"matrix\", 1)", 1, true) ~= nil
+        and dataText:find("Matrix shares the same slice clock", 1, true) ~= nil
+        and dataText:find("continueBest(job, shareStarted)", 1, true) ~= nil)
+    check("travel matrix boat yards are amortized per pin",
+        travelText:find("Boat edges and per-pin dock yards are reused across the travel matrix", 1, true) ~= nil
+        and travelText:find("local function boatCached(from, to)", 1, true) ~= nil
+        and travelText:find("Same-map pins stay on foot or flight", 1, true) ~= nil)
     check("reading the quest log yields inside logPlan",
         dataText:find('job.scanNote = "reading the quest log"', 1, true) ~= nil
         and dataText:find("logPlan(questId, name, level, isReady(info, questId) or objectivesDone(questId), index, tick)", 1, true) ~= nil
