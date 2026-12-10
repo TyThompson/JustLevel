@@ -559,9 +559,15 @@ local function checkPublishYield()
         dataText:find("local function ensureItemStarts(onStep)", 1, true) ~= nil
         and dataText:find("pcall(item.GetAllIds)", 1, true) ~= nil
         and dataText:find("Checking pickups no longer builds this", 1, true) ~= nil)
-    check("choosePlace prefers the parent zone before the world pool",
+    check("choosePlace prefers the zone map line before the world pool",
         dataText:find("parentPool", 1, true) ~= nil
-        and dataText:find("City maps such as Undercity then prefer the parent zone", 1, true) ~= nil)
+        and dataText:find("JustLevelFilter.MapLine(originMap)", 1, true) ~= nil
+        and dataText:find("nested keeps such as Bandarion Keep", 1, true) ~= nil)
+    check("spawn prefer uses the zone map line",
+        dataText:find("prefer = JustLevelFilter.MapLine(originMap)", 1, true) ~= nil
+        and dataText:find("Bandarion Keep and other nested micros", 1, true) ~= nil)
+    check("giverStep yields before another expand",
+        dataText:find("Yield before another giver expand when the slice is already on budget", 1, true) ~= nil)
     check("closest place yields before measuring each candidate",
         JustLevelFilter.ClosestPlace ~= nil
         and (function()
@@ -574,7 +580,8 @@ local function checkPublishYield()
             local pick = JustLevelFilter.ClosestPlace(places, { map = 1420, x = 0.21, y = 0.21 }, function()
                 order[#order + 1] = "tick"
             end)
-            return #order == #places and order[1] == "tick" and pick and pick.x == 0.2
+            -- One tick before the scan, then one before each candidate.
+            return #order == #places + 1 and order[1] == "tick" and pick and pick.x == 0.2
         end)())
     check("closest place keeps same-map pins in map space",
         (function()
@@ -590,6 +597,23 @@ local function checkPublishYield()
             }, { map = 1420, x = 0.21, y = 0.21 })
             JustLevelTravel.Yards = previous
             return calls == 0 and pick and pick.x == 0.22
+        end)())
+    check("closest place caps off-map World/Yards reads",
+        JustLevelFilter.CLOSEST_YARDS_CAP == 8
+        and (function()
+            local calls = 0
+            local previous = JustLevelTravel.Yards
+            JustLevelTravel.Yards = function(from, to)
+                calls = calls + 1
+                return (to.x or 0) * 1000
+            end
+            local places = {}
+            for i = 1, 20 do
+                places[i] = { map = 1415, x = 0.01 * i, y = 0.5 }
+            end
+            local pick = JustLevelFilter.ClosestPlace(places, { map = 1420, x = 0.2, y = 0.2 })
+            JustLevelTravel.Yards = previous
+            return calls == JustLevelFilter.CLOSEST_YARDS_CAP and pick and pick.x == 0.01
         end)())
     check("a finished score yields while preparing camps", mainText:find('"preparing camps"', 1, true) ~= nil)
     check("a finished score yields while showing the list", mainText:find('"showing the list"', 1, true) ~= nil)

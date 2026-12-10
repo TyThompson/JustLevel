@@ -841,12 +841,10 @@ function JustLevelData.SpawnsFor(kind, id, onStep, origin)
     end
     local prefer
     local originMap = origin and origin.map
-    if originMap then
-        prefer = { [originMap] = true }
-        local parent = JustLevelFilter.MapParent and JustLevelFilter.MapParent(originMap)
-        if parent then
-            prefer[parent] = true
-        end
+    if originMap and JustLevelFilter.MapLine then
+        -- Bandarion Keep and other nested micros need the whole line up to the
+        -- zone, not only MapParent once, or prefer misses Tirisfal pins.
+        prefer = JustLevelFilter.MapLine(originMap)
         local localFound = placesFromSpawns(raw, onStep, prefer)
         if #localFound > 0 then
             -- Local pins are enough to rank a pickup. Leave the full world
@@ -873,13 +871,14 @@ end
 -- pickup placement cannot spend the whole frame budget alone.
 -- Same-map outdoor pins are preferred so a world-wide spawn list is not
 -- measured with Travel.Yards when a local pin exists (comparable scores only).
--- City maps such as Undercity then prefer the parent zone before the world pool.
+-- City maps such as Undercity, and nested keeps such as Bandarion Keep, then
+-- prefer the zone line (MapLine) before the world pool.
 local function choosePlace(places, origin, onStep)
     local outdoor = {}
     local sameMap = {}
     local parentPool = {}
     local originMap = origin and origin.map
-    local parentMap = originMap and JustLevelFilter.MapParent and JustLevelFilter.MapParent(originMap)
+    local near = originMap and JustLevelFilter.MapLine and JustLevelFilter.MapLine(originMap) or nil
     for i = 1, #places do
         if type(onStep) == "function" then
             onStep()
@@ -889,10 +888,13 @@ local function choosePlace(places, origin, onStep)
             outdoor[#outdoor + 1] = place
             if originMap and place.map == originMap then
                 sameMap[#sameMap + 1] = place
-            elseif parentMap and place.map == parentMap then
+            elseif near and near[place.map] then
                 parentPool[#parentPool + 1] = place
-            elseif originMap and JustLevelFilter.MapParent and JustLevelFilter.MapParent(place.map) == originMap then
-                parentPool[#parentPool + 1] = place
+            elseif near and JustLevelFilter.MapParent then
+                local parent = JustLevelFilter.MapParent(place.map)
+                if parent and near[parent] then
+                    parentPool[#parentPool + 1] = place
+                end
             end
         end
     end
@@ -2243,6 +2245,11 @@ local function objectiveSteps(questId, name, level, origin, logIndex, onStep)
 end
 
 local function giverStep(questId, name, level, role, origin, onStep)
+    -- Yield before another giver expand when the slice is already on budget.
+    -- Bandarion Keep turn-ins were stacking ClosestPlace/Yards under the log note.
+    if type(onStep) == "function" then
+        onStep()
+    end
     JustLevelFilter.NoteTickWork("giverStep", 1)
     local places, targets = giverPlaces(questId, role, onStep, origin)
     local who = targets[1] and targets[1].name
