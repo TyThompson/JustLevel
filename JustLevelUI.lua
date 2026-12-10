@@ -1117,6 +1117,10 @@ function JustLevelUI.FestiveEnsureHost()
     host:SetAllPoints(pane)
     host:SetFrameLevel(base)
     host:EnableMouse(false)
+    -- Keep Santa's loop (and snow/lights) inside the quest pane on every theme.
+    if host.SetClipsChildren then
+        host:SetClipsChildren(true)
+    end
     festive.host = host
 
     local snow = CreateFrame("Frame", "JustLevelFestiveSnow", host)
