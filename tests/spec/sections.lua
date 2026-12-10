@@ -834,6 +834,7 @@ check("festive lights hang from a cord with sockets", (function()
         and ui:find("math.sin(light.frac * math.pi)", 1, true) ~= nil
         and ui:find("Happy Holidays!", 1, true) ~= nil
         and ui:find("FestiveSampleShake", 1, true) ~= nil
+        and ui:find('CreateFrame("Frame", "JustLevelFestiveMarquee", lightBar)', 1, true) ~= nil
 end)())
 check("festive gifts sit under a centered tree", (function()
     local uiFile = io.open("JustLevelUI.lua", "r")
@@ -842,6 +843,31 @@ check("festive gifts sit under a centered tree", (function()
     return ui:find('FestiveMakeTree(giftBar, 0, 2)', 1, true) ~= nil
         and ui:find('FestiveMakePresent(giftBar, "BOTTOM", -22, 2', 1, true) ~= nil
         and ui:find('FestiveMakePresent(giftBar, "BOTTOM", 18, 2', 1, true) ~= nil
+end)())
+check("santa sleigh sits under the leveling tab", (function()
+    local uiFile = io.open("JustLevelUI.lua", "r")
+    local ui = uiFile:read("*a")
+    uiFile:close()
+    return ui:find("JustLevelUI.FestiveMakeSanta", 1, true) ~= nil
+        and ui:find('guideId == "dynamic"', 1, true) ~= nil
+        and ui:find("FestiveLayoutSanta", 1, true) ~= nil
+end)())
+check("the guide subtitle stays cleared for every theme", (function()
+    local uiFile = io.open("JustLevelUI.lua", "r")
+    local ui = uiFile:read("*a")
+    uiFile:close()
+    return ui:find("function JustLevelUI.ClearGuideSubtitle", 1, true) ~= nil
+        and ui:find("JustLevelUI.ClearGuideSubtitle()", 1, true) ~= nil
+        and not ui:find("pane.sub:SetText(sub)", 1, true)
+end)())
+check("plain quest top sits under the tabs", JustLevelUI.FestiveQuestTop() == -32)
+check("decor quest top leaves room for the holiday band", (function()
+    local uiFile = io.open("JustLevelUI.lua", "r")
+    local ui = uiFile:read("*a")
+    uiFile:close()
+    return ui:find("questTop = -54", 1, true) ~= nil
+        and ui:find("questTopPlain = -32", 1, true) ~= nil
+        and ui:find("holidayTop = -30", 1, true) ~= nil
 end)())
 local swatchTextures = {}
 local swatchPoint
