@@ -953,15 +953,23 @@ function JustLevelFlights.PaintSuggestion(steps)
     return showMark(pick)
 end
 
+local clockSec
+local clockText
+
 function JustLevelFlights.Clock(seconds)
     seconds = tonumber(seconds) or 0
     if seconds < 0 then
         seconds = 0
     end
     seconds = math.floor(seconds + 0.5)
+    if seconds == clockSec and clockText then
+        return clockText
+    end
+    clockSec = seconds
     local mins = math.floor(seconds / 60)
     local secs = seconds - mins * 60
-    return string.format("%02d:%02d", mins, secs)
+    clockText = string.format("%02d:%02d", mins, secs)
+    return clockText
 end
 
 local function taxiSpeed()
@@ -987,6 +995,14 @@ local function taxiPathsReady()
         and type(C_TaxiMap.GetTaxiPathWaypoints) == "function"
 end
 
+local pathKeyParts = { "", ":", "" }
+
+local function pathKey(fromId, toId)
+    pathKeyParts[1] = fromId
+    pathKeyParts[3] = toId
+    return table.concat(pathKeyParts)
+end
+
 local function loadPathIds()
     if pathIds then
         return pathIds
@@ -1009,8 +1025,8 @@ local function loadPathIds()
         if pathId == nil then
             pathId = path.id
         end
-        if fromId and toId and pathId ~= nil and index[fromId .. ":" .. toId] == nil then
-            index[fromId .. ":" .. toId] = pathId
+        if fromId and toId and pathId ~= nil and index[pathKey(fromId, toId)] == nil then
+            index[pathKey(fromId, toId)] = pathId
         end
     end
     if paths[1] ~= nil then
@@ -1055,23 +1071,38 @@ end
 -- Fraction of a path the gryphon has flown, from a world position.
 -- The straight line between the roosts is shorter, so half of that line
 -- is not half the flight.
-function JustLevelFlights.PathFraction(points, x, y)
-    x, y = tonumber(x), tonumber(y)
-    if not x or not y or type(points) ~= "table" then
-        return nil
+local fractionVerts = {}
+
+local function buildPathVerts(points, dest)
+    local n = 0
+    if type(points) ~= "table" then
+        return 0
     end
-    local verts = {}
     for i = 1, #points do
         local point = points[i]
         local vx = type(point) == "table" and tonumber(point.x) or nil
         local vy = type(point) == "table" and tonumber(point.y) or nil
         if vx and vy then
-            local prev = verts[#verts]
+            local prev = dest[n]
             if not prev or (vx - prev.x) ^ 2 + (vy - prev.y) ^ 2 > 0.01 then
-                verts[#verts + 1] = { x = vx, y = vy }
+                n = n + 1
+                local row = dest[n]
+                if not row then
+                    row = {}
+                    dest[n] = row
+                end
+                row.x = vx
+                row.y = vy
             end
         end
     end
+    for i = n + 1, #dest do
+        dest[i] = nil
+    end
+    return n
+end
+
+local function projectVerts(verts, x, y)
     if #verts < 2 then
         return nil
     end
@@ -1114,13 +1145,22 @@ function JustLevelFlights.PathFraction(points, x, y)
     return fraction, bestAlong, total, math.sqrt(bestDist)
 end
 
+function JustLevelFlights.PathFraction(points, x, y)
+    x, y = tonumber(x), tonumber(y)
+    if not x or not y or type(points) ~= "table" then
+        return nil
+    end
+    buildPathVerts(points, fractionVerts)
+    return projectVerts(fractionVerts, x, y)
+end
+
 local function pointsBetween(fromId, toId)
     local ids = loadPathIds()
     if not ids then
         return nil
     end
     pathPoints = pathPoints or {}
-    local key = fromId .. ":" .. toId
+    local key = pathKey(fromId, toId)
     local cached = pathPoints[key]
     if cached ~= nil then
         return cached or nil
@@ -1193,26 +1233,262 @@ function JustLevelFlights.RoutePoints(route)
     return points
 end
 
-function JustLevelFlights.FlightSeconds(fromNode, toNode)
+-- Seconds in the air, timed on the gryphon. The straight line is the wrong
+-- length once the path bends, and the flight back is not the flight out.
+-- A hop missing from here still uses the taxi path at taxi speed.
+-- Measured flight times, in seconds. Classic timings with Forever's own
+-- roosts folded in, from the InFlight taxi timer (MIT).
+local MEASURED_SECONDS = {
+    [2] = { [4] = 78, [5] = 113, [6] = 259, [7] = 343, [8] = 317, [12] = 116, [14] = 443, [16] = 450, [19] = 245, [43] = 508, [45] = 176, [66] = 506, [67] = 563, [71] = 157, [74] = 247, [3276] = 245 },
+    [4] = { [2] = 82, [5] = 130, [6] = 331, [7] = 414, [8] = 389, [12] = 97, [19] = 185, [45] = 186, [67] = 636, [71] = 191, [74] = 282 },
+    [5] = { [2] = 113, [4] = 133, [6] = 357, [7] = 441, [8] = 416, [12] = 60, [16] = 550, [19] = 228, [45] = 148, [66] = 484, [67] = 540, [71] = 61, [74] = 153, [3276] = 132 },
+    [6] = { [2] = 210, [4] = 274, [5] = 201, [7] = 128, [8] = 101, [12] = 260, [14] = 265, [16] = 253, [19] = 440, [43] = 298, [45] = 373, [66] = 294, [67] = 349, [71] = 173, [74] = 87, [3276] = 282 },
+    [7] = { [2] = 261, [4] = 324, [5] = 359, [6] = 89, [8] = 163, [12] = 362, [14] = 110, [16] = 113, [19] = 490, [43] = 176, [45] = 423, [66] = 186, [67] = 324, [71] = 221, [74] = 135 },
+    [8] = { [2] = 279, [4] = 342, [5] = 267, [6] = 109, [7] = 153, [12] = 380, [14] = 250, [16] = 164, [19] = 508, [43] = 234, [45] = 441, [66] = 285, [74] = 152 },
+    [10] = { [11] = 112, [13] = 74, [17] = 212, [18] = 863, [20] = 782, [21] = 471, [56] = 751, [68] = 299, [70] = 556, [75] = 526, [76] = 289 },
+    [11] = { [10] = 106, [13] = 141, [17] = 301, [18] = 880, [20] = 800, [21] = 488, [56] = 768, [68] = 261, [70] = 573, [75] = 543, [76] = 284, [3203] = 583 },
+    [12] = { [2] = 88, [4] = 93, [5] = 60, [6] = 333, [7] = 417, [8] = 391, [14] = 517, [16] = 524, [19] = 171, [43] = 582, [45] = 97, [66] = 544, [71] = 120, [74] = 212, [3276] = 191 },
+    [13] = { [10] = 74, [11] = 139, [17] = 118, [18] = 768, [20] = 688, [21] = 376, [56] = 656, [68] = 329, [70] = 462, [75] = 431, [76] = 195 },
+    [14] = { [2] = 367, [4] = 430, [6] = 206, [7] = 110, [8] = 244, [12] = 468, [16] = 74, [19] = 597, [43] = 71, [66] = 81, [67] = 219, [74] = 242, [3276] = 428 },
+    [16] = { [2] = 386, [4] = 448, [6] = 271, [7] = 126, [8] = 171, [12] = 485, [14] = 86, [19] = 614, [43] = 72, [45] = 547, [66] = 122, [67] = 233 },
+    [17] = { [10] = 190, [11] = 259, [13] = 117, [18] = 651, [20] = 571, [21] = 259, [56] = 539, [68] = 229, [70] = 344, [75] = 314, [76] = 91 },
+    [18] = { [10] = 882, [11] = 903, [13] = 783, [17] = 668, [20] = 102, [21] = 406, [56] = 267, [68] = 896, [70] = 464, [75] = 462, [76] = 757, [3203] = 436 },
+    [19] = { [2] = 220, [4] = 181, [5] = 230, [6] = 464, [7] = 548, [8] = 534, [12] = 175, [14] = 649, [16] = 655, [43] = 768, [45] = 266, [66] = 712, [67] = 769, [71] = 291, [74] = 382, [3276] = 362 },
+    [20] = { [10] = 802, [11] = 823, [13] = 704, [17] = 588, [18] = 81, [21] = 327, [56] = 205, [68] = 816, [70] = 402, [75] = 382, [76] = 677, [3203] = 375 },
+    [21] = { [10] = 452, [11] = 497, [13] = 379, [17] = 263, [18] = 417, [20] = 313, [56] = 280, [68] = 491, [70] = 87, [75] = 56, [76] = 352, [3203] = 128 },
+    [22] = { [23] = 207, [25] = 159, [29] = 182, [30] = 204, [38] = 159, [40] = 290, [42] = 252, [44] = 269, [48] = 419, [53] = 398, [55] = 239, [58] = 389, [61] = 296, [69] = 532, [72] = 381, [77] = 87, [79] = 397, [80] = 217 },
+    [23] = { [22] = 224, [25] = 110, [29] = 260, [30] = 294, [38] = 385, [40] = 417, [42] = 361, [44] = 99, [48] = 252, [53] = 319, [55] = 229, [58] = 250, [61] = 89, [69] = 361, [72] = 492, [77] = 200, [79] = 494, [80] = 161, [3242] = 309 },
+    [25] = { [22] = 182, [23] = 142, [29] = 150, [30] = 184, [38] = 342, [40] = 303, [42] = 252, [44] = 168, [48] = 253, [53] = 297, [55] = 162, [58] = 231, [61] = 162, [72] = 382, [77] = 90, [79] = 384, [80] = 52 },
+    [26] = { [27] = 84, [28] = 176, [31] = 627, [32] = 675, [33] = 181, [37] = 291, [39] = 689, [41] = 473, [49] = 151, [52] = 281, [64] = 301, [65] = 190, [73] = 629, [79] = 712, [80] = 435 },
+    [27] = { [26] = 86, [28] = 261, [31] = 780, [32] = 617, [33] = 267, [37] = 376, [39] = 774, [41] = 557, [49] = 236, [52] = 365, [64] = 385, [65] = 274, [73] = 714, [79] = 946, [80] = 520 },
+    [28] = { [26] = 148, [27] = 231, [32] = 381, [33] = 153, [37] = 279, [41] = 511, [52] = 327, [64] = 150, [65] = 337, [80] = 931 },
+    [29] = { [22] = 175, [23] = 290, [25] = 150, [30] = 333, [38] = 143, [40] = 426, [42] = 339, [44] = 318, [48] = 403, [53] = 447, [55] = 312, [58] = 380, [61] = 311, [72] = 469, [77] = 240, [79] = 534, [80] = 200 },
+    [30] = { [22] = 225, [23] = 335, [25] = 194, [29] = 343, [38] = 323, [40] = 93, [42] = 124, [44] = 362, [55] = 315, [58] = 424, [61] = 356, [69] = 568, [72] = 252, [77] = 137, [79] = 200, [80] = 245 },
+    [31] = { [27] = 776, [28] = 545, [32] = 159, [37] = 405, [39] = 171, [41] = 179, [49] = 693, [64] = 393, [73] = 334, [79] = 274, [80] = 274 },
+    [32] = { [26] = 620, [27] = 619, [28] = 606, [31] = 162, [33] = 540, [37] = 334, [39] = 157, [41] = 341, [49] = 535, [52] = 414, [64] = 235, [65] = 518, [73] = 354, [79] = 261, [80] = 115 },
+    [33] = { [26] = 177, [27] = 261, [28] = 154, [31] = 700, [32] = 434, [37] = 126, [79] = 597, [80] = 436 },
+    [37] = { [26] = 282, [27] = 367, [28] = 273, [31] = 472, [32] = 308, [33] = 120, [39] = 464, [41] = 232, [49] = 433, [64] = 421, [73] = 387, [80] = 422 },
+    [38] = { [22] = 178, [23] = 385, [25] = 344, [29] = 199, [30] = 382, [40] = 395, [42] = 196, [44] = 447, [48] = 590, [53] = 576, [55] = 416, [58] = 566, [61] = 474, [69] = 709, [72] = 326, [77] = 265, [79] = 417, [80] = 395 },
+    [39] = { [27] = 772, [28] = 540, [31] = 177, [32] = 154, [33] = 692, [37] = 480, [41] = 354, [49] = 688, [52] = 566, [64] = 388, [65] = 670, [73] = 197, [79] = 104, [80] = 262 },
+    [40] = { [22] = 304, [23] = 350, [25] = 301, [29] = 429, [30] = 87, [38] = 400, [42] = 200, [44] = 448, [48] = 532, [53] = 669, [55] = 222, [58] = 510, [61] = 439, [69] = 653, [72] = 233, [77] = 223, [79] = 108, [80] = 331 },
+    [41] = { [26] = 468, [27] = 551, [28] = 499, [31] = 155, [32] = 314, [33] = 648, [37] = 227, [39] = 326, [49] = 619, [52] = 748, [73] = 159, [79] = 242, [80] = 429, [3242] = 807 },
+    [42] = { [22] = 259, [23] = 406, [25] = 263, [29] = 400, [30] = 107, [38] = 201, [40] = 201, [44] = 432, [48] = 517, [55] = 421, [58] = 494, [61] = 426, [69] = 638, [72] = 132, [77] = 244, [79] = 222, [80] = 315 },
+    [43] = { [2] = 429, [4] = 492, [5] = 527, [6] = 256, [7] = 176, [8] = 245, [12] = 531, [14] = 68, [16] = 75, [19] = 658, [45] = 591, [66] = 54, [67] = 164, [74] = 303, [3276] = 429 },
+    [44] = { [22] = 257, [23] = 121, [25] = 172, [29] = 322, [30] = 357, [38] = 416, [42] = 423, [48] = 232, [53] = 131, [55] = 335, [58] = 253, [61] = 94, [69] = 264, [72] = 553, [77] = 263, [79] = 556, [80] = 223 },
+    [45] = { [2] = 189, [4] = 183, [5] = 150, [6] = 382, [7] = 467, [8] = 482, [12] = 91, [16] = 576, [19] = 260, [43] = 673, [66] = 631, [67] = 687, [71] = 207, [74] = 455, [3276] = 281 },
+    [48] = { [22] = 423, [23] = 259, [25] = 241, [29] = 390, [30] = 426, [38] = 533, [40] = 518, [42] = 493, [44] = 241, [53] = 190, [55] = 404, [58] = 471, [61] = 347, [69] = 166, [72] = 623, [77] = 331, [79] = 625, [80] = 292 },
+    [49] = { [26] = 142, [27] = 226, [28] = 318, [31] = 701, [32] = 537, [33] = 323, [37] = 433, [39] = 896, [41] = 614, [52] = 131, [64] = 305, [65] = 61, [73] = 771, [79] = 798, [80] = 854 },
+    [52] = { [26] = 262, [27] = 376, [28] = 327, [31] = 572, [32] = 408, [37] = 553, [39] = 564, [41] = 734, [49] = 122, [64] = 176, [65] = 122, [73] = 762, [79] = 668, [80] = 309, [3242] = 81 },
+    [53] = { [22] = 529, [23] = 304, [25] = 307, [29] = 456, [30] = 491, [38] = 550, [40] = 584, [42] = 558, [44] = 135, [48] = 195, [55] = 470, [58] = 388, [61] = 228, [69] = 134, [72] = 688, [77] = 397, [79] = 691, [80] = 357 },
+    [55] = { [22] = 224, [23] = 217, [25] = 162, [29] = 311, [30] = 309, [38] = 383, [40] = 222, [42] = 414, [44] = 316, [48] = 415, [53] = 445, [58] = 392, [61] = 306, [72] = 430, [77] = 252, [79] = 329, [80] = 214 },
+    [56] = { [10] = 761, [11] = 782, [13] = 663, [17] = 498, [18] = 260, [20] = 189, [21] = 285, [68] = 774, [70] = 197, [75] = 341, [76] = 587, [3203] = 170 },
+    [58] = { [22] = 410, [23] = 256, [25] = 228, [29] = 378, [30] = 412, [40] = 504, [44] = 256, [48] = 481, [53] = 384, [55] = 391, [61] = 167, [69] = 517, [77] = 318, [79] = 611, [80] = 279 },
+    [61] = { [22] = 321, [23] = 96, [25] = 160, [29] = 310, [30] = 345, [38] = 453, [40] = 436, [42] = 412, [44] = 96, [48] = 327, [53] = 224, [55] = 323, [58] = 166, [69] = 356, [72] = 541, [77] = 250, [79] = 544, [80] = 212 },
+    [64] = { [26] = 301, [27] = 384, [28] = 153, [32] = 241, [37] = 432, [39] = 391, [41] = 574, [49] = 301, [52] = 178, [65] = 283, [73] = 588, [79] = 494, [80] = 135 },
+    [65] = { [26] = 188, [27] = 272, [28] = 363, [31] = 678, [32] = 515, [37] = 478, [39] = 671, [41] = 660, [49] = 67, [52] = 121, [64] = 282, [73] = 817, [79] = 776, [80] = 417 },
+    [66] = { [2] = 432, [4] = 495, [5] = 423, [6] = 261, [7] = 193, [8] = 308, [12] = 481, [14] = 85, [16] = 138, [19] = 662, [43] = 66, [45] = 595, [67] = 147, [71] = 395, [74] = 309 },
+    [67] = { [2] = 540, [4] = 604, [6] = 369, [7] = 333, [12] = 591, [14] = 226, [16] = 233, [19] = 770, [43] = 163, [45] = 704, [66] = 150, [71] = 503, [74] = 417 },
+    [68] = { [10] = 294, [11] = 262, [13] = 301, [17] = 234, [18] = 884, [20] = 804, [21] = 492, [56] = 773, [70] = 578, [75] = 547, [76] = 141 },
+    [69] = { [22] = 532, [23] = 395, [25] = 353, [29] = 502, [30] = 537, [38] = 645, [40] = 629, [42] = 604, [44] = 275, [48] = 157, [53] = 142, [55] = 515, [58] = 528, [61] = 369, [72] = 734, [77] = 443, [79] = 736, [80] = 404 },
+    [70] = { [10] = 576, [11] = 597, [13] = 477, [17] = 361, [18] = 472, [20] = 401, [21] = 99, [56] = 213, [68] = 589, [75] = 72, [76] = 451, [3203] = 141 },
+    [71] = { [2] = 151, [4] = 195, [5] = 64, [6] = 186, [7] = 270, [8] = 245, [12] = 121, [14] = 371, [16] = 378, [19] = 288, [43] = 436, [45] = 210, [66] = 435, [67] = 491, [74] = 104 },
+    [72] = { [22] = 389, [23] = 535, [25] = 394, [29] = 529, [30] = 236, [38] = 330, [40] = 241, [42] = 129, [44] = 562, [48] = 648, [53] = 691, [55] = 425, [61] = 556, [69] = 768, [77] = 373, [79] = 97, [80] = 445 },
+    [73] = { [27] = 726, [31] = 329, [32] = 342, [33] = 521, [37] = 402, [39] = 189, [41] = 175, [49] = 792, [52] = 755, [64] = 576, [65] = 831, [79] = 92, [80] = 450 },
+    [74] = { [2] = 220, [6] = 94, [7] = 178, [8] = 152, [12] = 183, [14] = 279, [19] = 350, [43] = 343, [45] = 265, [66] = 342, [67] = 398, [71] = 96 },
+    [75] = { [10] = 545, [11] = 566, [13] = 447, [17] = 331, [18] = 462, [20] = 382, [21] = 70, [56] = 350, [68] = 559, [70] = 77, [76] = 420 },
+    [76] = { [10] = 257, [11] = 284, [13] = 159, [17] = 93, [18] = 743, [20] = 663, [21] = 351, [56] = 631, [68] = 139, [70] = 437, [75] = 407, [3203] = 418 },
+    [77] = { [22] = 114, [23] = 221, [25] = 79, [29] = 229, [30] = 125, [38] = 273, [40] = 218, [42] = 248, [44] = 248, [48] = 333, [53] = 376, [55] = 242, [58] = 309, [61] = 242, [72] = 378, [79] = 325, [80] = 130 },
+    [79] = { [22] = 416, [23] = 462, [25] = 392, [27] = 875, [28] = 856, [29] = 542, [30] = 200, [31] = 280, [32] = 257, [37] = 485, [38] = 513, [39] = 104, [40] = 113, [41] = 258, [42] = 312, [44] = 559, [48] = 645, [52] = 670, [53] = 689, [55] = 333, [58] = 622, [61] = 551, [64] = 492, [65] = 774, [69] = 766, [72] = 100, [73] = 94, [77] = 336 },
+    [80] = { [22] = 250, [23] = 210, [25] = 69, [27] = 516, [28] = 284, [29] = 218, [30] = 252, [31] = 268, [32] = 106, [33] = 437, [37] = 439, [38] = 360, [39] = 261, [40] = 345, [41] = 446, [42] = 320, [44] = 236, [48] = 321, [49] = 432, [52] = 310, [53] = 366, [55] = 231, [58] = 299, [61] = 231, [64] = 132, [65] = 415, [72] = 450, [73] = 459, [77] = 158 },
+    [559] = { [52] = 112, [53] = 117, [3242] = 37 },
+    [3203] = { [11] = 582, [13] = 444, [17] = 328, [18] = 414, [20] = 342, [21] = 120, [56] = 154 },
+    [3242] = { [52] = 75 },
+    [3276] = { [2] = 243, [4] = 264, [5] = 131, [6] = 282, [7] = 324, [8] = 173, [12] = 191, [14] = 421, [16] = 335, [19] = 358 },
+}
+
+-- Ratchet and Marshal's Refuge take a different road for each faction.
+local MEASURED_FACTION = {
+    Alliance = {
+        [79] = { [80] = 364 },
+        [80] = { [79] = 366 },
+    },
+    Horde = {
+        [79] = { [80] = 443 },
+        [80] = { [79] = 452 },
+    },
+}
+
+local function factionOf(fromNode, toNode, faction)
+    if faction == "Alliance" or faction == "Horde" then
+        return faction
+    end
+    local function side(node)
+        local name = type(node) == "table" and node.faction
+        if name == "Alliance" or name == "Horde" then
+            return name
+        end
+        return nil
+    end
+    return side(fromNode) or side(toNode)
+end
+
+local function measuredFlight(fromId, toId, faction)
+    fromId = tonumber(fromId)
+    toId = tonumber(toId)
+    if not fromId or not toId or fromId == toId then
+        return nil
+    end
+    if faction == "Alliance" or faction == "Horde" then
+        local side = MEASURED_FACTION[faction]
+        local row = side and side[fromId]
+        local seconds = row and tonumber(row[toId])
+        if seconds and seconds > 0 then
+            return seconds
+        end
+    end
+    local row = MEASURED_SECONDS[fromId]
+    local seconds = row and tonumber(row[toId])
+    if seconds and seconds > 0 then
+        return seconds
+    end
+    return nil
+end
+
+-- Adventure legacy tree. Frequent Flier is one rank on node 110300
+-- and makes the flight-path mount 20% faster.
+local ADVENTURE_TREE = 1188
+local FREQUENT_FLIER_NODE = 110300
+local FREQUENT_FLIER_SPELL = 1225490
+JustLevelFlights.FREQUENT_FLIER_SPEED = 1.2
+
+local flierKnown
+
+function JustLevelFlights.ForgetFrequentFlier()
+    flierKnown = nil
+end
+
+-- Reread the perk. True when a character gained or lost it since the last read.
+function JustLevelFlights.NoteFrequentFlier()
+    local was = flierKnown
+    flierKnown = nil
+    local now = JustLevelFlights.FrequentFlier()
+    return was ~= nil and was ~= now
+end
+
+local function rankActive(node)
+    if type(node) ~= "table" then
+        return nil
+    end
+    local rank = node.activeRank
+    if type(canaccessvalue) == "function" then
+        local allowed, readable = pcall(canaccessvalue, rank)
+        if not allowed or not readable then
+            return nil
+        end
+    end
+    local ok, value = pcall(function()
+        return tonumber(rank)
+    end)
+    if not ok or value == nil then
+        return nil
+    end
+    return value > 0
+end
+
+local function spellKnown(spellId)
+    if C_SpellBook and type(C_SpellBook.IsSpellKnown) == "function" then
+        local ok, known = pcall(C_SpellBook.IsSpellKnown, spellId)
+        if ok then
+            return known and true or false
+        end
+    end
+    if type(IsPlayerSpell) == "function" then
+        local ok, known = pcall(IsPlayerSpell, spellId)
+        if ok then
+            return known and true or false
+        end
+    end
+    return nil
+end
+
+function JustLevelFlights.FrequentFlier()
+    if flierKnown ~= nil then
+        return flierKnown
+    end
+    local known
+    if C_Traits and type(C_Traits.GetConfigIDByTreeID) == "function"
+        and type(C_Traits.GetNodeInfo) == "function" then
+        local tree = ADVENTURE_TREE
+        if Constants and Constants.LegacyConsts and Constants.LegacyConsts.LEGACY_TREE_ADVENTURE_ID then
+            tree = Constants.LegacyConsts.LEGACY_TREE_ADVENTURE_ID
+        end
+        local ok, configID = pcall(C_Traits.GetConfigIDByTreeID, tree)
+        if ok and configID then
+            local okNode, node = pcall(C_Traits.GetNodeInfo, configID, FREQUENT_FLIER_NODE)
+            if okNode then
+                known = rankActive(node)
+            end
+        end
+    end
+    if known == nil then
+        known = spellKnown(FREQUENT_FLIER_SPELL)
+    end
+    if known == nil then
+        return false
+    end
+    flierKnown = known and true or false
+    return flierKnown
+end
+
+-- 1 while the gryphon flies at taxi speed. Frequent Flier divides the time
+-- by its speed, so a 2:08 flight becomes the shorter ride.
+function JustLevelFlights.FlightScale()
+    if not JustLevelFlights.FrequentFlier() then
+        return 1
+    end
+    local speed = JustLevelFlights.FREQUENT_FLIER_SPEED
+    if type(speed) ~= "number" or speed <= 0 then
+        return 1
+    end
+    return 1 / speed
+end
+
+local function scaleFlight(seconds)
+    if not seconds or seconds <= 0 then
+        return seconds
+    end
+    local scale = JustLevelFlights.FlightScale()
+    if scale ~= 1 then
+        seconds = seconds * scale
+    end
+    return seconds
+end
+
+function JustLevelFlights.FlightSeconds(fromNode, toNode, faction)
     local fromId = tonumber(fromNode and fromNode.id)
     local toId = tonumber(toNode and toNode.id)
-    if fromId and toId and fromId ~= toId then
+    local side = factionOf(fromNode, toNode, faction)
+    local seconds = measuredFlight(fromId, toId, side)
+    if not seconds and fromId and toId and fromId ~= toId then
         local along = pointsBetween(fromId, toId)
         local yards = along and JustLevelFlights.PathYards(along)
         if yards and yards > 0 then
-            return yards / taxiSpeed()
+            seconds = yards / taxiSpeed()
         end
     end
-    local yards = flightYards(fromNode, toNode)
-    if not yards then
-        return nil
+    if not seconds then
+        local yards = flightYards(fromNode, toNode)
+        if not yards then
+            return nil
+        end
+        seconds = yards / taxiSpeed()
     end
-    return yards / taxiSpeed()
+    return scaleFlight(seconds)
 end
 
 -- Seconds for the chain the taxi master sends. A stop in between is
 -- longer than the straight line to the last roost.
-function JustLevelFlights.RouteSeconds(route)
+function JustLevelFlights.RouteSeconds(route, faction)
     local ids = routeIds(route)
     if not ids then
         return nil
@@ -1221,7 +1497,7 @@ function JustLevelFlights.RouteSeconds(route)
     for i = 1, #ids - 1 do
         local fromNode = BY_ID[ids[i]] or { id = ids[i] }
         local toNode = BY_ID[ids[i + 1]] or { id = ids[i + 1] }
-        local hop = JustLevelFlights.FlightSeconds(fromNode, toNode)
+        local hop = JustLevelFlights.FlightSeconds(fromNode, toNode, faction)
         if not hop or hop <= 0 then
             return nil
         end
@@ -1288,7 +1564,7 @@ function JustLevelFlights.Hop(origin, steps, cache, faction, class)
     if not dest or dest.id == depart.id then
         return nil
     end
-    local seconds = JustLevelFlights.FlightSeconds(depart, dest)
+    local seconds = JustLevelFlights.FlightSeconds(depart, dest, faction)
     local place = placeTitle(dest.name)
     return {
         destId = dest.id,
@@ -1298,6 +1574,7 @@ function JustLevelFlights.Hop(origin, steps, cache, faction, class)
         clock = JustLevelFlights.Clock(seconds),
         title = "Fly to " .. place,
         reason = pick.title,
+        faction = faction,
         departId = depart.id,
         departWx = depart.wx,
         departWy = depart.wy,
@@ -1308,6 +1585,9 @@ end
 
 local notedHop
 local ride
+local rideSample = {}
+local hopInfo = {}
+local hopSampleAt = 0
 local hopRow
 local hopMode
 local arriveAt
@@ -1337,30 +1617,49 @@ function JustLevelFlights.Takeoff(name, route)
     local seconds = hop and hop.seconds
     local origin = hop and hop.origin
     local points
+    local timed = false
+    local side = hop and hop.faction
     if hop and hop.departId and dest then
         local along = JustLevelFlights.FlightSeconds({
             id = hop.departId,
             wx = hop.departWx,
             wy = hop.departWy,
             continent = hop.continent,
-        }, dest)
+        }, dest, side)
         if along and along > 0 then
             seconds = along
         end
         points = JustLevelFlights.RoutePoints({ hop.departId, dest.id })
+        timed = measuredFlight(hop.departId, dest.id, side) ~= nil
     elseif dest and hop and hop.destId ~= dest.id and type(hop.departWx) == "number" then
         seconds = JustLevelFlights.FlightSeconds({
             wx = hop.departWx,
             wy = hop.departWy,
             continent = hop.continent,
-        }, dest)
+        }, dest, side)
         origin = hop.origin
     end
     if type(route) == "table" then
-        local along = JustLevelFlights.RouteSeconds(route)
-        if along and along > 0 then
-            seconds = along
+        local ids = routeIds(route)
+        local measured = ids and measuredFlight(ids[1], ids[#ids], side)
+        if measured then
+            local along = JustLevelFlights.FlightSeconds(
+                BY_ID[ids[1]] or { id = ids[1] },
+                BY_ID[ids[#ids]] or { id = ids[#ids] },
+                side
+            )
+            if along and along > 0 then
+                seconds = along
+            end
+            timed = true
             points = JustLevelFlights.RoutePoints(route) or points
+        else
+            local along = JustLevelFlights.RouteSeconds(route, side)
+            if along and along > 0 then
+                seconds = along
+                points = JustLevelFlights.RoutePoints(route) or points
+            end
+            timed = false
         end
     end
     ride = {
@@ -1369,9 +1668,14 @@ function JustLevelFlights.Takeoff(name, route)
         origin = origin,
         reason = hop and hop.reason,
         seconds = tonumber(seconds) or 0,
+        timed = timed,
         points = points,
         started = (GetTime and GetTime()) or 0,
     }
+    if type(points) == "table" then
+        ride.verts = {}
+        buildPathVerts(points, ride.verts)
+    end
     arriveAt = nil
     return ride
 end
@@ -1421,12 +1725,18 @@ function JustLevelFlights.RideProgress(now)
     if total > elapsed then
         remaining = total - elapsed
     end
-    -- Once the gryphon has left the roost, the bar follows the path.
+    -- A timed hop keeps that clock. The line between these roosts is the
+    -- shortcut through the mountain, so following it ends the bar in the air.
+    -- Once the gryphon has left any other roost, the bar follows the path.
     -- A clock based on the straight line reaches the end too soon.
-    if type(ride.points) == "table" then
+    if not ride.timed and type(ride.points) == "table" then
+        if not ride.verts then
+            ride.verts = {}
+            buildPathVerts(ride.points, ride.verts)
+        end
         local x, y = airPosition()
         if x then
-            local _, along, pathYards, off = JustLevelFlights.PathFraction(ride.points, x, y)
+            local _, along, pathYards, off = projectVerts(ride.verts, x, y)
             if along and pathYards and pathYards > 0 and off and off <= 250 then
                 if not ride.along or along > ride.along then
                     ride.along = along
@@ -1451,14 +1761,13 @@ function JustLevelFlights.RideProgress(now)
             end
         end
     end
-    return {
-        elapsed = elapsed,
-        remaining = remaining,
-        clock = JustLevelFlights.Clock(remaining),
-        progress = progress,
-        total = total,
-        ride = ride,
-    }
+    rideSample.elapsed = elapsed
+    rideSample.remaining = remaining
+    rideSample.clock = JustLevelFlights.Clock(remaining)
+    rideSample.progress = progress
+    rideSample.total = total
+    rideSample.ride = ride
+    return rideSample
 end
 
 -- Pixel width of the fill on the flight card. The bar is inset four
@@ -1624,11 +1933,21 @@ local function paintHop(row, mode)
     end
 end
 
+local function setLine(row, key, fs, text)
+    text = text or ""
+    if row[key] == text then
+        return
+    end
+    row[key] = text
+    fs:SetText(text)
+end
+
 local function placeHopBar(row, progress, active)
     if not row or not row.bar then
         return
     end
     if not active then
+        row.lastFill = nil
         row.bar:Hide()
         if row.track then
             row.track:Hide()
@@ -1648,10 +1967,18 @@ local function placeHopBar(row, progress, active)
     -- The right edge is this fraction of the track. SetWidth on a texture
     -- anchored to the track was reaching the end before the flight did.
     local fill = JustLevelFlights.RideBarWidth(span + 8, progress)
-    if fill <= 0 then
-        row.bar:Hide()
+    local pixels = math.floor(fill + 0.5)
+    if pixels <= 0 then
+        if row.lastFill ~= 0 then
+            row.bar:Hide()
+            row.lastFill = 0
+        end
         return
     end
+    if row.lastFill == pixels and row.bar:IsShown() then
+        return
+    end
+    row.lastFill = pixels
     row.bar:ClearAllPoints()
     row.bar:SetPoint("TOPLEFT", row.track, "TOPLEFT", 0, 0)
     row.bar:SetPoint("BOTTOMRIGHT", row.track, "BOTTOMLEFT", fill, 0)
@@ -1659,16 +1986,16 @@ local function placeHopBar(row, progress, active)
 end
 
 local function fillHop(row, info)
-    row.title:SetText(info.title or "Fly")
+    setLine(row, "titleText", row.title, info.title or "Fly")
     local origin = info.origin
     if type(origin) == "string" and origin ~= "" then
-        row.origin:SetText("from " .. origin)
+        setLine(row, "originText", row.origin, "from " .. origin)
     else
-        row.origin:SetText("")
+        setLine(row, "originText", row.origin, "")
     end
-    row.status:SetText(info.status or "")
-    row.clockLabel:SetText(info.label or "")
-    row.clock:SetText(info.clock or "")
+    setLine(row, "statusText", row.status, info.status or "")
+    setLine(row, "labelText", row.clockLabel, info.label or "")
+    setLine(row, "clockText", row.clock, info.clock or "")
     row.tipTitle = info.title
     local tip = info.origin and ("from " .. info.origin) or ""
     if type(info.reason) == "string" and info.reason ~= "" and info.reason ~= info.title then
@@ -1680,6 +2007,18 @@ local function fillHop(row, info)
     end
     row.tip = tip ~= "" and tip or nil
     placeHopBar(row, info.progress, info.bar)
+end
+
+local function useHopInfo(title, origin, reason, status, label, clock, progress, bar)
+    hopInfo.title = title
+    hopInfo.origin = origin
+    hopInfo.reason = reason
+    hopInfo.status = status
+    hopInfo.label = label
+    hopInfo.clock = clock
+    hopInfo.progress = progress
+    hopInfo.bar = bar
+    return hopInfo
 end
 
 local function showHopRow()
@@ -1741,16 +2080,17 @@ function JustLevelFlights.ShowHop(parent, steps, origin, faction, class, cache)
     if row.icon then
         row.icon:SetAlpha(1)
     end
-    fillHop(row, {
-        title = hop.title,
-        origin = hop.origin,
-        reason = hop.reason,
-        status = "Ready",
-        label = "Duration",
-        clock = hop.clock,
-        progress = 0,
-    })
+    row.iconGrounded = true
+    fillHop(row, useHopInfo(hop.title, hop.origin, hop.reason, "Ready", "Duration", hop.clock, 0, nil))
     showHopRow()
+    return true
+end
+
+local function sampleDue(now)
+    if now - hopSampleAt < 0.1 then
+        return false
+    end
+    hopSampleAt = now
     return true
 end
 
@@ -1780,6 +2120,17 @@ function JustLevelFlights.TickHop()
         end
         return true
     end
+    if hopMode == "flying" then
+        if row.icon and row.icon.SetAlpha then
+            local pulse = 0.72 + 0.28 * math.abs(math.sin(now * 3))
+            row.icon:SetAlpha(pulse)
+        end
+        if not sampleDue(now) then
+            return true
+        end
+    elseif not sampleDue(now) then
+        return true
+    end
     if not JustLevelFlights.OnTaxi() then
         if hopMode == "flying" then
             arriveAt = now
@@ -1787,21 +2138,18 @@ function JustLevelFlights.TickHop()
             paintHop(row, "arrived")
             local progress = JustLevelFlights.RideProgress(now)
             local info = ride or {}
-            fillHop(row, {
-                title = info.title,
-                origin = info.origin,
-                reason = info.reason,
-                status = "Arrived",
-                label = "Remaining",
-                clock = "00:00",
-                progress = 1,
-                bar = progress and (tonumber(progress.total) or 0) > 0,
-            })
-        elseif row.icon then
+            hopInfo.label = "Remaining"
+            fillHop(row, useHopInfo(
+                info.title, info.origin, info.reason, "Arrived", hopInfo.label, "00:00", 1,
+                progress and (tonumber(progress.total) or 0) > 0
+            ))
+        elseif row.icon and not row.iconGrounded then
             row.icon:SetAlpha(1)
+            row.iconGrounded = true
         end
         return true
     end
+    row.iconGrounded = nil
     if not ride and notedHop then
         JustLevelFlights.Takeoff(notedHop.destName or notedHop.dest)
     end
@@ -1813,19 +2161,12 @@ function JustLevelFlights.TickHop()
         hopMode = "flying"
         paintHop(row, "flying")
     end
-    if row.icon and row.icon.SetAlpha then
-        local pulse = 0.72 + 0.28 * math.abs(math.sin(now * 3))
-        row.icon:SetAlpha(pulse)
-    end
-    fillHop(row, {
-        title = ride.title,
-        origin = ride.origin,
-        reason = ride.reason,
-        status = "In flight",
-        label = "Remaining",
-        clock = progress and progress.clock or "00:00",
-        progress = progress and progress.progress or 0,
-        bar = progress and (tonumber(progress.total) or 0) > 0,
-    })
+    hopInfo.label = "Remaining"
+    fillHop(row, useHopInfo(
+        ride.title, ride.origin, ride.reason, "In flight", hopInfo.label,
+        progress and progress.clock or "00:00",
+        progress and progress.progress or 0,
+        progress and (tonumber(progress.total) or 0) > 0
+    ))
     return true
 end

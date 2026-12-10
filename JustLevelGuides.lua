@@ -72,6 +72,33 @@ function JustLevelGuides.DefineExtra(guide)
     end
 end
 
+-- Builds the step function for a linear chain in Extra/.
+-- Each spec is { key, questId, title, detail, kind, where, level, xp } with an optional gate.
+-- got = id drops the step once id is done or logged. done = id drops it once id is done.
+-- side = "Horde" or "Alliance" keeps it for one faction only.
+-- finish is the quest that ends the chain, or a table of them by side.
+function JustLevelGuides.Chain(guide, finish, specs)
+    return function(faction, done, logged)
+        local side = JustLevelGuides.SideOf(faction)
+        done = done or {}
+        logged = logged or {}
+        if done[type(finish) == "table" and finish[side] or finish] then
+            return {}
+        end
+        local steps = {}
+        for i = 1, #specs do
+            local s = specs[i]
+            local skip = (s.side and s.side ~= side)
+                or (s.got and (done[s.got] or logged[s.got]))
+                or (s.done and done[s.done])
+            if not skip then
+                steps[#steps + 1] = JustLevelGuides.Place(guide, s[1], s[2], s[3], s[4], s[5], s[6], s[7], s[8])
+            end
+        end
+        return steps
+    end
+end
+
 local function copyPlace(place)
     return { map = place.map, x = place.x, y = place.y, where = place.where }
 end
@@ -373,6 +400,24 @@ function JustLevelGuides.UseCharacterGuides(db, key)
     db.guide = active
     JustLevelGuides.StoreCharacter(db, key)
     return true
+end
+
+-- The skip set saved for the character UseCharacterGuides just bound.
+-- Nil when that character is not known yet.
+-- The returned table is the saved one. Writing it is what persists.
+function JustLevelGuides.CharacterSkip(db)
+    if type(db) ~= "table" or type(activeCharacter) ~= "string" or activeCharacter == "" then
+        return nil
+    end
+    local characters = db.characters
+    local record = type(characters) == "table" and characters[activeCharacter]
+    if type(record) ~= "table" then
+        return nil
+    end
+    if type(record.skip) ~= "table" then
+        record.skip = {}
+    end
+    return JustLevelFilter.NormalizeSkip(record.skip)
 end
 
 local function contains(haystack, needle)
