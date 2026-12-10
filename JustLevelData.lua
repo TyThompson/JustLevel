@@ -2660,8 +2660,8 @@ end
 
 -- itemId -> quests that item starts. Nil until ItemDB can answer. A quest
 -- record often leaves startedBy empty when the start is the drop itself.
--- `onStep` yields while the cold GetAllIds walk runs so the first score does
--- not burn a whole frame building this index under another scan note.
+-- Checking pickups no longer builds this; held bag items call startQuest
+-- directly. `onStep` still yields when a later phase needs the full index.
 local function ensureItemStarts(onStep)
     if itemStartByQuest ~= nil then
         return true
@@ -2671,7 +2671,8 @@ local function ensureItemStarts(onStep)
         return false
     end
     -- GetAllIds is one Questie call with no internal yield. Tick before and
-    -- after so a cold index cannot spend the whole checking-pickups frame.
+    -- after so a cold index cannot spend the whole frame when a later phase
+    -- needs every item starter.
     if type(onStep) == "function" then
         onStep()
     end
@@ -2813,8 +2814,9 @@ local function itemNameOf(itemId)
 end
 
 -- questId -> { id, name } for a quest-starting item currently in the bags.
-local function noteHeldItem(itemId)
-    local questId = itemQuestByItem[itemId]
+-- Prefer item.startQuest on the held id. Building Questie's full item→quest
+-- index (GetAllIds) is deferred until a later scan that needs every starter.
+local function noteHeldStarter(itemId, questId)
     local map = reuse.heldMap
     if type(questId) ~= "number" or questId <= 0 or map[questId] then
         return
@@ -2836,10 +2838,23 @@ local function heldStarters(onStep)
         reuse.heldItems = {}
     end
     clearReuse(reuse.heldMap)
-    if not ensureItemStarts(onStep) or type(itemQuestByItem) ~= "table" then
+    local item = dbItem()
+    if not item or type(item.startQuest) ~= "function" then
         return reuse.heldMap
     end
-    eachHeldItem(noteHeldItem)
+    eachHeldItem(function(itemId)
+        if type(onStep) == "function" then
+            onStep()
+        end
+        if type(itemId) ~= "number" or itemId <= 0 then
+            return
+        end
+        local questId = call(item.startQuest, itemId)
+        if (type(questId) ~= "number" or questId <= 0) and type(itemQuestByItem) == "table" then
+            questId = itemQuestByItem[itemId]
+        end
+        noteHeldStarter(itemId, questId)
+    end)
     if type(onStep) == "function" then
         onStep()
     end
@@ -4871,8 +4886,9 @@ function JustLevelData.Build(settings)
         end
     end
     job.scanNote = "checking pickups"
-    -- Cold item→quest index + bag walk belong here, not under the quest-log
-    -- note and not before the scan coroutine starts (see HeldStarterStamp).
+    -- Bag starters belong here, not under the quest-log note and not before
+    -- the scan coroutine starts (see HeldStarterStamp). Each held item asks
+    -- startQuest directly so a cold GetAllIds index cannot blow this frame.
     bagStarters = heldStarters(tick)
     tick()
     local set = questieAvailable()
