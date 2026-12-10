@@ -3234,13 +3234,14 @@ function JustLevelFilter.DebugLink(id)
 end
 
 -- The id from a clicked chat link. Item links and other payloads stay nil.
+-- Forever may pass the bare payload or the full colored |H...|h string.
 function JustLevelFilter.DebugLinkId(link)
     if type(link) ~= "string" then
         return nil
     end
     local id = string.match(link, "^justlevel:(%d+)$")
     if not id then
-        id = string.match(link, "^|Hjustlevel:(%d+)|h")
+        id = string.match(link, "|Hjustlevel:(%d+)|h")
     end
     id = tonumber(id)
     if not id or id < 1 then

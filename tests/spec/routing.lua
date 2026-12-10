@@ -441,6 +441,7 @@ check("a fast slice keeps its link", JustLevelFilter.RecalcChat("Bramble", 1, ni
 check("a recalc line without a report stays plain", JustLevelFilter.RecalcChat("Bramble", 1) == "Bramble took 1.0 ms.")
 check("a debug link is the report id", JustLevelFilter.DebugLinkId("justlevel:3") == 3
     and JustLevelFilter.DebugLinkId("|Hjustlevel:4|h[copy]|h") == 4
+    and JustLevelFilter.DebugLinkId("|cff88ccff|Hjustlevel:5|h[copy]|h|r") == 5
     and JustLevelFilter.DebugLinkId("item:3") == nil
     and JustLevelFilter.DebugLinkId("justlevel:0") == nil)
 local report = JustLevelFilter.DebugReport({
@@ -505,6 +506,14 @@ check("a missing report stays quiet while debug is off",
     and openBody:find("if not (JustLevelDB and JustLevelDB.debug) then", 1, true) ~= nil
     and openBody:find("No debug report yet.", 1, true) ~= nil
     and openBody:find("DEFAULT_CHAT_FRAME:AddMessage(text)", 1, true) ~= nil)
+-- A missing id must not replace the dump with reports.latest (that mixed slices).
+check("a clicked copy link keeps its own dump",
+    openBody
+    and openBody:find("This debug report has scrolled off.", 1, true) ~= nil
+    and openBody:find("debugReports.text[wantId]", 1, true) ~= nil
+    and openBody:find("wantId and wantId > 0", 1, true) ~= nil
+    and debugText:find('RegisterLinkHandler("justlevel"', 1, true) ~= nil
+    and not openBody:find("text = debugReports.latest\n    end", 1, true))
 local uiFile = io.open("JustLevelUI.lua", "r")
 local uiText = uiFile:read("*a")
 uiFile:close()
