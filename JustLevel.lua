@@ -13,7 +13,7 @@ local DEFAULTS = {
     hideElite = true,
     autoGrab = false,
     autoComplete = false,
-    pathing = "easyfind",
+    pathing = "builtin",
     arrow = true,
     showQuestLevel = true,
     transparency = 0,
@@ -108,6 +108,7 @@ local function copyDefaults()
         JustLevelGuides.AttuneIdList()
     )
     JustLevelDB.pathing = JustLevelPath.Normalize(JustLevelDB.pathing)
+    JustLevelPath.SyncArrow(JustLevelDB)
     JustLevelDB.theme = JustLevelUI.NormalizeTheme(JustLevelDB.theme)
     local transparency = tonumber(JustLevelDB.transparency) or DEFAULTS.transparency
     JustLevelDB.transparency = math.max(0, math.min(100, math.floor(transparency + 0.5)))
@@ -848,6 +849,10 @@ submitRoute = function(steps, resetBurst, limit)
     end
     local id = selectedPath()
     adoptPath(id)
+    if id == "builtin" then
+        JustLevel.routePending = false
+        return
+    end
     if id == "easyfind" then
         submitEasyFind(steps, resetBurst, limit)
         return
@@ -2762,21 +2767,25 @@ addSlash({ "path", "pathing" }, function(rest)
     else
         local choice = JustLevelPath.ByName(name)
         if not choice then
-            say("Pathing: Shortest Path Forever or EasyFind.")
+            say("Pathing: Built-in, EasyFind, or Shortest Path Forever.")
             return
         end
         pick = choice.id
     end
     JustLevelDB.pathing = pick
+    JustLevelPath.SyncArrow(JustLevelDB)
     routeKey = nil
     clearedKey = nil
     blockedKey = nil
     JustLevel.Refresh(true)
+    if JustLevelArrow and JustLevelArrow.Refresh then
+        JustLevelArrow.Refresh()
+    end
     local label = JustLevelPath.Label(pick)
     if JustLevelPath.Ready(pick) then
         say("Pathing is " .. label .. ".")
     else
-        say(label .. " is not installed. The list still shows.")
+        say(label .. " is not loaded. The list still shows.")
     end
     if JustLevelUI.syncPath then
         JustLevelUI.syncPath()
@@ -2792,7 +2801,7 @@ addSlash({ "arrow" }, function(rest)
         end
         local status = JustLevelArrow.Status()
         if not status.enabled then
-            say("Pathing arrow is off.")
+            say("Built-in arrow is off. Pick Built-in under Route, or /jl path builtin.")
             return
         end
         if status.shown and status.aim then
@@ -2815,14 +2824,30 @@ addSlash({ "arrow" }, function(rest)
         say("Arrow is on but hidden: " .. tostring(status.reason or "no step yet") .. ".")
         return
     end
-    JustLevelDB.arrow = not JustLevelDB.arrow
+    if JustLevelPath.UsesArrow(JustLevelDB.pathing) then
+        JustLevelDB.pathing = JustLevelPath.Next("builtin")
+    else
+        JustLevelDB.pathing = "builtin"
+    end
+    JustLevelPath.SyncArrow(JustLevelDB)
+    routeKey = nil
+    clearedKey = nil
+    blockedKey = nil
+    JustLevel.Refresh(true)
     if JustLevelArrow and JustLevelArrow.Refresh then
         JustLevelArrow.Refresh()
     elseif JustLevelDB.arrow then
         say("Pathing arrow module is not loaded. Update the addon files and /reload.")
         return
     end
-    say(JustLevelDB.arrow and "Pathing arrow is on. /jl arrow status explains it." or "Pathing arrow is off.")
+    if JustLevelUI.syncPath then
+        JustLevelUI.syncPath()
+    end
+    if JustLevelDB.arrow then
+        say("Built-in arrow is on. /jl arrow status explains it.")
+    else
+        say("Built-in arrow is off. Pathing is " .. JustLevelPath.Label(JustLevelDB.pathing) .. ".")
+    end
 end)
 
 addSlash({ "dungeon", "dungeons", "dungeonpickups", "instances" }, function()
@@ -2907,9 +2932,9 @@ function JustLevel.Slash(text)
     say("/jl below N and /jl above N set the level window (0-" .. JustLevelFilter.LEVEL_SPAN .. ").")
     say("/jl escort, /jl repeat, and /jl pvp toggle those quests.")
     say("/jl grab and /jl complete toggle accepting and turning in recommended quests.")
-    say("/jl path cycles the pathing addon. /jl path easyfind sets one.")
+    say("/jl path cycles Built-in, EasyFind, and Shortest Path Forever. /jl path builtin sets one.")
     say("/jl tax N adds that many yards when a step leaves the zone (0-" .. JustLevelFilter.CONTEXT_SWITCH_MAX .. ").")
-    say("/jl arrow toggles the pathing arrow. /jl arrow status explains it.")
+    say("/jl arrow toggles the Built-in arrow (same as picking Built-in under Route). /jl arrow status explains it.")
     say("/jl theme lists the colors for the quest log and the Targets window. /jl fade N sets both windows.")
     say("/jl debug toggles recalculation timing in chat. Click [copy] on a line, or /jl debug copy, for the latest report. The Debug section of the options does the same.")
     say("/jl recalc scores the route now. Set that key under Key Bindings, JustLevel.")

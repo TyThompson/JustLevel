@@ -1,6 +1,7 @@
--- Which addon draws the route. EasyFind walks the closest step.
--- Shortest Path Forever draws the route when that is the one selected.
--- Neither addon is asked for the score. World yards do that.
+-- Which addon draws the route. Built-in is JustLevel's own arrow.
+-- EasyFind walks the closest step. Shortest Path Forever draws the route
+-- when that is the one selected. Neither external addon is asked for the
+-- score. World yards do that.
 
 JustLevelPath = JustLevelPath or {}
 
@@ -8,16 +9,22 @@ local SAME = 0.0005
 
 local CHOICES = {
     {
-        id = "spf",
-        label = "Shortest Path Forever",
-        folders = { "ShortestPathForever" },
-        aliases = { "spf", "shortest", "shortestpath", "forever", "shortest path", "shortest path forever" },
+        id = "builtin",
+        label = "Built-in",
+        folders = {},
+        aliases = { "builtin", "built-in", "built", "arrow", "jl", "justlevel" },
     },
     {
         id = "easyfind",
         label = "EasyFind",
         folders = { "EasyFind", "EasyFind_GPS" },
         aliases = { "easyfind", "easy", "gps", "easyfind gps" },
+    },
+    {
+        id = "spf",
+        label = "Shortest Path Forever",
+        folders = { "ShortestPathForever" },
+        aliases = { "spf", "shortest", "shortestpath", "forever", "shortest path", "shortest path forever" },
     },
 }
 
@@ -57,7 +64,20 @@ end
 
 function JustLevelPath.Normalize(id)
     local choice = JustLevelPath.ByName(id)
-    return choice and choice.id or "spf"
+    return choice and choice.id or "builtin"
+end
+
+-- Built-in is JustLevel's arrow. EasyFind and Shortest Path turn that off.
+function JustLevelPath.UsesArrow(id)
+    return JustLevelPath.Normalize(id) == "builtin"
+end
+
+-- Keep the arrow setting matched to the Route choice.
+function JustLevelPath.SyncArrow(db)
+    if type(db) ~= "table" then
+        return
+    end
+    db.arrow = JustLevelPath.UsesArrow(db.pathing)
 end
 
 -- EasyFind redraws a list in quest-log order. It is handed the closest step.
@@ -70,11 +90,14 @@ function JustLevelPath.Label(id)
     return choice and choice.label or CHOICES[1].label
 end
 
--- The settings list keeps a missing addon visible, and says so.
-function JustLevelPath.MenuLabel(id, ready)
+-- The settings list keeps a disabled or missing addon visible, and says so.
+function JustLevelPath.MenuLabel(id, loaded)
     local label = JustLevelPath.Label(id)
-    if ready == false then
-        return label .. " (not installed)"
+    if JustLevelPath.Normalize(id) == "builtin" then
+        return label
+    end
+    if loaded == false then
+        return label .. " (not loaded)"
     end
     return label
 end
@@ -118,9 +141,12 @@ local function addonExists(folder)
     return false
 end
 
--- True when the folder is on disk. Disabled-but-installed stays true; Ready
--- still needs the addon loaded for routing.
+-- True when the folder is on disk. Disabled-but-installed stays true; Loaded
+-- still needs the addon running for routing.
 function JustLevelPath.Installed(id)
+    if JustLevelPath.Normalize(id) == "builtin" then
+        return true
+    end
     local choice = JustLevelPath.ByName(id)
     local folders = choice and choice.folders
     if type(folders) ~= "table" then
@@ -129,6 +155,24 @@ function JustLevelPath.Installed(id)
     for i = 1, #folders do
         local folder = folders[i]
         if addonLoaded(folder) or addonExists(folder) then
+            return true
+        end
+    end
+    return false
+end
+
+-- True when the pathing addon is running. Disabled or missing stays false.
+function JustLevelPath.Loaded(id)
+    if JustLevelPath.Normalize(id) == "builtin" then
+        return true
+    end
+    local choice = JustLevelPath.ByName(id)
+    local folders = choice and choice.folders
+    if type(folders) ~= "table" then
+        return false
+    end
+    for i = 1, #folders do
+        if addonLoaded(folders[i]) then
             return true
         end
     end
@@ -146,7 +190,11 @@ function JustLevelPath.Next(id)
 end
 
 function JustLevelPath.MissingText(id)
-    if JustLevelPath.Normalize(id) == "easyfind" then
+    local kind = JustLevelPath.Normalize(id)
+    if kind == "builtin" then
+        return nil
+    end
+    if kind == "easyfind" then
         if EasyFind and type(EasyFind.API) == "table" then
             return "no EasyFind GPS"
         end
@@ -187,7 +235,11 @@ local function callAction(api, name, ...)
 end
 
 function JustLevelPath.Ready(id)
-    if JustLevelPath.Normalize(id) == "easyfind" then
+    local kind = JustLevelPath.Normalize(id)
+    if kind == "builtin" then
+        return true
+    end
+    if kind == "easyfind" then
         local api = easyApi()
         return api ~= nil and hasAction(api, "navigate")
     end

@@ -4055,7 +4055,7 @@ local function guideCacheKey(settings, guide, origin, faction, skillStamp)
         JustLevelFilter.InstancePickupStamp(settings.instancePickups, settings.attunePickups),
         tostring(settings.playerLevel),
         settings.scoreFar and "far" or "near",
-        (JustLevelPath and JustLevelPath.Normalize and JustLevelPath.Normalize(JustLevelDB and JustLevelDB.pathing)) or "spf",
+        (JustLevelPath and JustLevelPath.Normalize and JustLevelPath.Normalize(JustLevelDB and JustLevelDB.pathing)) or "builtin",
         tostring(JustLevelFilter.ClampContextSwitch(JustLevelDB and JustLevelDB.contextSwitchYards)),
         tostring(faction),
         map,
