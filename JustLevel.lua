@@ -1505,7 +1505,9 @@ local function noteNameplate(unit)
     if not unit or not UnitName or not UnitGUID then
         return
     end
-    local name = UnitName(unit)
+    -- UnitName from a nameplate can be secret in instances. Comparing it or
+    -- using it as a table key throws; only a readable name is kept.
+    local name = JustLevelUI.ReadableUnitName(UnitName(unit))
     local targets = currentTargets()
     if not name or not targets then
         return
@@ -2062,7 +2064,10 @@ function JustLevel.TargetIsTapDenied(name)
     if type(name) ~= "string" or name == "" then
         return false
     end
-    if not UnitExists or not UnitExists("target") or not UnitName or UnitName("target") ~= name then
+    if not UnitExists or not UnitExists("target") or not UnitName then
+        return false
+    end
+    if not JustLevelUI.UnitNameMatches(UnitName("target"), name) then
         return false
     end
     return readTap("target") == true
@@ -2303,8 +2308,9 @@ local function visitPlate(unit)
     if UnitCanAttack and not UnitCanAttack("player", unit) then
         return
     end
-    local name = UnitName and UnitName(unit)
-    if type(name) ~= "string" or not scanSet[name] then
+    -- Secret nameplate names cannot be compared or used as table keys.
+    local name = JustLevelUI.ReadableUnitName(UnitName and UnitName(unit))
+    if not name or not scanSet[name] then
         return
     end
     scanSeenAny = true

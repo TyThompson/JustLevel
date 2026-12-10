@@ -3269,14 +3269,50 @@ local function portraitInset(button)
     return nil
 end
 
--- UnitName can return a secret string while this addon tainted the call,
--- especially from nameplates in instances. Comparing that string with ==
--- throws. tostring() yields a plain name that can match a kill row.
+-- UnitName can return a secret string in instances while this addon is on
+-- the stack. Comparing a secret throws, and tostring() of a secret stays
+-- secret, so that still cannot be compared. canaccessvalue says whether
+-- this addon may operate on it; an unreadable name is not a match. The
+-- compare itself stays in pcall so a client without that check still
+-- fails closed instead of crashing RefreshKillWindow.
 function JustLevelUI.UnitNameMatches(seen, want)
     if type(want) ~= "string" or want == "" or not seen then
         return false
     end
-    return tostring(seen) == want
+    if type(canaccessvalue) == "function" then
+        local allowed, readable = pcall(canaccessvalue, seen)
+        if not allowed or not readable then
+            return false
+        end
+    end
+    local compared, matched = pcall(function()
+        return seen == want
+    end)
+    return compared and matched == true
+end
+
+-- Plain UnitName text when Forever lets this addon read it. nil when the
+-- value is missing or secret. Use before table keys or any == compare.
+function JustLevelUI.ReadableUnitName(seen)
+    if not seen then
+        return nil
+    end
+    if type(canaccessvalue) == "function" then
+        local allowed, readable = pcall(canaccessvalue, seen)
+        if not allowed or not readable then
+            return nil
+        end
+    end
+    local ok, plain = pcall(function()
+        if type(seen) ~= "string" or seen == "" then
+            return nil
+        end
+        return seen
+    end)
+    if not ok then
+        return nil
+    end
+    return plain
 end
 
 -- Target rows are secure buttons, so SetHeight is blocked in combat. A

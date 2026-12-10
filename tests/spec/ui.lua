@@ -156,11 +156,27 @@ check("a plain unit name matches", JustLevelUI.UnitNameMatches("Thatog", "Thatog
 check("a different unit name does not match", JustLevelUI.UnitNameMatches("Thatog", "Young Wolf") == false)
 check("a missing unit name does not match", JustLevelUI.UnitNameMatches(nil, "Thatog") == false)
 check("an empty want does not match", JustLevelUI.UnitNameMatches("Thatog", "") == false)
-check("tostring makes a secret-shaped name match", JustLevelUI.UnitNameMatches(setmetatable({}, {
-    __tostring = function()
-        return "Thatog"
-    end,
-}), "Thatog") == true)
+check("a plain readable name is kept", JustLevelUI.ReadableUnitName("Thatog") == "Thatog")
+check("a missing readable name is nil", JustLevelUI.ReadableUnitName(nil) == nil)
+do
+    local previous = canaccessvalue
+    canaccessvalue = function()
+        return false
+    end
+    check("a secret unit name does not match", JustLevelUI.UnitNameMatches("Thatog", "Thatog") == false)
+    check("a secret readable name is nil", JustLevelUI.ReadableUnitName("Thatog") == nil)
+    canaccessvalue = function()
+        error("unreadable")
+    end
+    check("a failing access check does not match", JustLevelUI.UnitNameMatches("Thatog", "Thatog") == false)
+    canaccessvalue = function()
+        return true
+    end
+    check("a readable unit name still matches", JustLevelUI.UnitNameMatches("Thatog", "Thatog") == true)
+    check("a readable unit name is kept", JustLevelUI.ReadableUnitName("Thatog") == "Thatog")
+    canaccessvalue = previous
+    check("a plain name matches when the client has no secret check", JustLevelUI.UnitNameMatches("Thatog", "Thatog") == true)
+end
 check("a kill row already at height stays put in combat", JustLevelUI.TargetHeightAction(32, 32, true) == "keep")
 check("a talk row already at height stays put in combat", JustLevelUI.TargetHeightAction(36, 36, true) == "keep")
 check("a fractional matching height stays put in combat", JustLevelUI.TargetHeightAction(32.2, 32, true) == "keep")
