@@ -6057,13 +6057,15 @@ openQuestMenu = function(step, anchor)
     end
     local questId = step.questId
     local inLog = type(questId) == "number" and questLogIndex(questId) ~= nil
+    local navigating = JustLevelArrow and JustLevelArrow.IsWaypoint and JustLevelArrow.IsWaypoint(step)
     local options = JustLevelFilter.QuestMenu(
         inLog,
         inLog and questIsPushable(questId),
         step.key and true or false,
         step.skipped and true or false,
         JustLevelFilter.WowheadUrl("quest", questId, step.title) ~= nil,
-        JustLevelFilter.RouteStop(step, false, true) ~= nil
+        JustLevelFilter.RouteStop(step, false, true) ~= nil,
+        navigating and true or false
     )
     if #options == 0 then
         hideQuestMenu()
@@ -6082,7 +6084,7 @@ openQuestMenu = function(step, anchor)
         else
             button:Show()
             button.label:SetText(label)
-            if label == "Copy Wowhead URL" and menuWidth < 188 then
+            if (label == "Copy Wowhead URL" or label == "Stop Navigating") and menuWidth < 188 then
                 menuWidth = 188
             end
             if label == "Abandon" then
@@ -6111,8 +6113,8 @@ openQuestMenu = function(step, anchor)
                 button.run = function()
                     shareQuest(questId)
                 end
-            elseif label == "Navigate" then
-                if JustLevelArrow and JustLevelArrow.IsWaypoint and JustLevelArrow.IsWaypoint(step) then
+            elseif label == "Navigate" or label == "Stop Navigating" then
+                if label == "Stop Navigating" then
                     button.label:SetTextColor(1, 0.82, 0)
                 else
                     button.label:SetTextColor(1, 0.95, 0.8)
