@@ -1020,7 +1020,7 @@ function JustLevelUI.AddonVersionLabel()
         version = getMetadata("JustLevel", "Version")
         updated = getMetadata("JustLevel", "X-JustLevel-Updated")
     end
-    return JustLevelUI.VersionHeader(version, updated, date, "2026-12-09") -- justlevel-source-updated
+    return JustLevelUI.VersionHeader(version, updated, date, "2026-12-10") -- justlevel-source-updated
 end
 
 -- The checkbox frame sits a few pixels left of its section header so the

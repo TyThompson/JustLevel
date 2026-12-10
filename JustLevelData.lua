@@ -1975,8 +1975,8 @@ end
 
 -- One step per unfinished objective, in log order, so a later route can
 -- visit each of them before the turn-in.
--- `onStep` yields while spawn lists are read so the quest-log scan and
--- placing pickups stay in budget.
+-- `onStep` yields while spawn lists are read so the quest-log scan,
+-- checking pickups, and placing pickups stay in budget.
 local function objectiveSteps(questId, name, level, origin, logIndex, onStep)
     if type(onStep) == "function" then
         onStep()
@@ -4632,11 +4632,13 @@ function JustLevelData.Build(settings)
     end
 
     local bagStarters = heldStarters()
-    local function addPickup(questId, name, level)
+    -- `onStep` yields while the pickup giver's spawn list is read, so one
+    -- available quest cannot spend the whole frame under "checking pickups".
+    local function addPickup(questId, name, level, onStep)
         if bagStarters[questId] then
             return
         end
-        local step = giverStep(questId, name, level, "pickup", origin)
+        local step = giverStep(questId, name, level, "pickup", origin, onStep)
         if not pickupUsable(step, origin) then
             return
         end
@@ -4654,6 +4656,9 @@ function JustLevelData.Build(settings)
             attune = attuneId and true or false,
             hop = rankHop(origin, step),
         }
+        if type(onStep) == "function" then
+            onStep()
+        end
     end
 
     eachLog(function(questId, info, index)
@@ -4697,7 +4702,7 @@ function JustLevelData.Build(settings)
         if not passesLevel(questId, level, playerLevel, settings, true, nil, true) then
             return false
         end
-        local step = giverStep(questId, name, level, "pickup", origin)
+        local step = giverStep(questId, name, level, "pickup", origin, tick)
         return pickupUsable(step, origin)
     end
     local function offerPickup(questId, asGate)
@@ -4719,9 +4724,10 @@ function JustLevelData.Build(settings)
             end
         end
         queued[questId] = true
-        addPickup(questId, name, level)
+        addPickup(questId, name, level, tick)
     end
     local function considerAvailable(questId)
+        tick()
         if type(questId) ~= "number" or inLog[questId] or isCompleted(questId) then
             return
         end
@@ -4736,6 +4742,7 @@ function JustLevelData.Build(settings)
         end
         for i = 1, #instead do
             offerPickup(instead[i], true)
+            tick()
         end
     end
     job.scanNote = "checking pickups"
@@ -4754,6 +4761,7 @@ function JustLevelData.Build(settings)
         local ids = {}
         for questId in pairs(set) do
             ids[#ids + 1] = questId
+            tick()
         end
         for i = 1, #ids do
             considerAvailable(ids[i])
