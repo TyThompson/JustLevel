@@ -27,12 +27,25 @@ check("a calendar date is used as written", JustLevelUI.UpdatedDate("2026-11-30"
 check("header date is month-day-year", JustLevelUI.MonthDayYear("2026-11-30") == "11-30-2026")
 check("an impossible month is ignored", JustLevelUI.UpdatedDate("2026-13-01") == nil)
 check("the packager token is not a date", JustLevelUI.UpdatedDate("@project-timestamp@") == nil)
+check("missing metadata reads as dev", JustLevelUI.AddonVersion() == "dev")
+check("debug dump version uses a colon", JustLevelFilter.DebugVersionLine("1.0.6") == "Version: 1.0.6")
+check("blank dump version stays dev", JustLevelFilter.DebugVersionLine("  ") == "Version: dev")
+check("packager dump version stays dev", JustLevelFilter.DebugVersionLine("@project-version@") == "Version: dev")
+check("debug report pulls the addon version helper", (function()
+    local previous = JustLevelUI.AddonVersion
+    JustLevelUI.AddonVersion = function()
+        return "1.0.6"
+    end
+    local text = JustLevelFilter.DebugReport({ ms = 1 })
+    JustLevelUI.AddonVersion = previous
+    return string.find(text, "Version: 1.0.6\n", 1, true) ~= nil
+end)())
 
 do
     local uiFile = io.open("JustLevelUI.lua", "r")
     local ui = uiFile:read("*a")
     uiFile:close()
-    local stamped = ui:match('JustLevelUI%.VersionHeader%(version, updated, date, "(%d%d%d%d%-%d%d%-%d%d)"%) %-%- justlevel%-source%-updated')
+    local stamped = ui:match('JustLevelUI%.VersionHeader%(JustLevelUI%.AddonVersion%(%), updated, date, "(%d%d%d%d%-%d%d%-%d%d)"%) %-%- justlevel%-source%-updated')
     check("stamped source date is present", stamped ~= nil)
     if stamped then
         local pipe = io.popen('TZ=America/New_York git log -1 --date=format-local:%Y-%m-%d --format=%cd')
@@ -44,4 +57,10 @@ do
     end
     check("options header creates the version line", ui:find('versionText:SetText(JustLevelUI.AddonVersionLabel())', 1, true) ~= nil)
     check("options title leaves room for the version line", ui:find('title:SetPoint("RIGHT", versionText, "LEFT", -12, 0)', 1, true) ~= nil)
+    local tocFile = io.open("JustLevel.toc", "r")
+    local toc = tocFile:read("*a")
+    tocFile:close()
+    local tocVersion = toc:match("## Version: ([^\r\n]+)")
+    check("dump helper matches the toc version field",
+        tocVersion ~= nil and JustLevelFilter.DebugVersionLine(tocVersion) == "Version: " .. tocVersion)
 end

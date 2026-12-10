@@ -1011,16 +1011,32 @@ function JustLevelUI.VersionHeader(version, timestamp, formatDate, sourceUpdated
     return "Version " .. label .. "  |  " .. shown
 end
 
--- TOC Version and X-JustLevel-Updated. The packager fills both on a release.
--- Source checkouts keep the tokens, so the header uses the stamped commit date.
-function JustLevelUI.AddonVersionLabel()
+-- Raw TOC Version for dumps and the options header. Unreplaced packager
+-- tokens and missing metadata read as "dev".
+function JustLevelUI.AddonVersion()
     local getMetadata = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
-    local version, updated
+    local version
     if type(getMetadata) == "function" then
         version = getMetadata("JustLevel", "Version")
+    end
+    if type(version) == "string" then
+        version = version:match("^%s*(.-)%s*$")
+    end
+    if type(version) ~= "string" or version == "" or version == "@project-version@" then
+        return "dev"
+    end
+    return version
+end
+
+-- TOC Version and X-JustLevel-Updated. Updated is still a packager token;
+-- source checkouts use the stamped commit date below.
+function JustLevelUI.AddonVersionLabel()
+    local getMetadata = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+    local updated
+    if type(getMetadata) == "function" then
         updated = getMetadata("JustLevel", "X-JustLevel-Updated")
     end
-    return JustLevelUI.VersionHeader(version, updated, date, "2026-12-10") -- justlevel-source-updated
+    return JustLevelUI.VersionHeader(JustLevelUI.AddonVersion(), updated, date, "2026-12-10") -- justlevel-source-updated
 end
 
 -- The checkbox frame sits a few pixels left of its section header so the

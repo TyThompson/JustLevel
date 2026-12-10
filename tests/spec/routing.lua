@@ -448,6 +448,7 @@ local report = JustLevelFilter.DebugReport({
     name = "Bramble",
     ms = 12.04,
     note = "still routing",
+    version = "1.0.6",
     route = "Leveling",
     quest = "Kill Defias",
     search = JustLevelFilter.DebugSearch(true, "matrix"),
@@ -465,6 +466,7 @@ local report = JustLevelFilter.DebugReport({
 })
 check("a debug report names the slice and the route", report == table.concat({
     "JustLevel debug",
+    "Version: 1.0.6",
     "Name: Bramble",
     "Time: 12.0 ms",
     string.format("Frame budget: %.1f ms", JustLevelFilter.FRAME_BUDGET_MS),
@@ -484,6 +486,9 @@ check("a debug report names the slice and the route", report == table.concat({
     "Steps: 3",
     "Holds: hub pause",
 }, "\n"))
+check("a debug report version line matches the helper",
+    JustLevelFilter.DebugVersionLine("1.0.6") == "Version: 1.0.6"
+    and string.find(report, JustLevelFilter.DebugVersionLine("1.0.6"), 1, true) == string.find(report, "Version: 1.0.6", 1, true))
 check("a short slice is inside the frame budget", string.find(JustLevelFilter.DebugReport({
     ms = 3.94,
     search = JustLevelFilter.DebugSearch(false),
