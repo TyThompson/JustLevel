@@ -1021,14 +1021,25 @@ local function npcIdsByName(name)
     return ids
 end
 
+-- Exact name, or the spoken line with a place tacked on ("Name in the City").
 local function idsNamed(ids, name)
     local matched = {}
     for i = 1, #(ids or {}) do
         local id = ids[i]
-        if type(id) == "number" and id > 0 and npcName(id) == name then
-            matched[#matched + 1] = id
-            if #matched >= 3 then
-                break
+        if type(id) == "number" and id > 0 then
+            local npc = npcName(id)
+            local hit = npc == name
+            if not hit and type(npc) == "string" and npc ~= "" and type(name) == "string" and #name > #npc then
+                if name:sub(1, #npc) == npc then
+                    local next = name:sub(#npc + 1, #npc + 1)
+                    hit = next == " " or next == ","
+                end
+            end
+            if hit then
+                matched[#matched + 1] = id
+                if #matched >= 3 then
+                    break
+                end
             end
         end
     end
@@ -1036,8 +1047,9 @@ local function idsNamed(ids, name)
 end
 
 -- "Speak with" names one NPC. That id is already on the quest's objectives
--- or its giver. IdsByName walks the whole NPC table, so it stays the fallback.
-local function speakIds(questId, name, buckets)
+-- or its giver. IdsByName walks the whole NPC table (~tens of ms), so it stays
+-- the fallback and only runs after a frame tick can yield.
+local function speakIds(questId, name, buckets, onStep)
     if type(buckets) == "table" and type(buckets.monster) == "table" then
         local pool = {}
         for i = 1, #buckets.monster do
@@ -1065,7 +1077,31 @@ local function speakIds(questId, name, buckets)
             return started
         end
     end
-    return npcIdsByName(name)
+    if type(onStep) == "function" then
+        onStep()
+    end
+    -- Client text often keeps the place ("Tanis Alderwood in the Undercity").
+    -- Strip that before the catalog walk so the cache key matches the NPC name.
+    local core = name
+    if type(name) == "string" then
+        local stripped = name:match("^(.-) in the .+$")
+            or name:match("^(.-) at .+$")
+            or name:match("^(.-) in .+$")
+        if type(stripped) == "string" then
+            stripped = stripped:gsub("%s+$", "")
+            if stripped ~= "" then
+                core = stripped
+            end
+        end
+    end
+    local found = npcIdsByName(core)
+    if #found == 0 and core ~= name then
+        if type(onStep) == "function" then
+            onStep()
+        end
+        found = npcIdsByName(name)
+    end
+    return found
 end
 
 local function rowsOf(group)
@@ -1210,6 +1246,17 @@ local function speakName(text)
         return nil
     end
     name = name:gsub("%s+$", "")
+    -- Forever/client lines keep the place on the spoken name. Drop it so the
+    -- giver match and IdsByName key are the NPC alone.
+    local stripped = name:match("^(.-) in the .+$")
+        or name:match("^(.-) at .+$")
+        or name:match("^(.-) in .+$")
+    if type(stripped) == "string" then
+        stripped = stripped:gsub("%s+$", "")
+        if stripped ~= "" then
+            name = stripped
+        end
+    end
     if name == "" then
         return nil
     end
@@ -1968,7 +2015,7 @@ local function stepFromClientObj(questId, name, level, origin, obj, buckets, cur
     local step
 
     if speak then
-        local ids = speakIds(questId, speak, buckets)
+        local ids = speakIds(questId, speak, buckets, onStep)
         step = newStep(questId, name, level, "talk", "Talk to " .. speak)
         step.targets = (#ids > 0) and targetsFrom(ids) or { { name = speak } }
         local place, inside = choosePlace(npcPlaces(ids, onStep, origin), origin, onStep)
@@ -2120,7 +2167,7 @@ local function objectiveSteps(questId, name, level, origin, logIndex, onStep)
             if speak then
                 local ids = row.ids or {}
                 if #ids == 0 then
-                    ids = speakIds(questId, speak, buckets)
+                    ids = speakIds(questId, speak, buckets, onStep)
                 end
                 push("talk", "Talk to " .. speak, npcPlaces(ids, onStep, origin),
                     (#ids > 0) and targetsFrom(ids) or { { name = speak } }, 1)

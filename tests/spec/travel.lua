@@ -419,6 +419,31 @@ local function checkPublishYield()
         and dataText:find("logPlan(questId, name, level, isReady(info, questId) or objectivesDone(questId), index, tick)", 1, true) ~= nil
         and dataText:find("objectiveSteps(questId, name, level, origin, logIndex, onStep)", 1, true) ~= nil
         and dataText:find("giverStep(questId, name, level, \"turnin\", origin, onStep)", 1, true) ~= nil)
+    check("speak objectives match giver names with a place suffix",
+        (function()
+            local at = dataText:find("local function idsNamed(ids, name)", 1, true)
+            if not at then
+                return false
+            end
+            local body = dataText:sub(at, at + 900)
+            return body:find('name:sub(1, #npc) == npc', 1, true) ~= nil
+                and body:find('next == " " or next == ","', 1, true) ~= nil
+        end)())
+    check("speak objectives strip the place before IdsByName",
+        dataText:find('name:match("^(.-) in the .+$")', 1, true) ~= nil
+        and dataText:find("speakIds(questId, speak, buckets, onStep)", 1, true) ~= nil
+        and dataText:find("IdsByName walks the whole NPC table", 1, true) ~= nil
+        and (function()
+            local at = dataText:find("local function speakIds(questId, name, buckets, onStep)", 1, true)
+            if not at then
+                return false
+            end
+            local body = dataText:sub(at, at + 1600)
+            local tickAt = select(2, body:find("onStep()", 1, true))
+            local idsAt = select(2, body:find("npcIdsByName(core)", 1, true))
+            return tickAt and idsAt and tickAt < idsAt
+                and body:find("Strip that before the catalog walk", 1, true) ~= nil
+        end)())
     check("checking pickups yields inside addPickup",
         dataText:find('job.scanNote = "checking pickups"', 1, true) ~= nil
         and dataText:find("addPickup(questId, name, level, tick)", 1, true) ~= nil
