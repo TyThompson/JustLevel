@@ -151,7 +151,9 @@ end
 -- The spawn closest to the character. World yards win, including a spawn on
 -- another map. A pin the client cannot place falls back to this map, then to
 -- list order. The first off-map spawn is not closer just because it is first.
--- `onStep` runs after each candidate so a long spawn list can yield mid-pick.
+-- `onStep` runs before each candidate so a slice already on the budget can
+-- yield before another World/Yards read. Same-map pins use map fractions so a
+-- dense spawn list does not call GetWorldPosFromMapPos once per row.
 function JustLevelFilter.ClosestPlace(list, origin, onStep)
     if type(list) ~= "table" then
         return nil
@@ -159,20 +161,22 @@ function JustLevelFilter.ClosestPlace(list, origin, onStep)
     origin = type(origin) == "table" and origin or {}
     local best, bestScore
     for i = 1, #list do
+        if type(onStep) == "function" then
+            onStep()
+        end
         local place = list[i]
         if type(place) == "table" then
             local score
-            if JustLevelTravel and type(JustLevelTravel.Yards) == "function" then
-                local yards = JustLevelTravel.Yards(origin, place)
-                if type(yards) == "number" then
-                    score = yards
-                end
-            end
-            if not score and origin.map and place.map == origin.map
+            if origin.map and place.map == origin.map
                 and type(origin.x) == "number" and type(place.x) == "number" then
                 local dx = place.x - origin.x
                 local dy = (place.y or 0) - (origin.y or 0)
                 score = math.sqrt(dx * dx + dy * dy) * 10000
+            elseif JustLevelTravel and type(JustLevelTravel.Yards) == "function" then
+                local yards = JustLevelTravel.Yards(origin, place)
+                if type(yards) == "number" then
+                    score = yards
+                end
             end
             if not score then
                 score = 1000000 + i
@@ -180,9 +184,6 @@ function JustLevelFilter.ClosestPlace(list, origin, onStep)
             if not best or score < bestScore then
                 best, bestScore = place, score
             end
-        end
-        if type(onStep) == "function" then
-            onStep()
         end
     end
     return best
