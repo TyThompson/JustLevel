@@ -431,10 +431,38 @@ local function checkPublishYield()
     check("placing pickups memoizes NPC spawn expansion",
         dataText:find("spawnPlaceMemo", 1, true) ~= nil
         and dataText:find("function JustLevelData.SpawnsFor", 1, true) ~= nil
-        and dataText:find("JustLevelData.spawnPlaceMemo = nil", 1, true) ~= nil)
+        and dataText:find("JustLevelData.spawnRawMemo", 1, true) ~= nil)
+    check("spawn and ui-map memos survive Invalidate",
+        (function()
+            local at = dataText:find("function JustLevelData.Invalidate()", 1, true)
+            if not at then
+                return false
+            end
+            local body = dataText:sub(at, at + 1200)
+            return body:find("stay valid for the", 1, true) ~= nil
+                and body:find("JustLevelData.spawnPlaceMemo = nil", 1, true) == nil
+                and body:find("JustLevelData.uiMapMemo = nil", 1, true) == nil
+                and body:find("JustLevelData.dungeonZoneMemo = nil", 1, true) == nil
+        end)())
     check("ui map lookups are memoized for spawn expansion",
-        dataText:find("JustLevelData.uiMapMemo", 1, true) ~= nil
-        and dataText:find("JustLevelData.uiMapMemo = nil", 1, true) ~= nil)
+        dataText:find("JustLevelData.uiMapMemo", 1, true) ~= nil)
+    check("checking pickups prefers local spawn maps",
+        dataText:find("function JustLevelData.SpawnsFor(kind, id, onStep, origin)", 1, true) ~= nil
+        and dataText:find("giverPlaces(questId, role, onStep, origin)", 1, true) ~= nil
+        and dataText:find("Local pins are enough to rank a pickup", 1, true) ~= nil)
+    check("the item-start index yields around GetAllIds",
+        dataText:find("GetAllIds is one Questie call with no internal yield", 1, true) ~= nil
+        and select(2, dataText:find("onStep()", dataText:find("GetAllIds is one Questie call", 1, true)))
+            < select(2, dataText:find("pcall(item.GetAllIds)", 1, true)))
+    check("checking pickups yields while activating bag starters",
+        (function()
+            local noteAt = select(2, dataText:find('job.scanNote = "checking pickups"', 1, true))
+            local placeAt = select(2, dataText:find('job.scanNote = "placing pickups"', 1, true))
+            local activateAt = select(2, dataText:find("local activate = {}", noteAt, true))
+            return noteAt and placeAt and activateAt
+                and activateAt > noteAt and activateAt < placeAt
+                and dataText:find("for i = 1, #starterIds do\n        tick()", activateAt, true) ~= nil
+        end)())
     check("reading the quest log defers flight travel until scoring",
         (function()
             local readAt = dataText:find('job.scanNote = "reading the quest log"', 1, true)
