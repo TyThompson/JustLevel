@@ -3321,6 +3321,17 @@ function JustLevelFilter.DebugFront(step)
     return table.concat(parts, ", ")
 end
 
+-- One Version line for every debug dump so the chat copy and panel match.
+function JustLevelFilter.DebugVersionLine(version)
+    if type(version) == "string" then
+        version = version:match("^%s*(.-)%s*$")
+    end
+    if type(version) ~= "string" or version == "" or version == "@project-version@" then
+        version = "dev"
+    end
+    return "Version: " .. version
+end
+
 -- Plain text for the copy window. The chat line stays the short sentence.
 function JustLevelFilter.DebugReport(info)
     info = type(info) == "table" and info or {}
@@ -3339,8 +3350,13 @@ function JustLevelFilter.DebugReport(info)
     if type(info.bestCost) == "number" then
         costText = string.format("%.1f", info.bestCost)
     end
+    local version = info.version
+    if version == nil and JustLevelUI and type(JustLevelUI.AddonVersion) == "function" then
+        version = JustLevelUI.AddonVersion()
+    end
     local lines = {
         "JustLevel debug",
+        JustLevelFilter.DebugVersionLine(version),
         "Name: " .. plain(info.name),
         string.format("Time: %.1f ms", taken),
         string.format("Frame budget: %.1f ms", budget),
