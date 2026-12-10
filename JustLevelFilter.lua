@@ -148,19 +148,32 @@ function JustLevelFilter.FormatRange(yards)
     return string.format("%d yd", math.floor(yards + 0.5))
 end
 
+-- Off-map World/Yards reads per ClosestPlace call. A keep nested under a zone
+-- can still hand ClosestPlace a long outdoor list; capping keeps one giver
+-- placement near the frame budget when map-fraction scoring does not apply.
+JustLevelFilter.CLOSEST_YARDS_CAP = 8
+
 -- The spawn closest to the character. World yards win, including a spawn on
 -- another map. A pin the client cannot place falls back to this map, then to
 -- list order. The first off-map spawn is not closer just because it is first.
--- `onStep` runs before each candidate so a slice already on the budget can
--- yield before another World/Yards read. Same-map pins use map fractions so a
--- dense spawn list does not call GetWorldPosFromMapPos once per row.
+-- `onStep` runs before the scan and before each candidate so a slice already
+-- on the budget can yield before another World/Yards read. Same-map pins use
+-- map fractions so a dense spawn list does not call GetWorldPosFromMapPos
+-- once per row. Off-map reads stop after CLOSEST_YARDS_CAP.
 function JustLevelFilter.ClosestPlace(list, origin, onStep)
     if type(list) ~= "table" then
         return nil
     end
+    if type(onStep) == "function" then
+        onStep()
+    end
     JustLevelFilter.NoteTickWork("closest", 1)
     origin = type(origin) == "table" and origin or {}
     local best, bestScore
+    local yardsLeft = JustLevelFilter.CLOSEST_YARDS_CAP
+    if type(yardsLeft) ~= "number" or yardsLeft < 0 then
+        yardsLeft = 8
+    end
     for i = 1, #list do
         if type(onStep) == "function" then
             onStep()
@@ -173,7 +186,8 @@ function JustLevelFilter.ClosestPlace(list, origin, onStep)
                 local dx = place.x - origin.x
                 local dy = (place.y or 0) - (origin.y or 0)
                 score = math.sqrt(dx * dx + dy * dy) * 10000
-            elseif JustLevelTravel and type(JustLevelTravel.Yards) == "function" then
+            elseif yardsLeft > 0 and JustLevelTravel and type(JustLevelTravel.Yards) == "function" then
+                yardsLeft = yardsLeft - 1
                 local yards = JustLevelTravel.Yards(origin, place)
                 if type(yards) == "number" then
                     score = yards
@@ -474,6 +488,36 @@ function JustLevelFilter.MapParent(mapId)
         return nil
     end
     return info.parentMapID or info.parentMapId
+end
+
+-- Maps from this pin up through its zone or dungeon. Continents stay out so a
+-- keep nested under Tirisfal still prefers Tirisfal pins, not every Eastern
+-- Kingdoms spawn. `into` is reused when the caller already has a set.
+function JustLevelFilter.MapLine(mapId, into)
+    into = type(into) == "table" and into or {}
+    local id = tonumber(mapId)
+    if not id or id <= 0 then
+        return into
+    end
+    for _ = 1, 8 do
+        if into[id] then
+            break
+        end
+        local kind = JustLevelFilter.MapKind(id)
+        if kind == "continent" then
+            break
+        end
+        into[id] = true
+        if kind == "zone" or kind == "dungeon" then
+            break
+        end
+        local parent = tonumber(JustLevelFilter.MapParent(id))
+        if not parent or parent <= 0 or parent == id then
+            break
+        end
+        id = parent
+    end
+    return into
 end
 
 function JustLevelFilter.MapKind(mapId)

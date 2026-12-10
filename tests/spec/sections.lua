@@ -319,6 +319,28 @@ check("without a map type, a shared continent does not match", not JustLevelFilt
 check("without a map type, a cave still matches its zone", JustLevelFilter.SameZone(50, 1429, zoneParent))
 check("a missing map is not this zone", not JustLevelFilter.SameZone(nil, 1429, zoneParent, zoneKind))
 
+do
+    local previousInfo = JustLevelFilter.MapInfo
+    local infoOf = {
+        [60] = { parentMapID = 50, mapType = 5 },
+        [50] = { parentMapID = 1429, mapType = 5 },
+        [1429] = { parentMapID = 1415, mapType = 3 },
+        [1415] = { mapType = 2 },
+    }
+    JustLevelFilter.MapInfo = function(mapId)
+        return infoOf[tonumber(mapId)]
+    end
+    local line = JustLevelFilter.MapLine(60)
+    check("a nested keep map line reaches its zone",
+        line and line[60] and line[50] and line[1429] and not line[1415])
+    check("a zone map line stops at that zone",
+        (function()
+            local zoneLine = JustLevelFilter.MapLine(1429)
+            return zoneLine and zoneLine[1429] and not zoneLine[1415] and not zoneLine[50]
+        end)())
+    JustLevelFilter.MapInfo = previousInfo
+end
+
 check("context switch yards step by fifty", JustLevelFilter.ClampContextSwitch(325) == 350)
 check("context switch yards stay in range",
     JustLevelFilter.ClampContextSwitch(-10) == 0
