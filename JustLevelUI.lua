@@ -3980,6 +3980,11 @@ function card.showIcon(row, kind, dungeonPickup)
     row.icon:Show()
 end
 
+-- placeRowText is defined below ensureRows; RefreshProgress needs it when a
+-- multi-objective card grows mid-tick. Forward-declare so the local is in scope
+-- (Lua would otherwise look up a nil global and crash).
+local placeRowText
+
 -- Quest-log progress only. A tick flashes light green. The objective that just
 -- finished turns emerald, swaps its task icon for a check, blinks, and fades.
 -- The route rebuild is separate.
@@ -4145,7 +4150,7 @@ local function ensureRows(count)
     end
 end
 
-local function placeRowText(row, skipped, yards, withIcon)
+placeRowText = function(row, skipped, yards, withIcon)
     row.title:ClearAllPoints()
     row.detail:ClearAllPoints()
     if row.icon and not withIcon then
