@@ -856,6 +856,14 @@ check("santa sleigh has rudolph leading in front", (function()
         and ui:find("santaLoopSpeed", 1, true) ~= nil
         and ui:find("FestiveLayoutSanta", 1, true) ~= nil
 end)())
+check("festive overlays clip to the quest pane", (function()
+    local uiFile = io.open("JustLevelUI.lua", "r")
+    local ui = uiFile:read("*a")
+    uiFile:close()
+    local hostAt = ui:find('CreateFrame("Frame", "JustLevelFestiveHost", pane)', 1, true)
+    local clipAt = ui:find("host:SetClipsChildren(true)", 1, true)
+    return hostAt and clipAt and clipAt > hostAt
+end)())
 check("the guide subtitle stays cleared for every theme", (function()
     local uiFile = io.open("JustLevelUI.lua", "r")
     local ui = uiFile:read("*a")
