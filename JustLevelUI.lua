@@ -69,10 +69,26 @@ end
 local cycleButton
 local cycleSig
 local syncCycleTarget
-local TARGET_PANE_WIDTH = 240
-local TARGET_PANE_PAD = 8
-local TARGET_TITLE_H = 22
-local TARGET_ROWS = 8
+-- Layout consts hang on one table so the chunk stays under Lua's 200-local limit.
+local LAYOUT = {
+    TARGET_PANE_WIDTH = 240,
+    TARGET_PANE_PAD = 8,
+    TARGET_TITLE_H = 22,
+    TARGET_ROWS = 8,
+    TAB_LEFT = 6,
+    HEADER_BTN = 22,
+    HEADER_GAP = 2,
+    HEADER_EDGE = 6,
+    -- +, gear, and close. Extra 4 is the gap between those buttons and the tabs.
+    ARROW_W = 18,
+    ARROW_GAP = 2,
+    GUIDE_ICON_ROW = 16,
+    GUIDE_ICON_TAB = 14,
+    GUIDE_ICON_GAP = 4,
+    TARGET_ICON = "Interface\\Icons\\Ability_Hunter_SniperShot",
+}
+LAYOUT.TAB_RIGHT = LAYOUT.HEADER_EDGE + 3 * LAYOUT.HEADER_BTN + 2 * LAYOUT.HEADER_GAP + 4
+LAYOUT.ARROW_SPACE = LAYOUT.ARROW_W + LAYOUT.ARROW_GAP
 local campBoard
 local tabButtons = {}
 -- Drag state hangs off the button list. The chunk is already at Lua's local
@@ -87,15 +103,6 @@ local overflowMenu
 local overflowButtons = {}
 local overflowSide
 local overflowToken
-local TAB_LEFT = 6
-local HEADER_BTN = 22
-local HEADER_GAP = 2
-local HEADER_EDGE = 6
--- +, gear, and close. The extra 4 is the gap between those buttons and the tabs.
-local TAB_RIGHT = HEADER_EDGE + 3 * HEADER_BTN + 2 * HEADER_GAP + 4
-local ARROW_W = 18
-local ARROW_GAP = 2
-local ARROW_SPACE = ARROW_W + ARROW_GAP
 local pickerRows = {}
 local pickerScroll, pickerSlider, pickerContent, pickerSearch, pickerEmpty
 local sliderGuard = false
@@ -123,21 +130,25 @@ local skip = {
 local questMenu, questCatcher
 local questMenuButtons = {}
 local openQuestMenu
-local TARGET_ICON = "Interface\\Icons\\Ability_Hunter_SniperShot"
 -- A guide icon sits on the left of a guide card and of its tab.
 -- Professions use the spellbook icon. Class chains use the class icon, and a
 -- spell or item that chain hands out sits to the right of it. Extra and
 -- Onyxia use the reward item's icon. Hovering a reward shows its tooltip.
 -- The tab grows by each icon plus the gap so the name keeps its room.
-local GUIDE_ICON_ROW = 16
-local GUIDE_ICON_TAB = 14
-local GUIDE_ICON_GAP = 4
-
-local BACKDROP = {
-    bgFile = "Interface/ChatFrame/ChatFrameBackground",
-    edgeFile = "Interface/Tooltips/UI-Tooltip-Border",
-    tile = true, tileSize = 16, edgeSize = 12,
-    insets = { left = 3, right = 3, top = 3, bottom = 3 },
+-- Theme consts share one table for the same local-limit reason as LAYOUT.
+local THEME = {
+    BACKDROP = {
+        bgFile = "Interface/ChatFrame/ChatFrameBackground",
+        edgeFile = "Interface/Tooltips/UI-Tooltip-Border",
+        tile = true, tileSize = 16, edgeSize = 12,
+        insets = { left = 3, right = 3, top = 3, bottom = 3 },
+    },
+    GOLD_BORDER_R = 0.45,
+    GOLD_BORDER_G = 0.38,
+    GOLD_BORDER_B = 0.22,
+    GRABBER_UP = "Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up",
+    GRABBER_HIGHLIGHT = "Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight",
+    GRABBER_DOWN = "Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down",
 }
 
 -- Painted quest-log frames, remembered so the slider can fade them without a rebuild.
@@ -174,19 +185,17 @@ local function partOfTargetWindow(frame)
     return false
 end
 
-local GOLD_BORDER_R, GOLD_BORDER_G, GOLD_BORDER_B = 0.45, 0.38, 0.22
-
 local function borderParts(frame)
     local custom = frame and frame.justLevelBorder
     if type(custom) == "table" then
-        return custom[1] or GOLD_BORDER_R, custom[2] or GOLD_BORDER_G, custom[3] or GOLD_BORDER_B
+        return custom[1] or THEME.GOLD_BORDER_R, custom[2] or THEME.GOLD_BORDER_G, custom[3] or THEME.GOLD_BORDER_B
     end
-    return GOLD_BORDER_R, GOLD_BORDER_G, GOLD_BORDER_B
+    return THEME.GOLD_BORDER_R, THEME.GOLD_BORDER_G, THEME.GOLD_BORDER_B
 end
 
 local function paint(frame, r, g, b, a)
     if not frame.justLevelBackdrop then
-        frame:SetBackdrop(BACKDROP)
+        frame:SetBackdrop(THEME.BACKDROP)
         frame.justLevelBackdrop = true
     end
     local border = 0.95
@@ -1661,10 +1670,10 @@ end
 function JustLevelUI.TabWidth(name, icon, rewardIcon)
     local pad = 0
     if type(icon) == "string" and icon ~= "" then
-        pad = pad + GUIDE_ICON_TAB + GUIDE_ICON_GAP
+        pad = pad + LAYOUT.GUIDE_ICON_TAB + LAYOUT.GUIDE_ICON_GAP
     end
     if type(rewardIcon) == "string" and rewardIcon ~= "" then
-        pad = pad + GUIDE_ICON_TAB + GUIDE_ICON_GAP
+        pad = pad + LAYOUT.GUIDE_ICON_TAB + LAYOUT.GUIDE_ICON_GAP
     end
     name = tostring(name or "")
     local w = 36 + pad + math.min(#name, 22) * 6
@@ -1760,7 +1769,7 @@ local function placeGuideIcon(hit, path, left, size, tip)
         hit:EnableMouse(false)
     end
     hit:Show()
-    return left + size + GUIDE_ICON_GAP
+    return left + size + LAYOUT.GUIDE_ICON_GAP
 end
 
 -- Class crest, then the spell or item the chain hands out. Extra guides keep
@@ -2013,10 +2022,10 @@ local function fillOverflow(side)
         local name = guide.name or ids[i]
         local w = 24 + #tostring(name) * 7
         if type(guide.icon) == "string" and guide.icon ~= "" then
-            w = w + GUIDE_ICON_TAB + GUIDE_ICON_GAP
+            w = w + LAYOUT.GUIDE_ICON_TAB + LAYOUT.GUIDE_ICON_GAP
         end
         if type(rewardIcon(guide)) == "string" then
-            w = w + GUIDE_ICON_TAB + GUIDE_ICON_GAP
+            w = w + LAYOUT.GUIDE_ICON_TAB + LAYOUT.GUIDE_ICON_GAP
         end
         if w > widest then
             widest = w
@@ -2030,7 +2039,7 @@ local function fillOverflow(side)
         local button = ensureOverflowButton(i)
         local guide = JustLevelGuides.ById(ids[i])
         button.guideId = ids[i]
-        local textLeft = placeGuidePair(button.icon, button.reward, guide, 8, GUIDE_ICON_TAB)
+        local textLeft = placeGuidePair(button.icon, button.reward, guide, 8, LAYOUT.GUIDE_ICON_TAB)
         button.label:ClearAllPoints()
         button.label:SetPoint("LEFT", textLeft, 0)
         button.label:SetPoint("RIGHT", -8, 0)
@@ -2056,7 +2065,7 @@ local function fillOverflow(side)
 end
 
 local function bindArrow(arrow, side, glyph)
-    arrow:SetSize(ARROW_W, 22)
+    arrow:SetSize(LAYOUT.ARROW_W, 22)
     paint(arrow, 0.14, 0.12, 0.08, 0.95)
     arrow.text = arrow:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     arrow.text:SetPoint("CENTER", 0, 1)
@@ -2212,7 +2221,7 @@ refreshTabs = function()
     if paneWidth < 40 then
         paneWidth = 320
     end
-    local fullWidth = paneWidth - TAB_LEFT - TAB_RIGHT
+    local fullWidth = paneWidth - LAYOUT.TAB_LEFT - LAYOUT.TAB_RIGHT
     local gap = tabButtons.drag.gap
     local widths = tabButtons.drag.widths
     if not widths then
@@ -2238,7 +2247,7 @@ refreshTabs = function()
     local revealing = revealedGuide ~= db.guide
     local layout
     for _ = 1, 4 do
-        layout = JustLevelUI.TabOverflow(widths, gap, scroll, fullWidth, ARROW_SPACE)
+        layout = JustLevelUI.TabOverflow(widths, gap, scroll, fullWidth, LAYOUT.ARROW_SPACE)
         if not revealing or not activeIndex then
             break
         end
@@ -2254,13 +2263,13 @@ refreshTabs = function()
     tabScroll = layout.scroll
     tabClip.maxScroll = layout.maxScroll
 
-    local clipLeft = TAB_LEFT
-    local clipRight = TAB_RIGHT
+    local clipLeft = LAYOUT.TAB_LEFT
+    local clipRight = LAYOUT.TAB_RIGHT
     if layout.showLeft then
-        clipLeft = TAB_LEFT + ARROW_SPACE
+        clipLeft = LAYOUT.TAB_LEFT + LAYOUT.ARROW_SPACE
     end
     if layout.showRight then
-        clipRight = TAB_RIGHT + ARROW_SPACE
+        clipRight = LAYOUT.TAB_RIGHT + LAYOUT.ARROW_SPACE
     end
     if tabClip.insetLeft ~= clipLeft or tabClip.insetRight ~= clipRight then
         tabClip.insetLeft = clipLeft
@@ -2293,7 +2302,7 @@ refreshTabs = function()
         local id = tabs[i]
         local guide = JustLevelGuides.ById(id)
         tab.guideId = id
-        local textLeft = placeGuidePair(tab.icon, tab.reward, guide, 8, GUIDE_ICON_TAB)
+        local textLeft = placeGuidePair(tab.icon, tab.reward, guide, 8, LAYOUT.GUIDE_ICON_TAB)
         tab.label:ClearAllPoints()
         tab.label:SetPoint("LEFT", textLeft, 0)
         tab.label:SetPoint("RIGHT", tab.close, "LEFT", -2, 0)
@@ -2368,7 +2377,7 @@ function tabButtons.drag.syncGhost()
     end
     local guide = JustLevelGuides.ById(id)
     ghost.guideId = id
-    local textLeft = placeGuidePair(ghost.icon, ghost.reward, guide, 8, GUIDE_ICON_TAB)
+    local textLeft = placeGuidePair(ghost.icon, ghost.reward, guide, 8, LAYOUT.GUIDE_ICON_TAB)
     ghost.icon:EnableMouse(false)
     ghost.reward:EnableMouse(false)
     ghost.label:ClearAllPoints()
@@ -2605,9 +2614,6 @@ local function screenSize()
     return w, h
 end
 
-local GRABBER_UP = "Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up"
-local GRABBER_HIGHLIGHT = "Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight"
-local GRABBER_DOWN = "Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down"
 
 local function setFrameResizeBounds(frame, minW, minH)
     if not frame then
@@ -2646,9 +2652,9 @@ local function attachResizeGrip(frame, onDown, onUp, holdInCombat)
     grip:SetSize(16, 16)
     grip:SetPoint("BOTTOMRIGHT", -2, 2)
     grip:SetFrameLevel((frame:GetFrameLevel() or 1) + 20)
-    grip:SetNormalTexture(GRABBER_UP)
-    grip:SetHighlightTexture(GRABBER_HIGHLIGHT)
-    grip:SetPushedTexture(GRABBER_DOWN)
+    grip:SetNormalTexture(THEME.GRABBER_UP)
+    grip:SetHighlightTexture(THEME.GRABBER_HIGHLIGHT)
+    grip:SetPushedTexture(THEME.GRABBER_DOWN)
     grip:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText("Drag to resize", 1, 0.82, 0)
@@ -2782,9 +2788,9 @@ end
 -- gap under it. The extra pad is the corner grip, clear of that row.
 function JustLevelUI.TargetContentHeight(anchorY)
     local gripPad = 18
-    local y = tonumber(anchorY) or -(TARGET_TITLE_H + 4)
+    local y = tonumber(anchorY) or -(LAYOUT.TARGET_TITLE_H + 4)
     local height = -y + gripPad
-    local floorH = TARGET_TITLE_H + TARGET_PANE_PAD + gripPad
+    local floorH = LAYOUT.TARGET_TITLE_H + LAYOUT.TARGET_PANE_PAD + gripPad
     if height < floorH then
         height = floorH
     end
@@ -2803,12 +2809,12 @@ function JustLevelUI.TargetPaneSize(width, height, contentH, screenW, screenH)
     local minW = JustLevelUI.TargetMinWidth()
     local minH = tonumber(contentH)
     if not minH or minH < 1 then
-        minH = JustLevelUI.TargetContentHeight(-(TARGET_TITLE_H + 4))
+        minH = JustLevelUI.TargetContentHeight(-(LAYOUT.TARGET_TITLE_H + 4))
     end
     local w = tonumber(width)
     local h = tonumber(height)
     if not w or w <= 0 then
-        w = TARGET_PANE_WIDTH
+        w = LAYOUT.TARGET_PANE_WIDTH
     end
     if not h or h <= 0 then
         h = minH
@@ -2858,7 +2864,7 @@ local function layoutTargets()
     if not targetPane then
         return
     end
-    local anchorY = -TARGET_TITLE_H - 4
+    local anchorY = -LAYOUT.TARGET_TITLE_H - 4
     local any = false
     for i = 1, #targetButtons do
         local button = targetButtons[i]
@@ -2866,8 +2872,8 @@ local function layoutTargets()
             any = true
             if canMove(button) then
                 button:ClearAllPoints()
-                button:SetPoint("TOPLEFT", targetPane, "TOPLEFT", TARGET_PANE_PAD, anchorY)
-                button:SetPoint("TOPRIGHT", targetPane, "TOPRIGHT", -TARGET_PANE_PAD, anchorY)
+                button:SetPoint("TOPLEFT", targetPane, "TOPLEFT", LAYOUT.TARGET_PANE_PAD, anchorY)
+                button:SetPoint("TOPRIGHT", targetPane, "TOPRIGHT", -LAYOUT.TARGET_PANE_PAD, anchorY)
             end
             anchorY = anchorY - (button:GetHeight() or 36) - 4
         end
@@ -3252,17 +3258,6 @@ local function killPressMacro(name)
     return JustLevelFilter.TargetMacro(name)
 end
 
-local function killProgressText(step)
-    return JustLevelFilter.KillProgressText(step and step.progress)
-end
-
-local function progressDone(step)
-    local progress = step and step.progress
-    local cur = progress and tonumber(progress.cur)
-    local max = progress and tonumber(progress.max)
-    return cur and max and max > 0 and cur >= max or false
-end
-
 local function portraitInset(button)
     local face = button.portrait and button.portrait:IsShown()
     if not face and button.model and button.model:IsShown() then
@@ -3321,7 +3316,7 @@ local function layoutTargetText(button, kill, progress, done)
     if kill then
         placeTargetHeight(button, 32)
         button.icon:SetSize(22, 22)
-        button.icon:SetTexture(TARGET_ICON)
+        button.icon:SetTexture(LAYOUT.TARGET_ICON)
         local inset = portraitInset(button)
         if inset then
             button.icon:Hide()
@@ -4967,8 +4962,8 @@ refreshPicker = function()
                 row.folderHit:SetVertexColor(0.45, 0.36, 0.16, 0.28)
                 row.folderHit:Show()
             end
-            placeGuideIcon(row.icon, nil, 8, GUIDE_ICON_ROW, nil)
-            placeGuideIcon(row.reward, nil, 8, GUIDE_ICON_ROW, nil)
+            placeGuideIcon(row.icon, nil, 8, LAYOUT.GUIDE_ICON_ROW, nil)
+            placeGuideIcon(row.reward, nil, 8, LAYOUT.GUIDE_ICON_ROW, nil)
             row.label:SetPoint("LEFT", 6, 0)
             row.label:SetPoint("RIGHT", -6, 0)
             row.label:SetText((spec.open and "-  " or "+  ") .. spec.text)
@@ -4998,7 +4993,7 @@ refreshPicker = function()
                 sectionWidth = minWidth
             end
             local inset = -(8 + sectionWidth + 10)
-            local textLeft = placeGuidePair(row.icon, row.reward, guide, 8, GUIDE_ICON_ROW)
+            local textLeft = placeGuidePair(row.icon, row.reward, guide, 8, LAYOUT.GUIDE_ICON_ROW)
             row.label:SetPoint("TOPLEFT", textLeft, -3)
             row.label:SetPoint("TOPRIGHT", inset, -3)
             row.blurb:SetPoint("BOTTOMLEFT", textLeft, 4)
@@ -5265,11 +5260,11 @@ local function buildPicker()
 end
 
 local function headerSlot(fromRight)
-    return -(HEADER_EDGE + (fromRight - 1) * (HEADER_BTN + HEADER_GAP))
+    return -(LAYOUT.HEADER_EDGE + (fromRight - 1) * (LAYOUT.HEADER_BTN + LAYOUT.HEADER_GAP))
 end
 
 local function finishHeaderButton(button, fromRight)
-    button:SetSize(HEADER_BTN, HEADER_BTN)
+    button:SetSize(LAYOUT.HEADER_BTN, LAYOUT.HEADER_BTN)
     button:SetPoint("TOPRIGHT", headerSlot(fromRight), -6)
     paintChrome(button, false)
     button:SetFrameLevel((pane:GetFrameLevel() or 0) + 6)
@@ -5293,7 +5288,7 @@ end
 local function buildTabBar()
     tabClip = CreateFrame("Frame", nil, pane)
     tabClip:SetPoint("TOPLEFT", 6, -4)
-    tabClip:SetPoint("TOPRIGHT", pane, "TOPRIGHT", -TAB_RIGHT, -4)
+    tabClip:SetPoint("TOPRIGHT", pane, "TOPRIGHT", -LAYOUT.TAB_RIGHT, -4)
     tabClip:SetHeight(26)
     if tabClip.SetClipsChildren then
         tabClip:SetClipsChildren(true)
@@ -5302,11 +5297,11 @@ local function buildTabBar()
     tabClip:SetScript("OnMouseWheel", wheelTabs)
 
     leftArrow = CreateFrame("Button", nil, pane, "BackdropTemplate")
-    leftArrow:SetPoint("TOPLEFT", pane, "TOPLEFT", TAB_LEFT, -6)
+    leftArrow:SetPoint("TOPLEFT", pane, "TOPLEFT", LAYOUT.TAB_LEFT, -6)
     bindArrow(leftArrow, "left", "<")
 
     rightArrow = CreateFrame("Button", nil, pane, "BackdropTemplate")
-    rightArrow:SetPoint("TOPRIGHT", pane, "TOPRIGHT", -TAB_RIGHT, -6)
+    rightArrow:SetPoint("TOPRIGHT", pane, "TOPRIGHT", -LAYOUT.TAB_RIGHT, -6)
     bindArrow(rightArrow, "right", ">")
 
     pane.plus = CreateFrame("Button", nil, pane, "BackdropTemplate")
@@ -5503,7 +5498,7 @@ syncCycleTarget = function(rows)
         button:SetAttribute("type", nil)
         button:SetAttribute("macrotext", nil)
     end
-    local limit = TARGET_ROWS
+    local limit = LAYOUT.TARGET_ROWS
     if count > limit then
         limit = count
     end
@@ -5847,8 +5842,8 @@ local function rememberScreenPoint(key, left, bottom)
 end
 
 local targetDrag = makeWindowDrag({
-    width = TARGET_PANE_WIDTH,
-    height = TARGET_TITLE_H + TARGET_PANE_PAD * 2,
+    width = LAYOUT.TARGET_PANE_WIDTH,
+    height = LAYOUT.TARGET_TITLE_H + LAYOUT.TARGET_PANE_PAD * 2,
     outline = "JustLevelTargetOutline",
     themed = true,
     ownsUpdate = true,
@@ -6008,7 +6003,7 @@ end
 local function buildTargets()
     targetPane = CreateFrame("Frame", "JustLevelTargetPane", UIParent, "BackdropTemplate")
     paint(targetPane, 0.07, 0.07, 0.08, 0.94)
-    targetPane:SetSize(TARGET_PANE_WIDTH, TARGET_TITLE_H + TARGET_PANE_PAD * 2)
+    targetPane:SetSize(LAYOUT.TARGET_PANE_WIDTH, LAYOUT.TARGET_TITLE_H + LAYOUT.TARGET_PANE_PAD * 2)
     targetPane:SetClampedToScreen(true)
     targetPane:SetMovable(true)
     targetPane:SetResizable(true)
@@ -6049,8 +6044,8 @@ local function buildTargets()
         saveTargetPoint()
     end)
     targetPane.title = targetPane:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    targetPane.title:SetPoint("TOPLEFT", TARGET_PANE_PAD, -6)
-    targetPane.title:SetPoint("TOPRIGHT", -TARGET_PANE_PAD, -6)
+    targetPane.title:SetPoint("TOPLEFT", LAYOUT.TARGET_PANE_PAD, -6)
+    targetPane.title:SetPoint("TOPRIGHT", -LAYOUT.TARGET_PANE_PAD, -6)
     targetPane.title:SetJustifyH("LEFT")
     targetPane.title:SetText("Targets")
     targetPane.title:SetTextColor(chromeColor())
@@ -6068,7 +6063,7 @@ local function buildTargets()
     restoreTargetPoint()
     targetPane:Hide()
 
-    for i = 1, TARGET_ROWS do
+    for i = 1, LAYOUT.TARGET_ROWS do
         local button = CreateFrame("Button", "JustLevelTarget" .. i, targetPane, "SecureActionButtonTemplate,BackdropTemplate")
         button:SetHeight(36)
         paint(button, 0.1, 0.1, 0.11, 0.94)
@@ -6175,7 +6170,7 @@ local function buildTargets()
             return
         end
         targetPane.justLevelSizing = true
-        local contentH = targetPane.justLevelContentH or JustLevelUI.TargetContentHeight(-(TARGET_TITLE_H + 4))
+        local contentH = targetPane.justLevelContentH or JustLevelUI.TargetContentHeight(-(LAYOUT.TARGET_TITLE_H + 4))
         setFrameResizeBounds(targetPane, JustLevelUI.TargetMinWidth(), contentH)
         targetPane:StartSizing("BOTTOMRIGHT")
     end, function()
