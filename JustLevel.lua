@@ -1140,22 +1140,26 @@ runPublish = function()
         if JustLevel.RoutingPaused() or JustLevel.HubPaused() then
             job.pauseNote = "paused"
         elseif not JustLevel.InFlight() then
-            -- Only the current step on this frame. NavigateRoute with a full
-            -- stop list can spend far past the budget; the rest of a SPF
-            -- journey waits until this publish finishes.
-            submitRoute(steps, true, 1)
+            -- Even one NavigateRoute / EasyFind call can blow past the budget
+            -- (Pebble still saw ~14 ms under this note after #195). Queue the
+            -- handoff for after this publish; the arrow aims from the quest-log
+            -- step without waiting on the pathing addon.
             if noteRouteOrigin then
                 noteRouteOrigin()
             end
-            local want = routeStopLimit()
-            if want == nil or want > 1 then
-                job.expandJourney = true
+            if C_Timer and C_Timer.After then
+                job.pendingRoute = true
+                local want = routeStopLimit()
+                if want == nil or want > 1 then
+                    job.expandJourney = true
+                end
+            else
+                submitRoute(steps, true)
             end
         end
         job.phase = "arrow"
-        -- NavigateRoute / EasyFind can spend this frame. Always aim on the
-        -- next one so Refresh stays inside the budget and the handoff's cost
-        -- is not labeled "aiming the arrow".
+        -- Pathing is deferred. Always aim on the next frame so Refresh stays
+        -- inside the budget and is not labeled with the handoff note.
         yieldPublish(job, stop() and "handing off the path" or "aiming the arrow")
         return
     end
@@ -1170,12 +1174,13 @@ runPublish = function()
         if considerHeldStarter then
             considerHeldStarter()
         end
+        local pending = job.pendingRoute
         local expand = job.expandJourney
         local expandSteps = steps
         local serial = job.serial
         publishJob = nil
         sayRecalc(job.debugStarted, job.pauseNote, job.label)
-        if expand and C_Timer and C_Timer.After then
+        if pending and C_Timer and C_Timer.After then
             C_Timer.After(0, function()
                 if publishSerial ~= serial then
                     return
@@ -1183,7 +1188,20 @@ runPublish = function()
                 if JustLevel.InFlight and JustLevel.InFlight() then
                     return
                 end
-                submitRoute(expandSteps, true)
+                -- Current step first so SPF starts guiding; a multi-stop
+                -- journey expands on the following tick.
+                submitRoute(expandSteps, true, 1)
+                if expand then
+                    C_Timer.After(0, function()
+                        if publishSerial ~= serial then
+                            return
+                        end
+                        if JustLevel.InFlight and JustLevel.InFlight() then
+                            return
+                        end
+                        submitRoute(expandSteps, true)
+                    end)
+                end
             end)
         end
     end
