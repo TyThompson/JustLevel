@@ -418,19 +418,38 @@ local function checkPublishYield()
         dataText:find('job.scanNote = "placing pickups"', 1, true) ~= nil
         and dataText:find("fleshPickup(stub, origin, questXp(stub.questId, stub.level, playerLevel), tick)", 1, true) ~= nil
         and dataText:find("fleshPickup(stub, origin, questXp(row.id, level, playerLevel), tick)", 1, true) ~= nil)
-    check("closest place yields between spawn candidates",
+    check("placing pickups memoizes NPC spawn expansion",
+        dataText:find("spawnPlaceMemo", 1, true) ~= nil
+        and dataText:find("function JustLevelData.SpawnsFor", 1, true) ~= nil
+        and dataText:find("JustLevelData.spawnPlaceMemo = nil", 1, true) ~= nil)
+    check("closest place yields before measuring each candidate",
         JustLevelFilter.ClosestPlace ~= nil
         and (function()
-            local hits = 0
+            local order = {}
             local places = {
                 { map = 1420, x = 0.1, y = 0.1 },
                 { map = 1420, x = 0.2, y = 0.2 },
                 { map = 1420, x = 0.3, y = 0.3 },
             }
             local pick = JustLevelFilter.ClosestPlace(places, { map = 1420, x = 0.21, y = 0.21 }, function()
-                hits = hits + 1
+                order[#order + 1] = "tick"
             end)
-            return hits == #places and pick and pick.x == 0.2
+            return #order == #places and order[1] == "tick" and pick and pick.x == 0.2
+        end)())
+    check("closest place keeps same-map pins in map space",
+        (function()
+            local calls = 0
+            local previous = JustLevelTravel.Yards
+            JustLevelTravel.Yards = function()
+                calls = calls + 1
+                return 1
+            end
+            local pick = JustLevelFilter.ClosestPlace({
+                { map = 1420, x = 0.9, y = 0.9 },
+                { map = 1420, x = 0.22, y = 0.22 },
+            }, { map = 1420, x = 0.21, y = 0.21 })
+            JustLevelTravel.Yards = previous
+            return calls == 0 and pick and pick.x == 0.22
         end)())
     check("a finished score yields while preparing camps", mainText:find('"preparing camps"', 1, true) ~= nil)
     check("a finished score yields while showing the list", mainText:find('"showing the list"', 1, true) ~= nil)

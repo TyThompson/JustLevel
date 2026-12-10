@@ -67,6 +67,7 @@ function JustLevelData.Invalidate()
     rowGroupedSource = nil
     rowGroupedReady = false
     JustLevelData.dungeonZoneMemo = nil
+    JustLevelData.spawnPlaceMemo = nil
     if clearQuestFacts then
         clearQuestFacts()
     end
@@ -711,23 +712,23 @@ local function placesFromSpawns(spawns, onStep)
         return list
     end
     for areaId, coords in pairs(spawns) do
+        if type(onStep) == "function" then
+            onStep()
+        end
         local id = tonumber(areaId) or areaId
         local uiMap = uiMapForArea(id)
         if uiMap and type(coords) == "table" then
             for _, coord in ipairs(coords) do
+                if type(onStep) == "function" then
+                    onStep()
+                end
                 if type(coord) == "table" then
                     local x, y = normalizeXY(coord[1], coord[2])
                     if x then
                         list[#list + 1] = { map = uiMap, x = x, y = y, areaId = id }
                     end
                 end
-                if type(onStep) == "function" then
-                    onStep()
-                end
             end
-        end
-        if type(onStep) == "function" then
-            onStep()
         end
     end
     return list
@@ -757,19 +758,76 @@ local function closestPlace(list, origin, onStep)
     return JustLevelFilter.ClosestPlace(list, origin, onStep)
 end
 
--- `onStep` yields while a long spawn list is filtered and measured, so one
--- pickup placement cannot spend the whole frame budget alone.
-local function choosePlace(places, origin, onStep)
-    local outdoor = {}
-    for i = 1, #places do
-        if not areaIsDungeon(places[i].areaId) then
-            outdoor[#outdoor + 1] = places[i]
-        end
+-- Cached Questie spawn expansion. Decoding the same NPC for every nearby
+-- pickup was the remaining placing-pickups hitch after per-candidate ticks.
+-- Hung on JustLevelData so this file stays under Lua 5.1's 200 locals.
+function JustLevelData.SpawnsFor(kind, id, onStep)
+    if type(id) ~= "number" or id <= 0 then
+        return {}
+    end
+    local root = JustLevelData.spawnPlaceMemo
+    if not root then
+        root = { npc = {}, object = {} }
+        JustLevelData.spawnPlaceMemo = root
+    end
+    local memo = root[kind]
+    if not memo then
+        memo = {}
+        root[kind] = memo
+    end
+    local cached = memo[id]
+    if cached then
         if type(onStep) == "function" then
             onStep()
         end
+        return cached
     end
-    local pool = (#outdoor > 0) and outdoor or places
+    if type(onStep) == "function" then
+        onStep()
+    end
+    local found
+    if kind == "npc" then
+        local npc = dbNpc()
+        found = placesFromSpawns(npc and call(npc.spawns, id), onStep)
+        for i = 1, #found do
+            found[i].npcId = id
+        end
+    else
+        local object = dbObject()
+        found = placesFromSpawns(object and call(object.spawns, id), onStep)
+    end
+    memo[id] = found
+    return found
+end
+
+-- `onStep` yields while a long spawn list is filtered and measured, so one
+-- pickup placement cannot spend the whole frame budget alone.
+-- Same-map outdoor pins are preferred so a world-wide spawn list is not
+-- measured with Travel.Yards when a local pin exists (comparable scores only).
+local function choosePlace(places, origin, onStep)
+    local outdoor = {}
+    local sameMap = {}
+    local originMap = origin and origin.map
+    for i = 1, #places do
+        if type(onStep) == "function" then
+            onStep()
+        end
+        local place = places[i]
+        if not areaIsDungeon(place.areaId) then
+            outdoor[#outdoor + 1] = place
+            if originMap and place.map == originMap then
+                sameMap[#sameMap + 1] = place
+            end
+        end
+    end
+    local pool
+    if #sameMap > 0 then
+        pool = sameMap
+    elseif #outdoor > 0 then
+        pool = outdoor
+    else
+        pool = places
+    end
     local place = closestPlace(pool, origin, onStep)
     local inside = place and #outdoor == 0 and areaIsDungeon(place.areaId) or false
     return place, inside
@@ -796,12 +854,10 @@ local function targetsFrom(ids)
 end
 
 local function npcPlaces(ids, onStep)
-    local npc = dbNpc()
     local places = {}
     for i = 1, #ids do
-        local found = placesFromSpawns(npc and call(npc.spawns, ids[i]), onStep)
+        local found = JustLevelData.SpawnsFor("npc", ids[i], onStep)
         for j = 1, #found do
-            found[j].npcId = ids[i]
             places[#places + 1] = found[j]
         end
         if type(onStep) == "function" then
@@ -843,11 +899,10 @@ local function giverPlaces(questId, role, onStep)
         places = npcPlaces(npcIds, onStep)
         targets = targetsFrom(npcIds)
     else
-        local object = dbObject()
         places = {}
         targets = {}
         for i = 1, #objectIds do
-            local found = placesFromSpawns(object and call(object.spawns, objectIds[i]), onStep)
+            local found = JustLevelData.SpawnsFor("object", objectIds[i], onStep)
             for j = 1, #found do
                 places[#places + 1] = found[j]
             end
@@ -1458,6 +1513,9 @@ local function triggerPlaces(questId)
 end
 
 local function itemSource(itemId, onStep)
+    if type(onStep) == "function" then
+        onStep()
+    end
     local item = dbItem()
     local drops = item and call(item.npcDrops, itemId)
     local ids = {}
@@ -1476,11 +1534,10 @@ local function itemSource(itemId, onStep)
     end
     local objects = item and call(item.objectDrops, itemId)
     local places = {}
-    local object = dbObject()
     if type(objects) == "table" then
         for _, id in ipairs(objects) do
             if type(id) == "number" and id > 0 then
-                local found = placesFromSpawns(object and call(object.spawns, id), onStep)
+                local found = JustLevelData.SpawnsFor("object", id, onStep)
                 for j = 1, #found do
                     places[#places + 1] = found[j]
                 end
@@ -1494,10 +1551,9 @@ local function itemSource(itemId, onStep)
 end
 
 local function objectPlaces(ids, onStep)
-    local object = dbObject()
     local places = {}
     for i = 1, #ids do
-        local found = placesFromSpawns(object and call(object.spawns, ids[i]), onStep)
+        local found = JustLevelData.SpawnsFor("object", ids[i], onStep)
         for j = 1, #found do
             places[#places + 1] = found[j]
         end
@@ -1921,6 +1977,9 @@ end
 -- visit each of them before the turn-in.
 -- `onStep` yields while spawn lists are read so placing pickups stays in budget.
 local function objectiveSteps(questId, name, level, origin, logIndex, onStep)
+    if type(onStep) == "function" then
+        onStep()
+    end
     local objectives = clientObjectives(questId)
     local steps = {}
     if type(objectives) == "table" and #objectives > 0 then
