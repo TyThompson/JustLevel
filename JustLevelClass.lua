@@ -1016,7 +1016,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Dreadnaught Bracers", class = "WARRIOR",
+        name = "Dreadnaught Bracers", class = "WARRIOR", folder = "Tier 0.5",
         quests = {
             {
                 id = 9042, name = "Dreadnaught Bracers", level = 60,
@@ -1026,7 +1026,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Dreadnaught Breastplate", class = "WARRIOR",
+        name = "Dreadnaught Breastplate", class = "WARRIOR", folder = "Tier 0.5",
         quests = {
             {
                 id = 9034, name = "Dreadnaught Breastplate", level = 60,
@@ -1036,7 +1036,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Dreadnaught Gauntlets", class = "WARRIOR",
+        name = "Dreadnaught Gauntlets", class = "WARRIOR", folder = "Tier 0.5",
         quests = {
             {
                 id = 9040, name = "Dreadnaught Gauntlets", level = 60,
@@ -1046,7 +1046,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Dreadnaught Helmet", class = "WARRIOR",
+        name = "Dreadnaught Helmet", class = "WARRIOR", folder = "Tier 0.5",
         quests = {
             {
                 id = 9037, name = "Dreadnaught Helmet", level = 60,
@@ -1056,7 +1056,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Dreadnaught Legplates", class = "WARRIOR",
+        name = "Dreadnaught Legplates", class = "WARRIOR", folder = "Tier 0.5",
         quests = {
             {
                 id = 9036, name = "Dreadnaught Legplates", level = 60,
@@ -1066,7 +1066,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Dreadnaught Pauldrons", class = "WARRIOR",
+        name = "Dreadnaught Pauldrons", class = "WARRIOR", folder = "Tier 0.5",
         quests = {
             {
                 id = 9038, name = "Dreadnaught Pauldrons", level = 60,
@@ -1076,7 +1076,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Dreadnaught Sabatons", class = "WARRIOR",
+        name = "Dreadnaught Sabatons", class = "WARRIOR", folder = "Tier 0.5",
         quests = {
             {
                 id = 9039, name = "Dreadnaught Sabatons", level = 60,
@@ -1086,7 +1086,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Dreadnaught Waistguard", class = "WARRIOR",
+        name = "Dreadnaught Waistguard", class = "WARRIOR", folder = "Tier 0.5",
         quests = {
             {
                 id = 9041, name = "Dreadnaught Waistguard", level = 60,
@@ -1154,6 +1154,46 @@ JustLevelGuides.CLASS = {
                 starts = { map = 1426, x = 0.299, y = 0.712, where = "Sten Stoutarm", npcId = 658 },
                 ends = { map = 1426, x = 0.288, y = 0.683, where = "Bromos Grummner", npcId = 926 },
                 note = "Read the Consecrated Rune and speak to Bromos Grummner in Coldridge Valley.",
+            },
+        },
+    },
+    {
+        name = "A Difficult Path", class = "PALADIN", faction = "Horde", races = { "Scourge" },
+        quests = {
+            {
+                id = 98601, name = "A Difficult Path", level = 1,
+                starts = { map = 1420, x = 0.308, y = 0.662, where = "Shadow Priest Sarvis", npcId = 1569 },
+                ends = { map = 1420, x = 0.311, y = 0.664, where = "Aramis Hammerhand", npcId = 244808 },
+                note = "Read the Consecrated Scroll and speak to Aramis Hammerhand in the Deathknell church.",
+            },
+        },
+    },
+    {
+        name = "Continue Your Training", class = "PALADIN", faction = "Horde", races = { "Scourge" },
+        quests = {
+            {
+                id = 90902, name = "Rediscovering the Light", level = 2,
+                starts = { map = 1420, x = 0.311, y = 0.664, where = "Aramis Hammerhand", npcId = 244808 },
+                ends = { map = 1420, x = 0.311, y = 0.664, where = "Aramis Hammerhand", npcId = 244808 },
+                note = "Heal 5 Injured Deathguard around Deathknell with Holy Light.",
+                objectives = {
+                    { kind = "kill", where = "Injured Deathguard", detail = "Heal Injured Deathguard", map = 1420, x = 0.316, y = 0.658 },
+                },
+            },
+            {
+                id = 91208, name = "Coming to Terms", level = 4,
+                starts = { map = 1420, x = 0.311, y = 0.664, where = "Aramis Hammerhand", npcId = 244808 },
+                ends = { map = 1420, x = 0.311, y = 0.664, where = "Aramis Hammerhand", npcId = 244808 },
+                note = "Find the Frightened Paladin west of the Deathknell church, offer aid, then defeat her.",
+                objectives = {
+                    { kind = "kill", where = "Frightened Paladin", detail = "Talk to then defeat Frightened Paladin", map = 1420, x = 0.277, y = 0.638 },
+                },
+            },
+            {
+                id = 91209, name = "Continue Your Training", level = 4,
+                starts = { map = 1420, x = 0.311, y = 0.664, where = "Aramis Hammerhand", npcId = 244808 },
+                ends = { map = 1420, x = 0.602, y = 0.527, where = "Shari Stilwell", npcId = 246152 },
+                note = "Follow the road east to Brill and report to Shari Stilwell.",
             },
         },
     },
@@ -1421,6 +1461,53 @@ JustLevelGuides.CLASS = {
                 starts = { map = 1455, x = 0.231, y = 0.061, where = "Brandur Ironhammer", npcId = 5149 },
                 ends = { map = 1453, x = 0.398, y = 0.298, where = "Duthorian Rall", npcId = 6171 },
                 note = "Speak with Duthorian Rall in Stormwind.",
+            },
+        },
+    },
+    {
+        name = "A Lesson in Divinity", class = "PALADIN", faction = "Horde", races = { "Scourge" },
+        quests = {
+            {
+                id = 94427, name = "A Lesson in Divinity", level = 12,
+                starts = { map = 1420, x = 0.221, y = 0.447, where = "Danitha Morr", npcId = 246378 },
+                ends = { map = 1458, x = 0.655, y = 0.375, where = "Tanis Alderwood", npcId = 257648 },
+                note = "Speak to Tanis Alderwood in the Undercity Trade Quarter.",
+            },
+            {
+                id = 94434, name = "A Lesson in Divinity", level = 12,
+                starts = { map = 1458, x = 0.655, y = 0.375, where = "Tanis Alderwood", npcId = 257648 },
+                ends = { map = 1458, x = 0.655, y = 0.375, where = "Tanis Alderwood", npcId = 257648 },
+                note = "Bring 10 Linen Cloth to Tanis Alderwood in the Undercity.",
+            },
+            {
+                id = 94435, name = "A Lesson in Divinity", level = 12,
+                starts = { map = 1458, x = 0.655, y = 0.375, where = "Tanis Alderwood", npcId = 257648 },
+                ends = { map = 1420, x = 0.221, y = 0.447, where = "Danitha Morr", npcId = 246378 },
+                note = "Return to Danitha Morr at Bandarion Keep for the Symbol of Life.",
+            },
+            {
+                id = 94436, name = "A Lesson in Divinity", level = 12,
+                starts = { map = 1420, x = 0.221, y = 0.447, where = "Danitha Morr", npcId = 246378 },
+                ends = { map = 1420, x = 0.219, y = 0.445, where = "Deathguard Billmuth", npcId = 257655 },
+                note = "Speak with Deathguard Billmuth downstairs in Bandarion Keep.",
+            },
+            {
+                id = 94438, name = "A Lesson in Divinity", level = 12,
+                starts = { map = 1420, x = 0.219, y = 0.445, where = "Deathguard Billmuth", npcId = 257655 },
+                ends = { map = 1420, x = 0.867, y = 0.477, where = "Deathguard Falgan", npcId = 257663, fac = false },
+                note = "Take the Symbol of Life and resurrect Deathguard Falgan at Venomweb Vale.",
+            },
+            {
+                id = 94440, name = "A Lesson in Divinity", level = 12,
+                starts = { map = 1420, x = 0.867, y = 0.477, where = "Deathguard Falgan", npcId = 257663, fac = false },
+                ends = { map = 1420, x = 0.219, y = 0.445, where = "Deathguard Billmuth", npcId = 257655 },
+                note = "Retrieve the Scarlet Crusade Attack Plans from Scarlet Crusaders at Venomweb Vale.",
+            },
+            {
+                id = 94441, name = "A Lesson in Divinity", level = 12,
+                starts = { map = 1420, x = 0.219, y = 0.445, where = "Deathguard Billmuth", npcId = 257655 },
+                ends = { map = 1420, x = 0.221, y = 0.447, where = "Danitha Morr", npcId = 246378 },
+                note = "Speak with Danitha Morr upstairs in Bandarion Keep to learn Redemption.",
             },
         },
     },
@@ -1875,7 +1962,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Redemption Boots", class = "PALADIN",
+        name = "Redemption Boots", class = "PALADIN", folder = "Tier 0.5",
         quests = {
             {
                 id = 9047, name = "Redemption Boots", level = 60,
@@ -1885,7 +1972,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Redemption Girdle", class = "PALADIN",
+        name = "Redemption Girdle", class = "PALADIN", folder = "Tier 0.5",
         quests = {
             {
                 id = 9049, name = "Redemption Girdle", level = 60,
@@ -1895,7 +1982,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Redemption Handguards", class = "PALADIN",
+        name = "Redemption Handguards", class = "PALADIN", folder = "Tier 0.5",
         quests = {
             {
                 id = 9048, name = "Redemption Handguards", level = 60,
@@ -1905,7 +1992,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Redemption Headpiece", class = "PALADIN",
+        name = "Redemption Headpiece", class = "PALADIN", folder = "Tier 0.5",
         quests = {
             {
                 id = 9045, name = "Redemption Headpiece", level = 60,
@@ -1915,7 +2002,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Redemption Legguards", class = "PALADIN",
+        name = "Redemption Legguards", class = "PALADIN", folder = "Tier 0.5",
         quests = {
             {
                 id = 9044, name = "Redemption Legguards", level = 60,
@@ -1925,7 +2012,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Redemption Spaulders", class = "PALADIN",
+        name = "Redemption Spaulders", class = "PALADIN", folder = "Tier 0.5",
         quests = {
             {
                 id = 9046, name = "Redemption Spaulders", level = 60,
@@ -1935,7 +2022,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Redemption Tunic", class = "PALADIN",
+        name = "Redemption Tunic", class = "PALADIN", folder = "Tier 0.5",
         quests = {
             {
                 id = 9043, name = "Redemption Tunic", level = 60,
@@ -1945,7 +2032,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Redemption Wristguards", class = "PALADIN",
+        name = "Redemption Wristguards", class = "PALADIN", folder = "Tier 0.5",
         quests = {
             {
                 id = 9050, name = "Redemption Wristguards", level = 60,
@@ -2347,7 +2434,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Cryptstalker Boots", class = "HUNTER",
+        name = "Cryptstalker Boots", class = "HUNTER", folder = "Tier 0.5",
         quests = {
             {
                 id = 9058, name = "Cryptstalker Boots", level = 60,
@@ -2357,7 +2444,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Cryptstalker Girdle", class = "HUNTER",
+        name = "Cryptstalker Girdle", class = "HUNTER", folder = "Tier 0.5",
         quests = {
             {
                 id = 9060, name = "Cryptstalker Girdle", level = 60,
@@ -2367,7 +2454,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Cryptstalker Handguards", class = "HUNTER",
+        name = "Cryptstalker Handguards", class = "HUNTER", folder = "Tier 0.5",
         quests = {
             {
                 id = 9059, name = "Cryptstalker Handguards", level = 60,
@@ -2377,7 +2464,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Cryptstalker Headpiece", class = "HUNTER",
+        name = "Cryptstalker Headpiece", class = "HUNTER", folder = "Tier 0.5",
         quests = {
             {
                 id = 9056, name = "Cryptstalker Headpiece", level = 60,
@@ -2387,7 +2474,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Cryptstalker Legguards", class = "HUNTER",
+        name = "Cryptstalker Legguards", class = "HUNTER", folder = "Tier 0.5",
         quests = {
             {
                 id = 9055, name = "Cryptstalker Legguards", level = 60,
@@ -2397,7 +2484,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Cryptstalker Spaulders", class = "HUNTER",
+        name = "Cryptstalker Spaulders", class = "HUNTER", folder = "Tier 0.5",
         quests = {
             {
                 id = 9057, name = "Cryptstalker Spaulders", level = 60,
@@ -2407,7 +2494,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Cryptstalker Tunic", class = "HUNTER",
+        name = "Cryptstalker Tunic", class = "HUNTER", folder = "Tier 0.5",
         quests = {
             {
                 id = 9054, name = "Cryptstalker Tunic", level = 60,
@@ -2417,7 +2504,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Cryptstalker Wristguards", class = "HUNTER",
+        name = "Cryptstalker Wristguards", class = "HUNTER", folder = "Tier 0.5",
         quests = {
             {
                 id = 9061, name = "Cryptstalker Wristguards", level = 60,
@@ -3104,7 +3191,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Bonescythe Bracers", class = "ROGUE",
+        name = "Bonescythe Bracers", class = "ROGUE", folder = "Tier 0.5",
         quests = {
             {
                 id = 9084, name = "Bonescythe Bracers", level = 60,
@@ -3114,7 +3201,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Bonescythe Breastplate", class = "ROGUE",
+        name = "Bonescythe Breastplate", class = "ROGUE", folder = "Tier 0.5",
         quests = {
             {
                 id = 9077, name = "Bonescythe Breastplate", level = 60,
@@ -3124,7 +3211,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Bonescythe Gauntlets", class = "ROGUE",
+        name = "Bonescythe Gauntlets", class = "ROGUE", folder = "Tier 0.5",
         quests = {
             {
                 id = 9082, name = "Bonescythe Gauntlets", level = 60,
@@ -3134,7 +3221,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Bonescythe Helmet", class = "ROGUE",
+        name = "Bonescythe Helmet", class = "ROGUE", folder = "Tier 0.5",
         quests = {
             {
                 id = 9079, name = "Bonescythe Helmet", level = 60,
@@ -3144,7 +3231,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Bonescythe Legplates", class = "ROGUE",
+        name = "Bonescythe Legplates", class = "ROGUE", folder = "Tier 0.5",
         quests = {
             {
                 id = 9078, name = "Bonescythe Legplates", level = 60,
@@ -3154,7 +3241,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Bonescythe Pauldrons", class = "ROGUE",
+        name = "Bonescythe Pauldrons", class = "ROGUE", folder = "Tier 0.5",
         quests = {
             {
                 id = 9080, name = "Bonescythe Pauldrons", level = 60,
@@ -3164,7 +3251,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Bonescythe Sabatons", class = "ROGUE",
+        name = "Bonescythe Sabatons", class = "ROGUE", folder = "Tier 0.5",
         quests = {
             {
                 id = 9081, name = "Bonescythe Sabatons", level = 60,
@@ -3174,7 +3261,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Bonescythe Waistguard", class = "ROGUE",
+        name = "Bonescythe Waistguard", class = "ROGUE", folder = "Tier 0.5",
         quests = {
             {
                 id = 9083, name = "Bonescythe Waistguard", level = 60,
@@ -4115,7 +4202,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Belt of Faith", class = "PRIEST",
+        name = "Belt of Faith", class = "PRIEST", folder = "Tier 0.5",
         quests = {
             {
                 id = 9117, name = "Belt of Faith", level = 60,
@@ -4125,7 +4212,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Bindings of Faith", class = "PRIEST",
+        name = "Bindings of Faith", class = "PRIEST", folder = "Tier 0.5",
         quests = {
             {
                 id = 9118, name = "Bindings of Faith", level = 60,
@@ -4135,7 +4222,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Circlet of Faith", class = "PRIEST",
+        name = "Circlet of Faith", class = "PRIEST", folder = "Tier 0.5",
         quests = {
             {
                 id = 9113, name = "Circlet of Faith", level = 60,
@@ -4155,7 +4242,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Gloves of Faith", class = "PRIEST",
+        name = "Gloves of Faith", class = "PRIEST", folder = "Tier 0.5",
         quests = {
             {
                 id = 9116, name = "Gloves of Faith", level = 60,
@@ -4165,7 +4252,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Leggings of Faith", class = "PRIEST",
+        name = "Leggings of Faith", class = "PRIEST", folder = "Tier 0.5",
         quests = {
             {
                 id = 9112, name = "Leggings of Faith", level = 60,
@@ -4205,7 +4292,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Robe of Faith", class = "PRIEST",
+        name = "Robe of Faith", class = "PRIEST", folder = "Tier 0.5",
         quests = {
             {
                 id = 9111, name = "Robe of Faith", level = 60,
@@ -4215,7 +4302,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Sandals of Faith", class = "PRIEST",
+        name = "Sandals of Faith", class = "PRIEST", folder = "Tier 0.5",
         quests = {
             {
                 id = 9115, name = "Sandals of Faith", level = 60,
@@ -4225,7 +4312,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Shoulderpads of Faith", class = "PRIEST",
+        name = "Shoulderpads of Faith", class = "PRIEST", folder = "Tier 0.5",
         quests = {
             {
                 id = 9114, name = "Shoulderpads of Faith", level = 60,
@@ -4892,7 +4979,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Earthshatter Boots", class = "SHAMAN",
+        name = "Earthshatter Boots", class = "SHAMAN", folder = "Tier 0.5",
         quests = {
             {
                 id = 9072, name = "Earthshatter Boots", level = 60,
@@ -4902,7 +4989,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Earthshatter Girdle", class = "SHAMAN",
+        name = "Earthshatter Girdle", class = "SHAMAN", folder = "Tier 0.5",
         quests = {
             {
                 id = 9074, name = "Earthshatter Girdle", level = 60,
@@ -4912,7 +4999,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Earthshatter Handguards", class = "SHAMAN",
+        name = "Earthshatter Handguards", class = "SHAMAN", folder = "Tier 0.5",
         quests = {
             {
                 id = 9073, name = "Earthshatter Handguards", level = 60,
@@ -4922,7 +5009,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Earthshatter Headpiece", class = "SHAMAN",
+        name = "Earthshatter Headpiece", class = "SHAMAN", folder = "Tier 0.5",
         quests = {
             {
                 id = 9070, name = "Earthshatter Headpiece", level = 60,
@@ -4932,7 +5019,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Earthshatter Legguards", class = "SHAMAN",
+        name = "Earthshatter Legguards", class = "SHAMAN", folder = "Tier 0.5",
         quests = {
             {
                 id = 9069, name = "Earthshatter Legguards", level = 60,
@@ -4942,7 +5029,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Earthshatter Spaulders", class = "SHAMAN",
+        name = "Earthshatter Spaulders", class = "SHAMAN", folder = "Tier 0.5",
         quests = {
             {
                 id = 9071, name = "Earthshatter Spaulders", level = 60,
@@ -4952,7 +5039,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Earthshatter Tunic", class = "SHAMAN",
+        name = "Earthshatter Tunic", class = "SHAMAN", folder = "Tier 0.5",
         quests = {
             {
                 id = 9068, name = "Earthshatter Tunic", level = 60,
@@ -4962,7 +5049,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Earthshatter Wristguards", class = "SHAMAN",
+        name = "Earthshatter Wristguards", class = "SHAMAN", folder = "Tier 0.5",
         quests = {
             {
                 id = 9075, name = "Earthshatter Wristguards", level = 60,
@@ -6595,7 +6682,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Plagueheart Belt", class = "WARLOCK",
+        name = "Plagueheart Belt", class = "WARLOCK", folder = "Tier 0.5",
         quests = {
             {
                 id = 9109, name = "Plagueheart Belt", level = 60,
@@ -6605,7 +6692,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Plagueheart Bindings", class = "WARLOCK",
+        name = "Plagueheart Bindings", class = "WARLOCK", folder = "Tier 0.5",
         quests = {
             {
                 id = 9110, name = "Plagueheart Bindings", level = 60,
@@ -6615,7 +6702,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Plagueheart Circlet", class = "WARLOCK",
+        name = "Plagueheart Circlet", class = "WARLOCK", folder = "Tier 0.5",
         quests = {
             {
                 id = 9105, name = "Plagueheart Circlet", level = 60,
@@ -6625,7 +6712,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Plagueheart Gloves", class = "WARLOCK",
+        name = "Plagueheart Gloves", class = "WARLOCK", folder = "Tier 0.5",
         quests = {
             {
                 id = 9108, name = "Plagueheart Gloves", level = 60,
@@ -6635,7 +6722,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Plagueheart Leggings", class = "WARLOCK",
+        name = "Plagueheart Leggings", class = "WARLOCK", folder = "Tier 0.5",
         quests = {
             {
                 id = 9104, name = "Plagueheart Leggings", level = 60,
@@ -6645,7 +6732,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Plagueheart Robe", class = "WARLOCK",
+        name = "Plagueheart Robe", class = "WARLOCK", folder = "Tier 0.5",
         quests = {
             {
                 id = 9103, name = "Plagueheart Robe", level = 60,
@@ -6655,7 +6742,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Plagueheart Sandals", class = "WARLOCK",
+        name = "Plagueheart Sandals", class = "WARLOCK", folder = "Tier 0.5",
         quests = {
             {
                 id = 9107, name = "Plagueheart Sandals", level = 60,
@@ -6665,7 +6752,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Plagueheart Shoulderpads", class = "WARLOCK",
+        name = "Plagueheart Shoulderpads", class = "WARLOCK", folder = "Tier 0.5",
         quests = {
             {
                 id = 9106, name = "Plagueheart Shoulderpads", level = 60,
@@ -7237,7 +7324,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Dreamwalker Boots", class = "DRUID",
+        name = "Dreamwalker Boots", class = "DRUID", folder = "Tier 0.5",
         quests = {
             {
                 id = 9090, name = "Dreamwalker Boots", level = 60,
@@ -7247,7 +7334,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Dreamwalker Girdle", class = "DRUID",
+        name = "Dreamwalker Girdle", class = "DRUID", folder = "Tier 0.5",
         quests = {
             {
                 id = 9092, name = "Dreamwalker Girdle", level = 60,
@@ -7257,7 +7344,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Dreamwalker Handguards", class = "DRUID",
+        name = "Dreamwalker Handguards", class = "DRUID", folder = "Tier 0.5",
         quests = {
             {
                 id = 9091, name = "Dreamwalker Handguards", level = 60,
@@ -7267,7 +7354,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Dreamwalker Headpiece", class = "DRUID",
+        name = "Dreamwalker Headpiece", class = "DRUID", folder = "Tier 0.5",
         quests = {
             {
                 id = 9088, name = "Dreamwalker Headpiece", level = 60,
@@ -7277,7 +7364,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Dreamwalker Legguards", class = "DRUID",
+        name = "Dreamwalker Legguards", class = "DRUID", folder = "Tier 0.5",
         quests = {
             {
                 id = 9087, name = "Dreamwalker Legguards", level = 60,
@@ -7287,7 +7374,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Dreamwalker Spaulders", class = "DRUID",
+        name = "Dreamwalker Spaulders", class = "DRUID", folder = "Tier 0.5",
         quests = {
             {
                 id = 9089, name = "Dreamwalker Spaulders", level = 60,
@@ -7297,7 +7384,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Dreamwalker Tunic", class = "DRUID",
+        name = "Dreamwalker Tunic", class = "DRUID", folder = "Tier 0.5",
         quests = {
             {
                 id = 9086, name = "Dreamwalker Tunic", level = 60,
@@ -7307,7 +7394,7 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Dreamwalker Wristguards", class = "DRUID",
+        name = "Dreamwalker Wristguards", class = "DRUID", folder = "Tier 0.5",
         quests = {
             {
                 id = 9093, name = "Dreamwalker Wristguards", level = 60,
@@ -7530,6 +7617,14 @@ local CHAIN_PREV = {
     [1786] = 1781,
     [1787] = 1786,
     [1788] = 1787,
+    [91208] = 90902,
+    [91209] = 91208,
+    [94434] = 94427,
+    [94435] = 94434,
+    [94436] = 94435,
+    [94438] = 94436,
+    [94440] = 94438,
+    [94441] = 94440,
     [1791] = 1719,
     [1792] = 1713,
     [1795] = 1805,
@@ -7875,6 +7970,7 @@ local CHAIN_REWARD = {
     [1739] = { kind = "spell", id = 712, icon = "Interface\\Icons\\spell_shadow_summonsuccubus" },
     [1785] = { kind = "spell", id = 7328, icon = "Interface\\Icons\\spell_holy_resurrection" },
     [1788] = { kind = "spell", id = 7328, icon = "Interface\\Icons\\spell_holy_resurrection" },
+    [94441] = { kind = "spell", id = 7328, icon = "Interface\\Icons\\spell_holy_resurrection" },
     [1789] = { kind = "item", id = 6866, icon = "Interface\\Icons\\inv_jewelry_talisman_06" },
     [1790] = { kind = "item", id = 6866, icon = "Interface\\Icons\\inv_jewelry_talisman_06" },
     [1793] = { kind = "item", id = 6776, icon = "Interface\\Icons\\inv_misc_book_07" },

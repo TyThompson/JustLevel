@@ -243,9 +243,25 @@ local foundShut = JustLevelGuides.Query("frostfire belt", mage, {}, { ["Mage/Tie
 check("a search opens Tier 0.5",
     rowFor(foundShut, "Tier 0.5") and rowFor(foundShut, "Tier 0.5").open and rowFor(foundShut, nil, "class-9101-all"))
 local warriorRows = JustLevelGuides.Query("", human, {})
+local warriorTier = rowFor(warriorRows, "Tier 0.5")
 local dread = rowFor(warriorRows, nil, "class-9042-all")
-check("a warrior has no Tier 0.5 folder", not rowFor(warriorRows, "Tier 0.5"))
-check("dreadnaught stays directly under Warrior", dread and dread.depth == 1)
+check("dreadnaught sits in Tier 0.5 under Warrior",
+    warriorTier and warriorTier.depth == 1 and warriorTier.path == "Warrior/Tier 0.5"
+    and dread and dread.depth == 2)
+local paladin = { class = "PALADIN", race = "Human", faction = "Alliance" }
+local paladinRows = JustLevelGuides.Query("", paladin, {})
+local paladinTier = rowFor(paladinRows, "Tier 0.5")
+local redemption = rowFor(paladinRows, nil, "class-9047-all")
+check("redemption sits in Tier 0.5 under Paladin",
+    paladinTier and paladinTier.path == "Paladin/Tier 0.5"
+    and redemption and redemption.depth == 2)
+local forsakenPaladin = { class = "PALADIN", race = "Scourge", faction = "Horde" }
+local lesson = classGuides(forsakenPaladin, "a lesson in divinity")
+check("forsaken paladins get a lesson in divinity", #lesson == 1 and lesson[1].id == "class-94441-16")
+local lessonReward = JustLevelGuides.ById("class-94441-16")
+check("a lesson in divinity teaches redemption",
+    lessonReward and lessonReward.reward and lessonReward.reward.kind == "spell" and lessonReward.reward.id == 7328)
+check("alliance paladins do not get a lesson in divinity", #classGuides(paladin, "a lesson in divinity") == 0)
 local beltDone = { [9101] = true }
 local beltDoneRows = JustLevelGuides.Query("", mage, beltDone)
 check("a finished frostfire piece leaves Tier 0.5", not hasId(guidesInFolder(beltDoneRows, "Mage/Tier 0.5"), "class-9101-all"))

@@ -192,7 +192,10 @@ check("the 30-39 bracket is the mid dungeons", sameList(bracketIds(JustLevelGuid
 end)()
 
 local warriorHeaders = headerTexts(JustLevelGuides.Query("", human))
-check("class chains follow the dungeon brackets", warriorHeaders[#warriorHeaders] == "Warrior" and warriorHeaders[8] == "Extra")
+check("class chains follow the dungeon brackets",
+    warriorHeaders[8] == "Extra"
+    and warriorHeaders[#warriorHeaders - 1] == "Warrior"
+    and warriorHeaders[#warriorHeaders] == "Tier 0.5")
 
 rfc = JustLevelGuides.DungeonById("rfc")
 check("ragefire is horde", rfc.faction == "Horde" and rfc.areaSet[2437])
