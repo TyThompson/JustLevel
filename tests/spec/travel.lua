@@ -543,16 +543,22 @@ local function checkPublishYield()
         and pathBlock:find("yieldPublish(job, stop() and \"handing off the path\" or \"aiming the arrow\")", 1, true) ~= nil
         and pathBlock:find("return", 1, true) ~= nil
         and pathBlock:find("JustLevelArrow.Refresh", 1, true) == nil)
-    check("path handoff sends only the current step",
+    check("path handoff defers NavigateRoute off the publish frame",
         type(pathBlock) == "string"
-        and pathBlock:find("submitRoute(steps, true, 1)", 1, true) ~= nil
-        and pathBlock:find("job.expandJourney = true", 1, true) ~= nil)
+        and pathBlock:find("job.pendingRoute = true", 1, true) ~= nil
+        and pathBlock:find("job.expandJourney = true", 1, true) ~= nil
+        and pathBlock:find("submitRoute(steps, true, 1)", 1, true) == nil
+        and pathBlock:find("submitRoute(steps, true)", 1, true) ~= nil)
     local arrowBlock = mainText:match('if job%.phase == "arrow" then(.-)\n    end\nend')
-    check("a multi-stop journey expands after publish",
+    check("path handoff submits the current step after publish",
+        type(arrowBlock) == "string"
+        and arrowBlock:find("job.pendingRoute", 1, true) ~= nil
+        and arrowBlock:find("submitRoute(expandSteps, true, 1)", 1, true) ~= nil
+        and arrowBlock:find("C_Timer.After(0", 1, true) ~= nil)
+    check("a multi-stop journey expands after the deferred handoff",
         type(arrowBlock) == "string"
         and arrowBlock:find("job.expandJourney", 1, true) ~= nil
-        and arrowBlock:find("submitRoute(expandSteps, true)", 1, true) ~= nil
-        and arrowBlock:find("C_Timer.After(0", 1, true) ~= nil)
+        and arrowBlock:find("submitRoute(expandSteps, true)", 1, true) ~= nil)
     local arrowFile = io.open("JustLevelArrow.lua", "r")
     local arrowText = arrowFile:read("*a")
     arrowFile:close()
