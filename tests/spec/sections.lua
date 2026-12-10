@@ -8,11 +8,18 @@ local function sectionIds(player, done, group, text)
     local rows = JustLevelGuides.Query(text or "", player, done)
     local list = {}
     local on = false
+    local depth
     for i = 1, #rows do
-        if rows[i].kind == "header" then
-            on = rows[i].text == group
-        elseif on and rows[i].guide then
-            list[#list + 1] = rows[i].guide.id
+        local row = rows[i]
+        if row.kind == "header" then
+            if row.text == group then
+                on = true
+                depth = row.depth or 0
+            elseif on and (row.depth or 0) <= depth then
+                on = false
+            end
+        elseif on and row.guide then
+            list[#list + 1] = row.guide.id
         end
     end
     return list
@@ -233,10 +240,12 @@ check("frostfire sits in Tier 0.5 under Mage",
     and beltRow and beltRow.depth == 2
     and glyphRow and glyphRow.depth == 1)
 check("Tier 0.5 holds every frostfire piece", sameList(guidesInFolder(mageRows, "Mage/Tier 0.5"), frostfireIds))
-check("Tier 0.5 keeps its place among the mage chains",
+check("tier folders sit above the remaining mage chains",
     beforeIndex and tierIndex and beltIndex and lastFrost and zandalarIndex
-    and zandalarIndex < beforeIndex and beforeIndex < tierIndex and tierIndex < beltIndex
-    and beforeRow and beforeRow.depth == 1)
+    and tierIndex < beltIndex and beltIndex <= lastFrost
+    and lastFrost < zandalarIndex and zandalarIndex < beforeIndex
+    and beforeRow and beforeRow.depth == 1
+    and glyphRow and glyphRow.depth == 1)
 check("illusionist sits in Tier 1.5 under Mage",
     zandalarHeader and zandalarHeader.depth == 1 and zandalarHeader.path == "Mage/Tier 1.5" and zandalarHeader.open
     and wrapsRow and wrapsRow.depth == 2)
@@ -291,6 +300,25 @@ check("redemption sits in Tier 0.5 under Paladin",
 check("freethinker sits in Tier 1.5 under Paladin",
     paladinZandalar and paladinZandalar.path == "Paladin/Tier 1.5"
     and freethinker and freethinker.depth == 2)
+local paladinHeaderIndex = rowIndex(paladinRows, "Paladin")
+local paladinTierIndex = rowIndex(paladinRows, "Tier 0.5")
+local paladinZandalarIndex = rowIndex(paladinRows, "Tier 1.5")
+local paladinGuideIndex
+for i = (paladinHeaderIndex or 0) + 1, #paladinRows do
+    local row = paladinRows[i]
+    if row.kind == "header" and (row.depth or 0) == 0 then
+        break
+    end
+    if row.kind == "guide" and row.depth == 1 then
+        paladinGuideIndex = i
+        break
+    end
+end
+check("paladin tier folders sit above the remaining cards",
+    paladinHeaderIndex and paladinTierIndex and paladinZandalarIndex and paladinGuideIndex
+    and paladinHeaderIndex < paladinTierIndex
+    and paladinTierIndex < paladinZandalarIndex
+    and paladinZandalarIndex < paladinGuideIndex)
 local forsakenPaladin = { class = "PALADIN", race = "Scourge", faction = "Horde" }
 local lesson = classGuides(forsakenPaladin, "a lesson in divinity")
 check("forsaken paladins get a lesson in divinity", #lesson == 1 and lesson[1].id == "class-94441-16")
