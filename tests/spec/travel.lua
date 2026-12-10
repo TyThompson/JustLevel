@@ -558,8 +558,18 @@ local function checkPublishYield()
         end)())
     check("checking pickups skips cold quest.GetAllIds for dungeon extras",
         (function()
-            local noteAt = select(2, dataText:find('job.scanNote = "checking pickups"', 1, true))
+            -- The dynamic scan's note (after dungeon Build) owns outsideQuests.
             local placeAt = select(2, dataText:find('job.scanNote = "placing pickups"', 1, true))
+            local noteAt
+            local searchFrom = 1
+            while true do
+                local at, stop = dataText:find('job.scanNote = "checking pickups"', searchFrom, true)
+                if not at or (placeAt and at > placeAt) then
+                    break
+                end
+                noteAt = stop
+                searchFrom = stop + 1
+            end
             if not noteAt or not placeAt or placeAt <= noteAt then
                 return false
             end
@@ -571,6 +581,29 @@ local function checkPublishYield()
                     < select(2, body:find("outsideQuests", 1, true))
                 and body:find("quest.GetAllIds catalog under this note", 1, true) ~= nil
         end)())
+    check("dungeon guide Build yields through keep and addNpc",
+        (function()
+            local buildAt = dataText:find("local dungeon = JustLevelGuides.DungeonById(guide)", 1, true)
+            if not buildAt then
+                return false
+            end
+            local body = dataText:sub(buildAt, buildAt + 2200)
+            return body:find('job.scanNote = "checking pickups"', 1, true) ~= nil
+                and body:find("buildDungeonGuide(dungeon, settings, origin, listTravel, playerLevel, tick)", 1, true) ~= nil
+                and body:find('job.phase = "dungeon-done"', 1, true) ~= nil
+                and body:find("coroutine.create", 1, true) ~= nil
+                and dataText:find("keep → addNpc", 1, true) ~= nil
+                and dataText:find("local function workZones(questId, onStep)", 1, true) ~= nil
+                and dataText:find("local function discoverPickups(dungeon, settings, playerLevel, set, onStep)", 1, true) ~= nil
+                and dataText:find("claimsDungeon(questId, dungeon, onStep)", 1, true) ~= nil
+                and dataText:find("JustLevelFilter.NoteTickWork(\"spawns\", 1)", 1, true) ~= nil
+                and dataText:find("function JustLevelData.dungeonGuide.pickups(dungeon, settings, origin, playerLevel, onStep)", 1, true) ~= nil
+        end)())
+    check("a finished dungeon scan publishes without the beam",
+        dataText:find('if job.phase == "dungeon-done" then', 1, true) ~= nil
+        and dataText:find("return finishGuide(key, steps, meta)", 1, true) ~= nil
+        and select(2, dataText:find('if job.phase == "dungeon-done" then', 1, true))
+            < select(2, dataText:find("if job.phase ~= \"score\" then", 1, true)))
     check("the quest catalog yields around GetAllIds",
         (function()
             local at = dataText:find("local function questIndex(tick)", 1, true)

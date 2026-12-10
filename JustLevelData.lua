@@ -3231,7 +3231,9 @@ end
 -- Areas where the quest is completed: objective spawns, the trigger, and the
 -- turn-in. Parents are included so a subzone still claims the instance. The
 -- starter's own drop is not work; that lives on the drop list.
-local function workZones(questId)
+-- `onStep` yields after each spawn read so dungeon pickups (keep → addNpc)
+-- cannot stack a cold Questie decode past the script limit in one frame.
+local function workZones(questId, onStep)
     local cached = workCache[questId]
     if cached ~= nil then
         return cached or nil
@@ -3261,11 +3263,20 @@ local function workZones(questId)
     local npc = dbNpc()
     local object = dbObject()
     local item = dbItem()
+    local function step()
+        if type(onStep) == "function" then
+            onStep()
+        end
+    end
     local function addNpc(npcId)
         rememberSpawns(npc and call(npc.spawns, npcId))
+        JustLevelFilter.NoteTickWork("spawns", 1)
+        step()
     end
     local function addObject(objectId)
         rememberSpawns(object and call(object.spawns, objectId))
+        JustLevelFilter.NoteTickWork("spawns", 1)
+        step()
     end
     for i = 1, #buckets.monster do
         local ids = buckets.monster[i].ids or {}
@@ -3295,12 +3306,14 @@ local function workZones(questId)
                     addObject(objectId)
                 end
             end
+            step()
         end
     end
     local quest = dbQuest()
     local trigger = call(quest.triggerEnd, questId)
     if type(trigger) == "table" then
         rememberSpawns(trigger[2])
+        step()
     end
     local turnin = call(quest.finishedBy, questId)
     local turnNpcs = idsOf(turnin, 1)
@@ -3348,7 +3361,8 @@ end
 
 -- Zone, starter drop, then the places the quest is finished. The answer is
 -- kept until quest data is invalidated, so a refresh does not read it again.
-local function claimsDungeon(questId, dungeon)
+-- `onStep` reaches workZones so a cold keep scan yields between spawn reads.
+local function claimsDungeon(questId, dungeon, onStep)
     if not dungeon then
         return false
     end
@@ -3379,7 +3393,7 @@ local function claimsDungeon(questId, dungeon)
         end
     end
     if not owns then
-        local work = workZones(questId)
+        local work = workZones(questId, onStep)
         if type(work) == "table" then
             for i = 1, #work do
                 if areaClaims(dungeon, work[i]) then
@@ -3393,8 +3407,8 @@ local function claimsDungeon(questId, dungeon)
     return memo[questId]
 end
 
-local function dungeonClaims(questId, dungeon)
-    return claimsDungeon(questId, dungeon)
+local function dungeonClaims(questId, dungeon, onStep)
+    return claimsDungeon(questId, dungeon, onStep)
 end
 
 local function setStamp(set)
@@ -3410,7 +3424,10 @@ end
 
 -- Quest ids this dungeon can offer. Reused until the available set or the
 -- level window changes. Acceptance still depends on the quest log.
-local function discoverPickups(dungeon, settings, playerLevel, set)
+-- `onStep` yields inside keep → claimsDungeon → workZones → addNpc so a
+-- guide switch after Invalidate (instances clear claim/work caches) stays in
+-- budget instead of one Build eating the whole available set.
+local function discoverPickups(dungeon, settings, playerLevel, set, onStep)
     local stamp = set and setStamp(set) or "index"
     local key = table.concat({
         dungeon.id,
@@ -3425,10 +3442,13 @@ local function discoverPickups(dungeon, settings, playerLevel, set)
     end
     local ids, seen = {}, {}
     local function keep(questId)
+        if type(onStep) == "function" then
+            onStep()
+        end
         if type(questId) ~= "number" or questId <= 0 or seen[questId] then
             return
         end
-        if not claimsDungeon(questId, dungeon) then
+        if not claimsDungeon(questId, dungeon, onStep) then
             return
         end
         seen[questId] = true
@@ -3442,7 +3462,7 @@ local function discoverPickups(dungeon, settings, playerLevel, set)
             keep(questId)
         end
     else
-        local rows = questIndex()
+        local rows = questIndex(onStep)
         if rows then
             for i = 1, #rows do
                 local questId = rows[i].id
@@ -3452,7 +3472,7 @@ local function discoverPickups(dungeon, settings, playerLevel, set)
             end
         end
     end
-    ensureItemStarts()
+    ensureItemStarts(onStep)
     if type(itemStartByQuest) == "table" then
         for questId in pairs(itemStartByQuest) do
             if not seen[questId] and inWindow(questId) then
@@ -3557,15 +3577,20 @@ JustLevelData.dungeonGuide = {}
 
 -- Pickups this guide adds: quests found for the instance, then the chain
 -- steps finished outside it.
-function JustLevelData.dungeonGuide.pickups(dungeon, settings, origin, playerLevel)
+-- `onStep` yields through discoverPickups (keep → addNpc) and while
+-- fleshing each pickup so a guide switch inside an instance stays in budget.
+function JustLevelData.dungeonGuide.pickups(dungeon, settings, origin, playerLevel, onStep)
     local inLog = {}
     eachLog(function(questId)
         inLog[questId] = true
     end)
-    local held = heldStarters()
+    local held = heldStarters(onStep)
     local picks = {}
     local picked = {}
     local function addPick(questId)
+        if type(onStep) == "function" then
+            onStep()
+        end
         if type(questId) ~= "number" or picked[questId] or inLog[questId] or isCompleted(questId) then
             return
         end
@@ -3586,7 +3611,7 @@ function JustLevelData.dungeonGuide.pickups(dungeon, settings, origin, playerLev
             -- Finished in the world. Never send the player inside to start it.
             step = outsideDropStep(questId, name, level, origin, dungeon)
             if not (step and step.map) then
-                step = giverStep(questId, name, level, "pickup", origin)
+                step = giverStep(questId, name, level, "pickup", origin, onStep)
                 if step and step.insideDungeon then
                     step = nil
                 end
@@ -3607,7 +3632,7 @@ function JustLevelData.dungeonGuide.pickups(dungeon, settings, origin, playerLev
                 step = outsideDropStep(questId, name, level, origin, dungeon)
             end
             if not (step and step.map) then
-                step = giverStep(questId, name, level, "pickup", origin)
+                step = giverStep(questId, name, level, "pickup", origin, onStep)
                 if not (step and step.map and not step.insideDungeon) then
                     return
                 end
@@ -3623,7 +3648,7 @@ function JustLevelData.dungeonGuide.pickups(dungeon, settings, origin, playerLev
     local ctx = acceptContext(playerLevel, inLog)
     -- Questie's available list often leaves out a quest you start from an item.
     -- The id list is cached. Acceptance is checked again because the log changes.
-    local discovered = discoverPickups(dungeon, settings, playerLevel, set)
+    local discovered = discoverPickups(dungeon, settings, playerLevel, set, onStep)
     for i = 1, #discovered do
         local questId = discovered[i]
         if JustLevelFilter.QuestAcceptable(acceptFacts(questId), ctx) then
@@ -3646,7 +3671,7 @@ function JustLevelData.dungeonGuide.pickups(dungeon, settings, origin, playerLev
     return picks, picked, discovered, preludes
 end
 
-function JustLevelData.dungeonGuide.logSteps(dungeon, settings, origin, playerLevel, picks, picked)
+function JustLevelData.dungeonGuide.logSteps(dungeon, settings, origin, playerLevel, picks, picked, onStep)
     -- A quest in the log is not turned in yet. Outside work is finished before
     -- the door. A finished quest is handed to its NPC instead of walked back inside.
     -- Work that happens in the instance is the entrance: the route is the player
@@ -3677,7 +3702,7 @@ function JustLevelData.dungeonGuide.logSteps(dungeon, settings, origin, playerLe
         if dungeon.outside and dungeon.outside[questId] then
             return true
         end
-        return dungeonClaims(questId, dungeon)
+        return dungeonClaims(questId, dungeon, onStep)
     end
     local function rememberStep(step, questId)
         if dungeon.outside and dungeon.outside[questId] then
@@ -3690,6 +3715,9 @@ function JustLevelData.dungeonGuide.logSteps(dungeon, settings, origin, playerLe
         picks[#picks + 1] = step
     end
     eachLog(function(questId, info, index)
+        if type(onStep) == "function" then
+            onStep()
+        end
         if type(questId) ~= "number" or picked[questId] or isFailed(info) then
             return
         end
@@ -3709,13 +3737,14 @@ function JustLevelData.dungeonGuide.logSteps(dungeon, settings, origin, playerLe
         local ready = isReady(info, questId, logIndex) or objectivesDone(questId)
             or (boards and #boards == 0)
         if ready then
-            local step = giverStep(questId, name, level, "turnin", origin)
+            local step = giverStep(questId, name, level, "turnin", origin, onStep)
             if step then
                 rememberStep(step, questId)
             end
             return
         end
-        local steps = (boards and #boards > 0) and boards or objectiveSteps(questId, name, level, origin, logIndex)
+        local steps = (boards and #boards > 0) and boards
+            or objectiveSteps(questId, name, level, origin, logIndex, onStep)
         if not steps or #steps == 0 then
             local step = newStep(questId, name, level, "explore", "Finish " .. (name or "the quest"))
             if groupAsInstance(step, questId) then
@@ -3852,9 +3881,11 @@ end
 -- turn-in. Once every quest is turned in, the guide is finished and the door
 -- stays off.
 local metaFor
-local function buildDungeonGuide(dungeon, settings, origin, travel, playerLevel)
-    local picks, picked, discovered, preludes = JustLevelData.dungeonGuide.pickups(dungeon, settings, origin, playerLevel)
-    local pendingInside, alreadyInside = JustLevelData.dungeonGuide.logSteps(dungeon, settings, origin, playerLevel, picks, picked)
+local function buildDungeonGuide(dungeon, settings, origin, travel, playerLevel, onStep)
+    local picks, picked, discovered, preludes = JustLevelData.dungeonGuide.pickups(
+        dungeon, settings, origin, playerLevel, onStep)
+    local pendingInside, alreadyInside = JustLevelData.dungeonGuide.logSteps(
+        dungeon, settings, origin, playerLevel, picks, picked, onStep)
     local inside = alreadyInside
     local steps = JustLevelData.dungeonGuide.routeSteps(dungeon, picks, origin, travel, settings, inside)
     local hasInsideWork, readyTurnin = JustLevelData.dungeonGuide.workLeft(picks, settings, pendingInside)
@@ -4367,6 +4398,15 @@ local function continueRoute(job)
             routeJob = nil
             error(err)
         end
+        -- A dungeon guide finishes in the scan coroutine (no beam). Publish
+        -- the built list once keep/pickups/addNpc have yielded enough.
+        if job.phase == "dungeon-done" then
+            local steps, meta = job.builtSteps, job.builtMeta
+            local key = job.cacheKey
+            routeJob = nil
+            JustLevelData.RememberDebug(job, true)
+            return finishGuide(key, steps, meta)
+        end
         if job.phase ~= "score" then
             JustLevelData.RememberDebug(job, false)
             return scanPreview(job)
@@ -4653,8 +4693,52 @@ function JustLevelData.Build(settings)
 
     local origin = playerOrigin()
     local dungeon = JustLevelGuides.DungeonById(guide)
+    -- Dungeon guides share the scan coroutine so keep → addNpc can yield.
+    -- Entering an instance Invalidates claim/work caches; switching guides
+    -- then must not walk every available quest's spawns in one Rebuild.
     if dungeon then
-        return finishGuide(cacheKey, buildDungeonGuide(dungeon, settings, origin, listTravel, playerLevel))
+        routeJob = {
+            phase = "scan",
+            cacheKey = cacheKey,
+            identity = identity,
+            guide = guide,
+            playerLevel = playerLevel,
+            faction = faction,
+            class = player.class,
+            skip = settings.skip,
+            origin = origin,
+            dungeon = true,
+        }
+        local job = routeJob
+        job.co = coroutine.create(function()
+            local function tick()
+                -- Only yield when this resume has a frame clock. Specs (and
+                -- clients without C_Timer) finish the dungeon build in one
+                -- Build; work-unit caps then match the time budget and stay off.
+                if type(job.started) ~= "number" or type(job.clock) ~= "function" then
+                    return
+                end
+                if JustLevelFilter.SliceLoadOver and JustLevelFilter.SliceLoadOver() then
+                    coroutine.yield()
+                    if JustLevelFilter.ResetSliceLoad then
+                        JustLevelFilter.ResetSliceLoad()
+                    end
+                end
+                local now = job.clock()
+                if type(now) == "number" and (now - job.started) >= (job.budget or JustLevelFilter.FRAME_BUDGET_MS or 4) then
+                    coroutine.yield()
+                    if JustLevelFilter.ResetSliceLoad then
+                        JustLevelFilter.ResetSliceLoad()
+                    end
+                end
+            end
+            job.scanNote = "checking pickups"
+            local steps, meta = buildDungeonGuide(dungeon, settings, origin, listTravel, playerLevel, tick)
+            job.builtSteps = steps
+            job.builtMeta = meta
+            job.phase = "dungeon-done"
+        end)
+        return continueRoute(job)
     end
     -- The quest scan is one queued calculation. It yields when the frame
     -- budget is spent, and the next Build call resumes it. A newer score
