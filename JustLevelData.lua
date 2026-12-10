@@ -2266,10 +2266,16 @@ end
 local function giverStep(questId, name, level, role, origin, onStep)
     -- Yield before another giver expand when the slice is already on budget.
     -- Bandarion Keep turn-ins were stacking ClosestPlace/Yards under the log note.
+    -- Otter 1.0.42 then stacked two cold expands (giverStep×2 at 13.4 ms) under
+    -- "reading the quest log"; note this expand, then tick again so a one-giver
+    -- slice cap yields before finishedBy / SpawnsFor / ClosestPlace run.
     if type(onStep) == "function" then
         onStep()
     end
     JustLevelFilter.NoteTickWork("giverStep", 1)
+    if type(onStep) == "function" then
+        onStep()
+    end
     local places, targets = giverPlaces(questId, role, onStep, origin)
     local who = targets[1] and targets[1].name
     local detail

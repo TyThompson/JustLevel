@@ -151,15 +151,18 @@ end
 -- Off-map World/Yards reads per ClosestPlace call. A keep nested under a zone
 -- can still hand ClosestPlace a long outdoor list; capping keeps one giver
 -- placement near the frame budget when map-fraction scoring does not apply.
-JustLevelFilter.CLOSEST_YARDS_CAP = 8
+-- Otter 1.0.42 still spent ~13 ms under "reading the quest log" with only
+-- giverStep×2 / ClosestPlace×1 after Invalidate cleared Travel's world cache;
+-- two cold Yards reads are enough to rank an off-map turn-in for the scan.
+JustLevelFilter.CLOSEST_YARDS_CAP = 2
 
 -- The spawn closest to the character. World yards win, including a spawn on
 -- another map. A pin the client cannot place falls back to this map, then to
 -- list order. The first off-map spawn is not closer just because it is first.
--- `onStep` runs before the scan and before each candidate so a slice already
--- on the budget can yield before another World/Yards read. Same-map pins use
--- map fractions so a dense spawn list does not call GetWorldPosFromMapPos
--- once per row. Off-map reads stop after CLOSEST_YARDS_CAP.
+-- `onStep` runs before the scan, before each candidate, and after each Yards
+-- read so a slice already on the budget can yield before another World read.
+-- Same-map pins use map fractions so a dense spawn list does not call
+-- GetWorldPosFromMapPos once per row. Off-map reads stop after CLOSEST_YARDS_CAP.
 function JustLevelFilter.ClosestPlace(list, origin, onStep)
     if type(list) ~= "table" then
         return nil
@@ -172,7 +175,7 @@ function JustLevelFilter.ClosestPlace(list, origin, onStep)
     local best, bestScore
     local yardsLeft = JustLevelFilter.CLOSEST_YARDS_CAP
     if type(yardsLeft) ~= "number" or yardsLeft < 0 then
-        yardsLeft = 8
+        yardsLeft = 2
     end
     for i = 1, #list do
         if type(onStep) == "function" then
@@ -188,7 +191,11 @@ function JustLevelFilter.ClosestPlace(list, origin, onStep)
                 score = math.sqrt(dx * dx + dy * dy) * 10000
             elseif yardsLeft > 0 and JustLevelTravel and type(JustLevelTravel.Yards) == "function" then
                 yardsLeft = yardsLeft - 1
+                JustLevelFilter.NoteTickWork("yards", 1)
                 local yards = JustLevelTravel.Yards(origin, place)
+                if type(onStep) == "function" then
+                    onStep()
+                end
                 if type(yards) == "number" then
                     score = yards
                 end
@@ -3449,14 +3456,20 @@ JustLevelFilter.tickWork = JustLevelFilter.tickWork or {
     getAllIds = 0,
     giverStep = 0,
     closest = 0,
+    yards = 0,
     spawns = 0,
 }
 
 -- Hard caps for one scan/publish resume. Time alone still let checking
 -- pickups stack giverStep×11 / ClosestPlace×17 / spawns×158 in one hitch
--- (Heron 1.0.18, Tirisfal). Yield when any of these is hit, then reset.
-JustLevelFilter.SLICE_GIVER_CAP = 2
-JustLevelFilter.SLICE_CLOSEST_CAP = 4
+-- (Heron 1.0.18, Tirisfal). Otter 1.0.42 then showed giverStep×2 /
+-- ClosestPlace×1 at 13.4 ms under "reading the quest log" — two giver
+-- expands per resume after a cold Travel.World cache. One giver and one
+-- ClosestPlace per slice, plus a yards cap, keep that note near 4 ms.
+-- Yield when any of these is hit, then reset.
+JustLevelFilter.SLICE_GIVER_CAP = 1
+JustLevelFilter.SLICE_CLOSEST_CAP = 1
+JustLevelFilter.SLICE_YARDS_CAP = 2
 JustLevelFilter.SLICE_SPAWNS_CAP = 48
 -- Travel-matrix cells per StepBestPath resume. One cross-zone hop can spend
 -- most of the frame; capping keeps "still running (matrix)" near 4 ms even
@@ -3467,6 +3480,7 @@ JustLevelFilter.sliceLoad = JustLevelFilter.sliceLoad or {
     getAllIds = 0,
     giverStep = 0,
     closest = 0,
+    yards = 0,
     spawns = 0,
     matrix = 0,
 }
@@ -3480,6 +3494,7 @@ function JustLevelFilter.ResetSliceLoad()
     load.getAllIds = 0
     load.giverStep = 0
     load.closest = 0
+    load.yards = 0
     load.spawns = 0
     load.matrix = 0
 end
@@ -3489,14 +3504,18 @@ function JustLevelFilter.SliceLoadOver()
     if type(load) ~= "table" then
         return false
     end
-    local giverCap = tonumber(JustLevelFilter.SLICE_GIVER_CAP) or 2
-    local closestCap = tonumber(JustLevelFilter.SLICE_CLOSEST_CAP) or 4
+    local giverCap = tonumber(JustLevelFilter.SLICE_GIVER_CAP) or 1
+    local closestCap = tonumber(JustLevelFilter.SLICE_CLOSEST_CAP) or 1
+    local yardsCap = tonumber(JustLevelFilter.SLICE_YARDS_CAP) or 2
     local spawnsCap = tonumber(JustLevelFilter.SLICE_SPAWNS_CAP) or 48
     local matrixCap = tonumber(JustLevelFilter.SLICE_MATRIX_CAP) or 4
     if (tonumber(load.giverStep) or 0) >= giverCap then
         return true
     end
     if (tonumber(load.closest) or 0) >= closestCap then
+        return true
+    end
+    if (tonumber(load.yards) or 0) >= yardsCap then
         return true
     end
     if (tonumber(load.spawns) or 0) >= spawnsCap then
@@ -3518,6 +3537,7 @@ function JustLevelFilter.BeginTickWork()
     work.getAllIds = 0
     work.giverStep = 0
     work.closest = 0
+    work.yards = 0
     work.spawns = 0
     work.matrix = 0
 end
@@ -3531,6 +3551,7 @@ function JustLevelFilter.EndTickWork()
     work.getAllIds = 0
     work.giverStep = 0
     work.closest = 0
+    work.yards = 0
     work.spawns = 0
     work.matrix = 0
 end
@@ -3558,7 +3579,7 @@ function JustLevelFilter.NoteTickWork(field, n)
     end
 end
 
--- "Last tick work: GetAllIds×1, giverStep×3, ClosestPlace×8, spawns×120"
+-- "Last tick work: GetAllIds×1, giverStep×3, ClosestPlace×8, yards×2, spawns×120"
 -- Zero counters stay off the line so a quiet slice does not pad the dump.
 function JustLevelFilter.TickWorkLine(work)
     if type(work) ~= "table" then
@@ -3577,6 +3598,7 @@ function JustLevelFilter.TickWorkLine(work)
     add("GetAllIds", work.getAllIds)
     add("giverStep", work.giverStep)
     add("ClosestPlace", work.closest)
+    add("yards", work.yards)
     add("spawns", work.spawns)
     add("matrix", work.matrix)
     if #parts == 0 then

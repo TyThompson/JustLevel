@@ -1299,10 +1299,17 @@ function JustLevel.Rebuild()
             return
         end
         continueRebuild()
-        if not unchanged and JustLevelArrow and JustLevelArrow.Refresh then
+        -- The scan slice already spent the frame under its note (Otter 1.0.42
+        -- billed arrow aim and bag starters to "reading the quest log"). Skip
+        -- both when this Rebuild is already over budget; the next tick can aim.
+        local budget = JustLevelFilter.FRAME_BUDGET_MS or 4
+        local overBudget = type(sliceAt) == "number"
+            and type(nowMs()) == "number"
+            and (nowMs() - sliceAt) >= budget
+        if not overBudget and not unchanged and JustLevelArrow and JustLevelArrow.Refresh then
             JustLevelArrow.Refresh()
         end
-        if considerHeldStarter then
+        if not overBudget and considerHeldStarter then
             considerHeldStarter()
         end
         sayRecalc(started, (shownMeta and (shownMeta.scanNote or shownMeta.note)) or "still routing", label)
