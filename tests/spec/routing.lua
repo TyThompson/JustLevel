@@ -491,6 +491,7 @@ check("a debug report names the slice and the route", report == table.concat({
 check("a debug report version line matches the helper",
     JustLevelFilter.DebugVersionLine("1.0.6") == "Version: 1.0.6"
     and string.find(report, JustLevelFilter.DebugVersionLine("1.0.6"), 1, true) == string.find(report, "Version: 1.0.6", 1, true))
+JustLevelFilter.ResetSliceLoad()
 JustLevelFilter.BeginTickWork()
 JustLevelFilter.NoteTickWork("getAllIds", 1)
 JustLevelFilter.NoteTickWork("giverStep", 2)
@@ -498,8 +499,20 @@ JustLevelFilter.NoteTickWork("closest", 4)
 JustLevelFilter.NoteTickWork("spawns", 9)
 check("tick work names the hot helpers",
     JustLevelFilter.TickWorkLine() == "Last tick work: GetAllIds×1, giverStep×2, ClosestPlace×4, spawns×9")
+check("slice load tracks helpers with debug off or on",
+    JustLevelFilter.sliceLoad.giverStep == 2
+    and JustLevelFilter.sliceLoad.closest == 4
+    and JustLevelFilter.sliceLoad.spawns == 9)
 JustLevelFilter.EndTickWork()
 check("tick work stays quiet while counters are off", JustLevelFilter.TickWorkLine() == nil)
+JustLevelFilter.ResetSliceLoad()
+JustLevelFilter.NoteTickWork("giverStep", JustLevelFilter.SLICE_GIVER_CAP)
+check("slice load is over after the giver cap", JustLevelFilter.SliceLoadOver() == true)
+JustLevelFilter.ResetSliceLoad()
+JustLevelFilter.NoteTickWork("spawns", JustLevelFilter.SLICE_SPAWNS_CAP)
+check("slice load is over after the spawns cap", JustLevelFilter.SliceLoadOver() == true)
+JustLevelFilter.ResetSliceLoad()
+check("slice load is clear after reset", JustLevelFilter.SliceLoadOver() == false)
 check("a quiet slice omits the tick work line",
     string.find(JustLevelFilter.DebugReport({ ms = 1, note = "paused" }), "Last tick work:", 1, true) == nil)
 check("a short slice is inside the frame budget", string.find(JustLevelFilter.DebugReport({
@@ -542,6 +555,11 @@ check("tick work counts the hot helpers",
 check("tick work stays under the Data local budget",
     filterText:find("Hung on the filter table so", 1, true) ~= nil
     and filterText:find("JustLevelFilter.tickWork = JustLevelFilter.tickWork or", 1, true) ~= nil)
+check("slice load caps keep checking pickups near the frame budget",
+    filterText:find("JustLevelFilter.SLICE_GIVER_CAP = 2", 1, true) ~= nil
+    and filterText:find("function JustLevelFilter.SliceLoadOver", 1, true) ~= nil
+    and filterText:find("function JustLevelFilter.ResetSliceLoad", 1, true) ~= nil
+    and dataTickText:find("JustLevelFilter.SliceLoadOver()", 1, true) ~= nil)
 local openAt = debugText:find("function JustLevel.OpenDebugDump(id)", 1, true)
 local openEnd = openAt and debugText:find("\nend\n\n-- The chat link", openAt, true)
 local openBody = openAt and openEnd and debugText:sub(openAt, openEnd)

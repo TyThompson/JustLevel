@@ -66,9 +66,11 @@ function JustLevelData.Invalidate()
     rowGrouped = nil
     rowGroupedSource = nil
     rowGroupedReady = false
-    -- uiMap / spawn expansions come from Questie and stay valid for the
-    -- session. Clearing them on every rescore made checking pickups decode
-    -- the same giver lists again after each quest log change.
+    -- uiMap / full-world spawn expansions stay valid for the session. Clearing
+    -- them on every rescore made checking pickups decode the same giver lists
+    -- again after each quest log change. Local-prefer pins are cheap to redo
+    -- and must drop so a moved giver is not stuck near.
+    JustLevelData.spawnLocalMemo = nil
     if clearQuestFacts then
         clearQuestFacts()
     end
@@ -789,6 +791,8 @@ end
 -- Hung on JustLevelData so this file stays under Lua 5.1's 200 locals.
 -- `origin` lets a cold expand prefer the player's map before a world-wide
 -- spawn table; full lists are still memoized when no local pin exists.
+-- Local prefer hits are memoized per origin map (spawnLocalMemo) so checking
+-- pickups does not re-walk the same giver's world table on every nearby quest.
 function JustLevelData.SpawnsFor(kind, id, onStep, origin)
     if type(id) ~= "number" or id <= 0 then
         return {}
@@ -809,6 +813,27 @@ function JustLevelData.SpawnsFor(kind, id, onStep, origin)
             onStep()
         end
         return cached
+    end
+    local originMap = origin and origin.map
+    local localRoot = JustLevelData.spawnLocalMemo
+    if not localRoot then
+        localRoot = { npc = {}, object = {} }
+        JustLevelData.spawnLocalMemo = localRoot
+    end
+    local localMemo = localRoot[kind]
+    if not localMemo then
+        localMemo = {}
+        localRoot[kind] = localMemo
+    end
+    if originMap then
+        local byMap = localMemo[id]
+        local localCached = byMap and byMap[originMap]
+        if localCached then
+            if type(onStep) == "function" then
+                onStep()
+            end
+            return localCached
+        end
     end
     local rawRoot = JustLevelData.spawnRawMemo
     if not rawRoot then
@@ -840,20 +865,26 @@ function JustLevelData.SpawnsFor(kind, id, onStep, origin)
         raw = nil
     end
     local prefer
-    local originMap = origin and origin.map
     if originMap and JustLevelFilter.MapLine then
         -- Bandarion Keep and other nested micros need the whole line up to the
         -- zone, not only MapParent once, or prefer misses Tirisfal pins.
         prefer = JustLevelFilter.MapLine(originMap)
         local localFound = placesFromSpawns(raw, onStep, prefer)
         if #localFound > 0 then
-            -- Local pins are enough to rank a pickup. Leave the full world
-            -- list uncached so another map can still prefer cheaply later.
+            -- Local pins are enough to rank a pickup. Remember them for this
+            -- origin map so the next nearby pickup does not decode again.
+            -- Leave the full world list uncached so another zone can prefer.
             if kind == "npc" then
                 for i = 1, #localFound do
                     localFound[i].npcId = id
                 end
             end
+            local byMap = localMemo[id]
+            if not byMap then
+                byMap = {}
+                localMemo[id] = byMap
+            end
+            byMap[originMap] = localFound
             return localFound
         end
     end
@@ -4372,6 +4403,9 @@ local function continueRoute(job)
         job.budget = budget
         job.clock = clock
         job.started = type(clock) == "function" and clock() or nil
+        if JustLevelFilter.ResetSliceLoad then
+            JustLevelFilter.ResetSliceLoad()
+        end
         local ok, err = coroutine.resume(job.co)
         if not ok then
             routeJob = nil
@@ -4676,12 +4710,26 @@ function JustLevelData.Build(settings)
     local job = routeJob
     job.co = coroutine.create(function()
     local function tick()
+        -- Only yield when this resume has a frame clock. Specs (and clients
+        -- without C_Timer) finish the scan in one Build; work-unit caps then
+        -- match the time budget and stay off.
         if type(job.started) ~= "number" or type(job.clock) ~= "function" then
             return
+        end
+        -- Work-unit caps stop checking pickups from stacking many giver expands
+        -- in one resume when the clock alone still lets them through.
+        if JustLevelFilter.SliceLoadOver and JustLevelFilter.SliceLoadOver() then
+            coroutine.yield()
+            if JustLevelFilter.ResetSliceLoad then
+                JustLevelFilter.ResetSliceLoad()
+            end
         end
         local now = job.clock()
         if type(now) == "number" and (now - job.started) >= (job.budget or JustLevelFilter.FRAME_BUDGET_MS or 4) then
             coroutine.yield()
+            if JustLevelFilter.ResetSliceLoad then
+                JustLevelFilter.ResetSliceLoad()
+            end
         end
     end
     job.scanNote = "reading the quest log"
