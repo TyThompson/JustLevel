@@ -680,9 +680,20 @@ local function addGuides(rows, bucket, depth)
 end
 
 -- A guide that names a folder is listed there, under its section.
--- The folder opens where the first of those guides would have sat.
+-- Folders sit above the remaining cards. Tier folders sort lowest first
+-- (Tier 0.5 before Tier 1.5); other folder names sort alphabetically.
+-- Guides without a folder keep the order they already have in the bucket.
+local function folderSortKey(name)
+    local tier = tonumber(string.match(name or "", "^Tier%s+([%d%.]+)"))
+    if tier then
+        return 0, tier, name
+    end
+    return 1, 0, name or ""
+end
+
 local function addSectionGuides(rows, bucket, depth, parentPath, folders, searching)
     local grouped = {}
+    local folderNames = {}
     for j = 1, #bucket do
         local folder = bucket[j].folder
         if type(folder) == "string" and folder ~= "" then
@@ -690,23 +701,33 @@ local function addSectionGuides(rows, bucket, depth, parentPath, folders, search
             if not list then
                 list = {}
                 grouped[folder] = list
+                folderNames[#folderNames + 1] = folder
             end
             list[#list + 1] = bucket[j]
         end
     end
-    local drawn = {}
+    table.sort(folderNames, function(a, b)
+        local ak, an, as = folderSortKey(a)
+        local bk, bn, bs = folderSortKey(b)
+        if ak ~= bk then
+            return ak < bk
+        end
+        if an ~= bn then
+            return an < bn
+        end
+        return as < bs
+    end)
+    for i = 1, #folderNames do
+        local folder = folderNames[i]
+        local path = parentPath .. "/" .. folder
+        if addFolder(rows, folder, depth, path, folders, searching) then
+            addGuides(rows, grouped[folder], depth + 1)
+        end
+    end
     for j = 1, #bucket do
         local guide = bucket[j]
         local folder = guide.folder
-        if type(folder) == "string" and folder ~= "" then
-            if not drawn[folder] then
-                drawn[folder] = true
-                local path = parentPath .. "/" .. folder
-                if addFolder(rows, folder, depth, path, folders, searching) then
-                    addGuides(rows, grouped[folder], depth + 1)
-                end
-            end
-        else
+        if type(folder) ~= "string" or folder == "" then
             rows[#rows + 1] = { kind = "guide", guide = guide, depth = depth }
         end
     end
@@ -745,7 +766,8 @@ end
 -- player limits class chains to that character. Without one, class chains stay hidden.
 -- done is a questId set or a function. Omit it to ask the quest log.
 -- folders remembers which folders are open. Inactive starts closed.
--- A class chain with a folder is listed in that folder under its class.
+-- A class chain with a folder is listed in that folder under its class,
+-- with those folders above the remaining cards in that section.
 -- A finished chain or a maxed profession leaves its section and is listed under Completed.
 function JustLevelGuides.Query(text, player, done, folders)
     local needle = string.lower(text or "")
