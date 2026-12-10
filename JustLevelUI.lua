@@ -8962,7 +8962,7 @@ do
         local hintUnder, sectionUnder, CHECK_NUDGE, placeCheck = kit.hintUnder, kit.sectionUnder, kit.CHECK_NUDGE, kit.placeCheck
         local debugLabel = sectionUnder(fadeHint, "Debug")
         local timing = placeCheck(debugLabel, "Recalculation timing", "debug", -4, CHECK_NUDGE, true)
-        hintUnder(timing, "Each score prints its name and how long that slice took. Click [copy] for the route and the timing. /jl debug copy opens the latest report after that line scrolls away. Off until you turn it on here. /jl debug toggles the same switch.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
+        hintUnder(timing, "Each score prints its name and the worst time for each section (checking pickups, routing, and so on). Click [copy] for the route and the timing. /jl debug copy opens the latest report after that line scrolls away. Off until you turn it on here. /jl debug toggles the same switch.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
     end
 
     function JustLevelUI.BuildOptions()
