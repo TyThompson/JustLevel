@@ -831,9 +831,10 @@ check("festive lights hang from a scalloped garland", (function()
     return ui:find("JustLevelUI.FestiveGarlandHang", 1, true) ~= nil
         and ui:find("festive.garland", 1, true) ~= nil
         and ui:find('light.socket', 1, true) ~= nil
-        and ui:find("Happy Holidays!", 1, true) ~= nil
         and ui:find("FestiveSampleShake", 1, true) ~= nil
-        and ui:find('CreateFrame("Frame", "JustLevelFestiveMarquee", lightBar)', 1, true) ~= nil
+        and ui:find('CreateFrame("Frame", "JustLevelFestiveLights", host)', 1, true) ~= nil
+        and not ui:find("JustLevelFestiveMarquee", 1, true)
+        and not ui:find("Happy Holidays!", 1, true)
 end)())
 check("festive gifts sit under a centered tree", (function()
     local uiFile = io.open("JustLevelUI.lua", "r")
@@ -862,13 +863,14 @@ check("the guide subtitle stays cleared for every theme", (function()
         and not ui:find("pane.sub:SetText(sub)", 1, true)
 end)())
 check("plain quest top sits under the tabs", JustLevelUI.FestiveQuestTop() == -32)
-check("decor quest top leaves room for the holiday band", (function()
+check("decor quest top leaves room for Santa above the lights", (function()
     local uiFile = io.open("JustLevelUI.lua", "r")
     local ui = uiFile:read("*a")
     uiFile:close()
-    return ui:find("questTop = -60", 1, true) ~= nil
+    return ui:find("questTop = -84", 1, true) ~= nil
         and ui:find("questTopPlain = -32", 1, true) ~= nil
-        and ui:find("holidayTop = -30", 1, true) ~= nil
+        and ui:find("santaTop = -30", 1, true) ~= nil
+        and ui:find("lightTop = -54", 1, true) ~= nil
         and ui:find("holidayHeight = 26", 1, true) ~= nil
 end)())
 check("garland hang follows a scalloped curve", math.abs(JustLevelUI.FestiveGarlandHang(0) - 1) < 0.01
