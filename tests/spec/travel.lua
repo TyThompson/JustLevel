@@ -501,6 +501,33 @@ local function checkPublishYield()
                 and body:find("GetAllIds", 1, true) == nil
                 and dataText:find("cold GetAllIds index cannot blow this frame", 1, true) ~= nil
         end)())
+    check("checking pickups skips cold quest.GetAllIds for dungeon extras",
+        (function()
+            local noteAt = select(2, dataText:find('job.scanNote = "checking pickups"', 1, true))
+            local placeAt = select(2, dataText:find('job.scanNote = "placing pickups"', 1, true))
+            if not noteAt or not placeAt or placeAt <= noteAt then
+                return false
+            end
+            local body = dataText:sub(noteAt, placeAt)
+            return body:find("outsideQuests", 1, true) ~= nil
+                and body:find("InstanceSelected(settings.instancePickups", 1, true) ~= nil
+                and body:find("questIndex(tick)", 1, true) ~= nil
+                and select(2, body:find("questIndex(tick)", 1, true))
+                    < select(2, body:find("outsideQuests", 1, true))
+                and body:find("quest.GetAllIds catalog under this note", 1, true) ~= nil
+        end)())
+    check("the quest catalog yields around GetAllIds",
+        (function()
+            local at = dataText:find("local function questIndex(tick)", 1, true)
+            if not at then
+                return false
+            end
+            local body = dataText:sub(at - 400, at + 500)
+            local tickAt = select(2, body:find("tick()", 1, true))
+            local getAt = select(2, body:find("pcall(quest.GetAllIds)", 1, true))
+            return body:find("cold catalog cannot spend", 1, true) ~= nil
+                and tickAt and getAt and tickAt < getAt
+        end)())
     check("the item-start index still yields when a later phase builds it",
         dataText:find("local function ensureItemStarts(onStep)", 1, true) ~= nil
         and dataText:find("pcall(item.GetAllIds)", 1, true) ~= nil
