@@ -432,6 +432,26 @@ local function checkPublishYield()
         dataText:find("spawnPlaceMemo", 1, true) ~= nil
         and dataText:find("function JustLevelData.SpawnsFor", 1, true) ~= nil
         and dataText:find("JustLevelData.spawnPlaceMemo = nil", 1, true) ~= nil)
+    check("ui map lookups are memoized for spawn expansion",
+        dataText:find("JustLevelData.uiMapMemo", 1, true) ~= nil
+        and dataText:find("JustLevelData.uiMapMemo = nil", 1, true) ~= nil)
+    check("reading the quest log defers flight travel until scoring",
+        (function()
+            local readAt = dataText:find('job.scanNote = "reading the quest log"', 1, true)
+            local scoreAt = dataText:find('job.scanNote = scoreFar and "scoring far stops" or "scoring nearby stops"', 1, true)
+            local travelAt = scoreAt and dataText:find("local travel = makeTravel(origin)", scoreAt, true)
+            return readAt
+                and dataText:find("Flight/boat travel is built later under the scoring note", 1, true) ~= nil
+                and scoreAt and travelAt and travelAt > scoreAt and scoreAt > readAt
+        end)())
+    check("checking pickups builds bag starters under its own note",
+        dataText:find('job.scanNote = "checking pickups"', 1, true) ~= nil
+        and dataText:find("bagStarters = heldStarters()", 1, true) ~= nil
+        and select(2, dataText:find("bagStarters = heldStarters()", 1, true))
+            > select(2, dataText:find('job.scanNote = "checking pickups"', 1, true)))
+    check("choosePlace prefers the parent zone before the world pool",
+        dataText:find("parentPool", 1, true) ~= nil
+        and dataText:find("City maps such as Undercity then prefer the parent zone", 1, true) ~= nil)
     check("closest place yields before measuring each candidate",
         JustLevelFilter.ClosestPlace ~= nil
         and (function()
