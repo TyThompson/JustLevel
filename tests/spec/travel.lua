@@ -446,9 +446,25 @@ local function checkPublishYield()
         end)())
     check("checking pickups builds bag starters under its own note",
         dataText:find('job.scanNote = "checking pickups"', 1, true) ~= nil
-        and dataText:find("bagStarters = heldStarters()", 1, true) ~= nil
-        and select(2, dataText:find("bagStarters = heldStarters()", 1, true))
+        and dataText:find("bagStarters = heldStarters(tick)", 1, true) ~= nil
+        and select(2, dataText:find("bagStarters = heldStarters(tick)", 1, true))
             > select(2, dataText:find('job.scanNote = "checking pickups"', 1, true)))
+    check("held starter stamps use bag contents without the item-start index",
+        (function()
+            local at = dataText:find("function JustLevelData.HeldStarterStamp()", 1, true)
+            if not at then
+                return false
+            end
+            local body = dataText:sub(at, at + 700)
+            return body:find("reuse.bagStampIds", 1, true) ~= nil
+                and body:find("eachHeldItem", 1, true) ~= nil
+                and not body:find("stampHeld(heldStarters()", 1, true)
+                and dataText:find("GetAllIds walk was blamed on \"reading the quest log\"", 1, true) ~= nil
+        end)())
+    check("the item-start index yields while it is built",
+        dataText:find("local function ensureItemStarts(onStep)", 1, true) ~= nil
+        and dataText:find("local function heldStarters(onStep)", 1, true) ~= nil
+        and dataText:find("if not ensureItemStarts(onStep)", 1, true) ~= nil)
     check("choosePlace prefers the parent zone before the world pool",
         dataText:find("parentPool", 1, true) ~= nil
         and dataText:find("City maps such as Undercity then prefer the parent zone", 1, true) ~= nil)
