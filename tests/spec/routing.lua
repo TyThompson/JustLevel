@@ -497,12 +497,14 @@ JustLevelFilter.NoteTickWork("getAllIds", 1)
 JustLevelFilter.NoteTickWork("giverStep", 2)
 JustLevelFilter.NoteTickWork("closest", 4)
 JustLevelFilter.NoteTickWork("spawns", 9)
+JustLevelFilter.NoteTickWork("matrix", 3)
 check("tick work names the hot helpers",
-    JustLevelFilter.TickWorkLine() == "Last tick work: GetAllIds×1, giverStep×2, ClosestPlace×4, spawns×9")
+    JustLevelFilter.TickWorkLine() == "Last tick work: GetAllIds×1, giverStep×2, ClosestPlace×4, spawns×9, matrix×3")
 check("slice load tracks helpers with debug off or on",
     JustLevelFilter.sliceLoad.giverStep == 2
     and JustLevelFilter.sliceLoad.closest == 4
-    and JustLevelFilter.sliceLoad.spawns == 9)
+    and JustLevelFilter.sliceLoad.spawns == 9
+    and JustLevelFilter.sliceLoad.matrix == 3)
 JustLevelFilter.EndTickWork()
 check("tick work stays quiet while counters are off", JustLevelFilter.TickWorkLine() == nil)
 JustLevelFilter.ResetSliceLoad()
@@ -511,6 +513,9 @@ check("slice load is over after the giver cap", JustLevelFilter.SliceLoadOver() 
 JustLevelFilter.ResetSliceLoad()
 JustLevelFilter.NoteTickWork("spawns", JustLevelFilter.SLICE_SPAWNS_CAP)
 check("slice load is over after the spawns cap", JustLevelFilter.SliceLoadOver() == true)
+JustLevelFilter.ResetSliceLoad()
+JustLevelFilter.NoteTickWork("matrix", JustLevelFilter.SLICE_MATRIX_CAP)
+check("slice load is over after the matrix cap", JustLevelFilter.SliceLoadOver() == true)
 JustLevelFilter.ResetSliceLoad()
 check("slice load is clear after reset", JustLevelFilter.SliceLoadOver() == false)
 check("a quiet slice omits the tick work line",
@@ -557,6 +562,7 @@ check("tick work stays under the Data local budget",
     and filterText:find("JustLevelFilter.tickWork = JustLevelFilter.tickWork or", 1, true) ~= nil)
 check("slice load caps keep checking pickups near the frame budget",
     filterText:find("JustLevelFilter.SLICE_GIVER_CAP = 2", 1, true) ~= nil
+    and filterText:find("JustLevelFilter.SLICE_MATRIX_CAP = 4", 1, true) ~= nil
     and filterText:find("function JustLevelFilter.SliceLoadOver", 1, true) ~= nil
     and filterText:find("function JustLevelFilter.ResetSliceLoad", 1, true) ~= nil
     and dataTickText:find("JustLevelFilter.SliceLoadOver()", 1, true) ~= nil)
@@ -592,6 +598,34 @@ end
 check("the budgeted search finishes", pacedDone == true and pacedGuard > 0)
 check("the budgeted order matches the full search",
     pacedPath and pacedPath[1] == beamPath[1] and #pacedPath == #beamPath)
+
+check("matrix fills stop at the slice cell cap", JustLevelFilter.SLICE_MATRIX_CAP == 4)
+JustLevelFilter.ResetSliceLoad()
+local capped = JustLevelFilter.StartBestPath(beside, camp, alongX)
+local beforeFill = capped.fillAt
+local _, _, cappedDone = JustLevelFilter.StepBestPath(capped, 1000, function()
+    return 0
+end)
+check("a matrix slice fills at most the cell cap",
+    cappedDone == false
+    and capped.phase == "matrix"
+    and (capped.fillAt - beforeFill) == JustLevelFilter.SLICE_MATRIX_CAP
+    and JustLevelFilter.sliceLoad.matrix == JustLevelFilter.SLICE_MATRIX_CAP)
+local sharedTicks = 0
+local function sharedClock()
+    sharedTicks = sharedTicks + 1
+    return sharedTicks
+end
+local shared = JustLevelFilter.StartBestPath(beside, camp, alongX)
+local sharedStart = sharedClock()
+-- Arrive already over a 1 ms budget, as after a long quest-log scan.
+sharedTicks = sharedStart + 2
+local sharedBefore = shared.fillAt
+local _, _, sharedDone = JustLevelFilter.StepBestPath(shared, 1, sharedClock, sharedStart)
+check("a shared over-budget clock starts no matrix cells",
+    sharedDone == false
+    and shared.phase == "matrix"
+    and shared.fillAt == sharedBefore)
 
 local matrix = JustLevelFilter.TravelMatrix({
     { map = 1, x = 0, y = 0 },

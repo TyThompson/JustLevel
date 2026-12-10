@@ -4161,7 +4161,9 @@ end
 
 -- The best path fills its travel matrix a few cells at a time. The quest scan
 -- stays on the job so the next frame only measures more world-yard hops.
-local function continueBest(job)
+-- `shareStarted` is this resume's scan clock when the quest scan just finished
+-- with time left; matrix fills share that budget instead of taking a fresh 4 ms.
+local function continueBest(job, shareStarted)
     -- A new travel function every slice forgot every pair it had already
     -- priced. Weaving the quests in town then searched flights again from
     -- scratch while the player was standing still.
@@ -4173,13 +4175,21 @@ local function continueBest(job)
     if job.solver then
         job.solver.travel = travel
     end
-    local budget, clock
+    local budget, clock, sliceStarted
     if type(debugprofilestop) == "function" and C_Timer and C_Timer.After then
         budget = JustLevelFilter.FRAME_BUDGET_MS
         clock = debugprofilestop
+        if type(shareStarted) == "number" then
+            sliceStarted = shareStarted
+        elseif type(job.started) == "number" and job.clock == clock and type(job.budget) == "number" then
+            -- Mid-scan handoff on this resume already stamped job.started.
+            sliceStarted = job.started
+            budget = job.budget
+        else
+            sliceStarted = clock()
+        end
     end
-    local sliceStarted = type(clock) == "function" and clock() or nil
-    local path, _, done = JustLevelFilter.StepBestPath(job.solver, budget, clock)
+    local path, _, done = JustLevelFilter.StepBestPath(job.solver, budget, clock, sliceStarted)
     local ordered = path or {}
     local function sliceSpent()
         if type(sliceStarted) ~= "number" or type(clock) ~= "function" or type(budget) ~= "number" then
@@ -4389,6 +4399,7 @@ local function continueRoute(job)
     if type(job) ~= "table" then
         return {}, nil
     end
+    local shareStarted
     if job.phase == "scan" and type(job.co) == "thread" then
         if coroutine.status(job.co) == "dead" then
             routeJob = nil
@@ -4421,9 +4432,17 @@ local function continueRoute(job)
                 JustLevelData.RememberDebug(job, false)
                 return scanPreview(job)
             end
+            -- Scan finished under budget. Matrix shares the same slice clock.
+            shareStarted = job.started
+        end
+    else
+        -- A later matrix/search resume gets its own 4 ms, not a stale scan stamp.
+        job.started = nil
+        if JustLevelFilter.ResetSliceLoad then
+            JustLevelFilter.ResetSliceLoad()
         end
     end
-    return continueBest(job)
+    return continueBest(job, shareStarted)
 end
 
 -- Objectives and the turn-in for one quest already in the log.

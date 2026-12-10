@@ -3395,12 +3395,17 @@ JustLevelFilter.tickWork = JustLevelFilter.tickWork or {
 JustLevelFilter.SLICE_GIVER_CAP = 2
 JustLevelFilter.SLICE_CLOSEST_CAP = 4
 JustLevelFilter.SLICE_SPAWNS_CAP = 48
+-- Travel-matrix cells per StepBestPath resume. One cross-zone hop can spend
+-- most of the frame; capping keeps "still running (matrix)" near 4 ms even
+-- when the clock check alone would start another expensive pair.
+JustLevelFilter.SLICE_MATRIX_CAP = 4
 
 JustLevelFilter.sliceLoad = JustLevelFilter.sliceLoad or {
     getAllIds = 0,
     giverStep = 0,
     closest = 0,
     spawns = 0,
+    matrix = 0,
 }
 
 function JustLevelFilter.ResetSliceLoad()
@@ -3413,6 +3418,7 @@ function JustLevelFilter.ResetSliceLoad()
     load.giverStep = 0
     load.closest = 0
     load.spawns = 0
+    load.matrix = 0
 end
 
 function JustLevelFilter.SliceLoadOver()
@@ -3423,6 +3429,7 @@ function JustLevelFilter.SliceLoadOver()
     local giverCap = tonumber(JustLevelFilter.SLICE_GIVER_CAP) or 2
     local closestCap = tonumber(JustLevelFilter.SLICE_CLOSEST_CAP) or 4
     local spawnsCap = tonumber(JustLevelFilter.SLICE_SPAWNS_CAP) or 48
+    local matrixCap = tonumber(JustLevelFilter.SLICE_MATRIX_CAP) or 4
     if (tonumber(load.giverStep) or 0) >= giverCap then
         return true
     end
@@ -3430,6 +3437,9 @@ function JustLevelFilter.SliceLoadOver()
         return true
     end
     if (tonumber(load.spawns) or 0) >= spawnsCap then
+        return true
+    end
+    if (tonumber(load.matrix) or 0) >= matrixCap then
         return true
     end
     return false
@@ -3446,6 +3456,7 @@ function JustLevelFilter.BeginTickWork()
     work.giverStep = 0
     work.closest = 0
     work.spawns = 0
+    work.matrix = 0
 end
 
 function JustLevelFilter.EndTickWork()
@@ -3458,6 +3469,7 @@ function JustLevelFilter.EndTickWork()
     work.giverStep = 0
     work.closest = 0
     work.spawns = 0
+    work.matrix = 0
 end
 
 function JustLevelFilter.NoteTickWork(field, n)
@@ -3503,6 +3515,7 @@ function JustLevelFilter.TickWorkLine(work)
     add("giverStep", work.giverStep)
     add("ClosestPlace", work.closest)
     add("spawns", work.spawns)
+    add("matrix", work.matrix)
     if #parts == 0 then
         return nil
     end
@@ -4400,16 +4413,23 @@ function JustLevelFilter.StartBestPath(quests, origin, travel, skipCap, onStep)
     return job
 end
 
-function JustLevelFilter.StepBestPath(job, budgetMs, clock)
+-- `startedAt` reuses this resume's scan clock so matrix fills do not take a
+-- fresh 4 ms after reading the quest log already spent the frame.
+function JustLevelFilter.StepBestPath(job, budgetMs, clock, startedAt)
     if type(job) ~= "table" then
         return {}, 0, true
     end
     if job.phase == "done" then
         return job.path or {}, job.seconds or 0, true
     end
+    local shared = type(startedAt) == "number"
     local started
     if type(clock) == "function" and type(budgetMs) == "number" then
-        started = clock()
+        if shared then
+            started = startedAt
+        else
+            started = clock()
+        end
     end
     local function over()
         if type(started) ~= "number" or type(clock) ~= "function" then
@@ -4418,26 +4438,68 @@ function JustLevelFilter.StepBestPath(job, budgetMs, clock)
         local now = clock()
         return type(now) == "number" and (now - started) >= budgetMs
     end
+    local filled = 0
+    -- Cell caps only apply while a frame clock is slicing the search.
+    -- PlanRoute fills the whole matrix in one call with no clock.
+    local slicing = type(started) == "number" and type(clock) == "function" and type(budgetMs) == "number"
+    local matrixCap = tonumber(JustLevelFilter.SLICE_MATRIX_CAP) or 4
+    if matrixCap < 1 then
+        matrixCap = 1
+    end
+    local function matrixStop()
+        if not slicing then
+            return false
+        end
+        if over() then
+            return true
+        end
+        return filled >= matrixCap
+    end
     while job.phase == "matrix" do
         if job.fillAt > #job.fills then
             job.phase = "search"
             break
+        end
+        -- Yield before another hop when this slice is already on budget, or
+        -- when the matrix cell cap is hit. Checking only after hopSeconds let
+        -- one cross-zone boat/flight pair push a resume to ~5.8 ms.
+        if filled > 0 and matrixStop() then
+            return previewPath(job), 0, false
+        end
+        -- A shared scan clock that already spent the frame starts no cells.
+        -- A fresh slice still fills at least one so progress cannot stall.
+        if filled == 0 and shared and over() then
+            return previewPath(job), 0, false
         end
         local pair = job.fills[job.fillAt]
         job.fillAt = job.fillAt + 1
         local from = pair[1] == 0 and job.origin or job.nodes[pair[1]]
         local to = pair[2] == 0 and job.origin or job.nodes[pair[2]]
         job.matrix[pair[1]][pair[2]] = hopSeconds(job.travel, from, to)
-        if over() then
+        filled = filled + 1
+        JustLevelFilter.NoteTickWork("matrix", 1)
+        if matrixStop() then
             return previewPath(job), 0, false
         end
     end
+    -- Matrix just used this slice's budget. The beam waits for the next frame.
+    if slicing and job.phase == "search" and filled > 0 and over() then
+        return previewPath(job), 0, false
+    end
+    local expanded = 0
     while job.phase == "search" do
+        if slicing and expanded > 0 and over() then
+            return previewPath(job), 0, false
+        end
+        if slicing and expanded == 0 and shared and over() then
+            return previewPath(job), 0, false
+        end
         if not expandBeam(job) then
             job.phase = "done"
             break
         end
-        if over() then
+        expanded = expanded + 1
+        if slicing and over() then
             return previewPath(job), 0, false
         end
     end
