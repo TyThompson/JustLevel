@@ -501,6 +501,13 @@ local function checkPublishYield()
     check("a finished score yields while showing the list", mainText:find('"showing the list"', 1, true) ~= nil)
     check("a finished score yields before the pathing handoff", mainText:find('"handing off the path"', 1, true) ~= nil)
     check("a finished score yields before the arrow", mainText:find('"aiming the arrow"', 1, true) ~= nil)
+    local showBlock = mainText:match('if job%.phase == "show" then(.-)\n    end\n    if job%.phase == "path" then')
+    check("list paint always yields before the pathing handoff",
+        type(showBlock) == "string"
+        and showBlock:find('job.phase = "path"', 1, true) ~= nil
+        and showBlock:find("yieldPublish(job, stop() and \"showing the list\" or \"handing off the path\")", 1, true) ~= nil
+        and showBlock:find("return", 1, true) ~= nil
+        and showBlock:find("submitRoute", 1, true) == nil)
     local pathBlock = mainText:match('if job%.phase == "path" then(.-)\n    end\n    if job%.phase == "arrow" then')
     check("path handoff always yields before aiming",
         type(pathBlock) == "string"
@@ -508,6 +515,16 @@ local function checkPublishYield()
         and pathBlock:find("yieldPublish(job, stop() and \"handing off the path\" or \"aiming the arrow\")", 1, true) ~= nil
         and pathBlock:find("return", 1, true) ~= nil
         and pathBlock:find("JustLevelArrow.Refresh", 1, true) == nil)
+    check("path handoff sends only the current step",
+        type(pathBlock) == "string"
+        and pathBlock:find("submitRoute(steps, true, 1)", 1, true) ~= nil
+        and pathBlock:find("job.expandJourney = true", 1, true) ~= nil)
+    local arrowBlock = mainText:match('if job%.phase == "arrow" then(.-)\n    end\nend')
+    check("a multi-stop journey expands after publish",
+        type(arrowBlock) == "string"
+        and arrowBlock:find("job.expandJourney", 1, true) ~= nil
+        and arrowBlock:find("submitRoute(expandSteps, true)", 1, true) ~= nil
+        and arrowBlock:find("C_Timer.After(0", 1, true) ~= nil)
     local arrowFile = io.open("JustLevelArrow.lua", "r")
     local arrowText = arrowFile:read("*a")
     arrowFile:close()
