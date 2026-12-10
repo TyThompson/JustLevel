@@ -788,25 +788,41 @@ local xmas = JustLevelUI.ThemeById("xmas")
 check("xmas is a theme choice", xmas and xmas.id == "xmas" and JustLevelUI.ThemeLabel("XMAS") == "Xmas")
 local xmasR, xmasG, xmasB = JustLevelUI.ThemeColor("xmas")
 check("xmas uses a christmas red", xmasR == 0.78 and xmasG == 0.16 and xmasB == 0.22)
-local snowy = JustLevelUI.ThemeById("Snowy Xmas")
-check("snowy xmas is a theme choice", snowy and snowy.id == "snowyxmas" and JustLevelUI.ThemeLabel("snowyxmas") == "Snowy Xmas")
-local snowyR, snowyG, snowyB = JustLevelUI.ThemeColor("snowyxmas")
-check("snowy xmas uses a frosted green", snowyR == 0.55 and snowyG == 0.78 and snowyB == 0.72)
+local snowyXmas = JustLevelUI.ThemeById("Snowy Xmas")
+check("snowy xmas is a theme choice", snowyXmas and snowyXmas.id == "snowyxmas" and JustLevelUI.ThemeLabel("snowyxmas") == "Snowy Xmas")
+local snowyXmasR, snowyXmasG, snowyXmasB = JustLevelUI.ThemeColor("snowyxmas")
+check("snowy xmas uses a frosted green", snowyXmasR == 0.55 and snowyXmasG == 0.78 and snowyXmasB == 0.72)
+local snowy = JustLevelUI.ThemeById("Snowy")
+check("snowy is a theme choice", snowy and snowy.id == "snowy" and JustLevelUI.ThemeLabel("snowy") == "Snowy")
+local snowyR, snowyG, snowyB = JustLevelUI.ThemeColor("snowy")
+check("snowy uses a winter white", snowyR == 0.82 and snowyG == 0.9 and snowyB == 0.96)
+check("snowy does not steal snowy xmas", JustLevelUI.ThemeById("snowy").id == "snowy"
+    and JustLevelUI.ThemeById("Snowy Xmas").id == "snowyxmas")
 check("festive mode follows the theme id", JustLevelUI.FestiveMode("xmas") == "xmas"
     and JustLevelUI.FestiveMode("snowyxmas") == "snowyxmas"
+    and JustLevelUI.FestiveMode("snowy") == "snowy"
     and JustLevelUI.FestiveMode("gold") == nil)
-check("theme menu lists both festive picks", (function()
-    local foundXmas, foundSnowy = false, false
+check("xmas themes carry decor and snow flags", JustLevelUI.FestiveHasDecor("xmas")
+    and JustLevelUI.FestiveHasDecor("snowyxmas")
+    and not JustLevelUI.FestiveHasDecor("snowy")
+    and JustLevelUI.FestiveHasSnow("snowy")
+    and JustLevelUI.FestiveHasSnow("snowyxmas")
+    and not JustLevelUI.FestiveHasSnow("xmas"))
+check("theme menu lists the festive picks", (function()
+    local foundXmas, foundSnowyXmas, foundSnowy = false, false, false
     local entries = JustLevelUI.ThemeEntries()
     for i = 1, #entries do
         if entries[i].value == "xmas" and entries[i].label == "Xmas" then
             foundXmas = true
         end
         if entries[i].value == "snowyxmas" and entries[i].label == "Snowy Xmas" then
+            foundSnowyXmas = true
+        end
+        if entries[i].value == "snowy" and entries[i].label == "Snowy" then
             foundSnowy = true
         end
     end
-    return foundXmas and foundSnowy
+    return foundXmas and foundSnowyXmas and foundSnowy
 end)())
 check("festive lights hang from a cord with sockets", (function()
     local uiFile = io.open("JustLevelUI.lua", "r")
@@ -816,6 +832,8 @@ check("festive lights hang from a cord with sockets", (function()
         and ui:find("festive.cord", 1, true) ~= nil
         and ui:find('light.socket', 1, true) ~= nil
         and ui:find("math.sin(light.frac * math.pi)", 1, true) ~= nil
+        and ui:find("Happy Holidays!", 1, true) ~= nil
+        and ui:find("FestiveSampleShake", 1, true) ~= nil
 end)())
 check("festive gifts sit under a centered tree", (function()
     local uiFile = io.open("JustLevelUI.lua", "r")
