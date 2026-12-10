@@ -3245,7 +3245,7 @@ local function livingName(name)
     if UnitIsDead and UnitIsDead("target") then
         return false
     end
-    return UnitName("target") == name
+    return JustLevelUI.UnitNameMatches(UnitName("target"), name)
 end
 
 local function killPressMacro(name)
@@ -3272,6 +3272,16 @@ local function portraitInset(button)
         return (button:GetHeight() or 36) + 6
     end
     return nil
+end
+
+-- UnitName can return a secret string while this addon tainted the call,
+-- especially from nameplates in instances. Comparing that string with ==
+-- throws. tostring() yields a plain name that can match a kill row.
+function JustLevelUI.UnitNameMatches(seen, want)
+    if type(want) ~= "string" or want == "" or not seen then
+        return false
+    end
+    return tostring(seen) == want
 end
 
 -- Target rows are secure buttons, so SetHeight is blocked in combat. A
@@ -3378,18 +3388,19 @@ local function unitForPortrait(name, prefer)
     if type(name) ~= "string" or name == "" or not UnitExists or not UnitName then
         return nil
     end
-    if type(prefer) == "string" and prefer:match("^nameplate%d+$") and UnitExists(prefer) and UnitName(prefer) == name then
+    if type(prefer) == "string" and prefer:match("^nameplate%d+$") and UnitExists(prefer)
+        and JustLevelUI.UnitNameMatches(UnitName(prefer), name) then
         return prefer
     end
-    if UnitExists("target") and UnitName("target") == name then
+    if UnitExists("target") and JustLevelUI.UnitNameMatches(UnitName("target"), name) then
         return "target"
     end
-    if UnitExists("mouseover") and UnitName("mouseover") == name then
+    if UnitExists("mouseover") and JustLevelUI.UnitNameMatches(UnitName("mouseover"), name) then
         return "mouseover"
     end
     for i = 1, 40 do
         local unit = card.plates[i]
-        if UnitExists(unit) and UnitName(unit) == name then
+        if UnitExists(unit) and JustLevelUI.UnitNameMatches(UnitName(unit), name) then
             return unit
         end
     end
@@ -3681,7 +3692,7 @@ function JustLevelUI.PaintTargetSelection()
                 selected = livingName(button.killName)
             else
                 local name = button.nameText and button.nameText:GetText()
-                selected = type(name) == "string" and name ~= "" and UnitName and UnitName("target") == name
+                selected = UnitName and JustLevelUI.UnitNameMatches(UnitName("target"), name)
             end
             if selected then
                 paint(button, 0.22, 0.16, 0.05, 0.95)

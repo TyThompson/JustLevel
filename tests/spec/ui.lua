@@ -152,6 +152,15 @@ check("a quiet drop places the window", JustLevelUI.TargetDragAction("stop", fal
 check("combat ending places the window", JustLevelUI.TargetDragAction("apply", false) == "place")
 check("an unknown drag phase waits", JustLevelUI.TargetDragAction("nope", false) == "wait")
 check("a missing drag phase waits", JustLevelUI.TargetDragAction(nil, true) == "wait")
+check("a plain unit name matches", JustLevelUI.UnitNameMatches("Thatog", "Thatog") == true)
+check("a different unit name does not match", JustLevelUI.UnitNameMatches("Thatog", "Young Wolf") == false)
+check("a missing unit name does not match", JustLevelUI.UnitNameMatches(nil, "Thatog") == false)
+check("an empty want does not match", JustLevelUI.UnitNameMatches("Thatog", "") == false)
+check("tostring makes a secret-shaped name match", JustLevelUI.UnitNameMatches(setmetatable({}, {
+    __tostring = function()
+        return "Thatog"
+    end,
+}), "Thatog") == true)
 check("a kill row already at height stays put in combat", JustLevelUI.TargetHeightAction(32, 32, true) == "keep")
 check("a talk row already at height stays put in combat", JustLevelUI.TargetHeightAction(36, 36, true) == "keep")
 check("a fractional matching height stays put in combat", JustLevelUI.TargetHeightAction(32.2, 32, true) == "keep")
