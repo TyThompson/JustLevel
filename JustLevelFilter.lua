@@ -709,15 +709,19 @@ function JustLevelFilter.CanShareQuest(pushable, inGroup)
 end
 
 -- Share only when the quest can be pushed. Abandon is every quest in the log.
--- Skip is any step that can be set aside. A step already set aside says Unskip.
+-- Navigate points the arrow at this card. Skip is any step that can be set aside.
+-- A step already set aside says Unskip.
 -- Copy Wowhead URL is any step whose quest the site can open.
-function JustLevelFilter.QuestMenu(inLog, pushable, canSkip, skipped, canLink)
+function JustLevelFilter.QuestMenu(inLog, pushable, canSkip, skipped, canLink, canNavigate)
     local options = {}
     if inLog then
         if pushable then
             options[#options + 1] = "Share"
         end
         options[#options + 1] = "Abandon"
+    end
+    if canNavigate then
+        options[#options + 1] = "Navigate"
     end
     if canSkip then
         options[#options + 1] = skipped and "Unskip" or "Skip"
@@ -726,6 +730,76 @@ function JustLevelFilter.QuestMenu(inLog, pushable, canSkip, skipped, canLink)
         options[#options + 1] = "Copy Wowhead URL"
     end
     return options
+end
+
+-- The navigate pin remembers one card. A key is the card. Without one, the
+-- quest and its objective name are the card. A coordinate match is the last
+-- resort, for a guide step that has a place and nothing else to name it.
+function JustLevelFilter.SameNavigateCard(step, nav)
+    if type(step) ~= "table" or type(nav) ~= "table" then
+        return false
+    end
+    if type(nav.key) == "string" and nav.key ~= "" then
+        return step.key == nav.key
+    end
+    if nav.questId and step.questId == nav.questId and (not nav.kind or step.kind == nav.kind) then
+        if not nav.label then
+            return true
+        end
+        local have = JustLevelFilter.KillTargetName(step.detail) or JustLevelFilter.ObjectiveLabel(step.detail)
+        return have == nav.label
+    end
+    if type(nav.map) ~= "number" or type(step.map) ~= "number" then
+        return false
+    end
+    return step.map == nav.map and step.x == nav.x and step.y == nav.y and (not nav.kind or step.kind == nav.kind)
+end
+
+-- "open" still wants the pin. "done" means that card's objective is finished,
+-- so step 1 should lead again. "absent" means the card is off the pane and
+-- the quest log has not proved the objective finished. A guide change leaves
+-- the pin up; it is not the objective completing.
+function JustLevelFilter.NavigateCardState(nav, steps, quest)
+    if type(nav) ~= "table" then
+        return "open"
+    end
+    local found
+    if type(steps) == "table" then
+        for i = 1, #steps do
+            if JustLevelFilter.SameNavigateCard(steps[i], nav) then
+                found = steps[i]
+                break
+            end
+        end
+    end
+    if found then
+        if found.objectiveDone then
+            return "done"
+        end
+        local progress = found.progress
+        local max = progress and tonumber(progress.max)
+        local cur = progress and tonumber(progress.cur)
+        if max and max > 0 and cur and cur >= max then
+            return "done"
+        end
+        return "open"
+    end
+    if type(quest) ~= "table" then
+        return "absent"
+    end
+    if quest.complete then
+        return "done"
+    end
+    if nav.kind == "pickup" and quest.inLog then
+        return "done"
+    end
+    if nav.kind == "turnin" or nav.kind == "enter" then
+        return "absent"
+    end
+    if quest.objectiveFinished then
+        return "done"
+    end
+    return "absent"
 end
 
 -- Wowhead Forever addresses are type=id/slug. Summon Imp is
@@ -2964,8 +3038,8 @@ function JustLevelFilter.PinLabel(step, showLevel)
     return nil, nil
 end
 
-function JustLevelFilter.RouteStop(step, showLevel)
-    if type(step) ~= "table" or step.skipped then
+function JustLevelFilter.RouteStop(step, showLevel, keepSkipped)
+    if type(step) ~= "table" or (step.skipped and not keepSkipped) then
         return nil
     end
     -- Using a quest item happens where you stand. It is not a place to walk to.

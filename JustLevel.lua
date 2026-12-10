@@ -351,6 +351,15 @@ local function watchPath(api)
             return
         end
         if endedOk and why == "cleared" then
+            -- Replacing the route while a navigate pin is being sent is our
+            -- submit, not the player picking a different waypoint.
+            if JustLevel.retargeting then
+                return
+            end
+            if JustLevelArrow and JustLevelArrow.ReleaseManual and JustLevelArrow.ReleaseManual() then
+                JustLevel.Retarget()
+                return
+            end
             clearedKey = triedKey or routeKey
             return
         end
@@ -388,6 +397,13 @@ end
 
 -- EasyFind's target button wants the creature's name. Shortest Path uses the npc id.
 local function namedStops(steps)
+    -- Navigate replaces step 1 with that card. One stop, so the pathing addon
+    -- cannot walk past it or reorder toward a nearer pin. A finished card
+    -- clears here and the list below is step 1 again.
+    local navStop = JustLevelArrow and JustLevelArrow.RouteStop and JustLevelArrow.RouteStop()
+    if navStop then
+        return { navStop }
+    end
     local showLevel = JustLevelDB and JustLevelDB.showQuestLevel and true or false
     local stops = JustLevelFilter.RouteStops(steps, routeStopLimit(), showLevel)
     if selectedPath() ~= "easyfind" or type(steps) ~= "table" then
@@ -785,8 +801,35 @@ submitRoute = function(steps, resetBurst)
     submitShortest(steps, resetBurst)
 end
 
+function JustLevel.Retarget()
+    if JustLevel.retargeting then
+        return
+    end
+    if not JustLevelDB or not JustLevelDB.enabled then
+        return
+    end
+    JustLevel.retargeting = true
+    routeKey = nil
+    clearedKey = nil
+    blockedKey = nil
+    triedKey = nil
+    JustLevel.routePending = true
+    submitRoute(JustLevel.steps or {}, true)
+    JustLevel.retargeting = false
+    if JustLevelArrow and JustLevelArrow.Refresh then
+        JustLevelArrow.Refresh()
+    end
+end
+
 JustLevelPath.OnCleared(function()
     if sentPath ~= "easyfind" then
+        return
+    end
+    if JustLevel.retargeting then
+        return
+    end
+    if JustLevelArrow and JustLevelArrow.ReleaseManual and JustLevelArrow.ReleaseManual() then
+        JustLevel.Retarget()
         return
     end
     clearedKey = triedKey or routeKey
