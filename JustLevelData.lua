@@ -1975,7 +1975,8 @@ end
 
 -- One step per unfinished objective, in log order, so a later route can
 -- visit each of them before the turn-in.
--- `onStep` yields while spawn lists are read so placing pickups stays in budget.
+-- `onStep` yields while spawn lists are read so the quest-log scan and
+-- placing pickups stay in budget.
 local function objectiveSteps(questId, name, level, origin, logIndex, onStep)
     if type(onStep) == "function" then
         onStep()
@@ -4561,22 +4562,27 @@ function JustLevelData.Build(settings)
         return plan
     end
 
-    local function logPlan(questId, name, level, ready, logIndex)
+    -- `onStep` yields while spawn lists and closest-place work run, so one
+    -- dense log entry cannot spend the whole frame under "reading the quest log".
+    local function logPlan(questId, name, level, ready, logIndex, onStep)
         local plan = {
             questId = questId,
             inLog = true,
             ready = ready and true or false,
         }
         if ready then
-            plan.turnin = giverStep(questId, name, level, "turnin", origin)
+            plan.turnin = giverStep(questId, name, level, "turnin", origin, onStep)
         else
-            plan.objectives = objectiveSteps(questId, name, level, origin, logIndex)
-            plan.turnin = giverStep(questId, name, level, "turnin", origin)
+            plan.objectives = objectiveSteps(questId, name, level, origin, logIndex, onStep)
+            plan.turnin = giverStep(questId, name, level, "turnin", origin, onStep)
         end
         eachPlanStep(plan, function(step)
             step.inLog = true
         end)
         stampXp(plan, questXp(questId, level, playerLevel))
+        if type(onStep) == "function" then
+            onStep()
+        end
         return holdSkipped(attachChainMeta(plan, questId))
     end
 
@@ -4651,6 +4657,7 @@ function JustLevelData.Build(settings)
     end
 
     eachLog(function(questId, info, index)
+        tick()
         inLog[questId] = true
         if isFailed(info) then
             return
@@ -4663,7 +4670,7 @@ function JustLevelData.Build(settings)
         if not passesLevel(questId, level, playerLevel, settings, false) then
             return
         end
-        local plan = logPlan(questId, name, level, isReady(info, questId) or objectivesDone(questId), index)
+        local plan = logPlan(questId, name, level, isReady(info, questId) or objectivesDone(questId), index, tick)
         if plan then
             mandatory[#mandatory + 1] = plan
         end

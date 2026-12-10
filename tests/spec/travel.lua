@@ -414,6 +414,11 @@ local function checkPublishYield()
         JustLevelFilter.FRAME_BUDGET_MS == 4
         and dataText:find("job.budget or JustLevelFilter.FRAME_BUDGET_MS or 4", 1, true) ~= nil
         and dataText:find("job.spliceBudget or JustLevelFilter.FRAME_BUDGET_MS or 4", 1, true) ~= nil)
+    check("reading the quest log yields inside logPlan",
+        dataText:find('job.scanNote = "reading the quest log"', 1, true) ~= nil
+        and dataText:find("logPlan(questId, name, level, isReady(info, questId) or objectivesDone(questId), index, tick)", 1, true) ~= nil
+        and dataText:find("objectiveSteps(questId, name, level, origin, logIndex, onStep)", 1, true) ~= nil
+        and dataText:find("giverStep(questId, name, level, \"turnin\", origin, onStep)", 1, true) ~= nil)
     check("placing pickups yields inside fleshPickup",
         dataText:find('job.scanNote = "placing pickups"', 1, true) ~= nil
         and dataText:find("fleshPickup(stub, origin, questXp(stub.questId, stub.level, playerLevel), tick)", 1, true) ~= nil
