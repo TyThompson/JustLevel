@@ -3379,7 +3379,8 @@ end
 
 -- Hot-helper counters for one RecalcChat slice. Hung on the filter table so
 -- JustLevelData stays under Lua 5.1's 200 locals. Begin only while debug is
--- on; NoteTickWork is a no-op otherwise. The dump keeps one short line.
+-- on for the dump line; sliceLoad always counts so checking pickups can yield
+-- on work volume even when debug is off.
 JustLevelFilter.tickWork = JustLevelFilter.tickWork or {
     on = false,
     getAllIds = 0,
@@ -3387,6 +3388,52 @@ JustLevelFilter.tickWork = JustLevelFilter.tickWork or {
     closest = 0,
     spawns = 0,
 }
+
+-- Hard caps for one scan/publish resume. Time alone still let checking
+-- pickups stack giverStep×11 / ClosestPlace×17 / spawns×158 in one hitch
+-- (Heron 1.0.18, Tirisfal). Yield when any of these is hit, then reset.
+JustLevelFilter.SLICE_GIVER_CAP = 2
+JustLevelFilter.SLICE_CLOSEST_CAP = 4
+JustLevelFilter.SLICE_SPAWNS_CAP = 48
+
+JustLevelFilter.sliceLoad = JustLevelFilter.sliceLoad or {
+    getAllIds = 0,
+    giverStep = 0,
+    closest = 0,
+    spawns = 0,
+}
+
+function JustLevelFilter.ResetSliceLoad()
+    local load = JustLevelFilter.sliceLoad
+    if not load then
+        load = {}
+        JustLevelFilter.sliceLoad = load
+    end
+    load.getAllIds = 0
+    load.giverStep = 0
+    load.closest = 0
+    load.spawns = 0
+end
+
+function JustLevelFilter.SliceLoadOver()
+    local load = JustLevelFilter.sliceLoad
+    if type(load) ~= "table" then
+        return false
+    end
+    local giverCap = tonumber(JustLevelFilter.SLICE_GIVER_CAP) or 2
+    local closestCap = tonumber(JustLevelFilter.SLICE_CLOSEST_CAP) or 4
+    local spawnsCap = tonumber(JustLevelFilter.SLICE_SPAWNS_CAP) or 48
+    if (tonumber(load.giverStep) or 0) >= giverCap then
+        return true
+    end
+    if (tonumber(load.closest) or 0) >= closestCap then
+        return true
+    end
+    if (tonumber(load.spawns) or 0) >= spawnsCap then
+        return true
+    end
+    return false
+end
 
 function JustLevelFilter.BeginTickWork()
     local work = JustLevelFilter.tickWork
@@ -3414,8 +3461,7 @@ function JustLevelFilter.EndTickWork()
 end
 
 function JustLevelFilter.NoteTickWork(field, n)
-    local work = JustLevelFilter.tickWork
-    if not work or not work.on or type(field) ~= "string" then
+    if type(field) ~= "string" then
         return
     end
     n = tonumber(n)
@@ -3425,7 +3471,16 @@ function JustLevelFilter.NoteTickWork(field, n)
     if n == 0 then
         return
     end
-    work[field] = (tonumber(work[field]) or 0) + n
+    local load = JustLevelFilter.sliceLoad
+    if not load then
+        load = {}
+        JustLevelFilter.sliceLoad = load
+    end
+    load[field] = (tonumber(load[field]) or 0) + n
+    local work = JustLevelFilter.tickWork
+    if work and work.on then
+        work[field] = (tonumber(work[field]) or 0) + n
+    end
 end
 
 -- "Last tick work: GetAllIds×1, giverStep×3, ClosestPlace×8, spawns×120"

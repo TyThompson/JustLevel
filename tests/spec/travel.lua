@@ -457,17 +457,24 @@ local function checkPublishYield()
         dataText:find("spawnPlaceMemo", 1, true) ~= nil
         and dataText:find("function JustLevelData.SpawnsFor", 1, true) ~= nil
         and dataText:find("JustLevelData.spawnRawMemo", 1, true) ~= nil)
+    check("checking pickups memoizes local prefer expands per origin map",
+        dataText:find("JustLevelData.spawnLocalMemo", 1, true) ~= nil
+        and dataText:find("byMap[originMap] = localFound", 1, true) ~= nil
+        and dataText:find("re-walk the same giver", 1, true) ~= nil)
     check("spawn and ui-map memos survive Invalidate",
         (function()
             local at = dataText:find("function JustLevelData.Invalidate()", 1, true)
             if not at then
                 return false
             end
-            local body = dataText:sub(at, at + 1200)
-            return body:find("stay valid for the", 1, true) ~= nil
+            local body = dataText:sub(at, at + 1800)
+            return body:find("full-world spawn expansions", 1, true) ~= nil
+                and body:find("stay valid for the", 1, true) ~= nil
                 and body:find("JustLevelData.spawnPlaceMemo = nil", 1, true) == nil
                 and body:find("JustLevelData.uiMapMemo = nil", 1, true) == nil
                 and body:find("JustLevelData.dungeonZoneMemo = nil", 1, true) == nil
+                and body:find("JustLevelData.spawnLocalMemo = nil", 1, true) ~= nil
+                and body:find("Local-prefer", 1, true) ~= nil
         end)())
     check("ui map lookups are memoized for spawn expansion",
         dataText:find("JustLevelData.uiMapMemo", 1, true) ~= nil)
@@ -475,6 +482,13 @@ local function checkPublishYield()
         dataText:find("function JustLevelData.SpawnsFor(kind, id, onStep, origin)", 1, true) ~= nil
         and dataText:find("giverPlaces(questId, role, onStep, origin)", 1, true) ~= nil
         and dataText:find("Local pins are enough to rank a pickup", 1, true) ~= nil)
+    check("the scan tick yields on slice work caps",
+        dataText:find("JustLevelFilter.SliceLoadOver", 1, true) ~= nil
+        and dataText:find("Work-unit caps stop checking pickups", 1, true) ~= nil
+        and dataText:find("JustLevelFilter.ResetSliceLoad", 1, true) ~= nil
+        and JustLevelFilter.SLICE_GIVER_CAP == 2
+        and JustLevelFilter.SLICE_CLOSEST_CAP == 4
+        and JustLevelFilter.SLICE_SPAWNS_CAP == 48)
     check("the item-start index yields around GetAllIds",
         dataText:find("GetAllIds is one Questie call with no internal yield", 1, true) ~= nil
         and select(2, dataText:find("onStep()", dataText:find("GetAllIds is one Questie call", 1, true)))
