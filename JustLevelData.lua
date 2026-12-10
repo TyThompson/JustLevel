@@ -66,9 +66,9 @@ function JustLevelData.Invalidate()
     rowGrouped = nil
     rowGroupedSource = nil
     rowGroupedReady = false
-    JustLevelData.dungeonZoneMemo = nil
-    JustLevelData.spawnPlaceMemo = nil
-    JustLevelData.uiMapMemo = nil
+    -- uiMap / spawn expansions come from Questie and stay valid for the
+    -- session. Clearing them on every rescore made checking pickups decode
+    -- the same giver lists again after each quest log change.
     if clearQuestFacts then
         clearQuestFacts()
     end
@@ -719,7 +719,10 @@ local function normalizeXY(x, y)
     return x, y
 end
 
-local function placesFromSpawns(spawns, onStep)
+-- `preferMaps` is an optional set of uiMap ids. When set, only matching areas
+-- (and their child maps) are expanded so a world-wide spawn table is not
+-- walked just to rank a nearby pickup giver.
+local function placesFromSpawns(spawns, onStep, preferMaps)
     local list = {}
     if type(spawns) ~= "table" then
         return list
@@ -731,14 +734,23 @@ local function placesFromSpawns(spawns, onStep)
         local id = tonumber(areaId) or areaId
         local uiMap = uiMapForArea(id)
         if uiMap and type(coords) == "table" then
-            for _, coord in ipairs(coords) do
-                if type(onStep) == "function" then
-                    onStep()
-                end
-                if type(coord) == "table" then
-                    local x, y = normalizeXY(coord[1], coord[2])
-                    if x then
-                        list[#list + 1] = { map = uiMap, x = x, y = y, areaId = id }
+            local allowed = not preferMaps
+            if preferMaps and preferMaps[uiMap] then
+                allowed = true
+            elseif preferMaps then
+                local parent = JustLevelFilter.MapParent and JustLevelFilter.MapParent(uiMap)
+                allowed = parent and preferMaps[parent] and true or false
+            end
+            if allowed then
+                for _, coord in ipairs(coords) do
+                    if type(onStep) == "function" then
+                        onStep()
+                    end
+                    if type(coord) == "table" then
+                        local x, y = normalizeXY(coord[1], coord[2])
+                        if x then
+                            list[#list + 1] = { map = uiMap, x = x, y = y, areaId = id }
+                        end
                     end
                 end
             end
@@ -774,7 +786,9 @@ end
 -- Cached Questie spawn expansion. Decoding the same NPC for every nearby
 -- pickup was the remaining placing-pickups hitch after per-candidate ticks.
 -- Hung on JustLevelData so this file stays under Lua 5.1's 200 locals.
-function JustLevelData.SpawnsFor(kind, id, onStep)
+-- `origin` lets a cold expand prefer the player's map before a world-wide
+-- spawn table; full lists are still memoized when no local pin exists.
+function JustLevelData.SpawnsFor(kind, id, onStep, origin)
     if type(id) ~= "number" or id <= 0 then
         return {}
     end
@@ -795,19 +809,60 @@ function JustLevelData.SpawnsFor(kind, id, onStep)
         end
         return cached
     end
+    local rawRoot = JustLevelData.spawnRawMemo
+    if not rawRoot then
+        rawRoot = { npc = {}, object = {} }
+        JustLevelData.spawnRawMemo = rawRoot
+    end
+    local rawMemo = rawRoot[kind]
+    if not rawMemo then
+        rawMemo = {}
+        rawRoot[kind] = rawMemo
+    end
     if type(onStep) == "function" then
         onStep()
     end
-    local found
+    local raw = rawMemo[id]
+    if raw == nil then
+        if kind == "npc" then
+            local npc = dbNpc()
+            raw = npc and call(npc.spawns, id)
+        else
+            local object = dbObject()
+            raw = object and call(object.spawns, id)
+        end
+        rawMemo[id] = raw or false
+        if type(onStep) == "function" then
+            onStep()
+        end
+    elseif raw == false then
+        raw = nil
+    end
+    local prefer
+    local originMap = origin and origin.map
+    if originMap then
+        prefer = { [originMap] = true }
+        local parent = JustLevelFilter.MapParent and JustLevelFilter.MapParent(originMap)
+        if parent then
+            prefer[parent] = true
+        end
+        local localFound = placesFromSpawns(raw, onStep, prefer)
+        if #localFound > 0 then
+            -- Local pins are enough to rank a pickup. Leave the full world
+            -- list uncached so another map can still prefer cheaply later.
+            if kind == "npc" then
+                for i = 1, #localFound do
+                    localFound[i].npcId = id
+                end
+            end
+            return localFound
+        end
+    end
+    local found = placesFromSpawns(raw, onStep)
     if kind == "npc" then
-        local npc = dbNpc()
-        found = placesFromSpawns(npc and call(npc.spawns, id), onStep)
         for i = 1, #found do
             found[i].npcId = id
         end
-    else
-        local object = dbObject()
-        found = placesFromSpawns(object and call(object.spawns, id), onStep)
     end
     memo[id] = found
     return found
@@ -875,10 +930,10 @@ local function targetsFrom(ids)
     return list
 end
 
-local function npcPlaces(ids, onStep)
+local function npcPlaces(ids, onStep, origin)
     local places = {}
     for i = 1, #ids do
-        local found = JustLevelData.SpawnsFor("npc", ids[i], onStep)
+        local found = JustLevelData.SpawnsFor("npc", ids[i], onStep, origin)
         for j = 1, #found do
             places[#places + 1] = found[j]
         end
@@ -903,8 +958,10 @@ local function idsOf(givers, slot)
     return ids
 end
 
-local function giverPlaces(questId, role, onStep)
-    local key = tostring(questId) .. ":" .. role
+local function giverPlaces(questId, role, onStep, origin)
+    -- Origin map is part of the key so a Tirisfal prefer-list is not reused
+    -- after a flight to another zone.
+    local key = tostring(questId) .. ":" .. role .. ":" .. tostring(origin and origin.map or 0)
     local cached = giverCache[key]
     if cached then
         if type(onStep) == "function" then
@@ -918,13 +975,13 @@ local function giverPlaces(questId, role, onStep)
     local objectIds = idsOf(givers, 2)
     local places, targets
     if #npcIds > 0 then
-        places = npcPlaces(npcIds, onStep)
+        places = npcPlaces(npcIds, onStep, origin)
         targets = targetsFrom(npcIds)
     else
         places = {}
         targets = {}
         for i = 1, #objectIds do
-            local found = JustLevelData.SpawnsFor("object", objectIds[i], onStep)
+            local found = JustLevelData.SpawnsFor("object", objectIds[i], onStep, origin)
             for j = 1, #found do
                 places[#places + 1] = found[j]
             end
@@ -1913,7 +1970,7 @@ local function stepFromClientObj(questId, name, level, origin, obj, buckets, cur
         local ids = speakIds(questId, speak, buckets)
         step = newStep(questId, name, level, "talk", "Talk to " .. speak)
         step.targets = (#ids > 0) and targetsFrom(ids) or { { name = speak } }
-        local place, inside = choosePlace(npcPlaces(ids, onStep), origin, onStep)
+        local place, inside = choosePlace(npcPlaces(ids, onStep, origin), origin, onStep)
         applyPlace(step, place, inside)
         return finishStep(step, 1)
     end
@@ -1931,7 +1988,7 @@ local function stepFromClientObj(questId, name, level, origin, obj, buckets, cur
             step.targets = { { name = slain } }
         end
         step.progress = JustLevelFilter.ObjectiveProgress(obj.numFulfilled, count, text)
-        local places = npcPlaces(ids, onStep)
+        local places = npcPlaces(ids, onStep, origin)
         local place, inside = choosePlace(places, origin, onStep)
         applyPlace(step, place, inside)
         keepPlaces(step, places)
@@ -2064,7 +2121,7 @@ local function objectiveSteps(questId, name, level, origin, logIndex, onStep)
                 if #ids == 0 then
                     ids = speakIds(questId, speak, buckets)
                 end
-                push("talk", "Talk to " .. speak, npcPlaces(ids, onStep),
+                push("talk", "Talk to " .. speak, npcPlaces(ids, onStep, origin),
                     (#ids > 0) and targetsFrom(ids) or { { name = speak } }, 1)
             else
                 local ids = row.ids or {}
@@ -2073,7 +2130,7 @@ local function objectiveSteps(questId, name, level, origin, logIndex, onStep)
                 if #targets == 0 and slain then
                     targets = { { name = slain } }
                 end
-                push("kill", text, npcPlaces(ids, onStep), targets, 1)
+                push("kill", text, npcPlaces(ids, onStep, origin), targets, 1)
             end
         end
         for i = 1, #buckets.item do
@@ -2138,7 +2195,7 @@ local function objectiveSteps(questId, name, level, origin, logIndex, onStep)
 end
 
 local function giverStep(questId, name, level, role, origin, onStep)
-    local places, targets = giverPlaces(questId, role, onStep)
+    local places, targets = giverPlaces(questId, role, onStep, origin)
     local who = targets[1] and targets[1].name
     local detail
     if role == "turnin" then
@@ -2613,7 +2670,15 @@ local function ensureItemStarts(onStep)
     if not item or type(item.GetAllIds) ~= "function" or type(item.startQuest) ~= "function" then
         return false
     end
+    -- GetAllIds is one Questie call with no internal yield. Tick before and
+    -- after so a cold index cannot spend the whole checking-pickups frame.
+    if type(onStep) == "function" then
+        onStep()
+    end
     local ok, ids = pcall(item.GetAllIds)
+    if type(onStep) == "function" then
+        onStep()
+    end
     if not ok or type(ids) ~= "table" then
         return false
     end
@@ -4869,9 +4934,11 @@ function JustLevelData.Build(settings)
     local starterIds = {}
     for questId in pairs(bagStarters) do
         starterIds[#starterIds + 1] = questId
+        tick()
     end
     table.sort(starterIds)
     for i = 1, #starterIds do
+        tick()
         local questId = starterIds[i]
         if not inLog[questId] and not isCompleted(questId)
             and JustLevelFilter.QuestAcceptable(acceptFacts(questId), ctx) then
@@ -4887,6 +4954,7 @@ function JustLevelData.Build(settings)
                 end
             end
         end
+        tick()
     end
 
     local worldStubs, dungeonStubs = {}, {}
