@@ -3166,9 +3166,30 @@ function JustLevelUI.TargetRowCanTarget(info)
     return true
 end
 
+-- How close a quest target must be before the Targets window appears.
+-- Kill camps still use the wider in-area radius for the board; this only
+-- gates the pane so a turn-in or talk row does not stay up across the zone.
+JustLevelUI.TARGET_NEAR_YARDS = 132
+
+-- True when the character is among the mobs (nameplate) or within `limit`
+-- yards of a route pin / spawn measured the same way as step ranges.
+function JustLevelUI.TargetNearEnough(info)
+    info = type(info) == "table" and info or {}
+    if info.nameplateSeen then
+        return true
+    end
+    local yards = tonumber(info.yards)
+    if not yards or yards < 0 then
+        return false
+    end
+    local limit = tonumber(info.limit) or JustLevelUI.TARGET_NEAR_YARDS
+    return yards <= limit
+end
+
 -- Hide the Targets window when every row is a dead shell (disabled or
--- unwired). Forever's limited-input API is for gamepad simulated mouse
--- edges, not normal click-targeting, so it must not gate this pane.
+-- unwired), or when no quest target on the current route is nearby.
+-- Forever's limited-input API is for gamepad simulated mouse edges, not
+-- normal click-targeting, so it must not gate this pane.
 function JustLevelUI.TargetPaneShouldShow(info)
     info = type(info) == "table" and info or {}
     if not info.hasUsableRow then
@@ -3180,7 +3201,62 @@ function JustLevelUI.TargetPaneShouldShow(info)
     if not info.questPaneShown then
         return false
     end
-    return true
+    if info.nearTarget == true then
+        return true
+    end
+    if info.nearTarget == false then
+        return false
+    end
+    return JustLevelUI.TargetNearEnough(info)
+end
+
+-- In-area camp board within TARGET_NEAR_YARDS, nameplates among those mobs,
+-- or the current TargetStep pin/spawns that close. Uses StepWithin / StepYards.
+local function targetsNearPlayer()
+    local limit = JustLevelUI.TARGET_NEAR_YARDS
+    local within = JustLevel and JustLevel.StepWithin
+    if campBoard and campBoard.inArea then
+        if campBoard.seenByName then
+            for _ in pairs(campBoard.seenByName) do
+                return true
+            end
+        end
+        local areaSteps = campBoard.areaSteps
+        if type(areaSteps) == "table" and within then
+            if JustLevel.BeginRangePass then
+                JustLevel.BeginRangePass()
+            end
+            for i = 1, #areaSteps do
+                if within(areaSteps[i], limit) then
+                    if JustLevel.EndRangePass then
+                        JustLevel.EndRangePass()
+                    end
+                    return true
+                end
+            end
+            if JustLevel.EndRangePass then
+                JustLevel.EndRangePass()
+            end
+        end
+        return false
+    end
+    local step
+    if JustLevelFilter and JustLevelFilter.TargetStep then
+        step = JustLevelFilter.TargetStep(shown)
+    elseif JustLevelFilter and JustLevelFilter.StepNeedsTarget and JustLevelFilter.StepNeedsTarget(shown and shown[1]) then
+        step = shown[1]
+    end
+    if not step or not within then
+        return false
+    end
+    if JustLevel.BeginRangePass then
+        JustLevel.BeginRangePass()
+    end
+    local near = within(step, limit) and true or false
+    if JustLevel.EndRangePass then
+        JustLevel.EndRangePass()
+    end
+    return near
 end
 
 local function targetButtonCanTarget(button)
@@ -3235,6 +3311,7 @@ local function layoutTargets()
         hasUsableRow = usable,
         dbEnabled = db and db.enabled and true or false,
         questPaneShown = pane and pane:IsShown() and true or false,
+        nearTarget = targetsNearPlayer(),
     })
     if canMove(targetPane) then
         -- A drag on the corner grip is already changing the size. Writing
@@ -5048,6 +5125,9 @@ function JustLevelUI.RefreshKillWindow()
         if card.portraitsStale(board) then
             refreshTargetPortraits(board)
         end
+        -- Board rows can stay the same while the character walks into or out
+        -- of TARGET_NEAR_YARDS; re-layout so the pane can show or hide.
+        layoutTargets()
         return
     end
     if combatLocked() then
