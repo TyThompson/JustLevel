@@ -15,6 +15,18 @@ check("a pickup outside the window is left out", not JustLevelFilter.IncludeQues
 check("a pickup inside the window is kept", JustLevelFilter.IncludeQuest(false, 38, 40, 4, 2))
 
 do
+    local steps = {
+        { questId = 7, kind = "pickup", title = "In window", questLevel = 32 },
+        { questId = 261, kind = "pickup", title = "High", questLevel = 39 },
+    }
+    local grab = JustLevelFilter.RecommendedLists(steps, 34, 4, 2)
+    check("auto-grab keeps an in-window pickup", #grab == 1 and grab[1].questId == 7)
+    check("auto-grab drops an out-of-window pickup", grab[1] and grab[1].questId ~= 261)
+    local all = JustLevelFilter.RecommendedLists(steps)
+    check("auto-grab without a player level keeps every pickup", #all == 2)
+end
+
+do
 local function accept(facts, ctx)
     local base = {
         playerLevel = 20,

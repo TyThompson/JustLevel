@@ -1627,14 +1627,35 @@ function JustLevelFilter.PickOffered(offered, wanted)
     return best
 end
 
+-- Pickup level for the auto-grab window. Missing or non-positive levels follow
+-- route building and count as the player's level (inside the window).
+local function pickupLevel(step, playerLevel)
+    local level = type(step) == "table" and tonumber(step.questLevel) or nil
+    if type(level) ~= "number" or level <= 0 then
+        return playerLevel
+    end
+    return level
+end
+
+-- True when auto-grab may take this pickup. Without a player level, every
+-- recommended pickup stays eligible (tests and callers that only need the list).
+local function grabInLevelWindow(step, playerLevel, below, above)
+    if playerLevel == nil then
+        return true
+    end
+    return JustLevelFilter.IncludeQuest(false, pickupLevel(step, playerLevel), playerLevel, below, above)
+end
+
 -- The first quest-starting item the open guide wants used. Nil when none is waiting.
-function JustLevelFilter.StarterToActivate(steps)
+-- playerLevel / below / above apply the same pickup window as route building.
+function JustLevelFilter.StarterToActivate(steps, playerLevel, below, above)
     if type(steps) ~= "table" then
         return nil
     end
     for i = 1, #steps do
         local step = steps[i]
-        if type(step) == "table" and not step.skipped and step.activateItem and step.kind == "pickup" then
+        if type(step) == "table" and not step.skipped and step.activateItem and step.kind == "pickup"
+            and grabInLevelWindow(step, playerLevel, below, above) then
             local item = step.item
             local id = type(item) == "table" and tonumber(item.id) or nil
             if id and id > 0 then
@@ -1647,14 +1668,17 @@ end
 
 -- True while a quest-starting item is still waiting, so the route stops at
 -- the dungeon door instead of leading inside.
-function JustLevelFilter.HoldingStarter(steps)
-    return JustLevelFilter.StarterToActivate(steps) ~= nil
+function JustLevelFilter.HoldingStarter(steps, playerLevel, below, above)
+    return JustLevelFilter.StarterToActivate(steps, playerLevel, below, above) ~= nil
 end
 
 -- Pickups on the open guide, and turn-ins whose objectives are already gone.
 -- A turn-in that still has a kill or collect step ahead of it is not ready.
 -- Using a quest item counts as a pickup: the quest is accepted from that item.
-function JustLevelFilter.RecommendedLists(steps)
+-- When playerLevel is set, grab only keeps pickups inside levelsBelow/Above —
+-- the same window route building uses. Dungeon-path exceptions can stay on the
+-- arrow route and still wait for a manual accept outside that window.
+function JustLevelFilter.RecommendedLists(steps, playerLevel, below, above)
     local grab, complete, pending = {}, {}, {}
     if type(steps) ~= "table" then
         return grab, complete
@@ -1664,9 +1688,11 @@ function JustLevelFilter.RecommendedLists(steps)
         if type(step) == "table" then
             local id = tonumber(step.questId) or 0
             if id > 0 then
-                local row = { questId = id, title = step.title }
+                local row = { questId = id, title = step.title, questLevel = step.questLevel }
                 if not step.skipped and step.kind == "pickup" then
-                    grab[#grab + 1] = row
+                    if grabInLevelWindow(step, playerLevel, below, above) then
+                        grab[#grab + 1] = row
+                    end
                 elseif not step.skipped and step.kind == "turnin" then
                     if not pending[id] then
                         complete[#complete + 1] = row

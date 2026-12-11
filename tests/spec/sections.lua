@@ -1061,13 +1061,35 @@ local steps = {
 }
 local grab, complete = JustLevelFilter.RecommendedLists(steps)
 check("a pickup is recommended to grab", #grab == 1 and grab[1].questId == 7)
+local levelSteps = {
+    { questId = 7, kind = "pickup", title = "Kobold Camp Cleanup", questLevel = 32 },
+    { questId = 261, kind = "pickup", title = "Down the Scarlet Path", questLevel = 39 },
+    { questId = 18, kind = "turnin", title = "Brotherhood of Thieves", questLevel = 39 },
+}
+local inWindow, ready = JustLevelFilter.RecommendedLists(levelSteps, 34, 4, 2)
+check("a pickup inside the level window is auto-grabbed", #inWindow == 1 and inWindow[1].questId == 7)
+check("a pickup outside the level window is not auto-grabbed", not (function()
+    for i = 1, #inWindow do
+        if inWindow[i].questId == 261 then
+            return true
+        end
+    end
+end)())
+check("a turn-in outside the level window still auto-completes", #ready == 1 and ready[1].questId == 18)
+local filteredGrab = JustLevelFilter.RecommendedLists(levelSteps, 34, 4, 2)
+check("gossip pick-offered skips the out-of-window route stop",
+    JustLevelFilter.PickOffered({ { index = 1, questId = 261, title = "Down the Scarlet Path" } }, filteredGrab) == nil)
+check("gossip pick-offered still takes the in-window pickup",
+    JustLevelFilter.PickOffered({ { index = 1, questId = 7, title = "Kobold Camp Cleanup" } }, filteredGrab).questId == 7)
 local starterSteps = {
-    { questId = 96391, kind = "pickup", title = "The Underground Map", activateItem = true, item = { id = 274268, name = "Dark Iron Map" } },
+    { questId = 96391, kind = "pickup", title = "The Underground Map", questLevel = 15, activateItem = true, item = { id = 274268, name = "Dark Iron Map" } },
     { questId = 2, kind = "kill", title = "Camp" },
 }
 local starterGrab = JustLevelFilter.RecommendedLists(starterSteps)
 check("using a quest item is a recommended pickup", #starterGrab == 1 and starterGrab[1].questId == 96391)
 check("the held starter is the one to activate", JustLevelFilter.StarterToActivate(starterSteps).questId == 96391)
+check("a starter outside the level window is not activated", JustLevelFilter.StarterToActivate(starterSteps, 40, 4, 2) == nil)
+check("a starter inside the level window is activated", JustLevelFilter.StarterToActivate(starterSteps, 14, 4, 2).questId == 96391)
 check("a skipped starter is not activated", JustLevelFilter.StarterToActivate({
     { questId = 96391, kind = "pickup", activateItem = true, skipped = true, item = { id = 274268 } },
 }) == nil)

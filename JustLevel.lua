@@ -3255,7 +3255,8 @@ end
 
 -- Automation only touches a quest the open guide is recommending.
 -- Grab uses a quest item in your bags, then accepts that pickup when its
--- window is open. Complete turns a ready quest in. A reward with several
+-- window is open, and only inside the levelsBelow/levelsAbove window used for
+-- route pickups. Complete turns a ready quest in. A reward with several
 -- choices stays on screen. Ctrl, Shift, or Alt leaves that accept and that
 -- complete for the player.
 local autoTried = {}
@@ -3429,7 +3430,12 @@ local function considerAutomation(event)
     if not grabOn and not completeOn then
         return
     end
-    local grab, complete = JustLevelFilter.RecommendedLists(JustLevel.steps)
+    local playerLevel = type(UnitLevel) == "function" and UnitLevel("player") or nil
+    local below = JustLevelDB.levelsBelow
+    local above = JustLevelDB.levelsAbove
+    -- Auto-grab uses the same level window as route pickups. A dungeon-path
+    -- stop can stay on the route outside that window without being accepted.
+    local grab, complete = JustLevelFilter.RecommendedLists(JustLevel.steps, playerLevel, below, above)
     local handsOff = questModifierHeld()
     automating = true
     if event == "GOSSIP_SHOW" or event == "QUEST_GREETING" then
@@ -3509,7 +3515,13 @@ considerHeldStarter = function()
     if questModifierHeld() then
         return
     end
-    local step = JustLevelFilter.StarterToActivate(JustLevel.steps)
+    local playerLevel = type(UnitLevel) == "function" and UnitLevel("player") or nil
+    local step = JustLevelFilter.StarterToActivate(
+        JustLevel.steps,
+        playerLevel,
+        JustLevelDB.levelsBelow,
+        JustLevelDB.levelsAbove
+    )
     if not step or not (JustLevelData and JustLevelData.FindBagItem) then
         return
     end
