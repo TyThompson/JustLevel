@@ -99,6 +99,9 @@ local withFlight = JustLevelFilter.SpliceDetours(
 )
 check("a nearby unexplored flight path joins the route", flightById(withFlight, 4) ~= nil and withFlight[1].key == "quest")
 check("a flight path on the other side of the run stays off", flightById(withFlight, 2) == nil)
+check("a flight path step uses the map pin, not catalog yards",
+    sentinel.wx == nil and sentinel.wy == nil
+    and type(sentinel.x) == "number" and type(sentinel.y) == "number")
 local knownNearby = JustLevelFlights.CloseEnough(
     JustLevelFlights.Unknown("Alliance", "WARRIOR", { ids = { [4] = true }, names = {} }),
     westfall, westfallPath
@@ -107,6 +110,51 @@ local withoutFlight = JustLevelFilter.SpliceDetours(
     westfallPath, knownNearby, westfall, flightAlong, JustLevelFlights.DETOUR_SECONDS
 )
 check("a cached flight path is not gathered again", flightById(withoutFlight, 4) == nil and #withoutFlight == 2)
+
+-- Standing on Karos with Forever client world yards that disagree with the
+-- catalog Era pin used to price an 800s+ hop, so DETOUR_SECONDS dropped it.
+local sepulcher = flightById(hordeFlights, 10)
+local atSepulcher = {
+    map = 1421, x = 0.4556, y = 0.4242, wx = 10000, wy = 10000, continent = 0,
+}
+check("map seconds see the Sepulcher master underfoot",
+    JustLevelFlights.MapSeconds(atSepulcher, sepulcher) ~= nil
+    and JustLevelFlights.MapSeconds(atSepulcher, sepulcher) <= JustLevelFlights.AT_FEET_SECONDS)
+local feet = JustLevelFlights.AtFeet(atSepulcher, { sepulcher })
+check("an unlearned Sepulcher path is at your feet", flightById(feet, 10) ~= nil)
+local function mismatchedWorld(from, to)
+    if from.wx and to.wx then
+        local dx, dy = from.wx - to.wx, from.wy - to.wy
+        return math.sqrt(dx * dx + dy * dy) / 7
+    end
+    -- Map-only flight steps price from map fractions in the real Travel path;
+    -- this stand-in still has to refuse a long detour when only Era wx exists.
+    if from.map and to.map and from.map == to.map and from.x and to.x then
+        local dx = (from.x or 0) - (to.x or 0)
+        local dy = (from.y or 0) - (to.y or 0)
+        return math.sqrt(dx * dx + dy * dy) * 600
+    end
+    return 2400
+end
+local dropped = JustLevelFilter.SpliceDetours({}, { sepulcher }, atSepulcher, function(from, to)
+    -- Old bug: trust catalog wx on the flight step against the client spot.
+    local step = to.flightNode and { wx = 478.9, wy = 1536.6, map = to.map, x = to.x, y = to.y } or to
+    return mismatchedWorld(from, step)
+end, JustLevelFlights.DETOUR_SECONDS)
+check("mismatched catalog yards alone still drop an empty-path Sepulcher detour",
+    flightById(dropped, 10) == nil)
+local grabbed = JustLevelFilter.SpliceDetours(
+    {}, feet, atSepulcher, mismatchedWorld, math.huge
+)
+check("at-feet Sepulcher joins even when the scored path is empty",
+    flightById(grabbed, 10) ~= nil)
+local dataFile = io.open("JustLevelData.lua", "r")
+local dataText = dataFile:read("*a")
+dataFile:close()
+check("leveling splices at-feet flight paths before the detour cap",
+    dataText:find("JustLevelFlights.AtFeet", 1, true) ~= nil
+    and dataText:find("math.huge", 1, true) ~= nil
+    and JustLevelFlights.AT_FEET_SECONDS == 45)
 
 check("a current pin is the flight master you are at", JustLevelFlights.NodeKind(nil, 0) == "CURRENT")
 check("a reachable pin can be taken", JustLevelFlights.NodeKind(nil, 1) == "REACHABLE")

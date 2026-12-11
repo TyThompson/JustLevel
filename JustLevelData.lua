@@ -4241,12 +4241,33 @@ local function continueBest(job, shareStarted)
                     )
                     -- An unlearned flight path joins the route when the extra walk is short.
                     -- Known paths stay out; those are cached once a flight master is opened.
+                    -- Masters you are already standing on join even when Travel's
+                    -- world yards still disagree with the map pin (Sepulcher).
                     if JustLevelFlights and JustLevelFlights.Detours then
                         local detours = JustLevelFlights.Detours(job.faction, job.class, job.origin, woven)
                         if #detours > 0 then
-                            woven = JustLevelFilter.SpliceDetours(
-                                woven, detours, job.origin, currentTravel, JustLevelFlights.DETOUR_SECONDS, tick
-                            )
+                            local atFeet = JustLevelFlights.AtFeet and JustLevelFlights.AtFeet(job.origin, detours) or {}
+                            if #atFeet > 0 then
+                                woven = JustLevelFilter.SpliceDetours(
+                                    woven, atFeet, job.origin, currentTravel, math.huge, tick
+                                )
+                                local taken = {}
+                                for i = 1, #atFeet do
+                                    taken[atFeet[i]] = true
+                                end
+                                local rest = {}
+                                for i = 1, #detours do
+                                    if not taken[detours[i]] then
+                                        rest[#rest + 1] = detours[i]
+                                    end
+                                end
+                                detours = rest
+                            end
+                            if #detours > 0 then
+                                woven = JustLevelFilter.SpliceDetours(
+                                    woven, detours, job.origin, currentTravel, JustLevelFlights.DETOUR_SECONDS, tick
+                                )
+                            end
                         end
                     end
                     -- A giver you are standing on stays on the route even when

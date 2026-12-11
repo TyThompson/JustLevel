@@ -20,6 +20,10 @@ JustLevelFlights.TAXI_YARDS_PER_SECOND = 32
 -- A node this close to the player is considered, even on another zone map.
 -- The detour cap still drops a long round trip.
 JustLevelFlights.NEAR_YARDS = 4000
+-- Same-map walk, in seconds from map fractions, that means you are already
+-- at the flight master. Catalog Era world yards disagree with Forever's
+-- client pins; Travel must not use those for "standing on Karos".
+JustLevelFlights.AT_FEET_SECONDS = 45
 
 -- id, continent (0 Eastern Kingdoms, 1 Kalimdor), world x, world y,
 -- uiMap, x%, y%, faction, taxi name, flight master, class
@@ -308,6 +312,10 @@ end
 
 local function stepFor(node)
     local title = placeTitle(node.name)
+    -- Map pin only. Catalog Era wx/wy stay on the node table for the taxi
+    -- network; putting them on the route step mixed Forever's client player
+    -- spot with Era yards and made "get this flight path" look like a long
+    -- walk, so DETOUR_SECONDS dropped Sepulcher while standing on Karos.
     local step = {
         key = "flight:" .. node.id,
         title = title,
@@ -318,8 +326,6 @@ local function stepFor(node)
         map = node.map,
         x = node.x,
         y = node.y,
-        wx = node.wx,
-        wy = node.wy,
         continent = node.continent,
         flightNode = node.id,
         hold = false,
@@ -352,7 +358,18 @@ function JustLevelFlights.Unknown(faction, class, cache)
 end
 
 local function yardsBetween(origin, step)
-    if type(origin) ~= "table" or type(origin.wx) ~= "number" or type(origin.wy) ~= "number" then
+    if type(origin) ~= "table" or type(step) ~= "table" then
+        return nil
+    end
+    -- Resolve both pins through Travel so a client player spot and a map-only
+    -- flight step share Forever's world, not catalog Era yards.
+    if JustLevelTravel and JustLevelTravel.Yards then
+        local yards = JustLevelTravel.Yards(origin, step)
+        if type(yards) == "number" then
+            return yards
+        end
+    end
+    if type(origin.wx) ~= "number" or type(origin.wy) ~= "number" then
         return nil
     end
     if type(step.wx) ~= "number" or type(step.wy) ~= "number" then
@@ -361,6 +378,40 @@ local function yardsBetween(origin, step)
     local dx = origin.wx - step.wx
     local dy = origin.wy - step.wy
     return math.sqrt(dx * dx + dy * dy)
+end
+
+-- Same-map seconds from map fractions. Used when you are already at the master.
+function JustLevelFlights.MapSeconds(origin, step)
+    if type(origin) ~= "table" or type(step) ~= "table" then
+        return nil
+    end
+    if not origin.map or origin.map ~= step.map then
+        return nil
+    end
+    if type(origin.x) ~= "number" or type(step.x) ~= "number" then
+        return nil
+    end
+    local scale = JustLevelTravel and JustLevelTravel.SAME_MAP_SCALE or 600
+    local dx = origin.x - step.x
+    local dy = (origin.y or 0) - (step.y or 0)
+    return math.sqrt(dx * dx + dy * dy) * scale
+end
+
+-- Unlearned masters you are already standing on (or next to).
+function JustLevelFlights.AtFeet(origin, steps)
+    local kept = {}
+    local limit = tonumber(JustLevelFlights.AT_FEET_SECONDS) or 45
+    if limit < 0 then
+        limit = 45
+    end
+    for i = 1, #(steps or {}) do
+        local step = steps[i]
+        local seconds = JustLevelFlights.MapSeconds(origin, step)
+        if type(seconds) == "number" and seconds <= limit then
+            kept[#kept + 1] = step
+        end
+    end
+    return kept
 end
 
 -- Same zone as the player or the route, or a short walk from where they stand.
