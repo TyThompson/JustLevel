@@ -3166,18 +3166,9 @@ function JustLevelUI.TargetRowCanTarget(info)
     return true
 end
 
--- Forever can refuse mouse edges while a protected Targets pane is up.
--- useOnKeyDown is false on these buttons, so MouseUp is the click that fires.
-function JustLevelUI.TargetClickAllowed(info)
-    info = type(info) == "table" and info or {}
-    if info.mouseUpAllowed == false then
-        return false
-    end
-    return true
-end
-
--- When Blizzard will not let this protected Targets window target, keep it
--- hidden instead of leaving a disabled shell on screen.
+-- Hide the Targets window when every row is a dead shell (disabled or
+-- unwired). Forever's limited-input API is for gamepad simulated mouse
+-- edges, not normal click-targeting, so it must not gate this pane.
 function JustLevelUI.TargetPaneShouldShow(info)
     info = type(info) == "table" and info or {}
     if not info.hasUsableRow then
@@ -3189,33 +3180,7 @@ function JustLevelUI.TargetPaneShouldShow(info)
     if not info.questPaneShown then
         return false
     end
-    if not JustLevelUI.TargetClickAllowed(info) then
-        return false
-    end
     return true
-end
-
-local function limitedMouseUpAllowed()
-    if not (C_LimitedInput and C_LimitedInput.LimitedInputAllowed) then
-        return nil
-    end
-    local mouseUp = Enum and Enum.LimitedInputType and Enum.LimitedInputType.MouseUp
-    if mouseUp == nil then
-        return nil
-    end
-    local ok, allowed = pcall(C_LimitedInput.LimitedInputAllowed, mouseUp)
-    if not ok then
-        return nil
-    end
-    if type(canaccessvalue) == "function" then
-        local accessOk, readable = pcall(canaccessvalue, allowed)
-        if not accessOk or not readable then
-            return nil
-        end
-    elseif issecretvalue and issecretvalue(allowed) then
-        return nil
-    end
-    return allowed and true or false
 end
 
 local function targetButtonCanTarget(button)
@@ -3270,7 +3235,6 @@ local function layoutTargets()
         hasUsableRow = usable,
         dbEnabled = db and db.enabled and true or false,
         questPaneShown = pane and pane:IsShown() and true or false,
-        mouseUpAllowed = limitedMouseUpAllowed(),
     })
     if canMove(targetPane) then
         -- A drag on the corner grip is already changing the size. Writing

@@ -256,29 +256,28 @@ check("an unwired target row cannot target", JustLevelUI.TargetRowCanTarget({
 check("a hidden target row cannot target", JustLevelUI.TargetRowCanTarget({
     shown = false, enabled = true, type = "macro",
 }) == false)
-check("mouse up allowed keeps target clicks", JustLevelUI.TargetClickAllowed({ mouseUpAllowed = true }) == true)
-check("mouse up refused blocks target clicks", JustLevelUI.TargetClickAllowed({ mouseUpAllowed = false }) == false)
-check("missing limited-input keeps target clicks", JustLevelUI.TargetClickAllowed({}) == true)
 check("a usable targets window shows", JustLevelUI.TargetPaneShouldShow({
-    hasUsableRow = true, dbEnabled = true, questPaneShown = true, mouseUpAllowed = true,
+    hasUsableRow = true, dbEnabled = true, questPaneShown = true,
 }) == true)
 check("no usable row hides the targets window", JustLevelUI.TargetPaneShouldShow({
-    hasUsableRow = false, dbEnabled = true, questPaneShown = true, mouseUpAllowed = true,
-}) == false)
-check("refused clicks hide the targets window", JustLevelUI.TargetPaneShouldShow({
-    hasUsableRow = true, dbEnabled = true, questPaneShown = true, mouseUpAllowed = false,
+    hasUsableRow = false, dbEnabled = true, questPaneShown = true,
 }) == false)
 check("a closed quest log hides the targets window", JustLevelUI.TargetPaneShouldShow({
-    hasUsableRow = true, dbEnabled = true, questPaneShown = false, mouseUpAllowed = true,
+    hasUsableRow = true, dbEnabled = true, questPaneShown = false,
+}) == false)
+check("disabled addon hides the targets window", JustLevelUI.TargetPaneShouldShow({
+    hasUsableRow = true, dbEnabled = false, questPaneShown = true,
 }) == false)
 do
     local uiFile = io.open("JustLevelUI.lua", "r")
     local ui = uiFile:read("*a")
     uiFile:close()
-    check("layout hides a targets window Blizzard will not let target",
+    check("layout hides a targets window with no usable row",
         ui:find("JustLevelUI.TargetPaneShouldShow({", 1, true) ~= nil
-        and ui:find("limitedMouseUpAllowed()", 1, true) ~= nil
-        and ui:find("targetButtonCanTarget(button)", 1, true) ~= nil)
+        and ui:find("targetButtonCanTarget(button)", 1, true) ~= nil
+        and ui:find("limitedMouseUpAllowed()", 1, true) == nil
+        and ui:find("TargetClickAllowed", 1, true) == nil
+        and ui:find("mouseUpAllowed", 1, true) == nil)
     check("a kill row without a macro stays hidden",
         ui:find("local macro = name and JustLevelFilter.TargetMacro(name) or nil", 1, true) ~= nil
         and ui:find("if name and macro then", 1, true) ~= nil)
