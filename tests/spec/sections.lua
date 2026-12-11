@@ -578,12 +578,23 @@ do
         and warmBody:find("restoringSession = true", 1, true) ~= nil
         and not warmBody:find("playGuideSelect", 1, true)
         and not warmBody:find("setGuide(", 1, true))
+    check("guide select sound is shared for close",
+        skipMainText:find("JustLevel.PlayGuideSelect = playGuideSelect", 1, true) ~= nil)
 end
 local uiSkip = io.open("JustLevelUI.lua", "r")
 local uiSkipText = uiSkip:read("*a")
 uiSkip:close()
 local combatSecure = uiSkipText:match("if combatLocked%(%) then\n        secureDirty = true\n(.-)\n        return")
 check("combat still lays out the skipped list", combatSecure and combatSecure:find("layout()", 1, true) ~= nil)
+do
+    local closeBody = uiSkipText:match("local function closeTab%(id%)(.-)\nend\n\nlocal function paintArrowIdle")
+    local playAt = closeBody and closeBody:find("JustLevel.PlayGuideSelect()", 1, true)
+    local quietGuideAt = closeBody and closeBody:find("onGuide(db.guide, nil, true)", 1, true)
+    local wasActiveAt = closeBody and closeBody:find("local wasActive = db.guide == id", 1, true)
+    check("closing a guide plays the select sound pool", playAt ~= nil)
+    check("closing the active guide switches quietly",
+        playAt and quietGuideAt and wasActiveAt and playAt < quietGuideAt)
+end
 
 parkedKill = { key = "parked", kind = "kill", skipped = true }
 openTalk = { key = "open", kind = "talk" }

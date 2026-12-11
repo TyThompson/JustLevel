@@ -2653,8 +2653,8 @@ local GUIDE_ALIAS = {
 -- calling onGuide, so matching db.guide alone is not enough to skip a rebuild.
 local appliedGuide
 
--- Random UI clips for a real guide switch. Paths are addon-relative for
--- PlaySoundFile; new files need a full client restart, not only /reload.
+-- Random UI clips for a real guide switch or close. Paths are addon-relative
+-- for PlaySoundFile; new files need a full client restart, not only /reload.
 local GUIDE_SELECT_SOUNDS = {
     "Interface\\AddOns\\JustLevel\\Sounds\\ui_herocard_hover.ogg",
     "Interface\\AddOns\\JustLevel\\Sounds\\ui_herocard_hover_01.ogg",
@@ -2676,10 +2676,13 @@ local function playGuideSelect()
     end
     PlaySoundFile(GUIDE_SELECT_SOUNDS[math.random(1, n)], "SFX")
 end
+-- closeTab in the UI plays from this same pool without a new local.
+JustLevel.PlayGuideSelect = playGuideSelect
 
 -- Selecting the guide that is already open must not clear the route or force
 -- a rebuild. Pass force to rebuild the same guide on purpose.
--- quiet skips the select clip (warm restore / same-session reload paint).
+-- quiet skips the select clip (warm restore / same-session reload paint /
+-- closeTab already played from the same pool).
 local function setGuide(id, force, quiet)
     local requested = id
     if JustLevelGuides.Canonical then
