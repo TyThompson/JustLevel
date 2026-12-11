@@ -621,6 +621,21 @@ local function checkPublishYield()
         and dataText:find("return finishGuide(key, steps, meta)", 1, true) ~= nil
         and select(2, dataText:find('if job.phase == "dungeon-done" then', 1, true))
             < select(2, dataText:find("if job.phase ~= \"score\" then", 1, true)))
+    check("an instance keeps dungeon scan slices after the first yield",
+        (function()
+            local rebuildAt = mainText:find("function JustLevel.Rebuild()", 1, true)
+            if not rebuildAt then
+                return false
+            end
+            local body = mainText:sub(rebuildAt, rebuildAt + 4500)
+            return body:find("JustLevel.RoutingPaused() and not (meta and meta.scanning)", 1, true) ~= nil
+                and body:find("after #226 dropped", 1, true) ~= nil
+                and body:find("continueRebuild()", 1, true) ~= nil
+                and body:find("guideView[meta.guide]", 1, true) ~= nil
+                and mainText:find("rememberGuide(steps, meta)", 1, true) ~= nil
+                and mainText:find("PLAYER_LOGOUT", 1, true) ~= nil
+                and mainText:find("forgetGuideViews()", 1, true) ~= nil
+        end)())
     check("the quest catalog yields around GetAllIds",
         (function()
             local at = dataText:find("local function questIndex(tick)", 1, true)

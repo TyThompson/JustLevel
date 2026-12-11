@@ -105,6 +105,31 @@ function checkStableLog()
         wrongSaved[1] == nil and wrongMeta.guide == "dynamic")
     local replaced, replacedMeta = JustLevelFilter.ShownRoute(dungeonSteps, dungeonMeta, shown, shownMeta)
     check("a finished leveling route replaces the dungeon list", replaced == shown and replacedMeta == shownMeta)
+    local dungeonScan = {
+        guide = "deadmines",
+        note = "Scoring the best path.",
+        routing = true,
+        scanning = true,
+        scanNote = "checking pickups",
+        playerLevel = 18,
+    }
+    local otherDungeon = { { questId = 168, title = "Collecting Memories", kind = "pickup" } }
+    local otherDungeonMeta = { guide = "stockades", note = "Go to the entrance" }
+    local backDungeon, backDungeonMeta = JustLevelFilter.ShownRoute(
+        otherDungeon, otherDungeonMeta, {}, dungeonScan, dungeonSteps, dungeonMeta
+    )
+    check("switching back to a dungeon keeps the dungeon list while it rescans",
+        backDungeon == dungeonSteps
+        and backDungeon[1].questId == 167
+        and backDungeonMeta.guide == "deadmines"
+        and backDungeonMeta.routing
+        and backDungeonMeta.scanning
+        and backDungeonMeta.scanNote == "checking pickups")
+    local wrongDungeon, wrongDungeonMeta = JustLevelFilter.ShownRoute(
+        otherDungeon, otherDungeonMeta, {}, dungeonScan, shown, shownMeta
+    )
+    check("a leveling list is not restored while a dungeon rescans",
+        wrongDungeon[1] == nil and wrongDungeonMeta.guide == "deadmines" and wrongDungeonMeta.scanning)
     JustLevelFilter.ResetPlayerSpot()
 end
 checkStableLog()
