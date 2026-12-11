@@ -664,6 +664,13 @@ local function checkPublishYield()
         and mainText:find('patchQuestPane(event == "QUEST_TURNED_IN" and arg1 or nil)', 1, true) ~= nil
         and mainText:find("patchQuestPane(arg1)", 1, true) ~= nil
         and dataText:find("function JustLevelData.PruneFinishedQuests", 1, true) ~= nil)
+    check("learned flight paths prune the pane before TAXIMAP_CLOSED",
+        mainText:find("JustLevelData.PruneKnownFlights", 1, true) ~= nil
+        and mainText:find("pruneFlightGuideViews", 1, true) ~= nil
+        and mainText:find("patchFlightPane()", 1, true) ~= nil
+        and mainText:find("function learnFlights()", 1, true) ~= nil
+        and dataText:find("function JustLevelData.PruneKnownFlights", 1, true) ~= nil
+        and dataText:find("JustLevelFilter.DropFlightSteps", 1, true) ~= nil)
     check("the quest catalog yields around GetAllIds",
         (function()
             local at = dataText:find("local function questIndex(tick)", 1, true)

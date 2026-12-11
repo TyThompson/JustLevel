@@ -156,6 +156,35 @@ check("leveling splices at-feet flight paths before the detour cap",
     and dataText:find("math.huge", 1, true) ~= nil
     and JustLevelFlights.AT_FEET_SECONDS == 45)
 
+local sepulcherPane = {
+    { key = "quest", questId = 7, kind = "kill", title = "Other" },
+    sepulcher,
+    { key = "flight:2", kind = "flight", flightNode = 2, title = "Stormwind" },
+}
+local knownSepulcher = { ids = { [10] = true }, names = {} }
+local prunedFlights, didPruneFlights, droppedFlightIds =
+    JustLevelData.PruneKnownFlights(sepulcherPane, knownSepulcher)
+check("a learned flight path leaves the pane without a full Build",
+    didPruneFlights and flightById(prunedFlights, 10) == nil
+    and flightById(prunedFlights, 2) ~= nil
+    and prunedFlights[1].questId == 7
+    and droppedFlightIds and droppedFlightIds[1] == 10)
+local sameFlights, noFlightPrune = JustLevelData.PruneKnownFlights(sepulcherPane, emptyFlights)
+check("an unlearned flight path stays on the pane",
+    not noFlightPrune and sameFlights == sepulcherPane)
+local droppedByFilter, didDropFlight = JustLevelFilter.DropFlightSteps(sepulcherPane, 10)
+check("DropFlightSteps removes the matching roost",
+    didDropFlight and flightById(droppedByFilter, 10) == nil and #droppedByFilter == 2)
+local mainFlightFile = io.open("JustLevel.lua", "r")
+local mainFlightText = mainFlightFile:read("*a")
+mainFlightFile:close()
+check("learning a flight path prunes the live pane on TAXIMAP_OPENED",
+    mainFlightText:find("function patchFlightPane", 1, true) ~= nil
+    and mainFlightText:find("JustLevelData.PruneKnownFlights", 1, true) ~= nil
+    and mainFlightText:find("pruneFlightGuideViews", 1, true) ~= nil
+    and mainFlightText:find("patchFlightPane()", 1, true) ~= nil
+    and dataText:find("function JustLevelData.PruneKnownFlights", 1, true) ~= nil)
+
 check("a current pin is the flight master you are at", JustLevelFlights.NodeKind(nil, 0) == "CURRENT")
 check("a reachable pin can be taken", JustLevelFlights.NodeKind(nil, 1) == "REACHABLE")
 check("an unreachable pin is still unknown", JustLevelFlights.NodeKind(nil, 2) == "DISTANT")

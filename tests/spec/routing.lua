@@ -45,6 +45,14 @@ local droppedQuest, didDrop = JustLevelFilter.DropQuestSteps({
 }, 1, "logged")
 check("turning a quest in drops its logged rows", didDrop and #droppedQuest == 2 and droppedQuest[1].questId == 2)
 check("a skipped row stays when the quest leaves the log", droppedQuest[2].skipped and droppedQuest[2].questId == 1)
+local droppedFlight, didDropFlight = JustLevelFilter.DropFlightSteps({
+    { kind = "flight", flightNode = 10, key = "flight:10" },
+    { questId = 2, kind = "kill" },
+    { kind = "flight", flightNode = 10, key = "flight:10", skipped = true },
+}, 10)
+check("learning a roost drops its flight steps", didDropFlight and #droppedFlight == 2 and droppedFlight[1].questId == 2)
+check("a skipped flight step stays after the roost is learned",
+    droppedFlight[2].skipped and droppedFlight[2].flightNode == 10)
 local shownLog = {
     spot(1, "pickup", 0),
     spot(2, "kill", 10),

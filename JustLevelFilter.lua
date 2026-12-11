@@ -2964,6 +2964,31 @@ function JustLevelFilter.DropQuestSteps(steps, questId, mode)
     return kept, true
 end
 
+-- A flight path this character just learned should leave the pane now.
+function JustLevelFilter.DropFlightSteps(steps, flightNode)
+    flightNode = tonumber(flightNode) or 0
+    if flightNode <= 0 or type(steps) ~= "table" then
+        return steps or {}, false
+    end
+    local key = "flight:" .. flightNode
+    local kept = {}
+    local dropped = false
+    for i = 1, #steps do
+        local step = steps[i]
+        local match = type(step) == "table" and not step.skipped and step.kind == "flight"
+            and (tonumber(step.flightNode) == flightNode or step.key == key)
+        if match then
+            dropped = true
+        else
+            kept[#kept + 1] = step
+        end
+    end
+    if not dropped then
+        return steps, false
+    end
+    return kept, true
+end
+
 -- The log gained a quest. The pickup row leaves. Each new stop, already in
 -- quest order, sits where it adds the least walk and never ahead of the
 -- previous stop of that quest. Skipped rows stay at the end.
