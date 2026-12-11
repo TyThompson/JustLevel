@@ -1081,6 +1081,30 @@ check("gossip pick-offered skips the out-of-window route stop",
     JustLevelFilter.PickOffered({ { index = 1, questId = 261, title = "Down the Scarlet Path" } }, filteredGrab) == nil)
 check("gossip pick-offered still takes the in-window pickup",
     JustLevelFilter.PickOffered({ { index = 1, questId = 7, title = "Kobold Camp Cleanup" } }, filteredGrab).questId == 7)
+local avoidSteps = {
+    { questId = 7, kind = "pickup", title = "Kobold Camp Cleanup", questLevel = 32 },
+    { questId = 261, kind = "pickup", title = "Down the Scarlet Path", questLevel = 34, dungeonPickup = true },
+}
+local avoidGrab = JustLevelFilter.RecommendedLists(avoidSteps, function(step)
+    if not JustLevelFilter.IncludeQuest(false, step.questLevel, 34, 4, 2) then
+        return false
+    end
+    if step.dungeonPickup then
+        return JustLevelFilter.AllowInstancePickup({
+            dungeonIds = { "sm" },
+            instancePickups = {},
+        })
+    end
+    return not JustLevelFilter.QuestTypeHidden({ name = step.title }, { hideEscorts = true })
+end)
+check("auto-grab skips an unchecked dungeon stop on the route", #avoidGrab == 1 and avoidGrab[1].questId == 7)
+local escortOnly = JustLevelFilter.RecommendedLists({
+    { questId = 9, kind = "pickup", title = "The Escort", questLevel = 32 },
+}, function(step)
+    return JustLevelFilter.IncludeQuest(false, step.questLevel, 34, 4, 2)
+        and not JustLevelFilter.QuestTypeHidden({ name = step.title }, { hideEscorts = true })
+end)
+check("auto-grab skips a hidden escort pickup", #escortOnly == 0)
 local starterSteps = {
     { questId = 96391, kind = "pickup", title = "The Underground Map", questLevel = 15, activateItem = true, item = { id = 274268, name = "Dark Iron Map" } },
     { questId = 2, kind = "kill", title = "Camp" },

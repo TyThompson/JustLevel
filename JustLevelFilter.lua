@@ -1646,16 +1646,54 @@ local function grabInLevelWindow(step, playerLevel, below, above)
     return JustLevelFilter.IncludeQuest(false, pickupLevel(step, playerLevel), playerLevel, below, above)
 end
 
+-- Avoid toggles from settings: escort, repeatable, PvP, and (on the dynamic
+-- route) world elite/group. Same rules the leveling route uses to drop a quest.
+-- keepRepeatable skips the repeatable hide, matching route bag-starter paths.
+function JustLevelFilter.QuestTypeHidden(info, settings, keepRepeatable)
+    if type(settings) ~= "table" then
+        return false
+    end
+    if settings.hideEscorts and JustLevelFilter.IsEscort(info) then
+        return true
+    end
+    if settings.hideRepeatable and not keepRepeatable and JustLevelFilter.IsRepeatable(info) then
+        return true
+    end
+    if settings.hidePvp and JustLevelFilter.IsPvP(info) then
+        return true
+    end
+    local guide = settings.guide
+    local onDynamic = type(guide) ~= "string" or guide == (JustLevelGuides and JustLevelGuides.DYNAMIC)
+    if settings.hideElite and onDynamic and JustLevelFilter.IsWorldEliteOrGroup(info) then
+        return true
+    end
+    return false
+end
+
+-- Resolve playerLevel / below / above, or a full allow(step) callback.
+-- A function as the second argument owns every auto-grab gate.
+local function grabAllowFromArgs(playerLevelOrAllow, below, above)
+    if type(playerLevelOrAllow) == "function" then
+        return playerLevelOrAllow
+    end
+    local playerLevel = playerLevelOrAllow
+    return function(step)
+        return grabInLevelWindow(step, playerLevel, below, above)
+    end
+end
+
 -- The first quest-starting item the open guide wants used. Nil when none is waiting.
--- playerLevel / below / above apply the same pickup window as route building.
-function JustLevelFilter.StarterToActivate(steps, playerLevel, below, above)
+-- playerLevel / below / above apply the pickup level window, or pass allow(step)
+-- as the second argument to reuse every route include gate.
+function JustLevelFilter.StarterToActivate(steps, playerLevelOrAllow, below, above)
     if type(steps) ~= "table" then
         return nil
     end
+    local allow = grabAllowFromArgs(playerLevelOrAllow, below, above)
     for i = 1, #steps do
         local step = steps[i]
         if type(step) == "table" and not step.skipped and step.activateItem and step.kind == "pickup"
-            and grabInLevelWindow(step, playerLevel, below, above) then
+            and allow(step) then
             local item = step.item
             local id = type(item) == "table" and tonumber(item.id) or nil
             if id and id > 0 then
@@ -1668,20 +1706,24 @@ end
 
 -- True while a quest-starting item is still waiting, so the route stops at
 -- the dungeon door instead of leading inside.
-function JustLevelFilter.HoldingStarter(steps, playerLevel, below, above)
-    return JustLevelFilter.StarterToActivate(steps, playerLevel, below, above) ~= nil
+function JustLevelFilter.HoldingStarter(steps, playerLevelOrAllow, below, above)
+    return JustLevelFilter.StarterToActivate(steps, playerLevelOrAllow, below, above) ~= nil
 end
 
 -- Pickups on the open guide, and turn-ins whose objectives are already gone.
 -- A turn-in that still has a kill or collect step ahead of it is not ready.
 -- Using a quest item counts as a pickup: the quest is accepted from that item.
--- When playerLevel is set, grab only keeps pickups inside levelsBelow/Above —
--- the same window route building uses. Dungeon-path exceptions can stay on the
--- arrow route and still wait for a manual accept outside that window.
-function JustLevelFilter.RecommendedLists(steps, playerLevel, below, above)
+-- When playerLevel is set, grab only keeps pickups inside levelsBelow/Above.
+-- Pass allow(step) as the second argument to apply every route include gate
+-- (level, avoid toggles, instance checkboxes) so auto-grab cannot diverge.
+function JustLevelFilter.RecommendedLists(steps, playerLevelOrAllow, below, above)
     local grab, complete, pending = {}, {}, {}
     if type(steps) ~= "table" then
         return grab, complete
+    end
+    local allow
+    if playerLevelOrAllow ~= nil then
+        allow = grabAllowFromArgs(playerLevelOrAllow, below, above)
     end
     for i = 1, #steps do
         local step = steps[i]
@@ -1690,7 +1732,7 @@ function JustLevelFilter.RecommendedLists(steps, playerLevel, below, above)
             if id > 0 then
                 local row = { questId = id, title = step.title, questLevel = step.questLevel }
                 if not step.skipped and step.kind == "pickup" then
-                    if grabInLevelWindow(step, playerLevel, below, above) then
+                    if not allow or allow(step) then
                         grab[#grab + 1] = row
                     end
                 elseif not step.skipped and step.kind == "turnin" then

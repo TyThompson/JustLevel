@@ -1872,26 +1872,12 @@ end
 -- Avoid drops the quest from the route, including one already in the log.
 -- Elite and group quests are filtered on the dynamic route only, and only
 -- when the work is out in the world. A dungeon guide still lists its own.
+-- Shared with auto-grab via JustLevelFilter.QuestTypeHidden.
 local function questAvoided(settings, questId, name, keepRepeatable)
     if not settings then
         return false
     end
-    local info = questInfo(questId, name)
-    if settings.hideEscorts and JustLevelFilter.IsEscort(info) then
-        return true
-    end
-    if settings.hideRepeatable and not keepRepeatable and JustLevelFilter.IsRepeatable(info) then
-        return true
-    end
-    if settings.hidePvp and JustLevelFilter.IsPvP(info) then
-        return true
-    end
-    local guide = settings.guide
-    local onDynamic = type(guide) ~= "string" or guide == JustLevelGuides.DYNAMIC
-    if settings.hideElite and onDynamic and JustLevelFilter.IsWorldEliteOrGroup(info) then
-        return true
-    end
-    return false
+    return JustLevelFilter.QuestTypeHidden(questInfo(questId, name), settings, keepRepeatable)
 end
 
 local function applyPlace(step, place, inside)
@@ -2766,6 +2752,85 @@ questOnDungeonPath = function(questId)
     end
     pathCache[questId] = on
     return on
+end
+
+-- Auto-grab uses the same include gates as route pickups: level window,
+-- avoid toggles (escort / repeatable / PvP / elite), and instance/attune
+-- checkboxes. Dungeon-path stops can stay on the arrow route outside those
+-- gates and still wait for a manual accept.
+function JustLevelData.AllowAutoGrab(step, settings)
+    if type(step) ~= "table" then
+        return false
+    end
+    settings = settings or {}
+    local questId = tonumber(step.questId)
+    if not questId or questId <= 0 then
+        return false
+    end
+    local playerLevel = tonumber(settings.playerLevel)
+    if type(playerLevel) ~= "number" or playerLevel <= 0 then
+        if UnitLevel then
+            local ok, level = pcall(UnitLevel, "player")
+            if ok and type(level) == "number" and level > 0 then
+                playerLevel = level
+            end
+        end
+    end
+    if type(playerLevel) ~= "number" or playerLevel <= 0 then
+        playerLevel = 1
+    end
+
+    local quest = dbQuest()
+    local req = call(quest.requiredLevel, questId) or 0
+    if type(req) == "number" and req > playerLevel then
+        return false
+    end
+    local maxLevel = call(quest.requiredMaxLevel, questId) or 0
+    if type(maxLevel) == "number" and maxLevel > 0 and playerLevel > maxLevel then
+        return false
+    end
+
+    local level = tonumber(step.questLevel)
+    if type(level) ~= "number" or level <= 0 then
+        level = JustLevelFilter.QuestLevel(
+            call(quest.questLevel, questId),
+            call(quest.requiredLevel, questId)
+        ) or playerLevel
+    end
+    if not JustLevelFilter.IncludeQuest(false, level, playerLevel, settings.levelsBelow, settings.levelsAbove) then
+        return false
+    end
+
+    if questAvoided(settings, questId, step.title) then
+        return false
+    end
+
+    local dungeon = step.dungeonPickup and true or false
+    if not dungeon then
+        dungeon = questOnDungeonPath(questId) and true or false
+    end
+    local zone = call(quest.zoneOrSort, questId)
+    local dungeonIds = JustLevelGuides.DungeonsForQuest(questId, zone, parentZone(zone))
+    local attuneId = JustLevelGuides.AttuneIdForQuest and JustLevelGuides.AttuneIdForQuest(questId)
+    if attuneId then
+        return JustLevelFilter.AllowInstancePickup({
+            attuneId = attuneId,
+            dungeonIds = dungeon and dungeonIds or nil,
+            attunePickups = settings.attunePickups,
+            instancePickups = settings.instancePickups,
+        })
+    end
+    if dungeon then
+        if (not dungeonIds or #dungeonIds == 0) and type(settings.guide) == "string"
+            and JustLevelGuides.DungeonById and JustLevelGuides.DungeonById(settings.guide) then
+            dungeonIds = { settings.guide }
+        end
+        return JustLevelFilter.AllowInstancePickup({
+            dungeonIds = dungeonIds,
+            instancePickups = settings.instancePickups,
+        })
+    end
+    return true
 end
 
 -- ZoneDB's parent, or the static subzone table QuestieDB ships for map pins.
