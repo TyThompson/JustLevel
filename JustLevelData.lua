@@ -2755,9 +2755,11 @@ questOnDungeonPath = function(questId)
 end
 
 -- Auto-grab uses the same include gates as route pickups: level window,
--- avoid toggles (escort / repeatable / PvP / elite), and instance/attune
--- checkboxes. Dungeon-path stops can stay on the arrow route outside those
--- gates and still wait for a manual accept.
+-- avoid toggles (escort / repeatable / PvP / elite), and instance checkboxes.
+-- Attune-chain quests always pass the instance gate — they need finishing
+-- eventually — while unchecked non-attune dungeon pickups stay blocked.
+-- Dungeon-path stops can stay on the arrow route outside those gates and
+-- still wait for a manual accept.
 function JustLevelData.AllowAutoGrab(step, settings)
     if type(step) ~= "table" then
         return false
@@ -2805,22 +2807,21 @@ function JustLevelData.AllowAutoGrab(step, settings)
         return false
     end
 
+    -- Attune vs dungeon: AllowInstancePickup prefers attuneId / guide.attune
+    -- over dungeon ownership. Auto-grab goes further and skips that checkbox
+    -- gate for any AttuneIdForQuest hit so a cleared Instances list cannot
+    -- leave an attune sitting at the NPC.
+    if JustLevelGuides.AttuneIdForQuest and JustLevelGuides.AttuneIdForQuest(questId) then
+        return true
+    end
+
     local dungeon = step.dungeonPickup and true or false
     if not dungeon then
         dungeon = questOnDungeonPath(questId) and true or false
     end
-    local zone = call(quest.zoneOrSort, questId)
-    local dungeonIds = JustLevelGuides.DungeonsForQuest(questId, zone, parentZone(zone))
-    local attuneId = JustLevelGuides.AttuneIdForQuest and JustLevelGuides.AttuneIdForQuest(questId)
-    if attuneId then
-        return JustLevelFilter.AllowInstancePickup({
-            attuneId = attuneId,
-            dungeonIds = dungeon and dungeonIds or nil,
-            attunePickups = settings.attunePickups,
-            instancePickups = settings.instancePickups,
-        })
-    end
     if dungeon then
+        local zone = call(quest.zoneOrSort, questId)
+        local dungeonIds = JustLevelGuides.DungeonsForQuest(questId, zone, parentZone(zone))
         if (not dungeonIds or #dungeonIds == 0) and type(settings.guide) == "string"
             and JustLevelGuides.DungeonById and JustLevelGuides.DungeonById(settings.guide) then
             dungeonIds = { settings.guide }
