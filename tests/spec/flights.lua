@@ -78,6 +78,50 @@ check("a saved flight path id is still a number", keptIds.ids[4] and JustLevelFl
 check("no known flight paths leave a blank stamp", JustLevelFlights.Stamp(emptyFlights) == "")
 check("a closed taxi map records nothing", JustLevelFlights.ObserveOpen() == false)
 
+JustLevelFlights.ForgetMapHydration()
+local previousMapTaxi = C_TaxiMap
+C_TaxiMap = {
+    GetTaxiNodesForMap = function(map)
+        if map == 1421 then
+            return {
+                { nodeID = 10, name = "The Sepulcher, Silverpine Forest", isUndiscovered = false },
+                { nodeID = 11, name = "Undercity, Tirisfal", isUndiscovered = true },
+            }
+        end
+        return {}
+    end,
+}
+UnitGUID = function()
+    return "Player-Hydrate-1"
+end
+JustLevelDB = { flightPaths = {} }
+JustLevelFlights.ForgetMapHydration()
+local hydrated = JustLevelFlights.HydrateKnown()
+local afterHydrate = JustLevelFlights.Saved()
+check("world-map taxi pins hydrate already-known roosts without an open master",
+    hydrated and afterHydrate.ids[10] and not afterHydrate.ids[11]
+    and JustLevelFlights.Known(afterHydrate, 10, "The Sepulcher, Silverpine Forest"))
+check("an undiscovered pin stays off the known cache",
+    flightById(JustLevelFlights.Unknown("Horde", "WARRIOR", afterHydrate), 10) == nil
+    and flightById(JustLevelFlights.Unknown("Horde", "WARRIOR", afterHydrate), 11) ~= nil)
+local againHydrate = JustLevelFlights.HydrateKnown()
+check("a second map hydrate does not rewrite the cache", not againHydrate)
+C_TaxiMap = nil
+check("without GetTaxiNodesForMap hydrate is a no-op", JustLevelFlights.HydrateKnown() == false)
+C_TaxiMap = previousMapTaxi
+JustLevelDB = nil
+UnitGUID = nil
+JustLevelFlights.ForgetMapHydration()
+
+local mainHydrateFile = io.open("JustLevel.lua", "r")
+local mainHydrateText = mainHydrateFile:read("*a")
+mainHydrateFile:close()
+check("login hydrates known flights before the first warm load and Build",
+    mainHydrateText:find("function hydrateKnownFlights", 1, true) ~= nil
+    and mainHydrateText:find("JustLevelFlights.HydrateKnown", 1, true) ~= nil
+    and mainHydrateText:find("ForgetMapHydration", 1, true) ~= nil
+    and mainHydrateText:find("hydrateKnownFlights()", 1, true) ~= nil)
+
 local function flightAlong(from, to)
     if not from or not to or from.map ~= to.map then
         return 5000
