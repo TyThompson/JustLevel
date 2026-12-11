@@ -512,14 +512,16 @@ JustLevelFilter.NoteTickWork("getAllIds", 1)
 JustLevelFilter.NoteTickWork("giverStep", 2)
 JustLevelFilter.NoteTickWork("closest", 4)
 JustLevelFilter.NoteTickWork("yards", 2)
+JustLevelFilter.NoteTickWork("rawSpawns", 1)
 JustLevelFilter.NoteTickWork("spawns", 9)
 JustLevelFilter.NoteTickWork("matrix", 3)
 check("tick work names the hot helpers",
-    JustLevelFilter.TickWorkLine() == "Last tick work: GetAllIds×1, giverStep×2, ClosestPlace×4, yards×2, spawns×9, matrix×3")
+    JustLevelFilter.TickWorkLine() == "Last tick work: GetAllIds×1, giverStep×2, ClosestPlace×4, yards×2, rawSpawns×1, spawns×9, matrix×3")
 check("slice load tracks helpers with debug off or on",
     JustLevelFilter.sliceLoad.giverStep == 2
     and JustLevelFilter.sliceLoad.closest == 4
     and JustLevelFilter.sliceLoad.yards == 2
+    and JustLevelFilter.sliceLoad.rawSpawns == 1
     and JustLevelFilter.sliceLoad.spawns == 9
     and JustLevelFilter.sliceLoad.matrix == 3)
 JustLevelFilter.EndTickWork()
@@ -533,6 +535,9 @@ check("slice load is over after the closest cap", JustLevelFilter.SliceLoadOver(
 JustLevelFilter.ResetSliceLoad()
 JustLevelFilter.NoteTickWork("yards", JustLevelFilter.SLICE_YARDS_CAP)
 check("slice load is over after the yards cap", JustLevelFilter.SliceLoadOver() == true)
+JustLevelFilter.ResetSliceLoad()
+JustLevelFilter.NoteTickWork("rawSpawns", JustLevelFilter.SLICE_RAW_SPAWNS_CAP)
+check("slice load is over after the rawSpawns cap", JustLevelFilter.SliceLoadOver() == true)
 JustLevelFilter.ResetSliceLoad()
 JustLevelFilter.NoteTickWork("spawns", JustLevelFilter.SLICE_SPAWNS_CAP)
 check("slice load is over after the spawns cap", JustLevelFilter.SliceLoadOver() == true)
@@ -584,6 +589,7 @@ check("tick work counts the hot helpers",
     and filterText:find('function JustLevelFilter.TickWorkLine', 1, true) ~= nil
     and dataTickText:find('JustLevelFilter.NoteTickWork("giverStep", 1)', 1, true) ~= nil
     and dataTickText:find('JustLevelFilter.NoteTickWork("getAllIds", 1)', 1, true) ~= nil
+    and dataTickText:find('JustLevelFilter.NoteTickWork("rawSpawns", 1)', 1, true) ~= nil
     and dataTickText:find('JustLevelFilter.NoteTickWork("spawns", 1)', 1, true) ~= nil)
 check("tick work stays under the Data local budget",
     filterText:find("Hung on the filter table so", 1, true) ~= nil
@@ -592,6 +598,7 @@ check("slice load caps keep checking pickups near the frame budget",
     filterText:find("JustLevelFilter.SLICE_GIVER_CAP = 1", 1, true) ~= nil
     and filterText:find("JustLevelFilter.SLICE_CLOSEST_CAP = 1", 1, true) ~= nil
     and filterText:find("JustLevelFilter.SLICE_YARDS_CAP = 2", 1, true) ~= nil
+    and filterText:find("JustLevelFilter.SLICE_RAW_SPAWNS_CAP = 1", 1, true) ~= nil
     and filterText:find("JustLevelFilter.SLICE_MATRIX_CAP = 4", 1, true) ~= nil
     and filterText:find("function JustLevelFilter.SliceLoadOver", 1, true) ~= nil
     and filterText:find("function JustLevelFilter.ResetSliceLoad", 1, true) ~= nil
