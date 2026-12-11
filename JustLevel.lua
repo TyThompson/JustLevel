@@ -931,8 +931,19 @@ end
 -- scoring, or while its cache key no longer matches, would otherwise paint
 -- the dungeon or profession list in Leveling's place. Inside an instance,
 -- dungeon Build yields (#226); this cache restores a guide you already saw
--- until its fresh scan finishes.
+-- until its fresh scan finishes. Across sessions the same map lives on the
+-- character's SavedVariables record (see JustLevelGuides.StoreSessionViews).
 local guideView = {}
+-- True only while login/reload is painting the prior session's list. A
+-- restore must not play the guide-select clip.
+local restoringSession = false
+
+local function sessionVersion()
+    if JustLevelUI and JustLevelUI.AddonVersion then
+        return JustLevelUI.AddonVersion()
+    end
+    return "dev"
+end
 
 local function copyStepList(steps)
     local copy = {}
@@ -976,16 +987,67 @@ local function rememberGuide(steps, meta)
     savedMeta.routing = nil
     savedMeta.scanning = nil
     savedMeta.scanNote = nil
-    guideView[meta.guide] = {
+    local saved = {
         steps = copyStepList(steps),
         meta = savedMeta,
     }
+    guideView[meta.guide] = saved
+    if JustLevelDB and JustLevelGuides.StoreSessionView then
+        JustLevelGuides.StoreSessionView(
+            JustLevelDB,
+            meta.guide,
+            saved.steps,
+            saved.meta,
+            sessionVersion()
+        )
+    end
 end
 
--- Drop every saved presentation. Logout must not leave another character's
--- steps under the same guide id.
+-- Drop the in-memory presentation map. The character's SavedVariables keep
+-- the warm-load copy until the next login restores it.
 local function forgetGuideViews()
     guideView = {}
+end
+
+local function persistGuideViews()
+    if not JustLevelDB or not JustLevelGuides.StoreSessionViews then
+        return
+    end
+    JustLevelGuides.StoreSessionViews(JustLevelDB, guideView, sessionVersion())
+end
+
+-- Pull this character's last-session views into memory. Version mismatch or
+-- a bad shape leaves guideView empty and clears the saved cache.
+local function restoreGuideViews()
+    if not JustLevelDB or not JustLevelGuides.RestoreSessionViews then
+        guideView = {}
+        return
+    end
+    guideView = JustLevelGuides.RestoreSessionViews(JustLevelDB, sessionVersion()) or {}
+end
+
+-- Paint the prior session's list for the open guide so the pane is not empty
+-- while the first Build/scan runs. Does not call setGuide (no select SFX).
+local function warmLoadGuide()
+    local id = JustLevelDB and JustLevelDB.guide
+    if type(id) ~= "string" or id == "" then
+        return false
+    end
+    local saved = guideView[id]
+    if type(saved) ~= "table" or type(saved.steps) ~= "table" or not saved.steps[1] then
+        return false
+    end
+    if type(saved.meta) ~= "table" or saved.meta.guide ~= id then
+        return false
+    end
+    restoringSession = true
+    JustLevel.steps = copyStepList(saved.steps)
+    JustLevel.meta = copyMeta(saved.meta)
+    if JustLevelUI and JustLevelUI.Show then
+        JustLevelUI.Show(JustLevel.steps, JustLevel.meta)
+    end
+    restoringSession = false
+    return true
 end
 
 -- The pane tick calls this so a kill or collect camp you walk into leads,
@@ -2617,7 +2679,8 @@ end
 
 -- Selecting the guide that is already open must not clear the route or force
 -- a rebuild. Pass force to rebuild the same guide on purpose.
-local function setGuide(id, force)
+-- quiet skips the select clip (warm restore / same-session reload paint).
+local function setGuide(id, force, quiet)
     local requested = id
     if JustLevelGuides.Canonical then
         id = JustLevelGuides.Canonical(id)
@@ -2629,7 +2692,9 @@ local function setGuide(id, force)
     if not force and appliedGuide == id and JustLevelDB and JustLevelDB.guide == id then
         return
     end
-    playGuideSelect()
+    if not quiet and not restoringSession then
+        playGuideSelect()
+    end
     local tabs = JustLevelDB.tabs
     if type(tabs) ~= "table" then
         tabs = {}
@@ -3475,6 +3540,9 @@ frame:SetScript("OnEvent", function(_, event, arg1)
             copyDefaults()
             -- The saved guide is already the open one; re-selecting it must not rebuild.
             appliedGuide = JustLevelDB and JustLevelDB.guide or nil
+            -- Character-keyed last-session views so a reload paints the prior
+            -- list while the first Build runs. Invalid when version differs.
+            restoreGuideViews()
             JustLevelUI.Init(JustLevelDB, {
                 onGuide = setGuide,
                 onSkip = function(step)
@@ -3508,6 +3576,9 @@ frame:SetScript("OnEvent", function(_, event, arg1)
                     JustLevel.Refresh(true)
                 end,
             })
+            -- Paint the prior list now so /reload is not an empty pane before
+            -- PLAYER_LOGIN. Fresh Build still replaces it when the scan finishes.
+            warmLoadGuide()
         elseif arg1 == "Questie" or arg1 == "QuestieDB" or arg1 == "EasyFind" or arg1 == "EasyFind_GPS" then
             hookQuestie()
             JustLevel.Refresh()
@@ -3515,12 +3586,20 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         return
     end
     if event == "PLAYER_LOGOUT" then
+        -- Keep the character's warm-load cache; only drop the in-memory map.
+        rememberGuide(JustLevel.steps, JustLevel.meta)
+        persistGuideViews()
         forgetGuideViews()
         return
     end
     if event == "PLAYER_LOGIN" or event == "PLAYER_ENTERING_WORLD" then
         copyDefaults()
         appliedGuide = JustLevelDB and JustLevelDB.guide or nil
+        if event == "PLAYER_LOGIN" then
+            -- Character bind can land after ADDON_LOADED; restore again then.
+            restoreGuideViews()
+            warmLoadGuide()
+        end
         hookQuestie()
         if JustLevelProfessions.Invalidate then
             JustLevelProfessions.Invalidate()

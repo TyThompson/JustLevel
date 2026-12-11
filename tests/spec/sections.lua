@@ -546,7 +546,7 @@ local parkAt = skipBody and skipBody:find("WithSkipped", 1, true)
 local refreshAt = skipBody and skipBody:find("JustLevel.Refresh(true)", 1, true)
 check("skip paints the pane before the route score", parkAt and refreshAt and parkAt < refreshAt)
 do
-    local setGuideBody = skipMainText:match("local function setGuide%(id, force%)(.-)\nend\n\n%-%- Each slash word")
+    local setGuideBody = skipMainText:match("local function setGuide%(id, force, quiet%)(.-)\nend\n\n%-%- Each slash word")
     local earlyAt = setGuideBody and setGuideBody:find(
         "if not force and appliedGuide == id and JustLevelDB and JustLevelDB.guide == id then",
         1,
@@ -568,6 +568,16 @@ do
         earlyAt and soundAt and earlyAt < soundAt and soundAt < clearAt)
     check("guide select sounds are registered as addon Sound paths",
         soundTableAt and soundPathAt)
+    local quietAt = setGuideBody and setGuideBody:find("not quiet and not restoringSession", 1, true)
+    local warmBody = skipMainText:match(
+        "local function warmLoadGuide%(%)\n(.-)\nend\n\n%-%- The pane tick"
+    )
+    check("warm restore skips the guide-select sound",
+        quietAt and soundAt and quietAt < soundAt
+        and warmBody
+        and warmBody:find("restoringSession = true", 1, true) ~= nil
+        and not warmBody:find("playGuideSelect", 1, true)
+        and not warmBody:find("setGuide(", 1, true))
 end
 local uiSkip = io.open("JustLevelUI.lua", "r")
 local uiSkipText = uiSkip:read("*a")

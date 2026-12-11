@@ -130,6 +130,75 @@ check("login binds this character's skips",
     and defaultsBody:find("JustLevel.skip = savedSkip", 1, true))
 end
 
+do
+local sessionDb = {}
+check("session cache waits until a character is known",
+    not JustLevelGuides.UseCharacterGuides(sessionDb)
+    and JustLevelGuides.StoreSessionView(sessionDb, "dynamic", { { questId = 1 } }, { guide = "dynamic" }, "1.0.49") == false)
+JustLevelGuides.UseCharacterGuides(sessionDb, "Main")
+local steps = {
+    { questId = 167, title = "Oh Brother", kind = "pickup", map = 1415, x = 0.2, y = 0.3 },
+}
+local meta = { guide = "deadmines", note = "Go to the entrance", playerLevel = 18, routing = true, scanning = true }
+check("session views store on the bound character",
+    JustLevelGuides.StoreSessionView(sessionDb, "deadmines", steps, meta, "1.0.49")
+    and type(sessionDb.characters.Main.sessionCache) == "table"
+    and sessionDb.characters.Main.sessionCache.version == "1.0.49"
+    and sessionDb.characters.Main.sessionCache.views.deadmines.steps[1].questId == 167
+    and sessionDb.characters.Main.sessionCache.views.deadmines.meta.routing == nil
+    and sessionDb.characters.Main.sessionCache.views.deadmines.meta.scanning == nil)
+JustLevelGuides.UseCharacterGuides(sessionDb, "Alt")
+local altViews = JustLevelGuides.RestoreSessionViews(sessionDb, "1.0.49")
+check("another character does not see the first character's session cache",
+    next(altViews) == nil
+    and sessionDb.characters.Alt.sessionCache == nil
+    and sessionDb.characters.Main.sessionCache.views.deadmines.steps[1].questId == 167)
+JustLevelGuides.UseCharacterGuides(sessionDb, "Main")
+local restored = JustLevelGuides.RestoreSessionViews(sessionDb, "1.0.49")
+check("matching version restores the character's guide view",
+    restored.deadmines
+    and restored.deadmines.steps[1].questId == 167
+    and restored.deadmines.meta.guide == "deadmines"
+    and restored.deadmines.meta.note == "Go to the entrance")
+local staleVersion = JustLevelGuides.RestoreSessionViews(sessionDb, "1.0.48")
+check("version mismatch clears the character session cache",
+    next(staleVersion) == nil
+    and sessionDb.characters.Main.sessionCache == nil)
+JustLevelGuides.StoreSessionView(sessionDb, "deadmines", steps, meta, "1.0.49")
+sessionDb.characters.Main.sessionCache.views.deadmines.meta.guide = "stockades"
+check("guide id mismatch drops a stale view",
+    JustLevelGuides.RestoreSessionViews(sessionDb, "1.0.49").deadmines == nil
+    and sessionDb.characters.Main.sessionCache == nil)
+JustLevelGuides.StoreSessionView(
+    sessionDb,
+    "dynamic",
+    { { questId = 1, title = "A", fn = function() end } },
+    { guide = "dynamic", note = "ok" },
+    "1.0.49"
+)
+local plain = JustLevelGuides.RestoreSessionViews(sessionDb, "1.0.49")
+check("session cache strips non-plain step fields",
+    plain.dynamic and plain.dynamic.steps[1].questId == 1 and plain.dynamic.steps[1].fn == nil)
+local mainWarm = io.open("JustLevel.lua", "r")
+local mainWarmText = mainWarm:read("*a")
+mainWarm:close()
+check("login restores character session views before warm paint",
+    mainWarmText:find("restoreGuideViews()", 1, true) ~= nil
+    and mainWarmText:find("warmLoadGuide()", 1, true) ~= nil
+    and mainWarmText:find("JustLevelGuides.RestoreSessionViews", 1, true) ~= nil
+    and mainWarmText:find("JustLevelGuides.StoreSessionViews", 1, true) ~= nil
+    and mainWarmText:find("restoringSession", 1, true) ~= nil)
+local logoutAt = mainWarmText:find('if event == "PLAYER_LOGOUT" then', 1, true)
+local logoutBody = logoutAt and mainWarmText:sub(logoutAt, logoutAt + 400)
+check("logout persists session views instead of wiping SavedVariables",
+    logoutBody
+    and logoutBody:find("persistGuideViews()", 1, true) ~= nil
+    and logoutBody:find("forgetGuideViews()", 1, true) ~= nil
+    and select(2, logoutBody:find("persistGuideViews()", 1, true))
+        < select(2, logoutBody:find("forgetGuideViews()", 1, true))
+    and logoutBody:find("sessionCache", 1, true) == nil)
+end
+
 local allRows = JustLevelGuides.Query("")
 local guideRows = 0
 for i = 1, #allRows do

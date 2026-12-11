@@ -420,6 +420,208 @@ function JustLevelGuides.CharacterSkip(db)
     return JustLevelFilter.NormalizeSkip(record.skip)
 end
 
+-- Last-session guide presentation for a warm load. Kept on the same
+-- character record as tabs and skips, never account-wide.
+-- SavedVariables can only store plain values; strip anything else.
+local SESSION_COPY_DEPTH = 6
+local SESSION_MAX_STEPS = 80
+
+local function characterRecord(db)
+    if type(db) ~= "table" or type(activeCharacter) ~= "string" or activeCharacter == "" then
+        return nil
+    end
+    local characters = db.characters
+    local record = type(characters) == "table" and characters[activeCharacter]
+    if type(record) ~= "table" then
+        return nil
+    end
+    return record
+end
+
+local function copyPlain(value, depth)
+    local valueType = type(value)
+    if valueType == "string" or valueType == "number" or valueType == "boolean" then
+        return value
+    end
+    if valueType ~= "table" then
+        return nil
+    end
+    depth = depth or SESSION_COPY_DEPTH
+    if depth < 1 then
+        return nil
+    end
+    local out = {}
+    for key, child in pairs(value) do
+        local keyType = type(key)
+        if keyType == "string" or keyType == "number" then
+            local copied = copyPlain(child, depth - 1)
+            if copied ~= nil then
+                out[key] = copied
+            end
+        end
+    end
+    return out
+end
+
+local function copySessionSteps(steps)
+    if type(steps) ~= "table" then
+        return nil
+    end
+    local out = {}
+    local limit = math.min(#steps, SESSION_MAX_STEPS)
+    for i = 1, limit do
+        local step = copyPlain(steps[i], SESSION_COPY_DEPTH)
+        if type(step) == "table" then
+            out[#out + 1] = step
+        end
+    end
+    if not out[1] then
+        return nil
+    end
+    return out
+end
+
+local function copySessionMeta(meta, guideId)
+    if type(meta) ~= "table" then
+        return nil
+    end
+    local saved = copyPlain(meta, SESSION_COPY_DEPTH)
+    if type(saved) ~= "table" then
+        return nil
+    end
+    saved.guide = guideId
+    -- Store the presentation, not in-flight score flags.
+    saved.routing = nil
+    saved.scanning = nil
+    saved.scanNote = nil
+    saved.waiting = nil
+    return saved
+end
+
+-- Drop a character's warm-load cache. Used on version mismatch or bad shape.
+function JustLevelGuides.ClearSessionCache(db)
+    local record = characterRecord(db)
+    if not record then
+        return false
+    end
+    record.sessionCache = nil
+    return true
+end
+
+-- Write one guide's last shown steps onto this character. version is the
+-- TOC Version string; a mismatch on the next login drops the cache.
+function JustLevelGuides.StoreSessionView(db, guideId, steps, meta, version)
+    local record = characterRecord(db)
+    if not record then
+        return false
+    end
+    if type(guideId) ~= "string" or guideId == "" then
+        return false
+    end
+    if type(version) ~= "string" or version == "" then
+        return false
+    end
+    local savedSteps = copySessionSteps(steps)
+    local savedMeta = copySessionMeta(meta, guideId)
+    if not savedSteps or not savedMeta then
+        return false
+    end
+    local cache = record.sessionCache
+    if type(cache) ~= "table" or cache.version ~= version or type(cache.views) ~= "table" then
+        cache = { version = version, views = {} }
+        record.sessionCache = cache
+    end
+    cache.views[guideId] = {
+        steps = savedSteps,
+        meta = savedMeta,
+    }
+    return true
+end
+
+-- Replace this character's warm-load views with the in-memory guideView map.
+-- Missing or empty entries are skipped; a clean write still stamps version.
+function JustLevelGuides.StoreSessionViews(db, views, version)
+    local record = characterRecord(db)
+    if not record then
+        return false
+    end
+    if type(version) ~= "string" or version == "" then
+        return false
+    end
+    local nextViews = {}
+    if type(views) == "table" then
+        for guideId, saved in pairs(views) do
+            if type(guideId) == "string" and guideId ~= "" and type(saved) == "table" then
+                local savedSteps = copySessionSteps(saved.steps)
+                local savedMeta = copySessionMeta(saved.meta, guideId)
+                if savedSteps and savedMeta then
+                    nextViews[guideId] = {
+                        steps = savedSteps,
+                        meta = savedMeta,
+                    }
+                end
+            end
+        end
+    end
+    if not next(nextViews) then
+        record.sessionCache = nil
+        return true
+    end
+    record.sessionCache = {
+        version = version,
+        views = nextViews,
+    }
+    return true
+end
+
+-- Load this character's warm-load views when version matches and the shape
+-- is still usable. Returns a fresh guideView map, or empty on invalidate.
+function JustLevelGuides.RestoreSessionViews(db, version)
+    local record = characterRecord(db)
+    if not record then
+        return {}
+    end
+    local cache = record.sessionCache
+    if type(cache) ~= "table" then
+        return {}
+    end
+    if type(version) ~= "string" or version == "" or cache.version ~= version then
+        record.sessionCache = nil
+        return {}
+    end
+    if type(cache.views) ~= "table" then
+        record.sessionCache = nil
+        return {}
+    end
+    local out = {}
+    for guideId, saved in pairs(cache.views) do
+        if type(guideId) == "string" and guideId ~= "" and type(saved) == "table" then
+            -- Reject before copySessionMeta rewrites guide to the map key.
+            local rawGuide = type(saved.meta) == "table" and saved.meta.guide or nil
+            if rawGuide == guideId then
+                local savedSteps = copySessionSteps(saved.steps)
+                local savedMeta = copySessionMeta(saved.meta, guideId)
+                if savedSteps and savedMeta then
+                    out[guideId] = {
+                        steps = savedSteps,
+                        meta = savedMeta,
+                    }
+                end
+            end
+        end
+    end
+    if not next(out) then
+        record.sessionCache = nil
+        return {}
+    end
+    -- Rewrite cleaned views so junk does not grow across sessions.
+    record.sessionCache = {
+        version = version,
+        views = out,
+    }
+    return out
+end
+
 local function contains(haystack, needle)
     if needle == "" then
         return true
