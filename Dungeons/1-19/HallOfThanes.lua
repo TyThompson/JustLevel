@@ -3,6 +3,7 @@ JustLevelGuides.DefineDungeon({
     id = "hall-of-thanes",
     name = "The Hall of Thanes",
     aliases = { "hall of thanes", "hall", "thanes" },
+    faction = "Alliance",
     minLevel = 13,
     maxLevel = 18,
     areas = { 16919 },
