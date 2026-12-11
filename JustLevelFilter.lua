@@ -3511,6 +3511,11 @@ JustLevelFilter.SLICE_SPAWNS_CAP = 48
 -- burn most of the frame, so the cap is one completed cell. Mid-hop yield
 -- inside Travel can also stop before flight/boat finishes that cell.
 JustLevelFilter.SLICE_MATRIX_CAP = 1
+-- Cold nearest-flight-master lookups per resume while a matrix hop is open.
+-- Moss 1.0.56 still finished nearest×2 inside one cell at 20 ms (budget 4)
+-- on Silverpine→Sepulcher; one World/scan pair can own the slice, so the
+-- second nearest waits for the next frame with a warmer cache.
+JustLevelFilter.SLICE_NEAREST_CAP = 1
 
 JustLevelFilter.sliceLoad = JustLevelFilter.sliceLoad or {
     getAllIds = 0,
@@ -3554,6 +3559,7 @@ function JustLevelFilter.SliceLoadOver()
     local rawCap = tonumber(JustLevelFilter.SLICE_RAW_SPAWNS_CAP) or 1
     local spawnsCap = tonumber(JustLevelFilter.SLICE_SPAWNS_CAP) or 48
     local matrixCap = tonumber(JustLevelFilter.SLICE_MATRIX_CAP) or 1
+    local nearestCap = tonumber(JustLevelFilter.SLICE_NEAREST_CAP) or 1
     if (tonumber(load.giverStep) or 0) >= giverCap then
         return true
     end
@@ -3570,6 +3576,9 @@ function JustLevelFilter.SliceLoadOver()
         return true
     end
     if (tonumber(load.matrix) or 0) >= matrixCap then
+        return true
+    end
+    if (tonumber(load.nearest) or 0) >= nearestCap then
         return true
     end
     return false

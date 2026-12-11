@@ -559,6 +559,9 @@ JustLevelFilter.ResetSliceLoad()
 JustLevelFilter.NoteTickWork("matrix", JustLevelFilter.SLICE_MATRIX_CAP)
 check("slice load is over after the matrix cap", JustLevelFilter.SliceLoadOver() == true)
 JustLevelFilter.ResetSliceLoad()
+JustLevelFilter.NoteTickWork("nearest", JustLevelFilter.SLICE_NEAREST_CAP)
+check("slice load is over after the nearest cap", JustLevelFilter.SliceLoadOver() == true)
+JustLevelFilter.ResetSliceLoad()
 check("slice load is clear after reset", JustLevelFilter.SliceLoadOver() == false)
 check("a quiet slice omits the tick work line",
     string.find(JustLevelFilter.DebugReport({ ms = 1, note = "paused" }), "Last tick work:", 1, true) == nil)
@@ -614,6 +617,7 @@ check("slice load caps keep checking pickups near the frame budget",
     and filterText:find("JustLevelFilter.SLICE_YARDS_CAP = 2", 1, true) ~= nil
     and filterText:find("JustLevelFilter.SLICE_RAW_SPAWNS_CAP = 1", 1, true) ~= nil
     and filterText:find("JustLevelFilter.SLICE_MATRIX_CAP = 1", 1, true) ~= nil
+    and filterText:find("JustLevelFilter.SLICE_NEAREST_CAP = 1", 1, true) ~= nil
     and filterText:find("function JustLevelFilter.SliceLoadOver", 1, true) ~= nil
     and filterText:find("function JustLevelFilter.ResetSliceLoad", 1, true) ~= nil
     and dataTickText:find("JustLevelFilter.SliceLoadOver()", 1, true) ~= nil)
@@ -728,6 +732,9 @@ check("tick work lists matrix hop helpers",
     and filterText:find('add("flight", work.flight)', 1, true) ~= nil
     and filterText:find('add("boat", work.boat)', 1, true) ~= nil
     and filterText:find("JustLevelTravel.BeginHopSlice", 1, true) ~= nil)
+check("matrix hops cap cold nearest lookups per resume",
+    JustLevelFilter.SLICE_NEAREST_CAP == 1
+    and filterText:find("(tonumber(load.nearest) or 0) >= nearestCap", 1, true) ~= nil)
 
 local matrix = JustLevelFilter.TravelMatrix({
     { map = 1, x = 0, y = 0 },
