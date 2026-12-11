@@ -2109,6 +2109,11 @@ local function closeTab(id)
     if not removedAt then
         return
     end
+    -- Same pool as guide select (#233). Quiet the follow-up setGuide so
+    -- closing the active tab does not double-play.
+    if JustLevel and JustLevel.PlayGuideSelect then
+        JustLevel.PlayGuideSelect()
+    end
     local wasActive = db.guide == id
     db.tabs = kept
     if wasActive then
@@ -2123,7 +2128,7 @@ local function closeTab(id)
         return
     end
     if db.guide and onGuide then
-        onGuide(db.guide)
+        onGuide(db.guide, nil, true)
     elseif onChanged then
         onChanged()
     end
