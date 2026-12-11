@@ -967,6 +967,21 @@ local function copyMeta(meta)
     return copy
 end
 
+-- Strip finished quests from a step list before it is cached or painted.
+local function pruneStepList(steps)
+    if type(steps) ~= "table" or not (JustLevelData and JustLevelData.PruneFinishedQuests) then
+        return steps, false
+    end
+    local pruned, changed = JustLevelData.PruneFinishedQuests(steps)
+    if changed then
+        return pruned, true
+    end
+    return steps, false
+end
+
+local persistGuideViews
+local pruneGuideViews
+
 local function rememberGuide(steps, meta)
     if type(meta) ~= "table" or type(meta.guide) ~= "string" or meta.guide == "" then
         return
@@ -981,6 +996,7 @@ local function rememberGuide(steps, meta)
     if meta.routing and not steps[1] then
         return
     end
+    steps = pruneStepList(steps)
     local savedMeta = copyMeta(meta)
     -- Store the presentation, not the in-flight score flags. ShownRoute puts
     -- routing/scanning back on while a fresh Build is still running.
@@ -1009,11 +1025,49 @@ local function forgetGuideViews()
     guideView = {}
 end
 
-local function persistGuideViews()
+persistGuideViews = function()
     if not JustLevelDB or not JustLevelGuides.StoreSessionViews then
         return
     end
     JustLevelGuides.StoreSessionViews(JustLevelDB, guideView, sessionVersion())
+end
+
+-- Drop turned-in quests from every guide's presentation cache so switching
+-- tabs cannot resurrect a hand-in the player already finished.
+pruneGuideViews = function(questIds)
+    if type(questIds) ~= "table" or not questIds[1] then
+        return false
+    end
+    if not (JustLevelFilter and JustLevelFilter.DropQuestSteps) then
+        return false
+    end
+    local any = false
+    for guideId, saved in pairs(guideView) do
+        if type(saved) == "table" and type(saved.steps) == "table" then
+            local steps = saved.steps
+            local changed = false
+            for i = 1, #questIds do
+                local id = questIds[i]
+                local nextSteps, dropped = JustLevelFilter.DropQuestSteps(steps, id, "all")
+                if dropped then
+                    steps = nextSteps
+                    changed = true
+                end
+            end
+            if changed then
+                any = true
+                if steps[1] then
+                    saved.steps = copyStepList(steps)
+                else
+                    guideView[guideId] = nil
+                end
+            end
+        end
+    end
+    if any then
+        persistGuideViews()
+    end
+    return any
 end
 
 -- Pull this character's last-session views into memory. Version mismatch or
@@ -1024,6 +1078,23 @@ local function restoreGuideViews()
         return
     end
     guideView = JustLevelGuides.RestoreSessionViews(JustLevelDB, sessionVersion()) or {}
+    local dirty = false
+    for guideId, saved in pairs(guideView) do
+        if type(saved) == "table" and type(saved.steps) == "table" then
+            local pruned, changed = pruneStepList(saved.steps)
+            if changed then
+                dirty = true
+                if type(pruned) == "table" and pruned[1] then
+                    saved.steps = pruned
+                else
+                    guideView[guideId] = nil
+                end
+            end
+        end
+    end
+    if dirty then
+        persistGuideViews()
+    end
 end
 
 -- Paint the prior session's list for the open guide so the pane is not empty
@@ -1040,8 +1111,18 @@ local function warmLoadGuide()
     if type(saved.meta) ~= "table" or saved.meta.guide ~= id then
         return false
     end
+    local steps = pruneStepList(saved.steps)
+    if type(steps) ~= "table" or not steps[1] then
+        guideView[id] = nil
+        persistGuideViews()
+        return false
+    end
+    if steps ~= saved.steps then
+        saved.steps = copyStepList(steps)
+        persistGuideViews()
+    end
     restoringSession = true
-    JustLevel.steps = copyStepList(saved.steps)
+    JustLevel.steps = copyStepList(steps)
     JustLevel.meta = copyMeta(saved.meta)
     if JustLevelUI and JustLevelUI.Show then
         JustLevelUI.Show(JustLevel.steps, JustLevel.meta)
@@ -3430,25 +3511,50 @@ local function considerAutomationSoon(event)
     considerAutomation(event)
 end
 
--- One new quest per frame, so accepting a hub does not build every
--- objective list in the same hitch. The full route score stays queued.
-local function patchQuestPane()
+-- Drop finished turn-ins from the live pane and every cached guide view.
+-- Leveling still splices new accepts through PatchLog; other guides only prune.
+local function patchQuestPane(turnedInId)
+    local changed = false
+    turnedInId = tonumber(turnedInId)
+    if turnedInId and turnedInId > 0 and JustLevelGuides.NoteQuestCompleted then
+        JustLevelGuides.NoteQuestCompleted(turnedInId)
+    end
+    if type(JustLevel.steps) == "table" and JustLevelData and JustLevelData.PruneFinishedQuests then
+        local pruned, didPrune, droppedIds = JustLevelData.PruneFinishedQuests(JustLevel.steps)
+        if didPrune then
+            pushLogRoute(pruned)
+            pruneGuideViews(droppedIds)
+            changed = true
+        elseif turnedInId and turnedInId > 0 and JustLevelFilter and JustLevelFilter.DropQuestSteps then
+            local nextSteps, dropped = JustLevelFilter.DropQuestSteps(JustLevel.steps, turnedInId, "all")
+            if dropped then
+                pushLogRoute(nextSteps)
+                pruneGuideViews({ turnedInId })
+                changed = true
+            else
+                pruneGuideViews({ turnedInId })
+            end
+        end
+    elseif turnedInId and turnedInId > 0 then
+        pruneGuideViews({ turnedInId })
+    end
     if not JustLevelDB or JustLevelDB.guide ~= JustLevelGuides.DYNAMIC then
-        return false
+        return changed
     end
     if type(JustLevel.steps) ~= "table" or not (JustLevelData and JustLevelData.PatchLog) then
-        return false
+        return changed
     end
     local patched, more = JustLevelData.PatchLog(JustLevel.steps, routeSettings())
     if patched then
         -- The pane already shows this order. The map line follows it now.
         -- The queued score can still pick a better one.
         pushLogRoute(patched)
+        changed = true
     end
     if more and C_Timer and C_Timer.After then
         C_Timer.After(0, patchQuestPane)
     end
-    return patched and true or false
+    return changed
 end
 
 local function enqueueScore()
@@ -3740,7 +3846,9 @@ frame:SetScript("OnEvent", function(_, event, arg1)
     end
     if event == "QUEST_REMOVED" then
         local inside = noteInstancePause()
-        patchQuestPane()
+        -- arg1 is the quest id. Prune even inside an instance so a hand-in
+        -- does not sit on the pane until the next full scan.
+        patchQuestPane(arg1)
         if inside then
             return
         end
@@ -3749,9 +3857,10 @@ frame:SetScript("OnEvent", function(_, event, arg1)
     end
     if event == "QUEST_ACCEPTED" or event == "QUEST_TURNED_IN" then
         local inside = noteInstancePause()
-        -- The pane shows the new objectives now. The route score waits out
-        -- the hub handoff, then runs one slice at a time.
-        patchQuestPane()
+        -- The pane drops the hand-in (or shows new objectives) now. The route
+        -- score waits out the hub handoff, then runs one slice at a time.
+        -- QUEST_TURNED_IN passes the quest id so every guideView entry clears.
+        patchQuestPane(event == "QUEST_TURNED_IN" and arg1 or nil)
         if inside then
             return
         end

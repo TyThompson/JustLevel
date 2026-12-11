@@ -4486,6 +4486,58 @@ local function loggedStops(questId, name, level, ready, logIndex, origin, player
     return stops
 end
 
+-- Drop turned-in quests and in-log rows that left the quest log. Works for
+-- every guide so a dungeon or class pane does not wait on a full Build.
+-- Returns the kept steps, whether anything left, and the quest ids removed.
+function JustLevelData.PruneFinishedQuests(steps)
+    if type(steps) ~= "table" then
+        return steps, false, nil
+    end
+    local inLog = {}
+    eachLog(function(questId)
+        inLog[questId] = true
+    end)
+    local leaving = {}
+    local leaveMode = {}
+    local seenLeave = {}
+    for i = 1, #steps do
+        local step = steps[i]
+        local id = type(step) == "table" and step.questId or nil
+        if type(id) == "number" and not step.skipped and not seenLeave[id] then
+            local mode = nil
+            if isCompleted(id) then
+                mode = "all"
+            elseif step.inLog and not inLog[id] then
+                mode = "logged"
+            end
+            if mode then
+                seenLeave[id] = true
+                leaving[#leaving + 1] = id
+                leaveMode[id] = mode
+            end
+        end
+    end
+    if not leaving[1] then
+        return steps, false, nil
+    end
+    local current = steps
+    local changed = false
+    local droppedIds = {}
+    for i = 1, #leaving do
+        local id = leaving[i]
+        local nextSteps, dropped = JustLevelFilter.DropQuestSteps(current, id, leaveMode[id])
+        if dropped then
+            current = nextSteps
+            changed = true
+            droppedIds[#droppedIds + 1] = id
+        end
+    end
+    if not changed then
+        return steps, false, nil
+    end
+    return current, true, droppedIds
+end
+
 -- Put log changes on the list already showing. One new quest per call, so a
 -- hub of accepts is not built in a single frame. Drops are cheap and all go
 -- at once. Returns the new steps (or nil when nothing changed) and whether
@@ -4519,22 +4571,10 @@ function JustLevelData.PatchLog(steps, settings)
 
     local current = steps
     local changed = false
-    local leaving = {}
-    local seenLeave = {}
-    for i = 1, #current do
-        local step = current[i]
-        local id = type(step) == "table" and step.questId or nil
-        if type(id) == "number" and step.inLog and not step.skipped and not inLog[id] and not seenLeave[id] then
-            seenLeave[id] = true
-            leaving[#leaving + 1] = id
-        end
-    end
-    for i = 1, #leaving do
-        local nextSteps, dropped = JustLevelFilter.DropQuestSteps(current, leaving[i], "logged")
-        if dropped then
-            current = nextSteps
-            changed = true
-        end
+    local pruned, didPrune = JustLevelData.PruneFinishedQuests(current)
+    if didPrune then
+        current = pruned
+        changed = true
     end
 
     local function listed(questId)

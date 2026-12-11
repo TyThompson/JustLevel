@@ -753,9 +753,12 @@ end
 -- Quest-log reads are remembered until the log changes or the API function is
 -- replaced. Opening the guide list asks about every chain, and switching guides
 -- used to ask again on every click.
+-- `notedCompleted` survives ForgetQuestCache: QUEST_TURNED_IN can land before
+-- IsQuestFlaggedCompleted flips, and invalidateGuideData clears the soft cache.
 local completedCache
 local completedFn
 local completedGlobal
+local notedCompleted
 local questCacheStamp = 0
 
 function JustLevelGuides.ForgetQuestCache()
@@ -767,6 +770,28 @@ end
 
 function JustLevelGuides.QuestCacheStamp()
     return questCacheStamp
+end
+
+-- Remember a turn-in for this session so Build/prune do not resurrect it while
+-- the client flag catches up. ForgetQuestCache does not clear these.
+function JustLevelGuides.NoteQuestCompleted(questId)
+    questId = tonumber(questId)
+    if not questId or questId <= 0 then
+        return false
+    end
+    if not notedCompleted then
+        notedCompleted = {}
+    end
+    if notedCompleted[questId] then
+        return false
+    end
+    notedCompleted[questId] = true
+    if not completedCache then
+        completedCache = {}
+    end
+    completedCache[questId] = true
+    questCacheStamp = questCacheStamp + 1
+    return true
 end
 
 local function askCompleted(fn, questId)
@@ -784,6 +809,9 @@ end
 function JustLevelGuides.QuestCompleted(questId)
     if type(questId) ~= "number" then
         return false
+    end
+    if notedCompleted and notedCompleted[questId] then
+        return true
     end
     local fn = C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted or nil
     local globalFn = IsQuestFlaggedCompleted

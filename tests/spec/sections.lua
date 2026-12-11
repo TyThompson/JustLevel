@@ -720,6 +720,19 @@ check("the first completion read asks the log", JustLevelGuides.QuestCompleted(1
 check("a repeated completion read is remembered", JustLevelGuides.QuestCompleted(1) == true and reads == 1)
 JustLevelGuides.ForgetQuestCache()
 check("forgetting the completion cache asks again", JustLevelGuides.QuestCompleted(1) == true and reads == 2)
+JustLevelGuides.NoteQuestCompleted(9)
+reads = 0
+JustLevelGuides.ForgetQuestCache()
+check("a noted turn-in survives forgetting the soft cache",
+    JustLevelGuides.QuestCompleted(9) == true and reads == 0)
+C_QuestLog = {
+    IsQuestFlaggedCompleted = function()
+        reads = reads + 1
+        return false
+    end,
+}
+check("a noted turn-in wins over a late false flag",
+    JustLevelGuides.QuestCompleted(9) == true and reads == 0)
 C_QuestLog = nil
 
 check("share stays hidden when you are not in a group", JustLevelFilter.CanShareQuest(true, false) == false)
