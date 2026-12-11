@@ -1,11 +1,13 @@
 -- Flight paths for the leveling route.
 -- The catalog is the Forever taxi table (node id, map pin, faction).
--- Which of those this character already knows is not in that table. Classic
--- only answers while a flight master is open, so that answer is cached per
--- character the moment the taxi map says so. Nothing is assumed before then.
--- A druid-only node (Nighthaven) stays off every other class.
--- While that map is open, the hop that shortens the walk to the next step
--- is marked. A taxi already in the air keeps the score from the ground.
+-- Which of those this character already knows is not in that table. An open
+-- flight master is the full answer (CURRENT / REACHABLE / DISTANT), and that
+-- is cached per character. Forever also exposes GetTaxiNodesForMap with
+-- isUndiscovered, so login and the first route can mark already-learned
+-- roosts without waiting for the taxi UI. A druid-only node (Nighthaven)
+-- stays off every other class. While the taxi map is open, the hop that
+-- shortens the walk to the next step is marked. A taxi already in the air
+-- keeps the score from the ground.
 
 JustLevelFlights = JustLevelFlights or {}
 
@@ -725,6 +727,74 @@ function JustLevelFlights.ObserveOpen()
     return changed
 end
 
+-- Maps that carry a catalog roost. HydrateKnown walks each once.
+local function catalogMaps()
+    local maps, list = {}, {}
+    for i = 1, #NODES do
+        local map = NODES[i].map
+        if type(map) == "number" and not maps[map] then
+            maps[map] = true
+            list[#list + 1] = map
+        end
+    end
+    return list
+end
+
+-- Known roosts from world-map taxi pins (no open flight master). Only adds
+-- discovered nodes; never clears. Clearing still needs an open taxi map.
+-- False when the client had nothing new, or GetTaxiNodesForMap is missing.
+local mapsHydrated = false
+
+function JustLevelFlights.ForgetMapHydration()
+    mapsHydrated = false
+end
+
+function JustLevelFlights.HydrateKnown()
+    if not (C_TaxiMap and type(C_TaxiMap.GetTaxiNodesForMap) == "function") then
+        return false
+    end
+    -- API exists; do not probe again from Detours this session.
+    mapsHydrated = true
+    local seen, seenId, seenName = {}, {}, {}
+    local maps = catalogMaps()
+    for m = 1, #maps do
+        local ok, nodes = pcall(C_TaxiMap.GetTaxiNodesForMap, maps[m])
+        if ok and type(nodes) == "table" then
+            for i = 1, #nodes do
+                local node = nodes[i]
+                if type(node) == "table" and node.isUndiscovered == false then
+                    local id = tonumber(node.nodeID or node.nodeId)
+                    local name = type(node.name) == "string" and node.name or nil
+                    local norm = name and JustLevelFlights.NormalizeName(name) or ""
+                    local skip = (id and id > 0 and seenId[id])
+                        or (norm ~= "" and seenName[norm])
+                    if not skip and ((id and id > 0) or norm ~= "") then
+                        if id and id > 0 then
+                            seenId[id] = true
+                        end
+                        if norm ~= "" then
+                            seenName[norm] = true
+                        end
+                        seen[#seen + 1] = {
+                            id = id,
+                            name = name,
+                            kind = "REACHABLE",
+                        }
+                    end
+                end
+            end
+        end
+    end
+    if #seen == 0 then
+        return false
+    end
+    local updated, changed = JustLevelFlights.Remember(JustLevelFlights.Saved(), seen)
+    if changed then
+        JustLevelFlights.Store(updated)
+    end
+    return changed
+end
+
 -- Unlearned flight paths near the player or the route. The leveling guide
 -- splices these where the extra walk stays under DETOUR_SECONDS.
 function JustLevelFlights.Detours(faction, class, origin, path)
@@ -736,6 +806,11 @@ function JustLevelFlights.Detours(faction, class, origin, path)
         if ok and inside then
             return {}
         end
+    end
+    -- First route after login must see roosts already on the map pins, not
+    -- only those remembered from a prior open taxi master.
+    if not mapsHydrated then
+        JustLevelFlights.HydrateKnown()
     end
     local unknown = JustLevelFlights.Unknown(faction, class, JustLevelFlights.Saved())
     return JustLevelFlights.CloseEnough(unknown, origin, path)
