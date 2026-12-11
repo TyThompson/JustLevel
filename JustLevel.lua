@@ -929,7 +929,9 @@ end
 
 -- The last list each guide showed. Switching away while Leveling is still
 -- scoring, or while its cache key no longer matches, would otherwise paint
--- the dungeon or profession list in Leveling's place.
+-- the dungeon or profession list in Leveling's place. Inside an instance,
+-- dungeon Build yields (#226); this cache restores a guide you already saw
+-- until its fresh scan finishes.
 local guideView = {}
 
 local function copyStepList(steps)
@@ -968,10 +970,22 @@ local function rememberGuide(steps, meta)
     if meta.routing and not steps[1] then
         return
     end
+    local savedMeta = copyMeta(meta)
+    -- Store the presentation, not the in-flight score flags. ShownRoute puts
+    -- routing/scanning back on while a fresh Build is still running.
+    savedMeta.routing = nil
+    savedMeta.scanning = nil
+    savedMeta.scanNote = nil
     guideView[meta.guide] = {
         steps = copyStepList(steps),
-        meta = copyMeta(meta),
+        meta = savedMeta,
     }
+end
+
+-- Drop every saved presentation. Logout must not leave another character's
+-- steps under the same guide id.
+local function forgetGuideViews()
+    guideView = {}
 end
 
 -- The pane tick calls this so a kill or collect camp you walk into leads,
@@ -1012,6 +1026,7 @@ local function pushLogRoute(steps)
         orderFront(steps)
     end
     JustLevel.steps = steps
+    rememberGuide(steps, meta)
     if JustLevelUI and JustLevelUI.Show then
         JustLevelUI.Show(steps, meta)
     end
@@ -1138,6 +1153,9 @@ runPublish = function()
             JustLevel.steps = steps
             JustLevel.meta = meta
             job.listed = true
+            -- Remember as soon as the list is published so switching guides
+            -- inside an instance can restore it while the next Build yields.
+            rememberGuide(steps, meta)
         end
         local nextRow = JustLevelUI.Show(steps, meta, job.index, stop)
         if type(nextRow) == "number" then
@@ -1291,7 +1309,17 @@ function JustLevel.Rebuild()
         if not unchanged and JustLevelUI and JustLevelUI.Show then
             JustLevelUI.Show(shownSteps, shownMeta)
         end
-        if JustLevel.RoutingPaused() or JustLevel.HubPaused() then
+        if JustLevel.HubPaused() then
+            if JustLevelData.Invalidate then
+                JustLevelData.Invalidate()
+            end
+            sayRecalc(started, "paused", label)
+            return
+        end
+        -- Inside an instance the pathing addon stays quiet, but dungeon Build
+        -- still needs its coroutine slices. Invalidating here after #226 dropped
+        -- the job on the first yield and left "Nothing to do" until logout.
+        if JustLevel.RoutingPaused() and not (meta and meta.scanning) then
             if JustLevelData.Invalidate then
                 JustLevelData.Invalidate()
             end
@@ -1912,6 +1940,7 @@ local function advanceFinishedSteps()
     if meta and meta.guide == JustLevelGuides.DYNAMIC then
         orderFront(kept)
     end
+    rememberGuide(kept, meta)
     if JustLevelUI and JustLevelUI.Show then
         JustLevelUI.Show(kept, meta)
     end
@@ -3329,6 +3358,7 @@ end
 local frame = CreateFrame("Frame")
 frame:RegisterEvent("ADDON_LOADED")
 frame:RegisterEvent("PLAYER_LOGIN")
+frame:RegisterEvent("PLAYER_LOGOUT")
 frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 frame:RegisterEvent("QUEST_ACCEPTED")
 frame:RegisterEvent("QUEST_REMOVED")
@@ -3457,6 +3487,10 @@ frame:SetScript("OnEvent", function(_, event, arg1)
             hookQuestie()
             JustLevel.Refresh()
         end
+        return
+    end
+    if event == "PLAYER_LOGOUT" then
+        forgetGuideViews()
         return
     end
     if event == "PLAYER_LOGIN" or event == "PLAYER_ENTERING_WORLD" then
