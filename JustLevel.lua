@@ -967,20 +967,32 @@ local function copyMeta(meta)
     return copy
 end
 
--- Strip finished quests from a step list before it is cached or painted.
+-- Strip finished quests and learned flight paths before a list is cached or painted.
 local function pruneStepList(steps)
-    if type(steps) ~= "table" or not (JustLevelData and JustLevelData.PruneFinishedQuests) then
+    if type(steps) ~= "table" or not JustLevelData then
         return steps, false
     end
-    local pruned, changed = JustLevelData.PruneFinishedQuests(steps)
-    if changed then
-        return pruned, true
+    local changed = false
+    if JustLevelData.PruneFinishedQuests then
+        local pruned, did = JustLevelData.PruneFinishedQuests(steps)
+        if did then
+            steps = pruned
+            changed = true
+        end
     end
-    return steps, false
+    if JustLevelData.PruneKnownFlights then
+        local pruned, did = JustLevelData.PruneKnownFlights(steps)
+        if did then
+            steps = pruned
+            changed = true
+        end
+    end
+    return steps, changed
 end
 
 local persistGuideViews
 local pruneGuideViews
+local pruneFlightGuideViews
 
 local function rememberGuide(steps, meta)
     if type(meta) ~= "table" or type(meta.guide) ~= "string" or meta.guide == "" then
@@ -1049,6 +1061,44 @@ pruneGuideViews = function(questIds)
             for i = 1, #questIds do
                 local id = questIds[i]
                 local nextSteps, dropped = JustLevelFilter.DropQuestSteps(steps, id, "all")
+                if dropped then
+                    steps = nextSteps
+                    changed = true
+                end
+            end
+            if changed then
+                any = true
+                if steps[1] then
+                    saved.steps = copyStepList(steps)
+                else
+                    guideView[guideId] = nil
+                end
+            end
+        end
+    end
+    if any then
+        persistGuideViews()
+    end
+    return any
+end
+
+-- Drop learned flight paths from every guide's presentation cache so a tab
+-- switch or warm restore cannot resurrect "get the flight path".
+pruneFlightGuideViews = function(flightIds)
+    if type(flightIds) ~= "table" or not flightIds[1] then
+        return false
+    end
+    if not (JustLevelFilter and JustLevelFilter.DropFlightSteps) then
+        return false
+    end
+    local any = false
+    for guideId, saved in pairs(guideView) do
+        if type(saved) == "table" and type(saved.steps) == "table" then
+            local steps = saved.steps
+            local changed = false
+            for i = 1, #flightIds do
+                local id = flightIds[i]
+                local nextSteps, dropped = JustLevelFilter.DropFlightSteps(steps, id)
                 if dropped then
                     steps = nextSteps
                     changed = true
@@ -3511,6 +3561,22 @@ local function considerAutomationSoon(event)
     considerAutomation(event)
 end
 
+-- Drop learned flight-path detours from the live pane and every cached guide
+-- view the moment the taxi map records them. A full Refresh still runs when
+-- the map closes so the scored route can rebuild without that stop.
+local function patchFlightPane()
+    if type(JustLevel.steps) ~= "table" or not (JustLevelData and JustLevelData.PruneKnownFlights) then
+        return false
+    end
+    local pruned, didPrune, droppedIds = JustLevelData.PruneKnownFlights(JustLevel.steps)
+    if not didPrune then
+        return false
+    end
+    pushLogRoute(pruned)
+    pruneFlightGuideViews(droppedIds)
+    return true
+end
+
 -- Drop finished turn-ins from the live pane and every cached guide view.
 -- Leveling still splices new accepts through PatchLog; other guides only prune.
 local function patchQuestPane(turnedInId)
@@ -3602,18 +3668,27 @@ frame:RegisterEvent("TRAIT_CONFIG_UPDATED")
 
 local function learnFlights()
     if not (JustLevelFlights and JustLevelFlights.ObserveOpen) then
-        return
+        return false
     end
-    if JustLevelFlights.ObserveOpen() then
-        flightsDirty = true
+    if not JustLevelFlights.ObserveOpen() then
+        return false
     end
+    flightsDirty = true
+    -- Known roosts are already in the character cache. Clear the recommend
+    -- step from the pane and warm views now; do not wait for TAXIMAP_CLOSED.
+    if JustLevelData and JustLevelData.DropBuiltGuides then
+        JustLevelData.DropBuiltGuides()
+    end
+    patchFlightPane()
+    return true
 end
 
 frame:SetScript("OnEvent", function(_, event, arg1)
     if event == "TAXIMAP_OPENED" then
         -- The node list is filled in this same event. Read now, and once more
         -- after the client finishes laying the map out. The suggested hop is
-        -- marked the same way, once the pins exist.
+        -- marked the same way, once the pins exist. Newly learned paths leave
+        -- the recommend-grab step on the first successful read.
         local function paintFlight()
             learnFlights()
             if JustLevelFlights and JustLevelFlights.PaintSuggestion then
@@ -3631,6 +3706,9 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         if JustLevelFlights and JustLevelFlights.ClearSuggestion then
             JustLevelFlights.ClearSuggestion()
         end
+        -- One more observe in case the last pin settled after OPENED. Then
+        -- rebuild the scored route without the learned roosts.
+        learnFlights()
         if flightsDirty then
             flightsDirty = false
             if JustLevelData and JustLevelData.DropBuiltGuides then

@@ -4512,6 +4512,70 @@ local function loggedStops(questId, name, level, ready, logIndex, origin, player
     return stops
 end
 
+-- Drop "get the flight path" rows this character already knows. The taxi map
+-- caches known roosts the moment it opens; the live pane should not wait for
+-- a full Build or for TAXIMAP_CLOSED.
+-- Returns the kept steps, whether anything left, and the flight node ids removed.
+function JustLevelData.PruneKnownFlights(steps, cache)
+    if type(steps) ~= "table" then
+        return steps, false, nil
+    end
+    if not (JustLevelFlights and JustLevelFlights.Known) then
+        return steps, false, nil
+    end
+    if type(cache) ~= "table" then
+        cache = JustLevelFlights.Saved and JustLevelFlights.Saved() or {}
+    end
+    local namesById = {}
+    if JustLevelFlights.Nodes then
+        local nodes = JustLevelFlights.Nodes()
+        for i = 1, #nodes do
+            local node = nodes[i]
+            if type(node) == "table" and node.id then
+                namesById[node.id] = node.name
+            end
+        end
+    end
+    local leaving = {}
+    local seen = {}
+    for i = 1, #steps do
+        local step = steps[i]
+        if type(step) == "table" and step.kind == "flight" and not step.skipped then
+            local id = tonumber(step.flightNode)
+            if not id and type(step.key) == "string" then
+                id = tonumber(step.key:match("^flight:(%d+)$"))
+            end
+            if id and id > 0 and not seen[id]
+                and JustLevelFlights.Known(cache, id, namesById[id]) then
+                seen[id] = true
+                leaving[#leaving + 1] = id
+            end
+        end
+    end
+    if not leaving[1] then
+        return steps, false, nil
+    end
+    if not (JustLevelFilter and JustLevelFilter.DropFlightSteps) then
+        return steps, false, nil
+    end
+    local current = steps
+    local changed = false
+    local droppedIds = {}
+    for i = 1, #leaving do
+        local id = leaving[i]
+        local nextSteps, dropped = JustLevelFilter.DropFlightSteps(current, id)
+        if dropped then
+            current = nextSteps
+            changed = true
+            droppedIds[#droppedIds + 1] = id
+        end
+    end
+    if not changed then
+        return steps, false, nil
+    end
+    return current, true, droppedIds
+end
+
 -- Drop turned-in quests and in-log rows that left the quest log. Works for
 -- every guide so a dungeon or class pane does not wait on a full Build.
 -- Returns the kept steps, whether anything left, and the quest ids removed.
