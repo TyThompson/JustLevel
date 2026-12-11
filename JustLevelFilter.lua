@@ -3457,6 +3457,7 @@ JustLevelFilter.tickWork = JustLevelFilter.tickWork or {
     giverStep = 0,
     closest = 0,
     yards = 0,
+    rawSpawns = 0,
     spawns = 0,
 }
 
@@ -3466,10 +3467,15 @@ JustLevelFilter.tickWork = JustLevelFilter.tickWork or {
 -- ClosestPlace×1 at 13.4 ms under "reading the quest log" — two giver
 -- expands per resume after a cold Travel.World cache. One giver and one
 -- ClosestPlace per slice, plus a yards cap, keep that note near 4 ms.
+-- Yarrow 1.0.45 then showed only spawns×1 at 15.1 ms under "checking
+-- pickups" on Ragefire: one cold Questie npc.spawns (raw table fetch),
+-- billed after the call as a pin counter. Cap raw fetches separately
+-- from pin expands so the dump names the real work.
 -- Yield when any of these is hit, then reset.
 JustLevelFilter.SLICE_GIVER_CAP = 1
 JustLevelFilter.SLICE_CLOSEST_CAP = 1
 JustLevelFilter.SLICE_YARDS_CAP = 2
+JustLevelFilter.SLICE_RAW_SPAWNS_CAP = 1
 JustLevelFilter.SLICE_SPAWNS_CAP = 48
 -- Travel-matrix cells per StepBestPath resume. One cross-zone hop can spend
 -- most of the frame; capping keeps "still running (matrix)" near 4 ms even
@@ -3481,6 +3487,7 @@ JustLevelFilter.sliceLoad = JustLevelFilter.sliceLoad or {
     giverStep = 0,
     closest = 0,
     yards = 0,
+    rawSpawns = 0,
     spawns = 0,
     matrix = 0,
 }
@@ -3495,6 +3502,7 @@ function JustLevelFilter.ResetSliceLoad()
     load.giverStep = 0
     load.closest = 0
     load.yards = 0
+    load.rawSpawns = 0
     load.spawns = 0
     load.matrix = 0
 end
@@ -3507,6 +3515,7 @@ function JustLevelFilter.SliceLoadOver()
     local giverCap = tonumber(JustLevelFilter.SLICE_GIVER_CAP) or 1
     local closestCap = tonumber(JustLevelFilter.SLICE_CLOSEST_CAP) or 1
     local yardsCap = tonumber(JustLevelFilter.SLICE_YARDS_CAP) or 2
+    local rawCap = tonumber(JustLevelFilter.SLICE_RAW_SPAWNS_CAP) or 1
     local spawnsCap = tonumber(JustLevelFilter.SLICE_SPAWNS_CAP) or 48
     local matrixCap = tonumber(JustLevelFilter.SLICE_MATRIX_CAP) or 4
     if (tonumber(load.giverStep) or 0) >= giverCap then
@@ -3516,6 +3525,9 @@ function JustLevelFilter.SliceLoadOver()
         return true
     end
     if (tonumber(load.yards) or 0) >= yardsCap then
+        return true
+    end
+    if (tonumber(load.rawSpawns) or 0) >= rawCap then
         return true
     end
     if (tonumber(load.spawns) or 0) >= spawnsCap then
@@ -3538,6 +3550,7 @@ function JustLevelFilter.BeginTickWork()
     work.giverStep = 0
     work.closest = 0
     work.yards = 0
+    work.rawSpawns = 0
     work.spawns = 0
     work.matrix = 0
 end
@@ -3552,6 +3565,7 @@ function JustLevelFilter.EndTickWork()
     work.giverStep = 0
     work.closest = 0
     work.yards = 0
+    work.rawSpawns = 0
     work.spawns = 0
     work.matrix = 0
 end
@@ -3579,7 +3593,7 @@ function JustLevelFilter.NoteTickWork(field, n)
     end
 end
 
--- "Last tick work: GetAllIds×1, giverStep×3, ClosestPlace×8, yards×2, spawns×120"
+-- "Last tick work: GetAllIds×1, giverStep×3, ClosestPlace×8, yards×2, rawSpawns×1, spawns×120"
 -- Zero counters stay off the line so a quiet slice does not pad the dump.
 function JustLevelFilter.TickWorkLine(work)
     if type(work) ~= "table" then
@@ -3599,6 +3613,7 @@ function JustLevelFilter.TickWorkLine(work)
     add("giverStep", work.giverStep)
     add("ClosestPlace", work.closest)
     add("yards", work.yards)
+    add("rawSpawns", work.rawSpawns)
     add("spawns", work.spawns)
     add("matrix", work.matrix)
     if #parts == 0 then

@@ -774,6 +774,62 @@ local function closestPlace(list, origin, onStep)
     return JustLevelFilter.ClosestPlace(list, origin, onStep)
 end
 
+-- Cold Questie npc/object.spawns table. Shared by SpawnsFor (pickup pins) and
+-- workZones (dungeon claims) so a Ragefire keep scan reuses the same decode.
+-- Notes rawSpawns and ticks before the Questie call so SLICE_RAW_SPAWNS_CAP
+-- can end the slice before another 15 ms table fetch (Yarrow 1.0.45 dump
+-- showed only spawns×1 under "checking pickups" because the pin counter
+-- was billed after the expensive call).
+function JustLevelData.RawSpawns(kind, id, onStep)
+    if type(id) ~= "number" or id <= 0 then
+        return nil
+    end
+    if kind ~= "npc" and kind ~= "object" then
+        return nil
+    end
+    local rawRoot = JustLevelData.spawnRawMemo
+    if not rawRoot then
+        rawRoot = { npc = {}, object = {} }
+        JustLevelData.spawnRawMemo = rawRoot
+    end
+    local rawMemo = rawRoot[kind]
+    if not rawMemo then
+        rawMemo = {}
+        rawRoot[kind] = rawMemo
+    end
+    local raw = rawMemo[id]
+    if raw ~= nil then
+        if type(onStep) == "function" then
+            onStep()
+        end
+        if raw == false then
+            return nil
+        end
+        return raw
+    end
+    -- Yield first when the slice is already on budget (prior giver/pin work).
+    -- Note immediately before Questie so the dump that pays for the decode
+    -- lists rawSpawns×1 — not a bare spawns×1 billed after the call
+    -- (Yarrow 1.0.45). Tick after so SLICE_RAW_SPAWNS_CAP ends the resume
+    -- before another cold table fetch.
+    if type(onStep) == "function" then
+        onStep()
+    end
+    JustLevelFilter.NoteTickWork("rawSpawns", 1)
+    if kind == "npc" then
+        local npc = dbNpc()
+        raw = npc and call(npc.spawns, id)
+    else
+        local object = dbObject()
+        raw = object and call(object.spawns, id)
+    end
+    rawMemo[id] = raw or false
+    if type(onStep) == "function" then
+        onStep()
+    end
+    return raw
+end
+
 -- Cached Questie spawn expansion. Decoding the same NPC for every nearby
 -- pickup was the remaining placing-pickups hitch after per-candidate ticks.
 -- Hung on JustLevelData so this file stays under Lua 5.1's 200 locals.
@@ -823,35 +879,7 @@ function JustLevelData.SpawnsFor(kind, id, onStep, origin)
             return localCached
         end
     end
-    local rawRoot = JustLevelData.spawnRawMemo
-    if not rawRoot then
-        rawRoot = { npc = {}, object = {} }
-        JustLevelData.spawnRawMemo = rawRoot
-    end
-    local rawMemo = rawRoot[kind]
-    if not rawMemo then
-        rawMemo = {}
-        rawRoot[kind] = rawMemo
-    end
-    if type(onStep) == "function" then
-        onStep()
-    end
-    local raw = rawMemo[id]
-    if raw == nil then
-        if kind == "npc" then
-            local npc = dbNpc()
-            raw = npc and call(npc.spawns, id)
-        else
-            local object = dbObject()
-            raw = object and call(object.spawns, id)
-        end
-        rawMemo[id] = raw or false
-        if type(onStep) == "function" then
-            onStep()
-        end
-    elseif raw == false then
-        raw = nil
-    end
+    local raw = JustLevelData.RawSpawns(kind, id, onStep)
     local prefer
     if originMap and JustLevelFilter.MapLine then
         -- Bandarion Keep and other nested micros need the whole line up to the
@@ -3237,8 +3265,9 @@ end
 -- Areas where the quest is completed: objective spawns, the trigger, and the
 -- turn-in. Parents are included so a subzone still claims the instance. The
 -- starter's own drop is not work; that lives on the drop list.
--- `onStep` yields after each spawn read so dungeon pickups (keep → addNpc)
--- cannot stack a cold Questie decode past the script limit in one frame.
+-- `onStep` yields through RawSpawns so dungeon pickups (keep → addNpc) cannot
+-- stack cold Questie decodes past the frame budget. Shared spawnRawMemo means
+-- a pickup expand and a dungeon claim share one decode per NPC.
 local function workZones(questId, onStep)
     local cached = workCache[questId]
     if cached ~= nil then
@@ -3266,8 +3295,6 @@ local function workZones(questId, onStep)
         end
     end
     local buckets = bucketsFor(questId)
-    local npc = dbNpc()
-    local object = dbObject()
     local item = dbItem()
     local function step()
         if type(onStep) == "function" then
@@ -3275,13 +3302,11 @@ local function workZones(questId, onStep)
         end
     end
     local function addNpc(npcId)
-        rememberSpawns(npc and call(npc.spawns, npcId))
-        JustLevelFilter.NoteTickWork("spawns", 1)
+        rememberSpawns(JustLevelData.RawSpawns("npc", npcId, onStep))
         step()
     end
     local function addObject(objectId)
-        rememberSpawns(object and call(object.spawns, objectId))
-        JustLevelFilter.NoteTickWork("spawns", 1)
+        rememberSpawns(JustLevelData.RawSpawns("object", objectId, onStep))
         step()
     end
     for i = 1, #buckets.monster do

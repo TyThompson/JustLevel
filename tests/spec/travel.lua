@@ -505,6 +505,7 @@ local function checkPublishYield()
         and JustLevelFilter.SLICE_GIVER_CAP == 1
         and JustLevelFilter.SLICE_CLOSEST_CAP == 1
         and JustLevelFilter.SLICE_YARDS_CAP == 2
+        and JustLevelFilter.SLICE_RAW_SPAWNS_CAP == 1
         and JustLevelFilter.SLICE_SPAWNS_CAP == 48)
     check("giverStep ticks again after noting so the giver cap yields before the expand",
         dataText:find("note this expand, then tick again so a one-giver", 1, true) ~= nil
@@ -604,9 +605,17 @@ local function checkPublishYield()
                 and dataText:find("local function workZones(questId, onStep)", 1, true) ~= nil
                 and dataText:find("local function discoverPickups(dungeon, settings, playerLevel, set, onStep)", 1, true) ~= nil
                 and dataText:find("claimsDungeon(questId, dungeon, onStep)", 1, true) ~= nil
-                and dataText:find("JustLevelFilter.NoteTickWork(\"spawns\", 1)", 1, true) ~= nil
+                and dataText:find("function JustLevelData.RawSpawns", 1, true) ~= nil
+                and dataText:find("JustLevelData.RawSpawns(\"npc\", npcId, onStep)", 1, true) ~= nil
+                and dataText:find("JustLevelFilter.NoteTickWork(\"rawSpawns\", 1)", 1, true) ~= nil
                 and dataText:find("function JustLevelData.dungeonGuide.pickups(dungeon, settings, origin, playerLevel, onStep)", 1, true) ~= nil
         end)())
+    check("raw Questie spawn fetches share one memo and yield before another",
+        dataText:find("function JustLevelData.RawSpawns(kind, id, onStep)", 1, true) ~= nil
+        and dataText:find("SLICE_RAW_SPAWNS_CAP", 1, true) ~= nil
+        and dataText:find("JustLevelData.RawSpawns(kind, id, onStep)", 1, true) ~= nil
+        and filterText:find("JustLevelFilter.SLICE_RAW_SPAWNS_CAP = 1", 1, true) ~= nil
+        and filterText:find('add("rawSpawns", work.rawSpawns)', 1, true) ~= nil)
     check("a finished dungeon scan publishes without the beam",
         dataText:find('if job.phase == "dungeon-done" then', 1, true) ~= nil
         and dataText:find("return finishGuide(key, steps, meta)", 1, true) ~= nil
