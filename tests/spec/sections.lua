@@ -555,8 +555,19 @@ do
     local rebuildAt = setGuideBody and setGuideBody:find("JustLevel.Refresh(true)", 1, true)
     local clearAt = setGuideBody and setGuideBody:find("routeKey = nil", 1, true)
     local appliedAt = skipMainText:find("local appliedGuide", 1, true)
+    local soundAt = setGuideBody and setGuideBody:find("playGuideSelect()", 1, true)
+    local soundTableAt = skipMainText:find("GUIDE_SELECT_SOUNDS", 1, true)
+    local soundPathAt = skipMainText:find(
+        "Interface\\\\AddOns\\\\JustLevel\\\\Sounds\\\\ui_herocard_hover.ogg",
+        1,
+        true
+    )
     check("selecting the open guide returns before a rebuild",
         appliedAt and earlyAt and rebuildAt and clearAt and earlyAt < clearAt and earlyAt < rebuildAt)
+    check("guide select plays a sound after the same-guide early-out",
+        earlyAt and soundAt and earlyAt < soundAt and soundAt < clearAt)
+    check("guide select sounds are registered as addon Sound paths",
+        soundTableAt and soundPathAt)
 end
 local uiSkip = io.open("JustLevelUI.lua", "r")
 local uiSkipText = uiSkip:read("*a")

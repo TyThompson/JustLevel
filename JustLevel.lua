@@ -2591,6 +2591,30 @@ local GUIDE_ALIAS = {
 -- calling onGuide, so matching db.guide alone is not enough to skip a rebuild.
 local appliedGuide
 
+-- Random UI clips for a real guide switch. Paths are addon-relative for
+-- PlaySoundFile; new files need a full client restart, not only /reload.
+local GUIDE_SELECT_SOUNDS = {
+    "Interface\\AddOns\\JustLevel\\Sounds\\ui_herocard_hover.ogg",
+    "Interface\\AddOns\\JustLevel\\Sounds\\ui_herocard_hover_01.ogg",
+    "Interface\\AddOns\\JustLevel\\Sounds\\ui_herocard_hover_02.ogg",
+    "Interface\\AddOns\\JustLevel\\Sounds\\ui_herocard_hover_03.ogg",
+    "Interface\\AddOns\\JustLevel\\Sounds\\ui_herocard_hover_04.ogg",
+    "Interface\\AddOns\\JustLevel\\Sounds\\ui_herocard_hover_05.ogg",
+    "Interface\\AddOns\\JustLevel\\Sounds\\ui_herocard_hover_06.ogg",
+    "Interface\\AddOns\\JustLevel\\Sounds\\ui_herocard_hover_07.ogg",
+}
+
+local function playGuideSelect()
+    if not PlaySoundFile then
+        return
+    end
+    local n = #GUIDE_SELECT_SOUNDS
+    if n < 1 then
+        return
+    end
+    PlaySoundFile(GUIDE_SELECT_SOUNDS[math.random(1, n)], "SFX")
+end
+
 -- Selecting the guide that is already open must not clear the route or force
 -- a rebuild. Pass force to rebuild the same guide on purpose.
 local function setGuide(id, force)
@@ -2605,6 +2629,7 @@ local function setGuide(id, force)
     if not force and appliedGuide == id and JustLevelDB and JustLevelDB.guide == id then
         return
     end
+    playGuideSelect()
     local tabs = JustLevelDB.tabs
     if type(tabs) ~= "table" then
         tabs = {}
