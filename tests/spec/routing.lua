@@ -514,16 +514,22 @@ JustLevelFilter.NoteTickWork("closest", 4)
 JustLevelFilter.NoteTickWork("yards", 2)
 JustLevelFilter.NoteTickWork("rawSpawns", 1)
 JustLevelFilter.NoteTickWork("spawns", 9)
-JustLevelFilter.NoteTickWork("matrix", 3)
+JustLevelFilter.NoteTickWork("matrix", 1)
+JustLevelFilter.NoteTickWork("nearest", 2)
+JustLevelFilter.NoteTickWork("flight", 1)
+JustLevelFilter.NoteTickWork("boat", 1)
 check("tick work names the hot helpers",
-    JustLevelFilter.TickWorkLine() == "Last tick work: GetAllIds×1, giverStep×2, ClosestPlace×4, yards×2, rawSpawns×1, spawns×9, matrix×3")
+    JustLevelFilter.TickWorkLine() == "Last tick work: GetAllIds×1, giverStep×2, ClosestPlace×4, yards×2, rawSpawns×1, spawns×9, matrix×1, nearest×2, flight×1, boat×1")
 check("slice load tracks helpers with debug off or on",
     JustLevelFilter.sliceLoad.giverStep == 2
     and JustLevelFilter.sliceLoad.closest == 4
     and JustLevelFilter.sliceLoad.yards == 2
     and JustLevelFilter.sliceLoad.rawSpawns == 1
     and JustLevelFilter.sliceLoad.spawns == 9
-    and JustLevelFilter.sliceLoad.matrix == 3)
+    and JustLevelFilter.sliceLoad.matrix == 1
+    and JustLevelFilter.sliceLoad.nearest == 2
+    and JustLevelFilter.sliceLoad.flight == 1
+    and JustLevelFilter.sliceLoad.boat == 1)
 JustLevelFilter.EndTickWork()
 check("tick work stays quiet while counters are off", JustLevelFilter.TickWorkLine() == nil)
 JustLevelFilter.ResetSliceLoad()
@@ -599,7 +605,7 @@ check("slice load caps keep checking pickups near the frame budget",
     and filterText:find("JustLevelFilter.SLICE_CLOSEST_CAP = 1", 1, true) ~= nil
     and filterText:find("JustLevelFilter.SLICE_YARDS_CAP = 2", 1, true) ~= nil
     and filterText:find("JustLevelFilter.SLICE_RAW_SPAWNS_CAP = 1", 1, true) ~= nil
-    and filterText:find("JustLevelFilter.SLICE_MATRIX_CAP = 4", 1, true) ~= nil
+    and filterText:find("JustLevelFilter.SLICE_MATRIX_CAP = 1", 1, true) ~= nil
     and filterText:find("function JustLevelFilter.SliceLoadOver", 1, true) ~= nil
     and filterText:find("function JustLevelFilter.ResetSliceLoad", 1, true) ~= nil
     and dataTickText:find("JustLevelFilter.SliceLoadOver()", 1, true) ~= nil)
@@ -640,7 +646,7 @@ check("the budgeted search finishes", pacedDone == true and pacedGuard > 0)
 check("the budgeted order matches the full search",
     pacedPath and pacedPath[1] == beamPath[1] and #pacedPath == #beamPath)
 
-check("matrix fills stop at the slice cell cap", JustLevelFilter.SLICE_MATRIX_CAP == 4)
+check("matrix fills stop at the slice cell cap", JustLevelFilter.SLICE_MATRIX_CAP == 1)
 JustLevelFilter.ResetSliceLoad()
 local capped = JustLevelFilter.StartBestPath(beside, camp, alongX)
 local beforeFill = capped.fillAt
@@ -667,6 +673,53 @@ check("a shared over-budget clock starts no matrix cells",
     sharedDone == false
     and shared.phase == "matrix"
     and shared.fillAt == sharedBefore)
+-- Mid-hop yield: a travel fn that honors BeginHopSlice stops before the cell
+-- is written, so fillsAt stays put for the next resume. Travel loads later in
+-- the suite; stub the hop-slice hooks routing already expects.
+JustLevelFilter.ResetSliceLoad()
+JustLevelTravel = JustLevelTravel or {}
+function JustLevelTravel.BeginHopSlice(shouldStop)
+    JustLevelTravel._hopShouldStop = shouldStop
+    JustLevelTravel._hopYielded = false
+end
+function JustLevelTravel.EndHopSlice()
+    JustLevelTravel._hopShouldStop = nil
+    local yielded = JustLevelTravel._hopYielded == true
+    JustLevelTravel._hopYielded = false
+    return yielded
+end
+local function yieldingTravel(from, to)
+    local stop = JustLevelTravel._hopShouldStop
+    if type(stop) == "function" then
+        local ok, should = pcall(stop)
+        if ok and should then
+            JustLevelTravel._hopYielded = true
+            return 2400
+        end
+    end
+    return alongX(from, to)
+end
+local midHop = JustLevelFilter.StartBestPath(beside, camp, yieldingTravel)
+local midBefore = midHop.fillAt
+local midCalls = 0
+local function midClock()
+    midCalls = midCalls + 1
+    if midCalls == 1 then
+        return 0
+    end
+    return 100
+end
+local _, _, midDone = JustLevelFilter.StepBestPath(midHop, 1, midClock)
+check("a mid-hop yield leaves the matrix cell unfilled",
+    midDone == false
+    and midHop.phase == "matrix"
+    and midHop.fillAt == midBefore
+    and JustLevelFilter.sliceLoad.matrix == 0)
+check("tick work lists matrix hop helpers",
+    filterText:find('add("nearest", work.nearest)', 1, true) ~= nil
+    and filterText:find('add("flight", work.flight)', 1, true) ~= nil
+    and filterText:find('add("boat", work.boat)', 1, true) ~= nil
+    and filterText:find("JustLevelTravel.BeginHopSlice", 1, true) ~= nil)
 
 local matrix = JustLevelFilter.TravelMatrix({
     { map = 1, x = 0, y = 0 },

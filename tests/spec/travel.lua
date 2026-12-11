@@ -218,6 +218,20 @@ function checkTravel()
     check("the boat back is not the same ride", back == 90 + 20 + JustLevelTravel.LOAD_SECONDS and back ~= over)
     local hordeBoat = JustLevelTravel.Seconds(east, west, { speed = 7, faction = "Horde" })
     check("the other faction waits on its own boat", hordeBoat == JustLevelTravel.CROSS_SECONDS)
+    JustLevelFilter.ResetSliceLoad()
+    JustLevelFilter.BeginTickWork()
+    local hopTravel = JustLevelTravel.Prepare({ speed = 7, faction = "Alliance" })
+    JustLevelTravel.BeginHopSlice(function()
+        return true
+    end)
+    local midHop = hopTravel(east, west)
+    local midYielded = JustLevelTravel.EndHopSlice()
+    JustLevelFilter.EndTickWork()
+    check("a mid-hop travel slice can stop before the boat finishes",
+        midYielded == true and midHop == nil)
+    check("a finished hop after a yield still finds the boat",
+        JustLevelTravel.Prepare({ speed = 7, faction = "Alliance" })(east, west)
+            == 40 + 20 + JustLevelTravel.LOAD_SECONDS)
 
     local together = JustLevelFilter.PlanRoute({
         {
@@ -421,15 +435,20 @@ local function checkPublishYield()
     local travelText = travelFile:read("*a")
     travelFile:close()
     check("matrix scoring yields before another travel hop",
-        JustLevelFilter.SLICE_MATRIX_CAP == 4
+        JustLevelFilter.SLICE_MATRIX_CAP == 1
         and filterText:find("Yield before another hop when this slice is already on budget", 1, true) ~= nil
         and filterText:find("JustLevelFilter.NoteTickWork(\"matrix\", 1)", 1, true) ~= nil
+        and filterText:find("JustLevelTravel.BeginHopSlice", 1, true) ~= nil
         and dataText:find("Matrix shares the same slice clock", 1, true) ~= nil
         and dataText:find("continueBest(job, shareStarted)", 1, true) ~= nil)
     check("travel matrix boat yards are amortized per pin",
         travelText:find("Boat edges and per-pin dock yards are reused across the travel matrix", 1, true) ~= nil
-        and travelText:find("local function boatCached(from, to)", 1, true) ~= nil
-        and travelText:find("Same-map pins stay on foot or flight", 1, true) ~= nil)
+        and travelText:find("local function boatCached(from, to, rival)", 1, true) ~= nil
+        and travelText:find("local function flightCached(from, to)", 1, true) ~= nil
+        and travelText:find("local function yardFromDock(place, index, list)", 1, true) ~= nil
+        and travelText:find("function JustLevelTravel.BeginHopSlice", 1, true) ~= nil
+        and travelText:find("Same-map pins stay on foot or flight", 1, true) ~= nil
+        and dataText:find("JustLevelTravel.HopYielded()", 1, true) ~= nil)
     check("reading the quest log yields inside logPlan",
         dataText:find('job.scanNote = "reading the quest log"', 1, true) ~= nil
         and dataText:find("logPlan(questId, name, level, isReady(info, questId) or objectivesDone(questId), index, tick)", 1, true) ~= nil
