@@ -24,7 +24,29 @@ do
     check("auto-grab drops an out-of-window pickup", grab[1] and grab[1].questId ~= 261)
     local all = JustLevelFilter.RecommendedLists(steps)
     check("auto-grab without a player level keeps every pickup", #all == 2)
+    local gated = JustLevelFilter.RecommendedLists(steps, function(step)
+        return step.questId == 7
+    end)
+    check("auto-grab allow callback can drop a route pickup", #gated == 1 and gated[1].questId == 7)
 end
+
+check("hidden escort matches the avoid toggle", JustLevelFilter.QuestTypeHidden({ tagId = 84 }, { hideEscorts = true }))
+check("shown escort when the toggle is off", not JustLevelFilter.QuestTypeHidden({ tagId = 84 }, { hideEscorts = false }))
+check("hidden pvp matches the avoid toggle", JustLevelFilter.QuestTypeHidden({ tagId = 41 }, { hidePvp = true }))
+check("hidden repeatable matches the avoid toggle", JustLevelFilter.QuestTypeHidden({ flags = 0x1000 }, { hideRepeatable = true }))
+check("keepRepeatable leaves a daily on the route", not JustLevelFilter.QuestTypeHidden({ flags = 0x1000 }, { hideRepeatable = true }, true))
+check("hidden world elite on the dynamic route", JustLevelFilter.QuestTypeHidden(
+    { level = -20 },
+    { hideElite = true, guide = "dynamic" }
+))
+check("dungeon elite stays off the world elite avoid gate", not JustLevelFilter.QuestTypeHidden(
+    { level = -20, dungeon = true },
+    { hideElite = true, guide = "sm" }
+))
+check("world elite is not hidden when the toggle is off", not JustLevelFilter.QuestTypeHidden(
+    { level = -20 },
+    { hideElite = false, guide = "dynamic" }
+))
 
 do
 local function accept(facts, ctx)

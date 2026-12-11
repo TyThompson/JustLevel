@@ -1147,6 +1147,42 @@ function checkDungeonPathPickups()
         findStep(omittedFar, 261) == nil and findStep(omittedFar, 6141) == nil)
     anton[1], anton[2] = 50, 50
 
+    local scarletPickup = {
+        questId = 261,
+        kind = "pickup",
+        title = "Down the Scarlet Path",
+        questLevel = 34,
+        dungeonPickup = true,
+    }
+    local baseGrab = {
+        guide = "dynamic",
+        levelsBelow = 10,
+        levelsAbove = 10,
+        playerLevel = 34,
+        hideEscorts = false,
+        hideRepeatable = false,
+        hidePvp = false,
+        hideElite = false,
+        attunePickups = {},
+    }
+    baseGrab.instancePickups = {}
+    check("auto-grab refuses an unchecked dungeon pickup",
+        not JustLevelData.AllowAutoGrab(scarletPickup, baseGrab))
+    baseGrab.instancePickups = { sm = true }
+    check("auto-grab allows a checked dungeon pickup in the level window",
+        JustLevelData.AllowAutoGrab(scarletPickup, baseGrab))
+    scarletPickup.questLevel = 39
+    baseGrab.levelsBelow = 4
+    baseGrab.levelsAbove = 2
+    check("auto-grab refuses a checked dungeon pickup outside the level window",
+        not JustLevelData.AllowAutoGrab(scarletPickup, baseGrab))
+    local worldPickup = { questId = 7, kind = "pickup", title = "Kobold Camp Cleanup", questLevel = 32 }
+    baseGrab.levelsBelow = 10
+    baseGrab.levelsAbove = 10
+    baseGrab.hidePvp = true
+    -- questInfo for 7 is not PvP in this fixture; a tagged pvp row still gates.
+    check("auto-grab allows an ordinary world pickup", JustLevelData.AllowAutoGrab(worldPickup, baseGrab))
+
     LibQuestieDB = previousLib
     Questie = previousQuestie
     QuestieLoader = previousLoader
