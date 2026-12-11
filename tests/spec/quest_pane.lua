@@ -97,6 +97,37 @@ function checkQuestPane()
     local cleared = JustLevelData.PatchLog(filled, settings)
     check("turning the quest in takes it off the pane", cleared and kindOf(cleared, 42) == nil and kindOf(cleared, 7) == "kill")
 
+    local dungeonPane = {
+        { questId = 5724, kind = "turnin", title = "Returning the Lost Satchel", inLog = true },
+        { questId = 5725, kind = "turnin", title = "The Power to Destroy...", inLog = true },
+        { questId = 7, kind = "kill", title = "Other", inLog = true },
+    }
+    logRows = { { questID = 7, title = "Other", isHeader = false, level = 5 } }
+    local previousCompleted = C_QuestLog.IsQuestFlaggedCompleted
+    C_QuestLog.IsQuestFlaggedCompleted = function(id)
+        return id == 5724 or id == 5725
+    end
+    JustLevelGuides.ForgetQuestCache()
+    local pruned, didPrune, droppedIds = JustLevelData.PruneFinishedQuests(dungeonPane)
+    check("completed turn-ins leave a dungeon pane without PatchLog",
+        didPrune and kindOf(pruned, 5724) == nil and kindOf(pruned, 5725) == nil
+        and kindOf(pruned, 7) == "kill"
+        and droppedIds and droppedIds[1] == 5724 and droppedIds[2] == 5725)
+    JustLevelGuides.NoteQuestCompleted(99)
+    JustLevelGuides.ForgetQuestCache()
+    C_QuestLog.IsQuestFlaggedCompleted = function()
+        return false
+    end
+    local notedPane = {
+        { questId = 99, kind = "turnin", title = "Noted", inLog = true },
+        { questId = 7, kind = "kill", title = "Other", inLog = true },
+    }
+    local notedPruned, notedDid = JustLevelData.PruneFinishedQuests(notedPane)
+    check("a noted turn-in is pruned even when the flag is still false",
+        notedDid and kindOf(notedPruned, 99) == nil and kindOf(notedPruned, 7) == "kill")
+    C_QuestLog.IsQuestFlaggedCompleted = previousCompleted
+    JustLevelGuides.ForgetQuestCache()
+
     logRows = {}
     for i = 1, 4 do
         logRows[i] = { questID = 100 + i, title = "Quest " .. i, isHeader = false, level = 5 }

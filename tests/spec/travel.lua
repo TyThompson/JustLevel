@@ -638,6 +638,13 @@ local function checkPublishYield()
                 and mainText:find("forgetGuideViews()", 1, true) ~= nil
                 and mainText:find("warmLoadGuide()", 1, true) ~= nil
         end)())
+    check("turned-in quests prune every guide view before the hub pause",
+        mainText:find("JustLevelData.PruneFinishedQuests", 1, true) ~= nil
+        and mainText:find("pruneGuideViews", 1, true) ~= nil
+        and mainText:find("NoteQuestCompleted", 1, true) ~= nil
+        and mainText:find('patchQuestPane(event == "QUEST_TURNED_IN" and arg1 or nil)', 1, true) ~= nil
+        and mainText:find("patchQuestPane(arg1)", 1, true) ~= nil
+        and dataText:find("function JustLevelData.PruneFinishedQuests", 1, true) ~= nil)
     check("the quest catalog yields around GetAllIds",
         (function()
             local at = dataText:find("local function questIndex(tick)", 1, true)
