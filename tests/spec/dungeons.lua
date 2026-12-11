@@ -200,6 +200,9 @@ check("class chains follow the dungeon brackets",
 
 rfc = JustLevelGuides.DungeonById("rfc")
 check("ragefire is horde", rfc.faction == "Horde" and rfc.areaSet[2437])
+check("the deadmines is for both factions", JustLevelGuides.DungeonById("deadmines").faction == nil)
+check("hall of thanes is alliance", JustLevelGuides.DungeonById("hall-of-thanes").faction == "Alliance")
+check("the stockade is alliance", JustLevelGuides.DungeonById("stockade").faction == "Alliance")
 local grouped = JustLevelGuides.QuestsByDungeon({
     { id = 10, zone = 2437 },
     { id = 11, zone = 1, parent = 1581 },

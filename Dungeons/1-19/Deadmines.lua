@@ -3,7 +3,6 @@ JustLevelGuides.DefineDungeon({
     id = "deadmines",
     name = "The Deadmines",
     aliases = { "deadmines", "vc", "vancleef" },
-    faction = "Alliance",
     minLevel = 17,
     maxLevel = 26,
     areas = { 1581, 10029 },
