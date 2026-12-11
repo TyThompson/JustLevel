@@ -73,6 +73,9 @@ local playerWorldSpot
 local movedFromRecalc
 local flightsDirty
 local airborne
+-- Forced guide switches may rebuild while airborne. Automatic rescoring
+-- still waits on the ground; path handoff and the arrow stay gated too.
+local airborneRebuild = false
 local logSignature
 local logGenN, logGenSum, logGenProg
 local platesDirty = false
@@ -749,6 +752,7 @@ local function resumeAfterFlight()
         return false
     end
     airborne = false
+    airborneRebuild = false
     lastRouteOrigin = nil
     lastRecalcAt = 0
     routeKey = nil
@@ -1252,10 +1256,13 @@ local function continueRebuild()
     routeContinue = true
     C_Timer.After(0, function()
         routeContinue = false
-        if JustLevel.InFlight() or JustLevel.RoutingPaused() or JustLevel.HubPaused() then
+        if (JustLevel.InFlight() and not airborneRebuild)
+            or JustLevel.RoutingPaused()
+            or JustLevel.HubPaused() then
             if JustLevelData.Invalidate then
                 JustLevelData.Invalidate()
             end
+            airborneRebuild = false
             return
         end
         recalcSame = true
@@ -1409,6 +1416,7 @@ runPublish = function()
         local expandSteps = steps
         local serial = job.serial
         publishJob = nil
+        airborneRebuild = false
         sayRecalc(job.debugStarted, job.pauseNote, job.label)
         if pending and C_Timer and C_Timer.After then
             C_Timer.After(0, function()
@@ -1440,12 +1448,13 @@ end
 function JustLevel.Rebuild()
     publishSerial = publishSerial + 1
     publishJob = nil
-    if JustLevel.InFlight() then
+    if JustLevel.InFlight() and not airborneRebuild then
         recalcSame = false
         return
     end
     if not JustLevelDB then
         recalcSame = false
+        airborneRebuild = false
         return
     end
     local sliceAt = nowMs()
@@ -1559,8 +1568,10 @@ end
 
 -- A click updates the tab immediately. The route waits until the clicks pause,
 -- and a stream of updates still rebuilds within half a second.
+-- force also unlocks guide switches while airborne (taxi); automatic refresh
+-- still waits out the flight.
 function JustLevel.Refresh(force)
-    if JustLevel.InFlight() then
+    if JustLevel.InFlight() and not force then
         return
     end
     if noteInstancePause() and not force then
@@ -1597,6 +1608,7 @@ function JustLevel.Refresh(force)
             end
             return
         end
+        airborneRebuild = force and JustLevel.InFlight() or false
         JustLevel.Rebuild()
     end
     if C_Timer and C_Timer.After then

@@ -2182,11 +2182,38 @@ function JustLevelFlights.ShowHop(parent, steps, origin, faction, class, cache)
     if not row then
         return false
     end
-    -- A taxi already in the air keeps this card through the landing blink.
-    -- Rebuilding it from the ground would hide the hop before it can arrive.
-    if ride and (JustLevelFlights.OnTaxi() or hopMode == "flying" or arriveAt) then
+    -- A taxi already in the air keeps this card through guide switches and
+    -- the landing blink. Rebuilding from the new guide's steps would hide
+    -- the hop before it can arrive.
+    if JustLevelFlights.OnTaxi() or hopMode == "flying" or arriveAt then
+        if not ride and notedHop then
+            JustLevelFlights.Takeoff(notedHop.destName or notedHop.dest)
+        end
+        if not ride and JustLevelFlights.OnTaxi() then
+            ride = {
+                title = "In flight",
+                dest = "flight",
+                seconds = 0,
+                timed = false,
+                started = (GetTime and GetTime()) or 0,
+            }
+        end
+        if hopMode ~= "flying" and hopMode ~= "arrived" and not arriveAt then
+            hopMode = "flying"
+            paintHop(row, "flying")
+        end
         if not row:IsShown() then
             showHopRow()
+        end
+        if ride and hopMode == "flying" and not arriveAt then
+            local progress = JustLevelFlights.RideProgress(hopNow())
+            hopInfo.label = "Remaining"
+            fillHop(row, useHopInfo(
+                ride.title, ride.origin, ride.reason, "In flight", hopInfo.label,
+                progress and progress.clock or "00:00",
+                progress and progress.progress or 0,
+                progress and (tonumber(progress.total) or 0) > 0
+            ))
         end
         return true
     end
