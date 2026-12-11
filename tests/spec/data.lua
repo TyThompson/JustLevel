@@ -1183,6 +1183,37 @@ function checkDungeonPathPickups()
     -- questInfo for 7 is not PvP in this fixture; a tagged pvp row still gates.
     check("auto-grab allows an ordinary world pickup", JustLevelData.AllowAutoGrab(worldPickup, baseGrab))
 
+    local attunePickup = {
+        questId = 7848,
+        kind = "pickup",
+        title = "Attunement to the Core",
+        questLevel = 55,
+        dungeonPickup = true,
+    }
+    baseGrab.playerLevel = 55
+    baseGrab.instancePickups = {}
+    baseGrab.attunePickups = {}
+    check("auto-grab takes an attune even when instances and attunes are unchecked",
+        JustLevelData.AllowAutoGrab(attunePickup, baseGrab))
+    local onyxiaPickup = {
+        questId = 4182,
+        kind = "pickup",
+        title = "Dragonkin Menace",
+        questLevel = 54,
+    }
+    baseGrab.playerLevel = 54
+    check("auto-grab takes an onyxia attune with empty instance pickups",
+        JustLevelData.AllowAutoGrab(onyxiaPickup, baseGrab))
+    attunePickup.questLevel = 60
+    baseGrab.playerLevel = 40
+    baseGrab.levelsBelow = 4
+    baseGrab.levelsAbove = 2
+    check("auto-grab still refuses an attune outside the level window",
+        not JustLevelData.AllowAutoGrab(attunePickup, baseGrab))
+    baseGrab.instancePickups = {}
+    check("auto-grab still refuses an unchecked non-attune dungeon pickup",
+        not JustLevelData.AllowAutoGrab(scarletPickup, baseGrab))
+
     LibQuestieDB = previousLib
     Questie = previousQuestie
     QuestieLoader = previousLoader
