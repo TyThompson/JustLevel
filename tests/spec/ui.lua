@@ -256,17 +256,37 @@ check("an unwired target row cannot target", JustLevelUI.TargetRowCanTarget({
 check("a hidden target row cannot target", JustLevelUI.TargetRowCanTarget({
     shown = false, enabled = true, type = "macro",
 }) == false)
-check("a usable targets window shows", JustLevelUI.TargetPaneShouldShow({
-    hasUsableRow = true, dbEnabled = true, questPaneShown = true,
+check("target near yards is 132", JustLevelUI.TARGET_NEAR_YARDS == 132)
+check("132 yards is near enough for targets", JustLevelUI.TargetNearEnough({
+    yards = 132, limit = 132,
 }) == true)
+check("133 yards is too far for targets", JustLevelUI.TargetNearEnough({
+    yards = 133, limit = 132,
+}) == false)
+check("a nameplate among the mobs counts as near", JustLevelUI.TargetNearEnough({
+    nameplateSeen = true, yards = 400,
+}) == true)
+check("missing yards are not near", JustLevelUI.TargetNearEnough({}) == false)
+check("a usable nearby targets window shows", JustLevelUI.TargetPaneShouldShow({
+    hasUsableRow = true, dbEnabled = true, questPaneShown = true, nearTarget = true,
+}) == true)
+check("a usable far targets window hides", JustLevelUI.TargetPaneShouldShow({
+    hasUsableRow = true, dbEnabled = true, questPaneShown = true, nearTarget = false,
+}) == false)
+check("yards alone can show a targets window", JustLevelUI.TargetPaneShouldShow({
+    hasUsableRow = true, dbEnabled = true, questPaneShown = true, yards = 40,
+}) == true)
+check("far yards alone hide a targets window", JustLevelUI.TargetPaneShouldShow({
+    hasUsableRow = true, dbEnabled = true, questPaneShown = true, yards = 400,
+}) == false)
 check("no usable row hides the targets window", JustLevelUI.TargetPaneShouldShow({
-    hasUsableRow = false, dbEnabled = true, questPaneShown = true,
+    hasUsableRow = false, dbEnabled = true, questPaneShown = true, nearTarget = true,
 }) == false)
 check("a closed quest log hides the targets window", JustLevelUI.TargetPaneShouldShow({
-    hasUsableRow = true, dbEnabled = true, questPaneShown = false,
+    hasUsableRow = true, dbEnabled = true, questPaneShown = false, nearTarget = true,
 }) == false)
 check("disabled addon hides the targets window", JustLevelUI.TargetPaneShouldShow({
-    hasUsableRow = true, dbEnabled = false, questPaneShown = true,
+    hasUsableRow = true, dbEnabled = false, questPaneShown = true, nearTarget = true,
 }) == false)
 do
     local uiFile = io.open("JustLevelUI.lua", "r")
@@ -275,9 +295,14 @@ do
     check("layout hides a targets window with no usable row",
         ui:find("JustLevelUI.TargetPaneShouldShow({", 1, true) ~= nil
         and ui:find("targetButtonCanTarget(button)", 1, true) ~= nil
+        and ui:find("nearTarget = targetsNearPlayer()", 1, true) ~= nil
+        and ui:find("TARGET_NEAR_YARDS = 132", 1, true) ~= nil
         and ui:find("limitedMouseUpAllowed()", 1, true) == nil
         and ui:find("TargetClickAllowed", 1, true) == nil
         and ui:find("mouseUpAllowed", 1, true) == nil)
+    check("kill refresh re-layouts when the board is unchanged",
+        ui:find("layoutTargets()", 1, true) ~= nil
+        and ui:find("TARGET_NEAR_YARDS; re-layout so the pane can show or hide.", 1, true) ~= nil)
     check("a kill row without a macro stays hidden",
         ui:find("local macro = name and JustLevelFilter.TargetMacro(name) or nil", 1, true) ~= nil
         and ui:find("if name and macro then", 1, true) ~= nil)

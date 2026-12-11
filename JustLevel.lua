@@ -1897,6 +1897,21 @@ function JustLevel.StepYards(step)
     return yards
 end
 
+-- True when the character is within `yardsLimit` of the step pin or any
+-- stored spawn. World yards use that limit; when only a map fraction is
+-- available, the same camp map-fraction radius as kill areas counts.
+function JustLevel.StepWithin(step, yardsLimit)
+    yardsLimit = tonumber(yardsLimit) or 132
+    local known, distance, limit = objectiveRange(step)
+    if not known or type(distance) ~= "number" or type(limit) ~= "number" then
+        return false
+    end
+    if limit == KILL_AREA_YARDS then
+        return distance <= yardsLimit
+    end
+    return distance <= limit
+end
+
 playerWorldSpot = function()
     if JustLevelFilter and JustLevelFilter.PlayerSpot then
         return JustLevelFilter.PlayerSpot()
