@@ -32,6 +32,46 @@ function JustLevelTravel.Reset()
     worldCache = {}
 end
 
+-- Matrix scoring sets a should-stop while pricing one directed pair. A hop that
+-- stops mid-flight or mid-boat leaves caches warm and does not write the cell.
+function JustLevelTravel.BeginHopSlice(shouldStop)
+    JustLevelTravel._hopShouldStop = shouldStop
+    JustLevelTravel._hopYielded = false
+end
+
+function JustLevelTravel.EndHopSlice()
+    JustLevelTravel._hopShouldStop = nil
+    local yielded = JustLevelTravel._hopYielded == true
+    JustLevelTravel._hopYielded = false
+    return yielded
+end
+
+function JustLevelTravel.HopYielded()
+    return JustLevelTravel._hopYielded == true
+end
+
+local function hopShouldStop()
+    if JustLevelTravel._hopYielded then
+        return true
+    end
+    local fn = JustLevelTravel._hopShouldStop
+    if type(fn) ~= "function" then
+        return false
+    end
+    local ok, stop = pcall(fn)
+    if ok and stop then
+        JustLevelTravel._hopYielded = true
+        return true
+    end
+    return false
+end
+
+local function noteHop(field, n)
+    if JustLevelFilter and JustLevelFilter.NoteTickWork then
+        JustLevelFilter.NoteTickWork(field, n)
+    end
+end
+
 local function library(stub)
     if type(stub) ~= "table" then
         return nil
@@ -239,11 +279,20 @@ local function flightSeconds(from, to, nodes, speed, nearest, faction)
     if #nodes < 2 or not (JustLevelFlights and JustLevelFlights.FlightSeconds) then
         return nil
     end
+    noteHop("nearest", 1)
     local depart, departYards = nearest(from)
+    if hopShouldStop() then
+        return nil
+    end
+    noteHop("nearest", 1)
     local arrive, arriveYards = nearest(to)
+    if hopShouldStop() then
+        return nil
+    end
     if not depart or not arrive or depart.id == arrive.id then
         return nil
     end
+    noteHop("flight", 1)
     local fly = JustLevelFlights.FlightSeconds(depart, arrive, faction)
     if type(fly) ~= "number" or fly < 0 then
         return nil
@@ -392,11 +441,14 @@ function JustLevelTravel.Prepare(ctx)
     -- Boat edges and per-pin dock yards are reused across the travel matrix.
     -- Pricing every directed pair used to walk EasyFind's full edge list and
     -- call Yards twice per edge, which blew past the 4 ms frame budget while
-    -- the matrix was still filling.
+    -- the matrix was still filling. Dock yards fill lazily so a mid-hop yield
+    -- can stop after a few World reads and retry with warm cache next frame.
     local readyEdges
+    local boatFloor
     local dockYardsFrom = {}
     local dockYardsTo = {}
     local boatCache = {}
+    local flightCache = {}
     local function edgesReady()
         if readyEdges then
             return readyEdges
@@ -407,6 +459,7 @@ function JustLevelTravel.Prepare(ctx)
             return readyEdges
         end
         local faction, race = ctx.faction, ctx.race
+        local floor
         for i = 1, #edges do
             local edge = edges[i]
             if type(edge) == "table" and BOAT_KINDS[edge.kind] and type(edge.sec) == "number" and edge.sec >= 0
@@ -424,43 +477,58 @@ function JustLevelTravel.Prepare(ctx)
                     if departInstance ~= nil and arriveInstance ~= nil and departInstance ~= arriveInstance then
                         load = JustLevelTravel.LOAD_SECONDS
                     end
+                    local sec = edge.sec + wait + load
                     readyEdges[#readyEdges + 1] = {
                         depart = depart,
                         arrive = arrive,
-                        sec = edge.sec + wait + load,
+                        sec = sec,
                     }
+                    if not floor or sec < floor then
+                        floor = sec
+                    end
                 end
             end
         end
+        boatFloor = floor
         return readyEdges
     end
-    local function yardsFromDocks(place)
-        local hit = dockYardsFrom[place]
-        if hit then
+    local function yardFromDock(place, index, list)
+        local row = dockYardsFrom[place]
+        if not row then
+            row = {}
+            dockYardsFrom[place] = row
+        end
+        local hit = row[index]
+        if hit ~= nil then
+            if hit == false then
+                return nil
+            end
             return hit
         end
-        local list = edgesReady()
-        local yards = {}
-        for i = 1, #list do
-            yards[i] = JustLevelTravel.Yards(place, list[i].depart)
-        end
-        dockYardsFrom[place] = yards
+        noteHop("yards", 1)
+        local yards = JustLevelTravel.Yards(place, list[index].depart)
+        row[index] = yards or false
         return yards
     end
-    local function yardsToDocks(place)
-        local hit = dockYardsTo[place]
-        if hit then
+    local function yardToDock(place, index, list)
+        local row = dockYardsTo[place]
+        if not row then
+            row = {}
+            dockYardsTo[place] = row
+        end
+        local hit = row[index]
+        if hit ~= nil then
+            if hit == false then
+                return nil
+            end
             return hit
         end
-        local list = edgesReady()
-        local yards = {}
-        for i = 1, #list do
-            yards[i] = JustLevelTravel.Yards(list[i].arrive, place)
-        end
-        dockYardsTo[place] = yards
+        noteHop("yards", 1)
+        local yards = JustLevelTravel.Yards(list[index].arrive, place)
+        row[index] = yards or false
         return yards
     end
-    local function boatCached(from, to)
+    local function boatCached(from, to, rival)
         local row = boatCache[from]
         if row then
             local hit = row[to]
@@ -474,17 +542,31 @@ function JustLevelTravel.Prepare(ctx)
             row = {}
             boatCache[from] = row
         end
+        noteHop("boat", 1)
         local list = edgesReady()
+        if hopShouldStop() then
+            return nil
+        end
         if #list == 0 or speed <= 0 then
             row[to] = false
             return nil
         end
-        local fromYards = yardsFromDocks(from)
-        local toYards = yardsToDocks(to)
+        -- Walk to a dock is never negative, so a known foot/flight rival below
+        -- the cheapest boat-seconds floor cannot lose to any edge.
+        if type(rival) == "number" and type(boatFloor) == "number" and rival < boatFloor then
+            row[to] = false
+            return nil
+        end
         local best
         for i = 1, #list do
-            local toDock = fromYards[i]
-            local fromDock = toYards[i]
+            if hopShouldStop() then
+                return nil
+            end
+            local toDock = yardFromDock(from, i, list)
+            if hopShouldStop() then
+                return nil
+            end
+            local fromDock = yardToDock(to, i, list)
             if toDock and fromDock then
                 local total = (toDock / speed) + list[i].sec + (fromDock / speed)
                 if not best or total < best then
@@ -494,6 +576,27 @@ function JustLevelTravel.Prepare(ctx)
         end
         row[to] = best or false
         return best
+    end
+    local function flightCached(from, to)
+        local row = flightCache[from]
+        if row then
+            local hit = row[to]
+            if hit ~= nil then
+                if hit == false then
+                    return nil
+                end
+                return hit
+            end
+        else
+            row = {}
+            flightCache[from] = row
+        end
+        local flown = flightSeconds(from, to, nodes, speed, nearest, ctx.faction)
+        if hopShouldStop() then
+            return nil
+        end
+        row[to] = flown or false
+        return flown
     end
     return function(from, to)
         if type(from) ~= "table" or type(to) ~= "table" then
@@ -516,13 +619,25 @@ function JustLevelTravel.Prepare(ctx)
         end
         local flown
         if sameLand then
-            flown = flightSeconds(from, to, nodes, speed, nearest, ctx.faction)
+            flown = flightCached(from, to)
+            if hopShouldStop() then
+                return nil
+            end
         end
         -- Same-map pins stay on foot or flight. Boats leave the zone, and
         -- scanning every EasyFind edge for those pairs was matrix dead weight.
+        -- Yield after flight before another boat scan so one cross-zone cell
+        -- can stop mid-hop under the frame budget.
         local sailed
-        if not (from.map and to.map and from.map == to.map) then
-            sailed = boatCached(from, to)
+        local wantBoat = not (from.map and to.map and from.map == to.map)
+        if wantBoat then
+            if hopShouldStop() then
+                return nil
+            end
+            sailed = boatCached(from, to, least(ground, flown))
+            if hopShouldStop() then
+                return nil
+            end
         end
         if ax and bx and ai ~= nil and bi ~= nil and ai ~= bi then
             if sailed then

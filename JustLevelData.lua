@@ -450,6 +450,11 @@ local function makeTravel()
             return hit
         end
         local hop = taxed(from, to)
+        -- A matrix hop that stopped mid-flight or mid-boat must not cache the
+        -- 2400 fallback; the same pair retries next frame with warmer Travel caches.
+        if JustLevelTravel and JustLevelTravel.HopYielded and JustLevelTravel.HopYielded() then
+            return hop
+        end
         row[to] = hop
         return hop
     end
