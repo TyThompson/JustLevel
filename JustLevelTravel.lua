@@ -54,12 +54,20 @@ local function hopShouldStop()
     if JustLevelTravel._hopYielded then
         return true
     end
+    -- Only while a matrix hop slice is open. PlanRoute and uncapped travel
+    -- leave _hopShouldStop nil so nearest/yards caps do not truncate them.
     local fn = JustLevelTravel._hopShouldStop
     if type(fn) ~= "function" then
         return false
     end
     local ok, stop = pcall(fn)
     if ok and stop then
+        JustLevelTravel._hopYielded = true
+        return true
+    end
+    -- Work-unit caps (nearest, yards) stop a single cell from stacking two
+    -- cold flight-master scans when the clock alone still lets them through.
+    if JustLevelFilter and JustLevelFilter.SliceLoadOver and JustLevelFilter.SliceLoadOver() then
         JustLevelTravel._hopYielded = true
         return true
     end
@@ -279,12 +287,15 @@ local function flightSeconds(from, to, nodes, speed, nearest, faction)
     if #nodes < 2 or not (JustLevelFlights and JustLevelFlights.FlightSeconds) then
         return nil
     end
-    noteHop("nearest", 1)
+    if hopShouldStop() then
+        return nil
+    end
+    -- nearest() notes cold lookups and honors SLICE_NEAREST_CAP so one resume
+    -- does not finish both depart and arrive scans inside the same cell.
     local depart, departYards = nearest(from)
     if hopShouldStop() then
         return nil
     end
-    noteHop("nearest", 1)
     local arrive, arriveYards = nearest(to)
     if hopShouldStop() then
         return nil
@@ -430,6 +441,12 @@ function JustLevelTravel.Prepare(ctx)
             end
             return hit.node, hit.yards
         end
+        -- Yield before another cold World/scan. Cache hits stay free so a
+        -- warmer resume can finish the pair and reach FlightSeconds.
+        if hopShouldStop() then
+            return nil
+        end
+        noteHop("nearest", 1)
         local node, yards = nearestNode(place, nodes)
         if not node then
             nearestCache[place] = false
@@ -604,6 +621,9 @@ function JustLevelTravel.Prepare(ctx)
         end
         local ax, ay, ai = JustLevelTravel.World(from)
         local bx, by, bi = JustLevelTravel.World(to)
+        if hopShouldStop() then
+            return nil
+        end
         local sameLand = ax and bx and (ai == nil or bi == nil or ai == bi)
         local ground
         if sameLand then
@@ -619,6 +639,9 @@ function JustLevelTravel.Prepare(ctx)
         end
         local flown
         if sameLand then
+            if hopShouldStop() then
+                return nil
+            end
             flown = flightCached(from, to)
             if hopShouldStop() then
                 return nil

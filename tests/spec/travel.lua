@@ -232,6 +232,45 @@ function checkTravel()
     check("a finished hop after a yield still finds the boat",
         JustLevelTravel.Prepare({ speed = 7, faction = "Alliance" })(east, west)
             == 40 + 20 + JustLevelTravel.LOAD_SECONDS)
+    -- Nearest cap: one cold flight-master scan per resume, even when the
+    -- clock still has room (Moss 1.0.56 nearest×2 at 20 ms). Drop the
+    -- boat stub so dock yards do not also trip SliceLoadOver on this pair.
+    EasyFind = previousFind
+    JustLevelFilter.ResetSliceLoad()
+    JustLevelFilter.BeginTickWork()
+    local nearTravel = JustLevelTravel.Prepare({
+        speed = 7,
+        faction = "Alliance",
+        class = "WARRIOR",
+        known = known,
+    })
+    JustLevelTravel.BeginHopSlice(function()
+        return false
+    end)
+    local nearHop = nearTravel(stormwind, westfall)
+    local nearYielded = JustLevelTravel.EndHopSlice()
+    local nearCount = JustLevelFilter.sliceLoad.nearest
+    JustLevelFilter.EndTickWork()
+    check("a matrix hop yields after one cold nearest lookup",
+        nearYielded == true and nearHop == nil and nearCount == 1)
+    JustLevelFilter.ResetSliceLoad()
+    JustLevelTravel.BeginHopSlice(function()
+        return false
+    end)
+    local nearSecond = nearTravel(stormwind, westfall)
+    local nearSecondYielded = JustLevelTravel.EndHopSlice()
+    check("the next resume yields after the second nearest",
+        nearSecondYielded == true and nearSecond == nil
+        and JustLevelFilter.sliceLoad.nearest == 1)
+    JustLevelFilter.ResetSliceLoad()
+    JustLevelTravel.BeginHopSlice(function()
+        return false
+    end)
+    local nearDone = nearTravel(stormwind, westfall)
+    local nearDoneYielded = JustLevelTravel.EndHopSlice()
+    check("a warmer resume finishes the flight after both nearest are cached",
+        nearDoneYielded == false and type(nearDone) == "number"
+        and math.abs(nearDone - flown) < 0.05)
 
     local together = JustLevelFilter.PlanRoute({
         {
@@ -436,6 +475,7 @@ local function checkPublishYield()
     travelFile:close()
     check("matrix scoring yields before another travel hop",
         JustLevelFilter.SLICE_MATRIX_CAP == 1
+        and JustLevelFilter.SLICE_NEAREST_CAP == 1
         and filterText:find("Yield before another hop when this slice is already on budget", 1, true) ~= nil
         and filterText:find("JustLevelFilter.NoteTickWork(\"matrix\", 1)", 1, true) ~= nil
         and filterText:find("JustLevelTravel.BeginHopSlice", 1, true) ~= nil
@@ -448,6 +488,8 @@ local function checkPublishYield()
         and travelText:find("local function yardFromDock(place, index, list)", 1, true) ~= nil
         and travelText:find("function JustLevelTravel.BeginHopSlice", 1, true) ~= nil
         and travelText:find("Same-map pins stay on foot or flight", 1, true) ~= nil
+        and travelText:find("SLICE_NEAREST_CAP", 1, true) ~= nil
+        and travelText:find("JustLevelFilter.SliceLoadOver()", 1, true) ~= nil
         and dataText:find("JustLevelTravel.HopYielded()", 1, true) ~= nil)
     check("reading the quest log yields inside logPlan",
         dataText:find('job.scanNote = "reading the quest log"', 1, true) ~= nil
