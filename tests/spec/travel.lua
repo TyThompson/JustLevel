@@ -634,7 +634,9 @@ local function checkPublishYield()
                 and body:find("guideView[meta.guide]", 1, true) ~= nil
                 and mainText:find("rememberGuide(steps, meta)", 1, true) ~= nil
                 and mainText:find("PLAYER_LOGOUT", 1, true) ~= nil
+                and mainText:find("persistGuideViews()", 1, true) ~= nil
                 and mainText:find("forgetGuideViews()", 1, true) ~= nil
+                and mainText:find("warmLoadGuide()", 1, true) ~= nil
         end)())
     check("the quest catalog yields around GetAllIds",
         (function()
