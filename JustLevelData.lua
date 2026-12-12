@@ -608,19 +608,6 @@ local function clientEliteQuest(questId)
     return ok and value and true or false
 end
 
--- Client quest level from the gossip / detail frame APIs. Prefer this over a
--- missing or required-level fallback when auto-grab decides the window.
-local function clientQuestLevel(questId)
-    if not (C_QuestLog and type(C_QuestLog.GetQuestDifficultyLevel) == "function") then
-        return nil
-    end
-    local ok, value = pcall(C_QuestLog.GetQuestDifficultyLevel, questId)
-    if not ok then
-        return nil
-    end
-    return JustLevelFilter.QuestLevel(value)
-end
-
 -- True when Questie stored a negative level, the client tagged it Elite,
 -- Forever's IsEliteQuest says so, or the quest log level is negative.
 -- Cached until the next refresh.
@@ -2901,12 +2888,12 @@ questOnDungeonPath = function(questId)
     return on
 end
 
--- Auto-grab uses the same include gates as route pickups: level window,
--- avoid toggles (escort / repeatable / PvP / elite), and instance checkboxes.
--- Attune-chain quests always pass the instance gate — they need finishing
--- eventually — while unchecked non-attune dungeon pickups stay blocked.
--- Dungeon-path stops can stay on the arrow route outside those gates and
--- still wait for a manual accept.
+-- Auto-grab uses QuestieDB for the level window, plus avoid toggles and
+-- instance checkboxes. Gossip/client difficulty and the route step's stored
+-- level are ignored — Forever display can disagree with QuestieDB, and mixing
+-- sources kept leaking out-of-window accepts. Attune chains and checked
+-- dungeon pickups may auto-grab outside the level window; unchecked dungeon
+-- pickups stay blocked. Unknown QuestieDB levels fail closed.
 function JustLevelData.AllowAutoGrab(step, settings)
     if type(step) ~= "table" then
         return false
@@ -2939,48 +2926,16 @@ function JustLevelData.AllowAutoGrab(step, settings)
         return false
     end
 
-    -- Every known quest level must sit in the window. Client difficulty,
-    -- gossip/detail offer level, and Questie questLevel are checked on their
-    -- own — a single in-window source must not override a below- or above-
-    -- window one (post-#257 client-first preference leaked level-14 accepts
-    -- when difficulty disagreed with gossip, or when the route step was high).
-    -- requiredLevel is only a last-resort estimate when no quest level exists.
-    -- Unknown levels fail closed. Negative Questie elites use QuestLevel abs.
-    local below = settings.levelsBelow
-    local above = settings.levelsAbove
-    local seen = {}
-    local function rejectOutside(value)
-        local level = JustLevelFilter.QuestLevel(value)
-        if not level or seen[level] then
-            return false
-        end
-        seen[level] = true
-        return not JustLevelFilter.IncludeQuest(false, level, playerLevel, below, above)
-    end
-    if rejectOutside(clientQuestLevel(questId))
-        or rejectOutside(step.questLevel)
-        or rejectOutside(call(quest.questLevel, questId)) then
-        return false
-    end
-    if not next(seen) then
-        local fallback = JustLevelFilter.QuestLevel(nil, call(quest.requiredLevel, questId))
-        if not fallback then
-            return false
-        end
-        if not JustLevelFilter.IncludeQuest(false, fallback, playerLevel, below, above) then
-            return false
-        end
-    end
-
     if questAvoided(settings, questId, step.title) then
         return false
     end
 
-    -- Attune vs dungeon: AllowInstancePickup prefers attuneId / guide.attune
-    -- over dungeon ownership. Auto-grab goes further and skips that checkbox
-    -- gate for any AttuneIdForQuest hit so a cleared Instances list cannot
-    -- leave an attune sitting at the NPC.
-    if JustLevelGuides.AttuneIdForQuest and JustLevelGuides.AttuneIdForQuest(questId) then
+    local isAttune = JustLevelGuides.AttuneIdForQuest
+        and JustLevelGuides.AttuneIdForQuest(questId)
+        and true or false
+    -- Attune chains always pass the instance checkbox and the level window —
+    -- they need finishing eventually even when Instances is cleared.
+    if isAttune then
         return true
     end
 
@@ -2988,6 +2943,7 @@ function JustLevelData.AllowAutoGrab(step, settings)
     if not dungeon then
         dungeon = questOnDungeonPath(questId) and true or false
     end
+    local dungeonAllowed = false
     if dungeon then
         local zone = call(quest.zoneOrSort, questId)
         local dungeonIds = JustLevelGuides.DungeonsForQuest(questId, zone, parentZone(zone))
@@ -2995,12 +2951,32 @@ function JustLevelData.AllowAutoGrab(step, settings)
             and JustLevelGuides.DungeonById and JustLevelGuides.DungeonById(settings.guide) then
             dungeonIds = { settings.guide }
         end
-        return JustLevelFilter.AllowInstancePickup({
+        dungeonAllowed = JustLevelFilter.AllowInstancePickup({
             dungeonIds = dungeonIds,
             instancePickups = settings.instancePickups,
-        })
+        }) and true or false
+        if not dungeonAllowed then
+            return false
+        end
+        -- Checked dungeon pickups may sit outside levelsBelow/Above on the
+        -- route; auto-grab follows that exception.
+        return true
     end
-    return true
+
+    local level = JustLevelFilter.QuestLevel(
+        call(quest.questLevel, questId),
+        call(quest.requiredLevel, questId)
+    )
+    if not level then
+        return false
+    end
+    return JustLevelFilter.IncludeQuest(
+        false,
+        level,
+        playerLevel,
+        settings.levelsBelow,
+        settings.levelsAbove
+    ) and true or false
 end
 
 -- ZoneDB's parent, or the static subzone table QuestieDB ships for map pins.
