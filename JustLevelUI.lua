@@ -1897,7 +1897,7 @@ function JustLevelUI.AddonVersionLabel()
     if type(getMetadata) == "function" then
         updated = getMetadata("JustLevel", "X-JustLevel-Updated")
     end
-    return JustLevelUI.VersionHeader(JustLevelUI.AddonVersion(), updated, date, "2026-12-11") -- justlevel-source-updated
+    return JustLevelUI.VersionHeader(JustLevelUI.AddonVersion(), updated, date, "2026-12-12") -- justlevel-source-updated
 end
 
 -- The checkbox frame sits a few pixels left of its section header so the
@@ -8965,7 +8965,7 @@ do
             end
             onChanged()
         end)
-        local pathHint = hintUnder(pathRow, "Built-in is JustLevel's arrow under your character. EasyFind walks the closest step. Shortest Path Forever draws the route when you pick it. Picking EasyFind or Shortest Path Forever turns the Built-in arrow off. A disabled or missing addon stays in the list greyed as (not loaded).", 0, -2)
+        local pathHint = hintUnder(pathRow, "Built-in is JustLevel's arrow under your character. EasyFind walks the closest step. Shortest Path Forever and PathLab draw the route when you pick them. Picking EasyFind, Shortest Path Forever, or PathLab turns the Built-in arrow off. A disabled or missing addon stays in the list greyed as (not loaded).", 0, -2)
 
         local pathConflict = page:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
         pathConflict:SetPoint("TOPLEFT", pathHint, "BOTTOMLEFT", 0, -6)

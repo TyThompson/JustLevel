@@ -514,6 +514,8 @@ local function adoptPath(id)
     end
     if sentPath == "easyfind" then
         JustLevelPath.Release("easyfind")
+    elseif sentPath == "pathlab" then
+        JustLevelPath.Release("pathlab")
     elseif sentPath == "spf" then
         cancelRoute(pathApi())
     end
@@ -639,8 +641,10 @@ end
 -- EasyFind's GPS plans these stops in quest-log order. It has no owner id,
 -- so a route the player clears stays cleared until the steps change. The
 -- line on the map is the previous order until that plan starts.
-local function submitEasyFind(steps, resetBurst, limit)
-    if not JustLevelPath.Ready("easyfind") then
+-- PathLab's SetGoal is the same shape: one destination, no owner id, and a
+-- clear that we detect by HasRoute going false.
+local function submitGoalPath(provider, steps, resetBurst, limit)
+    if not JustLevelPath.Ready(provider) then
         JustLevel.routePending = true
         scheduleRouteRetry()
         return
@@ -650,7 +654,7 @@ local function submitEasyFind(steps, resetBurst, limit)
         clearedKey = nil
         blockedKey = nil
         JustLevel.routePending = false
-        JustLevelPath.Release("easyfind")
+        JustLevelPath.Release(provider)
         return
     end
     local stops = namedStops(steps, limit)
@@ -679,7 +683,7 @@ local function submitEasyFind(steps, resetBurst, limit)
     if key == "" then
         routeKey = ""
         JustLevel.routePending = false
-        JustLevelPath.Release("easyfind")
+        JustLevelPath.Release(provider)
         return
     end
     if submitBurst >= SUBMIT_BURST then
@@ -687,10 +691,10 @@ local function submitEasyFind(steps, resetBurst, limit)
         return
     end
     submitBurst = submitBurst + 1
-    local accepted = JustLevelPath.Navigate("easyfind", stops)
+    local accepted = JustLevelPath.Navigate(provider, stops)
     if not accepted and #stops > 1 then
         -- One place the GPS cannot reach refuses the trip. The current step still goes.
-        accepted = JustLevelPath.Navigate("easyfind", { stops[1] })
+        accepted = JustLevelPath.Navigate(provider, { stops[1] })
         if accepted then
             markAccepted(stopKey({ stops[1] }))
             blockedKey = triedKey
@@ -704,6 +708,14 @@ local function submitEasyFind(steps, resetBurst, limit)
     routeKey = nil
     JustLevel.routePending = true
     scheduleRouteRetry()
+end
+
+local function submitEasyFind(steps, resetBurst, limit)
+    submitGoalPath("easyfind", steps, resetBurst, limit)
+end
+
+local function submitPathLab(steps, resetBurst, limit)
+    submitGoalPath("pathlab", steps, resetBurst, limit)
 end
 
 local function instanceKind()
@@ -836,8 +848,11 @@ local function noteInstancePause()
         JustLevelData.Invalidate()
     end
     local api = pathApi()
-    if selectedPath() == "easyfind" then
+    local path = selectedPath()
+    if path == "easyfind" then
         JustLevelPath.Release("easyfind")
+    elseif path == "pathlab" then
+        JustLevelPath.Release("pathlab")
     elseif ownsRoute(api) then
         ignorePathClear = true
         cancelRoute(api)
@@ -869,6 +884,10 @@ submitRoute = function(steps, resetBurst, limit)
         submitEasyFind(steps, resetBurst, limit)
         return
     end
+    if id == "pathlab" then
+        submitPathLab(steps, resetBurst, limit)
+        return
+    end
     submitShortest(steps, resetBurst, limit)
 end
 
@@ -893,7 +912,7 @@ function JustLevel.Retarget()
 end
 
 JustLevelPath.OnCleared(function()
-    if sentPath ~= "easyfind" then
+    if sentPath ~= "easyfind" and sentPath ~= "pathlab" then
         return
     end
     if JustLevel.retargeting then
@@ -3072,7 +3091,7 @@ addSlash({ "path", "pathing" }, function(rest)
     else
         local choice = JustLevelPath.ByName(name)
         if not choice then
-            say("Pathing: Built-in, EasyFind, or Shortest Path Forever.")
+            say("Pathing: Built-in, EasyFind, Shortest Path Forever, or PathLab.")
             return
         end
         pick = choice.id
@@ -3237,7 +3256,7 @@ function JustLevel.Slash(text)
     say("/jl below N and /jl above N set the level window (0-" .. JustLevelFilter.LEVEL_SPAN .. ").")
     say("/jl escort, /jl repeat, and /jl pvp toggle those quests.")
     say("/jl grab and /jl complete toggle accepting and turning in recommended quests.")
-    say("/jl path cycles Built-in, EasyFind, and Shortest Path Forever. /jl path builtin sets one.")
+    say("/jl path cycles Built-in, EasyFind, Shortest Path Forever, and PathLab. /jl path builtin sets one.")
     say("/jl tax N adds that many yards when a step leaves the zone (0-" .. JustLevelFilter.CONTEXT_SWITCH_MAX .. ").")
     say("/jl arrow toggles the Built-in arrow (same as picking Built-in under Route). /jl arrow status explains it.")
     say("/jl theme lists the colors for the quest log and the Targets window. /jl fade N sets both windows.")
@@ -3859,7 +3878,8 @@ frame:SetScript("OnEvent", function(_, event, arg1)
             -- Paint the prior list now so /reload is not an empty pane before
             -- PLAYER_LOGIN. Fresh Build still replaces it when the scan finishes.
             warmLoadGuide()
-        elseif arg1 == "Questie" or arg1 == "QuestieDB" or arg1 == "EasyFind" or arg1 == "EasyFind_GPS" then
+        elseif arg1 == "Questie" or arg1 == "QuestieDB" or arg1 == "EasyFind" or arg1 == "EasyFind_GPS"
+            or arg1 == "PathLab" or arg1 == "ShortestPathForever" then
             hookQuestie()
             JustLevel.Refresh()
         end
@@ -3922,7 +3942,7 @@ frame:SetScript("OnEvent", function(_, event, arg1)
                     return
                 end
                 local id = selectedPath()
-                if id == "easyfind" then
+                if id == "easyfind" or id == "pathlab" then
                     if JustLevelPath.Leading() then
                         return
                     end
