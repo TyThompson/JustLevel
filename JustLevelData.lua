@@ -2939,21 +2939,37 @@ function JustLevelData.AllowAutoGrab(step, settings)
         return false
     end
 
-    -- Absolute Questie elite levels, then the client's difficulty level.
-    -- Never treat a negative elite level as "missing" and fall back to the
-    -- player level (that always sits inside the window). Unknown levels fail
-    -- closed so auto-grab cannot take an out-of-window elite by accident.
-    local level = JustLevelFilter.QuestLevel(
-        step.questLevel,
-        call(quest.questLevel, questId),
-        call(quest.requiredLevel, questId)
-    )
-    level = JustLevelFilter.QuestLevel(clientQuestLevel(questId), level)
-    if not level then
+    -- Every known quest level must sit in the window. Client difficulty,
+    -- gossip/detail offer level, and Questie questLevel are checked on their
+    -- own — a single in-window source must not override a below- or above-
+    -- window one (post-#257 client-first preference leaked level-14 accepts
+    -- when difficulty disagreed with gossip, or when the route step was high).
+    -- requiredLevel is only a last-resort estimate when no quest level exists.
+    -- Unknown levels fail closed. Negative Questie elites use QuestLevel abs.
+    local below = settings.levelsBelow
+    local above = settings.levelsAbove
+    local seen = {}
+    local function rejectOutside(value)
+        local level = JustLevelFilter.QuestLevel(value)
+        if not level or seen[level] then
+            return false
+        end
+        seen[level] = true
+        return not JustLevelFilter.IncludeQuest(false, level, playerLevel, below, above)
+    end
+    if rejectOutside(clientQuestLevel(questId))
+        or rejectOutside(step.questLevel)
+        or rejectOutside(call(quest.questLevel, questId)) then
         return false
     end
-    if not JustLevelFilter.IncludeQuest(false, level, playerLevel, settings.levelsBelow, settings.levelsAbove) then
-        return false
+    if not next(seen) then
+        local fallback = JustLevelFilter.QuestLevel(nil, call(quest.requiredLevel, questId))
+        if not fallback then
+            return false
+        end
+        if not JustLevelFilter.IncludeQuest(false, fallback, playerLevel, below, above) then
+            return false
+        end
     end
 
     if questAvoided(settings, questId, step.title) then

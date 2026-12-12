@@ -1600,7 +1600,9 @@ function JustLevelFilter.QuestTitleKey(text)
 end
 
 -- Gossip and greeting lists. A table is the modern C_GossipInfo row list.
--- Classic returns a flat sequence whose only strings are the quest titles.
+-- Classic returns a flat sequence: title, level, isTrivial, frequency,
+-- isRepeatable, isLegendary [, isIgnored] per quest. Keep the level so
+-- AllowAutoGrab can reject below- and above-window offers at accept time.
 function JustLevelFilter.GossipQuests(first, ...)
     local list = {}
     if type(first) == "table" then
@@ -1631,10 +1633,24 @@ function JustLevelFilter.GossipQuests(first, ...)
         return list
     end
     local flat = { first, ... }
-    for i = 1, #flat do
+    local i = 1
+    while i <= #flat do
         local title = flat[i]
         if type(title) == "string" and title ~= "" then
-            list[#list + 1] = { index = #list + 1, title = title }
+            local questLevel = tonumber(flat[i + 1])
+            list[#list + 1] = {
+                index = #list + 1,
+                title = title,
+                questLevel = questLevel,
+            }
+            -- title, level, isTrivial, frequency, isRepeatable, isLegendary
+            i = i + 6
+            -- Optional trailing isIgnored boolean before the next title.
+            if type(flat[i]) == "boolean" then
+                i = i + 1
+            end
+        else
+            i = i + 1
         end
     end
     return list
@@ -1702,14 +1718,11 @@ function JustLevelFilter.PickOffered(offered, wanted)
 end
 
 -- Pickup level for the auto-grab window. Negative Questie elite levels use
--- their absolute value. Missing levels follow route building and count as the
--- player's level (inside the window) only on the level-only fallback path.
-local function pickupLevel(step, playerLevel)
-    local level = JustLevelFilter.QuestLevel(type(step) == "table" and step.questLevel or nil)
-    if level then
-        return level
-    end
-    return playerLevel
+-- their absolute value. Missing levels fail closed (IncludeQuest rejects nil)
+-- so a blank questLevel cannot pretend to be the player level and sneak a
+-- below-window grab onto the list.
+local function pickupLevel(step)
+    return JustLevelFilter.QuestLevel(type(step) == "table" and step.questLevel or nil)
 end
 
 -- True when auto-grab may take this pickup. Without a player level, every
@@ -1718,7 +1731,7 @@ local function grabInLevelWindow(step, playerLevel, below, above)
     if playerLevel == nil then
         return true
     end
-    return JustLevelFilter.IncludeQuest(false, pickupLevel(step, playerLevel), playerLevel, below, above)
+    return JustLevelFilter.IncludeQuest(false, pickupLevel(step), playerLevel, below, above)
 end
 
 -- Avoid toggles from settings: escort, repeatable, PvP, and (on the dynamic

@@ -1223,6 +1223,46 @@ function checkDungeonPathPickups()
     JustLevelData.Invalidate()
     check("auto-grab allows a client elite when avoid elite is off",
         JustLevelData.AllowAutoGrab(elitePickup, baseGrab))
+
+    -- Level 17 ±2 is 15–19. A gossip/client level of 14 must block even when
+    -- the route step sits inside the window (the #257 client-first override).
+    local lowPickup = { questId = 7, kind = "pickup", title = "Kobold Camp Cleanup", questLevel = 16 }
+    baseGrab.playerLevel = 17
+    baseGrab.levelsBelow = 2
+    baseGrab.levelsAbove = 2
+    baseGrab.hideElite = false
+    C_QuestLog.GetQuestDifficultyLevel = function(id)
+        if id == 7 then
+            return 14
+        end
+        return nil
+    end
+    JustLevelData.Invalidate()
+    check("auto-grab refuses when client difficulty is below the window",
+        not JustLevelData.AllowAutoGrab(lowPickup, baseGrab))
+    C_QuestLog.GetQuestDifficultyLevel = function()
+        return nil
+    end
+    JustLevelData.Invalidate()
+    local gossipLow = { questId = 7, kind = "pickup", title = "Kobold Camp Cleanup", questLevel = 14 }
+    check("auto-grab refuses a gossip level below the window",
+        not JustLevelData.AllowAutoGrab(gossipLow, baseGrab))
+    -- Step in-window, Questie below-window: any known out-of-window level blocks.
+    local previousQuestLevel = LibQuestieDB.Quest.questLevel
+    LibQuestieDB.Quest.questLevel = function(id)
+        if id == 7 then
+            return 14
+        end
+        return previousQuestLevel and previousQuestLevel(id)
+    end
+    JustLevelData.Invalidate()
+    check("auto-grab refuses when Questie level is below the window",
+        not JustLevelData.AllowAutoGrab(lowPickup, baseGrab))
+    LibQuestieDB.Quest.questLevel = previousQuestLevel
+    JustLevelData.Invalidate()
+    check("auto-grab allows an in-window pickup at 17±2",
+        JustLevelData.AllowAutoGrab({ questId = 7, kind = "pickup", title = "Kobold Camp Cleanup", questLevel = 16 }, baseGrab))
+
     C_QuestLog.IsEliteQuest = previousElite
     C_QuestLog.GetQuestDifficultyLevel = previousDifficulty
     JustLevelData.Invalidate()

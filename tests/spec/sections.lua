@@ -1056,6 +1056,7 @@ check("a title match covers a gossip row with no id", JustLevelFilter.PickOffere
 check("an unrelated offer is left alone", JustLevelFilter.PickOffered({ { title = "The Barrens" } }, wanted) == nil)
 local classicGossip = JustLevelFilter.GossipQuests("Riverpaw Gnoll Bounty", 8, false, false, false, false, "The Fargodeep Mine", 6, false, false, false, false)
 check("classic gossip keeps the quest titles in order", #classicGossip == 2 and classicGossip[1].title == "Riverpaw Gnoll Bounty" and classicGossip[2].index == 2)
+check("classic gossip keeps each quest level", classicGossip[1].questLevel == 8 and classicGossip[2].questLevel == 6)
 local modernGossip = JustLevelFilter.GossipQuests({ { questID = 18, title = "Brotherhood of Thieves" } })
 check("modern gossip keeps the quest id", #modernGossip == 1 and modernGossip[1].questId == 18)
 local steps = {
