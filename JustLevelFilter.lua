@@ -3903,8 +3903,31 @@ function JustLevelFilter.DebugReport(info)
     return table.concat(lines, "\n")
 end
 
+-- "below window" / "above window" when a quest level sits outside the filter.
+-- Logged quests stay on the route either way; the tag explains an old accept
+-- (e.g. Centaur Bracers at 14 was in ±2 at level 16, then grey at 17).
+function JustLevelFilter.RouteDebugWindowTag(questLevel, playerLevel, below, above)
+    questLevel = tonumber(questLevel)
+    playerLevel = tonumber(playerLevel)
+    if not questLevel or not playerLevel then
+        return nil
+    end
+    below = JustLevelFilter.ClampLevelOffset(below)
+    above = JustLevelFilter.ClampLevelOffset(above)
+    local low = playerLevel - below
+    local high = playerLevel + above
+    if questLevel < low then
+        return "below window"
+    end
+    if questLevel > high then
+        return "above window"
+    end
+    return nil
+end
+
 -- One route-list card for a right-click Debug dump.
-function JustLevelFilter.RouteDebugStepLine(step, index)
+-- Optional filter = { playerLevel, levelsBelow, levelsAbove } tags out-of-window pickups.
+function JustLevelFilter.RouteDebugStepLine(step, index, filter)
     if type(step) ~= "table" then
         return nil
     end
@@ -3949,6 +3972,17 @@ function JustLevelFilter.RouteDebugStepLine(step, index)
     if step.skipped then
         parts[#parts + 1] = "skipped"
     end
+    if type(filter) == "table" then
+        local tag = JustLevelFilter.RouteDebugWindowTag(
+            step.questLevel,
+            filter.playerLevel,
+            filter.levelsBelow,
+            filter.levelsAbove
+        )
+        if tag then
+            parts[#parts + 1] = tag
+        end
+    end
     if #parts == 0 then
         return nil
     end
@@ -3956,7 +3990,8 @@ function JustLevelFilter.RouteDebugStepLine(step, index)
 end
 
 -- One quest-log row for a right-click Debug dump.
-function JustLevelFilter.RouteDebugLogLine(entry)
+-- Optional filter = { playerLevel, levelsBelow, levelsAbove }.
+function JustLevelFilter.RouteDebugLogLine(entry, filter)
     if type(entry) ~= "table" then
         return nil
     end
@@ -3977,6 +4012,17 @@ function JustLevelFilter.RouteDebugLogLine(entry)
         parts[#parts + 1] = "ready"
     elseif entry.failed then
         parts[#parts + 1] = "failed"
+    end
+    if type(filter) == "table" then
+        local tag = JustLevelFilter.RouteDebugWindowTag(
+            level,
+            filter.playerLevel,
+            filter.levelsBelow,
+            filter.levelsAbove
+        )
+        if tag then
+            parts[#parts + 1] = tag
+        end
     end
     if #parts == 0 then
         return nil
