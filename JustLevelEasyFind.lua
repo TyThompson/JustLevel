@@ -159,8 +159,8 @@ local COMMANDS = {
     {
         name = "/jl path",
         rest = "path",
-        tip = "Cycle Built-in, EasyFind, Shortest Path Forever, PathLab, ZugZugGo, and WaypointUI.",
-        keywords = { "pathing", "route", "arrow", "easyfind", "waypointui" },
+        tip = "Cycle Built-in, EasyFind, Shortest Path Forever, PathLab, and ZugZugGo.",
+        keywords = { "pathing", "route", "arrow", "easyfind" },
     },
     {
         name = "/jl arrow",
@@ -396,11 +396,11 @@ local function pathingRows(out, pause)
             label = JustLevelPath.Label(opt.id),
         }
     end
-    local routeTip = "Built-in arrow, EasyFind, Shortest Path Forever, PathLab, ZugZugGo, or WaypointUI."
+    local routeTip = "Built-in arrow, EasyFind, Shortest Path Forever, PathLab, or ZugZugGo."
     push(out, {
         name = "Route",
         path = pathLabel(routeTip),
-        keywords = { "pathing", "route", "easyfind", "arrow", "builtin", "waypointui" },
+        keywords = { "pathing", "route", "easyfind", "arrow", "builtin" },
         open = openOptions,
         control = {
             kind = "choice",

@@ -122,7 +122,7 @@ check("/jl options runs the slash handler", slashCalls[1] == "options")
 
 local route = firstNamed("Route")
 check("Route is a pathing choice", route and route.control and route.control.kind == "choice")
-check("Route path names the pathing addons", route and route.path:find("EasyFind", 1, true) ~= nil and route.path:find("WaypointUI", 1, true) ~= nil)
+check("Route path names the pathing addons", route and route.path:find("EasyFind", 1, true) ~= nil and route.path:find("ZugZugGo", 1, true) ~= nil and route.path:find("WaypointUI", 1, true) == nil)
 check("Route reads builtin", route and route.control.get() == "builtin")
 route.control.set("easyfind")
 check("Route writes pathing", JustLevelDB.pathing == "easyfind")
