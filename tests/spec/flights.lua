@@ -78,36 +78,89 @@ check("a saved flight path id is still a number", keptIds.ids[4] and JustLevelFl
 check("no known flight paths leave a blank stamp", JustLevelFlights.Stamp(emptyFlights) == "")
 check("a closed taxi map records nothing", JustLevelFlights.ObserveOpen() == false)
 
+-- TAXIMAP_OPENED capture: NumTaxiNodes + TaxiNodeName / Position / GetType.
+-- GetTaxiNodesForMap is not consulted outside an open taxi map.
 JustLevelFlights.ForgetMapHydration()
-local previousMapTaxi = C_TaxiMap
-C_TaxiMap = {
-    GetTaxiNodesForMap = function(map)
-        if map == 1421 then
-            return {
-                { nodeID = 10, name = "The Sepulcher, Silverpine Forest", isUndiscovered = false },
-                { nodeID = 11, name = "Undercity, Tirisfal", isUndiscovered = true },
-            }
-        end
-        return {}
-    end,
-}
 UnitGUID = function()
     return "Player-Hydrate-1"
 end
 JustLevelDB = { flightPaths = {} }
-JustLevelFlights.ForgetMapHydration()
-local hydrated = JustLevelFlights.HydrateKnown()
-local afterHydrate = JustLevelFlights.Saved()
-check("world-map taxi pins hydrate already-known roosts without an open master",
-    hydrated and afterHydrate.ids[10] and not afterHydrate.ids[11]
-    and JustLevelFlights.Known(afterHydrate, 10, "The Sepulcher, Silverpine Forest"))
-check("an undiscovered pin stays off the known cache",
-    flightById(JustLevelFlights.Unknown("Horde", "WARRIOR", afterHydrate), 10) == nil
-    and flightById(JustLevelFlights.Unknown("Horde", "WARRIOR", afterHydrate), 11) ~= nil)
-local againHydrate = JustLevelFlights.HydrateKnown()
-check("a second map hydrate does not rewrite the cache", not againHydrate)
-C_TaxiMap = nil
-check("without GetTaxiNodesForMap hydrate is a no-op", JustLevelFlights.HydrateKnown() == false)
+local previousNumTaxi = NumTaxiNodes
+local previousTaxiName = TaxiNodeName
+local previousTaxiPos = TaxiNodePosition
+local previousTaxiType = TaxiNodeGetType
+local previousGetTaxiMap = GetTaxiMapID
+local previousMapTaxi = C_TaxiMap
+NumTaxiNodes = function()
+    return 3
+end
+TaxiNodeName = function(slot)
+    if slot == 1 then
+        return "The Sepulcher, Silverpine Forest"
+    end
+    if slot == 2 then
+        return "Undercity, Tirisfal"
+    end
+    if slot == 3 then
+        return "Unused"
+    end
+end
+TaxiNodePosition = function(slot)
+    if slot == 1 then
+        return 0.4556, 0.4242
+    end
+    if slot == 2 then
+        return 0.6309, 0.4832
+    end
+    return 0, 0
+end
+TaxiNodeGetType = function(slot)
+    if slot == 1 then
+        return "CURRENT"
+    end
+    if slot == 2 then
+        return "DISTANT"
+    end
+    return "NONE"
+end
+GetTaxiMapID = function()
+    return 1421
+end
+C_TaxiMap = {
+    GetAllTaxiNodes = function()
+        return {
+            { nodeID = 10, slotIndex = 1, name = "The Sepulcher, Silverpine Forest" },
+            { nodeID = 11, slotIndex = 2, name = "Undercity, Tirisfal" },
+        }
+    end,
+}
+local captured = JustLevelFlights.ObserveOpen()
+local afterOpen = JustLevelFlights.Saved()
+check("an open taxi map caches CURRENT / REACHABLE roosts into SavedVariables",
+    captured and afterOpen.ids[10] and not afterOpen.ids[11]
+    and JustLevelFlights.Known(afterOpen, 10, "The Sepulcher, Silverpine Forest"))
+check("NONE and DISTANT slots stay off the known cache",
+    flightById(JustLevelFlights.Unknown("Horde", "WARRIOR", afterOpen), 10) == nil
+    and flightById(JustLevelFlights.Unknown("Horde", "WARRIOR", afterOpen), 11) ~= nil
+    and JustLevelFlights.PinUndiscovered(11))
+local againOpen = JustLevelFlights.ObserveOpen()
+check("the same open taxi map does not rewrite the cache", not againOpen)
+NumTaxiNodes = function()
+    return 0
+end
+check("HydrateKnown is a no-op without an open taxi map", JustLevelFlights.HydrateKnown() == false)
+C_TaxiMap = {
+    GetTaxiNodesForMap = function()
+        error("GetTaxiNodesForMap must not run outside TAXIMAP_OPENED")
+    end,
+}
+check("HydrateKnown never probes GetTaxiNodesForMap when the taxi map is closed",
+    JustLevelFlights.HydrateKnown() == false)
+NumTaxiNodes = previousNumTaxi
+TaxiNodeName = previousTaxiName
+TaxiNodePosition = previousTaxiPos
+TaxiNodeGetType = previousTaxiType
+GetTaxiMapID = previousGetTaxiMap
 C_TaxiMap = previousMapTaxi
 JustLevelDB = nil
 UnitGUID = nil
@@ -116,11 +169,21 @@ JustLevelFlights.ForgetMapHydration()
 local mainHydrateFile = io.open("JustLevel.lua", "r")
 local mainHydrateText = mainHydrateFile:read("*a")
 mainHydrateFile:close()
-check("login hydrates known flights before the first warm load and Build",
+local flightsHydrateFile = io.open("JustLevelFlights.lua", "r")
+local flightsHydrateText = flightsHydrateFile:read("*a")
+flightsHydrateFile:close()
+check("login arms the taxi-open character cache before the first warm load and Build",
     mainHydrateText:find("function hydrateKnownFlights", 1, true) ~= nil
     and mainHydrateText:find("JustLevelFlights.HydrateKnown", 1, true) ~= nil
     and mainHydrateText:find("ForgetMapHydration", 1, true) ~= nil
     and mainHydrateText:find("hydrateKnownFlights()", 1, true) ~= nil)
+check("known flight paths are captured from NumTaxiNodes on TAXIMAP_OPENED",
+    flightsHydrateText:find("NumTaxiNodes", 1, true) ~= nil
+    and flightsHydrateText:find("TaxiNodePosition", 1, true) ~= nil
+    and flightsHydrateText:find("TaxiNodeGetType", 1, true) ~= nil
+    and flightsHydrateText:find('kind ~= "NONE"', 1, true) ~= nil
+    and mainHydrateText:find("TAXIMAP_OPENED", 1, true) ~= nil
+    and mainHydrateText:find("ObserveOpen", 1, true) ~= nil)
 
 local function flightAlong(from, to)
     if not from or not to or from.map ~= to.map then
@@ -303,6 +366,24 @@ check("a map with no current pin does not guess a flight", noHere == nil)
 GetTaxiMapID = function()
     return 1436
 end
+NumTaxiNodes = function()
+    return 2
+end
+TaxiNodeName = function(slot)
+    if slot == 1 then
+        return "Stormwind, Elwynn"
+    end
+    return "Sentinel Hill, Westfall"
+end
+TaxiNodeGetType = function(slot)
+    if slot == 1 then
+        return "CURRENT"
+    end
+    return "REACHABLE"
+end
+TaxiNodePosition = function()
+    return 0.5, 0.5
+end
 C_TaxiMap = {
     GetAllTaxiNodes = function()
         return {
@@ -314,6 +395,10 @@ C_TaxiMap = {
 check("the suggested hop waits until its pin is drawn", JustLevelFlights.PaintSuggestion({ westfallStep }) == false)
 JustLevelFlights.ClearSuggestion()
 GetTaxiMapID = nil
+NumTaxiNodes = nil
+TaxiNodeName = nil
+TaxiNodeGetType = nil
+TaxiNodePosition = nil
 C_TaxiMap = nil
 
 check("a flight clock is minutes and seconds",
@@ -341,30 +426,48 @@ check("a Ready fly needs the destination roost learned",
 check("Stormwind to Sentinel Hill takes 1:18",
     flyWestfall and flyWestfall.seconds == 78 and flyWestfall.clock == "01:18")
 
--- Stale known bits must not become Ready fly-tos: world-map pins and an open
--- taxi map both refuse undiscovered / DISTANT roosts.
+-- Stale known bits must not become Ready fly-tos: an open taxi map that
+-- lists a roost as DISTANT refuses it even when the character cache is wrong.
 JustLevelFlights.ForgetMapHydration()
+local staleNum = NumTaxiNodes
+local staleName = TaxiNodeName
+local stalePos = TaxiNodePosition
+local staleType = TaxiNodeGetType
+local staleMapId = GetTaxiMapID
 local staleTaxi = C_TaxiMap
-C_TaxiMap = {
-    GetTaxiNodesForMap = function(map)
-        if map == 1436 then
-            return {
-                { nodeID = 4, name = "Sentinel Hill, Westfall", isUndiscovered = true },
-            }
-        end
-        if map == 1453 then
-            return {
-                { nodeID = 2, name = "Stormwind, Elwynn", isUndiscovered = false },
-            }
-        end
-        return {}
-    end,
-}
-JustLevelFlights.HydrateKnown()
-check("an undiscovered map pin is not a Ready fly destination",
-    JustLevelFlights.PinUndiscovered(4)
-    and not JustLevelFlights.CanFlyTo({ ids = { [2] = true, [4] = true }, names = {} }, 4, "Sentinel Hill, Westfall")
-    and JustLevelFlights.Hop(atStormwind, { westfallStep }, { ids = { [2] = true, [4] = true }, names = {} }, "Alliance", "WARRIOR") == nil)
+NumTaxiNodes = function()
+    return 3
+end
+TaxiNodeName = function(slot)
+    if slot == 1 then
+        return "Stormwind, Elwynn"
+    end
+    if slot == 2 then
+        return "Sentinel Hill, Westfall"
+    end
+    return "Lakeshire, Redridge"
+end
+TaxiNodePosition = function(slot)
+    if slot == 1 then
+        return 0.6630, 0.6267
+    end
+    if slot == 2 then
+        return 0.5657, 0.5267
+    end
+    return 0.3043, 0.5899
+end
+TaxiNodeGetType = function(slot)
+    if slot == 1 then
+        return "CURRENT"
+    end
+    if slot == 2 then
+        return "DISTANT"
+    end
+    return "REACHABLE"
+end
+GetTaxiMapID = function()
+    return 1453
+end
 C_TaxiMap = {
     GetAllTaxiNodes = function()
         return {
@@ -374,15 +477,21 @@ C_TaxiMap = {
         }
     end,
 }
-GetTaxiMapID = function()
-    return 1453
-end
+JustLevelFlights.ObserveOpen()
+check("a DISTANT open-taxi pin is not a Ready fly destination",
+    JustLevelFlights.PinUndiscovered(4)
+    and not JustLevelFlights.CanFlyTo({ ids = { [2] = true, [4] = true }, names = {} }, 4, "Sentinel Hill, Westfall")
+    and JustLevelFlights.Hop(atStormwind, { westfallStep }, { ids = { [2] = true, [4] = true }, names = {} }, "Alliance", "WARRIOR") == nil)
 local openSkipsDistant = JustLevelFlights.Hop(
     atStormwind, { lakeshireStep }, { ids = { [2] = true, [4] = true, [5] = true }, names = {} }, "Alliance", "WARRIOR"
 )
 check("an open taxi map does not Ready-fly a DISTANT roost",
     openSkipsDistant and openSkipsDistant.destId == 5 and openSkipsDistant.title == "Fly to Lakeshire")
-GetTaxiMapID = nil
+NumTaxiNodes = staleNum
+TaxiNodeName = staleName
+TaxiNodePosition = stalePos
+TaxiNodeGetType = staleType
+GetTaxiMapID = staleMapId
 C_TaxiMap = staleTaxi
 JustLevelFlights.ForgetMapHydration()
 

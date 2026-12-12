@@ -3934,9 +3934,9 @@ local function learnFlights()
     return true
 end
 
--- Mark roosts the world-map taxi pins already show as discovered, then drop
--- matching grab-FP rows from the warm pane. Runs before the first Build so
--- an already-known path is not recommended until the player opens a master.
+-- Arm the session against GetTaxiNodesForMap probes, then drop grab-FP rows
+-- this character's taxi-open SavedVariables cache already knows. Runs before
+-- the first Build so a prior ObserveOpen is enough without reopening a master.
 local function hydrateKnownFlights()
     if not (JustLevelFlights and JustLevelFlights.HydrateKnown) then
         return false
@@ -4074,8 +4074,8 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         appliedGuide = JustLevelDB and JustLevelDB.guide or nil
         if event == "PLAYER_LOGIN" then
             -- Character bind can land after ADDON_LOADED; restore again then.
-            -- Hydrate discovered roosts before warm prune / first Build so a
-            -- known flight path is not painted as "get the flight path".
+            -- Prune from the taxi-open character cache before warm load / first
+            -- Build so a known flight path is not painted as "get the flight path".
             if JustLevelFlights and JustLevelFlights.ForgetMapHydration then
                 JustLevelFlights.ForgetMapHydration()
             end
@@ -4099,8 +4099,8 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         if enteredInstance and event == "PLAYER_ENTERING_WORLD" then
             return
         end
-        -- PEW without a prior LOGIN (or a zone change) still needs map pins
-        -- before Refresh builds detours.
+        -- PEW without a prior LOGIN (or a zone change) still needs the
+        -- taxi-open character cache armed before Refresh builds detours.
         if event == "PLAYER_ENTERING_WORLD" then
             hydrateKnownFlights()
         end
