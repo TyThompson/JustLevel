@@ -279,6 +279,28 @@ check("overlapping camps keep every mob", #mergedNames == 3 and mergedNames[1] =
 check("the first camp keeps a shared mob's progress", mergedProgress.Wolf == "2/10" and not mergedDone.Wolf)
 check("a finished camp marks its own mob done", mergedProgress.Bear == "5/5" and mergedDone.Bear)
 check("an empty camp list merges to nothing", select(1, JustLevelFilter.MergeCampNames({}))[1] == nil)
+
+do
+    local byName = JustLevelFilter.CampNpcIds({
+        {
+            targets = {
+                { name = "Witchwing Harpy", npcId = 3276 },
+                { name = "Witchwing Roguefeather", npcId = 3277 },
+            },
+        },
+        {
+            targets = {
+                { name = "Witchwing Harpy", npcId = 9999 },
+                { name = "Witchwing Slayer", npcId = 3278 },
+                { name = "Nameless" },
+            },
+        },
+    })
+    check("camp npc ids come from Questie targets", byName["Witchwing Harpy"] == 3276 and byName["Witchwing Slayer"] == 3278)
+    check("the first camp keeps a shared mob's npc id", byName["Witchwing Roguefeather"] == 3277)
+    check("a target without an npc id is skipped", byName.Nameless == nil)
+    check("an empty camp list has no npc ids", next(JustLevelFilter.CampNpcIds({})) == nil)
+end
 check("an open kill still needs its target", JustLevelFilter.StepNeedsTarget({ kind = "kill", progress = { cur = 4, max = 8 } }))
 check("a finished kill drops its target", not JustLevelFilter.StepNeedsTarget({ kind = "kill", progress = { cur = 8, max = 8 } }))
 check("a finished objective drops its target", not JustLevelFilter.StepNeedsTarget({ kind = "item", objectiveDone = true, progress = { cur = 3, max = 6 } }))

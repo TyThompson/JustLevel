@@ -3879,7 +3879,8 @@ end
 
 -- A live unit draws the face directly. The Wago table supplies the display
 -- id when the unit is gone. A display seen on this account fills a gap in
--- that table, and a quest giver with neither shows the client model.
+-- that table. Questie npc ids (and the client model for that id) paint a
+-- kill or talk row before a click; click is only for ids with no model data.
 local function portraitDisplay(name, npcId)
     if JustLevelFilter and JustLevelFilter.WagoDisplay then
         local listed = JustLevelFilter.WagoDisplay(npcId)
@@ -3993,10 +3994,13 @@ local function applyPortrait(button, name, unit, npcId)
         if not unit then
             button.portraitUnit = nil
         end
-    elseif button.mode ~= "kill" and card.showCreature(button, card.portraitNpc(name, npcId)) then
+    elseif card.showCreature(button, card.portraitNpc(name, npcId)) then
+        -- Flat display id missing: PlayerModel SetCreature from the Questie
+        -- npc id (kill camps and talk rows). Click still fills display later.
         portrait:Hide()
         button.portraitName = name
         button.portraitUnit = nil
+        button.portraitDisplay = nil
         show = true
     elseif button.portraitName == name and was then
         show = true
@@ -4126,8 +4130,19 @@ function card.portraitsStale(board)
                 end
             else
                 local display = portraitDisplay(name, button.npcId)
-                if button.portraitDisplay ~= display then
-                    return true
+                if display then
+                    if button.portraitDisplay ~= display or not (button.portrait and button.portrait:IsShown()) then
+                        return true
+                    end
+                else
+                    local npc = card.portraitNpc(name, button.npcId)
+                    if npc then
+                        if button.modelNpc ~= npc or not (button.model and button.model:IsShown()) then
+                            return true
+                        end
+                    elseif card.faceShown(button) then
+                        return true
+                    end
                 end
             end
         end
@@ -4235,7 +4250,7 @@ local function applySecure()
                 local done = board.doneByName and board.doneByName[name]
                 button.mode = "kill"
                 button.npcIcon = nil
-                button.npcId = nil
+                button.npcId = board.npcIdByName and board.npcIdByName[name]
                 button.killName = name
                 button.killProgress = progress
                 button.killDone = done

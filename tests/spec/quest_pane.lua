@@ -236,6 +236,15 @@ function checkQuestPane()
         check("forever display wins for a shared npc", tableText:find("[7386]=9989", 1, true) ~= nil)
         check("retail fills a creature forever does not list", tableText:find("[3]=987", 1, true) ~= nil)
         check("the retail white kitten display does not replace forever", tableText:find("[7386]=9990", 1, true) == nil)
+
+        local uiFile = io.open("JustLevelUI.lua", "r")
+        local ui = uiFile:read("*a")
+        uiFile:close()
+        check("a kill row can show the client model before a click",
+            ui:find("elseif card.showCreature(button, card.portraitNpc(name, npcId)) then", 1, true) ~= nil
+            and ui:find('button.mode ~= "kill" and', 1, true) == nil)
+        check("camp rows wire Questie npc ids for portraits",
+            ui:find("board.npcIdByName and board.npcIdByName[name]", 1, true) ~= nil)
     end
     checkPortraitCache()
 end
