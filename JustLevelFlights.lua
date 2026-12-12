@@ -743,10 +743,28 @@ end
 -- Known roosts from world-map taxi pins (no open flight master). Only adds
 -- discovered nodes; never clears. Clearing still needs an open taxi map.
 -- False when the client had nothing new, or GetTaxiNodesForMap is missing.
+-- Pins with isUndiscovered stay in pinUndiscovered so a stale known bit cannot
+-- become a Ready "Fly to" (Hop / travel) until an open taxi map clears it.
 local mapsHydrated = false
+local pinUndiscovered = {}
 
 function JustLevelFlights.ForgetMapHydration()
     mapsHydrated = false
+    pinUndiscovered = {}
+end
+
+-- True when the last map-pin probe marked this roost undiscovered.
+function JustLevelFlights.PinUndiscovered(id)
+    id = tonumber(id)
+    return id and pinUndiscovered[id] and true or false
+end
+
+local function undiscoveredPin(value)
+    return value == true or value == 1
+end
+
+local function discoveredPin(value)
+    return value == false or value == 0
 end
 
 function JustLevelFlights.HydrateKnown()
@@ -756,35 +774,41 @@ function JustLevelFlights.HydrateKnown()
     -- API exists; do not probe again from Detours this session.
     mapsHydrated = true
     local seen, seenId, seenName = {}, {}, {}
+    local nextUndiscovered = {}
     local maps = catalogMaps()
     for m = 1, #maps do
         local ok, nodes = pcall(C_TaxiMap.GetTaxiNodesForMap, maps[m])
         if ok and type(nodes) == "table" then
             for i = 1, #nodes do
                 local node = nodes[i]
-                if type(node) == "table" and node.isUndiscovered == false then
+                if type(node) == "table" then
                     local id = tonumber(node.nodeID or node.nodeId)
-                    local name = type(node.name) == "string" and node.name or nil
-                    local norm = name and JustLevelFlights.NormalizeName(name) or ""
-                    local skip = (id and id > 0 and seenId[id])
-                        or (norm ~= "" and seenName[norm])
-                    if not skip and ((id and id > 0) or norm ~= "") then
-                        if id and id > 0 then
-                            seenId[id] = true
+                    if id and id > 0 and undiscoveredPin(node.isUndiscovered) then
+                        nextUndiscovered[id] = true
+                    elseif discoveredPin(node.isUndiscovered) then
+                        local name = type(node.name) == "string" and node.name or nil
+                        local norm = name and JustLevelFlights.NormalizeName(name) or ""
+                        local skip = (id and id > 0 and seenId[id])
+                            or (norm ~= "" and seenName[norm])
+                        if not skip and ((id and id > 0) or norm ~= "") then
+                            if id and id > 0 then
+                                seenId[id] = true
+                            end
+                            if norm ~= "" then
+                                seenName[norm] = true
+                            end
+                            seen[#seen + 1] = {
+                                id = id,
+                                name = name,
+                                kind = "REACHABLE",
+                            }
                         end
-                        if norm ~= "" then
-                            seenName[norm] = true
-                        end
-                        seen[#seen + 1] = {
-                            id = id,
-                            name = name,
-                            kind = "REACHABLE",
-                        }
                     end
                 end
             end
         end
     end
+    pinUndiscovered = nextUndiscovered
     if #seen == 0 then
         return false
     end
@@ -1632,8 +1656,28 @@ function JustLevelFlights.RouteSeconds(route, faction)
     return total
 end
 
+local function hopDepartLimit()
+    local limit = JustLevelFlights.DEPART_YARDS
+    if type(limit) ~= "number" or limit < 0 then
+        return 400
+    end
+    return limit
+end
+
+-- True when this roost may be a Ready fly-to: learned in the character cache
+-- and not still marked undiscovered on the world-map taxi pins.
+function JustLevelFlights.CanFlyTo(cache, id, name)
+    id = tonumber(id)
+    if id and JustLevelFlights.PinUndiscovered(id) then
+        return false
+    end
+    return JustLevelFlights.Known(cache, id, name)
+end
+
 -- The hop to take from the roost the player is standing at.
 -- Nil when no known path shortens the walk, or the roost is still a walk away.
+-- An open taxi map is authoritative: DISTANT / undiscovered pins never become
+-- Ready fly steps even when a stale known bit still lists them.
 function JustLevelFlights.Hop(origin, steps, cache, faction, class)
     if faction ~= "Alliance" and faction ~= "Horde" then
         return nil
@@ -1645,42 +1689,76 @@ function JustLevelFlights.Hop(origin, steps, cache, faction, class)
     if continent == nil then
         return nil
     end
+    if not mapsHydrated then
+        JustLevelFlights.HydrateKnown()
+    end
     local here = { wx = origin.wx, wy = origin.wy, continent = continent, map = origin.map }
-    local known = {}
-    for i = 1, #NODES do
-        local node = NODES[i]
-        if node.continent == continent and factionOk(node, faction) and classOk(node, class)
-            and JustLevelFlights.Known(cache, node.id, node.name) then
-            known[#known + 1] = node
-        end
-    end
-    if #known == 0 then
-        return nil
-    end
-    local depart, departYards
-    for i = 1, #known do
-        local yards = flightYards(here, known[i])
-        if yards and (not departYards or yards < departYards) then
-            depart = known[i]
-            departYards = yards
-        end
-    end
-    local limit = JustLevelFlights.DEPART_YARDS
-    if type(limit) ~= "number" or limit < 0 then
-        limit = 400
-    end
-    if not depart or not departYards or departYards > limit then
-        return nil
-    end
+    local limit = hopDepartLimit()
     local observations = {}
-    for i = 1, #known do
-        local node = known[i]
-        observations[#observations + 1] = {
-            id = node.id,
-            name = node.name,
-            kind = (node == depart) and "CURRENT" or "REACHABLE",
-            slot = node.id,
-        }
+    local depart
+    local open = readOpenTaxi()
+    if #open > 0 then
+        -- Live taxi UI: only CURRENT / REACHABLE are flyable from here.
+        local current
+        local reachable = {}
+        for i = 1, #open do
+            local row = open[i]
+            if type(row) == "table" then
+                local kind = JustLevelFlights.NodeKind(row.kind, row.state)
+                if kind == "CURRENT" and not current then
+                    current = row
+                elseif kind == "REACHABLE" then
+                    local node = catalogNode(row)
+                    if node and not JustLevelFlights.PinUndiscovered(node.id) then
+                        reachable[#reachable + 1] = row
+                    end
+                end
+            end
+        end
+        depart = catalogNode(current)
+        if not depart then
+            return nil
+        end
+        local departYards = flightYards(here, depart)
+        if not departYards or departYards > limit then
+            return nil
+        end
+        observations[1] = current
+        for i = 1, #reachable do
+            observations[#observations + 1] = reachable[i]
+        end
+    else
+        local known = {}
+        for i = 1, #NODES do
+            local node = NODES[i]
+            if node.continent == continent and factionOk(node, faction) and classOk(node, class)
+                and JustLevelFlights.CanFlyTo(cache, node.id, node.name) then
+                known[#known + 1] = node
+            end
+        end
+        if #known == 0 then
+            return nil
+        end
+        local departYards
+        for i = 1, #known do
+            local yards = flightYards(here, known[i])
+            if yards and (not departYards or yards < departYards) then
+                depart = known[i]
+                departYards = yards
+            end
+        end
+        if not depart or not departYards or departYards > limit then
+            return nil
+        end
+        for i = 1, #known do
+            local node = known[i]
+            observations[#observations + 1] = {
+                id = node.id,
+                name = node.name,
+                kind = (node == depart) and "CURRENT" or "REACHABLE",
+                slot = node.id,
+            }
+        end
     end
     local pick = JustLevelFlights.Suggest(observations, steps)
     if not pick then
@@ -1688,6 +1766,14 @@ function JustLevelFlights.Hop(origin, steps, cache, faction, class)
     end
     local dest = BY_ID[pick.id]
     if not dest or dest.id == depart.id then
+        return nil
+    end
+    -- Closed-map hops must stay inside the learned cache; open-map REACHABLE
+    -- already means the master will take you there.
+    if #open == 0 and not JustLevelFlights.CanFlyTo(cache, dest.id, dest.name) then
+        return nil
+    end
+    if JustLevelFlights.PinUndiscovered(dest.id) then
         return nil
     end
     local seconds = JustLevelFlights.FlightSeconds(depart, dest, faction)
