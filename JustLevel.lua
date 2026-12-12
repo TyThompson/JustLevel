@@ -695,7 +695,7 @@ local function submitShortest(steps, resetBurst, limit)
             retryCount = 0
             submitBurst = 0
         end
-        if JustLevelPath.StylePin then
+        if JustLevelPath.PinOverlayReady and JustLevelPath.PinOverlayReady() then
             JustLevelPath.StylePin(stops)
         end
         return
@@ -955,11 +955,11 @@ submitRoute = function(steps, resetBurst, limit)
     adoptPath(id)
     if id == "builtin" then
         JustLevel.routePending = false
-        if JustLevelDB.enabled and JustLevelPath.StylePin then
+        if JustLevelDB.enabled and JustLevelPath.PinOverlayReady and JustLevelPath.PinOverlayReady() then
             local stops = namedStops(steps, limit or 1)
             if #stops > 0 then
                 JustLevelPath.StylePin(stops)
-            elseif JustLevelPath.ClearPin then
+            else
                 JustLevelPath.ClearPin()
             end
         elseif JustLevelPath.ClearPin then
