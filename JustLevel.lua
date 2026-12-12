@@ -3766,9 +3766,226 @@ local function noteAutoGrabSkip(row, reason)
     say(table.concat(parts, " | "))
 end
 
--- One deferred retry per detail/gossip key when AllowAutoGrab returns nil
--- (QuestieDB / difficulty not ready on the first frame after /reload).
-local grabRetry = {}
+-- One table holds accept-frame gating and auto-grab retries. Helpers are
+-- installed from a nested function so their locals stay off the main chunk
+-- (Lua 5.1's 200-local limit).
+local questAuto = {
+    grabRetryCount = {},
+    retryMax = 20,
+    retryDelay = 0.1,
+}
+local function installQuestAuto(auto)
+    local acceptGateRetry = 0
+    local blockedAcceptIds = {}
+    local acceptQuestHooked = false
+
+    local function currentGrabSettings()
+        local settings = routeSettings()
+        if type(UnitLevel) == "function" then
+            local ok, level = pcall(UnitLevel, "player")
+            if ok and type(level) == "number" and level > 0 then
+                settings.playerLevel = level
+            end
+        end
+        return settings
+    end
+
+    function auto.restoreAcceptButton()
+        acceptGateRetry = 0
+        if not QuestFrameAcceptButton then
+            return
+        end
+        if QuestFrameAcceptButton.Enable then
+            QuestFrameAcceptButton:Enable()
+        end
+        if QuestFrameAcceptButton.SetText then
+            local label = type(ACCEPT) == "string" and ACCEPT or "Accept"
+            QuestFrameAcceptButton:SetText(label)
+        end
+    end
+
+    local function disableAcceptButton()
+        if not QuestFrameAcceptButton then
+            return
+        end
+        if QuestFrameAcceptButton.Disable then
+            QuestFrameAcceptButton:Disable()
+        end
+        if QuestFrameAcceptButton.SetText then
+            QuestFrameAcceptButton:SetText("Out of range")
+        end
+    end
+
+    local function allowOpenQuestAccept()
+        if not (JustLevelData and JustLevelData.AllowAutoGrab) then
+            return false
+        end
+        local questId, title, questLevel = openQuestIdentity()
+        if not questId or questId <= 0 then
+            return nil
+        end
+        return JustLevelData.AllowAutoGrab({
+            questId = questId,
+            title = title,
+            questLevel = questLevel,
+        }, currentGrabSettings()), questId, title, questLevel
+    end
+
+    function auto.applyAcceptGate()
+        if not JustLevelDB or not JustLevelDB.autoGrab then
+            auto.restoreAcceptButton()
+            return
+        end
+        if questModifierHeld() then
+            auto.restoreAcceptButton()
+            return
+        end
+        local allowed, questId = allowOpenQuestAccept()
+        if allowed == true then
+            acceptGateRetry = 0
+            auto.restoreAcceptButton()
+            return
+        end
+        if allowed == false then
+            acceptGateRetry = 0
+            disableAcceptButton()
+            if type(QuestGetAutoAccept) == "function" then
+                local ok, autoAccept = pcall(QuestGetAutoAccept)
+                if ok and autoAccept and type(DeclineQuest) == "function" then
+                    pcall(DeclineQuest)
+                end
+            end
+            if questId and questId > 0 then
+                blockedAcceptIds[questId] = true
+            end
+            return
+        end
+        if acceptGateRetry < auto.retryMax and C_Timer and C_Timer.After then
+            acceptGateRetry = acceptGateRetry + 1
+            C_Timer.After(0.1, auto.applyAcceptGate)
+        end
+    end
+
+    local function silentAbandonQuest(questId)
+        questId = tonumber(questId) or 0
+        if questId <= 0 then
+            return false
+        end
+        if C_QuestLog and C_QuestLog.SetSelectedQuest and C_QuestLog.SetAbandonQuest then
+            pcall(C_QuestLog.SetSelectedQuest, questId)
+            pcall(C_QuestLog.SetAbandonQuest)
+            if type(C_QuestLog.AbandonQuest) == "function" then
+                local ok = pcall(C_QuestLog.AbandonQuest)
+                if ok then
+                    return true
+                end
+            end
+        end
+        if type(AbandonQuest) == "function" then
+            local ok = pcall(AbandonQuest)
+            return ok and true or false
+        end
+        return false
+    end
+
+    local function questIdFromAccepted(arg1, arg2)
+        arg1 = tonumber(arg1)
+        arg2 = tonumber(arg2)
+        if arg2 and arg2 > 0 then
+            return arg2
+        end
+        if not arg1 or arg1 <= 0 then
+            return nil
+        end
+        if C_QuestLog and type(C_QuestLog.GetLogIndexForQuestID) == "function" then
+            local ok, index = pcall(C_QuestLog.GetLogIndexForQuestID, arg1)
+            if ok and type(index) == "number" and index > 0 then
+                return arg1
+            end
+        end
+        if C_QuestLog and type(C_QuestLog.GetInfo) == "function" then
+            local ok, info = pcall(C_QuestLog.GetInfo, arg1)
+            if ok and type(info) == "table" then
+                local id = tonumber(info.questID or info.questId)
+                if id and id > 0 then
+                    return id
+                end
+            end
+        end
+        return arg1
+    end
+
+    function auto.maybeAbandonBlockedAccept(arg1, arg2)
+        if not JustLevelDB or not JustLevelDB.autoGrab then
+            return
+        end
+        if questModifierHeld() then
+            return
+        end
+        if not (JustLevelData and JustLevelData.AllowAutoGrab) then
+            return
+        end
+        local questId = questIdFromAccepted(arg1, arg2)
+        if not questId then
+            return
+        end
+        local allowed = JustLevelData.AllowAutoGrab({
+            questId = questId,
+        }, currentGrabSettings())
+        if allowed == true then
+            blockedAcceptIds[questId] = nil
+            return
+        end
+        if allowed ~= false and not blockedAcceptIds[questId] then
+            return
+        end
+        blockedAcceptIds[questId] = nil
+        if silentAbandonQuest(questId) then
+            say(string.format("Dropped quest %d — outside level window.", questId))
+        end
+    end
+
+    function auto.hookAcceptQuestGate()
+        if acceptQuestHooked or type(hooksecurefunc) ~= "function" or type(AcceptQuest) ~= "function" then
+            return
+        end
+        acceptQuestHooked = true
+        hooksecurefunc("AcceptQuest", function()
+            if not JustLevelDB or not JustLevelDB.autoGrab or questModifierHeld() then
+                return
+            end
+            if not (JustLevelData and JustLevelData.AllowAutoGrab) then
+                return
+            end
+            local questId, title, questLevel = openQuestIdentity()
+            if not questId or questId <= 0 then
+                return
+            end
+            local allowed = JustLevelData.AllowAutoGrab({
+                questId = questId,
+                title = title,
+                questLevel = questLevel,
+            }, currentGrabSettings())
+            if allowed == false then
+                blockedAcceptIds[questId] = true
+                if type(DeclineQuest) == "function" then
+                    pcall(DeclineQuest)
+                end
+            end
+        end)
+    end
+
+    function auto.routeStillBuilding()
+        if type(JustLevel.meta) == "table" and JustLevel.meta.routing then
+            return true
+        end
+        if type(JustLevel.steps) ~= "table" or not JustLevel.steps[1] then
+            return true
+        end
+        return false
+    end
+end
+installQuestAuto(questAuto)
 
 local function considerAutomation(event)
     if automating or not JustLevelDB then
@@ -3780,12 +3997,16 @@ local function considerAutomation(event)
     if event == "GOSSIP_CLOSED" or event == "QUEST_FINISHED" then
         autoTried = {}
         actionTried = {}
-        grabRetry = {}
+        questAuto.grabRetryCount = {}
+        questAuto.restoreAcceptButton()
         return
     end
     local grabOn = JustLevelDB.autoGrab and true or false
     local completeOn = JustLevelDB.autoComplete and true or false
     if not grabOn and not completeOn then
+        if event == "QUEST_DETAIL" then
+            questAuto.applyAcceptGate()
+        end
         return
     end
     local grabSettings = routeSettings()
@@ -3820,11 +4041,25 @@ local function considerAutomation(event)
     )
     local handsOff = questModifierHeld()
     local function retryWhenReady(key, again)
-        if not key or grabRetry[key] or not (C_Timer and C_Timer.After) then
-            return
+        if not key or not (C_Timer and C_Timer.After) then
+            return false
         end
-        grabRetry[key] = true
-        C_Timer.After(0, again)
+        local n = (questAuto.grabRetryCount[key] or 0) + 1
+        if n > questAuto.retryMax then
+            return false
+        end
+        questAuto.grabRetryCount[key] = n
+        C_Timer.After(questAuto.retryDelay, again)
+        return true
+    end
+    local function refuseGrab(row, key, reason)
+        if key then
+            actionTried[key] = true
+        end
+        if row then
+            markTried(row)
+            noteAutoGrabSkip(row, reason)
+        end
     end
     automating = true
     if event == "GOSSIP_SHOW" or event == "QUEST_GREETING" then
@@ -3852,34 +4087,51 @@ local function considerAutomation(event)
                 if allowed then
                     selectOffer("available", api, picked)
                 elseif allowed == false then
-                    markTried(picked)
-                    noteAutoGrabSkip(picked, "outside level window or avoid filter")
+                    refuseGrab(picked, nil, "outside level window or avoid filter")
                 else
-                    retryWhenReady(offerKey(picked), function()
+                    local key = offerKey(picked)
+                    if not retryWhenReady(key, function()
                         considerAutomation(event)
-                    end)
+                    end) then
+                        refuseGrab(picked, nil, "levels not ready")
+                    end
                 end
+            elseif questAuto.routeStillBuilding() and available and available[1] then
+                local key = offerKey(available[1])
+                retryWhenReady(key and ("gossip:" .. key), function()
+                    considerAutomation(event)
+                end)
             end
         end
-    elseif event == "QUEST_DETAIL" and grabOn and not handsOff then
-        local questId, title, questLevel = openQuestIdentity()
-        local key = offerKey({ questId = questId, title = title })
-        key = key and ("detail:" .. key)
-        local detail = { questId = questId, title = title, questLevel = questLevel }
-        if key and not actionTried[key] and questIsWanted(questId, title, grab, questLevel) then
-            local allowed = stillAllowGrab(detail, rawAllowGrab)
-            if allowed then
-                actionTried[key] = true
-                if type(AcceptQuest) == "function" then
-                    pcall(AcceptQuest)
+    elseif event == "QUEST_DETAIL" then
+        questAuto.applyAcceptGate()
+        if grabOn and not handsOff then
+            local questId, title, questLevel = openQuestIdentity()
+            local key = offerKey({ questId = questId, title = title })
+            key = key and ("detail:" .. key)
+            local detail = { questId = questId, title = title, questLevel = questLevel }
+            if key and not actionTried[key] then
+                if questIsWanted(questId, title, grab, questLevel) then
+                    local allowed = stillAllowGrab(detail, rawAllowGrab)
+                    if allowed then
+                        actionTried[key] = true
+                        if type(AcceptQuest) == "function" then
+                            pcall(AcceptQuest)
+                        end
+                    elseif allowed == false then
+                        refuseGrab(detail, key, "outside level window or avoid filter")
+                    else
+                        if not retryWhenReady(key, function()
+                            considerAutomation("QUEST_DETAIL")
+                        end) then
+                            refuseGrab(detail, key, "levels not ready")
+                        end
+                    end
+                elseif questAuto.routeStillBuilding() then
+                    retryWhenReady(key, function()
+                        considerAutomation("QUEST_DETAIL")
+                    end)
                 end
-            elseif allowed == false then
-                actionTried[key] = true
-                noteAutoGrabSkip(detail, "outside level window or avoid filter")
-            else
-                retryWhenReady(key, function()
-                    considerAutomation("QUEST_DETAIL")
-                end)
             end
         end
     elseif event == "QUEST_PROGRESS" and completeOn and not handsOff then
@@ -4274,8 +4526,10 @@ frame:SetScript("OnEvent", function(_, event, arg1)
             hydrateKnownFlights()
             restoreGuideViews()
             warmLoadGuide()
+            questAuto.hookAcceptQuestGate()
         end
         hookQuestie()
+        questAuto.hookAcceptQuestGate()
         if JustLevelProfessions.Invalidate then
             JustLevelProfessions.Invalidate()
         end
@@ -4412,6 +4666,9 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         return
     end
     if event == "QUEST_ACCEPTED" or event == "QUEST_TURNED_IN" then
+        if event == "QUEST_ACCEPTED" then
+            questAuto.maybeAbandonBlockedAccept(arg1, arg2)
+        end
         local inside = noteInstancePause()
         -- The pane drops the hand-in (or shows new objectives) now. The route
         -- score waits out the hub handoff, then runs one slice at a time.

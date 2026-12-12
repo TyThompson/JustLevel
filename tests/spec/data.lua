@@ -1251,27 +1251,25 @@ function checkDungeonPathPickups()
     JustLevelData.Invalidate()
     check("auto-grab allows an in-window QuestieDB pickup at 17±2",
         JustLevelData.AllowAutoGrab({ questId = 7, kind = "pickup", title = "Kobold Camp Cleanup", questLevel = 16 }, baseGrab))
-    check("auto-grab refuses when gossip level is below the window",
-        not JustLevelData.AllowAutoGrab({ questId = 7, kind = "pickup", title = "Kobold Camp Cleanup", questLevel = 14 }, baseGrab))
+    check("QuestieQuestLevel reads the absolute QuestieDB level",
+        JustLevelData.QuestieQuestLevel(7) == 16)
+    check("auto-grab defers when client is below while QuestieDB is in window",
+        JustLevelData.AllowAutoGrab({ questId = 7, kind = "pickup", title = "Kobold Camp Cleanup", questLevel = 14 }, baseGrab) == nil)
     C_QuestLog.GetQuestDifficultyLevel = function()
         return 14
     end
     JustLevelData.Invalidate()
-    check("auto-grab refuses when client difficulty is below the window",
-        not JustLevelData.AllowAutoGrab({ questId = 7, kind = "pickup", title = "Kobold Camp Cleanup", questLevel = 16 }, baseGrab))
+    check("auto-grab defers when Forever difficulty is below while QuestieDB is in window",
+        JustLevelData.AllowAutoGrab({ questId = 7, kind = "pickup", title = "Kobold Camp Cleanup", questLevel = 16 }, baseGrab) == nil)
     C_QuestLog.GetQuestDifficultyLevel = previousDifficulty
     JustLevelData.Invalidate()
-    check("QuestieQuestLevel reads the absolute QuestieDB level",
-        JustLevelData.QuestieQuestLevel(7) == 16)
     quests[7].level = 0
     quests[7].requiredLevel = 0
     JustLevelData.Invalidate()
-    check("auto-grab defers when no QuestieDB or client level is ready",
-        JustLevelData.AllowAutoGrab({ questId = 7, kind = "pickup", title = "Kobold Camp Cleanup" }, baseGrab) == nil)
-    check("auto-grab allows gossip level alone when QuestieDB is empty",
-        JustLevelData.AllowAutoGrab(gossipHigh, baseGrab) == true)
-    check("auto-grab refuses gossip below the window when QuestieDB is empty",
-        JustLevelData.AllowAutoGrab({ questId = 7, kind = "pickup", title = "Kobold Camp Cleanup", questLevel = 14 }, baseGrab) == false)
+    check("auto-grab defers when QuestieDB has no quest level",
+        JustLevelData.AllowAutoGrab(gossipHigh, baseGrab) == nil)
+    check("auto-grab does not accept on gossip alone when QuestieDB is empty",
+        JustLevelData.AllowAutoGrab(gossipHigh, baseGrab) ~= true)
     quests[7].level = 32
     quests[7].requiredLevel = 1
     JustLevelData.Invalidate()
