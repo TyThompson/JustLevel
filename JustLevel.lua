@@ -508,18 +508,63 @@ local function stopKey(stops)
     return key .. "#" .. table.concat(names, ",")
 end
 
+-- Drop the previous Route provider's pin before another one engages.
+local function clearPathProvider(id)
+    id = JustLevelPath.Normalize(id)
+    if id == "easyfind" or id == "pathlab" or id == "zugzuggo" then
+        JustLevelPath.Clear(id)
+        return
+    end
+    if id == "spf" then
+        local api = pathApi()
+        if api and type(api.Cancel) == "function" then
+            ignorePathClear = true
+            pcall(api.Cancel, OWNER)
+            ignorePathClear = false
+        end
+        return
+    end
+    if id == "builtin" and JustLevelArrow then
+        if JustLevelArrow.ReleaseManual then
+            JustLevelArrow.ReleaseManual()
+        end
+        if JustLevelArrow.Refresh then
+            JustLevelArrow.Refresh()
+        end
+    end
+end
+
+-- Route / /jl path: clear the prior provider, then store the new choice.
+-- Returns true when the selection changed.
+function JustLevel.SetPathing(pick)
+    pick = JustLevelPath.Normalize(pick)
+    local previous = JustLevelPath.Normalize(JustLevelDB and JustLevelDB.pathing)
+    if previous == pick then
+        return false
+    end
+    local guiding = sentPath or previous
+    JustLevelDB.pathing = pick
+    JustLevelPath.SyncArrow(JustLevelDB)
+    clearPathProvider(guiding)
+    if sentPath and sentPath ~= guiding and sentPath ~= pick then
+        clearPathProvider(sentPath)
+    end
+    sentPath = nil
+    routeKey = nil
+    clearedKey = nil
+    blockedKey = nil
+    triedKey = nil
+    retryCount = 0
+    submitBurst = 0
+    return true
+end
+
 local function adoptPath(id)
     if sentPath == id then
         return
     end
-    if sentPath == "easyfind" then
-        JustLevelPath.Release("easyfind")
-    elseif sentPath == "pathlab" then
-        JustLevelPath.Release("pathlab")
-    elseif sentPath == "zugzuggo" then
-        JustLevelPath.Release("zugzuggo")
-    elseif sentPath == "spf" then
-        cancelRoute(pathApi())
+    if sentPath then
+        clearPathProvider(sentPath)
     end
     sentPath = id
     routeKey = nil
@@ -853,18 +898,8 @@ local function noteInstancePause()
     if JustLevelData and JustLevelData.Invalidate then
         JustLevelData.Invalidate()
     end
-    local api = pathApi()
-    local path = selectedPath()
-    if path == "easyfind" then
-        JustLevelPath.Release("easyfind")
-    elseif path == "pathlab" then
-        JustLevelPath.Release("pathlab")
-    elseif path == "zugzuggo" then
-        JustLevelPath.Release("zugzuggo")
-    elseif ownsRoute(api) then
-        ignorePathClear = true
-        cancelRoute(api)
-    end
+    clearPathProvider(selectedPath())
+    sentPath = nil
     routeKey = nil
     JustLevel.routePending = true
     return true
@@ -3273,11 +3308,7 @@ addSlash({ "path", "pathing" }, function(rest)
         end
         pick = choice.id
     end
-    JustLevelDB.pathing = pick
-    JustLevelPath.SyncArrow(JustLevelDB)
-    routeKey = nil
-    clearedKey = nil
-    blockedKey = nil
+    JustLevel.SetPathing(pick)
     JustLevel.Refresh(true)
     if JustLevelArrow and JustLevelArrow.Refresh then
         JustLevelArrow.Refresh()
@@ -3326,14 +3357,10 @@ addSlash({ "arrow" }, function(rest)
         return
     end
     if JustLevelPath.UsesArrow(JustLevelDB.pathing) then
-        JustLevelDB.pathing = JustLevelPath.Next("builtin")
+        JustLevel.SetPathing(JustLevelPath.Next("builtin"))
     else
-        JustLevelDB.pathing = "builtin"
+        JustLevel.SetPathing("builtin")
     end
-    JustLevelPath.SyncArrow(JustLevelDB)
-    routeKey = nil
-    clearedKey = nil
-    blockedKey = nil
     JustLevel.Refresh(true)
     if JustLevelArrow and JustLevelArrow.Refresh then
         JustLevelArrow.Refresh()

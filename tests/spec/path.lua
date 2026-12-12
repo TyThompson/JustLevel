@@ -100,6 +100,18 @@ do
     check("pathing options grey missing rows in the open menu",
         ui:find('info.colorCode = "|cff8c8c8c"', 1, true) ~= nil
             and ui:find("paintMutedLabel(menuButton)", 1, true) ~= nil)
+    check("pathing options clear the prior provider on switch",
+        ui:find("JustLevel.SetPathing(nextId)", 1, true) ~= nil)
+    local mainFile = io.open("JustLevel.lua", "r")
+    local main = mainFile:read("*a")
+    mainFile:close()
+    check("route switch clears the prior pathing provider",
+        main:find("function JustLevel.SetPathing", 1, true) ~= nil
+            and main:find("clearPathProvider(guiding)", 1, true) ~= nil
+            and main:find("JustLevelPath.Clear(id)", 1, true) ~= nil)
+    check("slash pathing uses SetPathing",
+        main:find('addSlash({ "path", "pathing" }', 1, true) ~= nil
+            and main:find("JustLevel.SetPathing(pick)", 1, true) ~= nil)
 end
 
 ShortestPathForever = {
@@ -142,6 +154,24 @@ pathlabRoute = true
 check("pathlab still leads once HasRoute is true", JustLevelPath.Leading() == true)
 JustLevelPath.Release("pathlab")
 check("pathlab cleargoal was called", pathlabGoals[#pathlabGoals].clear == true and JustLevelPath.Leading() == false)
+pathlabGoals = {}
+pathlabRoute = true
+PathlabAPI = {
+    SetGoal = function(mapID, x, y, title)
+        pathlabGoals[#pathlabGoals + 1] = { mapID = mapID, x = x, y = y, title = title }
+        pathlabRoute = true
+    end,
+    ClearGoal = function()
+        pathlabRoute = false
+        pathlabGoals[#pathlabGoals + 1] = { clear = true }
+    end,
+    HasRoute = function()
+        return pathlabRoute
+    end,
+}
+JustLevelPath.Clear("pathlab")
+check("pathlab clear drops a pin without a tracked navigate",
+    pathlabGoals[1] and pathlabGoals[1].clear == true and pathlabRoute == false and JustLevelPath.Leading() == false)
 PathlabAPI = {
     SetGoal = "nope",
 }
@@ -178,6 +208,23 @@ check("zugzuggo counts as leading while pending", JustLevelPath.Leading() == tru
 check("zugzuggo still leads once GetStops has a stop", JustLevelPath.Leading() == true)
 JustLevelPath.Release("zugzuggo")
 check("zugzuggo clearstops was called", zugzugStops[#zugzugStops].clear == true and JustLevelPath.Leading() == false)
+zugzugStops = {}
+zugzugChain = { { map = 14, u = 0.1, v = 0.2 } }
+ZugZugGo = {
+    SetStops = function(self, points)
+        return points
+    end,
+    ClearStops = function()
+        zugzugChain = {}
+        zugzugStops[#zugzugStops + 1] = { clear = true }
+    end,
+    GetStops = function()
+        return zugzugChain
+    end,
+}
+JustLevelPath.Clear("zugzuggo")
+check("zugzuggo clear drops stops without a tracked navigate",
+    zugzugStops[1] and zugzugStops[1].clear == true and #zugzugChain == 0 and JustLevelPath.Leading() == false)
 ZugZugGo = {
     SetStops = "nope",
 }
@@ -272,6 +319,19 @@ check("someone else's route is left alone", cleared == 1 and JustLevelPath.Leadi
 gpsCalls = {}
 JustLevelPath.Release("easyfind")
 check("a route we do not own is not cleared", #gpsCalls == 0)
+
+gpsDest = { mapID = 99, x = 0.9, y = 0.9 }
+gpsCalls = {}
+JustLevelPath.Clear("easyfind")
+do
+    local forced = false
+    for i = 1, #gpsCalls do
+        if gpsCalls[i].name == "clear" then
+            forced = true
+        end
+    end
+    check("clear forces easyfind off even without our pin", forced and JustLevelPath.Leading() == false)
+end
 
 JustLevelPath.Navigate("easyfind", { { map = 13, x = 0.5, y = 0.5, title = "Wait" } })
 local before = cleared
