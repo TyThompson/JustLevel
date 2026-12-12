@@ -2914,11 +2914,13 @@ questOnDungeonPath = function(questId)
     return on
 end
 
--- Auto-grab level window: QuestieDB must be in range, and so must any known
--- gossip/detail/client difficulty level. QuestieDB-only (#261) still leaked
--- when the DB disagreed with the client (Centaur Bracers log level 14).
+-- Auto-grab level window: QuestieDB must be in range when known, and so must
+-- any gossip/detail/client difficulty level. QuestieDB-only (#261) still
+-- leaked when the DB disagreed with the client (Centaur Bracers log level 14).
 -- Attune and checked dungeon pickups may sit outside the window; unchecked
--- dungeon pickups stay blocked. Unknown QuestieDB levels fail closed.
+-- dungeon pickups stay blocked.
+-- Returns true / false, or nil when no level source is ready yet (first
+-- QUEST_DETAIL after reload) so automation can retry instead of marking tried.
 function JustLevelData.AllowAutoGrab(step, settings)
     if type(step) ~= "table" then
         return false
@@ -2994,20 +2996,24 @@ function JustLevelData.AllowAutoGrab(step, settings)
     end
 
     local dbLevel = JustLevelData.QuestieQuestLevel(questId)
-    if not dbLevel then
-        return false
-    end
-    if not inWindow(dbLevel) then
-        return false
+    local offerLevel = JustLevelFilter.QuestLevel(step.questLevel)
+    local clientLevel = clientQuestLevel(questId)
+
+    if dbLevel then
+        if not inWindow(dbLevel) then
+            return false
+        end
+    elseif not offerLevel and not clientLevel then
+        -- QuestieDB and the detail/gossip APIs are still empty (common on the
+        -- first QUEST_DETAIL after /reload). Defer — do not fail-closed here.
+        return nil
     end
 
     -- Gossip / detail / Forever difficulty: any known out-of-window source
     -- blocks, even when QuestieDB sits inside the filter.
-    local offerLevel = JustLevelFilter.QuestLevel(step.questLevel)
     if offerLevel and not inWindow(offerLevel) then
         return false
     end
-    local clientLevel = clientQuestLevel(questId)
     if clientLevel and not inWindow(clientLevel) then
         return false
     end

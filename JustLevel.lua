@@ -3728,6 +3728,7 @@ end
 -- toggles, and dungeon/attune gates cannot diverge from the grab list.
 -- Fail closed when AllowAutoGrab is missing — a bare playerLevel number used
 -- to fail open and auto-accept everything on the grab list.
+-- true / false / nil (nil = levels not ready yet; caller should retry).
 local function stillAllowGrab(row, allowGrab)
     if type(allowGrab) ~= "function" then
         return false
@@ -3739,7 +3740,7 @@ local function stillAllowGrab(row, allowGrab)
         questId = row.questId,
         title = row.title,
         questLevel = row.questLevel,
-    }) and true or false
+    })
 end
 
 local function noteAutoGrabSkip(row, reason)
@@ -3765,6 +3766,10 @@ local function noteAutoGrabSkip(row, reason)
     say(table.concat(parts, " | "))
 end
 
+-- One deferred retry per detail/gossip key when AllowAutoGrab returns nil
+-- (QuestieDB / difficulty not ready on the first frame after /reload).
+local grabRetry = {}
+
 local function considerAutomation(event)
     if automating or not JustLevelDB then
         return
@@ -3775,6 +3780,7 @@ local function considerAutomation(event)
     if event == "GOSSIP_CLOSED" or event == "QUEST_FINISHED" then
         autoTried = {}
         actionTried = {}
+        grabRetry = {}
         return
     end
     local grabOn = JustLevelDB.autoGrab and true or false
@@ -3789,20 +3795,37 @@ local function considerAutomation(event)
             grabSettings.playerLevel = level
         end
     end
-    local allowGrab
+    -- List filter: nil (not ready) keeps the pickup on the grab list.
+    -- Accept check uses rawAllowGrab so nil still defers instead of accepting.
+    local listAllowGrab
+    local rawAllowGrab
     if JustLevelData and JustLevelData.AllowAutoGrab then
-        allowGrab = function(step)
+        rawAllowGrab = function(step)
             return JustLevelData.AllowAutoGrab(step, grabSettings)
+        end
+        listAllowGrab = function(step)
+            local allowed = rawAllowGrab(step)
+            if allowed == nil then
+                return true
+            end
+            return allowed
         end
     end
     -- Auto-grab reuses AllowAutoGrab so it cannot diverge from route filters.
     local grab, complete = JustLevelFilter.RecommendedLists(
         JustLevel.steps,
-        allowGrab,
+        listAllowGrab,
         grabSettings.levelsBelow,
         grabSettings.levelsAbove
     )
     local handsOff = questModifierHeld()
+    local function retryWhenReady(key, again)
+        if not key or grabRetry[key] or not (C_Timer and C_Timer.After) then
+            return
+        end
+        grabRetry[key] = true
+        C_Timer.After(0, again)
+    end
     automating = true
     if event == "GOSSIP_SHOW" or event == "QUEST_GREETING" then
         local api = event == "QUEST_GREETING" and "greeting" or nil
@@ -3824,11 +3847,18 @@ local function considerAutomation(event)
         end
         if grabOn and not handsOff then
             local picked = JustLevelFilter.PickOffered(untriedOffers(available), grab)
-            if picked and stillAllowGrab(picked, allowGrab) then
-                selectOffer("available", api, picked)
-            elseif picked then
-                markTried(picked)
-                noteAutoGrabSkip(picked, "outside level window or avoid filter")
+            if picked then
+                local allowed = stillAllowGrab(picked, rawAllowGrab)
+                if allowed then
+                    selectOffer("available", api, picked)
+                elseif allowed == false then
+                    markTried(picked)
+                    noteAutoGrabSkip(picked, "outside level window or avoid filter")
+                else
+                    retryWhenReady(offerKey(picked), function()
+                        considerAutomation(event)
+                    end)
+                end
             end
         end
     elseif event == "QUEST_DETAIL" and grabOn and not handsOff then
@@ -3837,11 +3867,19 @@ local function considerAutomation(event)
         key = key and ("detail:" .. key)
         local detail = { questId = questId, title = title, questLevel = questLevel }
         if key and not actionTried[key] and questIsWanted(questId, title, grab, questLevel) then
-            actionTried[key] = true
-            if stillAllowGrab(detail, allowGrab) and type(AcceptQuest) == "function" then
-                pcall(AcceptQuest)
-            else
+            local allowed = stillAllowGrab(detail, rawAllowGrab)
+            if allowed then
+                actionTried[key] = true
+                if type(AcceptQuest) == "function" then
+                    pcall(AcceptQuest)
+                end
+            elseif allowed == false then
+                actionTried[key] = true
                 noteAutoGrabSkip(detail, "outside level window or avoid filter")
+            else
+                retryWhenReady(key, function()
+                    considerAutomation("QUEST_DETAIL")
+                end)
             end
         end
     elseif event == "QUEST_PROGRESS" and completeOn and not handsOff then
@@ -3899,7 +3937,11 @@ considerHeldStarter = function()
     local allowGrab
     if JustLevelData and JustLevelData.AllowAutoGrab then
         allowGrab = function(step)
-            return JustLevelData.AllowAutoGrab(step, grabSettings)
+            local allowed = JustLevelData.AllowAutoGrab(step, grabSettings)
+            if allowed == nil then
+                return true
+            end
+            return allowed
         end
     end
     local step = JustLevelFilter.StarterToActivate(
@@ -3948,7 +3990,10 @@ local function flushHeldStarters()
 end
 
 local function considerAutomationSoon(event)
-    if event == "GOSSIP_SHOW" or event == "QUEST_GREETING" then
+    -- Defer gossip and detail one frame so GetQuestID / difficulty / QuestieDB
+    -- are populated. Marking a not-ready skip as tried left the first open
+    -- after /reload stuck until the player closed and reopened.
+    if event == "GOSSIP_SHOW" or event == "QUEST_GREETING" or event == "QUEST_DETAIL" then
         if C_Timer and C_Timer.After then
             C_Timer.After(0, function()
                 considerAutomation(event)
