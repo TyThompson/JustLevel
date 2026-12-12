@@ -1,12 +1,12 @@
 # JustLevel
 
-Minimalist WoW Forever leveling addon. QuestieDB supplies the quests. Built-in aims JustLevel's arrow at the next step, or EasyFind / Shortest Path Forever / PathLab / ZugZugGo / WaypointUI when you pick those instead.
+Minimalist WoW Forever leveling addon. QuestieDB supplies the quests. Built-in aims JustLevel's arrow at the next step, or EasyFind / Shortest Path Forever / PathLab / ZugZugGo when you pick those instead. WaypointUI, when loaded, styles the map pin for the active Route.
 
 ## Getting started
 
 - Requires **QuestieDB**.
 - Optional: **Questie**, **EasyFind**, **EasyFind_GPS** (EasyFind's GPS extension), **Shortest Path Forever**, **PathLab**, **ZugZugGo**, and **WaypointUI**. See `JustLevel.toc`.
-- Pick the route under Options or with `/jl path` (Built-in, EasyFind, Shortest Path Forever, PathLab, ZugZugGo, or WaypointUI).
+- Pick the route under Options or with `/jl path` (Built-in, EasyFind, Shortest Path Forever, PathLab, or ZugZugGo).
 - The pane still lists steps if the one you picked is missing; it just does not draw the route. Built-in keeps JustLevel's arrow on the current step.
 - `/jl` shows or hides the pane. `/jl options` opens Options.
 
@@ -133,13 +133,14 @@ Options live under Options → AddOns → JustLevel, or `/jl options`. Scroll th
 
 ### Pathing
 
-- One list: **Built-in**, **EasyFind**, **Shortest Path Forever**, **PathLab**, **ZugZugGo**, or **WaypointUI**.
+- One list: **Built-in**, **EasyFind**, **Shortest Path Forever**, **PathLab**, or **ZugZugGo**.
   - The order comes from world-yard travel time, not from a path search.
   - Built-in is the default: JustLevel's arrow under your character, aimed at the current step.
-  - EasyFind walks the closest step. Shortest Path Forever, PathLab, ZugZugGo, and WaypointUI draw the route when you pick them.
-  - Picking EasyFind, Shortest Path Forever, PathLab, ZugZugGo, or WaypointUI turns the Built-in arrow off.
+  - EasyFind walks the closest step. Shortest Path Forever, PathLab, and ZugZugGo draw the route when you pick them.
+  - Picking EasyFind, Shortest Path Forever, PathLab, or ZugZugGo turns the Built-in arrow off.
   - `/jl path` cycles them. `/jl path builtin` sets one.
-  - A disabled or missing addon stays in the list greyed as `(not loaded)`.
+  - A disabled or missing pathing addon stays in the list greyed as `(not loaded)`.
+  - **WaypointUI** is optional pin styling, not a Route choice: when loaded it names the active pathing pin (`PinLabel` / `Fly to <roost>`) with quiet arrival.
   - Options warns when EasyFind and Shortest Path Forever are both loaded at once.
 - Each map pin is named for the work at that step, such as Kill 8 Boars or Turn in to Marshal McBride. The quest task sits on the pin tooltip, with its level when **Show quest level on tasks** is on.
 - **Context switch** adds extra yards each time the route leaves one zone for another.
@@ -200,8 +201,8 @@ Options live under Options → AddOns → JustLevel, or `/jl options`. Scroll th
 | `/jl options` | Opens Options. |
 | `/jl dynamic`, `/jl prof`, `/jl alchemy`, `/jl class`, `/jl onyxia`, `/jl mc`, `/jl rfc`, `/jl deadmines` | Open that guide or list. The other dungeon and profession names work too. |
 | `/jl below N`, `/jl above N` | Set the level window (0–10). |
-| `/jl path` | Cycles Built-in, EasyFind, Shortest Path Forever, PathLab, ZugZugGo, and WaypointUI. |
-| `/jl path builtin`, `/jl path easyfind`, `/jl path shortest`, `/jl path pathlab`, `/jl path zugzuggo`, `/jl path waypointui` | Set one. |
+| `/jl path` | Cycles Built-in, EasyFind, Shortest Path Forever, PathLab, and ZugZugGo. |
+| `/jl path builtin`, `/jl path easyfind`, `/jl path shortest`, `/jl path pathlab`, `/jl path zugzuggo` | Set one. |
 | `/jl tax N`, `/jl context N` | Set the context switch tax in yards (0–3000, steps of 50). |
 | `/jl tax` | Reports the current number. |
 | `/jl arrow` | Toggles the Built-in arrow (same as Route → Built-in). |

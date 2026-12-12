@@ -10,29 +10,27 @@ check("built-in is a pathing choice", JustLevelPath.Normalize("Built-in") == "bu
 check("easyfind walks one step", JustLevelPath.OneStep("easyfind") == true and JustLevelPath.OneStep("spf") == false and JustLevelPath.OneStep("builtin") == false)
 check("pathlab walks one step", JustLevelPath.OneStep("pathlab") == true)
 check("zugzuggo walks one step", JustLevelPath.OneStep("zugzuggo") == true)
-check("waypointui walks one step", JustLevelPath.OneStep("waypointui") == true)
+check("waypointui is not a route choice", JustLevelPath.ByName("waypointui") == nil and JustLevelPath.Normalize("WaypointUI") == "builtin")
 check("shortest path aliases stay on shortest path", JustLevelPath.ByName("shortest path forever").id == "spf")
 check("pathlab aliases stay on pathlab", JustLevelPath.ByName("precision pathfinding").id == "pathlab" and JustLevelPath.Normalize("PathLab") == "pathlab")
 check("zugzuggo aliases stay on zugzuggo", JustLevelPath.ByName("zug").id == "zugzuggo" and JustLevelPath.Normalize("ZugZugGo") == "zugzuggo")
-check("waypointui aliases stay on waypointui", JustLevelPath.ByName("wui").id == "waypointui" and JustLevelPath.Normalize("WaypointUI") == "waypointui")
-check("pathing cycles through built-in", JustLevelPath.Next("builtin") == "easyfind" and JustLevelPath.Next("easyfind") == "spf" and JustLevelPath.Next("spf") == "pathlab" and JustLevelPath.Next("pathlab") == "zugzuggo" and JustLevelPath.Next("zugzuggo") == "waypointui" and JustLevelPath.Next("waypointui") == "builtin")
-check("there are six route choices", #JustLevelPath.Choices() == 6)
+check("pathing cycles through built-in", JustLevelPath.Next("builtin") == "easyfind" and JustLevelPath.Next("easyfind") == "spf" and JustLevelPath.Next("spf") == "pathlab" and JustLevelPath.Next("pathlab") == "zugzuggo" and JustLevelPath.Next("zugzuggo") == "builtin")
+check("there are five route choices", #JustLevelPath.Choices() == 5)
 check("a missing pathing addon stays in the list", JustLevelPath.MenuLabel("easyfind", false) == "EasyFind (not loaded)")
 check("a loaded pathing addon is named plain", JustLevelPath.MenuLabel("spf", true) == "Shortest Path Forever")
 check("missing pathlab stays in the list", JustLevelPath.MenuLabel("pathlab", false) == "PathLab (not loaded)")
 check("missing zugzuggo stays in the list", JustLevelPath.MenuLabel("zugzuggo", false) == "ZugZugGo (not loaded)")
-check("missing waypointui stays in the list", JustLevelPath.MenuLabel("waypointui", false) == "WaypointUI (not loaded)")
 check("built-in has no not-loaded suffix", JustLevelPath.MenuLabel("builtin", false) == "Built-in")
-check("built-in keeps the arrow on", JustLevelPath.UsesArrow("builtin") == true and JustLevelPath.UsesArrow("easyfind") == false and JustLevelPath.UsesArrow("pathlab") == false and JustLevelPath.UsesArrow("zugzuggo") == false and JustLevelPath.UsesArrow("waypointui") == false)
+check("built-in keeps the arrow on", JustLevelPath.UsesArrow("builtin") == true and JustLevelPath.UsesArrow("easyfind") == false and JustLevelPath.UsesArrow("pathlab") == false and JustLevelPath.UsesArrow("zugzuggo") == false)
 check("missing easyfind names easyfind", JustLevelPath.MissingText("easyfind") == "no EasyFind")
 check("missing shortest path names shortest path", JustLevelPath.MissingText("spf") == "no Shortest Path")
 check("missing pathlab names pathlab", JustLevelPath.MissingText("pathlab") == "no PathLab")
 check("missing zugzuggo names zugzuggo", JustLevelPath.MissingText("zugzuggo") == "no ZugZugGo")
-check("missing waypointui names waypointui", JustLevelPath.MissingText("waypointui") == "no WaypointUI")
 check("built-in is always ready", JustLevelPath.Ready("builtin") == true and JustLevelPath.Loaded("builtin") == true)
-check("nothing is ready until an addon is there", JustLevelPath.Ready("spf") == false and JustLevelPath.Ready("easyfind") == false and JustLevelPath.Ready("pathlab") == false and JustLevelPath.Ready("zugzuggo") == false and JustLevelPath.Ready("waypointui") == false)
-check("nothing is installed until GetAddOnInfo says so", JustLevelPath.Installed("spf") == false and JustLevelPath.Installed("easyfind") == false and JustLevelPath.Installed("pathlab") == false and JustLevelPath.Installed("zugzuggo") == false and JustLevelPath.Installed("waypointui") == false)
-check("nothing is loaded until IsAddOnLoaded says so", JustLevelPath.Loaded("spf") == false and JustLevelPath.Loaded("easyfind") == false and JustLevelPath.Loaded("pathlab") == false and JustLevelPath.Loaded("zugzuggo") == false and JustLevelPath.Loaded("waypointui") == false)
+check("nothing is ready until an addon is there", JustLevelPath.Ready("spf") == false and JustLevelPath.Ready("easyfind") == false and JustLevelPath.Ready("pathlab") == false and JustLevelPath.Ready("zugzuggo") == false)
+check("nothing is installed until GetAddOnInfo says so", JustLevelPath.Installed("spf") == false and JustLevelPath.Installed("easyfind") == false and JustLevelPath.Installed("pathlab") == false and JustLevelPath.Installed("zugzuggo") == false)
+check("nothing is loaded until IsAddOnLoaded says so", JustLevelPath.Loaded("spf") == false and JustLevelPath.Loaded("easyfind") == false and JustLevelPath.Loaded("pathlab") == false and JustLevelPath.Loaded("zugzuggo") == false)
+check("pin overlay is not ready without WaypointUI", JustLevelPath.PinOverlayReady() == false)
 
 do
     local previousInfo, previousLoaded, previousExists = GetAddOnInfo, IsAddOnLoaded, C_AddOns
@@ -87,7 +85,7 @@ do
     check("zugzuggo turns the built-in arrow off", saved.arrow == false)
     saved.pathing = "waypointui"
     JustLevelPath.SyncArrow(saved)
-    check("waypointui turns the built-in arrow off", saved.arrow == false)
+    check("legacy waypointui pathing falls back to built-in arrow", saved.arrow == true)
 end
 
 do
@@ -241,99 +239,105 @@ check("missing zugzuggo api is not ready", JustLevelPath.Ready("zugzuggo") == fa
 
 local waypointCalls = {}
 local waypointSession = nil
-WaypointUIAPI = {
-    Navigation = {
-        NewUserNavigation = function(options)
-            waypointCalls[#waypointCalls + 1] = { set = options }
-            waypointSession = {
-                name = options.name,
-                mapID = options.mapID,
-                x = options.x / 100,
-                y = options.y / 100,
-                flags = options.flags,
-            }
-            return waypointSession
-        end,
-        ClearUserNavigation = function()
-            waypointCalls[#waypointCalls + 1] = { clear = true }
-            waypointSession = nil
-        end,
-        GetUserNavigation = function()
-            return waypointSession
-        end,
-    },
-}
-check("waypointui is ready when WaypointUIAPI.Navigation is present", JustLevelPath.Ready("waypointui") == true)
-check("waypointui newusernavigation is accepted", JustLevelPath.Navigate("waypointui", {
+local waypointFlagged = false
+local function installWaypointApi()
+    WaypointUIAPI = {
+        Navigation = {
+            NewUserNavigation = function(options)
+                waypointCalls[#waypointCalls + 1] = { set = options }
+                waypointSession = {
+                    name = options.name,
+                    mapID = options.mapID,
+                    x = options.x / 100,
+                    y = options.y / 100,
+                    flags = options.flags,
+                }
+                waypointFlagged = options.flags == "JustLevel"
+                return waypointSession
+            end,
+            ClearUserNavigation = function()
+                waypointCalls[#waypointCalls + 1] = { clear = true }
+                waypointSession = nil
+                waypointFlagged = false
+            end,
+            GetUserNavigation = function()
+                return waypointSession
+            end,
+            IsUserNavigationFlagged = function(flag)
+                return waypointFlagged and flag == "JustLevel"
+            end,
+        },
+    }
+end
+installWaypointApi()
+check("pin overlay is ready when WaypointUIAPI.Navigation is present", JustLevelPath.PinOverlayReady() == true)
+check("pin overlay styles a named pin", JustLevelPath.StylePin({
     { map = 14, x = 0.3, y = 0.4, title = "Kill 8 Boars" },
 }) == true)
-check("waypointui newusernavigation got the named pin",
+check("pin overlay NewUserNavigation got the named pin",
     waypointCalls[1].set.mapID == 14
         and waypointCalls[1].set.x == 30
         and waypointCalls[1].set.y == 40
         and waypointCalls[1].set.name == "Kill 8 Boars"
         and waypointCalls[1].set.flags == "JustLevel"
         and waypointCalls[1].set.suppressAudio == true)
-check("waypointui counts as leading while pending", JustLevelPath.Leading() == true)
-check("waypointui still leads once GetUserNavigation matches", JustLevelPath.Leading() == true)
-JustLevelPath.Release("waypointui")
-check("waypointui clearusernavigation was called", waypointCalls[#waypointCalls].clear == true and JustLevelPath.Leading() == false)
+check("pin overlay does not count as Leading", JustLevelPath.Leading() == false)
+JustLevelPath.ClearPin()
+check("pin overlay clear drops the JustLevel pin",
+    waypointCalls[#waypointCalls].clear == true and waypointSession == nil)
 waypointCalls = {}
-waypointSession = {
-    name = "stale",
-    mapID = 14,
-    x = 0.3,
-    y = 0.4,
-    flags = "JustLevel",
-}
-WaypointUIAPI = {
-    Navigation = {
-        NewUserNavigation = function(options)
-            waypointCalls[#waypointCalls + 1] = { set = options }
-            waypointSession = {
-                name = options.name,
-                mapID = options.mapID,
-                x = options.x / 100,
-                y = options.y / 100,
-                flags = options.flags,
-            }
-            return waypointSession
-        end,
-        ClearUserNavigation = function()
-            waypointCalls[#waypointCalls + 1] = { clear = true }
-            waypointSession = nil
-        end,
-        GetUserNavigation = function()
-            return waypointSession
-        end,
-    },
-}
-JustLevelPath.Clear("waypointui")
-check("waypointui clear drops a pin without a tracked navigate",
-    waypointCalls[1] and waypointCalls[1].clear == true and waypointSession == nil and JustLevelPath.Leading() == false)
-waypointCalls = {}
-check("waypointui fly-to pin keeps the land roost name and stays quiet", JustLevelPath.Navigate("waypointui", {
+check("pin overlay fly-to pin keeps the land roost name and stays quiet", JustLevelPath.StylePin({
     {
         map = 1453, x = 0.70, y = 0.80, title = "Fly to Sentinel Hill",
         kind = "talk", source = "flight", quietArrival = true,
     },
 }) == true)
-check("waypointui fly-to pin used NewUserNavigation name and suppressAudio",
+check("pin overlay fly-to used NewUserNavigation name and suppressAudio",
     waypointCalls[1]
         and waypointCalls[1].set
         and waypointCalls[1].set.name == "Fly to Sentinel Hill"
         and waypointCalls[1].set.suppressAudio == true
         and waypointCalls[1].set.x == 70
         and waypointCalls[1].set.y == 80)
-JustLevelPath.Release("waypointui")
+JustLevelPath.ClearPin()
+waypointCalls = {}
+pathlabGoals = {}
+pathlabRoute = false
+PathlabAPI = {
+    SetGoal = function(mapID, x, y, title)
+        pathlabGoals[#pathlabGoals + 1] = { mapID = mapID, x = x, y = y, title = title }
+        pathlabRoute = true
+        return true
+    end,
+    ClearGoal = function()
+        pathlabRoute = false
+        pathlabGoals[#pathlabGoals + 1] = { clear = true }
+    end,
+    HasRoute = function()
+        return pathlabRoute
+    end,
+}
+check("pathlab navigate also styles the WaypointUI pin", JustLevelPath.Navigate("pathlab", {
+    { map = 14, x = 0.3, y = 0.4, title = "Kill 8 Boars" },
+}) == true)
+check("pathlab still set its own goal while overlay styled",
+    pathlabGoals[1].mapID == 14 and pathlabGoals[1].title == "Kill 8 Boars"
+        and waypointCalls[1] and waypointCalls[1].set.name == "Kill 8 Boars")
+check("pathlab leading stays on PathLab, not the overlay", JustLevelPath.Leading() == true)
+JustLevelPath.Release("pathlab")
+check("pathlab release clears PathLab and the WaypointUI overlay",
+    pathlabGoals[#pathlabGoals].clear == true
+        and waypointCalls[#waypointCalls].clear == true
+        and JustLevelPath.Leading() == false)
+PathlabAPI = nil
 WaypointUIAPI = {
     Navigation = {
         NewUserNavigation = "nope",
     },
 }
-check("waypointui without NewUserNavigation is not ready", JustLevelPath.Ready("waypointui") == false)
+check("pin overlay without NewUserNavigation is not ready", JustLevelPath.PinOverlayReady() == false)
 WaypointUIAPI = nil
-check("missing waypointui api is not ready", JustLevelPath.Ready("waypointui") == false)
+check("missing WaypointUI api is not pin-overlay ready", JustLevelPath.PinOverlayReady() == false)
 
 local gpsCalls = {}
 local gpsHandlers = {}
