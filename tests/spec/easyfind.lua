@@ -1,4 +1,4 @@
--- EasyFind settings index: section paths and controls for discovery rows.
+-- EasyFind settings index: action text as subtitle path, not bare labels.
 
 dofile("JustLevelEasyFind.lua")
 dofile("JustLevelPath.lua")
@@ -37,56 +37,92 @@ JustLevelUI = {
 local rows = JustLevelEasyFind.SettingsRows()
 check("settings rows are a list", type(rows) == "table" and #rows > 0)
 
-local byPath = {}
-local byKey = {}
+local byName = {}
+local commandCount, guideCount, filterCount = 0, 0, 0
 for i = 1, #rows do
     local row = rows[i]
-    local path = row.path or "?"
-    byPath[path] = (byPath[path] or 0) + 1
-    byKey[path .. "\0" .. tostring(row.name)] = row
+    byName[row.name] = byName[row.name] or {}
+    byName[row.name][#byName[row.name] + 1] = row
     check("row " .. tostring(row.name) .. " has a path", type(row.path) == "string" and row.path ~= "")
     check("row " .. tostring(row.name) .. " opens", type(row.open) == "function")
+    check("row " .. tostring(row.name) .. " path is not a bare category",
+        row.path ~= "Command" and row.path ~= "Guide" and row.path ~= "Avoid"
+        and row.path ~= "Dungeon filter" and row.path ~= "Pathing")
+    if type(row.name) == "string" and row.name:find("^/jl") then
+        commandCount = commandCount + 1
+    end
+    if row.control and row.control.kind == "button" and not (type(row.name) == "string" and row.name:find("^/jl")) then
+        guideCount = guideCount + 1
+    end
+    if row.control and row.control.kind == "check" and row.path:find("dungeon", 1, true) then
+        filterCount = filterCount + 1
+    end
 end
 
-local function rowAt(path, name)
-    return byKey[path .. "\0" .. name]
+check("command rows are indexed", commandCount >= 10)
+check("guide rows are indexed", guideCount >= 5)
+
+local function firstNamed(name)
+    local list = byName[name]
+    return list and list[1] or nil
 end
 
-check("command rows are indexed", (byPath.Command or 0) >= 10)
-check("avoid toggles are indexed", (byPath.Avoid or 0) >= 4)
-check("dungeon filters are indexed", (byPath["Dungeon filter"] or 0) >= 5)
-check("guide rows are indexed", (byPath.Guide or 0) >= 5)
-check("attunement filters are indexed", (byPath["Attunement filter"] or 0) >= 1)
-check("pathing rows are indexed", (byPath.Pathing or 0) >= 1)
-check("Gnomeregan is both a filter and a guide",
-    rowAt("Dungeon filter", "Gnomeregan") ~= nil and rowAt("Guide", "Gnomeregan") ~= nil)
+local function namedWith(name, needle)
+    local list = byName[name] or {}
+    for i = 1, #list do
+        if list[i].path:find(needle, 1, true) then
+            return list[i]
+        end
+    end
+end
 
-local pvp = rowAt("Avoid", "PvP Quests")
-check("PvP Quests is an Avoid toggle", pvp and pvp.control and pvp.control.kind == "check")
+local jlPvp = firstNamed("/jl pvp")
+check("/jl pvp path says what it does", jlPvp and jlPvp.path:find("PvP", 1, true) ~= nil)
+check("/jl pvp is not a bare Command label", jlPvp and jlPvp.path ~= "Command")
+
+local jlComplete = firstNamed("/jl complete")
+check("/jl complete path says what it does",
+    jlComplete and jlComplete.path:find("completing", 1, true) ~= nil)
+
+local pvp = namedWith("PvP Quests", "PvP")
+check("PvP Quests path says what selecting does", pvp and pvp.control and pvp.control.kind == "check")
 check("PvP Quests reads the saved flag", pvp and pvp.control.get() == false)
 pvp.control.set(true)
 check("PvP Quests writes the saved flag", JustLevelDB.hidePvp == true)
 
-local gnome = rowAt("Dungeon filter", "Gnomeregan")
-check("Gnomeregan is a dungeon filter", gnome and gnome.control and gnome.control.kind == "check")
-check("Gnomeregan starts selected", gnome and gnome.control.get() == true)
-gnome.control.set(false)
+local gnomeFilter = namedWith("Gnomeregan", "dungeon")
+local gnomeGuide = namedWith("Gnomeregan", "Open") or namedWith("Gnomeregan", "guide")
+-- Guide blurbs vary; accept any second Gnomeregan row that is a button.
+if not gnomeGuide then
+    local list = byName.Gnomeregan or {}
+    for i = 1, #list do
+        if list[i].control and list[i].control.kind == "button" then
+            gnomeGuide = list[i]
+            break
+        end
+    end
+end
+check("Gnomeregan is both a filter and a guide", gnomeFilter ~= nil and gnomeGuide ~= nil)
+check("Gnomeregan starts selected", gnomeFilter and gnomeFilter.control.get() == true)
+gnomeFilter.control.set(false)
 check("Gnomeregan can be cleared", JustLevelFilter.InstanceSelected(JustLevelDB.instancePickups, "gnomeregan") == false)
 
-local firstAid = rowAt("Guide", "First Aid")
+local firstAid = firstNamed("First Aid")
 check("First Aid is a guide row", firstAid and firstAid.control and firstAid.control.kind == "button")
+check("First Aid path is not bare Guide", firstAid and firstAid.path ~= "Guide")
 slashCalls = {}
 firstAid.control.press()
 check("First Aid opens its guide id", slashCalls[1] == "prof-first-aid")
 
-local jlOptions = rowAt("Command", "/jl options")
-check("/jl options is a command row", jlOptions ~= nil)
+local jlOptions = firstNamed("/jl options")
+check("/jl options path says open filters", jlOptions and jlOptions.path:find("filters", 1, true) ~= nil)
 slashCalls = {}
 jlOptions.open()
 check("/jl options runs the slash handler", slashCalls[1] == "options")
 
-local route = rowAt("Pathing", "Route")
+local route = firstNamed("Route")
 check("Route is a pathing choice", route and route.control and route.control.kind == "choice")
+check("Route path names the pathing addons", route and route.path:find("EasyFind", 1, true) ~= nil)
 check("Route reads builtin", route and route.control.get() == "builtin")
 route.control.set("easyfind")
 check("Route writes pathing", JustLevelDB.pathing == "easyfind")

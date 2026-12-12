@@ -4,7 +4,7 @@ checkRouteStops()
 
 check("questie and pathing addons are optional", toc:find("## OptionalDeps: Questie, EasyFind, EasyFind_GPS, ShortestPathForever, PathLab, ZugZugGo", 1, true) ~= nil)
 check("only questiedb is required", (toc:match("## Dependencies: ([^\r\n]+)") or "") == "QuestieDB")
-check("the toc carries a dotted development version", toc:find("## Version: 1.0.87", 1, true) ~= nil)
+check("the toc carries a dotted development version", toc:find("## Version: 1.0.88", 1, true) ~= nil)
 check("easyfind discovery loads with the addon", toc:find("\nJustLevelEasyFind.lua\n", 1, true) ~= nil)
 check("easyfind discovery loads after the UI", (function()
     local uiAt = toc:find("\nJustLevelUI.lua\n", 1, true)
