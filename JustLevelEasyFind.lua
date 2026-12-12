@@ -47,10 +47,19 @@ local function push(out, row)
     out[#out + 1] = row
 end
 
-local function boolToggle(key, path, name, tip, keywords)
+-- EasyFind shows path as the row subtitle ("JustLevel: …"). Use the action
+-- text there — a bare "Command" / "Guide" label is not enough context.
+local function pathLabel(tip)
+    if type(tip) ~= "string" or tip == "" then
+        return "JustLevel"
+    end
+    return (tip:gsub("%.%s*$", ""))
+end
+
+local function boolToggle(key, _section, name, tip, keywords)
     return {
         name = name,
-        path = path,
+        path = pathLabel(tip),
         keywords = keywords,
         open = openOptions,
         control = {
@@ -72,10 +81,10 @@ local function boolToggle(key, path, name, tip, keywords)
     }
 end
 
-local function instanceBag(selectedKey, id, name, path, tip, keywords)
+local function instanceBag(selectedKey, id, name, _section, tip, keywords)
     return {
         name = name,
-        path = path,
+        path = pathLabel(tip),
         keywords = keywords,
         open = openOptions,
         control = {
@@ -228,16 +237,17 @@ local function commandRows(out, pause)
         end
         local cmd = COMMANDS[i]
         local rest = cmd.rest
+        local tip = cmd.tip
         push(out, {
             name = cmd.name,
-            path = "Command",
+            path = pathLabel(tip),
             keywords = cmd.keywords,
             open = function()
                 runSlash(rest)
             end,
             control = {
                 kind = "button",
-                tooltip = cmd.tip,
+                tooltip = tip,
                 press = function()
                     runSlash(rest)
                 end,
@@ -353,7 +363,7 @@ local function guideRows(out, pause)
             local id = guide.id
             push(out, {
                 name = guide.name,
-                path = "Guide",
+                path = pathLabel(tip),
                 keywords = keywords,
                 open = function()
                     runSlash(id)
@@ -386,14 +396,15 @@ local function pathingRows(out, pause)
             label = JustLevelPath.Label(opt.id),
         }
     end
+    local routeTip = "Built-in arrow, EasyFind, Shortest Path Forever, PathLab, or ZugZugGo."
     push(out, {
         name = "Route",
-        path = "Pathing",
+        path = pathLabel(routeTip),
         keywords = { "pathing", "route", "easyfind", "arrow", "builtin" },
         open = openOptions,
         control = {
             kind = "choice",
-            tooltip = "Built-in arrow, EasyFind, Shortest Path Forever, PathLab, or ZugZugGo.",
+            tooltip = routeTip,
             choices = entries,
             get = function()
                 local db = saved()
