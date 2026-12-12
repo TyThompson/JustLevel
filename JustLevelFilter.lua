@@ -1600,10 +1600,12 @@ function JustLevelFilter.GossipQuests(first, ...)
                 if not questId and type(row[1]) == "number" then
                     questId = row[1]
                 end
+                local questLevel = tonumber(row.questLevel or row.level or row.difficultyLevel)
                 list[#list + 1] = {
                     index = #list + 1,
                     questId = questId,
                     title = title,
+                    questLevel = questLevel,
                 }
             end
         end
@@ -1619,8 +1621,10 @@ function JustLevelFilter.GossipQuests(first, ...)
     return list
 end
 
--- offered and wanted are arrays of { questId, title, index }.
--- The earliest wanted row that is on offer wins.
+-- offered and wanted are arrays of { questId, title, index [, questLevel] }.
+-- The earliest wanted row that is on offer wins. The returned row keeps the
+-- offer's client questLevel when present, and fills questId from the wanted
+-- match so AllowAutoGrab can re-check the same gates at accept time.
 function JustLevelFilter.PickOffered(offered, wanted)
     if type(offered) ~= "table" or type(wanted) ~= "table" then
         return nil
@@ -1639,7 +1643,7 @@ function JustLevelFilter.PickOffered(offered, wanted)
             end
         end
     end
-    local best, bestRank
+    local best, bestRank, bestWanted
     for i = 1, #offered do
         local row = offered[i]
         if type(row) == "table" then
@@ -1656,20 +1660,37 @@ function JustLevelFilter.PickOffered(offered, wanted)
             if rank and (not bestRank or rank < bestRank) then
                 best = row
                 bestRank = rank
+                bestWanted = wanted[rank]
             end
         end
     end
-    return best
+    if not best then
+        return nil
+    end
+    local offerId = tonumber(best.questId)
+    local wantedId = bestWanted and tonumber(bestWanted.questId) or nil
+    local offerLevel = tonumber(best.questLevel)
+    local wantedLevel = bestWanted and tonumber(bestWanted.questLevel) or nil
+    if (offerId and offerId > 0 and offerId == wantedId) and offerLevel then
+        return best
+    end
+    return {
+        index = best.index,
+        questId = (offerId and offerId > 0 and offerId) or wantedId,
+        title = best.title or (bestWanted and bestWanted.title) or nil,
+        questLevel = offerLevel or wantedLevel,
+    }
 end
 
--- Pickup level for the auto-grab window. Missing or non-positive levels follow
--- route building and count as the player's level (inside the window).
+-- Pickup level for the auto-grab window. Negative Questie elite levels use
+-- their absolute value. Missing levels follow route building and count as the
+-- player's level (inside the window) only on the level-only fallback path.
 local function pickupLevel(step, playerLevel)
-    local level = type(step) == "table" and tonumber(step.questLevel) or nil
-    if type(level) ~= "number" or level <= 0 then
-        return playerLevel
+    local level = JustLevelFilter.QuestLevel(type(step) == "table" and step.questLevel or nil)
+    if level then
+        return level
     end
-    return level
+    return playerLevel
 end
 
 -- True when auto-grab may take this pickup. Without a player level, every
