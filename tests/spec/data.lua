@@ -1259,8 +1259,8 @@ function checkDungeonPathPickups()
     check("auto-grab allows a QuestieDB elite when avoid elite is off",
         JustLevelData.AllowAutoGrab(elitePickup, baseGrab))
 
-    -- Level 17 ±2 is 15–19. QuestieDB and any known gossip/client level must
-    -- all sit in the window (Centaur Bracers: DB can disagree with log level).
+    -- Level 17 ±2 is 15–19. QuestieDB alone gates the window; gossip/client
+    -- under-reports must not refuse an in-window DB level (Harpy Lieutenants).
     baseGrab.playerLevel = 17
     baseGrab.levelsBelow = 2
     baseGrab.levelsAbove = 2
@@ -1284,14 +1284,14 @@ function checkDungeonPathPickups()
         JustLevelData.AllowAutoGrab({ questId = 7, kind = "pickup", title = "Kobold Camp Cleanup", questLevel = 16 }, baseGrab))
     check("QuestieQuestLevel reads the absolute QuestieDB level",
         JustLevelData.QuestieQuestLevel(7) == 16)
-    check("auto-grab defers when client is below while QuestieDB is in window",
-        JustLevelData.AllowAutoGrab({ questId = 7, kind = "pickup", title = "Kobold Camp Cleanup", questLevel = 14 }, baseGrab) == nil)
+    check("auto-grab allows when gossip is below while QuestieDB is in window",
+        JustLevelData.AllowAutoGrab({ questId = 7, kind = "pickup", title = "Kobold Camp Cleanup", questLevel = 14 }, baseGrab))
     C_QuestLog.GetQuestDifficultyLevel = function()
         return 14
     end
     JustLevelData.Invalidate()
-    check("auto-grab defers when Forever difficulty is below while QuestieDB is in window",
-        JustLevelData.AllowAutoGrab({ questId = 7, kind = "pickup", title = "Kobold Camp Cleanup", questLevel = 16 }, baseGrab) == nil)
+    check("auto-grab allows when Forever difficulty is below while QuestieDB is in window",
+        JustLevelData.AllowAutoGrab({ questId = 7, kind = "pickup", title = "Kobold Camp Cleanup", questLevel = 16 }, baseGrab))
     C_QuestLog.GetQuestDifficultyLevel = previousDifficulty
     JustLevelData.Invalidate()
     quests[7].level = 0
@@ -1303,6 +1303,54 @@ function checkDungeonPathPickups()
         JustLevelData.AllowAutoGrab(gossipHigh, baseGrab) ~= true)
     quests[7].level = 32
     quests[7].requiredLevel = 1
+    JustLevelData.Invalidate()
+
+    -- Harpy Lieutenants (875): qdb 16 at player 18 ±2 (window 16–20). Forever
+    -- difficulty/gossip often report 14 or required 12; those must not refuse.
+    quests[875] = {
+        name = "Harpy Lieutenants",
+        level = 16,
+        requiredLevel = 12,
+        zone = 17,
+    }
+    JustLevelData.Invalidate()
+    baseGrab.playerLevel = 18
+    baseGrab.levelsBelow = 2
+    baseGrab.levelsAbove = 2
+    baseGrab.hideElite = true
+    C_QuestLog.GetQuestDifficultyLevel = function(id)
+        if id == 875 then
+            return 14
+        end
+        return previousDifficulty and previousDifficulty(id)
+    end
+    JustLevelData.Invalidate()
+    check("auto-grab takes Harpy Lieutenants at 18±2 despite client 14",
+        JustLevelData.AllowAutoGrab({
+            questId = 875,
+            kind = "pickup",
+            title = "Harpy Lieutenants",
+            questLevel = 12,
+        }, baseGrab))
+    check("QuestieQuestLevel for Harpy Lieutenants is 16",
+        JustLevelData.QuestieQuestLevel(875) == 16)
+    C_QuestLog.GetQuestDifficultyLevel = previousDifficulty
+    JustLevelData.Invalidate()
+    quests[855] = {
+        name = "Centaur Bracers",
+        level = 14,
+        requiredLevel = 9,
+        zone = 17,
+    }
+    JustLevelData.Invalidate()
+    check("auto-grab still refuses Centaur Bracers qdb 14 at 18±2",
+        not JustLevelData.AllowAutoGrab({
+            questId = 855,
+            kind = "pickup",
+            title = "Centaur Bracers",
+            questLevel = 14,
+        }, baseGrab))
+    baseGrab.hideElite = false
     JustLevelData.Invalidate()
 
     C_QuestLog.IsEliteQuest = previousElite

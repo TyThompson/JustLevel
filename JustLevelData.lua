@@ -608,18 +608,6 @@ local function clientEliteQuest(questId)
     return ok and value and true or false
 end
 
--- Client difficulty level for an offered / detail quest id.
-local function clientQuestLevel(questId)
-    if not (C_QuestLog and type(C_QuestLog.GetQuestDifficultyLevel) == "function") then
-        return nil
-    end
-    local ok, value = pcall(C_QuestLog.GetQuestDifficultyLevel, questId)
-    if not ok then
-        return nil
-    end
-    return JustLevelFilter.QuestLevel(value)
-end
-
 -- QuestieDB quest level (absolute elite), then required level. Used by
 -- auto-grab and route Debug so a dump can show DB vs client log level.
 function JustLevelData.QuestieQuestLevel(questId)
@@ -2971,14 +2959,15 @@ questOnDungeonPath = function(questId)
     return on
 end
 
--- Auto-grab level window: QuestieDB must be in range, and gossip/detail/
--- client difficulty must not sit outside it. QuestieDB-only (#261) leaked
--- when the DB disagreed with the client (Centaur Bracers log level 14).
--- Gossip-only allow (#265) leaked the other way when DB was still empty.
+-- Auto-grab level window uses QuestieDB only. Gossip / Forever
+-- GetQuestDifficultyLevel often under-report on the detail frame (and can
+-- stay low): requiring them inside ±levels refused in-window pickups such as
+-- Harpy Lieutenants (875, qdb 16) at player 18 with ±2 when the client said
+-- 14 or 12. Centaur Bracers stays blocked because QuestieDB itself is 14.
+-- Gossip-alone allow when DB is empty still fails closed (nil defer).
 -- Attune / checked dungeon may sit outside the window; unchecked dungeon
 -- pickups stay blocked.
--- Returns true / false, or nil to defer (DB missing, or DB in-window while
--- client/gossip still disagrees — common on the first detail frame).
+-- Returns true / false, or nil to defer when QuestieDB has no level yet.
 function JustLevelData.AllowAutoGrab(step, settings)
     if type(step) ~= "table" then
         return false
@@ -3061,20 +3050,6 @@ function JustLevelData.AllowAutoGrab(step, settings)
     end
     if not inWindow(dbLevel) then
         return false
-    end
-
-    -- Client/gossip out-of-window while DB is in-window: defer, do not mark
-    -- tried. Forever difficulty is often wrong on the first QUEST_DETAIL
-    -- frame; a hard refuse blocked valid accepts until close/reopen. After
-    -- retries the caller still refuses so Centaur Bracers (client 14) cannot
-    -- leak when QuestieDB is high.
-    local offerLevel = JustLevelFilter.QuestLevel(step.questLevel)
-    if offerLevel and not inWindow(offerLevel) then
-        return nil
-    end
-    local clientLevel = clientQuestLevel(questId)
-    if clientLevel and not inWindow(clientLevel) then
-        return nil
     end
     return true
 end
