@@ -1083,6 +1083,17 @@ check("a pickup outside the level window is not auto-grabbed", not (function()
     end
 end)())
 check("a turn-in outside the level window still auto-completes", #ready == 1 and ready[1].questId == 18)
+local rejectAllGrab, rejectAllComplete = JustLevelFilter.RecommendedLists(levelSteps, function()
+    return false
+end)
+check("allow-reject keeps the out-of-window turn-in for auto-complete",
+    #rejectAllGrab == 0 and #rejectAllComplete == 1 and rejectAllComplete[1].questId == 18)
+check("filtered-out gossip turn-in still picks an active offer",
+    JustLevelFilter.PickCompleteOffer(
+        { { index = 1, questId = 18, title = "Brotherhood of Thieves" } },
+        {}
+    ).questId == 18)
+check("open complete dialog ignores pickup filters", JustLevelFilter.AllowAutoComplete(18, "Brotherhood of Thieves"))
 local filteredGrab = JustLevelFilter.RecommendedLists(levelSteps, 34, 4, 2)
 check("gossip pick-offered skips the out-of-window route stop",
     JustLevelFilter.PickOffered({ { index = 1, questId = 261, title = "Down the Scarlet Path" } }, filteredGrab) == nil)

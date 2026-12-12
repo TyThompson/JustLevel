@@ -1804,6 +1804,8 @@ end
 -- When playerLevel is set, grab only keeps pickups inside levelsBelow/Above.
 -- Pass allow(step) as the second argument to apply every route include gate
 -- (level, avoid toggles, instance checkboxes) so auto-grab cannot diverge.
+-- Turn-ins never call allow: IncludeQuest / AllowAutoGrab / QuestTypeHidden /
+-- level filters gate pickups and auto-accept only, not completing a logged quest.
 function JustLevelFilter.RecommendedLists(steps, playerLevelOrAllow, below, above)
     local grab, complete, pending = {}, {}, {}
     if type(steps) ~= "table" then
@@ -1834,6 +1836,30 @@ function JustLevelFilter.RecommendedLists(steps, playerLevelOrAllow, below, abov
         end
     end
     return grab, complete
+end
+
+-- Open QUEST_PROGRESS / QUEST_COMPLETE may auto-finish when the quest is
+-- identified. Pickup filters must not block turning in a quest already in the
+-- log (route avoid toggles can drop its turn-in from RecommendedLists).
+function JustLevelFilter.AllowAutoComplete(questId, title)
+    questId = tonumber(questId)
+    if questId and questId > 0 then
+        return true
+    end
+    return type(title) == "string" and title ~= ""
+end
+
+-- Gossip / greeting active rows: prefer the route complete list for order,
+-- then any remaining active offer so a filtered-out logged quest still turns in.
+function JustLevelFilter.PickCompleteOffer(offered, wanted)
+    local picked = JustLevelFilter.PickOffered(offered, wanted)
+    if picked then
+        return picked
+    end
+    if type(offered) == "table" and type(offered[1]) == "table" then
+        return offered[1]
+    end
+    return nil
 end
 
 -- One reward, or none, is taken automatically. Several choices wait.

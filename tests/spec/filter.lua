@@ -30,6 +30,41 @@ do
     check("auto-grab allow callback can drop a route pickup", #gated == 1 and gated[1].questId == 7)
 end
 
+do
+    -- Turn-ins must ignore pickup filters (level window, avoid toggles, dungeon
+    -- gates). An allow callback that rejects every step still keeps completes.
+    local steps = {
+        { questId = 84, kind = "turnin", title = "The Escort", questLevel = 1 },
+        { questId = 41, kind = "turnin", title = "PvP Flag", questLevel = 50 },
+        { questId = 7, kind = "pickup", title = "Kobold Camp Cleanup", questLevel = 32 },
+    }
+    local grab, complete = JustLevelFilter.RecommendedLists(steps, function()
+        return false
+    end)
+    check("auto-complete keeps turn-ins when allow rejects every pickup", #complete == 2
+        and complete[1].questId == 84 and complete[2].questId == 41)
+    check("auto-grab allow still drops pickups for complete lists", #grab == 0)
+    check("open progress may auto-complete by quest id", JustLevelFilter.AllowAutoComplete(84, nil))
+    check("open progress may auto-complete by title alone", JustLevelFilter.AllowAutoComplete(nil, "The Escort"))
+    check("blank progress is not auto-completed", not JustLevelFilter.AllowAutoComplete(nil, nil)
+        and not JustLevelFilter.AllowAutoComplete(0, "")
+        and not JustLevelFilter.AllowAutoComplete(nil, ""))
+    local active = {
+        { index = 1, questId = 84, title = "The Escort" },
+        { index = 2, questId = 99, title = "Not On Route" },
+    }
+    local routeComplete = { { questId = 41, title = "PvP Flag" } }
+    local preferred = JustLevelFilter.PickCompleteOffer(active, {
+        { questId = 84, title = "The Escort" },
+    })
+    check("gossip complete prefers the route turn-in", preferred and preferred.questId == 84)
+    local fallback = JustLevelFilter.PickCompleteOffer(active, routeComplete)
+    check("gossip complete falls back when filters drop the route match",
+        fallback and fallback.questId == 84)
+    check("gossip complete with no active offers stays nil",
+        JustLevelFilter.PickCompleteOffer({}, routeComplete) == nil)
+end
+
 check("hidden escort matches the avoid toggle", JustLevelFilter.QuestTypeHidden({ tagId = 84 }, { hideEscorts = true }))
 check("shown escort when the toggle is off", not JustLevelFilter.QuestTypeHidden({ tagId = 84 }, { hideEscorts = false }))
 check("hidden pvp matches the avoid toggle", JustLevelFilter.QuestTypeHidden({ tagId = 41 }, { hidePvp = true }))
