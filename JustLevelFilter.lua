@@ -160,7 +160,10 @@ JustLevelFilter.CLOSEST_YARDS_CAP = 2
 -- "reading the quest log" with only ClosestPlace×1: choosePlace had already
 -- paid IsDungeonZone across a cached world list, then ClosestPlace noted and
 -- finished the pool in one resume once ResetSliceLoad cleared the cap.
-JustLevelFilter.CLOSEST_CANDIDATES_CAP = 32
+-- Flint 1.0.71 still hit 17.7 ms with ClosestPlace×1 on WANTED: Baron
+-- Longshore after #256; keep batches small so a long same-map pool cannot
+-- own the frame after ResetSliceLoad.
+JustLevelFilter.CLOSEST_CANDIDATES_CAP = 8
 
 -- The spawn closest to the character. World yards win, including a spawn on
 -- another map. A pin the client cannot place falls back to this map, then to
@@ -192,7 +195,7 @@ function JustLevelFilter.ClosestPlace(list, origin, onStep)
     end
     local candLeft = JustLevelFilter.CLOSEST_CANDIDATES_CAP
     if type(candLeft) ~= "number" or candLeft < 1 then
-        candLeft = 32
+        candLeft = 8
     end
     for i = 1, #list do
         if type(onStep) == "function" then
@@ -233,7 +236,7 @@ function JustLevelFilter.ClosestPlace(list, origin, onStep)
                 end
                 candLeft = JustLevelFilter.CLOSEST_CANDIDATES_CAP
                 if type(candLeft) ~= "number" or candLeft < 1 then
-                    candLeft = 32
+                    candLeft = 8
                 end
             end
         end
@@ -512,10 +515,26 @@ function JustLevelFilter.MapInfo(mapId)
     if not mapId or mapId <= 0 or not (C_Map and C_Map.GetMapInfo) then
         return nil
     end
+    -- Session memo: choosePlace / MapLine used to pcall GetMapInfo once per
+    -- far pin on a cached world list (Flint 1.0.71 ClosestPlace×1 at 17.7 ms).
+    local memo = JustLevelFilter.mapInfoMemo
+    if not memo then
+        memo = {}
+        JustLevelFilter.mapInfoMemo = memo
+    end
+    local cached = memo[mapId]
+    if cached ~= nil then
+        if cached == false then
+            return nil
+        end
+        return cached
+    end
     local ok, info = pcall(C_Map.GetMapInfo, mapId)
     if not ok or type(info) ~= "table" then
+        memo[mapId] = false
         return nil
     end
+    memo[mapId] = info
     return info
 end
 
@@ -3623,6 +3642,8 @@ JustLevelFilter.tickWork = JustLevelFilter.tickWork or {
 -- Copper 1.0.68 then showed ClosestPlace×1 at 17.2 ms on Barrens Parts and
 -- Pieces: choosePlace IsDungeonZone'd a cached world list before ClosestPlace,
 -- and the closest cap reset mid-call let the pool finish in one resume.
+-- Flint 1.0.71 still showed ClosestPlace×1 at 17.7 ms on WANTED: Baron
+-- Longshore: choosePlace still classified every far pin before ClosestPlace.
 -- Yarrow 1.0.45 then showed only spawns×1 at 15.1 ms under "checking
 -- pickups" on Ragefire: one cold Questie npc.spawns (raw table fetch),
 -- billed after the call as a pin counter. Cap raw fetches separately

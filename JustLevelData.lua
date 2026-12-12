@@ -954,14 +954,77 @@ end
 -- a cached multi-NPC expand paid dungeon checks across every world pin; local
 -- outdoor pins must win without that walk, and far pins are dungeon-filtered
 -- only when no same-map or zone-line pool exists.
+-- Flint 1.0.71 WANTED: Baron Longshore still showed ClosestPlace×1 at 17.7 ms
+-- after #256: choosePlace still walked every far pin (MapParent / GetMapInfo)
+-- before ClosestPlace ran. Rank same-map outdoor pins first and return; only
+-- build the zone-line / world pools when no local outdoor pin exists.
 local function choosePlace(places, origin, onStep)
     places = places or {}
+    local originMap = origin and origin.map
+    local near = originMap and JustLevelFilter.MapLine and JustLevelFilter.MapLine(originMap) or nil
+    -- Note before the filter walk so dumps blame ClosestPlace for placement
+    -- work, and SLICE_CLOSEST_CAP can yield before a cached world list when
+    -- the slice already spent the budget on earlier steps.
+    if type(onStep) == "function" then
+        onStep()
+    end
+    JustLevelFilter.NoteTickWork("closest", 1)
+    if type(onStep) == "function" then
+        onStep()
+    end
+
+    local sameBest, sameBestScore
+    local candLeft = JustLevelFilter.CLOSEST_CANDIDATES_CAP
+    if type(candLeft) ~= "number" or candLeft < 1 then
+        candLeft = 8
+    end
+    if originMap and type(origin) == "table" and type(origin.x) == "number" then
+        for i = 1, #places do
+            if type(onStep) == "function" then
+                onStep()
+            end
+            local place = places[i]
+            if type(place) == "table" and place.map == originMap then
+                if not areaIsDungeon(place.areaId) then
+                    local score
+                    if type(place.x) == "number" then
+                        local dx = place.x - origin.x
+                        local dy = (place.y or 0) - (origin.y or 0)
+                        score = math.sqrt(dx * dx + dy * dy) * 10000
+                    else
+                        score = 1000000 + i
+                    end
+                    if not sameBest or score < sameBestScore then
+                        sameBest, sameBestScore = place, score
+                    end
+                    candLeft = candLeft - 1
+                    if candLeft <= 0 then
+                        JustLevelFilter.NoteTickWork("closest", 1)
+                        if type(onStep) == "function" then
+                            onStep()
+                        end
+                        candLeft = JustLevelFilter.CLOSEST_CANDIDATES_CAP
+                        if type(candLeft) ~= "number" or candLeft < 1 then
+                            candLeft = 8
+                        end
+                    end
+                end
+                -- Tick after IsDungeonZone so one cold Questie decode cannot
+                -- own the resume between onStep clock checks.
+                if type(onStep) == "function" then
+                    onStep()
+                end
+            end
+        end
+        if sameBest then
+            return sameBest, false
+        end
+    end
+
     local outdoor = {}
     local sameMap = {}
     local parentPool = {}
     local far = {}
-    local originMap = origin and origin.map
-    local near = originMap and JustLevelFilter.MapLine and JustLevelFilter.MapLine(originMap) or nil
     for i = 1, #places do
         if type(onStep) == "function" then
             onStep()
@@ -973,10 +1036,16 @@ local function choosePlace(places, origin, onStep)
                     outdoor[#outdoor + 1] = place
                     sameMap[#sameMap + 1] = place
                 end
+                if type(onStep) == "function" then
+                    onStep()
+                end
             elseif near and near[place.map] then
                 if not areaIsDungeon(place.areaId) then
                     outdoor[#outdoor + 1] = place
                     parentPool[#parentPool + 1] = place
+                end
+                if type(onStep) == "function" then
+                    onStep()
                 end
             elseif near and JustLevelFilter.MapParent then
                 local parent = JustLevelFilter.MapParent(place.map)
@@ -984,6 +1053,9 @@ local function choosePlace(places, origin, onStep)
                     if not areaIsDungeon(place.areaId) then
                         outdoor[#outdoor + 1] = place
                         parentPool[#parentPool + 1] = place
+                    end
+                    if type(onStep) == "function" then
+                        onStep()
                     end
                 else
                     far[#far + 1] = place
@@ -1002,6 +1074,9 @@ local function choosePlace(places, origin, onStep)
             local place = far[i]
             if not areaIsDungeon(place.areaId) then
                 outdoor[#outdoor + 1] = place
+            end
+            if type(onStep) == "function" then
+                onStep()
             end
         end
     end
@@ -1751,7 +1826,11 @@ local function triggerPlaces(questId, onStep)
     return placesFromSpawns(trigger[2], onStep)
 end
 
-local function itemSource(itemId, onStep)
+-- `origin` prefers the player's map on SpawnsFor the way kill/talk already do.
+-- Item objectives (WANTED: Baron Longshore / Parts and Pieces) used to merge
+-- full cached world NPC lists, then choosePlace paid the world walk under the
+-- quest-log note before ClosestPlace noted once.
+local function itemSource(itemId, onStep, origin)
     if type(onStep) == "function" then
         onStep()
     end
@@ -1769,14 +1848,14 @@ local function itemSource(itemId, onStep)
         end
     end
     if #ids > 0 then
-        return npcPlaces(ids, onStep), targetsFrom(ids)
+        return npcPlaces(ids, onStep, origin), targetsFrom(ids)
     end
     local objects = item and call(item.objectDrops, itemId)
     local places = {}
     if type(objects) == "table" then
         for _, id in ipairs(objects) do
             if type(id) == "number" and id > 0 then
-                local found = JustLevelData.SpawnsFor("object", id, onStep)
+                local found = JustLevelData.SpawnsFor("object", id, onStep, origin)
                 for j = 1, #found do
                     places[#places + 1] = found[j]
                 end
@@ -2149,7 +2228,7 @@ local function stepFromClientObj(questId, name, level, origin, obj, buckets, cur
     if kind == "item" or itemId then
         local places, targets = {}, {}
         if itemId then
-            places, targets = itemSource(itemId, onStep)
+            places, targets = itemSource(itemId, onStep, origin)
         end
         step = newStep(questId, name, level, "item", text)
         step.targets = targets or {}
@@ -2284,7 +2363,7 @@ local function objectiveSteps(questId, name, level, origin, logIndex, onStep)
             local itemId = row.ids and row.ids[1]
             local places, targets = {}, {}
             if itemId then
-                places, targets = itemSource(itemId, onStep)
+                places, targets = itemSource(itemId, onStep, origin)
             end
             push("item", nextText(), places, targets, 1)
         end
@@ -3713,7 +3792,7 @@ local function leaderboardOpen(questId, name, level, origin, logIndex)
                 local count = (progress and progress.max) or 1
                 local places, targets = {}, {}
                 if itemId then
-                    places, targets = itemSource(itemId)
+                    places, targets = itemSource(itemId, nil, origin)
                 end
                 local step = newStep(questId, name, level, "item", detail)
                 step.targets = targets or {}

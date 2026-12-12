@@ -886,6 +886,17 @@ local function checkPublishYield()
         dataText:find("Local pins win without decoding the rest of the world as outdoor", 1, true) ~= nil
         and dataText:find("Copper 1.0.68 Parts and", 1, true) ~= nil
         and dataText:find("far[#far + 1] = place", 1, true) ~= nil)
+    check("choosePlace ranks same-map outdoor pins before a world MapParent walk",
+        dataText:find("Rank same-map outdoor pins first and return", 1, true) ~= nil
+        and dataText:find("Flint 1.0.71 WANTED: Baron Longshore", 1, true) ~= nil
+        and dataText:find("NoteTickWork(\"closest\", 1)", dataText:find("local function choosePlace", 1, true), true) ~= nil)
+    check("item objectives prefer the player map on SpawnsFor",
+        dataText:find("local function itemSource(itemId, onStep, origin)", 1, true) ~= nil
+        and dataText:find("npcPlaces(ids, onStep, origin)", 1, true) ~= nil
+        and dataText:find("itemSource(itemId, onStep, origin)", 1, true) ~= nil)
+    check("MapInfo memos GetMapInfo for choosePlace and MapLine",
+        filterText:find("JustLevelFilter.mapInfoMemo", 1, true) ~= nil
+        and filterText:find("Flint 1.0.71 ClosestPlace", 1, true) ~= nil)
     check("spawn prefer uses the zone map line",
         dataText:find("prefer = JustLevelFilter.MapLine(originMap)", 1, true) ~= nil
         and dataText:find("Bandarion Keep and other nested micros", 1, true) ~= nil)
@@ -908,7 +919,7 @@ local function checkPublishYield()
             return #order == #places + 2 and order[1] == "tick" and pick and pick.x == 0.2
         end)())
     check("closest place batches long pools so the closest cap can yield mid-call",
-        JustLevelFilter.CLOSEST_CANDIDATES_CAP == 32
+        JustLevelFilter.CLOSEST_CANDIDATES_CAP == 8
         and (function()
             local ticks = 0
             local yields = 0
