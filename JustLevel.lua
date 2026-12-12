@@ -2830,6 +2830,7 @@ local mergedBoard = {
     progressByName = {},
     doneByName = {},
     areaSteps = {},
+    npcIdByName = {},
 }
 
 local function clearKeys(t)
@@ -3034,6 +3035,7 @@ function JustLevel.MergeCamp(steps)
     end
     clearKeys(mergedBoard.byName)
     clearKeys(mergedBoard.seenByName)
+    clearKeys(mergedBoard.npcIdByName)
     clearArray(mergedBoard.areaSteps)
     local count = 0
     for i = 1, #(steps or {}) do
@@ -3070,6 +3072,13 @@ function JustLevel.MergeCamp(steps)
     mergedBoard.names = names
     mergedBoard.progressByName = progressByName
     mergedBoard.doneByName = doneByName
+    -- Questie npc ids on the camp steps paint portraits before a click.
+    if JustLevelFilter.CampNpcIds then
+        local npcIds = JustLevelFilter.CampNpcIds(mergedBoard.areaSteps)
+        for name, npcId in pairs(npcIds) do
+            mergedBoard.npcIdByName[name] = npcId
+        end
+    end
     return mergedBoard
 end
 

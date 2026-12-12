@@ -306,6 +306,11 @@ do
     check("a kill row without a macro stays hidden",
         ui:find("local macro = name and JustLevelFilter.TargetMacro(name) or nil", 1, true) ~= nil
         and ui:find("if name and macro then", 1, true) ~= nil)
+    check("camp kill rows keep their Questie npc id",
+        ui:find("button.npcId = board.npcIdByName and board.npcIdByName[name]", 1, true) ~= nil)
+    check("kill rows use SetCreature when display id is missing",
+        ui:find("elseif card.showCreature(button, card.portraitNpc(name, npcId)) then", 1, true) ~= nil
+        and ui:find('button.mode ~= "kill" and card.showCreature', 1, true) == nil)
 end
 
 check("an item cooldown is shown", JustLevelUI.ItemCooldownAction(10, 30, true) == "show")

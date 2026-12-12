@@ -2288,6 +2288,26 @@ function JustLevelFilter.MergeCampNames(entries)
     return names, progressByName, doneByName
 end
 
+-- First Questie npc id for each camp mob name. Later camps keep the first id
+-- so overlapping kill/collect steps share one portrait lookup.
+function JustLevelFilter.CampNpcIds(steps)
+    local byName = {}
+    for i = 1, #(steps or {}) do
+        local targets = steps[i] and steps[i].targets
+        if type(targets) == "table" then
+            for j = 1, #targets do
+                local target = targets[j]
+                local name = target and target.name
+                local npcId = tonumber(target and target.npcId)
+                if type(name) == "string" and name ~= "" and npcId and npcId > 0 and not byName[name] then
+                    byName[name] = npcId
+                end
+            end
+        end
+    end
+    return byName
+end
+
 -- A finished objective does not keep its mobs or NPC in the target window.
 -- A turn-in still does: handing the quest in is the work that is left.
 function JustLevelFilter.StepNeedsTarget(step)
