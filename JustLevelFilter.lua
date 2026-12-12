@@ -3985,6 +3985,63 @@ function JustLevelFilter.RouteDebugLogLine(entry)
 end
 
 -- Plain text for the right-click Debug copy window on a route suggestion.
+-- Level window / avoid / automation lines for a route Debug dump so an
+-- unexpected auto-grab (e.g. Centaur Bracers at 14) can be matched to the
+-- saved filter without guessing defaults.
+function JustLevelFilter.RouteDebugFilterLines(info)
+    info = type(info) == "table" and info or {}
+    local function yesNo(value)
+        return value and "yes" or "no"
+    end
+    local function idList(value)
+        if value == true then
+            return "all"
+        end
+        if type(value) ~= "table" then
+            return "none"
+        end
+        local ids = {}
+        for id, on in pairs(value) do
+            if on and type(id) == "string" and id ~= "" then
+                ids[#ids + 1] = id
+            end
+        end
+        table.sort(ids)
+        if #ids == 0 then
+            return "none"
+        end
+        return table.concat(ids, ", ")
+    end
+    local below = JustLevelFilter.ClampLevelOffset(info.levelsBelow)
+    local above = JustLevelFilter.ClampLevelOffset(info.levelsAbove)
+    local playerLevel = tonumber(info.playerLevel)
+    local window = "unknown"
+    if type(playerLevel) == "number" then
+        window = string.format("%d–%d", playerLevel - below, playerLevel + above)
+    end
+    local avoid = {}
+    if info.hideEscorts then
+        avoid[#avoid + 1] = "escort"
+    end
+    if info.hideRepeatable then
+        avoid[#avoid + 1] = "repeatable"
+    end
+    if info.hidePvp then
+        avoid[#avoid + 1] = "pvp"
+    end
+    if info.hideElite then
+        avoid[#avoid + 1] = "elite"
+    end
+    return {
+        string.format("Level filter: -%d / +%d (window %s)", below, above, window),
+        "Avoid: " .. (#avoid > 0 and table.concat(avoid, ", ") or "none"),
+        "Auto-grab: " .. yesNo(info.autoGrab),
+        "Auto-complete: " .. yesNo(info.autoComplete),
+        "Instances: " .. idList(info.instancePickups),
+        "Attunes: " .. idList(info.attunePickups),
+    }
+end
+
 function JustLevelFilter.RouteDebugReport(info)
     info = type(info) == "table" and info or {}
     local function plain(value)
@@ -4011,12 +4068,16 @@ function JustLevelFilter.RouteDebugReport(info)
         "Score far: " .. plain(info.scoreFar),
         "Context tax yards: " .. plain(info.contextSwitchYards),
         "Pathing: " .. plain(info.pathing),
-        "Clicked: " .. plain(info.clicked),
-        "Flight: " .. plain(info.flight),
-        "Front step: " .. plain(info.front),
-        "Search: " .. plain(info.search),
-        "Best cost: " .. plain(info.bestCost),
     }
+    local filters = JustLevelFilter.RouteDebugFilterLines(info)
+    for i = 1, #filters do
+        lines[#lines + 1] = filters[i]
+    end
+    lines[#lines + 1] = "Clicked: " .. plain(info.clicked)
+    lines[#lines + 1] = "Flight: " .. plain(info.flight)
+    lines[#lines + 1] = "Front step: " .. plain(info.front)
+    lines[#lines + 1] = "Search: " .. plain(info.search)
+    lines[#lines + 1] = "Best cost: " .. plain(info.bestCost)
     if type(info.filled) == "number" and type(info.fillCount) == "number" then
         lines[#lines + 1] = string.format("Matrix: %d / %d", info.filled, info.fillCount)
     end
