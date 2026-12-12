@@ -1889,9 +1889,10 @@ local function playerMapPosition()
     return map, x, y, pos
 end
 
--- Right-click Debug on a route card. Captures level, quest filters, quest log,
--- scored steps, and the flight hop so a bad ranking or unexpected auto-grab
--- (level window / avoid / instances) can be replayed.
+-- Right-click Debug on a route card. Captures level, quest filters, enabled
+-- addons, quest log, scored steps, and the flight hop so a bad ranking or
+-- unexpected auto-grab (level window / avoid / instances / other addons)
+-- can be replayed.
 function JustLevel.OpenRouteDebugDump(clicked)
     if not (JustLevelDB and JustLevelDB.debug) then
         return
@@ -2078,6 +2079,7 @@ function JustLevel.OpenRouteDebugDump(clicked)
         autoComplete = JustLevelDB and JustLevelDB.autoComplete and true or false,
         instancePickups = JustLevelDB and JustLevelDB.instancePickups,
         attunePickups = JustLevelDB and JustLevelDB.attunePickups,
+        addons = JustLevelFilter.CollectRouteDebugAddons(),
         clicked = JustLevelFilter.RouteDebugStepLine(withQuestie(clicked), nil, filterCtx)
             or JustLevelFilter.DebugFront(clicked),
         flight = flight,
