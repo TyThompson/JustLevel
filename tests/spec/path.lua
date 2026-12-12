@@ -240,6 +240,21 @@ check("missing zugzuggo api is not ready", JustLevelPath.Ready("zugzuggo") == fa
 local waypointCalls = {}
 local waypointSession = nil
 local waypointFlagged = false
+local waypointAddonLoaded = false
+local previousWaypointLoaded, previousWaypointCAddOns = IsAddOnLoaded, C_AddOns
+local function setWaypointLoaded(loaded)
+    waypointAddonLoaded = loaded and true or false
+    C_AddOns = nil
+    IsAddOnLoaded = function(name)
+        if name == "WaypointUI" then
+            return waypointAddonLoaded
+        end
+        if type(previousWaypointLoaded) == "function" then
+            return previousWaypointLoaded(name)
+        end
+        return false
+    end
+end
 local function installWaypointApi()
     WaypointUIAPI = {
         Navigation = {
@@ -270,7 +285,15 @@ local function installWaypointApi()
     }
 end
 installWaypointApi()
-check("pin overlay is ready when WaypointUIAPI.Navigation is present", JustLevelPath.PinOverlayReady() == true)
+setWaypointLoaded(false)
+check("pin overlay api alone is not ready until WaypointUI is loaded", JustLevelPath.PinOverlayReady() == false)
+check("pin overlay StylePin no-ops when WaypointUI is not loaded", JustLevelPath.StylePin({
+    { map = 14, x = 0.3, y = 0.4, title = "Kill 8 Boars" },
+}) == nil and #waypointCalls == 0)
+JustLevelPath.ClearPin()
+check("pin overlay ClearPin no-ops NewUserNavigation clear when not loaded", #waypointCalls == 0)
+setWaypointLoaded(true)
+check("pin overlay is ready when WaypointUI is loaded and API is present", JustLevelPath.PinOverlayReady() == true)
 check("pin overlay styles a named pin", JustLevelPath.StylePin({
     { map = 14, x = 0.3, y = 0.4, title = "Kill 8 Boars" },
 }) == true)
@@ -338,6 +361,8 @@ WaypointUIAPI = {
 check("pin overlay without NewUserNavigation is not ready", JustLevelPath.PinOverlayReady() == false)
 WaypointUIAPI = nil
 check("missing WaypointUI api is not pin-overlay ready", JustLevelPath.PinOverlayReady() == false)
+IsAddOnLoaded = previousWaypointLoaded
+C_AddOns = previousWaypointCAddOns
 
 local gpsCalls = {}
 local gpsHandlers = {}

@@ -688,23 +688,23 @@ local function releaseZugZug()
     forgetZugZug()
 end
 
--- WaypointUI styles map pins for whatever Route is active. Ready when the
--- Navigation API is present; Loaded means the addon folder is running.
-function JustLevelPath.PinOverlayReady()
-    return waypointApi() ~= nil
-end
-
+-- WaypointUI styles map pins for whatever Route is active. OptionalDeps alone
+-- is not enough: Ready needs the folder running and Navigation API present.
 function JustLevelPath.PinOverlayLoaded()
     return addonLoaded(WAYPOINTUI_FOLDER)
+end
+
+function JustLevelPath.PinOverlayReady()
+    return JustLevelPath.PinOverlayLoaded() and waypointApi() ~= nil
 end
 
 -- Place / refresh the named JustLevel pin (PinLabel / Fly to <roost>).
 -- Best-effort overlay: failure does not fail the active pathing provider.
 function JustLevelPath.StylePin(stops)
-    local api = waypointApi()
-    if not api then
+    if not JustLevelPath.PinOverlayReady() then
         return nil
     end
+    local api = waypointApi()
     local list = JustLevelPath.Destinations(stops)
     if #list == 0 then
         JustLevelPath.ClearPin()
@@ -736,9 +736,10 @@ end
 
 -- Drop JustLevel's WaypointUI pin. Prefer clearing only when flagged ours so a
 -- player-placed WaypointUI pin survives Route switches when we never styled.
+-- No-op when WaypointUI is not loaded (OptionalDeps listed is not enough).
 function JustLevelPath.ClearPin()
-    local api = waypointApi()
-    if api then
+    if JustLevelPath.PinOverlayReady() then
+        local api = waypointApi()
         local ours = pinOverlayActive
         if type(api.IsUserNavigationFlagged) == "function" then
             local ok, flagged = pcall(api.IsUserNavigationFlagged, WAYPOINT_FLAG)
