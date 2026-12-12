@@ -283,8 +283,12 @@ local trip = JustLevelPath.Destinations({
     { map = 11, x = 0.4, y = 0.5, title = "Kill", kind = "objective", hold = true },
 })
 check("a pickup is an offer", trip[1].questMark == "offer" and trip[1].questID == 5 and trip[1].npcName == "Innkeeper")
-check("the stop before the last arrives quietly", trip[1].quietArrival == true and trip[1].mapID == 10)
-check("a held objective stays held", trip[2].hold == true and trip[2].quietArrival == nil and trip[2].questMark == nil)
+check("every JustLevel EasyFind stop arrives quietly", trip[1].quietArrival == true and trip[1].mapID == 10 and trip[2].quietArrival == true)
+check("a held objective stays held", trip[2].hold == true and trip[2].questMark == nil)
+local oneStop = JustLevelPath.Destinations({
+    { map = 12, x = 0.1, y = 0.2, title = "Turn in", kind = "turnin", questID = 9 },
+})
+check("a single EasyFind stop arrives quietly", #oneStop == 1 and oneStop[1].quietArrival == true and oneStop[1].questMark == "turnin")
 
 local cleared = 0
 JustLevelPath.OnCleared(function()
@@ -296,6 +300,7 @@ check("a trip goes to navigateTrip", JustLevelPath.Navigate("easyfind", {
     { map = 11, x = 0.4, y = 0.5, title = "Kill", kind = "objective", hold = true },
 }) == true)
 check("the trip stays quiet and keeps the hearthstone", gpsCalls[1].name == "navigateTrip" and gpsCalls[1].b.quiet == true and gpsCalls[1].b.avoid.hearth == true)
+check("navigateTrip dests skip EasyFind arrival sound", gpsCalls[1].a[1].quietArrival == true and gpsCalls[1].a[2].quietArrival == true)
 check("the plan counts as leading", JustLevelPath.Leading() == true)
 gpsHandlers.routeStarted({ mapID = 11, x = 0.4, y = 0.5, name = "Kill" })
 gpsDest = { mapID = 11, x = 0.4, y = 0.5 }
@@ -312,7 +317,7 @@ check("our route is cleared", clearedOurs and cleared == 0 and JustLevelPath.Lea
 
 gpsCalls = {}
 JustLevelPath.Navigate("easyfind", { { map = 12, x = 0.1, y = 0.2, title = "One", kind = "turnin", questID = 9 } })
-check("one stop uses navigate", gpsCalls[1].name == "navigate" and gpsCalls[1].a.questMark == "turnin" and gpsCalls[1].a.questID == 9)
+check("one stop uses navigate", gpsCalls[1].name == "navigate" and gpsCalls[1].a.questMark == "turnin" and gpsCalls[1].a.questID == 9 and gpsCalls[1].a.quietArrival == true)
 gpsHandlers.routeStarted({ mapID = 12, x = 0.1, y = 0.2 })
 gpsHandlers.routeStarted({ mapID = 99, x = 0.9, y = 0.9 })
 check("someone else's route is left alone", cleared == 1 and JustLevelPath.Leading() == false)
