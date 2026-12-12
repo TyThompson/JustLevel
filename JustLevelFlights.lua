@@ -1,13 +1,14 @@
 -- Flight paths for the leveling route.
 -- The catalog is the Forever taxi table (node id, map pin, faction).
 -- Which of those this character already knows is not in that table. An open
--- flight master is the full answer (CURRENT / REACHABLE / DISTANT), and that
--- is cached per character. Forever also exposes GetTaxiNodesForMap with
--- isUndiscovered, so login and the first route can mark already-learned
--- roosts without waiting for the taxi UI. A druid-only node (Nighthaven)
--- stays off every other class. While the taxi map is open, the hop that
--- shortens the walk to the next step is marked. A taxi already in the air
--- keeps the score from the ground.
+-- flight master is the full answer (CURRENT / REACHABLE / DISTANT): on
+-- TAXIMAP_OPENED we walk NumTaxiNodes with TaxiNodeName / TaxiNodePosition /
+-- TaxiNodeGetType (skip NONE) and cache that into the per-character
+-- SavedVariables table for later queries. GetTaxiNodesForMap only returns
+-- valid node data while the taxi map is open, so login never probes it.
+-- A druid-only node (Nighthaven) stays off every other class. While the taxi
+-- map is open, the hop that shortens the walk to the next step is marked. A
+-- taxi already in the air keeps the score from the ground.
 
 JustLevelFlights = JustLevelFlights or {}
 
@@ -650,67 +651,137 @@ function JustLevelFlights.Suggest(observations, steps)
     }
 end
 
-local function readOpenTaxi()
-    local list = {}
-    local seenSlot = {}
-    if GetTaxiMapID and C_TaxiMap and type(C_TaxiMap.GetAllTaxiNodes) == "function" then
-        local ok, map = pcall(GetTaxiMapID)
-        if ok and map then
-            local got, nodes = pcall(C_TaxiMap.GetAllTaxiNodes, map)
-            if got and type(nodes) == "table" then
-                for i = 1, #nodes do
-                    local node = nodes[i]
-                    if type(node) == "table" then
-                        local slot = tonumber(node.slotIndex)
-                        local name
-                        if slot and TaxiNodeName then
-                            local named, value = pcall(TaxiNodeName, slot)
-                            if named and type(value) == "string" then
-                                name = value
-                            end
-                        end
-                        if type(name) ~= "string" or name == "" then
-                            name = node.name
-                        end
-                        local kind
-                        if slot and TaxiNodeGetType then
-                            local typed, value = pcall(TaxiNodeGetType, slot)
-                            if typed and type(value) == "string" then
-                                kind = value
-                            end
-                        end
-                        list[#list + 1] = {
-                            id = tonumber(node.nodeID),
-                            name = name,
-                            kind = JustLevelFlights.NodeKind(kind, node.state),
-                            slot = slot,
-                        }
-                        if slot then
-                            seenSlot[slot] = true
-                        end
-                    end
-                end
+-- Closest catalog roost on this taxi map to a TaxiNodePosition fraction.
+local function catalogByPosition(map, x, y)
+    if type(map) ~= "number" or type(x) ~= "number" or type(y) ~= "number" then
+        return nil
+    end
+    local best, bestDist
+    for i = 1, #NODES do
+        local node = NODES[i]
+        if node.map == map and type(node.x) == "number" and type(node.y) == "number" then
+            local dx = node.x - x
+            local dy = node.y - y
+            local dist = dx * dx + dy * dy
+            if not bestDist or dist < bestDist then
+                best = node
+                bestDist = dist
             end
         end
     end
-    if NumTaxiNodes and TaxiNodeName and TaxiNodeGetType then
-        local ok, count = pcall(NumTaxiNodes)
-        count = ok and tonumber(count) or 0
-        for slot = 1, count do
-            if not seenSlot[slot] then
-                local named, name = pcall(TaxiNodeName, slot)
-                local typed, kind = pcall(TaxiNodeGetType, slot)
-                if named and type(name) == "string" then
-                    list[#list + 1] = {
-                        name = name,
-                        kind = JustLevelFlights.NodeKind(typed and kind or nil, nil),
-                        slot = slot,
-                    }
+    -- Taxi pins and catalog Era frames can disagree a little; keep a tight cap.
+    if best and bestDist and bestDist <= (0.08 * 0.08) then
+        return best
+    end
+    return nil
+end
+
+-- Optional nodeID lookup while the taxi UI is open. Never used as the known
+-- list itself; NumTaxiNodes is the capture source of truth.
+local function openTaxiIdsBySlot(map)
+    local bySlot = {}
+    if not map or not (C_TaxiMap and type(C_TaxiMap.GetAllTaxiNodes) == "function") then
+        return bySlot
+    end
+    local got, nodes = pcall(C_TaxiMap.GetAllTaxiNodes, map)
+    if not got or type(nodes) ~= "table" then
+        return bySlot
+    end
+    for i = 1, #nodes do
+        local node = nodes[i]
+        if type(node) == "table" then
+            local slot = tonumber(node.slotIndex)
+            local id = tonumber(node.nodeID or node.nodeId)
+            if slot and id and id > 0 then
+                bySlot[slot] = id
+            end
+        end
+    end
+    return bySlot
+end
+
+-- Live taxi UI: NumTaxiNodes + TaxiNodeName / TaxiNodePosition / TaxiNodeGetType.
+-- NONE slots are skipped. Empty when the taxi map is not open.
+local function readOpenTaxi()
+    local list = {}
+    if not (NumTaxiNodes and TaxiNodeName and TaxiNodeGetType) then
+        return list
+    end
+    local ok, count = pcall(NumTaxiNodes)
+    count = ok and tonumber(count) or 0
+    if count < 1 then
+        return list
+    end
+    local map
+    if GetTaxiMapID then
+        local got, value = pcall(GetTaxiMapID)
+        if got then
+            map = value
+        end
+    end
+    local idBySlot = openTaxiIdsBySlot(map)
+    for slot = 1, count do
+        local typed, kindRaw = pcall(TaxiNodeGetType, slot)
+        local kind = JustLevelFlights.NodeKind(typed and kindRaw or nil, nil)
+        if kind and kind ~= "NONE" then
+            local named, name = pcall(TaxiNodeName, slot)
+            if not (named and type(name) == "string" and name ~= "") then
+                name = nil
+            end
+            local x, y
+            if TaxiNodePosition then
+                local posOk, px, py = pcall(TaxiNodePosition, slot)
+                if posOk then
+                    x, y = tonumber(px), tonumber(py)
                 end
             end
+            local id = idBySlot[slot]
+            if not id and name then
+                local matched = catalogNode({ name = name })
+                id = matched and matched.id or nil
+            end
+            if not id then
+                local matched = catalogByPosition(map, x, y)
+                id = matched and matched.id or nil
+                if matched and not name then
+                    name = matched.name
+                end
+            end
+            list[#list + 1] = {
+                id = id,
+                name = name,
+                kind = kind,
+                slot = slot,
+                x = x,
+                y = y,
+            }
         end
     end
     return list
+end
+
+-- DISTANT pins from the last open taxi map. Stale known bits must not become
+-- Ready fly-tos until an open master clears them (CanFlyTo / Hop / travel).
+local mapsHydrated = false
+local pinUndiscovered = {}
+
+local function noteOpenUndiscovered(observations)
+    local nextUndiscovered = {}
+    for i = 1, #(observations or {}) do
+        local row = observations[i]
+        if type(row) == "table" then
+            local kind = JustLevelFlights.NodeKind(row.kind, row.state)
+            local id = tonumber(row.id)
+            if not id and type(row.name) == "string" then
+                local matched = catalogNode(row)
+                id = matched and matched.id or nil
+            end
+            if id and id > 0 and kind == "DISTANT" then
+                nextUndiscovered[id] = true
+            end
+        end
+    end
+    pinUndiscovered = nextUndiscovered
 end
 
 -- Read the open taxi map and cache what this character knows. False when the
@@ -720,103 +791,39 @@ function JustLevelFlights.ObserveOpen()
     if #seen == 0 then
         return false
     end
+    noteOpenUndiscovered(seen)
+    mapsHydrated = true
     local updated, changed = JustLevelFlights.Remember(JustLevelFlights.Saved(), seen)
     if changed then
         JustLevelFlights.Store(updated)
     end
     return changed
 end
-
--- Maps that carry a catalog roost. HydrateKnown walks each once.
-local function catalogMaps()
-    local maps, list = {}, {}
-    for i = 1, #NODES do
-        local map = NODES[i].map
-        if type(map) == "number" and not maps[map] then
-            maps[map] = true
-            list[#list + 1] = map
-        end
-    end
-    return list
-end
-
--- Known roosts from world-map taxi pins (no open flight master). Only adds
--- discovered nodes; never clears. Clearing still needs an open taxi map.
--- False when the client had nothing new, or GetTaxiNodesForMap is missing.
--- Pins with isUndiscovered stay in pinUndiscovered so a stale known bit cannot
--- become a Ready "Fly to" (Hop / travel) until an open taxi map clears it.
-local mapsHydrated = false
-local pinUndiscovered = {}
 
 function JustLevelFlights.ForgetMapHydration()
     mapsHydrated = false
     pinUndiscovered = {}
 end
 
--- True when the last map-pin probe marked this roost undiscovered.
+-- True when the last open taxi map marked this roost DISTANT / unknown.
 function JustLevelFlights.PinUndiscovered(id)
     id = tonumber(id)
     return id and pinUndiscovered[id] and true or false
 end
 
-local function undiscoveredPin(value)
-    return value == true or value == 1
-end
-
-local function discoveredPin(value)
-    return value == false or value == 0
-end
-
+-- Session gate for Detours / Hop. Known roosts live in the per-character
+-- SavedVariables cache filled by ObserveOpen; GetTaxiNodesForMap is not
+-- consulted here (invalid outside TAXIMAP_OPENED). If a taxi map is already
+-- open, capture from NumTaxiNodes instead.
 function JustLevelFlights.HydrateKnown()
-    if not (C_TaxiMap and type(C_TaxiMap.GetTaxiNodesForMap) == "function") then
-        return false
-    end
-    -- API exists; do not probe again from Detours this session.
     mapsHydrated = true
-    local seen, seenId, seenName = {}, {}, {}
-    local nextUndiscovered = {}
-    local maps = catalogMaps()
-    for m = 1, #maps do
-        local ok, nodes = pcall(C_TaxiMap.GetTaxiNodesForMap, maps[m])
-        if ok and type(nodes) == "table" then
-            for i = 1, #nodes do
-                local node = nodes[i]
-                if type(node) == "table" then
-                    local id = tonumber(node.nodeID or node.nodeId)
-                    if id and id > 0 and undiscoveredPin(node.isUndiscovered) then
-                        nextUndiscovered[id] = true
-                    elseif discoveredPin(node.isUndiscovered) then
-                        local name = type(node.name) == "string" and node.name or nil
-                        local norm = name and JustLevelFlights.NormalizeName(name) or ""
-                        local skip = (id and id > 0 and seenId[id])
-                            or (norm ~= "" and seenName[norm])
-                        if not skip and ((id and id > 0) or norm ~= "") then
-                            if id and id > 0 then
-                                seenId[id] = true
-                            end
-                            if norm ~= "" then
-                                seenName[norm] = true
-                            end
-                            seen[#seen + 1] = {
-                                id = id,
-                                name = name,
-                                kind = "REACHABLE",
-                            }
-                        end
-                    end
-                end
-            end
+    if NumTaxiNodes then
+        local ok, count = pcall(NumTaxiNodes)
+        if ok and tonumber(count) and tonumber(count) > 0 then
+            return JustLevelFlights.ObserveOpen()
         end
     end
-    pinUndiscovered = nextUndiscovered
-    if #seen == 0 then
-        return false
-    end
-    local updated, changed = JustLevelFlights.Remember(JustLevelFlights.Saved(), seen)
-    if changed then
-        JustLevelFlights.Store(updated)
-    end
-    return changed
+    return false
 end
 
 -- Unlearned flight paths near the player or the route. The leveling guide
@@ -831,8 +838,8 @@ function JustLevelFlights.Detours(faction, class, origin, path)
             return {}
         end
     end
-    -- First route after login must see roosts already on the map pins, not
-    -- only those remembered from a prior open taxi master.
+    -- First route after login uses the per-character taxi-open cache, not
+    -- GetTaxiNodesForMap world-map probes.
     if not mapsHydrated then
         JustLevelFlights.HydrateKnown()
     end
@@ -1664,8 +1671,8 @@ local function hopDepartLimit()
     return limit
 end
 
--- True when this roost may be a Ready fly-to: learned in the character cache
--- and not still marked undiscovered on the world-map taxi pins.
+-- True when this roost may be a Ready fly-to: learned in the per-character
+-- taxi-open cache and not still marked DISTANT on the last open taxi map.
 function JustLevelFlights.CanFlyTo(cache, id, name)
     id = tonumber(id)
     if id and JustLevelFlights.PinUndiscovered(id) then
@@ -1676,8 +1683,8 @@ end
 
 -- The hop to take from the roost the player is standing at.
 -- Nil when no known path shortens the walk, or the roost is still a walk away.
--- An open taxi map is authoritative: DISTANT / undiscovered pins never become
--- Ready fly steps even when a stale known bit still lists them.
+-- An open taxi map is authoritative: DISTANT pins never become Ready fly steps
+-- even when a stale known bit still lists them.
 function JustLevelFlights.Hop(origin, steps, cache, faction, class)
     if faction ~= "Alliance" and faction ~= "Horde" then
         return nil
