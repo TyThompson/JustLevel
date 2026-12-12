@@ -1827,6 +1827,171 @@ local function playerMapPosition()
     return map, x, y, pos
 end
 
+-- Right-click Debug on a route card. Captures level, quest log, scored steps,
+-- and the flight hop so a bad ranking (Westfall over Barrens) can be replayed.
+function JustLevel.OpenRouteDebugDump(clicked)
+    if not (JustLevelDB and JustLevelDB.debug) then
+        return
+    end
+    local spot = JustLevelFilter and JustLevelFilter.PlayerSpot and JustLevelFilter.PlayerSpot()
+    if type(spot) ~= "table" then
+        local map, x, y = playerMapPosition()
+        spot = { map = map, x = x, y = y }
+    end
+    if type(spot) == "table" and spot.map and C_Map and C_Map.GetMapInfo then
+        local ok, mapInfo = pcall(C_Map.GetMapInfo, spot.map)
+        if ok and type(mapInfo) == "table" and type(mapInfo.name) == "string" then
+            spot.name = mapInfo.name
+        end
+    end
+    local faction = UnitFactionGroup and UnitFactionGroup("player") or nil
+    local class, race
+    if UnitClass then
+        local ok, _, token = pcall(UnitClass, "player")
+        if ok then
+            class = token
+        end
+    end
+    if UnitRace then
+        local ok, name = pcall(UnitRace, "player")
+        if ok then
+            race = name
+        end
+    end
+    local playerLevel
+    if UnitLevel then
+        local ok, level = pcall(UnitLevel, "player")
+        if ok then
+            playerLevel = level
+        end
+    end
+    local meta = JustLevel.meta
+    local state = JustLevelData and JustLevelData.DebugState and JustLevelData.DebugState()
+    if type(state) == "table" and type(meta) == "table" and state.guide and meta.guide and state.guide ~= meta.guide then
+        state = nil
+    end
+    if type(playerLevel) ~= "number" and type(state) == "table" then
+        playerLevel = state.playerLevel
+    end
+    local route = "none"
+    local routing = false
+    if type(meta) == "table" then
+        if type(meta.title) == "string" and meta.title ~= "" then
+            route = meta.title
+        elseif type(meta.blurb) == "string" and meta.blurb ~= "" then
+            route = meta.blurb
+        elseif type(meta.guide) == "string" and meta.guide ~= "" then
+            route = meta.guide
+        end
+        routing = meta.routing and true or false
+    end
+    local steps = JustLevel.steps
+    local front = type(steps) == "table" and steps[1] or nil
+    local stepLines = {}
+    if type(steps) == "table" then
+        local limit = #steps
+        if limit > 40 then
+            limit = 40
+        end
+        for i = 1, limit do
+            local line = JustLevelFilter.RouteDebugStepLine(steps[i], i)
+            if line then
+                stepLines[#stepLines + 1] = line
+            end
+        end
+        if #steps > limit then
+            stepLines[#stepLines + 1] = "... +" .. tostring(#steps - limit) .. " more"
+        end
+    end
+    local logLines = {}
+    local function noteLog(questId, info)
+        local line = JustLevelFilter.RouteDebugLogLine({
+            questId = questId,
+            title = info and (info.title or info.questName),
+            level = info and info.level,
+            ready = info and (info.isComplete == true or info.isComplete == 1
+                or info.readyForTurnIn or info.isComplete == -1),
+            failed = info and info.isFailed,
+        })
+        if line then
+            logLines[#logLines + 1] = line
+        end
+    end
+    if C_QuestLog and C_QuestLog.GetNumQuestLogEntries and C_QuestLog.GetInfo then
+        local count = C_QuestLog.GetNumQuestLogEntries() or 0
+        for i = 1, count do
+            local info = C_QuestLog.GetInfo(i)
+            if type(info) == "table" and not info.isHeader and info.questID and info.questID > 0 then
+                noteLog(info.questID, info)
+            end
+        end
+    elseif GetNumQuestLogEntries and GetQuestLogTitle then
+        for i = 1, GetNumQuestLogEntries() do
+            local title, level, _, _, isHeader, _, isComplete, _, questID = GetQuestLogTitle(i)
+            if not isHeader and questID and questID > 0 then
+                noteLog(questID, { title = title, level = level, isComplete = isComplete })
+            end
+        end
+    end
+    local world = "none"
+    if type(spot) == "table" and type(spot.wx) == "number" and type(spot.wy) == "number" then
+        world = string.format("%.1f, %.1f", spot.wx, spot.wy)
+    end
+    local flight = "none"
+    local hop = JustLevelFlights and JustLevelFlights.Noted and JustLevelFlights.Noted()
+    if type(hop) == "table" then
+        local parts = {}
+        if type(hop.title) == "string" and hop.title ~= "" then
+            parts[#parts + 1] = hop.title
+        end
+        if type(hop.origin) == "string" and hop.origin ~= "" then
+            parts[#parts + 1] = "from " .. hop.origin
+        end
+        if type(hop.clock) == "string" and hop.clock ~= "" then
+            parts[#parts + 1] = hop.clock
+        elseif type(hop.seconds) == "number" then
+            parts[#parts + 1] = string.format("%.0fs", hop.seconds)
+        end
+        if type(hop.reason) == "string" and hop.reason ~= "" then
+            parts[#parts + 1] = "for " .. hop.reason
+        end
+        if #parts > 0 then
+            flight = table.concat(parts, " | ")
+        end
+    end
+    local phase = type(state) == "table" and state.phase or nil
+    local text = JustLevelFilter.RouteDebugReport({
+        version = JustLevelUI and JustLevelUI.AddonVersion and JustLevelUI.AddonVersion() or nil,
+        playerLevel = playerLevel,
+        faction = faction,
+        class = class,
+        race = race,
+        map = JustLevelFilter.DebugPlace(spot),
+        continent = type(spot) == "table" and spot.continent or nil,
+        world = world,
+        route = route,
+        scoreFar = ((type(state) == "table" and state.scoreFar)
+            or (type(meta) == "table" and meta.scoredFar)) and "yes" or "no",
+        contextSwitchYards = JustLevelDB and JustLevelDB.contextSwitchYards or 0,
+        pathing = JustLevelDB and JustLevelDB.pathing or nil,
+        clicked = JustLevelFilter.RouteDebugStepLine(clicked) or JustLevelFilter.DebugFront(clicked),
+        flight = flight,
+        front = JustLevelFilter.DebugFront(front),
+        search = JustLevelFilter.DebugSearch(routing, phase),
+        bestCost = type(state) == "table" and state.bestCost or nil,
+        filled = type(state) == "table" and state.filled or nil,
+        fillCount = type(state) == "table" and state.fillCount or nil,
+        nodes = type(state) == "table" and state.nodes or nil,
+        log = logLines,
+        steps = stepLines,
+    })
+    if JustLevelUI and JustLevelUI.ShowDebugCopy then
+        JustLevelUI.ShowDebugCopy(text)
+        return
+    end
+    say(text)
+end
+
 fillRecalcDebug = function(name, ms, note)
     local meta = JustLevel.meta
     local state = JustLevelData and JustLevelData.DebugState and JustLevelData.DebugState()
@@ -3215,7 +3380,7 @@ addSlash({ "debug" }, function(rest)
         return
     end
     JustLevelDB.debug = not JustLevelDB.debug
-    say(JustLevelDB.debug and "Debug is on. Each recalculation prints its name and timing in chat. Click [copy] on that line, or /jl debug copy for the latest." or "Debug is off.")
+    say(JustLevelDB.debug and "Debug is on. Each recalculation prints its name and timing in chat. Click [copy] on that line, or /jl debug copy for the latest. Right-click a route suggestion and choose Debug for a quest-log dump." or "Debug is off.")
 end)
 
 addSlash({ "recalc", "rebuild" }, function()
@@ -3260,7 +3425,7 @@ function JustLevel.Slash(text)
     say("/jl tax N adds that many yards when a step leaves the zone (0-" .. JustLevelFilter.CONTEXT_SWITCH_MAX .. ").")
     say("/jl arrow toggles the Built-in arrow (same as picking Built-in under Route). /jl arrow status explains it.")
     say("/jl theme lists the colors for the quest log and the Targets window. /jl fade N sets both windows.")
-    say("/jl debug toggles recalculation timing in chat. Click [copy] on a line, or /jl debug copy, for the latest report. The Debug section of the options does the same.")
+    say("/jl debug toggles recalculation timing in chat. Click [copy] on a line, or /jl debug copy, for the latest report. With debug on, right-click a route suggestion and choose Debug for a quest-log dump. The Debug section of the options does the same.")
     say("/jl recalc scores the route now. Set that key under Key Bindings, JustLevel.")
     say("Key Bindings, Cycle targets, steps through the Targets window.")
 end

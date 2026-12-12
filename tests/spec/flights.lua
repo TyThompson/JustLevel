@@ -340,6 +340,10 @@ check("Stormwind to Sentinel Hill takes 1:18",
     flyWestfall and flyWestfall.seconds == 78 and flyWestfall.clock == "01:18")
 
 JustLevelFlights.Note(flyWestfall)
+local noted = JustLevelFlights.Noted()
+check("noted hop keeps the flight card for a debug dump",
+    noted and noted.title == "Fly to Sentinel Hill" and noted.origin == "Stormwind"
+    and noted.destId == 4 and noted.clock == "01:18")
 local taken = JustLevelFlights.Takeoff("Sentinel Hill, Westfall")
 local remaining = JustLevelFlights.RideProgress((taken and taken.started or 0) + 10)
 local left = taken and math.max(0, (taken.seconds or 0) - 10) or 0

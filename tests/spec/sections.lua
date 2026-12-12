@@ -649,6 +649,12 @@ check("the aimed card says stop navigating",
     JustLevelFilter.QuestMenu(true, false, false, false, false, true, true)[2] == "Stop Navigating")
 check("a card that is not aimed still says navigate",
     JustLevelFilter.QuestMenu(true, false, false, false, false, true, false)[2] == "Navigate")
+local menuNoDebug = JustLevelFilter.QuestMenu(true, false, true, false, true, true, false, false)
+check("debug stays off the quest menu until timing is on",
+    menuNoDebug[#menuNoDebug] ~= "Debug")
+local menuDebug = JustLevelFilter.QuestMenu(true, false, true, false, true, true, false, true)
+check("debug sits on the quest menu when timing is on",
+    menuDebug[#menuDebug] == "Debug")
 check("a skipped step can still be navigated",
     JustLevelFilter.RouteStop({ skipped = true, map = 1429, x = 0.2, y = 0.3, title = "Held" }, false, true) ~= nil)
 check("a skipped step stays off the walked route",

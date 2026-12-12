@@ -4461,6 +4461,7 @@ function JustLevelData.RememberDebug(job, done)
         nodes = nodes,
         beamCount = beamCount,
         playerLevel = job.playerLevel,
+        scoreFar = job.scoreFar and true or false,
     }
 end
 
@@ -4480,6 +4481,7 @@ function JustLevelData.DebugState()
         nodes = src.nodes,
         beamCount = src.beamCount,
         playerLevel = src.playerLevel,
+        scoreFar = src.scoreFar and true or false,
     }
 end
 

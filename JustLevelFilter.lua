@@ -769,7 +769,7 @@ end
 -- Navigate points the arrow at this card. The same card already aimed says
 -- Stop Navigating. Skip is any step that can be set aside. A step already set
 -- aside says Unskip. Copy Wowhead URL is any step whose quest the site can open.
-function JustLevelFilter.QuestMenu(inLog, pushable, canSkip, skipped, canLink, canNavigate, navigating)
+function JustLevelFilter.QuestMenu(inLog, pushable, canSkip, skipped, canLink, canNavigate, navigating, canDebug)
     local options = {}
     if inLog then
         if pushable then
@@ -785,6 +785,11 @@ function JustLevelFilter.QuestMenu(inLog, pushable, canSkip, skipped, canLink, c
     end
     if canLink then
         options[#options + 1] = "Copy Wowhead URL"
+    end
+    -- Off unless recalculation timing is on. Right-click Debug then dumps the
+    -- player, quest log, and scored route for a bad suggestion.
+    if canDebug then
+        options[#options + 1] = "Debug"
     end
     return options
 end
@@ -3806,6 +3811,147 @@ function JustLevelFilter.DebugReport(info)
     end
     if type(info.holds) == "string" and info.holds ~= "" then
         lines[#lines + 1] = "Holds: " .. info.holds
+    end
+    return table.concat(lines, "\n")
+end
+
+-- One route-list card for a right-click Debug dump.
+function JustLevelFilter.RouteDebugStepLine(step, index)
+    if type(step) ~= "table" then
+        return nil
+    end
+    local parts = {}
+    local n = tonumber(index)
+    if n and n > 0 then
+        parts[#parts + 1] = tostring(n) .. "."
+    end
+    local title = step.title
+    if type(title) ~= "string" or title == "" then
+        title = step.name
+    end
+    if type(title) == "string" and title ~= "" then
+        parts[#parts + 1] = title
+    end
+    if type(step.kind) == "string" and step.kind ~= "" then
+        parts[#parts + 1] = step.kind
+    end
+    local questId = tonumber(step.questId)
+    if questId and questId > 0 then
+        parts[#parts + 1] = "quest " .. questId
+    end
+    if step.map ~= nil and step.map ~= "" then
+        local where = "map " .. tostring(step.map)
+        if type(step.x) == "number" and type(step.y) == "number" then
+            where = string.format("%s at %.1f%%, %.1f%%", where, step.x * 100, step.y * 100)
+        end
+        parts[#parts + 1] = where
+    end
+    if type(step.continent) == "number" then
+        parts[#parts + 1] = "continent " .. tostring(step.continent)
+    end
+    if type(step.yards) == "number" then
+        parts[#parts + 1] = string.format("yards %.0f", step.yards)
+    end
+    if type(step.hopSeconds) == "number" then
+        parts[#parts + 1] = string.format("hop %.1fs", step.hopSeconds)
+    end
+    if step.inLog then
+        parts[#parts + 1] = "inLog"
+    end
+    if step.skipped then
+        parts[#parts + 1] = "skipped"
+    end
+    if #parts == 0 then
+        return nil
+    end
+    return table.concat(parts, " | ")
+end
+
+-- One quest-log row for a right-click Debug dump.
+function JustLevelFilter.RouteDebugLogLine(entry)
+    if type(entry) ~= "table" then
+        return nil
+    end
+    local parts = {}
+    local questId = tonumber(entry.questId or entry.questID or entry.id)
+    if questId and questId > 0 then
+        parts[#parts + 1] = tostring(questId)
+    end
+    local title = entry.title or entry.name
+    if type(title) == "string" and title ~= "" then
+        parts[#parts + 1] = title
+    end
+    local level = tonumber(entry.level)
+    if level then
+        parts[#parts + 1] = "level " .. tostring(level)
+    end
+    if entry.ready or entry.isComplete == true or entry.isComplete == 1 then
+        parts[#parts + 1] = "ready"
+    elseif entry.failed then
+        parts[#parts + 1] = "failed"
+    end
+    if #parts == 0 then
+        return nil
+    end
+    return table.concat(parts, " | ")
+end
+
+-- Plain text for the right-click Debug copy window on a route suggestion.
+function JustLevelFilter.RouteDebugReport(info)
+    info = type(info) == "table" and info or {}
+    local function plain(value)
+        if value == nil or value == "" then
+            return "none"
+        end
+        return tostring(value)
+    end
+    local version = info.version
+    if version == nil and JustLevelUI and type(JustLevelUI.AddonVersion) == "function" then
+        version = JustLevelUI.AddonVersion()
+    end
+    local lines = {
+        "JustLevel route debug",
+        JustLevelFilter.DebugVersionLine(version),
+        "Level: " .. plain(info.playerLevel),
+        "Faction: " .. plain(info.faction),
+        "Class: " .. plain(info.class),
+        "Race: " .. plain(info.race),
+        "Player map: " .. plain(info.map),
+        "Continent: " .. plain(info.continent),
+        "World: " .. plain(info.world),
+        "Route: " .. plain(info.route),
+        "Score far: " .. plain(info.scoreFar),
+        "Context tax yards: " .. plain(info.contextSwitchYards),
+        "Pathing: " .. plain(info.pathing),
+        "Clicked: " .. plain(info.clicked),
+        "Flight: " .. plain(info.flight),
+        "Front step: " .. plain(info.front),
+        "Search: " .. plain(info.search),
+        "Best cost: " .. plain(info.bestCost),
+    }
+    if type(info.filled) == "number" and type(info.fillCount) == "number" then
+        lines[#lines + 1] = string.format("Matrix: %d / %d", info.filled, info.fillCount)
+    end
+    if type(info.nodes) == "number" then
+        lines[#lines + 1] = "Stops: " .. tostring(info.nodes)
+    end
+    lines[#lines + 1] = "Quest log:"
+    local log = info.log
+    if type(log) == "table" and #log > 0 then
+        for i = 1, #log do
+            lines[#lines + 1] = "  " .. tostring(log[i])
+        end
+    else
+        lines[#lines + 1] = "  none"
+    end
+    lines[#lines + 1] = "Route steps:"
+    local steps = info.steps
+    if type(steps) == "table" and #steps > 0 then
+        for i = 1, #steps do
+            lines[#lines + 1] = "  " .. tostring(steps[i])
+        end
+    else
+        lines[#lines + 1] = "  none"
     end
     return table.concat(lines, "\n")
 end

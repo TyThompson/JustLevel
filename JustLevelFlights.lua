@@ -1727,6 +1727,24 @@ function JustLevelFlights.Note(hop)
     end
 end
 
+-- The flight card the list last painted. Right-click Debug copies this hop.
+function JustLevelFlights.Noted()
+    local hop = notedHop
+    if type(hop) ~= "table" then
+        return nil
+    end
+    return {
+        title = hop.title,
+        origin = hop.origin,
+        dest = hop.dest,
+        destId = hop.destId,
+        seconds = hop.seconds,
+        clock = hop.clock,
+        reason = hop.reason,
+        continent = hop.continent,
+    }
+end
+
 function JustLevelFlights.ClearRide()
     ride = nil
     arriveAt = nil
