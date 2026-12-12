@@ -155,14 +155,22 @@ end
 -- giverStep×2 / ClosestPlace×1 after Invalidate cleared Travel's world cache;
 -- two cold Yards reads are enough to rank an off-map turn-in for the scan.
 JustLevelFilter.CLOSEST_YARDS_CAP = 2
+-- Same-map / fallback candidates scored per ClosestPlace resume after the
+-- one-call slice cap yields. Copper 1.0.68 still spent 17.2 ms under
+-- "reading the quest log" with only ClosestPlace×1: choosePlace had already
+-- paid IsDungeonZone across a cached world list, then ClosestPlace noted and
+-- finished the pool in one resume once ResetSliceLoad cleared the cap.
+JustLevelFilter.CLOSEST_CANDIDATES_CAP = 32
 
 -- The spawn closest to the character. World yards win, including a spawn on
 -- another map. A pin the client cannot place falls back to this map, then to
 -- list order. The first off-map spawn is not closer just because it is first.
--- `onStep` runs before the scan, before each candidate, and after each Yards
--- read so a slice already on the budget can yield before another World read.
--- Same-map pins use map fractions so a dense spawn list does not call
--- GetWorldPosFromMapPos once per row. Off-map reads stop after CLOSEST_YARDS_CAP.
+-- `onStep` runs before the scan, after noting this call, before each candidate,
+-- and after each Yards read so a slice already on the budget can yield before
+-- another World read. Same-map pins use map fractions so a dense spawn list
+-- does not call GetWorldPosFromMapPos once per row. Off-map reads stop after
+-- CLOSEST_YARDS_CAP. Candidate batches stop after CLOSEST_CANDIDATES_CAP so a
+-- long same-map pool cannot finish in one resume after the closest cap resets.
 function JustLevelFilter.ClosestPlace(list, origin, onStep)
     if type(list) ~= "table" then
         return nil
@@ -171,11 +179,20 @@ function JustLevelFilter.ClosestPlace(list, origin, onStep)
         onStep()
     end
     JustLevelFilter.NoteTickWork("closest", 1)
+    -- Same pattern as giverStep: note, then tick so SLICE_CLOSEST_CAP yields
+    -- before measuring when this resume already spent the slice on placement.
+    if type(onStep) == "function" then
+        onStep()
+    end
     origin = type(origin) == "table" and origin or {}
     local best, bestScore
     local yardsLeft = JustLevelFilter.CLOSEST_YARDS_CAP
     if type(yardsLeft) ~= "number" or yardsLeft < 0 then
         yardsLeft = 2
+    end
+    local candLeft = JustLevelFilter.CLOSEST_CANDIDATES_CAP
+    if type(candLeft) ~= "number" or candLeft < 1 then
+        candLeft = 32
     end
     for i = 1, #list do
         if type(onStep) == "function" then
@@ -205,6 +222,19 @@ function JustLevelFilter.ClosestPlace(list, origin, onStep)
             end
             if not best or score < bestScore then
                 best, bestScore = place, score
+            end
+            candLeft = candLeft - 1
+            if candLeft <= 0 then
+                -- Re-note so SliceLoadOver trips after ResetSliceLoad cleared the
+                -- opening closest×1 yield; the next onStep ends this resume.
+                JustLevelFilter.NoteTickWork("closest", 1)
+                if type(onStep) == "function" then
+                    onStep()
+                end
+                candLeft = JustLevelFilter.CLOSEST_CANDIDATES_CAP
+                if type(candLeft) ~= "number" or candLeft < 1 then
+                    candLeft = 32
+                end
             end
         end
     end
@@ -3569,6 +3599,9 @@ JustLevelFilter.tickWork = JustLevelFilter.tickWork or {
 -- ClosestPlace×1 at 13.4 ms under "reading the quest log" — two giver
 -- expands per resume after a cold Travel.World cache. One giver and one
 -- ClosestPlace per slice, plus a yards cap, keep that note near 4 ms.
+-- Copper 1.0.68 then showed ClosestPlace×1 at 17.2 ms on Barrens Parts and
+-- Pieces: choosePlace IsDungeonZone'd a cached world list before ClosestPlace,
+-- and the closest cap reset mid-call let the pool finish in one resume.
 -- Yarrow 1.0.45 then showed only spawns×1 at 15.1 ms under "checking
 -- pickups" on Ragefire: one cold Questie npc.spawns (raw table fetch),
 -- billed after the call as a pin counter. Cap raw fetches separately
