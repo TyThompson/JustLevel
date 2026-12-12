@@ -505,8 +505,18 @@ check("a Ready fly board pin is the depart roost, not the land spot",
     boardFromHop and boardFromHop.source == "flight" and boardFromHop.flightNode == 2
     and boardFromHop.map == stormwindNode.map
     and boardFromHop.x == stormwindNode.x and boardFromHop.y == stormwindNode.y
-    and boardFromHop.title == "Stormwind"
+    and boardFromHop.title == "Fly to Sentinel Hill"
+    and boardFromHop.quietArrival == true
     and boardFromHop.npcName == "Dungar Longdrink")
+check("a board pin without hop.title still names the land roost", (function()
+    local bare = {
+        destId = 4, dest = "Sentinel Hill", origin = "Stormwind",
+        departId = 2, departWx = flyWestfall.departWx, departWy = flyWestfall.departWy,
+        continent = flyWestfall.continent,
+    }
+    local pin = JustLevelFlights.BoardPlace(bare)
+    return pin and pin.title == "Fly to Sentinel Hill" and pin.quietArrival == true
+end)())
 check("a noted hop alone does not aim until the Ready card is painted",
     JustLevelFlights.BoardPlace() == nil)
 UnitOnTaxi = function()
@@ -555,7 +565,7 @@ do
     check("the arrow aims at the Ready fly roost, not the destination",
         aimed and aimed.source == "flight" and aimed.map == stormwindNode.map
         and aimed.x == stormwindNode.x and aimed.y == stormwindNode.y
-        and aimed.title == "Stormwind")
+        and aimed.title == "Fly to Sentinel Hill")
     -- Far from the roost: no Ready card, so the arrow returns to the step.
     local cleared = JustLevelFlights.ShowHop(child(), { landStep }, {
         map = 1453, continent = 0, wx = -7840.6, wy = 489.7,
@@ -911,7 +921,12 @@ check("the pathing arrow prefers the Ready fly roost",
     and arrow:find('writePlace(dest, board.map, board.x, board.y, board.title, "flight"', 1, true) ~= nil)
 check("pathing stops walk to the Ready fly roost",
     main:find("JustLevelFlights.BoardPlace()", 1, true) ~= nil
-    and main:find("Ready fly: pathing walks to the boarding roost", 1, true) ~= nil)
+    and main:find("Ready fly: pathing walks to the boarding roost", 1, true) ~= nil
+    and main:find("quietArrival = true", 1, true) ~= nil
+    and main:find('source = "flight"', 1, true) ~= nil)
+check("BoardPlace pins name the land roost and arrive quietly",
+    flights:find("quietArrival = true", 1, true) ~= nil
+    and flights:find('title = "Fly to " .. destName', 1, true) ~= nil)
 check("an open flight map paints the suggested hop", main:find("PaintSuggestion", 1, true) ~= nil)
 check("the next hop on the flight map is a donut",
     flights:find("JustLevelTaxiRing", 1, true) ~= nil

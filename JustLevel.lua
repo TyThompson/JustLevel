@@ -468,6 +468,8 @@ local function namedStops(steps, limit)
         return { navStop }
     end
     -- Ready fly: pathing walks to the boarding roost before the land step.
+    -- The stop title names the land roost ("Fly to …"); quietArrival is always
+    -- set so EasyFind skips its arrival sound at the board pin.
     local board = JustLevelFlights and JustLevelFlights.BoardPlace and JustLevelFlights.BoardPlace()
     if board then
         local stop = {
@@ -476,6 +478,8 @@ local function namedStops(steps, limit)
             y = board.y,
             title = board.title,
             kind = "talk",
+            source = "flight",
+            quietArrival = true,
         }
         if type(board.npcName) == "string" and board.npcName ~= "" then
             stop.npcName = board.npcName

@@ -1865,9 +1865,23 @@ function JustLevelFlights.BoardPlace(hop)
         or type(node.x) ~= "number" or type(node.y) ~= "number" then
         return nil
     end
-    local title = hop.origin
+    -- EasyFind / pathing pin name is the land roost, not the board master.
+    -- Coordinates stay on the depart roost so the walk leads to takeoff.
+    local title = hop.title
     if type(title) ~= "string" or title == "" then
-        title = placeTitle(node.name)
+        local destName = hop.dest
+        if type(destName) ~= "string" or destName == "" then
+            local destNode = BY_ID[tonumber(hop.destId)]
+            destName = destNode and placeTitle(destNode.name) or nil
+        end
+        if type(destName) == "string" and destName ~= "" then
+            title = "Fly to " .. destName
+        else
+            title = hop.origin
+            if type(title) ~= "string" or title == "" then
+                title = placeTitle(node.name)
+            end
+        end
     end
     local place = {
         map = node.map,
@@ -1877,6 +1891,9 @@ function JustLevelFlights.BoardPlace(hop)
         source = "flight",
         destMap = node.map,
         flightNode = node.id,
+        -- JustLevel owns arrival UX; pathing addons that honor quietArrival
+        -- skip their arrival sound when this pin is the stop.
+        quietArrival = true,
     }
     if type(node.who) == "string" and node.who ~= "" then
         place.npcName = node.who

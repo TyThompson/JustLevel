@@ -486,7 +486,8 @@ function JustLevelPath.Destinations(stops)
                 step = title,
                 hold = stop.hold and true or nil,
                 -- JustLevel owns the arrival UX; EasyFind_GPS skips its quest-complete
-                -- sound when quietArrival is set on the destination.
+                -- sound when quietArrival is set on the destination. Flight board
+                -- pins also set quietArrival on the stop; keep both paths true.
                 quietArrival = true,
             }
             local mark = questMark(stop.kind)
