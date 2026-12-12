@@ -653,6 +653,11 @@ mainRoute:close()
 check("right-click debug opens a route dump",
     mainRouteText:find("function JustLevel.OpenRouteDebugDump", 1, true) ~= nil
     and mainRouteText:find("JustLevelFilter.RouteDebugReport", 1, true) ~= nil)
+check("auto-grab defers QUEST_DETAIL one frame and retries when levels are not ready",
+    mainRouteText:find('event == "GOSSIP_SHOW" or event == "QUEST_GREETING" or event == "QUEST_DETAIL"', 1, true) ~= nil
+    and mainRouteText:find("grabRetry", 1, true) ~= nil
+    and mainRouteText:find("rawAllowGrab", 1, true) ~= nil
+    and mainRouteText:find("allowed == false", 1, true) ~= nil)
 local uiRoute = io.open("JustLevelUI.lua", "r")
 local uiRouteText = uiRoute:read("*a")
 uiRoute:close()

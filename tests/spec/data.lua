@@ -1266,8 +1266,12 @@ function checkDungeonPathPickups()
     quests[7].level = 0
     quests[7].requiredLevel = 0
     JustLevelData.Invalidate()
-    check("auto-grab refuses when QuestieDB has no quest level",
-        not JustLevelData.AllowAutoGrab(gossipHigh, baseGrab))
+    check("auto-grab defers when no QuestieDB or client level is ready",
+        JustLevelData.AllowAutoGrab({ questId = 7, kind = "pickup", title = "Kobold Camp Cleanup" }, baseGrab) == nil)
+    check("auto-grab allows gossip level alone when QuestieDB is empty",
+        JustLevelData.AllowAutoGrab(gossipHigh, baseGrab) == true)
+    check("auto-grab refuses gossip below the window when QuestieDB is empty",
+        JustLevelData.AllowAutoGrab({ questId = 7, kind = "pickup", title = "Kobold Camp Cleanup", questLevel = 14 }, baseGrab) == false)
     quests[7].level = 32
     quests[7].requiredLevel = 1
     JustLevelData.Invalidate()
