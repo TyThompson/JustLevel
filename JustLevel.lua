@@ -3681,8 +3681,8 @@ local function questModifierHeld()
     return false
 end
 
--- Re-run AllowAutoGrab on the offered/detail row so gossip client level and
--- Forever's IsEliteQuest cannot diverge from the route step's stored level.
+-- Re-run AllowAutoGrab on the offered/detail row so QuestieDB level, avoid
+-- toggles, and dungeon/attune gates cannot diverge from the grab list.
 local function stillAllowGrab(row, allowGrab)
     if type(allowGrab) ~= "function" then
         return true

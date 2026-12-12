@@ -892,6 +892,18 @@ function checkDungeonPathPickups()
         [88002] = { [1] = { { 50, 50 } } },
     }
     local quests = {
+        [7] = {
+            name = "Kobold Camp Cleanup",
+            level = 32,
+            requiredLevel = 1,
+            zone = 1,
+        },
+        [6481] = {
+            name = "Earthen Arise",
+            level = -20,
+            requiredLevel = 15,
+            zone = 1,
+        },
         [6141] = {
             name = "Brother Anton",
             level = 39,
@@ -1174,46 +1186,38 @@ function checkDungeonPathPickups()
     scarletPickup.questLevel = 39
     baseGrab.levelsBelow = 4
     baseGrab.levelsAbove = 2
-    check("auto-grab refuses a checked dungeon pickup outside the level window",
-        not JustLevelData.AllowAutoGrab(scarletPickup, baseGrab))
-    local worldPickup = { questId = 7, kind = "pickup", title = "Kobold Camp Cleanup", questLevel = 32 }
+    -- QuestieDB level for 261 is 39; player 34 ±(4,2) is 30–36. Checked
+    -- dungeon pickups may still auto-grab outside that window.
+    check("auto-grab allows a checked dungeon pickup outside the level window",
+        JustLevelData.AllowAutoGrab(scarletPickup, baseGrab))
+    local worldPickup = { questId = 7, kind = "pickup", title = "Kobold Camp Cleanup", questLevel = 99 }
     baseGrab.levelsBelow = 10
     baseGrab.levelsAbove = 10
     baseGrab.hidePvp = true
     -- questInfo for 7 is not PvP in this fixture; a tagged pvp row still gates.
+    -- Step level is ignored; QuestieDB level 32 is inside 34±10.
     check("auto-grab allows an ordinary world pickup", JustLevelData.AllowAutoGrab(worldPickup, baseGrab))
 
     local elitePickup = {
         questId = 6481,
         kind = "pickup",
         title = "Earthen Arise",
-        questLevel = -20,
+        questLevel = 18,
     }
     baseGrab.playerLevel = 17
     baseGrab.levelsBelow = 2
     baseGrab.levelsAbove = 2
-    baseGrab.hideElite = true
+    baseGrab.hideElite = false
     baseGrab.hidePvp = false
-    check("auto-grab refuses a negative elite level outside the window",
+    -- QuestieDB stores -20; abs 20 is outside 15–19 even with avoid elite off.
+    check("auto-grab refuses a QuestieDB elite level outside the window",
         not JustLevelData.AllowAutoGrab(elitePickup, baseGrab))
-    elitePickup.questLevel = 18
     local previousElite = C_QuestLog.IsEliteQuest
-    local previousDifficulty = C_QuestLog.GetQuestDifficultyLevel
     C_QuestLog.IsEliteQuest = function(id)
         return id == 6481
     end
-    C_QuestLog.GetQuestDifficultyLevel = function(id)
-        if id == 6481 then
-            return 20
-        end
-        return nil
-    end
-    JustLevelData.Invalidate()
-    check("auto-grab refuses a client elite outside the level window",
-        not JustLevelData.AllowAutoGrab(elitePickup, baseGrab))
-    C_QuestLog.GetQuestDifficultyLevel = function()
-        return nil
-    end
+    quests[6481].level = 18
+    baseGrab.hideElite = true
     JustLevelData.Invalidate()
     check("auto-grab refuses a Forever IsEliteQuest mark with avoid elite on",
         not JustLevelData.AllowAutoGrab(elitePickup, baseGrab))
@@ -1221,50 +1225,42 @@ function checkDungeonPathPickups()
     baseGrab.levelsBelow = 10
     baseGrab.levelsAbove = 10
     JustLevelData.Invalidate()
-    check("auto-grab allows a client elite when avoid elite is off",
+    check("auto-grab allows a QuestieDB elite when avoid elite is off",
         JustLevelData.AllowAutoGrab(elitePickup, baseGrab))
 
-    -- Level 17 ±2 is 15–19. A gossip/client level of 14 must block even when
-    -- the route step sits inside the window (the #257 client-first override).
-    local lowPickup = { questId = 7, kind = "pickup", title = "Kobold Camp Cleanup", questLevel = 16 }
+    -- Level 17 ±2 is 15–19. QuestieDB alone decides the window; gossip/step
+    -- and client difficulty must not override it.
     baseGrab.playerLevel = 17
     baseGrab.levelsBelow = 2
     baseGrab.levelsAbove = 2
     baseGrab.hideElite = false
-    C_QuestLog.GetQuestDifficultyLevel = function(id)
-        if id == 7 then
-            return 14
-        end
-        return nil
-    end
+    quests[7].level = 14
     JustLevelData.Invalidate()
-    check("auto-grab refuses when client difficulty is below the window",
-        not JustLevelData.AllowAutoGrab(lowPickup, baseGrab))
+    local gossipHigh = { questId = 7, kind = "pickup", title = "Kobold Camp Cleanup", questLevel = 16 }
+    check("auto-grab refuses when QuestieDB level is below the window",
+        not JustLevelData.AllowAutoGrab(gossipHigh, baseGrab))
+    local previousDifficulty = C_QuestLog.GetQuestDifficultyLevel
     C_QuestLog.GetQuestDifficultyLevel = function()
-        return nil
+        return 17
     end
     JustLevelData.Invalidate()
-    local gossipLow = { questId = 7, kind = "pickup", title = "Kobold Camp Cleanup", questLevel = 14 }
-    check("auto-grab refuses a gossip level below the window",
-        not JustLevelData.AllowAutoGrab(gossipLow, baseGrab))
-    -- Step in-window, Questie below-window: any known out-of-window level blocks.
-    local previousQuestLevel = LibQuestieDB.Quest.questLevel
-    LibQuestieDB.Quest.questLevel = function(id)
-        if id == 7 then
-            return 14
-        end
-        return previousQuestLevel and previousQuestLevel(id)
-    end
+    check("auto-grab ignores client difficulty when QuestieDB is below the window",
+        not JustLevelData.AllowAutoGrab(gossipHigh, baseGrab))
+    C_QuestLog.GetQuestDifficultyLevel = previousDifficulty
+    quests[7].level = 16
     JustLevelData.Invalidate()
-    check("auto-grab refuses when Questie level is below the window",
-        not JustLevelData.AllowAutoGrab(lowPickup, baseGrab))
-    LibQuestieDB.Quest.questLevel = previousQuestLevel
+    check("auto-grab allows an in-window QuestieDB pickup at 17±2",
+        JustLevelData.AllowAutoGrab({ questId = 7, kind = "pickup", title = "Kobold Camp Cleanup", questLevel = 1 }, baseGrab))
+    quests[7].level = 0
+    quests[7].requiredLevel = 0
     JustLevelData.Invalidate()
-    check("auto-grab allows an in-window pickup at 17±2",
-        JustLevelData.AllowAutoGrab({ questId = 7, kind = "pickup", title = "Kobold Camp Cleanup", questLevel = 16 }, baseGrab))
+    check("auto-grab refuses when QuestieDB has no quest level",
+        not JustLevelData.AllowAutoGrab(gossipHigh, baseGrab))
+    quests[7].level = 32
+    quests[7].requiredLevel = 1
+    JustLevelData.Invalidate()
 
     C_QuestLog.IsEliteQuest = previousElite
-    C_QuestLog.GetQuestDifficultyLevel = previousDifficulty
     JustLevelData.Invalidate()
     baseGrab.hideElite = false
     baseGrab.playerLevel = 34
@@ -1296,8 +1292,8 @@ function checkDungeonPathPickups()
     baseGrab.playerLevel = 40
     baseGrab.levelsBelow = 4
     baseGrab.levelsAbove = 2
-    check("auto-grab still refuses an attune outside the level window",
-        not JustLevelData.AllowAutoGrab(attunePickup, baseGrab))
+    check("auto-grab takes an attune outside the level window",
+        JustLevelData.AllowAutoGrab(attunePickup, baseGrab))
     baseGrab.instancePickups = {}
     check("auto-grab still refuses an unchecked non-attune dungeon pickup",
         not JustLevelData.AllowAutoGrab(scarletPickup, baseGrab))
