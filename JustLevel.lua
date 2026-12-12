@@ -4524,9 +4524,15 @@ frame:SetScript("OnEvent", function(_, event, arg1)
             -- Paint the prior list now so /reload is not an empty pane before
             -- PLAYER_LOGIN. Fresh Build still replaces it when the scan finishes.
             warmLoadGuide()
+            if JustLevelEasyFind and JustLevelEasyFind.Register then
+                JustLevelEasyFind.Register()
+            end
         elseif arg1 == "Questie" or arg1 == "QuestieDB" or arg1 == "EasyFind" or arg1 == "EasyFind_GPS"
             or arg1 == "PathLab" or arg1 == "ShortestPathForever" or arg1 == "ZugZugGo" then
             hookQuestie()
+            if JustLevelEasyFind and JustLevelEasyFind.Register then
+                JustLevelEasyFind.Register()
+            end
             JustLevel.Refresh()
         end
         return

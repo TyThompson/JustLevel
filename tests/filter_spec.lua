@@ -20,6 +20,7 @@ local specs = {
     "version",
     "gamepad",
     "path",
+    "easyfind",
     "data",
     "flights",
     "quest_pane",
