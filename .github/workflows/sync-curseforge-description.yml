@@ -1,0 +1,31 @@
+name: Sync CurseForge description
+
+# Closest automatic path when a release tag is not being cut: push README.md to
+# CurseForge project 1860282 via the Authors description API using CF_API_TOKEN.
+# Official Upload API still has no description write endpoint (CF-I-6366).
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - README.md
+      - .github/scripts/sync-curseforge-description.sh
+      - .github/workflows/sync-curseforge-description.yml
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Clone project
+        uses: actions/checkout@v4
+
+      - name: Sync CurseForge description from README
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          STRICT: "1"
+        run: bash .github/scripts/sync-curseforge-description.sh
