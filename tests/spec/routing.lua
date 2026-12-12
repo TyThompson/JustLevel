@@ -606,6 +606,11 @@ local routeDump = JustLevelFilter.RouteDebugReport({
     autoComplete = false,
     instancePickups = { sm = true },
     attunePickups = {},
+    addons = {
+        { name = "JustLevel", version = "1.0.83", enabled = true, loaded = true },
+        { name = "Questie", version = "11.0.0", enabled = true, loaded = true },
+        { name = "AutoQuestAccept", version = "2.1", enabled = true, loaded = true },
+    },
     clicked = "1. | Keeper of the Flame | pickup | quest 104",
     flight = "Fly to Grom'gol | from Undercity | 13:20",
     front = "Keeper of the Flame, pickup, quest 104",
@@ -632,6 +637,11 @@ check("a route debug dump names the quest filters",
     and string.find(routeDump, "Auto-complete: no", 1, true) ~= nil
     and string.find(routeDump, "Instances: sm", 1, true) ~= nil
     and string.find(routeDump, "Attunes: none", 1, true) ~= nil)
+check("a route debug dump lists enabled addons",
+    string.find(routeDump, "Addons:", 1, true) ~= nil
+    and string.find(routeDump, "JustLevel | 1.0.83 | loaded", 1, true) ~= nil
+    and string.find(routeDump, "AutoQuestAccept | 2.1 | loaded", 1, true) ~= nil
+    and string.find(routeDump, "Questie | 11.0.0 | loaded", 1, true) ~= nil)
 local filterLines = JustLevelFilter.RouteDebugFilterLines({
     playerLevel = 17,
     levelsBelow = 2,
@@ -647,12 +657,79 @@ check("route debug filters list every instance when all are on",
     filterLines[5] == "Instances: all")
 check("route debug filters list checked attunes",
     filterLines[6] == "Attunes: onyxia")
+check("an addon dump line names version and loaded",
+    JustLevelFilter.RouteDebugAddonLine({
+        name = "JustLevel",
+        version = "1.0.83",
+        enabled = true,
+        loaded = true,
+    }) == "JustLevel | 1.0.83 | loaded")
+check("an enabled-only addon dump line says enabled",
+    JustLevelFilter.RouteDebugAddonLine({
+        name = "LoadOnDemandThing",
+        version = "1.0",
+        enabled = true,
+        loaded = false,
+    }) == "LoadOnDemandThing | 1.0 | enabled")
+check("a disabled addon dump line is omitted",
+    JustLevelFilter.RouteDebugAddonLine({ name = "Off", enabled = false, loaded = false }) == nil)
+local collected = JustLevelFilter.CollectRouteDebugAddons({
+    GetNumAddOns = function()
+        return 4
+    end,
+    GetAddOnInfo = function(index)
+        if index == 1 then
+            return "JustLevel", "JustLevel", "", true, nil
+        end
+        if index == 2 then
+            return "Blizzard_CombatLog", "Combat Log", "", true, nil
+        end
+        if index == 3 then
+            return "DisabledAuto", "Disabled Auto", "", false, "DISABLED"
+        end
+        if index == 4 then
+            return "QuestHelperish", "Quest Helperish", "", true, nil
+        end
+    end,
+    IsAddOnLoaded = function(name)
+        return name == "JustLevel" or name == "Blizzard_CombatLog"
+    end,
+    GetAddOnMetadata = function(name, field)
+        if field ~= "Version" then
+            return nil
+        end
+        if name == "JustLevel" then
+            return "1.0.83"
+        end
+        if name == "QuestHelperish" then
+            return " 9.9 "
+        end
+        return nil
+    end,
+})
+check("collecting addons skips Blizzard and disabled",
+    #collected == 2
+    and collected[1].name == "JustLevel"
+    and collected[1].version == "1.0.83"
+    and collected[1].loaded == true
+    and collected[2].name == "QuestHelperish"
+    and collected[2].version == "9.9"
+    and collected[2].loaded == false
+    and collected[2].enabled == true)
+local addonBlock = JustLevelFilter.RouteDebugAddonLines(collected)
+check("addon dump block lists collected rows",
+    addonBlock[1] == "Addons:"
+    and addonBlock[2] == "  JustLevel | 1.0.83 | loaded"
+    and addonBlock[3] == "  QuestHelperish | 9.9 | enabled")
+check("an empty addon dump block says none",
+    JustLevelFilter.RouteDebugAddonLines({})[2] == "  none")
 local mainRoute = io.open("JustLevel.lua", "r")
 local mainRouteText = mainRoute:read("*a")
 mainRoute:close()
 check("right-click debug opens a route dump",
     mainRouteText:find("function JustLevel.OpenRouteDebugDump", 1, true) ~= nil
-    and mainRouteText:find("JustLevelFilter.RouteDebugReport", 1, true) ~= nil)
+    and mainRouteText:find("JustLevelFilter.RouteDebugReport", 1, true) ~= nil
+    and mainRouteText:find("JustLevelFilter.CollectRouteDebugAddons", 1, true) ~= nil)
 check("auto-grab defers QUEST_DETAIL and retries while the route is still building",
     mainRouteText:find('event == "GOSSIP_SHOW" or event == "QUEST_GREETING" or event == "QUEST_DETAIL"', 1, true) ~= nil
     and mainRouteText:find("questAuto.grabRetryCount", 1, true) ~= nil

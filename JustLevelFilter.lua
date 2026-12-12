@@ -4108,6 +4108,131 @@ function JustLevelFilter.RouteDebugFilterLines(info)
     }
 end
 
+-- One enabled/loaded addon for the route Debug dump so a competing
+-- auto-accept addon shows up beside the JustLevel filter lines.
+-- entry = { name=, version=, loaded=, enabled= }
+function JustLevelFilter.RouteDebugAddonLine(entry)
+    if type(entry) ~= "table" then
+        return nil
+    end
+    local name = entry.name
+    if type(name) ~= "string" or name == "" then
+        return nil
+    end
+    if not entry.loaded and not entry.enabled then
+        return nil
+    end
+    local parts = { name }
+    local version = entry.version
+    if type(version) == "string" then
+        version = version:match("^%s*(.-)%s*$")
+    end
+    if type(version) == "string" and version ~= "" and version ~= "@project-version@" then
+        parts[#parts + 1] = version
+    end
+    if entry.loaded then
+        parts[#parts + 1] = "loaded"
+    else
+        parts[#parts + 1] = "enabled"
+    end
+    return table.concat(parts, " | ")
+end
+
+-- "Addons:" block for the route Debug copy window. list may be entry tables
+-- or preformatted lines from CollectRouteDebugAddons.
+function JustLevelFilter.RouteDebugAddonLines(list)
+    local lines = { "Addons:" }
+    if type(list) ~= "table" then
+        lines[#lines + 1] = "  none"
+        return lines
+    end
+    local wrote = false
+    for i = 1, #list do
+        local item = list[i]
+        local line
+        if type(item) == "string" and item ~= "" then
+            line = item
+        else
+            line = JustLevelFilter.RouteDebugAddonLine(item)
+        end
+        if line then
+            lines[#lines + 1] = "  " .. line
+            wrote = true
+        end
+    end
+    if not wrote then
+        lines[#lines + 1] = "  none"
+    end
+    return lines
+end
+
+-- Enabled or loaded addons (non-Blizzard), sorted by folder name. Versions
+-- come from TOC metadata when present. Optional api stubs Forever's
+-- GetNumAddOns / GetAddOnInfo / IsAddOnLoaded / GetAddOnMetadata (or
+-- C_AddOns.*) so the specs can drive the list without a client.
+function JustLevelFilter.CollectRouteDebugAddons(api)
+    api = type(api) == "table" and api or nil
+    local getNum = (api and api.GetNumAddOns)
+        or (C_AddOns and C_AddOns.GetNumAddOns)
+        or GetNumAddOns
+    local getInfo = (api and api.GetAddOnInfo)
+        or (C_AddOns and C_AddOns.GetAddOnInfo)
+        or GetAddOnInfo
+    local isLoaded = (api and api.IsAddOnLoaded)
+        or (C_AddOns and C_AddOns.IsAddOnLoaded)
+        or IsAddOnLoaded
+    local getMetadata = (api and api.GetAddOnMetadata)
+        or (C_AddOns and C_AddOns.GetAddOnMetadata)
+        or GetAddOnMetadata
+    local out = {}
+    if type(getNum) ~= "function" or type(getInfo) ~= "function" then
+        return out
+    end
+    local okCount, count = pcall(getNum)
+    count = okCount and tonumber(count) or 0
+    if count < 1 then
+        return out
+    end
+    for i = 1, count do
+        local ok, name, _, _, loadable, reason = pcall(getInfo, i)
+        if ok and type(name) == "string" and name ~= "" then
+            local folder = name
+            -- Blizzard_* frames are noise for spotting auto-accept addons.
+            if folder:sub(1, 9) ~= "Blizzard_" then
+                local disabled = reason == "DISABLED" or reason == "MISSING"
+                local enabled = (not disabled) and (loadable ~= false)
+                local loaded = false
+                if type(isLoaded) == "function" then
+                    local loadOk, value = pcall(isLoaded, folder)
+                    loaded = loadOk and value and true or false
+                end
+                if enabled or loaded then
+                    local version
+                    if type(getMetadata) == "function" then
+                        local metaOk, meta = pcall(getMetadata, folder, "Version")
+                        if metaOk and type(meta) == "string" then
+                            version = meta:match("^%s*(.-)%s*$")
+                            if version == "" or version == "@project-version@" then
+                                version = nil
+                            end
+                        end
+                    end
+                    out[#out + 1] = {
+                        name = folder,
+                        version = version,
+                        enabled = enabled or loaded,
+                        loaded = loaded,
+                    }
+                end
+            end
+        end
+    end
+    table.sort(out, function(a, b)
+        return (a.name or ""):lower() < (b.name or ""):lower()
+    end)
+    return out
+end
+
 function JustLevelFilter.RouteDebugReport(info)
     info = type(info) == "table" and info or {}
     local function plain(value)
@@ -4138,6 +4263,10 @@ function JustLevelFilter.RouteDebugReport(info)
     local filters = JustLevelFilter.RouteDebugFilterLines(info)
     for i = 1, #filters do
         lines[#lines + 1] = filters[i]
+    end
+    local addons = JustLevelFilter.RouteDebugAddonLines(info.addons)
+    for i = 1, #addons do
+        lines[#lines + 1] = addons[i]
     end
     lines[#lines + 1] = "Clicked: " .. plain(info.clicked)
     lines[#lines + 1] = "Flight: " .. plain(info.flight)
