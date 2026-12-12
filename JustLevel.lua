@@ -3766,9 +3766,23 @@ local function noteAutoGrabSkip(row, reason)
     say(table.concat(parts, " | "))
 end
 
--- One deferred retry per detail/gossip key when AllowAutoGrab returns nil
--- (QuestieDB / difficulty not ready on the first frame after /reload).
-local grabRetry = {}
+-- Retries while QuestieDB / client difficulty / the route finish loading.
+-- One shot was not enough: Ty's dump showed "still running (reading the quest
+-- log)" on the first open, then a gossip-only accept of a below-window quest
+-- on reopen.
+local grabRetryCount = {}
+local GRAB_RETRY_MAX = 20
+local GRAB_RETRY_DELAY = 0.1
+
+local function routeStillBuilding()
+    if type(JustLevel.meta) == "table" and JustLevel.meta.routing then
+        return true
+    end
+    if type(JustLevel.steps) ~= "table" or not JustLevel.steps[1] then
+        return true
+    end
+    return false
+end
 
 local function considerAutomation(event)
     if automating or not JustLevelDB then
@@ -3780,7 +3794,7 @@ local function considerAutomation(event)
     if event == "GOSSIP_CLOSED" or event == "QUEST_FINISHED" then
         autoTried = {}
         actionTried = {}
-        grabRetry = {}
+        grabRetryCount = {}
         return
     end
     local grabOn = JustLevelDB.autoGrab and true or false
@@ -3820,11 +3834,25 @@ local function considerAutomation(event)
     )
     local handsOff = questModifierHeld()
     local function retryWhenReady(key, again)
-        if not key or grabRetry[key] or not (C_Timer and C_Timer.After) then
-            return
+        if not key or not (C_Timer and C_Timer.After) then
+            return false
         end
-        grabRetry[key] = true
-        C_Timer.After(0, again)
+        local n = (grabRetryCount[key] or 0) + 1
+        if n > GRAB_RETRY_MAX then
+            return false
+        end
+        grabRetryCount[key] = n
+        C_Timer.After(GRAB_RETRY_DELAY, again)
+        return true
+    end
+    local function refuseGrab(row, key, reason)
+        if key then
+            actionTried[key] = true
+        end
+        if row then
+            markTried(row)
+            noteAutoGrabSkip(row, reason)
+        end
     end
     automating = true
     if event == "GOSSIP_SHOW" or event == "QUEST_GREETING" then
@@ -3852,13 +3880,20 @@ local function considerAutomation(event)
                 if allowed then
                     selectOffer("available", api, picked)
                 elseif allowed == false then
-                    markTried(picked)
-                    noteAutoGrabSkip(picked, "outside level window or avoid filter")
+                    refuseGrab(picked, nil, "outside level window or avoid filter")
                 else
-                    retryWhenReady(offerKey(picked), function()
+                    local key = offerKey(picked)
+                    if not retryWhenReady(key, function()
                         considerAutomation(event)
-                    end)
+                    end) then
+                        refuseGrab(picked, nil, "levels not ready")
+                    end
                 end
+            elseif routeStillBuilding() and available and available[1] then
+                local key = offerKey(available[1])
+                retryWhenReady(key and ("gossip:" .. key), function()
+                    considerAutomation(event)
+                end)
             end
         end
     elseif event == "QUEST_DETAIL" and grabOn and not handsOff then
@@ -3866,17 +3901,24 @@ local function considerAutomation(event)
         local key = offerKey({ questId = questId, title = title })
         key = key and ("detail:" .. key)
         local detail = { questId = questId, title = title, questLevel = questLevel }
-        if key and not actionTried[key] and questIsWanted(questId, title, grab, questLevel) then
-            local allowed = stillAllowGrab(detail, rawAllowGrab)
-            if allowed then
-                actionTried[key] = true
-                if type(AcceptQuest) == "function" then
-                    pcall(AcceptQuest)
+        if key and not actionTried[key] then
+            if questIsWanted(questId, title, grab, questLevel) then
+                local allowed = stillAllowGrab(detail, rawAllowGrab)
+                if allowed then
+                    actionTried[key] = true
+                    if type(AcceptQuest) == "function" then
+                        pcall(AcceptQuest)
+                    end
+                elseif allowed == false then
+                    refuseGrab(detail, key, "outside level window or avoid filter")
+                else
+                    if not retryWhenReady(key, function()
+                        considerAutomation("QUEST_DETAIL")
+                    end) then
+                        refuseGrab(detail, key, "levels not ready")
+                    end
                 end
-            elseif allowed == false then
-                actionTried[key] = true
-                noteAutoGrabSkip(detail, "outside level window or avoid filter")
-            else
+            elseif routeStillBuilding() then
                 retryWhenReady(key, function()
                     considerAutomation("QUEST_DETAIL")
                 end)
