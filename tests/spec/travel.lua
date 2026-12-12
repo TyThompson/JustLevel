@@ -894,6 +894,15 @@ local function checkPublishYield()
         dataText:find("local function itemSource(itemId, onStep, origin)", 1, true) ~= nil
         and dataText:find("npcPlaces(ids, onStep, origin)", 1, true) ~= nil
         and dataText:find("itemSource(itemId, onStep, origin)", 1, true) ~= nil)
+    check("item drop lists accept Forever hash tables",
+        dataText:find("local function collectDropNpcIds(raw, limit)", 1, true) ~= nil
+        and dataText:find("collectDropNpcIds(drops, 6)", 1, true) ~= nil)
+    check("empty kill rows resolve slain names to npc ids",
+        dataText:find("ids = npcIdsByName(slain)", 1, true) ~= nil
+        and dataText:find("Savannah Matriarch after #268", 1, true) ~= nil)
+    check("IdsByName retries a plural slain name as singular",
+        dataText:find("local function collectIdsByName(name, ids)", 1, true) ~= nil
+        and dataText:find('local singular = name:match("^(.+)s$")', 1, true) ~= nil)
     check("MapInfo memos GetMapInfo for choosePlace and MapLine",
         filterText:find("JustLevelFilter.mapInfoMemo", 1, true) ~= nil
         and filterText:find("Flint 1.0.71 ClosestPlace", 1, true) ~= nil)

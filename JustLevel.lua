@@ -3079,6 +3079,20 @@ function JustLevel.MergeCamp(steps)
             mergedBoard.npcIdByName[name] = npcId
         end
     end
+    -- Name-only targets (empty Questie monster row, plural slain text) still
+    -- need an id for SetCreature / Wago. Resolve the board names Questie left
+    -- without one — Savannah Matriarch after #268.
+    if JustLevelData and JustLevelData.NpcIdByName then
+        for i = 1, #names do
+            local name = names[i]
+            if type(name) == "string" and name ~= "" and not mergedBoard.npcIdByName[name] then
+                local npcId = JustLevelData.NpcIdByName(name)
+                if npcId then
+                    mergedBoard.npcIdByName[name] = npcId
+                end
+            end
+        end
+    end
     return mergedBoard
 end
 

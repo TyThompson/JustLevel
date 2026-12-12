@@ -311,6 +311,12 @@ do
     check("kill rows use SetCreature when display id is missing",
         ui:find("elseif card.showCreature(button, card.portraitNpc(name, npcId)) then", 1, true) ~= nil
         and ui:find('button.mode ~= "kill" and card.showCreature', 1, true) == nil)
+    local mainFile = io.open("JustLevel.lua", "r")
+    local main = mainFile:read("*a")
+    mainFile:close()
+    check("camp boards fill missing npc ids from Questie names",
+        main:find("JustLevelData.NpcIdByName", 1, true) ~= nil
+        and main:find("mergedBoard.npcIdByName[name] = npcId", 1, true) ~= nil)
 end
 
 check("an item cooldown is shown", JustLevelUI.ItemCooldownAction(10, 30, true) == "show")

@@ -1195,27 +1195,52 @@ local function giverPlaces(questId, role, onStep, origin)
 end
 
 local nameCache = {}
+
+-- Questie IdsByName is exact. Kill text often keeps a plural ("Matriarchs
+-- slain"), so try the singular when the full string misses.
+local function collectIdsByName(name, ids)
+    local npc = dbNpc()
+    local found = npc and call(npc.IdsByName, name)
+    if type(found) ~= "table" then
+        return
+    end
+    for i = 1, #found do
+        if type(found[i]) == "number" and found[i] > 0 then
+            ids[#ids + 1] = found[i]
+        end
+        if #ids >= 3 then
+            break
+        end
+    end
+end
+
 local function npcIdsByName(name)
+    if type(name) ~= "string" or name == "" then
+        return {}
+    end
     if nameCache[name] then
         return nameCache[name]
     end
     local ids = {}
-    local npc = dbNpc()
-    local found = npc and call(npc.IdsByName, name)
-    if type(found) == "table" then
-        for i = 1, #found do
-            if type(found[i]) == "number" and found[i] > 0 then
-                ids[#ids + 1] = found[i]
-            end
-            if #ids >= 3 then
-                break
-            end
+    collectIdsByName(name, ids)
+    if #ids == 0 then
+        local singular = name:match("^(.+)s$")
+        if type(singular) == "string" and singular ~= "" and singular ~= name then
+            collectIdsByName(singular, ids)
         end
     end
     if #ids > 0 then
         nameCache[name] = ids
     end
     return ids
+end
+
+-- First Questie npc id for a camp mob name. Used when a kill/collect target
+-- row has a name but no id (name-only fallback), so portraits can SetCreature
+-- before a click.
+function JustLevelData.NpcIdByName(name)
+    local ids = npcIdsByName(name)
+    return ids[1]
 end
 
 -- Exact name, or the spoken line with a place tacked on ("Name in the City").
@@ -1843,23 +1868,51 @@ end
 -- Item objectives (WANTED: Baron Longshore / Parts and Pieces) used to merge
 -- full cached world NPC lists, then choosePlace paid the world walk under the
 -- quest-log note before ClosestPlace noted once.
+-- Questie usually returns an array. Forever corrections sometimes ship a
+-- creature-id hash ({ [npcId] = true }); ipairs alone would miss every id.
+local function collectDropNpcIds(raw, limit)
+    local ids, seen = {}, {}
+    if type(raw) ~= "table" then
+        return ids
+    end
+    limit = tonumber(limit) or 6
+    local function add(id)
+        id = tonumber(id)
+        if not id or id <= 0 or seen[id] then
+            return
+        end
+        seen[id] = true
+        ids[#ids + 1] = id
+    end
+    for _, id in ipairs(raw) do
+        add(id)
+        if #ids >= limit then
+            return ids
+        end
+    end
+    if #ids == 0 then
+        for key, value in pairs(raw) do
+            if type(key) == "number" then
+                add(key)
+            end
+            if type(value) == "number" then
+                add(value)
+            end
+            if #ids >= limit then
+                break
+            end
+        end
+    end
+    return ids
+end
+
 local function itemSource(itemId, onStep, origin)
     if type(onStep) == "function" then
         onStep()
     end
     local item = dbItem()
     local drops = item and call(item.npcDrops, itemId)
-    local ids = {}
-    if type(drops) == "table" then
-        for _, id in ipairs(drops) do
-            if type(id) == "number" and id > 0 then
-                ids[#ids + 1] = id
-            end
-            if #ids >= 6 then
-                break
-            end
-        end
-    end
+    local ids = collectDropNpcIds(drops, 6)
     if #ids > 0 then
         return npcPlaces(ids, onStep, origin), targetsFrom(ids)
     end
@@ -2222,8 +2275,11 @@ local function stepFromClientObj(questId, name, level, origin, obj, buckets, cur
         end
         step = newStep(questId, name, level, "kill", text)
         step.targets = targetsFrom(ids)
+        -- Empty Questie monster row: still resolve the slain name so camp
+        -- portraits get an npc id (Savannah Matriarch after #268).
         if #step.targets == 0 and slain then
-            step.targets = { { name = slain } }
+            ids = npcIdsByName(slain)
+            step.targets = (#ids > 0) and targetsFrom(ids) or { { name = slain } }
         end
         step.progress = JustLevelFilter.ObjectiveProgress(obj.numFulfilled, count, text)
         local places = npcPlaces(ids, onStep, origin)
@@ -2366,7 +2422,8 @@ local function objectiveSteps(questId, name, level, origin, logIndex, onStep)
                 local targets = targetsFrom(ids)
                 local slain = JustLevelFilter.KillTargetName(text)
                 if #targets == 0 and slain then
-                    targets = { { name = slain } }
+                    ids = npcIdsByName(slain)
+                    targets = (#ids > 0) and targetsFrom(ids) or { { name = slain } }
                 end
                 push("kill", text, npcPlaces(ids, onStep, origin), targets, 1)
             end
@@ -3305,13 +3362,37 @@ local function appendDropIds(list, seen, raw)
     if type(raw) ~= "table" then
         return
     end
+    local function add(id)
+        id = tonumber(id)
+        if not id or id <= 0 or seen[id] then
+            return
+        end
+        if #list >= 8 then
+            return true
+        end
+        seen[id] = true
+        list[#list + 1] = id
+        return #list >= 8
+    end
     for _, id in ipairs(raw) do
-        if type(id) == "number" and id > 0 and not seen[id] then
-            if #list >= 8 then
-                return
-            end
-            seen[id] = true
-            list[#list + 1] = id
+        if add(id) then
+            return
+        end
+    end
+    -- Hash-shaped Forever drop tables: keys are the creature ids.
+    local listed = 0
+    for _ in ipairs(raw) do
+        listed = listed + 1
+    end
+    if listed > 0 then
+        return
+    end
+    for key, value in pairs(raw) do
+        if type(key) == "number" and add(key) then
+            return
+        end
+        if type(value) == "number" and add(value) then
+            return
         end
     end
 end
@@ -3584,11 +3665,9 @@ local function workZones(questId, onStep)
         local ids = buckets.item[i].ids or {}
         for j = 1, #ids do
             local itemId = ids[j]
-            local drops = item and call(item.npcDrops, itemId)
-            if type(drops) == "table" then
-                for _, npcId in ipairs(drops) do
-                    addNpc(npcId)
-                end
+            local drops = collectDropNpcIds(item and call(item.npcDrops, itemId), 8)
+            for jDrop = 1, #drops do
+                addNpc(drops[jDrop])
             end
             local objects = item and call(item.objectDrops, itemId)
             if type(objects) == "table" then
