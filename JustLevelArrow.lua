@@ -2,6 +2,7 @@
 -- Shortest Path Forever and EasyFind plan the route. This frame points at the
 -- next bend on that path, so a curve is followed instead of a straight line
 -- to the stop at the end. The current step is the aim when those addons stay quiet.
+-- PathLab draws its own route when selected; the Built-in arrow stays off.
 -- Navigate on a quest card replaces that step until the card is finished or
 -- the player changes the waypoint. It is the same arrow.
 

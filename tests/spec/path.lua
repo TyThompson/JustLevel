@@ -8,19 +8,23 @@ check("an unknown pathing addon is built-in", JustLevelPath.Normalize("nope") ==
 check("easyfind is a pathing choice", JustLevelPath.Normalize("EasyFind") == "easyfind" and JustLevelPath.Normalize("gps") == "easyfind")
 check("built-in is a pathing choice", JustLevelPath.Normalize("Built-in") == "builtin" and JustLevelPath.Normalize("arrow") == "builtin")
 check("easyfind walks one step", JustLevelPath.OneStep("easyfind") == true and JustLevelPath.OneStep("spf") == false and JustLevelPath.OneStep("builtin") == false)
+check("pathlab walks one step", JustLevelPath.OneStep("pathlab") == true)
 check("shortest path aliases stay on shortest path", JustLevelPath.ByName("shortest path forever").id == "spf")
-check("pathing cycles through built-in", JustLevelPath.Next("builtin") == "easyfind" and JustLevelPath.Next("easyfind") == "spf" and JustLevelPath.Next("spf") == "builtin")
-check("there are three route choices", #JustLevelPath.Choices() == 3)
+check("pathlab aliases stay on pathlab", JustLevelPath.ByName("precision pathfinding").id == "pathlab" and JustLevelPath.Normalize("PathLab") == "pathlab")
+check("pathing cycles through built-in", JustLevelPath.Next("builtin") == "easyfind" and JustLevelPath.Next("easyfind") == "spf" and JustLevelPath.Next("spf") == "pathlab" and JustLevelPath.Next("pathlab") == "builtin")
+check("there are four route choices", #JustLevelPath.Choices() == 4)
 check("a missing pathing addon stays in the list", JustLevelPath.MenuLabel("easyfind", false) == "EasyFind (not loaded)")
 check("a loaded pathing addon is named plain", JustLevelPath.MenuLabel("spf", true) == "Shortest Path Forever")
+check("missing pathlab stays in the list", JustLevelPath.MenuLabel("pathlab", false) == "PathLab (not loaded)")
 check("built-in has no not-loaded suffix", JustLevelPath.MenuLabel("builtin", false) == "Built-in")
-check("built-in keeps the arrow on", JustLevelPath.UsesArrow("builtin") == true and JustLevelPath.UsesArrow("easyfind") == false)
+check("built-in keeps the arrow on", JustLevelPath.UsesArrow("builtin") == true and JustLevelPath.UsesArrow("easyfind") == false and JustLevelPath.UsesArrow("pathlab") == false)
 check("missing easyfind names easyfind", JustLevelPath.MissingText("easyfind") == "no EasyFind")
 check("missing shortest path names shortest path", JustLevelPath.MissingText("spf") == "no Shortest Path")
+check("missing pathlab names pathlab", JustLevelPath.MissingText("pathlab") == "no PathLab")
 check("built-in is always ready", JustLevelPath.Ready("builtin") == true and JustLevelPath.Loaded("builtin") == true)
-check("nothing is ready until an addon is there", JustLevelPath.Ready("spf") == false and JustLevelPath.Ready("easyfind") == false)
-check("nothing is installed until GetAddOnInfo says so", JustLevelPath.Installed("spf") == false and JustLevelPath.Installed("easyfind") == false)
-check("nothing is loaded until IsAddOnLoaded says so", JustLevelPath.Loaded("spf") == false and JustLevelPath.Loaded("easyfind") == false)
+check("nothing is ready until an addon is there", JustLevelPath.Ready("spf") == false and JustLevelPath.Ready("easyfind") == false and JustLevelPath.Ready("pathlab") == false)
+check("nothing is installed until GetAddOnInfo says so", JustLevelPath.Installed("spf") == false and JustLevelPath.Installed("easyfind") == false and JustLevelPath.Installed("pathlab") == false)
+check("nothing is loaded until IsAddOnLoaded says so", JustLevelPath.Loaded("spf") == false and JustLevelPath.Loaded("easyfind") == false and JustLevelPath.Loaded("pathlab") == false)
 
 do
     local previousInfo, previousLoaded, previousExists = GetAddOnInfo, IsAddOnLoaded, C_AddOns
@@ -67,6 +71,9 @@ do
     saved.pathing = "spf"
     JustLevelPath.SyncArrow(saved)
     check("shortest path turns the built-in arrow off", saved.arrow == false)
+    saved.pathing = "pathlab"
+    JustLevelPath.SyncArrow(saved)
+    check("pathlab turns the built-in arrow off", saved.arrow == false)
 end
 
 do
@@ -103,6 +110,37 @@ check("easyfind does not borrow a shortest path time", JustLevelPath.Estimate("e
 ShortestPathForever.API.version = 3
 check("a newer shortest path api is left alone", JustLevelPath.Ready("spf") == false)
 ShortestPathForever = nil
+
+local pathlabGoals = {}
+local pathlabRoute = false
+PathlabAPI = {
+    SetGoal = function(mapID, x, y, title)
+        pathlabGoals[#pathlabGoals + 1] = { mapID = mapID, x = x, y = y, title = title }
+    end,
+    ClearGoal = function()
+        pathlabRoute = false
+        pathlabGoals[#pathlabGoals + 1] = { clear = true }
+    end,
+    HasRoute = function()
+        return pathlabRoute
+    end,
+}
+check("pathlab is ready when PathlabAPI is present", JustLevelPath.Ready("pathlab") == true)
+check("pathlab setgoal is accepted", JustLevelPath.Navigate("pathlab", {
+    { map = 14, x = 0.3, y = 0.4, title = "PathLab stop" },
+}) == true)
+check("pathlab setgoal got the map pin", pathlabGoals[1].mapID == 14 and pathlabGoals[1].x == 0.3 and pathlabGoals[1].y == 0.4 and pathlabGoals[1].title == "PathLab stop")
+check("pathlab counts as leading while pending", JustLevelPath.Leading() == true)
+pathlabRoute = true
+check("pathlab still leads once HasRoute is true", JustLevelPath.Leading() == true)
+JustLevelPath.Release("pathlab")
+check("pathlab cleargoal was called", pathlabGoals[#pathlabGoals].clear == true and JustLevelPath.Leading() == false)
+PathlabAPI = {
+    SetGoal = "nope",
+}
+check("pathlab without SetGoal is not ready", JustLevelPath.Ready("pathlab") == false)
+PathlabAPI = nil
+check("missing pathlab api is not ready", JustLevelPath.Ready("pathlab") == false)
 
 local gpsCalls = {}
 local gpsHandlers = {}

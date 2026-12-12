@@ -1,7 +1,7 @@
 -- Which addon draws the route. Built-in is JustLevel's own arrow.
--- EasyFind walks the closest step. Shortest Path Forever draws the route
--- when that is the one selected. Neither external addon is asked for the
--- score. World yards do that.
+-- EasyFind walks the closest step. Shortest Path Forever and PathLab draw
+-- the route when that is the one selected. Neither external addon is asked
+-- for the score. World yards do that.
 
 JustLevelPath = JustLevelPath or {}
 
@@ -25,6 +25,12 @@ local CHOICES = {
         label = "Shortest Path Forever",
         folders = { "ShortestPathForever" },
         aliases = { "spf", "shortest", "shortestpath", "forever", "shortest path", "shortest path forever" },
+    },
+    {
+        id = "pathlab",
+        label = "PathLab",
+        folders = { "PathLab" },
+        aliases = { "pathlab", "path lab", "precision", "precision pathfinding", "pathlab precision" },
     },
 }
 
@@ -67,7 +73,7 @@ function JustLevelPath.Normalize(id)
     return choice and choice.id or "builtin"
 end
 
--- Built-in is JustLevel's arrow. EasyFind and Shortest Path turn that off.
+-- Built-in is JustLevel's arrow. External pathing addons turn that off.
 function JustLevelPath.UsesArrow(id)
     return JustLevelPath.Normalize(id) == "builtin"
 end
@@ -80,9 +86,11 @@ function JustLevelPath.SyncArrow(db)
     db.arrow = JustLevelPath.UsesArrow(db.pathing)
 end
 
--- EasyFind redraws a list in quest-log order. It is handed the closest step.
+-- EasyFind and PathLab take one goal. EasyFind is handed the closest step;
+-- PathLab's SetGoal is a single destination.
 function JustLevelPath.OneStep(id)
-    return JustLevelPath.Normalize(id) == "easyfind"
+    local kind = JustLevelPath.Normalize(id)
+    return kind == "easyfind" or kind == "pathlab"
 end
 
 function JustLevelPath.Label(id)
@@ -200,6 +208,9 @@ function JustLevelPath.MissingText(id)
         end
         return "no EasyFind"
     end
+    if kind == "pathlab" then
+        return "no PathLab"
+    end
     return "no Shortest Path"
 end
 
@@ -222,6 +233,26 @@ local function easyApi()
     return api
 end
 
+-- PathLab publishes PathlabAPI (lowercase "lab") with SetGoal / ClearGoal.
+local function pathlabApi()
+    local api = PathlabAPI
+    if type(api) ~= "table" then
+        return nil
+    end
+    if type(api.SetGoal) ~= "function" or type(api.ClearGoal) ~= "function" then
+        return nil
+    end
+    return api
+end
+
+local function pathlabHasRoute(api)
+    if type(api.HasRoute) ~= "function" then
+        return false
+    end
+    local ok, active = pcall(api.HasRoute)
+    return ok and active and true or false
+end
+
 local function hasAction(api, name)
     local ok, value = pcall(api.HasAction, "gps", name)
     return ok and value and true or false
@@ -242,6 +273,9 @@ function JustLevelPath.Ready(id)
     if kind == "easyfind" then
         local api = easyApi()
         return api ~= nil and hasAction(api, "navigate")
+    end
+    if kind == "pathlab" then
+        return pathlabApi() ~= nil
     end
     return shortestApi() ~= nil
 end
@@ -282,6 +316,10 @@ local listened
 local onClearedByPlayer
 local PENDING_SECONDS = 8
 
+local pathlabSpot
+local pathlabPending = false
+local pathlabPendingAt = 0
+
 local function sameSpot(a, b)
     if type(a) ~= "table" or type(b) ~= "table" or a.mapID ~= b.mapID then
         return false
@@ -298,6 +336,12 @@ local function forgetGps()
     gpsPending = false
     gpsPendingAt = 0
     gpsDrop = false
+end
+
+local function forgetPathlab()
+    pathlabSpot = nil
+    pathlabPending = false
+    pathlabPendingAt = 0
 end
 
 local function pendingTimedOut()
@@ -419,7 +463,85 @@ function JustLevelPath.Destinations(stops)
     return list
 end
 
+local function pathlabPendingTimedOut()
+    if not pathlabPending or pathlabPendingAt <= 0 or not GetTime then
+        return false
+    end
+    return (GetTime() - pathlabPendingAt) >= PENDING_SECONDS
+end
+
+local function leadingPathLab()
+    if not pathlabSpot and not pathlabPending then
+        return false
+    end
+    local api = pathlabApi()
+    if pathlabPending then
+        if pathlabPendingTimedOut() then
+            forgetPathlab()
+            return false
+        end
+        if api and pathlabHasRoute(api) then
+            pathlabPending = false
+            pathlabPendingAt = 0
+        end
+        return true
+    end
+    if not api then
+        forgetPathlab()
+        return false
+    end
+    if pathlabHasRoute(api) then
+        return true
+    end
+    -- PathLab does not fire clear events. A vanished route is treated as the
+    -- player putting the goal away, same as EasyFind's routeCleared.
+    forgetPathlab()
+    tellCleared()
+    return false
+end
+
+local function navigatePathLab(stops)
+    local api = pathlabApi()
+    if not api then
+        return nil
+    end
+    local list = JustLevelPath.Destinations(stops)
+    if #list == 0 then
+        return false
+    end
+    -- SetGoal is one destination. The closest step is already first.
+    local dest = list[1]
+    local title = dest.name
+    if type(title) ~= "string" or title == "" then
+        title = nil
+    end
+    local ok = pcall(api.SetGoal, dest.mapID, dest.x, dest.y, title)
+    if not ok then
+        return false
+    end
+    -- SetGoal has no documented return. A thrown error is refusal; otherwise
+    -- treat the call as accepted and wait for HasRoute.
+    pathlabSpot = { mapID = dest.mapID, x = dest.x, y = dest.y }
+    pathlabPending = true
+    pathlabPendingAt = GetTime and GetTime() or 0
+    return true
+end
+
+local function releasePathLab()
+    if not pathlabSpot and not pathlabPending then
+        return
+    end
+    local api = pathlabApi()
+    if api then
+        pcall(api.ClearGoal)
+    end
+    forgetPathlab()
+end
+
 function JustLevelPath.Leading()
+    if pathlabSpot or pathlabPending then
+        return leadingPathLab()
+    end
     if not gpsSpot then
         return false
     end
@@ -448,7 +570,11 @@ function JustLevelPath.Leading()
 end
 
 function JustLevelPath.Navigate(id, stops)
-    if JustLevelPath.Normalize(id) ~= "easyfind" then
+    local kind = JustLevelPath.Normalize(id)
+    if kind == "pathlab" then
+        return navigatePathLab(stops)
+    end
+    if kind ~= "easyfind" then
         return nil
     end
     local api = easyApi()
@@ -480,7 +606,12 @@ function JustLevelPath.Navigate(id, stops)
 end
 
 function JustLevelPath.Release(id)
-    if id and JustLevelPath.Normalize(id) ~= "easyfind" then
+    local kind = id and JustLevelPath.Normalize(id) or nil
+    if kind == "pathlab" then
+        releasePathLab()
+        return
+    end
+    if kind and kind ~= "easyfind" then
         return
     end
     if not gpsSpot and not gpsPending then
