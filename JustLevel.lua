@@ -530,7 +530,7 @@ end
 -- Drop the previous Route provider's pin before another one engages.
 local function clearPathProvider(id)
     id = JustLevelPath.Normalize(id)
-    if id == "easyfind" or id == "pathlab" or id == "zugzuggo" then
+    if id == "easyfind" or id == "pathlab" or id == "zugzuggo" or id == "waypointui" then
         JustLevelPath.Clear(id)
         return
     end
@@ -707,8 +707,9 @@ end
 -- EasyFind's GPS plans these stops in quest-log order. It has no owner id,
 -- so a route the player clears stays cleared until the steps change. The
 -- line on the map is the previous order until that plan starts.
--- PathLab's SetGoal and ZugZugGo's SetStops are the same shape: one
--- destination, no owner id, and a clear that we detect by the route vanishing.
+-- PathLab's SetGoal, ZugZugGo's SetStops, and WaypointUI's NewUserNavigation
+-- are the same shape: one destination, no owner id, and a clear that we
+-- detect by the pin/route vanishing.
 local function submitGoalPath(provider, steps, resetBurst, limit)
     if not JustLevelPath.Ready(provider) then
         JustLevel.routePending = true
@@ -786,6 +787,10 @@ end
 
 local function submitZugZugGo(steps, resetBurst, limit)
     submitGoalPath("zugzuggo", steps, resetBurst, limit)
+end
+
+local function submitWaypointUI(steps, resetBurst, limit)
+    submitGoalPath("waypointui", steps, resetBurst, limit)
 end
 
 local function instanceKind()
@@ -954,6 +959,10 @@ submitRoute = function(steps, resetBurst, limit)
         submitZugZugGo(steps, resetBurst, limit)
         return
     end
+    if id == "waypointui" then
+        submitWaypointUI(steps, resetBurst, limit)
+        return
+    end
     submitShortest(steps, resetBurst, limit)
 end
 
@@ -978,7 +987,8 @@ function JustLevel.Retarget()
 end
 
 JustLevelPath.OnCleared(function()
-    if sentPath ~= "easyfind" and sentPath ~= "pathlab" and sentPath ~= "zugzuggo" then
+    if sentPath ~= "easyfind" and sentPath ~= "pathlab" and sentPath ~= "zugzuggo"
+        and sentPath ~= "waypointui" then
         return
     end
     if JustLevel.retargeting then
@@ -3390,7 +3400,7 @@ addSlash({ "path", "pathing" }, function(rest)
     else
         local choice = JustLevelPath.ByName(name)
         if not choice then
-            say("Pathing: Built-in, EasyFind, Shortest Path Forever, PathLab, or ZugZugGo.")
+            say("Pathing: Built-in, EasyFind, Shortest Path Forever, PathLab, ZugZugGo, or WaypointUI.")
             return
         end
         pick = choice.id
@@ -3547,7 +3557,7 @@ function JustLevel.Slash(text)
     say("/jl below N and /jl above N set the level window (0-" .. JustLevelFilter.LEVEL_SPAN .. ").")
     say("/jl escort, /jl repeat, and /jl pvp toggle those quests.")
     say("/jl grab and /jl complete toggle accepting and turning in recommended quests.")
-    say("/jl path cycles Built-in, EasyFind, Shortest Path Forever, PathLab, and ZugZugGo. /jl path builtin sets one.")
+    say("/jl path cycles Built-in, EasyFind, Shortest Path Forever, PathLab, ZugZugGo, and WaypointUI. /jl path builtin sets one.")
     say("/jl tax N adds that many yards when a step leaves the zone (0-" .. JustLevelFilter.CONTEXT_SWITCH_MAX .. ").")
     say("/jl arrow toggles the Built-in arrow (same as picking Built-in under Route). /jl arrow status explains it.")
     say("/jl theme lists the colors for the quest log and the Targets window. /jl fade N sets both windows.")
@@ -4616,7 +4626,8 @@ frame:SetScript("OnEvent", function(_, event, arg1)
                 JustLevelEasyFind.Register()
             end
         elseif arg1 == "Questie" or arg1 == "QuestieDB" or arg1 == "EasyFind" or arg1 == "EasyFind_GPS"
-            or arg1 == "PathLab" or arg1 == "ShortestPathForever" or arg1 == "ZugZugGo" then
+            or arg1 == "PathLab" or arg1 == "ShortestPathForever" or arg1 == "ZugZugGo"
+            or arg1 == "WaypointUI" then
             hookQuestie()
             if JustLevelEasyFind and JustLevelEasyFind.Register then
                 JustLevelEasyFind.Register()
@@ -4696,7 +4707,7 @@ frame:SetScript("OnEvent", function(_, event, arg1)
                     return
                 end
                 local id = selectedPath()
-                if id == "easyfind" or id == "pathlab" or id == "zugzuggo" then
+                if id == "easyfind" or id == "pathlab" or id == "zugzuggo" or id == "waypointui" then
                     if JustLevelPath.Leading() then
                         return
                     end
