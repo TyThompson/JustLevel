@@ -3950,6 +3950,10 @@ function JustLevelFilter.RouteDebugStepLine(step, index, filter)
     if questId and questId > 0 then
         parts[#parts + 1] = "quest " .. questId
     end
+    local dbLevel = tonumber(step.questieLevel or step.dbLevel)
+    if dbLevel then
+        parts[#parts + 1] = "qdb " .. tostring(dbLevel)
+    end
     if step.map ~= nil and step.map ~= "" then
         local where = "map " .. tostring(step.map)
         if type(step.x) == "number" and type(step.y) == "number" then
@@ -3973,8 +3977,15 @@ function JustLevelFilter.RouteDebugStepLine(step, index, filter)
         parts[#parts + 1] = "skipped"
     end
     if type(filter) == "table" then
+        -- Tag when either the step/client level or QuestieDB sits outside the
+        -- window so a DB/client mismatch still shows on the dump.
         local tag = JustLevelFilter.RouteDebugWindowTag(
             step.questLevel,
+            filter.playerLevel,
+            filter.levelsBelow,
+            filter.levelsAbove
+        ) or JustLevelFilter.RouteDebugWindowTag(
+            dbLevel,
             filter.playerLevel,
             filter.levelsBelow,
             filter.levelsAbove
@@ -4008,6 +4019,10 @@ function JustLevelFilter.RouteDebugLogLine(entry, filter)
     if level then
         parts[#parts + 1] = "level " .. tostring(level)
     end
+    local dbLevel = tonumber(entry.questieLevel or entry.dbLevel)
+    if dbLevel then
+        parts[#parts + 1] = "qdb " .. tostring(dbLevel)
+    end
     if entry.ready or entry.isComplete == true or entry.isComplete == 1 then
         parts[#parts + 1] = "ready"
     elseif entry.failed then
@@ -4016,6 +4031,11 @@ function JustLevelFilter.RouteDebugLogLine(entry, filter)
     if type(filter) == "table" then
         local tag = JustLevelFilter.RouteDebugWindowTag(
             level,
+            filter.playerLevel,
+            filter.levelsBelow,
+            filter.levelsAbove
+        ) or JustLevelFilter.RouteDebugWindowTag(
+            dbLevel,
             filter.playerLevel,
             filter.levelsBelow,
             filter.levelsAbove

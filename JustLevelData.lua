@@ -608,6 +608,32 @@ local function clientEliteQuest(questId)
     return ok and value and true or false
 end
 
+-- Client difficulty level for an offered / detail quest id.
+local function clientQuestLevel(questId)
+    if not (C_QuestLog and type(C_QuestLog.GetQuestDifficultyLevel) == "function") then
+        return nil
+    end
+    local ok, value = pcall(C_QuestLog.GetQuestDifficultyLevel, questId)
+    if not ok then
+        return nil
+    end
+    return JustLevelFilter.QuestLevel(value)
+end
+
+-- QuestieDB quest level (absolute elite), then required level. Used by
+-- auto-grab and route Debug so a dump can show DB vs client log level.
+function JustLevelData.QuestieQuestLevel(questId)
+    questId = tonumber(questId) or 0
+    if questId <= 0 then
+        return nil
+    end
+    local quest = dbQuest()
+    return JustLevelFilter.QuestLevel(
+        call(quest.questLevel, questId),
+        call(quest.requiredLevel, questId)
+    )
+end
+
 -- True when Questie stored a negative level, the client tagged it Elite,
 -- Forever's IsEliteQuest says so, or the quest log level is negative.
 -- Cached until the next refresh.
@@ -2888,12 +2914,11 @@ questOnDungeonPath = function(questId)
     return on
 end
 
--- Auto-grab uses QuestieDB for the level window, plus avoid toggles and
--- instance checkboxes. Gossip/client difficulty and the route step's stored
--- level are ignored — Forever display can disagree with QuestieDB, and mixing
--- sources kept leaking out-of-window accepts. Attune chains and checked
--- dungeon pickups may auto-grab outside the level window; unchecked dungeon
--- pickups stay blocked. Unknown QuestieDB levels fail closed.
+-- Auto-grab level window: QuestieDB must be in range, and so must any known
+-- gossip/detail/client difficulty level. QuestieDB-only (#261) still leaked
+-- when the DB disagreed with the client (Centaur Bracers log level 14).
+-- Attune and checked dungeon pickups may sit outside the window; unchecked
+-- dungeon pickups stay blocked. Unknown QuestieDB levels fail closed.
 function JustLevelData.AllowAutoGrab(step, settings)
     if type(step) ~= "table" then
         return false
@@ -2943,7 +2968,6 @@ function JustLevelData.AllowAutoGrab(step, settings)
     if not dungeon then
         dungeon = questOnDungeonPath(questId) and true or false
     end
-    local dungeonAllowed = false
     if dungeon then
         local zone = call(quest.zoneOrSort, questId)
         local dungeonIds = JustLevelGuides.DungeonsForQuest(questId, zone, parentZone(zone))
@@ -2951,7 +2975,7 @@ function JustLevelData.AllowAutoGrab(step, settings)
             and JustLevelGuides.DungeonById and JustLevelGuides.DungeonById(settings.guide) then
             dungeonIds = { settings.guide }
         end
-        dungeonAllowed = JustLevelFilter.AllowInstancePickup({
+        local dungeonAllowed = JustLevelFilter.AllowInstancePickup({
             dungeonIds = dungeonIds,
             instancePickups = settings.instancePickups,
         }) and true or false
@@ -2963,20 +2987,31 @@ function JustLevelData.AllowAutoGrab(step, settings)
         return true
     end
 
-    local level = JustLevelFilter.QuestLevel(
-        call(quest.questLevel, questId),
-        call(quest.requiredLevel, questId)
-    )
-    if not level then
+    local below = settings.levelsBelow
+    local above = settings.levelsAbove
+    local function inWindow(level)
+        return JustLevelFilter.IncludeQuest(false, level, playerLevel, below, above)
+    end
+
+    local dbLevel = JustLevelData.QuestieQuestLevel(questId)
+    if not dbLevel then
         return false
     end
-    return JustLevelFilter.IncludeQuest(
-        false,
-        level,
-        playerLevel,
-        settings.levelsBelow,
-        settings.levelsAbove
-    ) and true or false
+    if not inWindow(dbLevel) then
+        return false
+    end
+
+    -- Gossip / detail / Forever difficulty: any known out-of-window source
+    -- blocks, even when QuestieDB sits inside the filter.
+    local offerLevel = JustLevelFilter.QuestLevel(step.questLevel)
+    if offerLevel and not inWindow(offerLevel) then
+        return false
+    end
+    local clientLevel = clientQuestLevel(questId)
+    if clientLevel and not inWindow(clientLevel) then
+        return false
+    end
+    return true
 end
 
 -- ZoneDB's parent, or the static subzone table QuestieDB ships for map pins.

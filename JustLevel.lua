@@ -1955,6 +1955,31 @@ function JustLevel.OpenRouteDebugDump(clicked)
         levelsBelow = JustLevelDB and JustLevelDB.levelsBelow,
         levelsAbove = JustLevelDB and JustLevelDB.levelsAbove,
     }
+    local function questieLevel(questId)
+        if not (JustLevelData and JustLevelData.QuestieQuestLevel) then
+            return nil
+        end
+        local ok, value = pcall(JustLevelData.QuestieQuestLevel, questId)
+        if ok then
+            return tonumber(value)
+        end
+        return nil
+    end
+    local function withQuestie(step)
+        if type(step) ~= "table" then
+            return step
+        end
+        local dbLevel = questieLevel(step.questId)
+        if not dbLevel then
+            return step
+        end
+        local copy = {}
+        for key, value in pairs(step) do
+            copy[key] = value
+        end
+        copy.questieLevel = dbLevel
+        return copy
+    end
     local stepLines = {}
     if type(steps) == "table" then
         local limit = #steps
@@ -1962,7 +1987,7 @@ function JustLevel.OpenRouteDebugDump(clicked)
             limit = 40
         end
         for i = 1, limit do
-            local line = JustLevelFilter.RouteDebugStepLine(steps[i], i, filterCtx)
+            local line = JustLevelFilter.RouteDebugStepLine(withQuestie(steps[i]), i, filterCtx)
             if line then
                 stepLines[#stepLines + 1] = line
             end
@@ -1977,6 +2002,7 @@ function JustLevel.OpenRouteDebugDump(clicked)
             questId = questId,
             title = info and (info.title or info.questName),
             level = info and info.level,
+            questieLevel = questieLevel(questId),
             ready = info and (info.isComplete == true or info.isComplete == 1
                 or info.readyForTurnIn or info.isComplete == -1),
             failed = info and info.isFailed,
@@ -2052,7 +2078,7 @@ function JustLevel.OpenRouteDebugDump(clicked)
         autoComplete = JustLevelDB and JustLevelDB.autoComplete and true or false,
         instancePickups = JustLevelDB and JustLevelDB.instancePickups,
         attunePickups = JustLevelDB and JustLevelDB.attunePickups,
-        clicked = JustLevelFilter.RouteDebugStepLine(clicked, nil, filterCtx)
+        clicked = JustLevelFilter.RouteDebugStepLine(withQuestie(clicked), nil, filterCtx)
             or JustLevelFilter.DebugFront(clicked),
         flight = flight,
         front = JustLevelFilter.DebugFront(front),
@@ -3700,9 +3726,11 @@ end
 
 -- Re-run AllowAutoGrab on the offered/detail row so QuestieDB level, avoid
 -- toggles, and dungeon/attune gates cannot diverge from the grab list.
+-- Fail closed when AllowAutoGrab is missing — a bare playerLevel number used
+-- to fail open and auto-accept everything on the grab list.
 local function stillAllowGrab(row, allowGrab)
     if type(allowGrab) ~= "function" then
-        return true
+        return false
     end
     if type(row) ~= "table" then
         return false
@@ -3712,6 +3740,29 @@ local function stillAllowGrab(row, allowGrab)
         title = row.title,
         questLevel = row.questLevel,
     }) and true or false
+end
+
+local function noteAutoGrabSkip(row, reason)
+    if not (JustLevelDB and JustLevelDB.debug) then
+        return
+    end
+    if type(row) ~= "table" then
+        return
+    end
+    local title = type(row.title) == "string" and row.title or "quest"
+    local questId = tonumber(row.questId)
+    local level = tonumber(row.questLevel)
+    local parts = { "skip auto-grab " .. title }
+    if questId and questId > 0 then
+        parts[#parts + 1] = "quest " .. tostring(questId)
+    end
+    if level then
+        parts[#parts + 1] = "level " .. tostring(level)
+    end
+    if type(reason) == "string" and reason ~= "" then
+        parts[#parts + 1] = reason
+    end
+    say(table.concat(parts, " | "))
 end
 
 local function considerAutomation(event)
@@ -3743,8 +3794,6 @@ local function considerAutomation(event)
         allowGrab = function(step)
             return JustLevelData.AllowAutoGrab(step, grabSettings)
         end
-    else
-        allowGrab = grabSettings.playerLevel
     end
     -- Auto-grab reuses AllowAutoGrab so it cannot diverge from route filters.
     local grab, complete = JustLevelFilter.RecommendedLists(
@@ -3777,6 +3826,9 @@ local function considerAutomation(event)
             local picked = JustLevelFilter.PickOffered(untriedOffers(available), grab)
             if picked and stillAllowGrab(picked, allowGrab) then
                 selectOffer("available", api, picked)
+            elseif picked then
+                markTried(picked)
+                noteAutoGrabSkip(picked, "outside level window or avoid filter")
             end
         end
     elseif event == "QUEST_DETAIL" and grabOn and not handsOff then
@@ -3784,10 +3836,13 @@ local function considerAutomation(event)
         local key = offerKey({ questId = questId, title = title })
         key = key and ("detail:" .. key)
         local detail = { questId = questId, title = title, questLevel = questLevel }
-        if key and not actionTried[key] and questIsWanted(questId, title, grab, questLevel)
-            and stillAllowGrab(detail, allowGrab) and type(AcceptQuest) == "function" then
+        if key and not actionTried[key] and questIsWanted(questId, title, grab, questLevel) then
             actionTried[key] = true
-            pcall(AcceptQuest)
+            if stillAllowGrab(detail, allowGrab) and type(AcceptQuest) == "function" then
+                pcall(AcceptQuest)
+            else
+                noteAutoGrabSkip(detail, "outside level window or avoid filter")
+            end
         end
     elseif event == "QUEST_PROGRESS" and completeOn and not handsOff then
         local questId, title = openQuestIdentity()
@@ -3846,8 +3901,6 @@ considerHeldStarter = function()
         allowGrab = function(step)
             return JustLevelData.AllowAutoGrab(step, grabSettings)
         end
-    else
-        allowGrab = grabSettings.playerLevel
     end
     local step = JustLevelFilter.StarterToActivate(
         JustLevel.steps,

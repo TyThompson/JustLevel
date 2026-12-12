@@ -555,6 +555,14 @@ check("an in-window log dump stays unmarked",
         level = 16,
     }, { playerLevel = 17, levelsBelow = 2, levelsAbove = 2 })
         == "850 | Kolkar Leaders | level 16")
+check("a log dump shows QuestieDB level beside the client level",
+    JustLevelFilter.RouteDebugLogLine({
+        questId = 855,
+        title = "Centaur Bracers",
+        level = 14,
+        questieLevel = 14,
+    }, { playerLevel = 17, levelsBelow = 2, levelsAbove = 2 })
+        == "855 | Centaur Bracers | level 14 | qdb 14 | below window")
 check("a pickup dump tags a below-window step",
     JustLevelFilter.RouteDebugStepLine({
         title = "Centaur Bracers",
@@ -563,6 +571,15 @@ check("a pickup dump tags a below-window step",
         questLevel = 14,
     }, 1, { playerLevel = 17, levelsBelow = 2, levelsAbove = 2 })
         == "1. | Centaur Bracers | pickup | quest 855 | below window")
+check("a pickup dump shows QuestieDB level and tags a qdb miss",
+    JustLevelFilter.RouteDebugStepLine({
+        title = "Centaur Bracers",
+        kind = "pickup",
+        questId = 855,
+        questLevel = 16,
+        questieLevel = 14,
+    }, 1, { playerLevel = 17, levelsBelow = 2, levelsAbove = 2 })
+        == "1. | Centaur Bracers | pickup | quest 855 | qdb 14 | below window")
 check("Centaur Bracers is in ±2 at level 16",
     JustLevelFilter.RouteDebugWindowTag(14, 16, 2, 2) == nil
     and JustLevelFilter.RouteDebugWindowTag(14, 17, 2, 2) == "below window")
