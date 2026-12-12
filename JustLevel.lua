@@ -1950,6 +1950,11 @@ function JustLevel.OpenRouteDebugDump(clicked)
     end
     local steps = JustLevel.steps
     local front = type(steps) == "table" and steps[1] or nil
+    local filterCtx = {
+        playerLevel = playerLevel,
+        levelsBelow = JustLevelDB and JustLevelDB.levelsBelow,
+        levelsAbove = JustLevelDB and JustLevelDB.levelsAbove,
+    }
     local stepLines = {}
     if type(steps) == "table" then
         local limit = #steps
@@ -1957,7 +1962,7 @@ function JustLevel.OpenRouteDebugDump(clicked)
             limit = 40
         end
         for i = 1, limit do
-            local line = JustLevelFilter.RouteDebugStepLine(steps[i], i)
+            local line = JustLevelFilter.RouteDebugStepLine(steps[i], i, filterCtx)
             if line then
                 stepLines[#stepLines + 1] = line
             end
@@ -1975,7 +1980,7 @@ function JustLevel.OpenRouteDebugDump(clicked)
             ready = info and (info.isComplete == true or info.isComplete == 1
                 or info.readyForTurnIn or info.isComplete == -1),
             failed = info and info.isFailed,
-        })
+        }, filterCtx)
         if line then
             logLines[#logLines + 1] = line
         end
@@ -2047,7 +2052,8 @@ function JustLevel.OpenRouteDebugDump(clicked)
         autoComplete = JustLevelDB and JustLevelDB.autoComplete and true or false,
         instancePickups = JustLevelDB and JustLevelDB.instancePickups,
         attunePickups = JustLevelDB and JustLevelDB.attunePickups,
-        clicked = JustLevelFilter.RouteDebugStepLine(clicked) or JustLevelFilter.DebugFront(clicked),
+        clicked = JustLevelFilter.RouteDebugStepLine(clicked, nil, filterCtx)
+            or JustLevelFilter.DebugFront(clicked),
         flight = flight,
         front = JustLevelFilter.DebugFront(front),
         search = JustLevelFilter.DebugSearch(routing, phase),

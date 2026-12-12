@@ -534,6 +534,38 @@ check("a quest log dump names level and ready",
         level = 14,
         ready = true,
     }) == "443 | Rot Hide Ichor | level 14 | ready")
+check("a log dump tags Centaur Bracers below a ±2 window at 17",
+    JustLevelFilter.RouteDebugLogLine({
+        questId = 855,
+        title = "Centaur Bracers",
+        level = 14,
+    }, { playerLevel = 17, levelsBelow = 2, levelsAbove = 2 })
+        == "855 | Centaur Bracers | level 14 | below window")
+check("a log dump tags a high quest above the window",
+    JustLevelFilter.RouteDebugLogLine({
+        questId = 92421,
+        title = "Light's Justice",
+        level = 22,
+    }, { playerLevel = 17, levelsBelow = 2, levelsAbove = 2 })
+        == "92421 | Light's Justice | level 22 | above window")
+check("an in-window log dump stays unmarked",
+    JustLevelFilter.RouteDebugLogLine({
+        questId = 850,
+        title = "Kolkar Leaders",
+        level = 16,
+    }, { playerLevel = 17, levelsBelow = 2, levelsAbove = 2 })
+        == "850 | Kolkar Leaders | level 16")
+check("a pickup dump tags a below-window step",
+    JustLevelFilter.RouteDebugStepLine({
+        title = "Centaur Bracers",
+        kind = "pickup",
+        questId = 855,
+        questLevel = 14,
+    }, 1, { playerLevel = 17, levelsBelow = 2, levelsAbove = 2 })
+        == "1. | Centaur Bracers | pickup | quest 855 | below window")
+check("Centaur Bracers is in ±2 at level 16",
+    JustLevelFilter.RouteDebugWindowTag(14, 16, 2, 2) == nil
+    and JustLevelFilter.RouteDebugWindowTag(14, 17, 2, 2) == "below window")
 local routeDump = JustLevelFilter.RouteDebugReport({
     version = "1.0.65",
     playerLevel = 16,
