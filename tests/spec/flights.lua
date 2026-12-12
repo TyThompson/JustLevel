@@ -499,7 +499,78 @@ JustLevelFlights.Note(flyWestfall)
 local noted = JustLevelFlights.Noted()
 check("noted hop keeps the flight card for a debug dump",
     noted and noted.title == "Fly to Sentinel Hill" and noted.origin == "Stormwind"
-    and noted.destId == 4 and noted.clock == "01:18")
+    and noted.destId == 4 and noted.departId == 2 and noted.clock == "01:18")
+local boardFromHop = JustLevelFlights.BoardPlace(flyWestfall)
+check("a Ready fly board pin is the depart roost, not the land spot",
+    boardFromHop and boardFromHop.source == "flight" and boardFromHop.flightNode == 2
+    and boardFromHop.map == stormwindNode.map
+    and boardFromHop.x == stormwindNode.x and boardFromHop.y == stormwindNode.y
+    and boardFromHop.title == "Stormwind"
+    and boardFromHop.npcName == "Dungar Longdrink")
+check("a noted hop alone does not aim until the Ready card is painted",
+    JustLevelFlights.BoardPlace() == nil)
+UnitOnTaxi = function()
+    return true
+end
+check("a taxi ride does not keep the board pin", JustLevelFlights.BoardPlace(flyWestfall) == nil)
+UnitOnTaxi = nil
+check("leaving the taxi restores an explicit board pin", JustLevelFlights.BoardPlace(flyWestfall) ~= nil)
+JustLevelFlights.Note(nil)
+check("clearing the hop clears the board pin", JustLevelFlights.BoardPlace() == nil)
+
+do
+    local previousCreate = CreateFrame
+    local previousLevel = JustLevel
+    local previousTimer = C_Timer
+    local function noop() end
+    local function child()
+        return setmetatable({}, { __index = function() return noop end })
+    end
+    CreateFrame = function()
+        return setmetatable({}, {
+            __index = function(_, key)
+                if key == "CreateTexture" or key == "CreateFontString"
+                    or key == "CreateStatusBar" then
+                    return function()
+                        return child()
+                    end
+                end
+                return noop
+            end,
+        })
+    end
+    C_Timer = nil
+    JustLevel = { Retarget = function() end, retargeting = false }
+    local landStep = {
+        map = 1436, x = 0.56, y = 0.52, continent = 0,
+        wx = -10628.9, wy = 1036.7, title = "Defias",
+    }
+    local painted = JustLevelFlights.ShowHop(
+        child(), { landStep }, atStormwind, "Alliance", "WARRIOR", knownRoosts
+    )
+    local board = JustLevelFlights.BoardPlace()
+    local aimed = JustLevelArrow.AimPlace({ landStep }, "builtin")
+    check("painting the Ready card notes the board roost",
+        painted and board and board.flightNode == 2 and board.map == stormwindNode.map)
+    check("the arrow aims at the Ready fly roost, not the destination",
+        aimed and aimed.source == "flight" and aimed.map == stormwindNode.map
+        and aimed.x == stormwindNode.x and aimed.y == stormwindNode.y
+        and aimed.title == "Stormwind")
+    -- Far from the roost: no Ready card, so the arrow returns to the step.
+    local cleared = JustLevelFlights.ShowHop(child(), { landStep }, {
+        map = 1453, continent = 0, wx = -7840.6, wy = 489.7,
+    }, "Alliance", "WARRIOR", knownRoosts)
+    local afterGone = JustLevelArrow.AimPlace({ landStep }, "builtin")
+    check("without a Ready fly the arrow aims at the step again",
+        cleared == false and JustLevelFlights.BoardPlace() == nil
+        and afterGone and afterGone.source == "step" and afterGone.map == landStep.map
+        and afterGone.x == landStep.x and afterGone.y == landStep.y)
+    CreateFrame = previousCreate
+    JustLevel = previousLevel
+    C_Timer = previousTimer
+end
+
+JustLevelFlights.Note(flyWestfall)
 local taken = JustLevelFlights.Takeoff("Sentinel Hill, Westfall")
 local remaining = JustLevelFlights.RideProgress((taken and taken.started or 0) + 10)
 local left = taken and math.max(0, (taken.seconds or 0) - 10) or 0
@@ -828,6 +899,19 @@ check("guide switches keep the in-flight card",
     flights:find("A taxi already in the air keeps this card through guide switches", 1, true) ~= nil
     and flights:find("if JustLevelFlights.OnTaxi() or hopMode == \"flying\" or arriveAt then", 1, true) ~= nil
     and flights:find("if ride and (JustLevelFlights.OnTaxi()", 1, true) == nil)
+check("Ready fly aims the arrow at the boarding roost",
+    flights:find("function JustLevelFlights.BoardPlace(hop)", 1, true) ~= nil
+    and flights:find("syncBoardRoute()", 1, true) ~= nil)
+local arrowFile = io.open("JustLevelArrow.lua", "r")
+local arrow = arrowFile:read("*a")
+arrowFile:close()
+check("the pathing arrow prefers the Ready fly roost",
+    arrow:find("JustLevelFlights.BoardPlace()", 1, true) ~= nil
+    and arrow:find('source = "flight"', 1, true) == nil
+    and arrow:find('writePlace(dest, board.map, board.x, board.y, board.title, "flight"', 1, true) ~= nil)
+check("pathing stops walk to the Ready fly roost",
+    main:find("JustLevelFlights.BoardPlace()", 1, true) ~= nil
+    and main:find("Ready fly: pathing walks to the boarding roost", 1, true) ~= nil)
 check("an open flight map paints the suggested hop", main:find("PaintSuggestion", 1, true) ~= nil)
 check("the next hop on the flight map is a donut",
     flights:find("JustLevelTaxiRing", 1, true) ~= nil

@@ -1831,11 +1831,82 @@ function JustLevelFlights.Noted()
         origin = hop.origin,
         dest = hop.dest,
         destId = hop.destId,
+        departId = hop.departId,
         seconds = hop.seconds,
         clock = hop.clock,
         reason = hop.reason,
         continent = hop.continent,
     }
+end
+
+-- Map pin for the roost to board from while the Ready fly card is up.
+-- The quest-log step is still the destination; the arrow and pathing walk
+-- to this master first. Nil once the taxi is in the air. Pass a hop to
+-- resolve that card without the Ready mode gate (tests / callers).
+function JustLevelFlights.BoardPlace(hop)
+    if JustLevelFlights.OnTaxi() then
+        return nil
+    end
+    if hopMode == "flying" or hopMode == "arrived" or arriveAt then
+        return nil
+    end
+    local explicit = hop ~= nil
+    hop = hop or notedHop
+    if type(hop) ~= "table" then
+        return nil
+    end
+    -- Noted alone is not enough: after landing the hop may linger until the
+    -- next paint, and the arrow must not snap back to the old roost.
+    if not explicit and hopMode ~= "ready" then
+        return nil
+    end
+    local node = BY_ID[tonumber(hop.departId)]
+    if not node or type(node.map) ~= "number"
+        or type(node.x) ~= "number" or type(node.y) ~= "number" then
+        return nil
+    end
+    local title = hop.origin
+    if type(title) ~= "string" or title == "" then
+        title = placeTitle(node.name)
+    end
+    local place = {
+        map = node.map,
+        x = node.x,
+        y = node.y,
+        title = title,
+        source = "flight",
+        destMap = node.map,
+        flightNode = node.id,
+    }
+    if type(node.who) == "string" and node.who ~= "" then
+        place.npcName = node.who
+    end
+    return place
+end
+
+local lastBoardKey = ""
+
+-- Pathing still aimed at the destination until this runs. A Ready card
+-- appearing or clearing changes the first stop.
+local function syncBoardRoute()
+    local board = JustLevelFlights.BoardPlace()
+    local key = board and board.flightNode and tostring(board.flightNode) or ""
+    if key == lastBoardKey then
+        return
+    end
+    lastBoardKey = key
+    if not JustLevel or JustLevel.retargeting or not JustLevel.Retarget then
+        return
+    end
+    if C_Timer and C_Timer.After then
+        C_Timer.After(0, function()
+            if JustLevel and JustLevel.Retarget and not JustLevel.retargeting then
+                JustLevel.Retarget()
+            end
+        end)
+        return
+    end
+    JustLevel.Retarget()
 end
 
 function JustLevelFlights.ClearRide()
@@ -2313,6 +2384,8 @@ function JustLevelFlights.ShowHop(parent, steps, origin, faction, class, cache)
             hopMode = "flying"
             paintHop(row, "flying")
         end
+        -- In the air the arrow leaves the roost and follows the land step.
+        syncBoardRoute()
         if not row:IsShown() then
             showHopRow()
         end
@@ -2331,7 +2404,9 @@ function JustLevelFlights.ShowHop(parent, steps, origin, faction, class, cache)
     local hop = JustLevelFlights.Hop(origin, steps, cache, faction, class)
     JustLevelFlights.Note(hop)
     if not hop then
+        hopMode = nil
         hideHopRow()
+        syncBoardRoute()
         return false
     end
     hopMode = "ready"
@@ -2347,6 +2422,7 @@ function JustLevelFlights.ShowHop(parent, steps, origin, faction, class, cache)
     row.iconGrounded = true
     fillHop(row, useHopInfo(hop.title, hop.origin, hop.reason, "Ready", "Duration", hop.clock, 0, nil))
     showHopRow()
+    syncBoardRoute()
     return true
 end
 
@@ -2424,6 +2500,7 @@ function JustLevelFlights.TickHop()
     if hopMode ~= "flying" then
         hopMode = "flying"
         paintHop(row, "flying")
+        syncBoardRoute()
     end
     hopInfo.label = "Remaining"
     fillHop(row, useHopInfo(

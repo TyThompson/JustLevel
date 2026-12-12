@@ -661,6 +661,11 @@ local function fillAim(steps, pathing, taxYards, dest)
         end
         return writePlace(dest, nav.map, nav.x, nav.y, nav.title, "step", nav.map, nil)
     end
+    -- Ready fly: walk to the roost that boards the hop, not the land spot.
+    local board = JustLevelFlights and JustLevelFlights.BoardPlace and JustLevelFlights.BoardPlace()
+    if board then
+        return writePlace(dest, board.map, board.x, board.y, board.title, "flight", board.map, nil)
+    end
     pathing = pathing or pathingId()
     local place
     if pathing == "spf" then

@@ -467,6 +467,21 @@ local function namedStops(steps, limit)
     if navStop then
         return { navStop }
     end
+    -- Ready fly: pathing walks to the boarding roost before the land step.
+    local board = JustLevelFlights and JustLevelFlights.BoardPlace and JustLevelFlights.BoardPlace()
+    if board then
+        local stop = {
+            map = board.map,
+            x = board.x,
+            y = board.y,
+            title = board.title,
+            kind = "talk",
+        }
+        if type(board.npcName) == "string" and board.npcName ~= "" then
+            stop.npcName = board.npcName
+        end
+        return { stop }
+    end
     if limit == nil then
         limit = routeStopLimit()
     end
