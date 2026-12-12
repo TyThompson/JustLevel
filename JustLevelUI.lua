@@ -8993,7 +8993,7 @@ do
             end
             onChanged()
         end)
-        local pathHint = hintUnder(pathRow, "Built-in is JustLevel's arrow under your character. EasyFind walks the closest step. Shortest Path Forever, PathLab, and ZugZugGo draw the route when you pick them. Picking EasyFind, Shortest Path Forever, PathLab, or ZugZugGo turns the Built-in arrow off. A disabled or missing addon stays in the list greyed as (not loaded).", 0, -2)
+        local pathHint = hintUnder(pathRow, "Built-in is JustLevel's arrow under your character. EasyFind walks the closest step. Shortest Path Forever, PathLab, ZugZugGo, and WaypointUI draw the route when you pick them. Picking EasyFind, Shortest Path Forever, PathLab, ZugZugGo, or WaypointUI turns the Built-in arrow off. A disabled or missing addon stays in the list greyed as (not loaded).", 0, -2)
 
         local pathConflict = page:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
         pathConflict:SetPoint("TOPLEFT", pathHint, "BOTTOMLEFT", 0, -6)

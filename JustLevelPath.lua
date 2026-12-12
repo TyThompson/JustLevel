@@ -1,11 +1,12 @@
 -- Which addon draws the route. Built-in is JustLevel's own arrow.
--- EasyFind walks the closest step. Shortest Path Forever, PathLab, and
--- ZugZugGo draw the route when that is the one selected. Neither external
--- addon is asked for the score. World yards do that.
+-- EasyFind walks the closest step. Shortest Path Forever, PathLab,
+-- ZugZugGo, and WaypointUI draw the route when that is the one selected.
+-- Neither external addon is asked for the score. World yards do that.
 
 JustLevelPath = JustLevelPath or {}
 
 local SAME = 0.0005
+local WAYPOINT_FLAG = "JustLevel"
 
 local CHOICES = {
     {
@@ -37,6 +38,12 @@ local CHOICES = {
         label = "ZugZugGo",
         folders = { "ZugZugGo" },
         aliases = { "zugzuggo", "zugzug", "zug", "zug zug go", "zug zug" },
+    },
+    {
+        id = "waypointui",
+        label = "WaypointUI",
+        folders = { "WaypointUI" },
+        aliases = { "waypointui", "waypoint", "waypoints", "wui", "waypoint ui" },
     },
 }
 
@@ -92,11 +99,12 @@ function JustLevelPath.SyncArrow(db)
     db.arrow = JustLevelPath.UsesArrow(db.pathing)
 end
 
--- EasyFind, PathLab, and ZugZugGo take one goal. EasyFind is handed the
--- closest step; PathLab's SetGoal and ZugZugGo's SetStops get that stop.
+-- EasyFind, PathLab, ZugZugGo, and WaypointUI take one goal. EasyFind is
+-- handed the closest step; PathLab's SetGoal, ZugZugGo's SetStops, and
+-- WaypointUI's NewUserNavigation get that stop.
 function JustLevelPath.OneStep(id)
     local kind = JustLevelPath.Normalize(id)
-    return kind == "easyfind" or kind == "pathlab" or kind == "zugzuggo"
+    return kind == "easyfind" or kind == "pathlab" or kind == "zugzuggo" or kind == "waypointui"
 end
 
 function JustLevelPath.Label(id)
@@ -220,6 +228,9 @@ function JustLevelPath.MissingText(id)
     if kind == "zugzuggo" then
         return "no ZugZugGo"
     end
+    if kind == "waypointui" then
+        return "no WaypointUI"
+    end
     return "no Shortest Path"
 end
 
@@ -282,6 +293,44 @@ local function zugzugHasStops(api)
     return ok and type(stops) == "table" and type(stops[1]) == "table"
 end
 
+-- WaypointUI 1.7.6 publishes WaypointUIAPI.Navigation with NewUserNavigation /
+-- ClearUserNavigation. Pin names use options.name; coords are 0–100 percent.
+local function waypointApi()
+    local root = WaypointUIAPI
+    local api = type(root) == "table" and root.Navigation or nil
+    if type(api) ~= "table" then
+        return nil
+    end
+    if type(api.NewUserNavigation) ~= "function" then
+        return nil
+    end
+    if type(api.ClearUserNavigation) ~= "function" and type(api.ClearDestination) ~= "function" then
+        return nil
+    end
+    return api
+end
+
+local function waypointClear(api)
+    if type(api.ClearUserNavigation) == "function" then
+        return pcall(api.ClearUserNavigation)
+    end
+    return pcall(api.ClearDestination)
+end
+
+local function waypointInfo(api)
+    if type(api.GetUserNavigation) ~= "function" then
+        return nil
+    end
+    local ok, info = pcall(api.GetUserNavigation)
+    if not ok or type(info) ~= "table" then
+        return nil
+    end
+    if type(info.mapID) ~= "number" or type(info.x) ~= "number" or type(info.y) ~= "number" then
+        return nil
+    end
+    return info
+end
+
 local function hasAction(api, name)
     local ok, value = pcall(api.HasAction, "gps", name)
     return ok and value and true or false
@@ -308,6 +357,9 @@ function JustLevelPath.Ready(id)
     end
     if kind == "zugzuggo" then
         return zugzugApi() ~= nil
+    end
+    if kind == "waypointui" then
+        return waypointApi() ~= nil
     end
     return shortestApi() ~= nil
 end
@@ -356,6 +408,10 @@ local zugzugSpot
 local zugzugPending = false
 local zugzugPendingAt = 0
 
+local waypointSpot
+local waypointPending = false
+local waypointPendingAt = 0
+
 local function sameSpot(a, b)
     if type(a) ~= "table" or type(b) ~= "table" or a.mapID ~= b.mapID then
         return false
@@ -384,6 +440,23 @@ local function forgetZugZug()
     zugzugSpot = nil
     zugzugPending = false
     zugzugPendingAt = 0
+end
+
+local function forgetWaypoint()
+    waypointSpot = nil
+    waypointPending = false
+    waypointPendingAt = 0
+end
+
+local function waypointMatches(api, spot)
+    local info = waypointInfo(api)
+    if not info or type(spot) ~= "table" then
+        return false
+    end
+    if info.flags ~= nil and info.flags ~= WAYPOINT_FLAG then
+        return false
+    end
+    return sameSpot({ mapID = info.mapID, x = info.x, y = info.y }, spot)
 end
 
 local function pendingTimedOut()
@@ -656,7 +729,93 @@ local function releaseZugZug()
     forgetZugZug()
 end
 
+local function waypointPendingTimedOut()
+    if not waypointPending or waypointPendingAt <= 0 or not GetTime then
+        return false
+    end
+    return (GetTime() - waypointPendingAt) >= PENDING_SECONDS
+end
+
+local function leadingWaypoint()
+    if not waypointSpot and not waypointPending then
+        return false
+    end
+    local api = waypointApi()
+    if waypointPending then
+        if waypointPendingTimedOut() then
+            forgetWaypoint()
+            return false
+        end
+        if api and waypointMatches(api, waypointSpot) then
+            waypointPending = false
+            waypointPendingAt = 0
+        end
+        return true
+    end
+    if not api then
+        forgetWaypoint()
+        return false
+    end
+    if waypointMatches(api, waypointSpot) then
+        return true
+    end
+    -- WaypointUI has no clear callback. A vanished JustLevel pin is treated
+    -- as the player putting the waypoint away, same as PathLab's HasRoute.
+    forgetWaypoint()
+    tellCleared()
+    return false
+end
+
+local function navigateWaypoint(stops)
+    local api = waypointApi()
+    if not api then
+        return nil
+    end
+    local list = JustLevelPath.Destinations(stops)
+    if #list == 0 then
+        return false
+    end
+    -- NewUserNavigation is one destination. The closest step is already first.
+    -- WaypointUI expects map percent coords (0–100); JustLevel stores 0–1.
+    local dest = list[1]
+    local title = dest.name
+    if type(title) ~= "string" or title == "" then
+        title = nil
+    end
+    local options = {
+        name = title,
+        mapID = dest.mapID,
+        x = dest.x * 100,
+        y = dest.y * 100,
+        flags = WAYPOINT_FLAG,
+        -- quietArrival → suppressAudio: JustLevel owns the arrival UX.
+        suppressAudio = dest.quietArrival ~= false,
+    }
+    local ok, result = pcall(api.NewUserNavigation, options)
+    if not ok or type(result) ~= "table" then
+        return false
+    end
+    waypointSpot = { mapID = dest.mapID, x = dest.x, y = dest.y }
+    waypointPending = true
+    waypointPendingAt = GetTime and GetTime() or 0
+    return true
+end
+
+local function releaseWaypoint()
+    if not waypointSpot and not waypointPending then
+        return
+    end
+    local api = waypointApi()
+    if api then
+        waypointClear(api)
+    end
+    forgetWaypoint()
+end
+
 function JustLevelPath.Leading()
+    if waypointSpot or waypointPending then
+        return leadingWaypoint()
+    end
     if zugzugSpot or zugzugPending then
         return leadingZugZug()
     end
@@ -698,6 +857,9 @@ function JustLevelPath.Navigate(id, stops)
     if kind == "zugzuggo" then
         return navigateZugZug(stops)
     end
+    if kind == "waypointui" then
+        return navigateWaypoint(stops)
+    end
     if kind ~= "easyfind" then
         return nil
     end
@@ -737,6 +899,10 @@ function JustLevelPath.Release(id)
     end
     if kind == "zugzuggo" then
         releaseZugZug()
+        return
+    end
+    if kind == "waypointui" then
+        releaseWaypoint()
         return
     end
     if kind and kind ~= "easyfind" then
@@ -784,6 +950,14 @@ function JustLevelPath.Clear(id)
             pcall(api.ClearStops, api)
         end
         forgetZugZug()
+        return
+    end
+    if kind == "waypointui" then
+        local api = waypointApi()
+        if api then
+            waypointClear(api)
+        end
+        forgetWaypoint()
         return
     end
     if kind ~= "easyfind" then
