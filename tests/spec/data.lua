@@ -130,6 +130,37 @@ local function checkPlaceOf()
 end
 checkPlaceOf()
 
+do
+    JustLevelData.Invalidate()
+    local lookups = {}
+    LibQuestieDB = {
+        Npc = {
+            IdsByName = function(name)
+                lookups[#lookups + 1] = name
+                if name == "Savannah Matriarch" then
+                    return { 3416 }
+                end
+                if name == "Savannah Patriarch" then
+                    return { 3241 }
+                end
+                return nil
+            end,
+        },
+    }
+    NpcDB = nil
+    QuestDB = nil
+    check("NpcIdByName finds a singular slain name", JustLevelData.NpcIdByName("Savannah Patriarch") == 3241)
+    for i = #lookups, 1, -1 do
+        lookups[i] = nil
+    end
+    check("NpcIdByName strips a plural slain name", JustLevelData.NpcIdByName("Savannah Matriarchs") == 3416)
+    check("NpcIdByName tried the plural then the singular",
+        lookups[1] == "Savannah Matriarchs" and lookups[2] == "Savannah Matriarch")
+    check("NpcIdByName misses an unknown mob", JustLevelData.NpcIdByName("No Such Lion") == nil)
+    LibQuestieDB = nil
+    JustLevelData.Invalidate()
+end
+
 local function checkSyncProgress()
     local previous = C_QuestLog
     local quests = {}

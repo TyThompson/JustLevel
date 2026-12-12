@@ -236,6 +236,8 @@ function checkQuestPane()
         check("forever display wins for a shared npc", tableText:find("[7386]=9989", 1, true) ~= nil)
         check("retail fills a creature forever does not list", tableText:find("[3]=987", 1, true) ~= nil)
         check("the retail white kitten display does not replace forever", tableText:find("[7386]=9990", 1, true) == nil)
+        check("savannah patriarch has a classic display id", tableText:find("[3241]=1977", 1, true) ~= nil)
+        check("savannah matriarch has a classic display id", tableText:find("[3416]=1058", 1, true) ~= nil)
 
         local uiFile = io.open("JustLevelUI.lua", "r")
         local ui = uiFile:read("*a")
