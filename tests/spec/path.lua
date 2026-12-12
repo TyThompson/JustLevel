@@ -9,22 +9,26 @@ check("easyfind is a pathing choice", JustLevelPath.Normalize("EasyFind") == "ea
 check("built-in is a pathing choice", JustLevelPath.Normalize("Built-in") == "builtin" and JustLevelPath.Normalize("arrow") == "builtin")
 check("easyfind walks one step", JustLevelPath.OneStep("easyfind") == true and JustLevelPath.OneStep("spf") == false and JustLevelPath.OneStep("builtin") == false)
 check("pathlab walks one step", JustLevelPath.OneStep("pathlab") == true)
+check("zugzuggo walks one step", JustLevelPath.OneStep("zugzuggo") == true)
 check("shortest path aliases stay on shortest path", JustLevelPath.ByName("shortest path forever").id == "spf")
 check("pathlab aliases stay on pathlab", JustLevelPath.ByName("precision pathfinding").id == "pathlab" and JustLevelPath.Normalize("PathLab") == "pathlab")
-check("pathing cycles through built-in", JustLevelPath.Next("builtin") == "easyfind" and JustLevelPath.Next("easyfind") == "spf" and JustLevelPath.Next("spf") == "pathlab" and JustLevelPath.Next("pathlab") == "builtin")
-check("there are four route choices", #JustLevelPath.Choices() == 4)
+check("zugzuggo aliases stay on zugzuggo", JustLevelPath.ByName("zug").id == "zugzuggo" and JustLevelPath.Normalize("ZugZugGo") == "zugzuggo")
+check("pathing cycles through built-in", JustLevelPath.Next("builtin") == "easyfind" and JustLevelPath.Next("easyfind") == "spf" and JustLevelPath.Next("spf") == "pathlab" and JustLevelPath.Next("pathlab") == "zugzuggo" and JustLevelPath.Next("zugzuggo") == "builtin")
+check("there are five route choices", #JustLevelPath.Choices() == 5)
 check("a missing pathing addon stays in the list", JustLevelPath.MenuLabel("easyfind", false) == "EasyFind (not loaded)")
 check("a loaded pathing addon is named plain", JustLevelPath.MenuLabel("spf", true) == "Shortest Path Forever")
 check("missing pathlab stays in the list", JustLevelPath.MenuLabel("pathlab", false) == "PathLab (not loaded)")
+check("missing zugzuggo stays in the list", JustLevelPath.MenuLabel("zugzuggo", false) == "ZugZugGo (not loaded)")
 check("built-in has no not-loaded suffix", JustLevelPath.MenuLabel("builtin", false) == "Built-in")
-check("built-in keeps the arrow on", JustLevelPath.UsesArrow("builtin") == true and JustLevelPath.UsesArrow("easyfind") == false and JustLevelPath.UsesArrow("pathlab") == false)
+check("built-in keeps the arrow on", JustLevelPath.UsesArrow("builtin") == true and JustLevelPath.UsesArrow("easyfind") == false and JustLevelPath.UsesArrow("pathlab") == false and JustLevelPath.UsesArrow("zugzuggo") == false)
 check("missing easyfind names easyfind", JustLevelPath.MissingText("easyfind") == "no EasyFind")
 check("missing shortest path names shortest path", JustLevelPath.MissingText("spf") == "no Shortest Path")
 check("missing pathlab names pathlab", JustLevelPath.MissingText("pathlab") == "no PathLab")
+check("missing zugzuggo names zugzuggo", JustLevelPath.MissingText("zugzuggo") == "no ZugZugGo")
 check("built-in is always ready", JustLevelPath.Ready("builtin") == true and JustLevelPath.Loaded("builtin") == true)
-check("nothing is ready until an addon is there", JustLevelPath.Ready("spf") == false and JustLevelPath.Ready("easyfind") == false and JustLevelPath.Ready("pathlab") == false)
-check("nothing is installed until GetAddOnInfo says so", JustLevelPath.Installed("spf") == false and JustLevelPath.Installed("easyfind") == false and JustLevelPath.Installed("pathlab") == false)
-check("nothing is loaded until IsAddOnLoaded says so", JustLevelPath.Loaded("spf") == false and JustLevelPath.Loaded("easyfind") == false and JustLevelPath.Loaded("pathlab") == false)
+check("nothing is ready until an addon is there", JustLevelPath.Ready("spf") == false and JustLevelPath.Ready("easyfind") == false and JustLevelPath.Ready("pathlab") == false and JustLevelPath.Ready("zugzuggo") == false)
+check("nothing is installed until GetAddOnInfo says so", JustLevelPath.Installed("spf") == false and JustLevelPath.Installed("easyfind") == false and JustLevelPath.Installed("pathlab") == false and JustLevelPath.Installed("zugzuggo") == false)
+check("nothing is loaded until IsAddOnLoaded says so", JustLevelPath.Loaded("spf") == false and JustLevelPath.Loaded("easyfind") == false and JustLevelPath.Loaded("pathlab") == false and JustLevelPath.Loaded("zugzuggo") == false)
 
 do
     local previousInfo, previousLoaded, previousExists = GetAddOnInfo, IsAddOnLoaded, C_AddOns
@@ -74,6 +78,9 @@ do
     saved.pathing = "pathlab"
     JustLevelPath.SyncArrow(saved)
     check("pathlab turns the built-in arrow off", saved.arrow == false)
+    saved.pathing = "zugzuggo"
+    JustLevelPath.SyncArrow(saved)
+    check("zugzuggo turns the built-in arrow off", saved.arrow == false)
 end
 
 do
@@ -141,6 +148,42 @@ PathlabAPI = {
 check("pathlab without SetGoal is not ready", JustLevelPath.Ready("pathlab") == false)
 PathlabAPI = nil
 check("missing pathlab api is not ready", JustLevelPath.Ready("pathlab") == false)
+
+local zugzugStops = {}
+local zugzugChain = {}
+ZugZugGo = {
+    SetStops = function(self, points)
+        zugzugStops[#zugzugStops + 1] = points
+        zugzugChain = {}
+        for i = 1, #points do
+            local p = points[i]
+            zugzugChain[i] = { map = p[1], u = p[2], v = p[3], title = p.title, from = p.from }
+        end
+        return zugzugChain
+    end,
+    ClearStops = function()
+        zugzugChain = {}
+        zugzugStops[#zugzugStops + 1] = { clear = true }
+    end,
+    GetStops = function()
+        return zugzugChain
+    end,
+}
+check("zugzuggo is ready when ZugZugGo is present", JustLevelPath.Ready("zugzuggo") == true)
+check("zugzuggo setstops is accepted", JustLevelPath.Navigate("zugzuggo", {
+    { map = 14, x = 0.3, y = 0.4, title = "ZugZugGo stop" },
+}) == true)
+check("zugzuggo setstops got the map pin", zugzugStops[1][1][1] == 14 and zugzugStops[1][1][2] == 0.3 and zugzugStops[1][1][3] == 0.4 and zugzugStops[1][1].title == "ZugZugGo stop" and zugzugStops[1][1].from == "JustLevel")
+check("zugzuggo counts as leading while pending", JustLevelPath.Leading() == true)
+check("zugzuggo still leads once GetStops has a stop", JustLevelPath.Leading() == true)
+JustLevelPath.Release("zugzuggo")
+check("zugzuggo clearstops was called", zugzugStops[#zugzugStops].clear == true and JustLevelPath.Leading() == false)
+ZugZugGo = {
+    SetStops = "nope",
+}
+check("zugzuggo without SetStops is not ready", JustLevelPath.Ready("zugzuggo") == false)
+ZugZugGo = nil
+check("missing zugzuggo api is not ready", JustLevelPath.Ready("zugzuggo") == false)
 
 local gpsCalls = {}
 local gpsHandlers = {}

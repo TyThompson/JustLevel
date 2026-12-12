@@ -1,7 +1,7 @@
 -- Which addon draws the route. Built-in is JustLevel's own arrow.
--- EasyFind walks the closest step. Shortest Path Forever and PathLab draw
--- the route when that is the one selected. Neither external addon is asked
--- for the score. World yards do that.
+-- EasyFind walks the closest step. Shortest Path Forever, PathLab, and
+-- ZugZugGo draw the route when that is the one selected. Neither external
+-- addon is asked for the score. World yards do that.
 
 JustLevelPath = JustLevelPath or {}
 
@@ -31,6 +31,12 @@ local CHOICES = {
         label = "PathLab",
         folders = { "PathLab" },
         aliases = { "pathlab", "path lab", "precision", "precision pathfinding", "pathlab precision" },
+    },
+    {
+        id = "zugzuggo",
+        label = "ZugZugGo",
+        folders = { "ZugZugGo" },
+        aliases = { "zugzuggo", "zugzug", "zug", "zug zug go", "zug zug" },
     },
 }
 
@@ -86,11 +92,11 @@ function JustLevelPath.SyncArrow(db)
     db.arrow = JustLevelPath.UsesArrow(db.pathing)
 end
 
--- EasyFind and PathLab take one goal. EasyFind is handed the closest step;
--- PathLab's SetGoal is a single destination.
+-- EasyFind, PathLab, and ZugZugGo take one goal. EasyFind is handed the
+-- closest step; PathLab's SetGoal and ZugZugGo's SetStops get that stop.
 function JustLevelPath.OneStep(id)
     local kind = JustLevelPath.Normalize(id)
-    return kind == "easyfind" or kind == "pathlab"
+    return kind == "easyfind" or kind == "pathlab" or kind == "zugzuggo"
 end
 
 function JustLevelPath.Label(id)
@@ -211,6 +217,9 @@ function JustLevelPath.MissingText(id)
     if kind == "pathlab" then
         return "no PathLab"
     end
+    if kind == "zugzuggo" then
+        return "no ZugZugGo"
+    end
     return "no Shortest Path"
 end
 
@@ -253,6 +262,26 @@ local function pathlabHasRoute(api)
     return ok and active and true or false
 end
 
+-- ZugZugGo publishes global ZugZugGo with SetStops / ClearStops (v1.5.0).
+local function zugzugApi()
+    local api = ZugZugGo
+    if type(api) ~= "table" then
+        return nil
+    end
+    if type(api.SetStops) ~= "function" or type(api.ClearStops) ~= "function" then
+        return nil
+    end
+    return api
+end
+
+local function zugzugHasStops(api)
+    if type(api.GetStops) ~= "function" then
+        return false
+    end
+    local ok, stops = pcall(api.GetStops, api)
+    return ok and type(stops) == "table" and type(stops[1]) == "table"
+end
+
 local function hasAction(api, name)
     local ok, value = pcall(api.HasAction, "gps", name)
     return ok and value and true or false
@@ -276,6 +305,9 @@ function JustLevelPath.Ready(id)
     end
     if kind == "pathlab" then
         return pathlabApi() ~= nil
+    end
+    if kind == "zugzuggo" then
+        return zugzugApi() ~= nil
     end
     return shortestApi() ~= nil
 end
@@ -320,6 +352,10 @@ local pathlabSpot
 local pathlabPending = false
 local pathlabPendingAt = 0
 
+local zugzugSpot
+local zugzugPending = false
+local zugzugPendingAt = 0
+
 local function sameSpot(a, b)
     if type(a) ~= "table" or type(b) ~= "table" or a.mapID ~= b.mapID then
         return false
@@ -342,6 +378,12 @@ local function forgetPathlab()
     pathlabSpot = nil
     pathlabPending = false
     pathlabPendingAt = 0
+end
+
+local function forgetZugZug()
+    zugzugSpot = nil
+    zugzugPending = false
+    zugzugPendingAt = 0
 end
 
 local function pendingTimedOut()
@@ -538,7 +580,85 @@ local function releasePathLab()
     forgetPathlab()
 end
 
+local function zugzugPendingTimedOut()
+    if not zugzugPending or zugzugPendingAt <= 0 or not GetTime then
+        return false
+    end
+    return (GetTime() - zugzugPendingAt) >= PENDING_SECONDS
+end
+
+local function leadingZugZug()
+    if not zugzugSpot and not zugzugPending then
+        return false
+    end
+    local api = zugzugApi()
+    if zugzugPending then
+        if zugzugPendingTimedOut() then
+            forgetZugZug()
+            return false
+        end
+        if api and zugzugHasStops(api) then
+            zugzugPending = false
+            zugzugPendingAt = 0
+        end
+        return true
+    end
+    if not api then
+        forgetZugZug()
+        return false
+    end
+    if zugzugHasStops(api) then
+        return true
+    end
+    -- ZugZugGo has StopRemoved callbacks, but a vanished chain is treated as
+    -- the player putting the goal away, same as PathLab's HasRoute.
+    forgetZugZug()
+    tellCleared()
+    return false
+end
+
+local function navigateZugZug(stops)
+    local api = zugzugApi()
+    if not api then
+        return nil
+    end
+    local list = JustLevelPath.Destinations(stops)
+    if #list == 0 then
+        return false
+    end
+    -- SetStops takes { { map, x, y, title = ".." }, ... }. OneStep already
+    -- limited the list to the closest stop.
+    local dest = list[1]
+    local title = dest.name
+    if type(title) ~= "string" or title == "" then
+        title = nil
+    end
+    local point = { dest.mapID, dest.x, dest.y, title = title, from = "JustLevel" }
+    local ok, result = pcall(api.SetStops, api, { point })
+    if not ok or type(result) ~= "table" or not result[1] then
+        return false
+    end
+    zugzugSpot = { mapID = dest.mapID, x = dest.x, y = dest.y }
+    zugzugPending = true
+    zugzugPendingAt = GetTime and GetTime() or 0
+    return true
+end
+
+local function releaseZugZug()
+    if not zugzugSpot and not zugzugPending then
+        return
+    end
+    local api = zugzugApi()
+    if api then
+        pcall(api.ClearStops, api)
+    end
+    forgetZugZug()
+end
+
 function JustLevelPath.Leading()
+    if zugzugSpot or zugzugPending then
+        return leadingZugZug()
+    end
     if pathlabSpot or pathlabPending then
         return leadingPathLab()
     end
@@ -573,6 +693,9 @@ function JustLevelPath.Navigate(id, stops)
     local kind = JustLevelPath.Normalize(id)
     if kind == "pathlab" then
         return navigatePathLab(stops)
+    end
+    if kind == "zugzuggo" then
+        return navigateZugZug(stops)
     end
     if kind ~= "easyfind" then
         return nil
@@ -609,6 +732,10 @@ function JustLevelPath.Release(id)
     local kind = id and JustLevelPath.Normalize(id) or nil
     if kind == "pathlab" then
         releasePathLab()
+        return
+    end
+    if kind == "zugzuggo" then
+        releaseZugZug()
         return
     end
     if kind and kind ~= "easyfind" then
