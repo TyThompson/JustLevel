@@ -3815,30 +3815,69 @@ local function installQuestAuto(auto)
         return settings
     end
 
-    function auto.restoreAcceptButton()
-        acceptGateRetry = 0
-        if not QuestFrameAcceptButton then
+    local function dialogueUiLoaded()
+        if _G.DUIQuestFrame then
+            return true
+        end
+        if C_AddOns and type(C_AddOns.IsAddOnLoaded) == "function" then
+            local ok, loaded = pcall(C_AddOns.IsAddOnLoaded, "DialogueUI")
+            if ok and loaded then
+                return true
+            end
+        end
+        if type(IsAddOnLoaded) == "function" then
+            local ok, loaded = pcall(IsAddOnLoaded, "DialogueUI")
+            if ok and loaded then
+                return true
+            end
+        end
+        return false
+    end
+
+    local function dialogueAcceptButton()
+        local frame = _G.DUIQuestFrame
+        return frame and frame.AcceptButton or nil
+    end
+
+    local function setAcceptButtonState(button, enable, text)
+        if type(button) ~= "table" then
             return
         end
-        if QuestFrameAcceptButton.Enable then
-            QuestFrameAcceptButton:Enable()
+        if enable then
+            if button.Enable then
+                button:Enable()
+            end
+        elseif button.Disable then
+            button:Disable()
         end
-        if QuestFrameAcceptButton.SetText then
-            local label = type(ACCEPT) == "string" and ACCEPT or "Accept"
-            QuestFrameAcceptButton:SetText(label)
+        if text and button.SetText then
+            button:SetText(text)
         end
     end
 
+    function auto.restoreAcceptButton()
+        acceptGateRetry = 0
+        local label = type(ACCEPT) == "string" and ACCEPT or "Accept"
+        setAcceptButtonState(QuestFrameAcceptButton, true, label)
+        -- DialogueUI owns DUIQuestFrame; leave its Accept label alone and
+        -- only re-enable so a prior out-of-range gate does not stick.
+        setAcceptButtonState(dialogueAcceptButton(), true, nil)
+    end
+
     local function disableAcceptButton()
-        if not QuestFrameAcceptButton then
-            return
-        end
-        if QuestFrameAcceptButton.Disable then
-            QuestFrameAcceptButton:Disable()
-        end
-        if QuestFrameAcceptButton.SetText then
-            QuestFrameAcceptButton:SetText("Out of range")
-        end
+        setAcceptButtonState(QuestFrameAcceptButton, false, "Out of range")
+        setAcceptButtonState(dialogueAcceptButton(), false, "Out of range")
+    end
+
+    -- DialogueUI replaces QuestFrame and finishes ShowUI after QUEST_DETAIL.
+    -- A zero-delay accept often runs before GetQuestID / the DUI accept button
+    -- exist (Verog 851 manual accept with DialogueUI loaded).
+    function auto.detailDelay()
+        return dialogueUiLoaded() and 0.05 or 0
+    end
+
+    function auto.dialogueUiLoaded()
+        return dialogueUiLoaded()
     end
 
     local function allowOpenQuestAccept()
@@ -4000,6 +4039,30 @@ local function installQuestAuto(auto)
         end)
     end
 
+    local dialogueUiHooked = false
+    function auto.hookDialogueUi(onDetail)
+        if dialogueUiHooked or type(onDetail) ~= "function" then
+            return
+        end
+        local frame = _G.DUIQuestFrame
+        if type(frame) ~= "table" or type(frame.HookScript) ~= "function" then
+            return
+        end
+        dialogueUiHooked = true
+        frame:HookScript("OnShow", function()
+            if not JustLevelDB or not JustLevelDB.autoGrab then
+                return
+            end
+            -- DialogueUI shows after QUEST_DETAIL; re-run accept once the
+            -- frame (and GetQuestID) are ready.
+            if C_Timer and C_Timer.After then
+                C_Timer.After(0.05, onDetail)
+            else
+                onDetail()
+            end
+        end)
+    end
+
     function auto.routeStillBuilding()
         if type(JustLevel.meta) == "table" and JustLevel.meta.routing then
             return true
@@ -4133,10 +4196,17 @@ local function considerAutomation(event)
         if grabOn and not handsOff then
             local questId, title, questLevel = openQuestIdentity()
             local key = offerKey({ questId = questId, title = title })
-            key = key and ("detail:" .. key)
+            key = key and ("detail:" .. key) or "detail:pending"
             local detail = { questId = questId, title = title, questLevel = questLevel }
-            if key and not actionTried[key] then
-                if questIsWanted(questId, title, grab, questLevel) then
+            if not actionTried[key] then
+                -- DialogueUI often opens before GetQuestID / title are filled.
+                if (not questId or questId <= 0) and (type(title) ~= "string" or title == "") then
+                    if not retryWhenReady(key, function()
+                        considerAutomation("QUEST_DETAIL")
+                    end) then
+                        noteAutoGrabSkip(detail, "quest identity not ready")
+                    end
+                elseif questIsWanted(questId, title, grab, questLevel) then
                     local allowed = stillAllowGrab(detail, rawAllowGrab)
                     if allowed then
                         actionTried[key] = true
@@ -4152,10 +4222,14 @@ local function considerAutomation(event)
                             refuseGrab(detail, key, "levels not ready")
                         end
                     end
-                elseif questAuto.routeStillBuilding() then
-                    retryWhenReady(key, function()
+                elseif questAuto.routeStillBuilding() or questAuto.dialogueUiLoaded() then
+                    -- Route may still be scoring, or DialogueUI showed detail
+                    -- before RecommendedLists saw the pickup (Verog 851).
+                    if not retryWhenReady(key, function()
                         considerAutomation("QUEST_DETAIL")
-                    end)
+                    end) then
+                        noteAutoGrabSkip(detail, "not on grab list")
+                    end
                 end
             end
         end
@@ -4267,12 +4341,16 @@ local function flushHeldStarters()
 end
 
 local function considerAutomationSoon(event)
-    -- Defer gossip and detail one frame so GetQuestID / difficulty / QuestieDB
-    -- are populated. Marking a not-ready skip as tried left the first open
-    -- after /reload stuck until the player closed and reopened.
+    -- Defer gossip and detail so GetQuestID / difficulty / QuestieDB are
+    -- populated. DialogueUI replaces QuestFrame and needs a short extra delay
+    -- after QUEST_DETAIL before AcceptQuest sticks (Verog 851).
     if event == "GOSSIP_SHOW" or event == "QUEST_GREETING" or event == "QUEST_DETAIL" then
         if C_Timer and C_Timer.After then
-            C_Timer.After(0, function()
+            local delay = 0
+            if event == "QUEST_DETAIL" and questAuto.detailDelay then
+                delay = questAuto.detailDelay() or 0
+            end
+            C_Timer.After(delay, function()
                 considerAutomation(event)
             end)
             return
@@ -4534,6 +4612,12 @@ frame:SetScript("OnEvent", function(_, event, arg1)
                 JustLevelEasyFind.Register()
             end
             JustLevel.Refresh()
+        elseif arg1 == "DialogueUI" then
+            -- DialogueUI may load after JustLevel; re-hook Accept + OnShow.
+            questAuto.hookAcceptQuestGate()
+            questAuto.hookDialogueUi(function()
+                considerAutomation("QUEST_DETAIL")
+            end)
         end
         return
     end
@@ -4558,9 +4642,15 @@ frame:SetScript("OnEvent", function(_, event, arg1)
             restoreGuideViews()
             warmLoadGuide()
             questAuto.hookAcceptQuestGate()
+            questAuto.hookDialogueUi(function()
+                considerAutomation("QUEST_DETAIL")
+            end)
         end
         hookQuestie()
         questAuto.hookAcceptQuestGate()
+        questAuto.hookDialogueUi(function()
+            considerAutomation("QUEST_DETAIL")
+        end)
         if JustLevelProfessions.Invalidate then
             JustLevelProfessions.Invalidate()
         end
