@@ -8961,14 +8961,19 @@ do
             return JustLevelPath.Normalize(db.pathing)
         end, function(value)
             local nextId = JustLevelPath.Normalize(value)
-            local same = JustLevelPath.Normalize(db.pathing) == nextId
-            db.pathing = nextId
-            JustLevelPath.SyncArrow(db)
+            local changed = true
+            if JustLevel and JustLevel.SetPathing then
+                changed = JustLevel.SetPathing(nextId) and true or false
+            else
+                changed = JustLevelPath.Normalize(db.pathing) ~= nextId
+                db.pathing = nextId
+                JustLevelPath.SyncArrow(db)
+            end
             playCheck(true)
             if JustLevelArrow and JustLevelArrow.Refresh then
                 JustLevelArrow.Refresh()
             end
-            if same or not onChanged then
+            if not changed or not onChanged then
                 return
             end
             onChanged()

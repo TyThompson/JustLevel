@@ -763,3 +763,36 @@ function JustLevelPath.Release(id)
     end
     forgetGps()
 end
+
+-- Drop this provider's live waypoint when leaving it for another Route
+-- choice. Unlike Release, ownership checks are skipped so a stuck pin goes.
+-- Built-in and Shortest Path Forever are cleared by the caller.
+function JustLevelPath.Clear(id)
+    local kind = JustLevelPath.Normalize(id)
+    if kind == "pathlab" then
+        local api = pathlabApi()
+        if api then
+            pcall(api.ClearGoal)
+        end
+        forgetPathlab()
+        return
+    end
+    if kind == "zugzuggo" then
+        local api = zugzugApi()
+        if api then
+            pcall(api.ClearStops, api)
+        end
+        forgetZugZug()
+        return
+    end
+    if kind ~= "easyfind" then
+        return
+    end
+    local api = easyApi()
+    if api and hasAction(api, "clear") then
+        dropping = true
+        callAction(api, "clear")
+        dropping = false
+    end
+    forgetGps()
+end
