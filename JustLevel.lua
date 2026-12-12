@@ -3584,6 +3584,7 @@ end
 local function greetingOffers(which)
     local countFn = which == "active" and GetNumActiveQuests or GetNumAvailableQuests
     local titleFn = which == "active" and GetActiveTitle or GetAvailableTitle
+    local levelFn = which == "active" and GetActiveLevel or GetAvailableLevel
     if type(countFn) ~= "function" or type(titleFn) ~= "function" then
         return {}
     end
@@ -3592,7 +3593,14 @@ local function greetingOffers(which)
     local list = {}
     for i = 1, count do
         local titleOk, title = pcall(titleFn, i)
-        list[i] = { index = i, title = titleOk and title or nil }
+        local questLevel
+        if type(levelFn) == "function" then
+            local levelOk, level = pcall(levelFn, i)
+            if levelOk then
+                questLevel = tonumber(level)
+            end
+        end
+        list[i] = { index = i, title = titleOk and title or nil, questLevel = questLevel }
     end
     return list
 end
@@ -3624,7 +3632,7 @@ local function selectOffer(which, api, row)
 end
 
 local function openQuestIdentity()
-    local id, title
+    local id, title, questLevel
     if type(GetQuestID) == "function" then
         local ok, value = pcall(GetQuestID)
         if ok and type(value) == "number" and value > 0 then
@@ -3643,7 +3651,13 @@ local function openQuestIdentity()
             title = value
         end
     end
-    return id, title
+    if id and C_QuestLog and type(C_QuestLog.GetQuestDifficultyLevel) == "function" then
+        local ok, value = pcall(C_QuestLog.GetQuestDifficultyLevel, id)
+        if ok then
+            questLevel = JustLevelFilter.QuestLevel(value)
+        end
+    end
+    return id, title, questLevel
 end
 
 local function questIsWanted(questId, title, wanted, questLevel)
@@ -3749,11 +3763,11 @@ local function considerAutomation(event)
             end
         end
     elseif event == "QUEST_DETAIL" and grabOn and not handsOff then
-        local questId, title = openQuestIdentity()
+        local questId, title, questLevel = openQuestIdentity()
         local key = offerKey({ questId = questId, title = title })
         key = key and ("detail:" .. key)
-        local detail = { questId = questId, title = title }
-        if key and not actionTried[key] and questIsWanted(questId, title, grab)
+        local detail = { questId = questId, title = title, questLevel = questLevel }
+        if key and not actionTried[key] and questIsWanted(questId, title, grab, questLevel)
             and stillAllowGrab(detail, allowGrab) and type(AcceptQuest) == "function" then
             actionTried[key] = true
             pcall(AcceptQuest)

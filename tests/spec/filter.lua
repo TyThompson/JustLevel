@@ -55,16 +55,29 @@ do
     local eliteStep = { questId = 6481, kind = "pickup", title = "Earthen Arise", questLevel = -20 }
     local grabElite = JustLevelFilter.RecommendedLists({ eliteStep }, 17, 2, 2)
     check("auto-grab drops a negative elite level outside the window", #grabElite == 0)
+    local lowStep = { questId = 7, kind = "pickup", title = "Kobold Camp Cleanup", questLevel = 14 }
+    local grabLow = JustLevelFilter.RecommendedLists({ lowStep }, 17, 2, 2)
+    check("auto-grab drops a below-window pickup", #grabLow == 0)
+    local missingLevel = { questId = 7, kind = "pickup", title = "Kobold Camp Cleanup" }
+    check("auto-grab drops a pickup with no quest level", #JustLevelFilter.RecommendedLists({ missingLevel }, 17, 2, 2) == 0)
     local gossip = JustLevelFilter.GossipQuests({
         { questID = 6481, title = "Earthen Arise", questLevel = 20 },
     })
     check("gossip keeps the client quest level", gossip[1] and gossip[1].questLevel == 20 and gossip[1].questId == 6481)
+    local classicLow = JustLevelFilter.GossipQuests("Kobold Camp Cleanup", 14, false, false, false, false)
+    check("classic gossip keeps a below-window quest level", classicLow[1] and classicLow[1].questLevel == 14)
     local picked = JustLevelFilter.PickOffered(
         { { index = 1, title = "Earthen Arise", questLevel = 20 } },
         { { questId = 6481, title = "Earthen Arise", questLevel = 18 } }
     )
     check("pick-offered fills quest id and keeps client level",
         picked and picked.questId == 6481 and picked.questLevel == 20)
+    local pickedLow = JustLevelFilter.PickOffered(
+        { { index = 1, title = "Kobold Camp Cleanup", questLevel = 14 } },
+        { { questId = 7, title = "Kobold Camp Cleanup", questLevel = 16 } }
+    )
+    check("pick-offered prefers the gossip level when below the route step",
+        pickedLow and pickedLow.questId == 7 and pickedLow.questLevel == 14)
 end
 
 do
