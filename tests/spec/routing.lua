@@ -514,6 +514,71 @@ check("a debug report names the slice and the route", report == table.concat({
 check("a debug report version line matches the helper",
     JustLevelFilter.DebugVersionLine("1.0.6") == "Version: 1.0.6"
     and string.find(report, JustLevelFilter.DebugVersionLine("1.0.6"), 1, true) == string.find(report, "Version: 1.0.6", 1, true))
+check("a route step dump names yards and continent",
+    JustLevelFilter.RouteDebugStepLine({
+        title = "Keeper of the Flame",
+        kind = "pickup",
+        questId = 104,
+        map = 1436,
+        x = 0.30,
+        y = 0.86,
+        continent = 0,
+        yards = 13500,
+        hopSeconds = 800.5,
+        inLog = false,
+    }, 1) == "1. | Keeper of the Flame | pickup | quest 104 | map 1436 at 30.0%, 86.0% | continent 0 | yards 13500 | hop 800.5s")
+check("a quest log dump names level and ready",
+    JustLevelFilter.RouteDebugLogLine({
+        questId = 443,
+        title = "Rot Hide Ichor",
+        level = 14,
+        ready = true,
+    }) == "443 | Rot Hide Ichor | level 14 | ready")
+local routeDump = JustLevelFilter.RouteDebugReport({
+    version = "1.0.65",
+    playerLevel = 16,
+    faction = "Horde",
+    class = "WARRIOR",
+    race = "Orc",
+    map = "Tirisfal Glades (map 1420 at 60.0%, 50.0%)",
+    continent = 0,
+    world = "1700.0, 500.0",
+    route = "Leveling",
+    scoreFar = "yes",
+    contextSwitchYards = 0,
+    pathing = "builtin",
+    clicked = "1. | Keeper of the Flame | pickup | quest 104",
+    flight = "Fly to Grom'gol | from Undercity | 13:20",
+    front = "Keeper of the Flame, pickup, quest 104",
+    search = "finished",
+    bestCost = 900.5,
+    filled = 56,
+    fillCount = 56,
+    nodes = 8,
+    log = { "443 | Rot Hide Ichor | level 14" },
+    steps = { "1. | Keeper of the Flame | pickup | quest 104 | yards 13500" },
+})
+check("a route debug dump names the player and quest log",
+    string.find(routeDump, "JustLevel route debug", 1, true) == 1
+    and string.find(routeDump, "Version: 1.0.65", 1, true) ~= nil
+    and string.find(routeDump, "Faction: Horde", 1, true) ~= nil
+    and string.find(routeDump, "Quest log:", 1, true) ~= nil
+    and string.find(routeDump, "443 | Rot Hide Ichor | level 14", 1, true) ~= nil
+    and string.find(routeDump, "Fly to Grom'gol | from Undercity | 13:20", 1, true) ~= nil
+    and string.find(routeDump, "Score far: yes", 1, true) ~= nil)
+local mainRoute = io.open("JustLevel.lua", "r")
+local mainRouteText = mainRoute:read("*a")
+mainRoute:close()
+check("right-click debug opens a route dump",
+    mainRouteText:find("function JustLevel.OpenRouteDebugDump", 1, true) ~= nil
+    and mainRouteText:find("JustLevelFilter.RouteDebugReport", 1, true) ~= nil)
+local uiRoute = io.open("JustLevelUI.lua", "r")
+local uiRouteText = uiRoute:read("*a")
+uiRoute:close()
+check("the quest menu offers debug while timing is on",
+    uiRouteText:find("JustLevelDB and JustLevelDB.debug and true or false", 1, true) ~= nil
+    and uiRouteText:find('label == "Debug"', 1, true) ~= nil
+    and uiRouteText:find("JustLevel.OpenRouteDebugDump(step)", 1, true) ~= nil)
 JustLevelFilter.ResetSliceLoad()
 JustLevelFilter.BeginTickWork()
 JustLevelFilter.NoteTickWork("getAllIds", 1)

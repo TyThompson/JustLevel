@@ -7346,7 +7346,8 @@ openQuestMenu = function(step, anchor)
         step.skipped and true or false,
         JustLevelFilter.WowheadUrl("quest", questId, step.title) ~= nil,
         JustLevelFilter.RouteStop(step, false, true) ~= nil,
-        navigating and true or false
+        navigating and true or false,
+        JustLevelDB and JustLevelDB.debug and true or false
     )
     if #options == 0 then
         hideQuestMenu()
@@ -7409,6 +7410,13 @@ openQuestMenu = function(step, anchor)
                     end
                     if JustLevel and JustLevel.Retarget then
                         JustLevel.Retarget()
+                    end
+                end
+            elseif label == "Debug" then
+                button.label:SetTextColor(1, 0.95, 0.8)
+                button.run = function()
+                    if JustLevel and JustLevel.OpenRouteDebugDump then
+                        JustLevel.OpenRouteDebugDump(step)
                     end
                 end
             else
@@ -9142,7 +9150,7 @@ do
         local hintUnder, sectionUnder, CHECK_NUDGE, placeCheck = kit.hintUnder, kit.sectionUnder, kit.CHECK_NUDGE, kit.placeCheck
         local debugLabel = sectionUnder(fadeHint, "Debug")
         local timing = placeCheck(debugLabel, "Recalculation timing", "debug", -4, CHECK_NUDGE, true)
-        hintUnder(timing, "Each score prints its name and the worst time for each section (checking pickups, routing, and so on). Click [copy] for the route and the timing. /jl debug copy opens the latest report after that line scrolls away. Off until you turn it on here. /jl debug toggles the same switch.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
+        hintUnder(timing, "Each score prints its name and the worst time for each section (checking pickups, routing, and so on). Click [copy] for the route and the timing. /jl debug copy opens the latest report after that line scrolls away. With this on, right-click a route suggestion and choose Debug for a quest-log and route dump. Off until you turn it on here. /jl debug toggles the same switch.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
     end
 
     function JustLevelUI.BuildOptions()
