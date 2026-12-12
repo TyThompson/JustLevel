@@ -336,8 +336,55 @@ check("a roost across the zone is not the flight card",
     JustLevelFlights.Hop({ map = 1453, continent = 0, wx = -7840.6, wy = 489.7 }, { westfallStep }, knownRoosts, "Alliance", "WARRIOR") == nil)
 check("an unlearned network has no flight card",
     JustLevelFlights.Hop(atStormwind, { westfallStep }, emptyFlights, "Alliance", "WARRIOR") == nil)
+check("a Ready fly needs the destination roost learned",
+    JustLevelFlights.Hop(atStormwind, { westfallStep }, { ids = { [2] = true }, names = {} }, "Alliance", "WARRIOR") == nil)
 check("Stormwind to Sentinel Hill takes 1:18",
     flyWestfall and flyWestfall.seconds == 78 and flyWestfall.clock == "01:18")
+
+-- Stale known bits must not become Ready fly-tos: world-map pins and an open
+-- taxi map both refuse undiscovered / DISTANT roosts.
+JustLevelFlights.ForgetMapHydration()
+local staleTaxi = C_TaxiMap
+C_TaxiMap = {
+    GetTaxiNodesForMap = function(map)
+        if map == 1436 then
+            return {
+                { nodeID = 4, name = "Sentinel Hill, Westfall", isUndiscovered = true },
+            }
+        end
+        if map == 1453 then
+            return {
+                { nodeID = 2, name = "Stormwind, Elwynn", isUndiscovered = false },
+            }
+        end
+        return {}
+    end,
+}
+JustLevelFlights.HydrateKnown()
+check("an undiscovered map pin is not a Ready fly destination",
+    JustLevelFlights.PinUndiscovered(4)
+    and not JustLevelFlights.CanFlyTo({ ids = { [2] = true, [4] = true }, names = {} }, 4, "Sentinel Hill, Westfall")
+    and JustLevelFlights.Hop(atStormwind, { westfallStep }, { ids = { [2] = true, [4] = true }, names = {} }, "Alliance", "WARRIOR") == nil)
+C_TaxiMap = {
+    GetAllTaxiNodes = function()
+        return {
+            { nodeID = 2, slotIndex = 1, name = "Stormwind, Elwynn", state = 0 },
+            { nodeID = 4, slotIndex = 2, name = "Sentinel Hill, Westfall", state = 2 },
+            { nodeID = 5, slotIndex = 3, name = "Lakeshire, Redridge", state = 1 },
+        }
+    end,
+}
+GetTaxiMapID = function()
+    return 1453
+end
+local openSkipsDistant = JustLevelFlights.Hop(
+    atStormwind, { lakeshireStep }, { ids = { [2] = true, [4] = true, [5] = true }, names = {} }, "Alliance", "WARRIOR"
+)
+check("an open taxi map does not Ready-fly a DISTANT roost",
+    openSkipsDistant and openSkipsDistant.destId == 5 and openSkipsDistant.title == "Fly to Lakeshire")
+GetTaxiMapID = nil
+C_TaxiMap = staleTaxi
+JustLevelFlights.ForgetMapHydration()
 
 JustLevelFlights.Note(flyWestfall)
 local noted = JustLevelFlights.Noted()

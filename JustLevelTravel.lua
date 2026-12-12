@@ -284,6 +284,7 @@ local function usableNodes(faction, class, known)
     if type(known) ~= "table" then
         return {}
     end
+    local canFly = JustLevelFlights.CanFlyTo or JustLevelFlights.Known
     local className = type(class) == "string" and class:upper() or nil
     local list = {}
     local nodes = JustLevelFlights.Nodes()
@@ -291,7 +292,7 @@ local function usableNodes(faction, class, known)
         local node = nodes[i]
         local classOk = not node.class or node.class == className
         local factionOk = node.faction == "Both" or node.faction == faction
-        if classOk and factionOk and JustLevelFlights.Known(known, node.id, node.name) then
+        if classOk and factionOk and canFly(known, node.id, node.name) then
             list[#list + 1] = node
         end
     end
