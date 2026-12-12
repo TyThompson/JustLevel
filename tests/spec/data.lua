@@ -1190,12 +1190,12 @@ function checkDungeonPathPickups()
     -- dungeon pickups may still auto-grab outside that window.
     check("auto-grab allows a checked dungeon pickup outside the level window",
         JustLevelData.AllowAutoGrab(scarletPickup, baseGrab))
-    local worldPickup = { questId = 7, kind = "pickup", title = "Kobold Camp Cleanup", questLevel = 99 }
+    local worldPickup = { questId = 7, kind = "pickup", title = "Kobold Camp Cleanup", questLevel = 32 }
     baseGrab.levelsBelow = 10
     baseGrab.levelsAbove = 10
     baseGrab.hidePvp = true
     -- questInfo for 7 is not PvP in this fixture; a tagged pvp row still gates.
-    -- Step level is ignored; QuestieDB level 32 is inside 34±10.
+    -- QuestieDB and gossip level are both 32, inside 34±10.
     check("auto-grab allows an ordinary world pickup", JustLevelData.AllowAutoGrab(worldPickup, baseGrab))
 
     local elitePickup = {
@@ -1228,8 +1228,8 @@ function checkDungeonPathPickups()
     check("auto-grab allows a QuestieDB elite when avoid elite is off",
         JustLevelData.AllowAutoGrab(elitePickup, baseGrab))
 
-    -- Level 17 ±2 is 15–19. QuestieDB alone decides the window; gossip/step
-    -- and client difficulty must not override it.
+    -- Level 17 ±2 is 15–19. QuestieDB and any known gossip/client level must
+    -- all sit in the window (Centaur Bracers: DB can disagree with log level).
     baseGrab.playerLevel = 17
     baseGrab.levelsBelow = 2
     baseGrab.levelsAbove = 2
@@ -1244,13 +1244,25 @@ function checkDungeonPathPickups()
         return 17
     end
     JustLevelData.Invalidate()
-    check("auto-grab ignores client difficulty when QuestieDB is below the window",
+    check("auto-grab still refuses when QuestieDB is below even if client is in window",
         not JustLevelData.AllowAutoGrab(gossipHigh, baseGrab))
     C_QuestLog.GetQuestDifficultyLevel = previousDifficulty
     quests[7].level = 16
     JustLevelData.Invalidate()
     check("auto-grab allows an in-window QuestieDB pickup at 17±2",
-        JustLevelData.AllowAutoGrab({ questId = 7, kind = "pickup", title = "Kobold Camp Cleanup", questLevel = 1 }, baseGrab))
+        JustLevelData.AllowAutoGrab({ questId = 7, kind = "pickup", title = "Kobold Camp Cleanup", questLevel = 16 }, baseGrab))
+    check("auto-grab refuses when gossip level is below the window",
+        not JustLevelData.AllowAutoGrab({ questId = 7, kind = "pickup", title = "Kobold Camp Cleanup", questLevel = 14 }, baseGrab))
+    C_QuestLog.GetQuestDifficultyLevel = function()
+        return 14
+    end
+    JustLevelData.Invalidate()
+    check("auto-grab refuses when client difficulty is below the window",
+        not JustLevelData.AllowAutoGrab({ questId = 7, kind = "pickup", title = "Kobold Camp Cleanup", questLevel = 16 }, baseGrab))
+    C_QuestLog.GetQuestDifficultyLevel = previousDifficulty
+    JustLevelData.Invalidate()
+    check("QuestieQuestLevel reads the absolute QuestieDB level",
+        JustLevelData.QuestieQuestLevel(7) == 16)
     quests[7].level = 0
     quests[7].requiredLevel = 0
     JustLevelData.Invalidate()
