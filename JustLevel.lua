@@ -3318,7 +3318,7 @@ addSlash({ "grab", "complete" }, function(rest, command)
     if command == "grab" then
         say(JustLevelDB.autoGrab and "Recommended pickups are accepted when their window opens. A quest item in your bags is used first. Ctrl, Shift, or Alt leaves the accept for you." or "Recommended pickups wait for you.")
     else
-        say(JustLevelDB.autoComplete and "Recommended turn-ins complete when their window opens. Ctrl, Shift, or Alt leaves the complete for you." or "Recommended turn-ins wait for you.")
+        say(JustLevelDB.autoComplete and "Turn-ins complete when their window opens. Ctrl, Shift, or Alt leaves the complete for you." or "Turn-ins wait for you.")
     end
 end)
 
@@ -4161,7 +4161,10 @@ local function considerAutomation(event)
             available = gossipOffers("available")
         end
         if completeOn and not handsOff then
-            local picked = JustLevelFilter.PickOffered(untriedOffers(active), complete)
+            -- Prefer route-ready turn-ins, then any active offer. Pickup filters
+            -- (AllowAutoGrab / IncludeQuest / QuestTypeHidden) must not block
+            -- completing a quest already in the log.
+            local picked = JustLevelFilter.PickCompleteOffer(untriedOffers(active), complete)
             if picked then
                 selectOffer("active", api, picked)
                 automating = false
@@ -4242,7 +4245,9 @@ local function considerAutomation(event)
             local ok, value = pcall(IsQuestCompletable)
             ready = ok and value and true or false
         end
-        if key and not actionTried[key] and ready and questIsWanted(questId, title, complete) and type(CompleteQuest) == "function" then
+        -- Turn-in ignores route pickup filters; the open dialog is enough.
+        if key and not actionTried[key] and ready and JustLevelFilter.AllowAutoComplete(questId, title)
+            and type(CompleteQuest) == "function" then
             actionTried[key] = true
             pcall(CompleteQuest)
         end
@@ -4250,7 +4255,8 @@ local function considerAutomation(event)
         local questId, title = openQuestIdentity()
         local key = offerKey({ questId = questId, title = title })
         key = key and ("reward:" .. key)
-        if key and not actionTried[key] and questIsWanted(questId, title, complete) and type(GetQuestReward) == "function" then
+        if key and not actionTried[key] and JustLevelFilter.AllowAutoComplete(questId, title)
+            and type(GetQuestReward) == "function" then
             local count = 0
             if type(GetNumQuestChoices) == "function" then
                 local ok, value = pcall(GetNumQuestChoices)
