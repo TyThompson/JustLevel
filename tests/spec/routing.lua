@@ -690,6 +690,11 @@ check("closest place counts off-map Yards in tick work",
     filterText:find('JustLevelFilter.NoteTickWork("yards", 1)', 1, true) ~= nil
     and filterText:find('add("yards", work.yards)', 1, true) ~= nil
     and JustLevelFilter.CLOSEST_YARDS_CAP == 2)
+check("closest place ticks after noting and batches candidates under the slice cap",
+    filterText:find("JustLevelFilter.CLOSEST_CANDIDATES_CAP = 32", 1, true) ~= nil
+    and filterText:find("Same pattern as giverStep: note, then tick so SLICE_CLOSEST_CAP", 1, true) ~= nil
+    and filterText:find("Re-note so SliceLoadOver trips after ResetSliceLoad", 1, true) ~= nil
+    and JustLevelFilter.CLOSEST_CANDIDATES_CAP == 32)
 local openAt = debugText:find("function JustLevel.OpenDebugDump(id)", 1, true)
 local openEnd = openAt and debugText:find("\nend\n\n-- The chat link", openAt, true)
 local openBody = openAt and openEnd and debugText:sub(openAt, openEnd)

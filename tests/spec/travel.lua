@@ -882,6 +882,10 @@ local function checkPublishYield()
         dataText:find("parentPool", 1, true) ~= nil
         and dataText:find("JustLevelFilter.MapLine(originMap)", 1, true) ~= nil
         and dataText:find("nested keeps such as Bandarion Keep", 1, true) ~= nil)
+    check("choosePlace classifies map relation before IsDungeonZone on far pins",
+        dataText:find("Local pins win without decoding the rest of the world as outdoor", 1, true) ~= nil
+        and dataText:find("Copper 1.0.68 Parts and", 1, true) ~= nil
+        and dataText:find("far[#far + 1] = place", 1, true) ~= nil)
     check("spawn prefer uses the zone map line",
         dataText:find("prefer = JustLevelFilter.MapLine(originMap)", 1, true) ~= nil
         and dataText:find("Bandarion Keep and other nested micros", 1, true) ~= nil)
@@ -900,8 +904,35 @@ local function checkPublishYield()
             local pick = JustLevelFilter.ClosestPlace(places, { map = 1420, x = 0.21, y = 0.21 }, function()
                 order[#order + 1] = "tick"
             end)
-            -- One tick before the scan, then one before each candidate.
-            return #order == #places + 1 and order[1] == "tick" and pick and pick.x == 0.2
+            -- Opening tick, tick after noting the call, then one before each candidate.
+            return #order == #places + 2 and order[1] == "tick" and pick and pick.x == 0.2
+        end)())
+    check("closest place batches long pools so the closest cap can yield mid-call",
+        JustLevelFilter.CLOSEST_CANDIDATES_CAP == 32
+        and (function()
+            local ticks = 0
+            local yields = 0
+            local previousCap = JustLevelFilter.CLOSEST_CANDIDATES_CAP
+            JustLevelFilter.CLOSEST_CANDIDATES_CAP = 2
+            JustLevelFilter.ResetSliceLoad()
+            JustLevelFilter.BeginTickWork()
+            local places = {}
+            for i = 1, 5 do
+                places[i] = { map = 1420, x = 0.1 * i, y = 0.2 }
+            end
+            -- Mimic the scan tick: yield when the closest slice cap is hit.
+            JustLevelFilter.ClosestPlace(places, { map = 1420, x = 0.21, y = 0.21 }, function()
+                ticks = ticks + 1
+                if JustLevelFilter.SliceLoadOver() then
+                    yields = yields + 1
+                    JustLevelFilter.ResetSliceLoad()
+                end
+            end)
+            local closest = JustLevelFilter.tickWork.closest
+            JustLevelFilter.EndTickWork()
+            JustLevelFilter.CLOSEST_CANDIDATES_CAP = previousCap
+            -- Opening note + one re-note after each batch of 2 among 5 candidates.
+            return yields >= 2 and closest >= 3 and ticks >= 5 + 2
         end)())
     check("closest place keeps same-map pins in map space",
         (function()
@@ -955,8 +986,8 @@ local function checkPublishYield()
             local yards = JustLevelFilter.tickWork.yards
             JustLevelFilter.EndTickWork()
             JustLevelTravel.Yards = previous
-            -- Opening tick + before each of 3 candidates + after each of 2 Yards.
-            return ticks == 1 + #places + JustLevelFilter.CLOSEST_YARDS_CAP
+            -- Opening tick + after noting + before each of 3 candidates + after each of 2 Yards.
+            return ticks == 2 + #places + JustLevelFilter.CLOSEST_YARDS_CAP
                 and yards == JustLevelFilter.CLOSEST_YARDS_CAP
         end)())
     check("a finished score yields while preparing camps", mainText:find('"preparing camps"', 1, true) ~= nil)

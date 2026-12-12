@@ -925,10 +925,17 @@ end
 -- measured with Travel.Yards when a local pin exists (comparable scores only).
 -- City maps such as Undercity, and nested keeps such as Bandarion Keep, then
 -- prefer the zone line (MapLine) before the world pool.
+-- Map relation is classified before IsDungeonZone. Copper 1.0.68 Parts and
+-- Pieces billed ClosestPlace×1 at 17.2 ms under "reading the quest log" after
+-- a cached multi-NPC expand paid dungeon checks across every world pin; local
+-- outdoor pins must win without that walk, and far pins are dungeon-filtered
+-- only when no same-map or zone-line pool exists.
 local function choosePlace(places, origin, onStep)
+    places = places or {}
     local outdoor = {}
     local sameMap = {}
     local parentPool = {}
+    local far = {}
     local originMap = origin and origin.map
     local near = originMap and JustLevelFilter.MapLine and JustLevelFilter.MapLine(originMap) or nil
     for i = 1, #places do
@@ -936,17 +943,41 @@ local function choosePlace(places, origin, onStep)
             onStep()
         end
         local place = places[i]
-        if not areaIsDungeon(place.areaId) then
-            outdoor[#outdoor + 1] = place
+        if type(place) == "table" then
             if originMap and place.map == originMap then
-                sameMap[#sameMap + 1] = place
+                if not areaIsDungeon(place.areaId) then
+                    outdoor[#outdoor + 1] = place
+                    sameMap[#sameMap + 1] = place
+                end
             elseif near and near[place.map] then
-                parentPool[#parentPool + 1] = place
+                if not areaIsDungeon(place.areaId) then
+                    outdoor[#outdoor + 1] = place
+                    parentPool[#parentPool + 1] = place
+                end
             elseif near and JustLevelFilter.MapParent then
                 local parent = JustLevelFilter.MapParent(place.map)
                 if parent and near[parent] then
-                    parentPool[#parentPool + 1] = place
+                    if not areaIsDungeon(place.areaId) then
+                        outdoor[#outdoor + 1] = place
+                        parentPool[#parentPool + 1] = place
+                    end
+                else
+                    far[#far + 1] = place
                 end
+            else
+                far[#far + 1] = place
+            end
+        end
+    end
+    -- Local pins win without decoding the rest of the world as outdoor.
+    if #sameMap == 0 and #parentPool == 0 and #far > 0 then
+        for i = 1, #far do
+            if type(onStep) == "function" then
+                onStep()
+            end
+            local place = far[i]
+            if not areaIsDungeon(place.areaId) then
+                outdoor[#outdoor + 1] = place
             end
         end
     end
