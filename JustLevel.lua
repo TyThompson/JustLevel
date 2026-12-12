@@ -3631,8 +3631,11 @@ local function openQuestIdentity()
     return id, title
 end
 
-local function questIsWanted(questId, title, wanted)
-    return JustLevelFilter.PickOffered({ { questId = questId, title = title, index = 1 } }, wanted) ~= nil
+local function questIsWanted(questId, title, wanted, questLevel)
+    return JustLevelFilter.PickOffered(
+        { { questId = questId, title = title, questLevel = questLevel, index = 1 } },
+        wanted
+    ) ~= nil
 end
 
 -- A held Ctrl, Shift, or Alt skips accept and complete.
@@ -3647,6 +3650,22 @@ local function questModifierHeld()
         return true
     end
     return false
+end
+
+-- Re-run AllowAutoGrab on the offered/detail row so gossip client level and
+-- Forever's IsEliteQuest cannot diverge from the route step's stored level.
+local function stillAllowGrab(row, allowGrab)
+    if type(allowGrab) ~= "function" then
+        return true
+    end
+    if type(row) ~= "table" then
+        return false
+    end
+    return allowGrab({
+        questId = row.questId,
+        title = row.title,
+        questLevel = row.questLevel,
+    }) and true or false
 end
 
 local function considerAutomation(event)
@@ -3710,7 +3729,7 @@ local function considerAutomation(event)
         end
         if grabOn and not handsOff then
             local picked = JustLevelFilter.PickOffered(untriedOffers(available), grab)
-            if picked then
+            if picked and stillAllowGrab(picked, allowGrab) then
                 selectOffer("available", api, picked)
             end
         end
@@ -3718,7 +3737,9 @@ local function considerAutomation(event)
         local questId, title = openQuestIdentity()
         local key = offerKey({ questId = questId, title = title })
         key = key and ("detail:" .. key)
-        if key and not actionTried[key] and questIsWanted(questId, title, grab) and type(AcceptQuest) == "function" then
+        local detail = { questId = questId, title = title }
+        if key and not actionTried[key] and questIsWanted(questId, title, grab)
+            and stillAllowGrab(detail, allowGrab) and type(AcceptQuest) == "function" then
             actionTried[key] = true
             pcall(AcceptQuest)
         end

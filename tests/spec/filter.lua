@@ -47,6 +47,25 @@ check("world elite is not hidden when the toggle is off", not JustLevelFilter.Qu
     { level = -20 },
     { hideElite = false, guide = "dynamic" }
 ))
+check("client elite mark hides on the dynamic route", JustLevelFilter.QuestTypeHidden(
+    { level = 20, elite = true },
+    { hideElite = true, guide = "dynamic" }
+))
+do
+    local eliteStep = { questId = 6481, kind = "pickup", title = "Earthen Arise", questLevel = -20 }
+    local grabElite = JustLevelFilter.RecommendedLists({ eliteStep }, 17, 2, 2)
+    check("auto-grab drops a negative elite level outside the window", #grabElite == 0)
+    local gossip = JustLevelFilter.GossipQuests({
+        { questID = 6481, title = "Earthen Arise", questLevel = 20 },
+    })
+    check("gossip keeps the client quest level", gossip[1] and gossip[1].questLevel == 20 and gossip[1].questId == 6481)
+    local picked = JustLevelFilter.PickOffered(
+        { { index = 1, title = "Earthen Arise", questLevel = 20 } },
+        { { questId = 6481, title = "Earthen Arise", questLevel = 18 } }
+    )
+    check("pick-offered fills quest id and keeps client level",
+        picked and picked.questId == 6481 and picked.questLevel == 20)
+end
 
 do
 local function accept(facts, ctx)

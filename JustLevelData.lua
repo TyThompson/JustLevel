@@ -598,8 +598,32 @@ local function logFacts(questId)
     return logFactCache[questId]
 end
 
--- True when Questie stored a negative level, the client tagged it Elite, or
--- the quest log level is negative. Cached until the next refresh.
+-- Forever's client mark for an elite quest. Used for the "+" on gossip and
+-- quest titles; Questie negative levels alone miss some Forever elites.
+local function clientEliteQuest(questId)
+    if not (C_QuestLog and type(C_QuestLog.IsEliteQuest) == "function") then
+        return false
+    end
+    local ok, value = pcall(C_QuestLog.IsEliteQuest, questId)
+    return ok and value and true or false
+end
+
+-- Client quest level from the gossip / detail frame APIs. Prefer this over a
+-- missing or required-level fallback when auto-grab decides the window.
+local function clientQuestLevel(questId)
+    if not (C_QuestLog and type(C_QuestLog.GetQuestDifficultyLevel) == "function") then
+        return nil
+    end
+    local ok, value = pcall(C_QuestLog.GetQuestDifficultyLevel, questId)
+    if not ok then
+        return nil
+    end
+    return JustLevelFilter.QuestLevel(value)
+end
+
+-- True when Questie stored a negative level, the client tagged it Elite,
+-- Forever's IsEliteQuest says so, or the quest log level is negative.
+-- Cached until the next refresh.
 function JustLevelData.IsQuestElite(questId)
     questId = tonumber(questId) or 0
     if questId <= 0 then
@@ -614,7 +638,7 @@ function JustLevelData.IsQuestElite(questId)
     local logged = logFacts(questId)
     local result = JustLevelFilter.IsElite({
         tagName = (type(tagName) == "string" and tagName ~= "" and tagName) or (logged and logged.tagName),
-        elite = elite == true or (logged and logged.elite == true) or false,
+        elite = elite == true or (logged and logged.elite == true) or clientEliteQuest(questId) or false,
         level = quest and call(quest.questLevel, questId),
         logLevel = logged and logged.level,
     })
@@ -1873,6 +1897,9 @@ local function questInfo(questId, name)
     if logged and logged.elite then
         elite = true
     end
+    if not elite and clientEliteQuest(questId) then
+        elite = true
+    end
     local group = logged and tonumber(logged.suggestedGroup) or nil
     if not group then
         group = suggestedGroupSize(questId)
@@ -2833,12 +2860,18 @@ function JustLevelData.AllowAutoGrab(step, settings)
         return false
     end
 
-    local level = tonumber(step.questLevel)
-    if type(level) ~= "number" or level <= 0 then
-        level = JustLevelFilter.QuestLevel(
-            call(quest.questLevel, questId),
-            call(quest.requiredLevel, questId)
-        ) or playerLevel
+    -- Absolute Questie elite levels, then the client's difficulty level.
+    -- Never treat a negative elite level as "missing" and fall back to the
+    -- player level (that always sits inside the window). Unknown levels fail
+    -- closed so auto-grab cannot take an out-of-window elite by accident.
+    local level = JustLevelFilter.QuestLevel(
+        step.questLevel,
+        call(quest.questLevel, questId),
+        call(quest.requiredLevel, questId)
+    )
+    level = JustLevelFilter.QuestLevel(clientQuestLevel(questId), level)
+    if not level then
+        return false
     end
     if not JustLevelFilter.IncludeQuest(false, level, playerLevel, settings.levelsBelow, settings.levelsAbove) then
         return false

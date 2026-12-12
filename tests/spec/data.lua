@@ -1183,6 +1183,54 @@ function checkDungeonPathPickups()
     -- questInfo for 7 is not PvP in this fixture; a tagged pvp row still gates.
     check("auto-grab allows an ordinary world pickup", JustLevelData.AllowAutoGrab(worldPickup, baseGrab))
 
+    local elitePickup = {
+        questId = 6481,
+        kind = "pickup",
+        title = "Earthen Arise",
+        questLevel = -20,
+    }
+    baseGrab.playerLevel = 17
+    baseGrab.levelsBelow = 2
+    baseGrab.levelsAbove = 2
+    baseGrab.hideElite = true
+    baseGrab.hidePvp = false
+    check("auto-grab refuses a negative elite level outside the window",
+        not JustLevelData.AllowAutoGrab(elitePickup, baseGrab))
+    elitePickup.questLevel = 18
+    local previousElite = C_QuestLog.IsEliteQuest
+    local previousDifficulty = C_QuestLog.GetQuestDifficultyLevel
+    C_QuestLog.IsEliteQuest = function(id)
+        return id == 6481
+    end
+    C_QuestLog.GetQuestDifficultyLevel = function(id)
+        if id == 6481 then
+            return 20
+        end
+        return nil
+    end
+    JustLevelData.Invalidate()
+    check("auto-grab refuses a client elite outside the level window",
+        not JustLevelData.AllowAutoGrab(elitePickup, baseGrab))
+    C_QuestLog.GetQuestDifficultyLevel = function()
+        return nil
+    end
+    JustLevelData.Invalidate()
+    check("auto-grab refuses a Forever IsEliteQuest mark with avoid elite on",
+        not JustLevelData.AllowAutoGrab(elitePickup, baseGrab))
+    baseGrab.hideElite = false
+    baseGrab.levelsBelow = 10
+    baseGrab.levelsAbove = 10
+    JustLevelData.Invalidate()
+    check("auto-grab allows a client elite when avoid elite is off",
+        JustLevelData.AllowAutoGrab(elitePickup, baseGrab))
+    C_QuestLog.IsEliteQuest = previousElite
+    C_QuestLog.GetQuestDifficultyLevel = previousDifficulty
+    JustLevelData.Invalidate()
+    baseGrab.hideElite = false
+    baseGrab.playerLevel = 34
+    baseGrab.levelsBelow = 10
+    baseGrab.levelsAbove = 10
+
     local attunePickup = {
         questId = 7848,
         kind = "pickup",
