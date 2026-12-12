@@ -1889,8 +1889,9 @@ local function playerMapPosition()
     return map, x, y, pos
 end
 
--- Right-click Debug on a route card. Captures level, quest log, scored steps,
--- and the flight hop so a bad ranking (Westfall over Barrens) can be replayed.
+-- Right-click Debug on a route card. Captures level, quest filters, quest log,
+-- scored steps, and the flight hop so a bad ranking or unexpected auto-grab
+-- (level window / avoid / instances) can be replayed.
 function JustLevel.OpenRouteDebugDump(clicked)
     if not (JustLevelDB and JustLevelDB.debug) then
         return
@@ -2036,6 +2037,16 @@ function JustLevel.OpenRouteDebugDump(clicked)
             or (type(meta) == "table" and meta.scoredFar)) and "yes" or "no",
         contextSwitchYards = JustLevelDB and JustLevelDB.contextSwitchYards or 0,
         pathing = JustLevelDB and JustLevelDB.pathing or nil,
+        levelsBelow = JustLevelDB and JustLevelDB.levelsBelow,
+        levelsAbove = JustLevelDB and JustLevelDB.levelsAbove,
+        hideEscorts = JustLevelDB and JustLevelDB.hideEscorts and true or false,
+        hideRepeatable = JustLevelDB and JustLevelDB.hideRepeatable and true or false,
+        hidePvp = JustLevelDB and JustLevelDB.hidePvp and true or false,
+        hideElite = JustLevelDB and JustLevelDB.hideElite and true or false,
+        autoGrab = JustLevelDB and JustLevelDB.autoGrab and true or false,
+        autoComplete = JustLevelDB and JustLevelDB.autoComplete and true or false,
+        instancePickups = JustLevelDB and JustLevelDB.instancePickups,
+        attunePickups = JustLevelDB and JustLevelDB.attunePickups,
         clicked = JustLevelFilter.RouteDebugStepLine(clicked) or JustLevelFilter.DebugFront(clicked),
         flight = flight,
         front = JustLevelFilter.DebugFront(front),

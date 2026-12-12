@@ -547,6 +547,16 @@ local routeDump = JustLevelFilter.RouteDebugReport({
     scoreFar = "yes",
     contextSwitchYards = 0,
     pathing = "builtin",
+    levelsBelow = 4,
+    levelsAbove = 2,
+    hideEscorts = false,
+    hideRepeatable = true,
+    hidePvp = true,
+    hideElite = true,
+    autoGrab = true,
+    autoComplete = false,
+    instancePickups = { sm = true },
+    attunePickups = {},
     clicked = "1. | Keeper of the Flame | pickup | quest 104",
     flight = "Fly to Grom'gol | from Undercity | 13:20",
     front = "Keeper of the Flame, pickup, quest 104",
@@ -566,6 +576,28 @@ check("a route debug dump names the player and quest log",
     and string.find(routeDump, "443 | Rot Hide Ichor | level 14", 1, true) ~= nil
     and string.find(routeDump, "Fly to Grom'gol | from Undercity | 13:20", 1, true) ~= nil
     and string.find(routeDump, "Score far: yes", 1, true) ~= nil)
+check("a route debug dump names the quest filters",
+    string.find(routeDump, "Level filter: -4 / +2 (window 12–18)", 1, true) ~= nil
+    and string.find(routeDump, "Avoid: repeatable, pvp, elite", 1, true) ~= nil
+    and string.find(routeDump, "Auto-grab: yes", 1, true) ~= nil
+    and string.find(routeDump, "Auto-complete: no", 1, true) ~= nil
+    and string.find(routeDump, "Instances: sm", 1, true) ~= nil
+    and string.find(routeDump, "Attunes: none", 1, true) ~= nil)
+local filterLines = JustLevelFilter.RouteDebugFilterLines({
+    playerLevel = 17,
+    levelsBelow = 2,
+    levelsAbove = 2,
+    hideElite = false,
+    autoGrab = false,
+    instancePickups = true,
+    attunePickups = { onyxia = true },
+})
+check("route debug filters compute a ±2 window",
+    filterLines[1] == "Level filter: -2 / +2 (window 15–19)")
+check("route debug filters list every instance when all are on",
+    filterLines[5] == "Instances: all")
+check("route debug filters list checked attunes",
+    filterLines[6] == "Attunes: onyxia")
 local mainRoute = io.open("JustLevel.lua", "r")
 local mainRouteText = mainRoute:read("*a")
 mainRoute:close()
