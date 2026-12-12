@@ -289,6 +289,19 @@ local oneStop = JustLevelPath.Destinations({
     { map = 12, x = 0.1, y = 0.2, title = "Turn in", kind = "turnin", questID = 9 },
 })
 check("a single EasyFind stop arrives quietly", #oneStop == 1 and oneStop[1].quietArrival == true and oneStop[1].questMark == "turnin")
+local flyPin = JustLevelPath.Destinations({
+    {
+        map = 1453, x = 0.71, y = 0.73, title = "Fly to Sentinel Hill",
+        kind = "talk", source = "flight", quietArrival = true,
+        npcName = "Dungar Longdrink",
+    },
+})
+check("a Ready fly EasyFind pin keeps the land-roost name",
+    #flyPin == 1 and flyPin[1].name == "Fly to Sentinel Hill"
+    and flyPin[1].step == "Fly to Sentinel Hill"
+    and flyPin[1].npcName == "Dungar Longdrink")
+check("a Ready fly EasyFind pin always arrives quietly",
+    flyPin[1].quietArrival == true and flyPin[1].mapID == 1453)
 
 local cleared = 0
 JustLevelPath.OnCleared(function()
