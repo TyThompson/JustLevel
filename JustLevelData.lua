@@ -2357,13 +2357,23 @@ local function pickupUsable(step, origin)
     return true
 end
 
+-- Lower is fleshed first (top 16 world pickups). World yards beat a flat
+-- "other map = 10" tie that preferred low quest ids such as Westfall Grayson
+-- over Silverpine and Barrens from Tirisfal.
 local function rankHop(origin, step)
+    if JustLevelTravel and JustLevelTravel.RankYards then
+        return JustLevelTravel.RankYards(origin, step)
+    end
+    local yards = yardsApart(origin, step)
+    if type(yards) == "number" then
+        return yards
+    end
     if step and step.map and origin and origin.map and step.map == origin.map and step.x and origin.x then
         local dx = origin.x - step.x
         local dy = (origin.y or 0) - (step.y or 0)
-        return math.sqrt(dx * dx + dy * dy)
+        return math.sqrt(dx * dx + dy * dy) * 600
     end
-    return 10
+    return 1e9
 end
 
 -- Start, each objective we can place, and the turn-in. Indoor objectives stay

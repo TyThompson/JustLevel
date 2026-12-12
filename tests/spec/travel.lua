@@ -218,6 +218,153 @@ function checkTravel()
     check("the boat back is not the same ride", back == 90 + 20 + JustLevelTravel.LOAD_SECONDS and back ~= over)
     local hordeBoat = JustLevelTravel.Seconds(east, west, { speed = 7, faction = "Horde" })
     check("the other faction waits on its own boat", hordeBoat == JustLevelTravel.CROSS_SECONDS)
+    check("a continent gap is a zeppelin-scale guess", JustLevelTravel.CROSS_SECONDS == 600)
+    -- Brill / Tirisfal: local Silverpine, open Barrens, and far Westfall.
+    -- Flat rankHop=10 used to flesh Grayson (low quest id) ahead of both.
+    local brill = { map = 1420, x = 0.60, y = 0.52, wx = 1800, wy = 1600, continent = 0 }
+    local silverpine = { map = 1421, x = 0.43, y = 0.41, wx = 1200, wy = 1400, continent = 0 }
+    local westfallPin = { map = 1436, x = 0.30, y = 0.86, wx = -10628.9, wy = 1036.7, continent = 0 }
+    local barrens = { map = 1413, x = 0.52, y = 0.30, wx = -441.8, wy = -2596.1, continent = 1 }
+    local localYards = JustLevelTravel.RankYards(brill, silverpine)
+    local westYards = JustLevelTravel.RankYards(brill, westfallPin)
+    local barrenYards = JustLevelTravel.RankYards(brill, barrens)
+    check("rank yards prefer Silverpine over Westfall from Tirisfal",
+        localYards and westYards and localYards < westYards)
+    check("rank yards prefer Barrens over Westfall when EasyFind has no boat",
+        barrenYards and westYards and barrenYards < westYards)
+    check("rank yards prefer local Silverpine over the Barrens hop",
+        localYards and barrenYards and localYards < barrenYards)
+    EasyFind = previousFind
+    local toBarrens = JustLevelTravel.Seconds(brill, barrens, { speed = 7, faction = "Horde" })
+    local toWestfall = JustLevelTravel.Seconds(brill, westfallPin, {
+        speed = 7,
+        faction = "Horde",
+        known = { ids = { [11] = true, [20] = true }, names = {} },
+    })
+    -- Without a zeppelin edge, CROSS_SECONDS must still beat a long EK flight
+    -- or CapScore keeps Westfall and never fleshes Barrens into a winning hop.
+    check("a Barrens continent hop beats a long Eastern Kingdoms flight",
+        toBarrens == JustLevelTravel.CROSS_SECONDS
+        and type(toWestfall) == "number"
+        and toBarrens < toWestfall)
+    -- CapScore only sorts when the pool is over the stop budget; PlanRoute
+    -- always beam-searches. Brill with Grayson first in the list must still
+    -- start on Silverpine, and Barrens must beat Westfall when local is gone.
+    local brillHere = brill
+    -- Rank pins on a line so local work is cheapest end-to-end, not only as
+    -- a first hop that ties Barrens when every dest cost ignores `from`.
+    local function brillRank(place)
+        if not place or not place.map then
+            return 2400
+        end
+        if place.map == 1420 then
+            return 0
+        end
+        if place.map == 1421 then
+            return 140
+        end
+        if place.map == 1413 then
+            return JustLevelTravel.CROSS_SECONDS
+        end
+        if place.map == 1436 then
+            return 800
+        end
+        return 2400
+    end
+    local function brillTravel(from, to)
+        local a = brillRank(from)
+        local b = brillRank(to)
+        if a > b then
+            return a - b
+        end
+        return b - a
+    end
+    local silverQuest = {
+        questId = 443,
+        start = { questId = 443, kind = "pickup", map = 1421, x = 0.43, y = 0.41, continent = 0 },
+    }
+    local barrenQuest = {
+        questId = 844,
+        start = { questId = 844, kind = "pickup", map = 1413, x = 0.52, y = 0.30, continent = 1 },
+    }
+    local graysonQuest = {
+        questId = 104,
+        start = { questId = 104, kind = "pickup", map = 1436, x = 0.30, y = 0.86, continent = 0 },
+    }
+    local brillPath = JustLevelFilter.PlanRoute(
+        { graysonQuest, barrenQuest, silverQuest },
+        brillHere,
+        brillTravel
+    )
+    check("the scored path starts on local Silverpine not Westfall",
+        brillPath[1] and brillPath[1].questId == 443 and brillPath[1].map == 1421)
+    local farPath = JustLevelFilter.PlanRoute(
+        { graysonQuest, barrenQuest },
+        brillHere,
+        brillTravel
+    )
+    check("the scored path prefers Barrens over the Westfall hop",
+        farPath[1] and farPath[1].questId == 844 and farPath[1].map == 1413)
+    -- Seven local fillers fill 7 of 8 CapScore stops; Barrens (600) fits the
+    -- last slot and Westfall (800) is dropped.
+    local filler = {}
+    for i = 1, 7 do
+        filler[i] = {
+            questId = 900 + i,
+            start = {
+                questId = 900 + i,
+                kind = "pickup",
+                map = 1421,
+                x = 0.40 + i * 0.01,
+                y = 0.40,
+                continent = 0,
+            },
+        }
+    end
+    filler[#filler + 1] = graysonQuest
+    filler[#filler + 1] = barrenQuest
+    local capped = JustLevelFilter.CapScoreQuests(filler, brillHere, brillTravel, 8)
+    local keptGrayson, keptBarrens = false, false
+    for i = 1, #capped do
+        if capped[i].questId == 104 then
+            keptGrayson = true
+        end
+        if capped[i].questId == 844 then
+            keptBarrens = true
+        end
+    end
+    check("CapScore drops Westfall before Barrens when the budget is full",
+        keptBarrens and not keptGrayson)
+    local dataRank = io.open("JustLevelData.lua", "r")
+    local dataRankText = dataRank:read("*a")
+    dataRank:close()
+    check("pickup ranking uses travel rank yards",
+        dataRankText:find("JustLevelTravel.RankYards", 1, true) ~= nil
+        and dataRankText:find("other map = 10", 1, true) ~= nil)
+    EasyFind = {
+        _ns = {
+            GPSData = {
+                edges = {
+                    {
+                        kind = "boat",
+                        faction = "Alliance",
+                        sec = 40,
+                        wait = 20,
+                        from = { m = 9101, wx = 0, wy = 0, ci = 0 },
+                        to = { m = 9102, wx = 500, wy = 0, ci = 1 },
+                    },
+                    {
+                        kind = "boat",
+                        faction = "Alliance",
+                        sec = 90,
+                        wait = 20,
+                        from = { m = 9102, wx = 500, wy = 0, ci = 1 },
+                        to = { m = 9101, wx = 0, wy = 0, ci = 0 },
+                    },
+                },
+            },
+        },
+    }
     JustLevelFilter.ResetSliceLoad()
     JustLevelFilter.BeginTickWork()
     local hopTravel = JustLevelTravel.Prepare({ speed = 7, faction = "Alliance" })

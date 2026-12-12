@@ -11,8 +11,10 @@ JustLevelTravel.RUN_YARDS_PER_SECOND = 7
 -- Same-map hops at most this long are a walk. A flight or a boat cannot beat
 -- them, and searching every ride was the town weave that never finished.
 JustLevelTravel.SHORT_HOP_SECONDS = 45
--- No boat and no shared continent. Long enough that the route stays on this landmass.
-JustLevelTravel.CROSS_SECONDS = 4800
+-- No boat and no shared continent. A zeppelin-scale guess so open Kalimdor
+-- (Barrens from Tirisfal) still beats a long same-continent flight such as
+-- Undercity → Grom'gol for Westfall (~13 min). EasyFind edges replace this.
+JustLevelTravel.CROSS_SECONDS = 600
 -- Same-map guess when neither library nor the client can place the pin.
 JustLevelTravel.SAME_MAP_SCALE = 600
 -- Loading screen on a continent change, added once to a boat or zeppelin.
@@ -206,6 +208,41 @@ function JustLevelTravel.Yards(from, to)
     end
     local dx, dy = ax - bx, ay - by
     return math.sqrt(dx * dx + dy * dy)
+end
+
+-- Order pickup stubs into the flesh budget (top 16). Same-continent work uses
+-- measured yards. A continent gap uses CROSS_SECONDS as yards so Barrens stays
+-- ahead of a 10k+ yard Eastern Kingdoms hop when no EasyFind boat is priced.
+-- Unknown pins sort last so they do not crowd out placed work.
+function JustLevelTravel.RankYards(origin, step)
+    if type(origin) ~= "table" or type(step) ~= "table" then
+        return 1e9
+    end
+    local yards = JustLevelTravel.Yards(origin, step)
+    if type(yards) == "number" then
+        return yards
+    end
+    local _, _, ai = JustLevelTravel.World(origin)
+    local _, _, bi = JustLevelTravel.World(step)
+    if ai ~= nil and bi ~= nil and ai ~= bi then
+        local sec = tonumber(JustLevelTravel.CROSS_SECONDS) or 600
+        local speed = tonumber(JustLevelTravel.RUN_YARDS_PER_SECOND) or 7
+        if sec < 0 then
+            sec = 0
+        end
+        if speed <= 0 then
+            speed = 7
+        end
+        return sec * speed
+    end
+    if origin.map and step.map and origin.map == step.map
+        and type(origin.x) == "number" and type(step.x) == "number" then
+        local dx = origin.x - step.x
+        local dy = (origin.y or 0) - (step.y or 0)
+        local scale = tonumber(JustLevelTravel.SAME_MAP_SCALE) or 600
+        return math.sqrt(dx * dx + dy * dy) * scale
+    end
+    return 1e9
 end
 
 local function speedIsFast(speed)
