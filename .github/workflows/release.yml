@@ -25,3 +25,23 @@ jobs:
           CF_API_KEY: ${{ secrets.CF_API_KEY }}
           GITHUB_OAUTH: ${{ secrets.GITHUB_TOKEN }}
           WAGO_API_TOKEN: ${{ secrets.WAGO_API_TOKEN }}
+
+      - name: Sync CurseForge description from README
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          STRICT: "0"
+        run: bash .github/scripts/sync-curseforge-description.sh
+
+      - name: Attach README for manual CurseForge paste
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            echo "No GitHub release for $tag; skipping README attach."
+            exit 0
+          fi
+          cp README.md "JustLevel-curseforge-description.md"
+          gh release upload "$tag" "JustLevel-curseforge-description.md" --clobber
+          echo "::notice::Attached JustLevel-curseforge-description.md to release $tag for CurseForge paste if API sync failed."
