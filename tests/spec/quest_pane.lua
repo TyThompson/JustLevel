@@ -4,30 +4,33 @@ function checkQuestPane()
     local previousLog = C_QuestLog
     local previousTimer = C_Timer
     local previousClock = debugprofilestop
-    local previousDb = QuestDB
+    local ns = JustLevelNS
+    local previousLib = ns.LibQuestieDB
     JustLevelData.Invalidate()
-    QuestDB = {
-        name = function()
-            return "Boars"
-        end,
-        objectives = function()
-            return {}
-        end,
-        questLevel = function()
-            return 5
-        end,
-        requiredLevel = function()
-            return 1
-        end,
-        finishedBy = function()
-            return nil
-        end,
-        startedBy = function()
-            return nil
-        end,
-        objectivesText = function()
-            return {}
-        end,
+    ns.LibQuestieDB = {
+        Quest = {
+            name = function()
+                return "Boars"
+            end,
+            objectives = function()
+                return {}
+            end,
+            questLevel = function()
+                return 5
+            end,
+            requiredLevel = function()
+                return 1
+            end,
+            finishedBy = function()
+                return nil
+            end,
+            startedBy = function()
+                return nil
+            end,
+            objectivesText = function()
+                return {}
+            end,
+        },
     }
     local objectives = {
         [42] = {
@@ -195,7 +198,7 @@ function checkQuestPane()
     C_QuestLog = previousLog
     C_Timer = previousTimer
     debugprofilestop = previousClock
-    QuestDB = previousDb
+    ns.LibQuestieDB = previousLib
     JustLevelData.Invalidate()
 
     local function checkPortraitCache()
@@ -254,8 +257,8 @@ checkQuestPane()
 
 function checkHatefuryHorns()
     local previousLog = C_QuestLog
-    local previousQuest = QuestDB
-    local previousLib = LibQuestieDB
+    local ns = JustLevelNS
+    local previousLib = ns.LibQuestieDB
     JustLevelData.Invalidate()
     local names = {
         [4670] = "Hatefury Rogue",
@@ -274,7 +277,7 @@ function checkHatefuryHorns()
     for id = 4670, 4675 do
         spawns[id] = { [405] = { { 70 + (id - 4670), 20 } } }
     end
-    LibQuestieDB = {
+    ns.LibQuestieDB = {
         Quest = {
             name = function(id)
                 if id == 1458 then
@@ -334,7 +337,6 @@ function checkHatefuryHorns()
             end,
         },
     }
-    QuestDB = nil
     local objectives = {}
     local logRows = {
         { questID = 1458, title = "Reagents for Reclaimers Inc.", isHeader = false, level = 33, isComplete = 0 },
@@ -397,8 +399,7 @@ function checkHatefuryHorns()
     check("finished claws leave the horn satyrs", #hornOnly == 1 and named(hornOnly[1], "Hatefury Hellcaller") and named(hornOnly[1], "Hatefury Betrayer") and not named(hornOnly[1], "Hatefury Trickster"))
 
     C_QuestLog = previousLog
-    QuestDB = previousQuest
-    LibQuestieDB = previousLib
+    ns.LibQuestieDB = previousLib
     JustLevelData.Invalidate()
 end
 checkHatefuryHorns()
