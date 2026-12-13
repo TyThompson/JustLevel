@@ -415,4 +415,33 @@ do
     check("opening the quest menu shows its mark", ui:find("card.showMenuMark(anchor)", 1, true) ~= nil)
     check("closing the quest menu clears the right mark", ui:find("card.menuMarkRight", 1, true) ~= nil
         and ui:find("mark = card.menuMarkRight", 1, true) ~= nil)
+    check("left-click opens the quest log on a held quest", ui:find("card.openQuestInLog(step.questId)", 1, true) ~= nil)
+    check("classic Forever opens QuestLogFrame with SetSelection",
+        ui:find("ShowUIPanel(QuestLogFrame)", 1, true) ~= nil
+        and ui:find("QuestLog_SetSelection(classic)", 1, true) ~= nil)
+    check("the quest log open plan prefers classic chrome",
+        ui:find("function JustLevelUI.OpenQuestLogPlan(api)", 1, true) ~= nil)
 end
+
+check("a held quest uses classic quest log chrome",
+    JustLevelUI.OpenQuestLogPlan({
+        inLog = true,
+        classicIndex = 3,
+        questLogFrame = true,
+        questLogSetSelection = true,
+    }) == "classic")
+check("combat only selects the quest",
+    JustLevelUI.OpenQuestLogPlan({
+        inLog = true,
+        combat = true,
+        classicIndex = 3,
+        questLogFrame = true,
+        questLogSetSelection = true,
+    }) == "select")
+check("Forever map details open when classic chrome is missing",
+    JustLevelUI.OpenQuestLogPlan({
+        inLog = true,
+        showQuestDetails = true,
+    }) == "details")
+check("a quest not in the log stays closed",
+    JustLevelUI.OpenQuestLogPlan({ inLog = false, questLogFrame = true }) == "none")
