@@ -21,7 +21,7 @@ do
         else
             for j = 1, #ids do
                 local guide = JustLevelGuides.ById(ids[j])
-                if guide.id ~= ids[j] or guide.group ~= "Attune" or not guide.attune then
+                if guide.id ~= ids[j] or guide.group ~= "Attunements" or not guide.attune then
                     attuneFilesOk = false
                 end
             end

@@ -865,7 +865,7 @@ local function groupRank(name)
     if name == "Keys" then
         return 94
     end
-    if name == "Attune" then
+    if name == "Attunements" then
         return 95
     end
     if name == "Completed" then

@@ -353,7 +353,7 @@ local function checkProfessionFolders()
                 iconCount = iconCount + 1
                 seenIcon[icon] = true
             end
-        elseif guide.group ~= "Extra" and guide.group ~= "Attune" and guide.group ~= "Keys" and guide.icon then
+        elseif guide.group ~= "Extra" and guide.group ~= "Attunements" and guide.group ~= "Keys" and guide.icon then
             iconsOk = false
         end
     end

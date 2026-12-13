@@ -115,6 +115,23 @@ slashCalls = {}
 firstAid.control.press()
 check("First Aid opens its guide id", slashCalls[1] == "prof-first-aid")
 
+local function hasKeyword(row, needle)
+    if not row or type(row.keywords) ~= "table" then
+        return false
+    end
+    for i = 1, #row.keywords do
+        if row.keywords[i] == needle then
+            return true
+        end
+    end
+    return false
+end
+
+local onyxiaGuide = firstNamed("Onyxia")
+local moltenFilter = namedWith("Molten Core", "Attunement")
+check("Onyxia guide indexes Attunements", hasKeyword(onyxiaGuide, "attunements"))
+check("Molten Core filter indexes Attunements", hasKeyword(moltenFilter, "attunements"))
+
 local jlOptions = firstNamed("/jl options")
 check("/jl options path says open filters", jlOptions and jlOptions.path:find("filters", 1, true) ~= nil)
 slashCalls = {}

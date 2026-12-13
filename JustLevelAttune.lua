@@ -53,7 +53,7 @@ function JustLevelAttune.Define(guide)
     if type(guide) ~= "table" or type(guide.id) ~= "string" or guide.id == "" then
         error("JustLevel attune guide is missing an id")
     end
-    guide.group = "Attune"
+    guide.group = "Attunements"
     guide.attune = true
     JustLevelGuides.LIST[#JustLevelGuides.LIST + 1] = guide
 end

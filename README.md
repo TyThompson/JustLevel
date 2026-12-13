@@ -77,7 +77,7 @@ Holds toys and the quest chains for bags of 14 slots or more.
 - Drop keys finish once the item is in your bags. Quest keys finish when the chain is turned in.
 - `/jl shadowforge`, `/jl ubrs`, and `/jl scholo key` open them.
 
-### Attune
+### Attunements
 
 - Raid attunement chains.
 - Onyxia runs through the Drakefire Amulet for your faction.
@@ -100,7 +100,7 @@ Holds toys and the quest chains for bags of 14 slots or more.
 ### Completed
 
 - Lists a chain once its quests are turned in, and a profession once its skill cap is 300.
-- That guide leaves Extra, its class, Keys, Attune, or Professions.
+- That guide leaves Extra, its class, Keys, Attunements, or Professions.
 - Every guide card names its section on the right, so a finished guide still shows where it came from.
 
 ## Options and filters
