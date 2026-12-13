@@ -790,13 +790,15 @@ check("auto-grab waits for DialogueUI detail and retries pending identity",
     and mainRouteText:find('key = key and ("detail:" .. key) or "detail:pending"', 1, true) ~= nil
     and mainRouteText:find("questAuto.dialogueUiLoaded()", 1, true) ~= nil
     and mainRouteText:find('arg1 == "DialogueUI"', 1, true) ~= nil)
-check("auto-grab gates the Accept button and abandons out-of-window accepts",
-    mainRouteText:find("questAuto.applyAcceptGate", 1, true) ~= nil
-    and mainRouteText:find("disableAcceptButton", 1, true) ~= nil
-    and mainRouteText:find("questAuto.maybeAbandonBlockedAccept", 1, true) ~= nil
-    and mainRouteText:find("questAuto.hookAcceptQuestGate", 1, true) ~= nil
-    and mainRouteText:find('setAcceptButtonState(QuestFrameAcceptButton, false, "Out of range")', 1, true) ~= nil
-    and mainRouteText:find("dialogueAcceptButton()", 1, true) ~= nil)
+check("filters gate auto-grab only — no Accept disable or auto-abandon",
+    mainRouteText:find("questAuto.applyAcceptGate", 1, true) == nil
+    and mainRouteText:find("disableAcceptButton", 1, true) == nil
+    and mainRouteText:find("questAuto.maybeAbandonBlockedAccept", 1, true) == nil
+    and mainRouteText:find("questAuto.hookAcceptQuestGate", 1, true) == nil
+    and mainRouteText:find('setAcceptButtonState(QuestFrameAcceptButton, false, "Out of range")', 1, true) == nil
+    and mainRouteText:find("Dropped quest", 1, true) == nil
+    and mainRouteText:find("rawAllowGrab", 1, true) ~= nil
+    and mainRouteText:find("JustLevelData.AllowAutoGrab", 1, true) ~= nil)
 local uiRoute = io.open("JustLevelUI.lua", "r")
 local uiRouteText = uiRoute:read("*a")
 uiRoute:close()
