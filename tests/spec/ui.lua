@@ -416,13 +416,30 @@ do
     check("closing the quest menu clears the right mark", ui:find("card.menuMarkRight", 1, true) ~= nil
         and ui:find("mark = card.menuMarkRight", 1, true) ~= nil)
     check("left-click opens the quest log on a held quest", ui:find("card.openQuestInLog(step.questId)", 1, true) ~= nil)
-    check("classic Forever opens QuestLogFrame with SetSelection",
+    check("quest rows are buttons so pane drag does not eat left-click",
+        ui:find('CreateFrame("Button", nil, questContent or pane, "BackdropTemplate")', 1, true) ~= nil
+        and ui:find('row:RegisterForClicks("LeftButtonUp", "RightButtonUp")', 1, true) ~= nil)
+    check("Forever opens quest details the way the tracker does",
+        ui:find("pcall(QuestMapFrame_OpenToQuestDetails, questId)", 1, true) ~= nil)
+    check("classic leftover still has QuestLogFrame with SetSelection",
         ui:find("ShowUIPanel(QuestLogFrame)", 1, true) ~= nil
         and ui:find("QuestLog_SetSelection(classic)", 1, true) ~= nil)
-    check("the quest log open plan prefers classic chrome",
-        ui:find("function JustLevelUI.OpenQuestLogPlan(api)", 1, true) ~= nil)
+    check("the quest log open plan prefers Forever map details",
+        ui:find("function JustLevelUI.OpenQuestLogPlan(api)", 1, true) ~= nil
+        and ui:find('if api.openToQuestDetails then', 1, true) ~= nil)
+    check("held-quest check uses IsOnQuest before log indexes",
+        ui:find("function card.questIsHeld(questId)", 1, true) ~= nil
+        and ui:find("C_QuestLog.IsOnQuest", 1, true) ~= nil)
 end
 
+check("Forever opens the map quest details",
+    JustLevelUI.OpenQuestLogPlan({
+        inLog = true,
+        openToQuestDetails = true,
+        classicIndex = 3,
+        questLogFrame = true,
+        questLogSetSelection = true,
+    }) == "map")
 check("a held quest uses classic quest log chrome",
     JustLevelUI.OpenQuestLogPlan({
         inLog = true,
@@ -434,6 +451,7 @@ check("combat only selects the quest",
     JustLevelUI.OpenQuestLogPlan({
         inLog = true,
         combat = true,
+        openToQuestDetails = true,
         classicIndex = 3,
         questLogFrame = true,
         questLogSetSelection = true,
@@ -443,5 +461,10 @@ check("Forever map details open when classic chrome is missing",
         inLog = true,
         showQuestDetails = true,
     }) == "details")
+check("the popup details path is used without the map helper",
+    JustLevelUI.OpenQuestLogPlan({
+        inLog = true,
+        openQuestDetails = true,
+    }) == "popup")
 check("a quest not in the log stays closed",
     JustLevelUI.OpenQuestLogPlan({ inLog = false, questLogFrame = true }) == "none")
