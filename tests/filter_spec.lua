@@ -13,6 +13,7 @@ local specs = {
     "ui",
     "dungeons",
     "attune",
+    "keys",
     "objectives",
     "sections",
     "routing",

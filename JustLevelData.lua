@@ -4351,8 +4351,11 @@ local function classWho(guide)
 end
 
 local function classGuideSteps(guide, player, playerLevel, skip)
-    if guide.attune and guide.faction and type(player) == "table" and player.faction and player.faction ~= guide.faction then
+    if (guide.attune or guide.key) and guide.faction and type(player) == "table" and player.faction and player.faction ~= guide.faction then
         return {}, metaFor(guide.id, nil, "This chain is for the " .. guide.faction .. ".", playerLevel)
+    end
+    if guide.key and JustLevelGuides.HasItem and JustLevelGuides.HasItem(guide.item) then
+        return {}, metaFor(guide.id, nil, guide.name .. " is finished.", playerLevel)
     end
     if not JustLevelGuides.Matches(guide, player) then
         local note = "This chain is for " .. classWho(guide) .. "."

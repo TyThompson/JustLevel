@@ -99,6 +99,7 @@ check("a guide card names its section", JustLevelUI.GuideSection(JustLevelGuides
 check("a finished card keeps the section it came from", JustLevelUI.GuideSection(namedDone[2].guide) == "Warrior")
 check("a dungeon card names its bracket", JustLevelUI.GuideSection(JustLevelGuides.ById("rfc")) == "Dungeons 1-19")
 check("an extra card names Extra", JustLevelUI.GuideSection(JustLevelGuides.ById("knapsack")) == "Extra")
+check("a key card names Keys", JustLevelUI.GuideSection(JustLevelGuides.ById("shadowforge")) == "Keys")
 check("an attune card names Attune", JustLevelUI.GuideSection(JustLevelGuides.ById("moltencore")) == "Attune")
 check("a missing guide has no section", JustLevelUI.GuideSection(nil) == "" and JustLevelUI.GuideSection({}) == "Guides")
 check("searching the old section hides the finished quest",
@@ -161,6 +162,12 @@ check("open professions stay put", hasId(sectionIds(human, everyQuest, "Professi
 check("a dungeon guide stays in its bracket", hasId(sectionIds(human, everyQuest, "1-19"), "rfc")
     and not hasId(sectionIds(human, everyQuest, "Completed"), "rfc"))
 check("a fully finished extra list drops the section", #sectionIds(human, everyQuest, "Extra") == 0)
+check("quest key chains leave Keys when done", not hasId(sectionIds(human, everyQuest, "Keys"), "shadowforge")
+    and not hasId(sectionIds(human, everyQuest, "Keys"), "scholo-alliance")
+    and not hasId(sectionIds(human, everyQuest, "Keys"), "celebras"))
+check("drop keys stay until the item is held", hasId(sectionIds(human, everyQuest, "Keys"), "crescent-key")
+    and hasId(sectionIds(human, everyQuest, "Keys"), "key-to-the-city")
+    and hasId(sectionIds(human, everyQuest, "Keys"), "workshop-key"))
 check("finished chains leave Attune", #sectionIds(human, everyQuest, "Attune") == 0)
 check("finished class quests leave Warrior", #sectionIds(human, everyQuest, "Warrior") == 0)
 

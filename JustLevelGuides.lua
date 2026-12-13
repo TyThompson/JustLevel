@@ -1,8 +1,9 @@
 -- Named guides the leveling pane can switch to.
 -- Places are uiMapID and 0-1 coordinates, the same shape the pathing addons expect.
--- Extra guides live in Extra/. Profession guides live in Professions/. Attune guides live in Attune/.
+-- Extra guides live in Extra/. Profession guides live in Professions/.
+-- Attune guides live in Attune/. Instance key guides live in Keys/.
 -- Extra holds toys and the quest chains that award a bag of 14 slots or more.
--- Extra and Onyxia each carry the reward item's icon and item id. The list
+-- Extra, Keys, and Onyxia each carry the reward item's icon and item id. The list
 -- and the tab draw the icon; hovering it shows the item tooltip.
 -- Professions lists the ones this character has. A profession at 300 sits in Completed.
 -- The rest sit in Inactive.
@@ -710,7 +711,7 @@ local function professionBlurb(guide, player)
 end
 
 local function considerGuide(guide, needle, seen, order, buckets, player, done)
-    if guide.attune and guide.faction and type(player) == "table" and player.faction and player.faction ~= guide.faction then
+    if (guide.attune or guide.key) and guide.faction and type(player) == "table" and player.faction and player.faction ~= guide.faction then
         return
     end
     if guide.class and not JustLevelGuides.Matches(guide, player) then
@@ -860,6 +861,9 @@ local function groupRank(name)
     end
     if name == "Professions" then
         return 90
+    end
+    if name == "Keys" then
+        return 94
     end
     if name == "Attune" then
         return 95
@@ -1959,9 +1963,25 @@ function JustLevelGuides.SpellFinished(guide)
     return JustLevelGuides.KnowsSpell(reward.id)
 end
 
+-- True when the character already holds this item id (bags or bank).
+function JustLevelGuides.HasItem(itemId)
+    itemId = tonumber(itemId)
+    if not itemId or itemId <= 0 then
+        return false
+    end
+    if GetItemCount then
+        local ok, count = pcall(GetItemCount, itemId, true)
+        if ok and (tonumber(count) or 0) > 0 then
+            return true
+        end
+    end
+    return false
+end
+
 -- A chain is finished when every quest the character has to turn in is turned in.
 -- A class card is also finished when the character already knows the spell it
--- teaches. Faction splits count the side this character walks, which is the
+-- teaches. A key card finishes when the key item is already in bags or bank.
+-- Faction splits count the side this character walks, which is the
 -- same end the step list uses. done is a questId set, a function, or nil to
 -- ask the log. A profession is finished once its skill cap is 300. A dungeon
 -- is finished once its guide has cleared its quests. Guides without a fixed
@@ -1984,6 +2004,9 @@ function JustLevelGuides.IsFinished(guide, player, done)
         end
         return (tonumber(skill.maxRank) or 0) >= 300
     end
+    if guide.key and JustLevelGuides.HasItem(guide.item) then
+        return true
+    end
     if type(guide.quests) == "table" and #guide.quests > 0 then
         if JustLevelGuides.SpellFinished(guide) then
             return true
@@ -1992,12 +2015,27 @@ function JustLevelGuides.IsFinished(guide, player, done)
         for q = 1, #guide.quests do
             local group = chainIds(guide.quests[q])
             for i = 1, #group do
-                ids[#ids + 1] = group[i]
+                local questId = group[i]
+                -- Drop-only key guides use a negative sentinel. Skip it so
+                -- owning the key (above) is what finishes the card in-game.
+                if type(questId) == "number" and questId > 0 then
+                    ids[#ids + 1] = questId
+                end
             end
+        end
+        if #ids == 0 then
+            return false
         end
         local set = completionSet(done, ids)
         for q = 1, #guide.quests do
-            if not flagged(set, chainIds(guide.quests[q])) then
+            local group = chainIds(guide.quests[q])
+            local positive = {}
+            for i = 1, #group do
+                if type(group[i]) == "number" and group[i] > 0 then
+                    positive[#positive + 1] = group[i]
+                end
+            end
+            if #positive > 0 and not flagged(set, positive) then
                 return false
             end
         end
