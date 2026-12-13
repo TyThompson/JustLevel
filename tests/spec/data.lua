@@ -2,11 +2,15 @@
 
 dofile("JustLevelFlights.lua")
 dofile("JustLevelTravel.lua")
-dofile("JustLevelData.lua")
+-- Pass the addon table so JustLevelData can store GetLibQuestieDB(6) on ns.
+local ns = {}
+assert(loadfile("JustLevelData.lua"))("JustLevel", ns)
+-- Other specs that stub QuestieDB after this load (quest_pane) share this table.
+JustLevelNS = ns
 
 local function checkPlaceOf()
     JustLevelData.Invalidate()
-    LibQuestieDB = {
+    ns.LibQuestieDB = {
         Support = {
             Get = function(name)
                 if name ~= "ZoneDB" then
@@ -45,8 +49,6 @@ local function checkPlaceOf()
             end,
         },
     }
-    NpcDB = nil
-    QuestDB = nil
     QuestieLoader = nil
 
     local step = {
@@ -106,7 +108,7 @@ local function checkPlaceOf()
     check("status can aim once PlaceOf fills the first step", status.aim and status.aim.map == 1432)
 
     JustLevelData.Invalidate()
-    LibQuestieDB.Npc.spawns = function()
+    ns.LibQuestieDB.Npc.spawns = function()
         return nil
     end
     JustLevel.steps = {
@@ -125,7 +127,7 @@ local function checkPlaceOf()
 
     JustLevel = nil
     JustLevelDB = nil
-    LibQuestieDB = nil
+    ns.LibQuestieDB = nil
     ShortestPathForever = nil
 end
 checkPlaceOf()
@@ -133,7 +135,7 @@ checkPlaceOf()
 do
     JustLevelData.Invalidate()
     local lookups = {}
-    LibQuestieDB = {
+    ns.LibQuestieDB = {
         Npc = {
             IdsByName = function(name)
                 lookups[#lookups + 1] = name
@@ -147,8 +149,6 @@ do
             end,
         },
     }
-    NpcDB = nil
-    QuestDB = nil
     check("NpcIdByName finds a singular slain name", JustLevelData.NpcIdByName("Savannah Patriarch") == 3241)
     for i = #lookups, 1, -1 do
         lookups[i] = nil
@@ -157,7 +157,7 @@ do
     check("NpcIdByName tried the plural then the singular",
         lookups[1] == "Savannah Matriarchs" and lookups[2] == "Savannah Matriarch")
     check("NpcIdByName misses an unknown mob", JustLevelData.NpcIdByName("No Such Lion") == nil)
-    LibQuestieDB = nil
+    ns.LibQuestieDB = nil
     JustLevelData.Invalidate()
 end
 
@@ -395,7 +395,7 @@ function checkDungeonDrops()
         end,
     }
     local spawnReads = 0
-    LibQuestieDB = {
+    ns.LibQuestieDB = {
         Quest = {
             GetAllIds = function()
                 return { 96391, 3000, 111, 222, 4000, 7000, 96392, 8000, 7802 }
@@ -800,7 +800,7 @@ function checkDungeonDrops()
     GetInstanceInfo = nil
     C_Map = nil
     QuestieLoader = nil
-    LibQuestieDB = nil
+    ns.LibQuestieDB = nil
     JustLevelData.Invalidate()
 end
 checkDungeonDrops()
@@ -829,7 +829,7 @@ function checkScarletChain()
         local row = rows[id]
         return row and row[key]
     end
-    LibQuestieDB = {
+    ns.LibQuestieDB = {
         Quest = {
             GetAllIds = function()
                 return { 6141, 261, 1052, 1053, 91053 }
@@ -885,7 +885,7 @@ function checkScarletChain()
     check("a finished scarlet path step leaves the guide", findStep(letter, 261) == nil)
     sm.outside = savedOutside
     sm.outsideQuests = savedList
-    LibQuestieDB = nil
+    ns.LibQuestieDB = nil
     Questie = nil
     QuestieLoader = nil
     C_QuestLog = nil
@@ -909,7 +909,7 @@ function checkDungeonPathPickups()
     check("brother anton belongs to scarlet monastery",
         listed(JustLevelGuides.DungeonsForQuest(6141, 1519, nil), "sm"))
 
-    local previousLib = LibQuestieDB
+    local previousLib = ns.LibQuestieDB
     local previousQuestie = Questie
     local previousLoader = QuestieLoader
     local previousLog = C_QuestLog
@@ -972,7 +972,7 @@ function checkDungeonPathPickups()
         local row = quests[id]
         return row and row[key]
     end
-    LibQuestieDB = {
+    ns.LibQuestieDB = {
         Quest = {
             GetAllIds = function()
                 return { 6141, 261, 1052, 88001 }
@@ -1391,7 +1391,7 @@ function checkDungeonPathPickups()
     check("auto-grab still refuses an unchecked non-attune dungeon pickup",
         not JustLevelData.AllowAutoGrab(scarletPickup, baseGrab))
 
-    LibQuestieDB = previousLib
+    ns.LibQuestieDB = previousLib
     Questie = previousQuestie
     QuestieLoader = previousLoader
     C_QuestLog = previousLog

@@ -10,6 +10,14 @@
 -- A known flight or an EasyFind boat can beat the walk. The pathing addon
 -- draws the closest step. It is not asked how long the walk would take.
 
+local addonName, ns = ...
+
+if GetLibQuestieDB then
+    ns.LibQuestieDB = GetLibQuestieDB(6, addonName) -- nil if refused; QuestieDB tells the player why
+else
+    ns.LibQuestieDB = _G.LibQuestieDB -- a QuestieDB from before 1.1.12
+end
+
 JustLevelData = JustLevelData or {}
 
 -- Built guides are kept until a quest, zone, or skill change.
@@ -74,19 +82,23 @@ end
 
 
 local function dbQuest()
-    return QuestDB or (LibQuestieDB and LibQuestieDB.Quest)
+    local LibQuestieDB = ns.LibQuestieDB
+    return LibQuestieDB and LibQuestieDB.Quest
 end
 
 local function dbNpc()
-    return NpcDB or (LibQuestieDB and LibQuestieDB.Npc)
+    local LibQuestieDB = ns.LibQuestieDB
+    return LibQuestieDB and LibQuestieDB.Npc
 end
 
 local function dbItem()
-    return ItemDB or (LibQuestieDB and LibQuestieDB.Item)
+    local LibQuestieDB = ns.LibQuestieDB
+    return LibQuestieDB and LibQuestieDB.Item
 end
 
 local function dbObject()
-    return ObjectDB or (LibQuestieDB and LibQuestieDB.Object)
+    local LibQuestieDB = ns.LibQuestieDB
+    return LibQuestieDB and LibQuestieDB.Object
 end
 
 local function call(fn, id)
@@ -146,6 +158,7 @@ local function loadDataTable(value)
 end
 
 local function zonePrivate()
+    local LibQuestieDB = ns.LibQuestieDB
     if LibQuestieDB and LibQuestieDB.Support and LibQuestieDB.Support.Get then
         local ok, mod = pcall(LibQuestieDB.Support.Get, "ZoneDB")
         if ok and type(mod) == "table" and type(mod.private) == "table" then
@@ -2699,6 +2712,7 @@ local CLASS_MASK = {
 
 local function playerMasks()
     local raceMask, classMask, factionMask = 0, 0, 0
+    local LibQuestieDB = ns.LibQuestieDB
     local enum = LibQuestieDB and LibQuestieDB.Enum
     if UnitRace then
         local _, token, raceId = UnitRace("player")
