@@ -1399,7 +1399,9 @@ local MEASURED_SECONDS = {
     [2] = { [4] = 78, [5] = 113, [6] = 259, [7] = 343, [8] = 317, [12] = 116, [14] = 443, [16] = 450, [19] = 245, [43] = 508, [45] = 176, [66] = 506, [67] = 563, [71] = 157, [74] = 247, [3276] = 245 },
     [4] = { [2] = 82, [5] = 130, [6] = 331, [7] = 414, [8] = 389, [12] = 97, [19] = 185, [45] = 186, [67] = 636, [71] = 191, [74] = 282 },
     [5] = { [2] = 113, [4] = 133, [6] = 357, [7] = 441, [8] = 416, [12] = 60, [16] = 550, [19] = 228, [45] = 148, [66] = 484, [67] = 540, [71] = 61, [74] = 153, [3276] = 132 },
-    [6] = { [2] = 210, [4] = 274, [5] = 201, [7] = 128, [8] = 101, [12] = 260, [14] = 265, [16] = 253, [19] = 440, [43] = 298, [45] = 373, [66] = 294, [67] = 349, [71] = 173, [74] = 87, [3276] = 282 },
+    -- Ironforge → Lakeshire is a multi-hop (via Stormwind). InFlight Classic
+    -- timed it at 309s; 201 was shorter than Ironforge → Stormwind alone.
+    [6] = { [2] = 210, [4] = 274, [5] = 309, [7] = 128, [8] = 101, [12] = 260, [14] = 265, [16] = 253, [19] = 440, [43] = 298, [45] = 373, [66] = 294, [67] = 349, [71] = 173, [74] = 87, [3276] = 282 },
     [7] = { [2] = 261, [4] = 324, [5] = 359, [6] = 89, [8] = 163, [12] = 362, [14] = 110, [16] = 113, [19] = 490, [43] = 176, [45] = 423, [66] = 186, [67] = 324, [71] = 221, [74] = 135 },
     [8] = { [2] = 279, [4] = 342, [5] = 267, [6] = 109, [7] = 153, [12] = 380, [14] = 250, [16] = 164, [19] = 508, [43] = 234, [45] = 441, [66] = 285, [74] = 152 },
     [10] = { [11] = 112, [13] = 74, [17] = 212, [18] = 863, [20] = 782, [21] = 471, [56] = 751, [68] = 299, [70] = 556, [75] = 526, [76] = 289 },
@@ -1489,11 +1491,98 @@ local function factionOf(fromNode, toNode, faction)
     return side(fromNode) or side(toNode)
 end
 
+-- Wall-clock times this character (or any alt) timed in the air. Shared on
+-- the account SavedVariables table so a corrected hop helps every character.
+-- Faction buckets cover the dual Ratchet / Marshal roads; plain from→to
+-- covers everything else. Learned times beat the shipped MEASURED tables.
+local function learnedFlight(fromId, toId, faction)
+    local root = JustLevelDB and JustLevelDB.flightTimes
+    if type(root) ~= "table" then
+        return nil
+    end
+    if faction == "Alliance" or faction == "Horde" then
+        local side = root[faction]
+        local row = type(side) == "table" and side[fromId]
+        local seconds = row and tonumber(row[toId])
+        if seconds and seconds > 0 then
+            return seconds
+        end
+    end
+    local row = root[fromId]
+    if type(row) ~= "table" then
+        return nil
+    end
+    local seconds = tonumber(row[toId])
+    if seconds and seconds > 0 then
+        return seconds
+    end
+    return nil
+end
+
+-- True when this pair has different Alliance / Horde roads (Ratchet ↔ Refuge).
+local function factionTimed(fromId, toId)
+    local side = MEASURED_FACTION.Alliance
+    local row = side and side[fromId]
+    if row and row[toId] then
+        return true
+    end
+    side = MEASURED_FACTION.Horde
+    row = side and side[fromId]
+    return row and row[toId] and true or false
+end
+
+-- Persist a measured hop. Seconds are base taxi time (Frequent Flier already
+-- unscaled). Faction buckets are only for the dual Ratchet / Marshal roads;
+-- every other hop is a plain from→to. True when the stored value changed.
+function JustLevelFlights.RememberTime(fromId, toId, seconds, faction)
+    fromId = tonumber(fromId)
+    toId = tonumber(toId)
+    seconds = tonumber(seconds)
+    if not fromId or not toId or fromId == toId or not seconds or seconds <= 0 then
+        return false
+    end
+    seconds = math.floor(seconds + 0.5)
+    JustLevelDB = JustLevelDB or {}
+    if type(JustLevelDB.flightTimes) ~= "table" then
+        JustLevelDB.flightTimes = {}
+    end
+    local root = JustLevelDB.flightTimes
+    local bucket = root
+    if (faction == "Alliance" or faction == "Horde") and factionTimed(fromId, toId) then
+        if type(root[faction]) ~= "table" then
+            root[faction] = {}
+        end
+        bucket = root[faction]
+    end
+    local row = bucket[fromId]
+    if type(row) ~= "table" then
+        row = {}
+        bucket[fromId] = row
+    end
+    if row[toId] == seconds then
+        return false
+    end
+    row[toId] = seconds
+    return true
+end
+
+function JustLevelFlights.TimesSaved()
+    local root = JustLevelDB and JustLevelDB.flightTimes
+    if type(root) ~= "table" then
+        return {}
+    end
+    return root
+end
+
 local function measuredFlight(fromId, toId, faction)
     fromId = tonumber(fromId)
     toId = tonumber(toId)
     if not fromId or not toId or fromId == toId then
         return nil
+    end
+    local learned = learnedFlight(fromId, toId, faction)
+    if learned then
+        return learned
     end
     if faction == "Alliance" or faction == "Horde" then
         local side = MEASURED_FACTION[faction]
@@ -1944,6 +2033,8 @@ function JustLevelFlights.Takeoff(name, route)
     local points
     local timed = false
     local side = hop and hop.faction
+    local fromId = hop and tonumber(hop.departId) or nil
+    local toId = dest and tonumber(dest.id) or nil
     if hop and hop.departId and dest then
         local along = JustLevelFlights.FlightSeconds({
             id = hop.departId,
@@ -1966,6 +2057,10 @@ function JustLevelFlights.Takeoff(name, route)
     end
     if type(route) == "table" then
         local ids = routeIds(route)
+        if ids then
+            fromId = ids[1]
+            toId = ids[#ids]
+        end
         local measured = ids and measuredFlight(ids[1], ids[#ids], side)
         if measured then
             local along = JustLevelFlights.FlightSeconds(
@@ -1987,6 +2082,9 @@ function JustLevelFlights.Takeoff(name, route)
             timed = false
         end
     end
+    if not toId and hop then
+        toId = tonumber(hop.destId)
+    end
     ride = {
         title = "Fly to " .. place,
         dest = place,
@@ -1996,6 +2094,9 @@ function JustLevelFlights.Takeoff(name, route)
         timed = timed,
         points = points,
         started = (GetTime and GetTime()) or 0,
+        fromId = fromId,
+        toId = toId,
+        faction = side,
     }
     if type(points) == "table" then
         ride.verts = {}
@@ -2003,6 +2104,43 @@ function JustLevelFlights.Takeoff(name, route)
     end
     arriveAt = nil
     return ride
+end
+
+-- When the gryphon lands, compare wall-clock seconds to the estimate used for
+-- this ride. A mismatch writes the measured base time into flightTimes so the
+-- next FlightSeconds / route score uses it. Frequent Flier rides are unscaled
+-- before save. True when the cache changed.
+function JustLevelFlights.CorrectMeasured(now)
+    if type(ride) ~= "table" then
+        return false
+    end
+    local fromId = tonumber(ride.fromId)
+    local toId = tonumber(ride.toId)
+    local started = tonumber(ride.started)
+    if not now then
+        now = (GetTime and GetTime()) or 0
+    else
+        now = tonumber(now) or 0
+    end
+    if not fromId or not toId or not started then
+        return false
+    end
+    local elapsed = now - started
+    -- A cancelled board or UI blip is not a flight.
+    if elapsed < 15 then
+        return false
+    end
+    elapsed = math.floor(elapsed + 0.5)
+    local expected = math.floor((tonumber(ride.seconds) or 0) + 0.5)
+    if expected > 0 and elapsed == expected then
+        return false
+    end
+    local base = elapsed
+    local scale = JustLevelFlights.FlightScale()
+    if type(scale) == "number" and scale > 0 and scale ~= 1 then
+        base = math.floor(elapsed / scale + 0.5)
+    end
+    return JustLevelFlights.RememberTime(fromId, toId, base, ride.faction)
 end
 
 local function airPosition()
@@ -2490,6 +2628,7 @@ function JustLevelFlights.TickHop()
     end
     if not JustLevelFlights.OnTaxi() then
         if hopMode == "flying" then
+            JustLevelFlights.CorrectMeasured(now)
             arriveAt = now
             hopMode = "arrived"
             paintHop(row, "arrived")
