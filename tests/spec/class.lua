@@ -110,9 +110,40 @@ do
     check("call of earth shows stoneskin totem", rewardOf("class-1518-all") and rewardOf("class-1518-all").id == 8071)
     check("call of air shows the air totem", rewardOf("class-1531-all") and rewardOf("class-1531-all").kind == "item" and rewardOf("class-1531-all").id == 5178)
     check("desperate prayer shows the spell", rewardOf("class-5634-5") and rewardOf("class-5634-5").id == 19338)
+    check("desperate prayer is one card for every starter",
+        JustLevelGuides.ById("class-5634-5").id == "class-5634-5"
+        and JustLevelGuides.ById("class-5635-5").id ~= "class-5635-5"
+        and JustLevelGuides.ById("class-5640-5").id ~= "class-5640-5"
+        and sameQuestIds("class-5634-5", { 5634 })
+        and #JustLevelGuides.ById("class-5634-5").quests[1].ids == 7)
     check("dreamwalker wristguards show the bracers", rewardOf("class-9093-all") and rewardOf("class-9093-all").kind == "item" and rewardOf("class-9093-all").id == 22495)
     check("mirror lake has no single reward", rewardOf("class-1861-all") == nil)
 end
+
+local priest = { class = "PRIEST", race = "Human", faction = "Alliance" }
+local prayer = classGuides(priest, "desperate prayer")
+check("desperate prayer is one priest chain", #prayer == 1 and prayer[1].id == "class-5634-5")
+local atLaurena = { class = "PRIEST", race = "Human", faction = "Alliance", map = 1453, x = 0.386, y = 0.261 }
+local humanPrayer = JustLevelGuides.ClassChain(prayer[1].id, atLaurena, {}, {}, {})
+check("desperate prayer picks the starter you are standing on",
+    humanPrayer[1] and humanPrayer[1].map == 1453 and humanPrayer[1].npcId == 376
+    and humanPrayer[1].detail == "Speak to High Priestess Laurena in Stormwind.")
+check("desperate prayer does not list every starter",
+    humanPrayer[1] and not string.find(humanPrayer[1].detail or "", "Josetta", 1, true)
+    and not string.find(humanPrayer[1].detail or "", "Rohan", 1, true)
+    and not string.find(humanPrayer[1].title or "", "Josetta", 1, true))
+local atRohan = { class = "PRIEST", race = "Human", faction = "Alliance", map = 1455, x = 0.247, y = 0.082 }
+local nearRohan = JustLevelGuides.ClassChain(prayer[1].id, atRohan, {}, {}, {})
+check("desperate prayer routes to the closest starter by travel",
+    nearRohan[1] and nearRohan[1].map == 1455 and nearRohan[1].npcId == 11406
+    and nearRohan[1].kind == "pickup")
+local atJosetta = { class = "PRIEST", race = "Dwarf", faction = "Alliance", map = 1429, x = 0.433, y = 0.657 }
+local nearJosetta = JustLevelGuides.ClassChain(prayer[1].id, atJosetta, {}, {}, {})
+check("desperate prayer prefers Josetta when you are in Elwynn",
+    nearJosetta[1] and nearJosetta[1].map == 1429 and nearJosetta[1].npcId == 377
+    and nearJosetta[1].kind == "pickup")
+check("any desperate prayer id finishes the card",
+    #JustLevelGuides.ClassChain(prayer[1].id, priest, { [5639] = true }, {}, {}) == 0)
 
 local affray = classGuides(orc, "the affray")
 check("the affray is a warrior chain", #affray >= 1 and affray[1].class == "WARRIOR")

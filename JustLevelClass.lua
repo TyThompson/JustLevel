@@ -3692,73 +3692,14 @@ JustLevelGuides.CLASS = {
         name = "Desperate Prayer", class = "PRIEST", faction = "Alliance", races = { "Human", "Dwarf" },
         quests = {
             {
-                id = 5634, name = "Desperate Prayer", level = 10,
-                starts = { map = 1453, x = 0.386, y = 0.261, where = "High Priestess Laurena", npcId = 376 },
-                ends = { map = 1453, x = 0.386, y = 0.261, where = "High Priestess Laurena", npcId = 376 },
-            },
-        },
-    },
-    {
-        name = "Desperate Prayer", class = "PRIEST", faction = "Alliance", races = { "Human", "Dwarf" },
-        quests = {
-            {
-                id = 5635, name = "Desperate Prayer", level = 10,
-                starts = { map = 1429, x = 0.433, y = 0.657, where = "Priestess Josetta", npcId = 377 },
-                ends = { map = 1453, x = 0.386, y = 0.261, where = "High Priestess Laurena", npcId = 376 },
-                note = "Speak to High Priestess Laurena in Stormwind.",
-            },
-        },
-    },
-    {
-        name = "Desperate Prayer", class = "PRIEST", faction = "Alliance", races = { "Human", "Dwarf" },
-        quests = {
-            {
-                id = 5636, name = "Desperate Prayer", level = 10,
-                starts = { map = 1438, x = 0.556, y = 0.567, where = "Laurna Morninglight", npcId = 3600 },
-                ends = { map = 1453, x = 0.386, y = 0.261, where = "High Priestess Laurena", npcId = 376 },
-                note = "Speak to High Priestess Laurena in Stormwind.",
-            },
-        },
-    },
-    {
-        name = "Desperate Prayer", class = "PRIEST", faction = "Alliance", races = { "Human", "Dwarf" },
-        quests = {
-            {
-                id = 5637, name = "Desperate Prayer", level = 10,
-                starts = { map = 1426, x = 0.473, y = 0.522, where = "Maxan Anvol", npcId = 1226 },
-                ends = { map = 1453, x = 0.386, y = 0.261, where = "High Priestess Laurena", npcId = 376 },
-                note = "Speak to High Priestess Laurena in Stormwind.",
-            },
-        },
-    },
-    {
-        name = "Desperate Prayer", class = "PRIEST", faction = "Alliance", races = { "Human", "Dwarf" },
-        quests = {
-            {
-                id = 5638, name = "Desperate Prayer", level = 10,
-                starts = { map = 1453, x = 0.207, y = 0.501, where = "Nara Meideros", npcId = 11397 },
-                ends = { map = 1453, x = 0.386, y = 0.261, where = "High Priestess Laurena", npcId = 376 },
-                note = "Speak to High Priestess Laurena in Stormwind.",
-            },
-        },
-    },
-    {
-        name = "Desperate Prayer", class = "PRIEST", faction = "Alliance", races = { "Human", "Dwarf" },
-        quests = {
-            {
-                id = 5639, name = "Desperate Prayer", level = 10,
-                starts = { map = 1455, x = 0.247, y = 0.082, where = "High Priest Rohan", npcId = 11406 },
-                ends = { map = 1453, x = 0.386, y = 0.261, where = "High Priestess Laurena", npcId = 376 },
-                note = "Speak to High Priestess Laurena in Stormwind.",
-            },
-        },
-    },
-    {
-        name = "Desperate Prayer", class = "PRIEST", faction = "Alliance", races = { "Human", "Dwarf" },
-        quests = {
-            {
-                id = 5640, name = "Desperate Prayer", level = 10,
+                id = 5634, ids = { 5634, 5635, 5636, 5637, 5638, 5639, 5640 }, name = "Desperate Prayer", level = 10,
                 starts = {
+                    { map = 1453, x = 0.386, y = 0.261, where = "High Priestess Laurena", npcId = 376 },
+                    { map = 1429, x = 0.433, y = 0.657, where = "Priestess Josetta", npcId = 377 },
+                    { map = 1438, x = 0.556, y = 0.567, where = "Laurna Morninglight", npcId = 3600 },
+                    { map = 1426, x = 0.473, y = 0.522, where = "Maxan Anvol", npcId = 1226 },
+                    { map = 1453, x = 0.207, y = 0.501, where = "Nara Meideros", npcId = 11397 },
+                    { map = 1455, x = 0.247, y = 0.082, where = "High Priest Rohan", npcId = 11406 },
                     { map = 1438, x = 0.254, y = 0.638, where = "Priestess Alathea", npcId = 11401 },
                     { map = 1457, x = 0.395, y = 0.812, where = "Priestess Alathea", npcId = 11401 },
                 },
@@ -8122,6 +8063,7 @@ local CHAIN_EXCL = {
     [5637] = 5634,
     [5638] = 5634,
     [5639] = 5634,
+    [5640] = 5634,
     [5641] = 5641,
     [5642] = 5642,
     [5643] = 5642,
@@ -8275,6 +8217,7 @@ local CHAIN_REWARD = {
     [5637] = { kind = "spell", id = 19338, icon = "Interface\\Icons\\spell_holy_restoration" },
     [5638] = { kind = "spell", id = 19338, icon = "Interface\\Icons\\spell_holy_restoration" },
     [5639] = { kind = "spell", id = 19338, icon = "Interface\\Icons\\spell_holy_restoration" },
+    [5640] = { kind = "spell", id = 19338, icon = "Interface\\Icons\\spell_holy_restoration" },
     [5641] = { kind = "spell", id = 19337, icon = "Interface\\Icons\\spell_holy_excorcism" },
     [5642] = { kind = "spell", id = 19331, icon = "Interface\\Icons\\spell_nature_lightningshield" },
     [5643] = { kind = "spell", id = 19331, icon = "Interface\\Icons\\spell_nature_lightningshield" },
