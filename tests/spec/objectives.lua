@@ -264,6 +264,138 @@ function checkHatefuryWindow()
 end
 checkHatefuryWindow()
 
+function checkSpawnProximity()
+    local mainFile = io.open("JustLevel.lua", "r")
+    local main = mainFile:read("*a")
+    mainFile:close()
+    local dataFile = io.open("JustLevelData.lua", "r")
+    local data = dataFile:read("*a")
+    dataFile:close()
+    -- Early return on the first in-range pin used to hide nearer spawns.
+    local rangeBody = main:match("local function objectiveRange%(step%)(.-)\nend\n\nfunction JustLevel%.StepYards")
+    check("objective range always uses ClosestCamp",
+        rangeBody
+        and rangeBody:find("ClosestCamp(scanMeasures", 1, true) ~= nil
+        and rangeBody:find("return true, row.distance, row.limit", 1, true) == nil
+        and rangeBody:find("addMeasure(player, step)", 1, true) ~= nil)
+    check("Questie text objectives keep every spawn",
+        data:find("keepPlaces(step, places)", 1, true) ~= nil
+        and data:find("GPS uses ClosestPlace; Targets / StepWithin need every spawn", 1, true) ~= nil)
+    check("giver steps keep every spawn",
+        data:find("Keep every giver spawn so Targets can show near an alternate location", 1, true) ~= nil)
+
+    local previousFrame = CreateFrame
+    local previousSlash = SlashCmdList
+    local previousMap = C_Map
+    local previousVector = CreateVector2D
+    local previousYards = JustLevelTravel and JustLevelTravel.Yards
+    SlashCmdList = SlashCmdList or {}
+    CreateFrame = function()
+        return {
+            RegisterEvent = function() end,
+            SetScript = function() end,
+        }
+    end
+    -- JustLevel.lua registers path clear hooks at load. Path/Arrow/Data are
+    -- loaded later in the suite; stub the hook so StepWithin can be tested here.
+    JustLevelPath = JustLevelPath or {}
+    JustLevelPath.OnCleared = JustLevelPath.OnCleared or function() end
+    if not JustLevel or not JustLevel.StepWithin then
+        dofile("JustLevel.lua")
+    end
+    C_Map = {
+        GetBestMapForUnit = function()
+            return 1440
+        end,
+        GetPlayerMapPosition = function()
+            return {
+                x = 0.80,
+                y = 0.50,
+                GetXY = function(self)
+                    return self.x, self.y
+                end,
+            }
+        end,
+        GetWorldPosFromMapPos = function(_, vec)
+            local x = vec and vec.x or 0
+            local y = vec and vec.y or 0
+            return 1, { x = x * 10000, y = y * 10000 }
+        end,
+    }
+    CreateVector2D = function(x, y)
+        return { x = x, y = y }
+    end
+    if JustLevelTravel then
+        JustLevelTravel.Yards = function(from, to)
+            if type(from) ~= "table" or type(to) ~= "table" then
+                return nil
+            end
+            if type(from.wx) == "number" and type(to.wx) == "number" then
+                local dx = from.wx - to.wx
+                local dy = (from.wy or 0) - (to.wy or 0)
+                return math.sqrt(dx * dx + dy * dy)
+            end
+            if from.map == to.map and type(from.x) == "number" and type(to.x) == "number" then
+                local dx = (from.x - to.x) * 10000
+                local dy = ((from.y or 0) - (to.y or 0)) * 10000
+                return math.sqrt(dx * dx + dy * dy)
+            end
+            return nil
+        end
+    end
+    -- GPS pin near 0.20; player and a spawn cluster near 0.80 (~6000 yd apart).
+    local step = {
+        kind = "kill",
+        map = 1440,
+        x = 0.20,
+        y = 0.50,
+        places = {
+            { map = 1440, x = 0.20, y = 0.50 },
+            { map = 1440, x = 0.79, y = 0.50 },
+            { map = 1440, x = 0.81, y = 0.51 },
+        },
+    }
+    JustLevel.BeginRangePass()
+    local yards = JustLevel.StepYards(step)
+    local near = JustLevel.StepWithin(step, 132)
+    local pinOnly = {
+        kind = "kill",
+        map = 1440,
+        x = 0.20,
+        y = 0.50,
+    }
+    local farPin = JustLevel.StepWithin(pinOnly, 132)
+    -- Pin ~140 yd away (inside the 150 camp radius) with a spawn underfoot:
+    -- the old early return used the pin and hid Targets past 132 yd.
+    local nearSpawn = {
+        kind = "kill",
+        map = 1440,
+        x = 0.786,
+        y = 0.50,
+        places = {
+            { map = 1440, x = 0.786, y = 0.50 },
+            { map = 1440, x = 0.801, y = 0.50 },
+        },
+    }
+    local pinYards = JustLevel.StepYards({ kind = "kill", map = 1440, x = 0.786, y = 0.50 })
+    local spawnYards = JustLevel.StepYards(nearSpawn)
+    local spawnNear = JustLevel.StepWithin(nearSpawn, 132)
+    JustLevel.EndRangePass()
+    CreateFrame = previousFrame
+    SlashCmdList = previousSlash
+    C_Map = previousMap
+    CreateVector2D = previousVector
+    if JustLevelTravel then
+        JustLevelTravel.Yards = previousYards
+    end
+    check("yards prefer a spawn away from the waypoint", type(yards) == "number" and yards <= 132)
+    check("Targets counts a spawn away from the waypoint", near == true)
+    check("a waypoint-only step stays far", farPin == false)
+    check("a far pin alone is beyond Targets range", type(pinYards) == "number" and pinYards > 132 and pinYards <= 150)
+    check("a nearer spawn wins over an in-range pin", type(spawnYards) == "number" and spawnYards <= 132 and spawnNear == true)
+end
+checkSpawnProximity()
+
 check("in the kill area by distance", JustLevelFilter.InKillArea("kill", true, 40, 150, false))
 check("a collect camp is in by distance", JustLevelFilter.InKillArea("item", true, 40, 150, false))
 check("nameplate means the camp", JustLevelFilter.InKillArea("kill", false, nil, nil, true))

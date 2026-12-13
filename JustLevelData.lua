@@ -2262,8 +2262,10 @@ local function stepFromClientObj(questId, name, level, origin, obj, buckets, cur
         local ids = speakIds(questId, speak, buckets, onStep)
         step = newStep(questId, name, level, "talk", "Talk to " .. speak)
         step.targets = (#ids > 0) and targetsFrom(ids) or { { name = speak } }
-        local place, inside = choosePlace(npcPlaces(ids, onStep, origin), origin, onStep)
+        local places = npcPlaces(ids, onStep, origin)
+        local place, inside = choosePlace(places, origin, onStep)
         applyPlace(step, place, inside)
+        keepPlaces(step, places)
         return finishStep(step, 1)
     end
 
@@ -2312,8 +2314,10 @@ local function stepFromClientObj(questId, name, level, origin, obj, buckets, cur
     if kind == "object" then
         local row = take(buckets, cursors, "object")
         step = newStep(questId, name, level, "object", text)
-        local place, inside = choosePlace(objectPlaces(row and row.ids or {}, onStep), origin, onStep)
+        local places = objectPlaces(row and row.ids or {}, onStep)
+        local place, inside = choosePlace(places, origin, onStep)
         applyPlace(step, place, inside)
+        keepPlaces(step, places)
         return finishStep(step, count)
     end
 
@@ -2324,8 +2328,10 @@ local function stepFromClientObj(questId, name, level, origin, obj, buckets, cur
         local itemName = item and call(item.name, row.extra) or "Quest item"
         step.item = { id = row.extra, name = itemName }
     end
-    local place, inside = choosePlace(triggerPlaces(questId, onStep), origin, onStep)
+    local places = triggerPlaces(questId, onStep)
+    local place, inside = choosePlace(places, origin, onStep)
     applyPlace(step, place, inside)
+    keepPlaces(step, places)
     return finishStep(step, 1)
 end
 
@@ -2400,8 +2406,12 @@ local function objectiveSteps(questId, name, level, origin, logIndex, onStep)
             if item then
                 step.item = item
             end
-            local place, inside = choosePlace(places or {}, origin, onStep)
+            places = places or {}
+            local place, inside = choosePlace(places, origin, onStep)
             applyPlace(step, place, inside)
+            -- GPS uses ClosestPlace; Targets / StepWithin need every spawn so
+            -- a camp away from the waypoint still counts as nearby.
+            keepPlaces(step, places)
             steps[#steps + 1] = finishStep(step, count or 1)
             if type(onStep) == "function" then
                 onStep()
@@ -2515,6 +2525,9 @@ local function giverStep(questId, name, level, role, origin, onStep)
     step.targets = targets or {}
     local place, inside = choosePlace(places, origin, onStep)
     applyPlace(step, place, inside)
+    -- Keep every giver spawn so Targets can show near an alternate location,
+    -- not only the ClosestPlace GPS pin.
+    keepPlaces(step, places)
     if role == "pickup" and questOnDungeonPath(questId) then
         step.dungeonPickup = true
         step.key = questId .. ":dungeon"
