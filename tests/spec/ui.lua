@@ -304,8 +304,16 @@ do
         ui:find("layoutTargets()", 1, true) ~= nil
         and ui:find("TARGET_NEAR_YARDS; re-layout so the pane can show or hide.", 1, true) ~= nil)
     check("a kill row without a macro stays hidden",
-        ui:find("local macro = name and JustLevelFilter.TargetMacro(name) or nil", 1, true) ~= nil
+        ui:find("local macro = name and JustLevelFilter.HostileTargetMacro(name) or nil", 1, true) ~= nil
         and ui:find("if name and macro then", 1, true) ~= nil)
+    check("kill presses mark a hostile with a skull",
+        ui:find("return JustLevelFilter.HostileTargetMacro(name)", 1, true) ~= nil
+        and ui:find("JustLevelFilter.HostileTargetMacro(self.killName)", 1, true) ~= nil)
+    check("friendly npc rows keep the star mark",
+        ui:find("JustLevelFilter.NpcTargetMacro(target.name)", 1, true) ~= nil)
+    check("mob-camp rows outside the area use the skull mark",
+        ui:find("JustLevelFilter.HostileTargetMacro(target.name)", 1, true) ~= nil
+        and ui:find("JustLevelFilter.IsMobCamp(step.kind)", 1, true) ~= nil)
     check("camp kill rows keep their Questie npc id",
         ui:find("button.npcId = board.npcIdByName and board.npcIdByName[name]", 1, true) ~= nil)
     check("kill rows use SetCreature when display id is missing",
