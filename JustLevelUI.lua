@@ -1897,7 +1897,7 @@ function JustLevelUI.AddonVersionLabel()
     if type(getMetadata) == "function" then
         updated = getMetadata("JustLevel", "X-JustLevel-Updated")
     end
-    return JustLevelUI.VersionHeader(JustLevelUI.AddonVersion(), updated, date, "2026-12-12") -- justlevel-source-updated
+    return JustLevelUI.VersionHeader(JustLevelUI.AddonVersion(), updated, date, "2026-12-13") -- justlevel-source-updated
 end
 
 -- The checkbox frame sits a few pixels left of its section header so the
@@ -5219,11 +5219,16 @@ local function ensureRows(count)
             scrollQuestList(delta)
         end)
         row:SetScript("OnMouseUp", function(_, button)
+            local step = shown[index]
+            if not step or skip.hide[step] then
+                return
+            end
             if button == "RightButton" then
-                local step = shown[index]
-                if step and not skip.hide[step] then
-                    openQuestMenu(step, row)
-                end
+                openQuestMenu(step, row)
+                return
+            end
+            if button == "LeftButton" then
+                card.openQuestInLog(step.questId)
             end
         end)
         -- Frames are not Buttons, so Smart Navigation Select needs this hook.
@@ -6888,6 +6893,99 @@ local function selectQuest(questId)
         SelectQuestLogEntry(inLog)
     end
     return classic or inLog
+end
+
+-- Left-click opens the Blizzard quest log on a held quest.
+-- Classic Forever (1.12): ShowUIPanel(QuestLogFrame) + QuestLog_SetSelection.
+-- Newer Forever chrome falls back to map/details helpers after selectQuest.
+function JustLevelUI.OpenQuestLogPlan(api)
+    api = type(api) == "table" and api or {}
+    if not api.inLog then
+        return "none"
+    end
+    if api.combat then
+        return "select"
+    end
+    if api.questLogFrame and api.questLogSetSelection and api.classicIndex then
+        return "classic"
+    end
+    if api.showQuestDetails or api.openQuestDetails or api.popupDetail then
+        return "details"
+    end
+    if api.openQuestLog or api.questLogFrame then
+        return "open"
+    end
+    return "select"
+end
+
+function card.openQuestInLog(questId)
+    if type(questId) ~= "number" or questId <= 0 then
+        return false
+    end
+    local classic = classicIndexFor(questId)
+    local inLog = classic or questLogIndex(questId)
+    if not inLog then
+        return false
+    end
+    hideQuestMenu()
+    local plan = JustLevelUI.OpenQuestLogPlan({
+        inLog = true,
+        combat = combatLocked() and true or false,
+        classicIndex = type(classic) == "number" and classic or nil,
+        questLogFrame = QuestLogFrame ~= nil,
+        questLogSetSelection = type(QuestLog_SetSelection) == "function",
+        showQuestDetails = type(QuestMapFrame_ShowQuestDetails) == "function",
+        openQuestDetails = QuestUtil and type(QuestUtil.OpenQuestDetails) == "function",
+        popupDetail = QuestLogPopupDetailFrame and type(QuestLogPopupDetailFrame.ShowQuest) == "function",
+        openQuestLog = type(OpenQuestLog) == "function",
+    })
+    if plan == "none" then
+        return false
+    end
+    if plan == "classic" then
+        if ExpandQuestHeader then
+            ExpandQuestHeader(0)
+        end
+        if ShowUIPanel then
+            ShowUIPanel(QuestLogFrame)
+        elseif QuestLogFrame.Show then
+            QuestLogFrame:Show()
+        end
+        QuestLog_SetSelection(classic)
+        if QuestLog_Update then
+            QuestLog_Update()
+        end
+        return true
+    end
+    if not selectQuest(questId) then
+        return false
+    end
+    if plan == "select" then
+        return true
+    end
+    if plan == "details" then
+        if type(OpenQuestLog) == "function" then
+            OpenQuestLog()
+        elseif QuestMapFrame and QuestMapFrame.GetParent and ShowUIPanel then
+            ShowUIPanel(QuestMapFrame:GetParent())
+        end
+        if type(QuestMapFrame_ShowQuestDetails) == "function" then
+            QuestMapFrame_ShowQuestDetails(questId)
+        elseif QuestUtil and type(QuestUtil.OpenQuestDetails) == "function" then
+            QuestUtil.OpenQuestDetails(questId)
+        elseif QuestLogPopupDetailFrame and type(QuestLogPopupDetailFrame.ShowQuest) == "function" then
+            QuestLogPopupDetailFrame:ShowQuest(questId)
+        end
+        return true
+    end
+    if type(OpenQuestLog) == "function" then
+        OpenQuestLog()
+    elseif QuestLogFrame and ShowUIPanel then
+        ShowUIPanel(QuestLogFrame)
+    elseif QuestLogFrame and QuestLogFrame.Show then
+        QuestLogFrame:Show()
+    end
+    return true
 end
 
 local function shareQuest(questId)
