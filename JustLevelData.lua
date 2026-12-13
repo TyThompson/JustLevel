@@ -4341,7 +4341,14 @@ end
 
 local function classWho(guide)
     local who = guide.group or "that class"
-    if guide.races and #guide.races == 1 then
+    if guide.classes and #guide.classes > 0 then
+        local names = {}
+        for i = 1, #guide.classes do
+            local token = guide.classes[i]
+            names[#names + 1] = token:sub(1, 1) .. string.lower(token:sub(2))
+        end
+        who = table.concat(names, ", ")
+    elseif guide.races and #guide.races == 1 then
         local race = guide.races[1]
         if race == "NightElf" then
             race = "Night elf"
@@ -4359,10 +4366,11 @@ local function classGuideSteps(guide, player, playerLevel, skip)
     if (guide.attune or guide.key) and guide.faction and type(player) == "table" and player.faction and player.faction ~= guide.faction then
         return {}, metaFor(guide.id, nil, "This chain is for the " .. guide.faction .. ".", playerLevel)
     end
-    if guide.key and JustLevelGuides.HasItem and JustLevelGuides.HasItem(guide.item) then
+    if guide.item and (guide.key or guide.itemFinishes)
+        and JustLevelGuides.HasItem and JustLevelGuides.HasItem(guide.item) then
         return {}, metaFor(guide.id, nil, guide.name .. " is finished.", playerLevel)
     end
-    if not JustLevelGuides.Matches(guide, player) then
+    if (guide.class or guide.classes) and not JustLevelGuides.Matches(guide, player) then
         local note = "This chain is for " .. classWho(guide) .. "."
         return {}, metaFor(guide.id, nil, note, playerLevel)
     end
@@ -4379,9 +4387,15 @@ local function classGuideSteps(guide, player, playerLevel, skip)
         end
     end)
     for q = 1, #guide.quests do
-        local ids = guide.quests[q].ids or { guide.quests[q].id }
+        local quest = guide.quests[q]
+        local ids = quest.ids or { quest.id }
         for i = 1, #ids do
             if isCompleted(ids[i]) then
+                done[ids[i]] = true
+            end
+        end
+        if JustLevelGuides.QuestItemDone and JustLevelGuides.QuestItemDone(quest) then
+            for i = 1, #ids do
                 done[ids[i]] = true
             end
         end

@@ -633,13 +633,35 @@ local function contains(haystack, needle)
     return string.find(string.lower(haystack), needle, 1, true) ~= nil
 end
 
--- The class a chain is written for. Nil race or faction means every one of that class.
+-- The class a chain is written for. `class` is one token; `classes` is a list.
+-- Nil race or faction means every one of that class. A `classes` list still
+-- shows with no character yet (same as faction-split attunes); a single `class`
+-- card stays hidden until the character is known.
 function JustLevelGuides.Matches(guide, player)
-    if not guide or not guide.class then
+    if not guide or (not guide.class and not guide.classes) then
         return true
     end
-    if type(player) ~= "table" or player.class ~= guide.class then
-        return false
+    if guide.classes then
+        if type(player) ~= "table" or type(player.class) ~= "string" then
+            return true
+        end
+        local ok = false
+        for i = 1, #guide.classes do
+            if guide.classes[i] == player.class then
+                ok = true
+                break
+            end
+        end
+        if not ok then
+            return false
+        end
+    else
+        if type(player) ~= "table" or type(player.class) ~= "string" then
+            return false
+        end
+        if player.class ~= guide.class then
+            return false
+        end
     end
     if guide.faction and player.faction ~= guide.faction then
         return false
@@ -714,7 +736,7 @@ local function considerGuide(guide, needle, seen, order, buckets, player, done)
     if (guide.attune or guide.key) and guide.faction and type(player) == "table" and player.faction and player.faction ~= guide.faction then
         return
     end
-    if guide.class and not JustLevelGuides.Matches(guide, player) then
+    if (guide.class or guide.classes) and not JustLevelGuides.Matches(guide, player) then
         return
     end
     local group = guide.group or "Guides"
@@ -1834,7 +1856,8 @@ function JustLevelGuides.ClassChain(id, player, done, logged, ready)
     for q = 1, #guide.quests do
         local quest = guide.quests[q]
         local ids = chainIds(quest)
-        if not flagged(done, ids) then
+        local skipSide = quest.faction and player.faction and quest.faction ~= player.faction
+        if not skipSide and not flagged(done, ids) and not JustLevelGuides.QuestItemDone(quest) then
             local inLog = flagged(logged, ids)
             local isReady = flagged(ready, ids)
             local questId = inLog or ids[1]
@@ -2008,23 +2031,34 @@ function JustLevelGuides.SpellFinished(guide)
 end
 
 -- True when the character already holds this item id (bags or bank).
-function JustLevelGuides.HasItem(itemId)
+-- `need` defaults to 1; Tears of Anguish and similar stacks pass a higher count.
+function JustLevelGuides.HasItem(itemId, need)
     itemId = tonumber(itemId)
-    if not itemId or itemId <= 0 then
+    need = tonumber(need) or 1
+    if not itemId or itemId <= 0 or need <= 0 then
         return false
     end
     if GetItemCount then
         local ok, count = pcall(GetItemCount, itemId, true)
-        if ok and (tonumber(count) or 0) > 0 then
+        if ok and (tonumber(count) or 0) >= need then
             return true
         end
     end
     return false
 end
 
+-- A quest row can finish by inventory instead of (or as well as) a quest flag.
+function JustLevelGuides.QuestItemDone(quest)
+    if type(quest) ~= "table" or not quest.doneItem then
+        return false
+    end
+    return JustLevelGuides.HasItem(quest.doneItem, quest.doneCount)
+end
+
 -- A chain is finished when every quest the character has to turn in is turned in.
 -- A class card is also finished when the character already knows the spell it
 -- teaches. A key card finishes when the key item is already in bags or bank.
+-- Attune cards with itemFinishes do the same for their reward item.
 -- Faction splits count the side this character walks, which is the
 -- same end the step list uses. done is a questId set, a function, or nil to
 -- ask the log. A profession is finished once its skill cap is 300. A dungeon
@@ -2048,7 +2082,7 @@ function JustLevelGuides.IsFinished(guide, player, done)
         end
         return (tonumber(skill.maxRank) or 0) >= 300
     end
-    if guide.key and JustLevelGuides.HasItem(guide.item) then
+    if guide.item and (guide.key or guide.itemFinishes) and JustLevelGuides.HasItem(guide.item) then
         return true
     end
     if type(guide.quests) == "table" and #guide.quests > 0 then
@@ -2067,23 +2101,34 @@ function JustLevelGuides.IsFinished(guide, player, done)
                 end
             end
         end
-        if #ids == 0 then
-            return false
-        end
         local set = completionSet(done, ids)
+        local any = false
         for q = 1, #guide.quests do
-            local group = chainIds(guide.quests[q])
-            local positive = {}
-            for i = 1, #group do
-                if type(group[i]) == "number" and group[i] > 0 then
-                    positive[#positive + 1] = group[i]
+            local quest = guide.quests[q]
+            if quest.faction and player and player.faction and quest.faction ~= player.faction then
+                -- Other faction's step does not block finish.
+            elseif JustLevelGuides.QuestItemDone(quest) then
+                any = true
+            else
+                local group = chainIds(quest)
+                local positive = {}
+                for i = 1, #group do
+                    if type(group[i]) == "number" and group[i] > 0 then
+                        positive[#positive + 1] = group[i]
+                    end
+                end
+                if #positive > 0 then
+                    any = true
+                    if not flagged(set, positive) then
+                        return false
+                    end
+                elseif quest.doneItem then
+                    any = true
+                    return false
                 end
             end
-            if #positive > 0 and not flagged(set, positive) then
-                return false
-            end
         end
-        return true
+        return any
     end
     local chain = JustLevelGuides.QUESTS[guide.id]
     if not chain then

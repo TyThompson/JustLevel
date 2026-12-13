@@ -4,6 +4,7 @@ do
     local attuneByFile = {
         Onyxia = { "onyxia-alliance", "onyxia-horde" },
         MoltenCore = { "moltencore" },
+        Eluvitor = { "eluvitor" },
     }
     local names = {}
     for name in toc:gmatch("Attune/([%w_]+%.lua)") do
@@ -12,7 +13,9 @@ do
     local apiAt = toc:find("JustLevelAttune.lua", 1, true)
     local onyxiaAt = toc:find("Attune/Onyxia.lua", 1, true)
     local coreAt = toc:find("Attune/MoltenCore.lua", 1, true)
-    local attuneFilesOk = #names == 2 and apiAt and onyxiaAt and coreAt and apiAt < onyxiaAt and onyxiaAt < coreAt
+    local eluvitorAt = toc:find("Attune/Eluvitor.lua", 1, true)
+    local attuneFilesOk = #names == 3 and apiAt and onyxiaAt and coreAt and eluvitorAt
+        and apiAt < onyxiaAt and onyxiaAt < coreAt and coreAt < eluvitorAt
     for i = 1, #names do
         local base = names[i]:match("^([%w_]+)%.lua$")
         local ids = attuneByFile[base]
@@ -27,7 +30,7 @@ do
             end
         end
     end
-    check("toc loads Onyxia and Molten Core", attuneFilesOk)
+    check("toc loads Onyxia, Molten Core, and Eluvi'tor", attuneFilesOk)
 end
 
 local both = guideIds(nil, "onyxia")
@@ -86,4 +89,79 @@ do
         and JustLevelGuides.ById("moltencore").item == nil)
     check("an Onyxia tab keeps room beside its icon",
         JustLevelUI.TabWidth("Onyxia", amuletIcon) == JustLevelUI.TabWidth("Onyxia") + 18)
+end
+
+do
+    local guide = JustLevelGuides.ById("eluvitor")
+    local warrior = { class = "WARRIOR", faction = "Alliance" }
+    local hunter = { class = "HUNTER", faction = "Horde" }
+    local mage = { class = "MAGE", faction = "Alliance" }
+    local priest = { class = "PRIEST", faction = "Horde" }
+    check("eluvitor is an Attunements card for sword classes",
+        guide.group == "Attunements" and guide.attune and guide.item == 284042
+        and guide.itemFinishes and guide.source
+        and guide.source:find("warcraft-secrets.com/guides/eluvitor-the-dawn-waker", 1, true))
+    check("warrior and hunter can see eluvitor",
+        JustLevelGuides.Matches(guide, warrior) and JustLevelGuides.Matches(guide, hunter))
+    check("mage and priest cannot see eluvitor",
+        not JustLevelGuides.Matches(guide, mage) and not JustLevelGuides.Matches(guide, priest))
+    check("slash finds the dawn waker", JustLevelGuides.Find("dawn waker").id == "eluvitor")
+
+    local allianceChain = JustLevelGuides.ClassChain("eluvitor", warrior, {}, {}, {})
+    check("alliance eluvitor starts at the heirloom",
+        allianceChain[1] and allianceChain[1].questId == 92460 and allianceChain[1].map == 2521)
+    local hordeChain = JustLevelGuides.ClassChain("eluvitor", hunter, { [92460] = true, [93161] = true, [97029] = true }, {}, {})
+    local foundAquanis = false
+    for i = 1, #hordeChain do
+        if hordeChain[i].questId == 6922 then
+            foundAquanis = true
+            break
+        end
+    end
+    local foundMarinous = false
+    for i = 1, #hordeChain do
+        if hordeChain[i].questId == 98028 then
+            foundMarinous = true
+            break
+        end
+    end
+    check("horde walks Baron Aquanis for the globe", foundAquanis and not foundMarinous)
+
+    local withRing = JustLevelGuides.ClassChain("eluvitor", warrior, {}, {}, {})
+    do
+        local saved = GetItemCount
+        GetItemCount = function(id)
+            return id == 264908 and 1 or 0
+        end
+        local afterRing = JustLevelGuides.ClassChain("eluvitor", warrior, {}, {}, {})
+        check("owning the heirloom skips Coming of Age",
+            afterRing[1] and afterRing[1].questId == 93161)
+        GetItemCount = function(id)
+            return id == 284042 and 1 or 0
+        end
+        check("owning Eluvi'tor finishes the card",
+            JustLevelGuides.IsFinished(guide, warrior, {}))
+        GetItemCount = saved
+    end
+
+    local tears = nil
+    for i = 1, #guide.quests do
+        if guide.quests[i].doneItem == 282431 then
+            tears = guide.quests[i]
+            break
+        end
+    end
+    check("tears of anguish need a stack of 20", tears and tears.doneCount == 20)
+    do
+        local saved = GetItemCount
+        GetItemCount = function(id)
+            return id == 282431 and 19 or 0
+        end
+        check("19 tears do not clear the tear step", not JustLevelGuides.QuestItemDone(tears))
+        GetItemCount = function(id)
+            return id == 282431 and 20 or 0
+        end
+        check("20 tears clear the tear step", JustLevelGuides.QuestItemDone(tears))
+        GetItemCount = saved
+    end
 end
