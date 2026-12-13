@@ -1612,7 +1612,7 @@ function JustLevelGuides.DungeonRoute(dungeon, pickups, origin, travel, skip, om
     return path
 end
 
--- Capitals and starter zones, so a breadcrumb picks the trainer for this race.
+-- Capitals and starter zones: fallback when the player spot is unknown.
 local CLASS_HOME = {
     Human = { [1453] = 1, [1429] = 2 },
     Dwarf = { [1455] = 1, [1426] = 2 },
@@ -1657,7 +1657,27 @@ local function placeList(value)
     return value
 end
 
-function JustLevelGuides.PickPlace(places, faction, race)
+local function hasOrigin(origin)
+    return type(origin) == "table" and origin.map
+        and (type(origin.x) == "number" or type(origin.wx) == "number")
+end
+
+local function placeOrigin(player)
+    if hasOrigin(player) then
+        return player
+    end
+    if JustLevelFilter and JustLevelFilter.PlayerSpot then
+        local spot = JustLevelFilter.PlayerSpot()
+        if hasOrigin(spot) then
+            return spot
+        end
+    end
+    return nil
+end
+
+-- Faction filter, then the closest place by travel from `origin` (RankYards /
+-- ClosestPlace). Without a player spot, race-home capitals still break ties.
+function JustLevelGuides.PickPlace(places, faction, race, origin)
     local list = placeList(places)
     if race == "Undead" then
         race = "Scourge"
@@ -1686,6 +1706,29 @@ function JustLevelGuides.PickPlace(places, faction, race)
     end
     if #pool == 0 then
         return nil
+    end
+    if #pool == 1 then
+        return pool[1]
+    end
+    if hasOrigin(origin) then
+        if JustLevelTravel and type(JustLevelTravel.RankYards) == "function" then
+            local best, bestYards, bestId
+            for i = 1, #pool do
+                local place = pool[i]
+                local yards = JustLevelTravel.RankYards(origin, place)
+                local id = place.npcId or 0
+                if type(yards) ~= "number" then
+                    yards = 1e9
+                end
+                if not best or yards < bestYards or (yards == bestYards and id < bestId) then
+                    best, bestYards, bestId = place, yards, id
+                end
+            end
+            return best
+        end
+        if JustLevelFilter and type(JustLevelFilter.ClosestPlace) == "function" then
+            return JustLevelFilter.ClosestPlace(pool, origin) or pool[1]
+        end
     end
     local homes = race and CLASS_HOME[race]
     local best, bestRank, bestId
@@ -1795,8 +1838,9 @@ function JustLevelGuides.ClassChain(id, player, done, logged, ready)
             local inLog = flagged(logged, ids)
             local isReady = flagged(ready, ids)
             local questId = inLog or ids[1]
-            local startPlace = JustLevelGuides.PickPlace(quest.starts, player.faction, player.race)
-            local endPlace = JustLevelGuides.PickPlace(quest.ends, player.faction, player.race)
+            local origin = placeOrigin(player)
+            local startPlace = JustLevelGuides.PickPlace(quest.starts, player.faction, player.race, origin)
+            local endPlace = JustLevelGuides.PickPlace(quest.ends, player.faction, player.race, origin)
             local objectives = quest.objectives or {}
             if #objectives == 0 and sameGiver(startPlace, endPlace) then
                 local place = endPlace or startPlace

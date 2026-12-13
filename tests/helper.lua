@@ -7,6 +7,7 @@ dofile("JustLevelAttune.lua")
 dofile("JustLevelKeys.lua")
 dofile("JustLevelProfessions.lua")
 dofile("JustLevelClass.lua")
+dofile("JustLevelTravel.lua")
 dofile("JustLevelGamepad.lua")
 dofile("JustLevelUI.lua")
 

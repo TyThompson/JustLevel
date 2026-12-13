@@ -121,21 +121,27 @@ do
 end
 
 local priest = { class = "PRIEST", race = "Human", faction = "Alliance" }
-local dwarfPriest = { class = "PRIEST", race = "Dwarf", faction = "Alliance" }
 local prayer = classGuides(priest, "desperate prayer")
 check("desperate prayer is one priest chain", #prayer == 1 and prayer[1].id == "class-5634-5")
-local humanPrayer = JustLevelGuides.ClassChain(prayer[1].id, priest, {}, {}, {})
-check("a human starts desperate prayer in Stormwind",
+local atLaurena = { class = "PRIEST", race = "Human", faction = "Alliance", map = 1453, x = 0.386, y = 0.261 }
+local humanPrayer = JustLevelGuides.ClassChain(prayer[1].id, atLaurena, {}, {}, {})
+check("desperate prayer picks the starter you are standing on",
     humanPrayer[1] and humanPrayer[1].map == 1453 and humanPrayer[1].npcId == 376
     and humanPrayer[1].detail == "Speak to High Priestess Laurena in Stormwind.")
 check("desperate prayer does not list every starter",
     humanPrayer[1] and not string.find(humanPrayer[1].detail or "", "Josetta", 1, true)
     and not string.find(humanPrayer[1].detail or "", "Rohan", 1, true)
     and not string.find(humanPrayer[1].title or "", "Josetta", 1, true))
-local dwarfPrayer = JustLevelGuides.ClassChain(prayer[1].id, dwarfPriest, {}, {}, {})
-check("a dwarf starts desperate prayer in Ironforge",
-    dwarfPrayer[1] and dwarfPrayer[1].map == 1455 and dwarfPrayer[1].npcId == 11406
-    and dwarfPrayer[1].kind == "pickup")
+local atRohan = { class = "PRIEST", race = "Human", faction = "Alliance", map = 1455, x = 0.247, y = 0.082 }
+local nearRohan = JustLevelGuides.ClassChain(prayer[1].id, atRohan, {}, {}, {})
+check("desperate prayer routes to the closest starter by travel",
+    nearRohan[1] and nearRohan[1].map == 1455 and nearRohan[1].npcId == 11406
+    and nearRohan[1].kind == "pickup")
+local atJosetta = { class = "PRIEST", race = "Dwarf", faction = "Alliance", map = 1429, x = 0.433, y = 0.657 }
+local nearJosetta = JustLevelGuides.ClassChain(prayer[1].id, atJosetta, {}, {}, {})
+check("desperate prayer prefers Josetta when you are in Elwynn",
+    nearJosetta[1] and nearJosetta[1].map == 1429 and nearJosetta[1].npcId == 377
+    and nearJosetta[1].kind == "pickup")
 check("any desperate prayer id finishes the card",
     #JustLevelGuides.ClassChain(prayer[1].id, priest, { [5639] = true }, {}, {}) == 0)
 
