@@ -118,7 +118,7 @@ check("dungeon brackets follow Leveling", sameList(headerTexts(JustLevelGuides.Q
     "Extra",
     "Professions",
     "Keys",
-    "Attune",
+    "Attunements",
 }))
 
 function rowFor(rows, text, id)
@@ -386,8 +386,8 @@ end
 local attuneRows = JustLevelGuides.Query("attune")
 local attuneHeader = false
 for i = 1, #attuneRows do
-    if attuneRows[i].kind == "header" and attuneRows[i].text == "Attune" then
+    if attuneRows[i].kind == "header" and attuneRows[i].text == "Attunements" then
         attuneHeader = true
     end
 end
-check("attune is a guide section", attuneHeader)
+check("attunements is a guide section", attuneHeader)

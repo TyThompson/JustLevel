@@ -100,7 +100,7 @@ check("a finished card keeps the section it came from", JustLevelUI.GuideSection
 check("a dungeon card names its bracket", JustLevelUI.GuideSection(JustLevelGuides.ById("rfc")) == "Dungeons 1-19")
 check("an extra card names Extra", JustLevelUI.GuideSection(JustLevelGuides.ById("knapsack")) == "Extra")
 check("a key card names Keys", JustLevelUI.GuideSection(JustLevelGuides.ById("shadowforge")) == "Keys")
-check("an attune card names Attune", JustLevelUI.GuideSection(JustLevelGuides.ById("moltencore")) == "Attune")
+check("an attune card names Attunements", JustLevelUI.GuideSection(JustLevelGuides.ById("moltencore")) == "Attunements")
 check("a missing guide has no section", JustLevelUI.GuideSection(nil) == "" and JustLevelUI.GuideSection({}) == "Guides")
 check("searching the old section hides the finished quest",
     not hasId(sectionIds(human, letter, "Warrior", "warrior"), "class-3100-1")
@@ -141,18 +141,18 @@ check("skipping rekindle leaves Extra", not hasId(sectionIds(human, bagDone, "Ex
 
 local coreDone = { [7487] = true }
 check("either core quest finishes Molten Core", hasId(sectionIds(human, coreDone, "Completed"), "moltencore"))
-check("a finished key leaves Attune", not hasId(sectionIds(human, coreDone, "Attune"), "moltencore"))
-check("onyxia stays in Attune", hasId(sectionIds(human, coreDone, "Attune"), "onyxia-alliance"))
+check("a finished key leaves Attunements", not hasId(sectionIds(human, coreDone, "Attunements"), "moltencore"))
+check("onyxia stays in Attunements", hasId(sectionIds(human, coreDone, "Attunements"), "onyxia-alliance"))
 
 local onyxia = JustLevelGuides.ById("onyxia-alliance")
 local onyxiaDone = {}
 for q = 1, #onyxia.quests do
     onyxiaDone[onyxia.quests[q].id] = true
 end
-check("a finished onyxia chain leaves Attune", not hasId(sectionIds(human, onyxiaDone, "Attune"), "onyxia-alliance"))
+check("a finished onyxia chain leaves Attunements", not hasId(sectionIds(human, onyxiaDone, "Attunements"), "onyxia-alliance"))
 check("a finished onyxia chain is under Completed", hasId(sectionIds(human, onyxiaDone, "Completed"), "onyxia-alliance"))
 onyxiaDone[onyxia.quests[#onyxia.quests].id] = nil
-check("an open onyxia quest keeps the chain in Attune", hasId(sectionIds(human, onyxiaDone, "Attune"), "onyxia-alliance"))
+check("an open onyxia quest keeps the chain in Attunements", hasId(sectionIds(human, onyxiaDone, "Attunements"), "onyxia-alliance"))
 
 local function everyQuest()
     return true
@@ -168,7 +168,7 @@ check("quest key chains leave Keys when done", not hasId(sectionIds(human, every
 check("drop keys stay until the item is held", hasId(sectionIds(human, everyQuest, "Keys"), "crescent-key")
     and hasId(sectionIds(human, everyQuest, "Keys"), "key-to-the-city")
     and hasId(sectionIds(human, everyQuest, "Keys"), "workshop-key"))
-check("finished chains leave Attune", #sectionIds(human, everyQuest, "Attune") == 0)
+check("finished chains leave Attunements", #sectionIds(human, everyQuest, "Attunements") == 0)
 check("finished class quests leave Warrior", #sectionIds(human, everyQuest, "Warrior") == 0)
 
 local mage = { class = "MAGE", race = "Human", faction = "Alliance" }

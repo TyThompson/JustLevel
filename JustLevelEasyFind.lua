@@ -336,7 +336,7 @@ local function attuneFilterRows(out, pause)
             choice.name,
             "Attunement filter",
             "Checked: pick up this attunement chain on the dynamic route.",
-            { "attune", "attunement", "filter", string.lower(choice.name or "") }
+            { "attune", "attunement", "attunements", "filter", string.lower(choice.name or "") }
         ))
     end
 end
