@@ -760,6 +760,82 @@ check("Ironforge back to Stormwind takes 3:30",
     stormwindNode and ironforgeNode
     and JustLevelFlights.FlightSeconds(ironforgeNode, stormwindNode) == 210
     and JustLevelFlights.Clock(210) == "03:30")
+local lakeshireNode = flightNode(5)
+check("Ironforge to Lakeshire takes 5:09",
+    ironforgeNode and lakeshireNode
+    and JustLevelFlights.FlightSeconds(ironforgeNode, lakeshireNode) == 309
+    and JustLevelFlights.Clock(309) == "05:09")
+check("Lakeshire back to Ironforge takes 5:57",
+    ironforgeNode and lakeshireNode
+    and JustLevelFlights.FlightSeconds(lakeshireNode, ironforgeNode) == 357
+    and JustLevelFlights.Clock(357) == "05:57")
+JustLevelDB = JustLevelDB or {}
+JustLevelDB.flightTimes = nil
+local learnedTime = JustLevelFlights.RememberTime(6, 5, 320)
+check("a measured flight time is remembered",
+    learnedTime and JustLevelFlights.FlightSeconds(ironforgeNode, lakeshireNode) == 320)
+check("the same measured time is a no-op",
+    not JustLevelFlights.RememberTime(6, 5, 320))
+check("a measured time survives TimesSaved",
+    JustLevelFlights.TimesSaved()[6] and JustLevelFlights.TimesSaved()[6][5] == 320)
+JustLevelDB.flightTimes = nil
+JustLevelFlights.ForgetFrequentFlier()
+JustLevelFlights.Note({
+    destId = 5,
+    dest = "Lakeshire",
+    origin = "Ironforge",
+    seconds = 309,
+    departId = 6,
+    departWx = -4821.8,
+    departWy = -1155.4,
+    continent = 0,
+    faction = "Alliance",
+    reason = "Redridge",
+})
+local timedRide = JustLevelFlights.Takeoff("Lakeshire, Redridge", { 6, 2, 5 })
+check("takeoff keeps the roost ids for auto-correct",
+    timedRide and timedRide.fromId == 6 and timedRide.toId == 5)
+local matched = JustLevelFlights.CorrectMeasured((timedRide and timedRide.started or 0) + 309)
+check("a matching wall-clock leaves the cache alone",
+    not matched and (not JustLevelDB.flightTimes or not JustLevelDB.flightTimes[6]))
+local corrected = JustLevelFlights.CorrectMeasured((timedRide and timedRide.started or 0) + 330)
+check("a longer wall-clock updates the measured cache",
+    corrected and JustLevelFlights.TimesSaved()[6] and JustLevelFlights.TimesSaved()[6][5] == 330
+    and JustLevelFlights.FlightSeconds(ironforgeNode, lakeshireNode) == 330)
+local tooShort = JustLevelFlights.CorrectMeasured((timedRide and timedRide.started or 0) + 5)
+check("a blip under 15 seconds is not a measured flight", not tooShort)
+JustLevelDB.flightTimes = nil
+JustLevelFlights.ClearRide()
+local previousSpell = C_SpellBook
+C_SpellBook = {
+    IsSpellKnown = function()
+        return true
+    end,
+}
+JustLevelFlights.ForgetFrequentFlier()
+JustLevelFlights.Note({
+    destId = 5,
+    dest = "Lakeshire",
+    origin = "Ironforge",
+    seconds = 309 / 1.2,
+    departId = 6,
+    departWx = -4821.8,
+    departWy = -1155.4,
+    continent = 0,
+    faction = "Alliance",
+    reason = "Redridge",
+})
+local flierTimed = JustLevelFlights.Takeoff("Lakeshire, Redridge", { 6, 2, 5 })
+local flierElapsed = math.floor((309 / 1.2) + 20 + 0.5)
+local flierCorrected = JustLevelFlights.CorrectMeasured((flierTimed and flierTimed.started or 0) + flierElapsed)
+local flierBase = JustLevelFlights.TimesSaved()[6] and JustLevelFlights.TimesSaved()[6][5]
+check("Frequent Flier wall-clock is stored unscaled",
+    flierCorrected and flierBase and math.abs(flierBase - flierElapsed * 1.2) < 1.5)
+JustLevelDB.flightTimes = nil
+JustLevelFlights.ClearRide()
+JustLevelFlights.Note(nil)
+JustLevelFlights.ForgetFrequentFlier()
+C_SpellBook = previousSpell
 check("Thelsamar to Menethil Harbor takes 2:33",
     thelsamarNode and menethilNode
     and JustLevelFlights.FlightSeconds(thelsamarNode, menethilNode) == 153
