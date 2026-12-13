@@ -93,6 +93,15 @@ do
     local lowStep = { questId = 7, kind = "pickup", title = "Kobold Camp Cleanup", questLevel = 14 }
     local grabLow = JustLevelFilter.RecommendedLists({ lowStep }, 17, 2, 2)
     check("auto-grab drops a below-window pickup", #grabLow == 0)
+    local dungeonOut = {
+        questId = 261,
+        kind = "pickup",
+        title = "Down the Scarlet Path",
+        questLevel = 39,
+        dungeonPickup = true,
+    }
+    check("auto-grab drops a dungeon pickup outside the level window",
+        #JustLevelFilter.RecommendedLists({ dungeonOut }, 34, 4, 2) == 0)
     local missingLevel = { questId = 7, kind = "pickup", title = "Kobold Camp Cleanup" }
     check("auto-grab drops a pickup with no quest level", #JustLevelFilter.RecommendedLists({ missingLevel }, 17, 2, 2) == 0)
     local gossip = JustLevelFilter.GossipQuests({

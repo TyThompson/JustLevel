@@ -798,7 +798,15 @@ check("filters gate auto-grab only — no Accept disable or auto-abandon",
     and mainRouteText:find('setAcceptButtonState(QuestFrameAcceptButton, false, "Out of range")', 1, true) == nil
     and mainRouteText:find("Dropped quest", 1, true) == nil
     and mainRouteText:find("rawAllowGrab", 1, true) ~= nil
-    and mainRouteText:find("JustLevelData.AllowAutoGrab", 1, true) ~= nil)
+    and mainRouteText:find("JustLevelData.AllowAutoGrab", 1, true) ~= nil
+    and mainRouteText:find("stillAllowGrab", 1, true) ~= nil)
+local dataRoute = io.open("JustLevelData.lua", "r")
+local dataRouteText = dataRoute:read("*a")
+dataRoute:close()
+check("auto-grab applies the level window after dungeon and attune gates",
+    dataRouteText:find("auto-grab follows that exception", 1, true) == nil
+    and dataRouteText:find("but not the level window", 1, true) ~= nil
+    and dataRouteText:find("JustLevelFilter.IncludeQuest(false, dbLevel, playerLevel, settings.levelsBelow, settings.levelsAbove)", 1, true) ~= nil)
 local uiRoute = io.open("JustLevelUI.lua", "r")
 local uiRouteText = uiRoute:read("*a")
 uiRoute:close()
