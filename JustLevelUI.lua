@@ -3211,7 +3211,8 @@ function JustLevelUI.TargetPaneShouldShow(info)
 end
 
 -- In-area camp board within TARGET_NEAR_YARDS, nameplates among those mobs,
--- or the current TargetStep pin/spawns that close. Uses StepWithin / StepYards.
+-- or the current TargetStep pin / any stored spawn that close. Uses
+-- StepWithin / StepYards (nearest of GPS pin and step.places).
 local function targetsNearPlayer()
     local limit = JustLevelUI.TARGET_NEAR_YARDS
     local within = JustLevel and JustLevel.StepWithin

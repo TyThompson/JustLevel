@@ -2334,6 +2334,9 @@ end
 
 -- The route pin plus every spawn stored on the step. A satyr camp is much
 -- wider than 150 yards around one pin, so the nearest spawn is the camp.
+-- Always measure every point, then ClosestCamp: returning the first in-range
+-- pin hid a nearer spawn and made Targets / StepWithin follow only the GPS
+-- waypoint when other spawns were away from that pin.
 local function objectiveRange(step)
     if not step then
         return false, nil, nil
@@ -2346,17 +2349,13 @@ local function objectiveRange(step)
         scanMeasures[i] = nil
     end
     measureCount = 0
-    if addMeasure(player, step) then
-        local row = scanMeasures[measureCount]
-        return true, row.distance, row.limit
-    end
+    addMeasure(player, step)
     local places = step.places
     if type(places) == "table" then
         for i = 1, #places do
             local place = places[i]
-            if type(place) == "table" and addMeasure(player, place) then
-                local row = scanMeasures[measureCount]
-                return true, row.distance, row.limit
+            if type(place) == "table" then
+                addMeasure(player, place)
             end
         end
     end
