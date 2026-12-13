@@ -1,8 +1,9 @@
 -- Attunement chains. Same quest shape as a class chain: ClassChain walks every
 -- unfinished quest, and the pane keeps the first eight steps.
--- Each chain is a file in Attune/. Onyxia carries the Drakefire Amulet icon and
--- item id for its guide card, and ends when that amulet is earned. Molten Core
--- ends at Attunement to the Core.
+-- Each chain is a file in Attunements/. Onyxia carries the Drakefire Amulet icon
+-- and item id for its guide card, and ends when that amulet is earned. Molten
+-- Core ends at Attunement to the Core. Extra/ may reuse Pin/Step/Quest/Define
+-- with group = "Extra" for ClassChain cards that are not raid attunes.
 
 JustLevelAttune = JustLevelAttune or {}
 JustLevelGuides = JustLevelGuides or {}
@@ -53,7 +54,11 @@ function JustLevelAttune.Define(guide)
     if type(guide) ~= "table" or type(guide.id) ~= "string" or guide.id == "" then
         error("JustLevel attune guide is missing an id")
     end
-    guide.group = "Attunements"
-    guide.attune = true
+    if type(guide.group) ~= "string" or guide.group == "" then
+        guide.group = "Attunements"
+    end
+    if guide.group == "Attunements" then
+        guide.attune = true
+    end
     JustLevelGuides.LIST[#JustLevelGuides.LIST + 1] = guide
 end

@@ -75,13 +75,16 @@ local extraIds = {
     DemonHideSack = "demon",
     RedBag = "redbag",
     HyjalPostalSatchel = "post",
+    Eluvitor = "eluvitor",
 }
-local extraFilesOk = #extraFiles == 6
+local extraFilesOk = #extraFiles == 7
 for i = 1, #extraFiles do
     local base = extraFiles[i]:match("^([%w_]+)%.lua$")
     local id = extraIds[base]
     local guide = id and JustLevelGuides.ById(id)
-    if not guide or guide.group ~= "Extra" or not JustLevelGuides.QUESTS[guide.id] then
+    local bagExtra = JustLevelGuides.QUESTS[guide and guide.id]
+    local classExtra = guide and type(guide.quests) == "table" and #guide.quests > 0
+    if not guide or guide.group ~= "Extra" or not (bagExtra or classExtra) then
         extraFilesOk = false
     end
 end

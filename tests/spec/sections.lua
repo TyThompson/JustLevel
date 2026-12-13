@@ -161,7 +161,13 @@ check("dynamic stays in Leveling", hasId(sectionIds(human, everyQuest, "Leveling
 check("open professions stay put", hasId(sectionIds(human, everyQuest, "Professions"), "prof-alchemy"))
 check("a dungeon guide stays in its bracket", hasId(sectionIds(human, everyQuest, "1-19"), "rfc")
     and not hasId(sectionIds(human, everyQuest, "Completed"), "rfc"))
-check("a fully finished extra list drops the section", #sectionIds(human, everyQuest, "Extra") == 0)
+check("bag extras leave Extra when their quests are done",
+    not hasId(sectionIds(human, everyQuest, "Extra"), "knapsack")
+    and not hasId(sectionIds(human, everyQuest, "Extra"), "sleepingbag")
+    and not hasId(sectionIds(human, everyQuest, "Extra"), "discs")
+    and not hasId(sectionIds(human, everyQuest, "Extra"), "demon")
+    and not hasId(sectionIds(human, everyQuest, "Extra"), "redbag")
+    and not hasId(sectionIds(human, everyQuest, "Extra"), "post"))
 check("quest key chains leave Keys when done", not hasId(sectionIds(human, everyQuest, "Keys"), "shadowforge")
     and not hasId(sectionIds(human, everyQuest, "Keys"), "scholo-alliance")
     and not hasId(sectionIds(human, everyQuest, "Keys"), "celebras"))
@@ -170,15 +176,16 @@ check("drop keys stay until the item is held", hasId(sectionIds(human, everyQues
     and hasId(sectionIds(human, everyQuest, "Keys"), "workshop-key"))
 check("quest attunes leave Attunements when done",
     not hasId(sectionIds(human, everyQuest, "Attunements"), "onyxia-alliance")
-    and not hasId(sectionIds(human, everyQuest, "Attunements"), "moltencore"))
-check("eluvitor stays until the sword is held",
-    hasId(sectionIds(human, everyQuest, "Attunements"), "eluvitor"))
+    and not hasId(sectionIds(human, everyQuest, "Attunements"), "moltencore")
+    and #sectionIds(human, everyQuest, "Attunements") == 0)
+check("eluvitor stays in Extra until the sword is held",
+    hasId(sectionIds(human, everyQuest, "Extra"), "eluvitor"))
 do
     local saved = GetItemCount
     GetItemCount = function(id)
         return id == 284042 and 1 or 0
     end
-    check("owning Eluvi'tor clears Attunements", #sectionIds(human, everyQuest, "Attunements") == 0)
+    check("owning Eluvi'tor clears Extra", #sectionIds(human, everyQuest, "Extra") == 0)
     GetItemCount = saved
 end
 check("finished class quests leave Warrior", #sectionIds(human, everyQuest, "Warrior") == 0)

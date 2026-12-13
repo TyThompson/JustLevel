@@ -37,6 +37,7 @@ local LYDROS = pin(1444, 0.592, 0.451, "Lorekeeper Lydros", 14368)
 
 publish({
     id = "eluvitor",
+    group = "Extra",
     name = "Eluvi'tor",
     blurb = "Level 55 · Dawn Waker · Warrior, Paladin, Rogue, Hunter",
     search = "Eluvi'tor Eluvitor Dawn Waker Eluvi'ana Ancient Hilt Zephras Altairus",
