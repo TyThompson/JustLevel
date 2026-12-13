@@ -20,13 +20,25 @@ JustLevelFlights.SAVINGS_YARDS = 800
 JustLevelFlights.DEPART_YARDS = 400
 -- Classic taxi speed, in yards per second, when a route has no measured time.
 JustLevelFlights.TAXI_YARDS_PER_SECOND = 32
--- A node this close to the player is considered, even on another zone map.
--- The detour cap still drops a long round trip.
+-- A node this close to the player is considered, even on another zone map,
+-- when the zone is level-appropriate (see ZONE_MIN_LEVEL). The detour cap
+-- still drops a long round trip.
 JustLevelFlights.NEAR_YARDS = 4000
+-- A roost this close to an upcoming route step counts as on the way, even
+-- when it is not the player's current map.
+JustLevelFlights.ALONG_YARDS = 900
 -- Same-map walk, in seconds from map fractions, that means you are already
 -- at the flight master. Catalog Era world yards disagree with Forever's
 -- client pins; Travel must not use those for "standing on Karos".
 JustLevelFlights.AT_FEET_SECONDS = 45
+-- Forever zones where a nearby unknown roost must not pull a low-level
+-- character off the path. Omitted maps (Era hubs) still unlock when near.
+-- Min is the earliest the zone is worth visiting; playerLevel + levelsAbove
+-- must reach it (Ty at 31 with ±2 stays out of Riverglades ~41–45).
+JustLevelFlights.ZONE_MIN_LEVEL = {
+    [2548] = 40, -- Riverglades (~41–45)
+    [2482] = 54, -- Mount Hyjal (~56–58; quests from 54)
+}
 
 -- id, continent (0 Eastern Kingdoms, 1 Kalimdor), world x, world y,
 -- uiMap, x%, y%, faction, taxi name, flight master, class
@@ -417,10 +429,70 @@ function JustLevelFlights.AtFeet(origin, steps)
     return kept
 end
 
--- Same zone as the player or the route, or a short walk from where they stand.
--- The other continent stays out. Without a continent, only a shared map counts,
--- so a raw world-yard coincidence cannot pull Kalimdor into the Eastern Kingdoms.
-function JustLevelFlights.CloseEnough(steps, origin, path)
+-- True when playerLevel + levelsAbove reaches this map's questing floor.
+-- Maps without a ZONE_MIN_LEVEL entry are always ready (Era hubs).
+function JustLevelFlights.ZoneReady(map, playerLevel, levelsAbove)
+    local minLevel = JustLevelFlights.ZONE_MIN_LEVEL and JustLevelFlights.ZONE_MIN_LEVEL[map]
+    if type(minLevel) ~= "number" then
+        return true
+    end
+    playerLevel = tonumber(playerLevel)
+    if type(playerLevel) ~= "number" then
+        return true
+    end
+    local above = tonumber(levelsAbove)
+    if type(above) ~= "number" or above < 0 then
+        above = 2
+    end
+    return (playerLevel + above) >= minLevel
+end
+
+-- True when the roost sits near an upcoming path step (on the way).
+function JustLevelFlights.AlongRoute(step, path)
+    if type(step) ~= "table" then
+        return false
+    end
+    local limit = tonumber(JustLevelFlights.ALONG_YARDS) or 900
+    if limit < 0 then
+        limit = 900
+    end
+    for i = 1, #(path or {}) do
+        local stop = path[i]
+        if type(stop) == "table" and stop.map then
+            local yards = yardsBetween(step, stop)
+            if type(yards) == "number" and yards <= limit then
+                return true
+            end
+        end
+    end
+    return false
+end
+
+-- Unlock detours that help the current route: same zone, on the way, or a
+-- nearby roost in a level-appropriate zone. A high Forever zone within
+-- NEAR_YARDS alone is not enough (Redridge must not send level 31 to Farholde).
+function JustLevelFlights.UsefulUnlock(step, origin, path, maps, playerLevel, levelsAbove)
+    if type(step) ~= "table" then
+        return false
+    end
+    if maps and maps[step.map] then
+        return true
+    end
+    if JustLevelFlights.AlongRoute(step, path) then
+        return true
+    end
+    local near = (yardsBetween(origin, step) or math.huge) <= (tonumber(JustLevelFlights.NEAR_YARDS) or 4000)
+    if not near then
+        return false
+    end
+    return JustLevelFlights.ZoneReady(step.map, playerLevel, levelsAbove)
+end
+
+-- Same zone as the player or the route, on the way to a path step, or a short
+-- walk from where they stand when the zone fits their level window. The other
+-- continent stays out. Without a continent, only a shared map counts, so a raw
+-- world-yard coincidence cannot pull Kalimdor into the Eastern Kingdoms.
+function JustLevelFlights.CloseEnough(steps, origin, path, playerLevel, levelsAbove)
     local maps = {}
     local continent = JustLevelFlights.ContinentOf(origin and origin.map, origin and origin.continent)
     if origin and origin.map then
@@ -443,7 +515,8 @@ function JustLevelFlights.CloseEnough(steps, origin, path)
             if sameMap then
                 kept[#kept + 1] = step
             end
-        elseif step.continent == continent and (sameMap or (yardsBetween(origin, step) or math.huge) <= JustLevelFlights.NEAR_YARDS) then
+        elseif step.continent == continent
+            and JustLevelFlights.UsefulUnlock(step, origin, path, maps, playerLevel, levelsAbove) then
             kept[#kept + 1] = step
         end
     end
@@ -826,9 +899,10 @@ function JustLevelFlights.HydrateKnown()
     return false
 end
 
--- Unlearned flight paths near the player or the route. The leveling guide
--- splices these where the extra walk stays under DETOUR_SECONDS.
-function JustLevelFlights.Detours(faction, class, origin, path)
+-- Unlearned flight paths that make sense for the current route. The leveling
+-- guide splices these where the extra walk stays under DETOUR_SECONDS.
+-- playerLevel / levelsAbove gate Forever zones that are clearly too high.
+function JustLevelFlights.Detours(faction, class, origin, path, playerLevel, levelsAbove)
     if faction ~= "Alliance" and faction ~= "Horde" then
         return {}
     end
@@ -843,8 +917,19 @@ function JustLevelFlights.Detours(faction, class, origin, path)
     if not mapsHydrated then
         JustLevelFlights.HydrateKnown()
     end
+    if playerLevel == nil and UnitLevel then
+        local ok, level = pcall(UnitLevel, "player")
+        if ok and type(level) == "number" and level > 0 then
+            playerLevel = level
+        end
+    end
+    if levelsAbove == nil and JustLevelFilter and JustLevelFilter.ClampLevelOffset then
+        levelsAbove = JustLevelFilter.ClampLevelOffset(
+            JustLevelDB and JustLevelDB.levelsAbove
+        )
+    end
     local unknown = JustLevelFlights.Unknown(faction, class, JustLevelFlights.Saved())
-    return JustLevelFlights.CloseEnough(unknown, origin, path)
+    return JustLevelFlights.CloseEnough(unknown, origin, path, playerLevel, levelsAbove)
 end
 
 local markedSlot

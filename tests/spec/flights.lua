@@ -218,6 +218,84 @@ local withoutFlight = JustLevelFilter.SpliceDetours(
 )
 check("a cached flight path is not gathered again", flightById(withoutFlight, 4) == nil and #withoutFlight == 2)
 
+-- Sensible unlock gates: Farholde (Riverglades ~41–45) sits inside NEAR_YARDS
+-- of Lakeshire, but a level-31 Redridge route must not detour there.
+-- Route steps omit catalog wx; pin them here so yardsBetween can measure.
+local function withCatalogYards(step)
+    if not step or not step.flightNode then
+        return step
+    end
+    for i = 1, #flightNodes do
+        local node = flightNodes[i]
+        if node.id == step.flightNode then
+            step.wx, step.wy = node.wx, node.wy
+            return step
+        end
+    end
+    return step
+end
+local farholde = withCatalogYards(flightById(allianceFlights, 3276))
+local lakeshire = withCatalogYards(flightById(allianceFlights, 5))
+local redridge = {
+    map = 1433, x = 0.30, y = 0.59, wx = -9429.1, wy = -2231.4, continent = 0,
+}
+local redridgePath = {
+    { key = "quest", map = 1433, x = 0.28, y = 0.58, wx = -9450, wy = -2200, continent = 0 },
+}
+check("Riverglades has a zone floor above early Redridge",
+    farholde and farholde.map == 2548
+    and JustLevelFlights.ZONE_MIN_LEVEL[2548] == 40
+    and not JustLevelFlights.ZoneReady(2548, 31, 2)
+    and JustLevelFlights.ZoneReady(2548, 39, 2)
+    and JustLevelFlights.ZoneReady(2548, 40, 0))
+check("Farholde is near Lakeshire but not on a Redridge path",
+    farholde and lakeshire and farholde.wx and lakeshire.wx
+    and (function()
+        local dx = lakeshire.wx - farholde.wx
+        local dy = lakeshire.wy - farholde.wy
+        local yards = math.sqrt(dx * dx + dy * dy)
+        return yards <= JustLevelFlights.NEAR_YARDS
+            and yards > JustLevelFlights.ALONG_YARDS
+    end)())
+local earlyRedridge = JustLevelFlights.CloseEnough(
+    { farholde, lakeshire }, redridge, redridgePath, 31, 2
+)
+check("level 31 in Redridge does not unlock Farholde Keep",
+    flightById(earlyRedridge, 3276) == nil
+    and flightById(earlyRedridge, 5) ~= nil)
+local readyRedridge = JustLevelFlights.CloseEnough(
+    { farholde }, redridge, redridgePath, 40, 2
+)
+check("a level-ready character near Riverglades may unlock Farholde",
+    flightById(readyRedridge, 3276) ~= nil)
+local inRiverglades = {
+    map = 2548, x = 0.60, y = 0.80, continent = 0,
+}
+local alreadyThere = JustLevelFlights.CloseEnough(
+    { farholde }, inRiverglades, {}, 31, 2
+)
+check("same-zone Farholde still unlocks when you are already in Riverglades",
+    flightById(alreadyThere, 3276) ~= nil)
+local alongPath = {
+    { key = "quest", map = 2548, x = 0.61, y = 0.81, wx = -9100, wy = -4820, continent = 0 },
+}
+local onTheWay = JustLevelFlights.CloseEnough(
+    { farholde }, redridge, alongPath, 31, 2
+)
+check("Farholde unlocks when the route already goes past it",
+    flightById(onTheWay, 3276) ~= nil)
+check("AlongRoute treats a nearby path stop as on the way",
+    JustLevelFlights.AlongRoute(farholde, {
+        { map = 1433, wx = farholde.wx, wy = farholde.wy, continent = 0 },
+    })
+    and not JustLevelFlights.AlongRoute(farholde, redridgePath))
+check("Hyjal has a high zone floor",
+    JustLevelFlights.ZONE_MIN_LEVEL[2482] == 54
+    and not JustLevelFlights.ZoneReady(2482, 50, 2)
+    and JustLevelFlights.ZoneReady(2482, 54, 0))
+check("Era maps without a zone floor stay ready",
+    JustLevelFlights.ZoneReady(1436, 1, 0))
+
 -- Standing on Karos with Forever client world yards that disagree with the
 -- catalog Era pin used to price an 800s+ hop, so DETOUR_SECONDS dropped it.
 local sepulcher = flightById(hordeFlights, 10)
