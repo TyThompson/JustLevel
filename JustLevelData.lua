@@ -2973,15 +2973,16 @@ questOnDungeonPath = function(questId)
     return on
 end
 
--- Auto-grab level window uses QuestieDB only. Gossip / Forever
+-- Auto-grab level window uses QuestieDB questLevel only. Gossip / Forever
 -- GetQuestDifficultyLevel often under-report on the detail frame (and can
 -- stay low): requiring them inside ±levels refused in-window pickups such as
 -- Harpy Lieutenants (875, qdb 16) at player 18 with ±2 when the client said
 -- 14 or 12. Centaur Bracers stays blocked because QuestieDB itself is 14.
 -- Gossip-alone allow when DB is empty still fails closed (nil defer).
--- Attune / checked dungeon may sit outside the window; unchecked dungeon
--- pickups stay blocked.
--- Returns true / false, or nil to defer when QuestieDB has no level yet.
+-- Attune still skips the instance checkbox. Checked dungeon pickups may sit
+-- outside the window on the route, but auto-grab always applies the level
+-- filter so those wait for a manual Accept. Unchecked dungeon stays blocked.
+-- Returns true / false, or nil to defer when QuestieDB has no quest level yet.
 function JustLevelData.AllowAutoGrab(step, settings)
     if type(step) ~= "table" then
         return false
@@ -3021,48 +3022,39 @@ function JustLevelData.AllowAutoGrab(step, settings)
     local isAttune = JustLevelGuides.AttuneIdForQuest
         and JustLevelGuides.AttuneIdForQuest(questId)
         and true or false
-    -- Attune chains always pass the instance checkbox and the level window —
-    -- they need finishing eventually even when Instances is cleared.
-    if isAttune then
-        return true
-    end
-
-    local dungeon = step.dungeonPickup and true or false
-    if not dungeon then
-        dungeon = questOnDungeonPath(questId) and true or false
-    end
-    if dungeon then
-        local zone = call(quest.zoneOrSort, questId)
-        local dungeonIds = JustLevelGuides.DungeonsForQuest(questId, zone, parentZone(zone))
-        if (not dungeonIds or #dungeonIds == 0) and type(settings.guide) == "string"
-            and JustLevelGuides.DungeonById and JustLevelGuides.DungeonById(settings.guide) then
-            dungeonIds = { settings.guide }
+    -- Attune chains skip the instance checkbox — they need finishing
+    -- eventually even when Instances is cleared — but not the level window.
+    if not isAttune then
+        local dungeon = step.dungeonPickup and true or false
+        if not dungeon then
+            dungeon = questOnDungeonPath(questId) and true or false
         end
-        local dungeonAllowed = JustLevelFilter.AllowInstancePickup({
-            dungeonIds = dungeonIds,
-            instancePickups = settings.instancePickups,
-        }) and true or false
-        if not dungeonAllowed then
-            return false
+        if dungeon then
+            local zone = call(quest.zoneOrSort, questId)
+            local dungeonIds = JustLevelGuides.DungeonsForQuest(questId, zone, parentZone(zone))
+            if (not dungeonIds or #dungeonIds == 0) and type(settings.guide) == "string"
+                and JustLevelGuides.DungeonById and JustLevelGuides.DungeonById(settings.guide) then
+                dungeonIds = { settings.guide }
+            end
+            local dungeonAllowed = JustLevelFilter.AllowInstancePickup({
+                dungeonIds = dungeonIds,
+                instancePickups = settings.instancePickups,
+            }) and true or false
+            if not dungeonAllowed then
+                return false
+            end
         end
-        -- Checked dungeon pickups may sit outside levelsBelow/Above on the
-        -- route; auto-grab follows that exception.
-        return true
     end
 
-    local below = settings.levelsBelow
-    local above = settings.levelsAbove
-    local function inWindow(level)
-        return JustLevelFilter.IncludeQuest(false, level, playerLevel, below, above)
-    end
-
-    -- QuestieDB is required. Gossip-alone accepts leaked below-window quests
-    -- when the DB was still empty on the first open after /reload.
-    local dbLevel = JustLevelData.QuestieQuestLevel(questId)
+    -- QuestieDB quest level is required. requiredLevel is a separate gate
+    -- above; using it as the window level auto-grabs high-level quests whose
+    -- requirement sits in range. Gossip-alone accepts leaked below-window
+    -- quests when the DB was still empty on the first open after /reload.
+    local dbLevel = JustLevelFilter.QuestLevel(call(quest.questLevel, questId))
     if not dbLevel then
         return nil
     end
-    if not inWindow(dbLevel) then
+    if not JustLevelFilter.IncludeQuest(false, dbLevel, playerLevel, settings.levelsBelow, settings.levelsAbove) then
         return false
     end
     return true

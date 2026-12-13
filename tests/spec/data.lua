@@ -1217,10 +1217,25 @@ function checkDungeonPathPickups()
     scarletPickup.questLevel = 39
     baseGrab.levelsBelow = 4
     baseGrab.levelsAbove = 2
-    -- QuestieDB level for 261 is 39; player 34 ±(4,2) is 30–36. Checked
-    -- dungeon pickups may still auto-grab outside that window.
-    check("auto-grab allows a checked dungeon pickup outside the level window",
-        JustLevelData.AllowAutoGrab(scarletPickup, baseGrab))
+    -- QuestieDB level for 261 is 39; player 34 ±(4,2) is 30–36. The route
+    -- may keep a checked dungeon pickup; auto-grab still applies the window.
+    check("auto-grab refuses a checked dungeon pickup outside the level window",
+        not JustLevelData.AllowAutoGrab(scarletPickup, baseGrab))
+    local function listAllow(step)
+        local allowed = JustLevelData.AllowAutoGrab(step, baseGrab)
+        if allowed == nil then
+            return true
+        end
+        return allowed
+    end
+    local dungeonGrab = JustLevelFilter.RecommendedLists({ scarletPickup }, listAllow)
+    check("recommended grab list drops a checked dungeon pickup outside the window",
+        #dungeonGrab == 0)
+    check("gossip does not auto-select a checked dungeon pickup outside the window",
+        JustLevelFilter.PickOffered(
+            { { index = 1, questId = 261, title = "Down the Scarlet Path", questLevel = 39 } },
+            dungeonGrab
+        ) == nil)
     local worldPickup = { questId = 7, kind = "pickup", title = "Kobold Camp Cleanup", questLevel = 32 }
     baseGrab.levelsBelow = 10
     baseGrab.levelsAbove = 10
@@ -1301,6 +1316,11 @@ function checkDungeonPathPickups()
         JustLevelData.AllowAutoGrab(gossipHigh, baseGrab) == nil)
     check("auto-grab does not accept on gossip alone when QuestieDB is empty",
         JustLevelData.AllowAutoGrab(gossipHigh, baseGrab) ~= true)
+    quests[7].level = 25
+    quests[7].requiredLevel = 16
+    JustLevelData.Invalidate()
+    check("auto-grab refuses when QuestieDB quest level is above even if required level is in window",
+        not JustLevelData.AllowAutoGrab(gossipHigh, baseGrab))
     quests[7].level = 32
     quests[7].requiredLevel = 1
     JustLevelData.Invalidate()
@@ -1360,6 +1380,19 @@ function checkDungeonPathPickups()
     baseGrab.levelsBelow = 10
     baseGrab.levelsAbove = 10
 
+    quests[7848] = {
+        name = "Attunement to the Core",
+        level = 55,
+        requiredLevel = 55,
+        zone = 1584,
+    }
+    quests[4182] = {
+        name = "Dragonkin Menace",
+        level = 54,
+        requiredLevel = 48,
+        zone = 46,
+    }
+    JustLevelData.Invalidate()
     local attunePickup = {
         questId = 7848,
         kind = "pickup",
@@ -1385,8 +1418,8 @@ function checkDungeonPathPickups()
     baseGrab.playerLevel = 40
     baseGrab.levelsBelow = 4
     baseGrab.levelsAbove = 2
-    check("auto-grab takes an attune outside the level window",
-        JustLevelData.AllowAutoGrab(attunePickup, baseGrab))
+    check("auto-grab refuses an attune outside the level window",
+        not JustLevelData.AllowAutoGrab(attunePickup, baseGrab))
     baseGrab.instancePickups = {}
     check("auto-grab still refuses an unchecked non-attune dungeon pickup",
         not JustLevelData.AllowAutoGrab(scarletPickup, baseGrab))
