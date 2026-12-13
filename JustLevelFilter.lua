@@ -2787,6 +2787,19 @@ function JustLevelFilter.NpcTargetMacro(name)
     return text
 end
 
+-- Click a kill or collect-from-mob row to select that creature and mark a
+-- living hostile with a skull (raid icon 8).
+function JustLevelFilter.HostileTargetMacro(name)
+    name = macroName(name)
+    if not name then
+        return nil
+    end
+    local text = "/targetexact " .. name .. "\n" .. SKULL_MARK
+    if #text > MACRO_LIMIT then
+        return "/targetexact " .. name
+    end
+    return text
+end
 
 function JustLevelFilter.KillTargetMacro(name, keep)
     name = macroName(name)
@@ -2874,7 +2887,8 @@ function JustLevelFilter.KillPress(name, plate, denied, keep)
     return JustLevelFilter.KillClick(name, (not keep) and plate or nil, keep and true or false)
 end
 
--- The cycle key and a target-row click. One /targetexact and nothing else.
+-- Plain name targeting with no raid mark. Kill rows and the cycle key use
+-- HostileTargetMacro / CycleTargetMacros instead when a skull is wanted.
 function JustLevelFilter.TargetMacro(name)
     name = macroName(name)
     if not name then
@@ -2887,8 +2901,15 @@ function JustLevelFilter.TargetMacro(name)
     return text
 end
 
-function JustLevelFilter.CycleTargetMacros(name)
-    local macro = JustLevelFilter.TargetMacro(name)
+-- Kill rows get a skull mark; friendly cycle rows stay name-only (star comes
+-- from the row's NpcTargetMacro click, not the shared cycle attributes).
+function JustLevelFilter.CycleTargetMacros(name, kill)
+    local macro
+    if kill then
+        macro = JustLevelFilter.HostileTargetMacro(name)
+    else
+        macro = JustLevelFilter.TargetMacro(name)
+    end
     if not macro then
         return nil
     end

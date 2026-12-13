@@ -617,6 +617,12 @@ check("turn-in macro targets the npc", turnin and turnin:find("/targetexact Mars
 check("turn-in macro marks a friendly with a star", turnin and turnin:find("/tm [@target,noharm,nodead] !1", 1, true))
 local injected = JustLevelFilter.NpcTargetMacro('McBride; /quit')
 check("a turn-in name cannot add a macro line", injected and injected:find("/targetexact McBride quit", 1, true) == 1 and not injected:find("/quit", 1, true))
+local hostileRow = JustLevelFilter.HostileTargetMacro("Savannah Matriarch")
+check("hostile row macro marks a skull",
+    hostileRow and hostileRow:find("/tm [@target,harm,nodead] !8", 1, true)
+    and not hostileRow:find("/tm [@target,noharm,nodead] !1", 1, true))
+check("friendly star is not the skull mark",
+    turnin and not turnin:find("/tm [@target,harm,nodead] !8", 1, true))
 
 paneW, paneH = JustLevelFilter.DefaultPaneSize(1920, 1080)
 check("the window starts at a third of the screen", paneW == 640 and paneH == 360)

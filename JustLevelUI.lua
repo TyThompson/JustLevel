@@ -3694,7 +3694,7 @@ local function livingName(name)
 end
 
 local function killPressMacro(name)
-    return JustLevelFilter.TargetMacro(name)
+    return JustLevelFilter.HostileTargetMacro(name)
 end
 
 local function portraitInset(button)
@@ -4242,7 +4242,7 @@ local function applySecure()
         for i = 1, #targetButtons do
             local button = targetButtons[i]
             local name = names[i]
-            local macro = name and JustLevelFilter.TargetMacro(name) or nil
+            local macro = name and JustLevelFilter.HostileTargetMacro(name) or nil
             if name and macro then
                 button:SetAttribute("type", "macro")
                 button:SetAttribute("macrotext", macro)
@@ -4275,7 +4275,14 @@ local function applySecure()
             local button = targetButtons[i]
             local target = wants and step.targets[i] or nil
             clearKillRow(button)
-            local macro = target and target.name and JustLevelFilter.NpcTargetMacro(target.name)
+            local macro
+            if target and target.name then
+                if JustLevelFilter.IsMobCamp(step.kind) then
+                    macro = JustLevelFilter.HostileTargetMacro(target.name)
+                else
+                    macro = JustLevelFilter.NpcTargetMacro(target.name)
+                end
+            end
             if macro then
                 button:SetAttribute("type", "macro")
                 button:SetAttribute("macrotext", macro)
@@ -4304,7 +4311,10 @@ local function applySecure()
                 end
                 button.actionText:SetText(action)
                 layoutTargetText(button, false)
-                cycleRows[#cycleRows + 1] = { name = target.name, kill = false }
+                cycleRows[#cycleRows + 1] = {
+                    name = target.name,
+                    kill = JustLevelFilter.IsMobCamp(step.kind) and true or false,
+                }
                 if target.icon then
                     button.icon:SetTexture(target.icon)
                     button.icon:Show()
@@ -6646,7 +6656,7 @@ local function buildTargets()
                 secureDirty = true
                 return
             end
-            local macro = JustLevelFilter.TargetMacro(self.killName)
+            local macro = JustLevelFilter.HostileTargetMacro(self.killName)
             if macro then
                 self:SetAttribute("type", "macro")
                 self:SetAttribute("macrotext", macro)
@@ -6676,6 +6686,8 @@ local function buildTargets()
                 GameTooltip:AddLine("Target " .. name .. " to " .. action:lower() .. ".", 0.8, 0.8, 0.8, true)
                 if action == "Turn in" or action == "Pick up" or action == "Talk" then
                     GameTooltip:AddLine("Marks a friendly with a star.", 0.8, 0.8, 0.8, true)
+                elseif action == "Kill" or action == "Collect" then
+                    GameTooltip:AddLine("Marks a hostile with a skull.", 0.8, 0.8, 0.8, true)
                 end
             end
             GameTooltip:Show()
