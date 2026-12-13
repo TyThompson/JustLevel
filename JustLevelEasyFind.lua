@@ -425,6 +425,48 @@ local function pathingRows(out, pause)
     })
 end
 
+local function routeStrategyRows(out, pause)
+    if pause then
+        pause()
+    end
+    if not (JustLevelFilter and JustLevelFilter.RouteStrategyChoices) then
+        return
+    end
+    local choices = JustLevelFilter.RouteStrategyChoices()
+    local entries = {}
+    for i = 1, #choices do
+        local opt = choices[i]
+        entries[i] = {
+            value = opt.id,
+            label = opt.label,
+        }
+    end
+    local tip = "Leveling route only: Travel Time Saver, Exp / Travel Time, or Nearest objective."
+    push(out, {
+        name = "Route Strategy",
+        path = pathLabel(tip),
+        keywords = { "strategy", "route", "travel", "xp", "nearest", "leveling" },
+        open = openOptions,
+        control = {
+            kind = "choice",
+            tooltip = tip,
+            choices = entries,
+            get = function()
+                local db = saved()
+                return JustLevelFilter.NormalizeRouteStrategy(db and db.routeStrategy)
+            end,
+            set = function(value)
+                local db = saved()
+                if not db then
+                    return
+                end
+                db.routeStrategy = JustLevelFilter.NormalizeRouteStrategy(value)
+                afterOptionChange()
+            end,
+        },
+    })
+end
+
 -- Rows EasyFind reads for AddOn Settings search. Section path is the subtitle
 -- context (Guide, Command, Dungeon filter, Avoid, …).
 function JustLevelEasyFind.SettingsRows()
@@ -435,6 +477,7 @@ function JustLevelEasyFind.SettingsRows()
     dungeonFilterRows(out, pause)
     attuneFilterRows(out, pause)
     pathingRows(out, pause)
+    routeStrategyRows(out, pause)
     guideRows(out, pause)
     return out
 end

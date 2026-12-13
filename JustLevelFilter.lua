@@ -3455,6 +3455,27 @@ JustLevelFilter.LOOKAHEAD_TURNINS = 3
 JustLevelFilter.BEAM_WIDTH = 8
 JustLevelFilter.BEAM_WIDTH_MIN = 6
 JustLevelFilter.BEAM_WIDTH_MAX = 10
+-- Leveling-route order: travel time (default), experience per travel, or nearest.
+JustLevelFilter.ROUTE_STRATEGY_TRAVEL = "travel"
+JustLevelFilter.ROUTE_STRATEGY_XP = "xpTravel"
+JustLevelFilter.ROUTE_STRATEGY_NEAREST = "nearest"
+JustLevelFilter.ROUTE_STRATEGY_CHOICES = {
+    {
+        id = "travel",
+        label = "Travel Time Saver",
+        aliases = { "travel", "time", "saver", "travel time", "travel time saver" },
+    },
+    {
+        id = "xpTravel",
+        label = "Exp / Travel Time",
+        aliases = { "xp", "exp", "xptravel", "xp travel", "exp travel", "experience" },
+    },
+    {
+        id = "nearest",
+        label = "Nearest objective",
+        aliases = { "nearest", "near", "closest", "nearest objective" },
+    },
+}
 -- One slice of the quest scan, the travel matrix, or the search.
 -- WoW's Lua budget is about 3–5 ms a frame. A newer request waits
 -- until the slice already running finishes, then takes its place.
@@ -3922,6 +3943,11 @@ function JustLevelFilter.DebugReport(info)
         lines[#lines + 1] = work
     end
     lines[#lines + 1] = "Route: " .. plain(info.route)
+    lines[#lines + 1] = "Route strategy: " .. plain(
+        info.routeStrategyLabel
+            or (JustLevelFilter.RouteStrategyLabel and JustLevelFilter.RouteStrategyLabel(info.routeStrategy))
+            or info.routeStrategy
+    )
     lines[#lines + 1] = "Quest: " .. plain(info.quest)
     lines[#lines + 1] = "Search: " .. plain(info.search)
     lines[#lines + 1] = "Beam width: " .. plain(info.beamWidth)
@@ -4302,6 +4328,11 @@ function JustLevelFilter.RouteDebugReport(info)
         "Continent: " .. plain(info.continent),
         "World: " .. plain(info.world),
         "Route: " .. plain(info.route),
+        "Route strategy: " .. plain(
+            info.routeStrategyLabel
+                or (JustLevelFilter.RouteStrategyLabel and JustLevelFilter.RouteStrategyLabel(info.routeStrategy))
+                or info.routeStrategy
+        ),
         "Score far: " .. plain(info.scoreFar),
         "Context tax yards: " .. plain(info.contextSwitchYards),
         "Pathing: " .. plain(info.pathing),
@@ -4363,6 +4394,56 @@ function JustLevelFilter.BeamWidth(width)
         width = high
     end
     return width
+end
+
+local function trimmedStrategy(text)
+    if type(text) ~= "string" then
+        return ""
+    end
+    return text:lower():match("^%s*(.-)%s*$") or ""
+end
+
+function JustLevelFilter.RouteStrategyChoices()
+    local copy = {}
+    local src = JustLevelFilter.ROUTE_STRATEGY_CHOICES
+    for i = 1, #src do
+        copy[i] = src[i]
+    end
+    return copy
+end
+
+function JustLevelFilter.RouteStrategyByName(text)
+    local key = trimmedStrategy(text)
+    if key == "" then
+        return nil
+    end
+    local choices = JustLevelFilter.ROUTE_STRATEGY_CHOICES
+    for i = 1, #choices do
+        local choice = choices[i]
+        if choice.id == key or choice.label:lower() == key then
+            return choice
+        end
+        local aliases = choice.aliases
+        for a = 1, #aliases do
+            if aliases[a] == key then
+                return choice
+            end
+        end
+    end
+    return nil
+end
+
+function JustLevelFilter.NormalizeRouteStrategy(id)
+    local choice = JustLevelFilter.RouteStrategyByName(id)
+    return choice and choice.id or JustLevelFilter.ROUTE_STRATEGY_TRAVEL
+end
+
+function JustLevelFilter.RouteStrategyLabel(id)
+    local choice = JustLevelFilter.RouteStrategyByName(id)
+    if choice then
+        return choice.label
+    end
+    return JustLevelFilter.ROUTE_STRATEGY_CHOICES[1].label
 end
 
 -- Walk nextQuest links from seed IDs. `nextOf(id)` returns the next quest id
@@ -4501,7 +4582,15 @@ end
 -- objectives, then its turn-in. `afterQuest` keeps a follow-up locked until
 -- that turn-in is taken. The beam moves a chain forward. It does not reverse
 -- a run of steps, which would turn a one-way boat or a flight around.
-function JustLevelFilter.RouteNote()
+-- Route Strategy can swap travel-time beam scoring for XP/travel or nearest.
+function JustLevelFilter.RouteNote(strategy)
+    strategy = JustLevelFilter.NormalizeRouteStrategy(strategy)
+    if strategy == JustLevelFilter.ROUTE_STRATEGY_XP then
+        return "Each next stop is the best experience per travel time among legal objectives."
+    end
+    if strategy == JustLevelFilter.ROUTE_STRATEGY_NEAREST then
+        return "Each next stop is the nearest legal objective. Clustering and beam search stay off."
+    end
     return "World yards score these stops with a beam search, including follow-ups up to three turn-ins ahead."
 end
 
@@ -4826,10 +4915,16 @@ local function clusterQuestObjectives(quest, travel)
     return copy
 end
 
-local function chainsOf(quests, travel, onStep)
+local function chainsOf(quests, travel, onStep, cluster)
     local list = {}
+    if cluster == nil then
+        cluster = true
+    end
     for i = 1, #(quests or {}) do
-        local quest = clusterQuestObjectives(quests[i], travel)
+        local quest = quests[i]
+        if cluster then
+            quest = clusterQuestObjectives(quest, travel)
+        end
         local stops = stopsOf(quest)
         if #stops > 0 then
             list[#list + 1] = {
@@ -4958,11 +5053,33 @@ local function rankStates(a, b)
     if math.abs(a.cost - b.cost) > 1e-9 then
         return a.cost < b.cost
     end
+    local at, bt = a.travel or 0, b.travel or 0
+    if math.abs(at - bt) > 1e-9 then
+        return at < bt
+    end
     local af, bf = a.follow or 1, b.follow or 1
     if af ~= bf then
         return af < bf
     end
     return (a.id or 0) < (b.id or 0)
+end
+
+local function stepXpOf(step)
+    local xp = tonumber(step and step.xp) or 0
+    if xp < 0 then
+        return 0
+    end
+    return xp
+end
+
+local function scoredCost(strategy, travel, xp)
+    if strategy == JustLevelFilter.ROUTE_STRATEGY_XP then
+        if travel <= 1e-9 then
+            return xp > 0 and -1e12 or 0
+        end
+        return -(xp / travel)
+    end
+    return travel
 end
 
 -- One layer of the beam. False when every kept route is finished.
@@ -4974,6 +5091,7 @@ local function expandBeam(job)
     local expanded = {}
     local unfinished = false
     local width = job.width
+    local strategy = job.strategy or JustLevelFilter.ROUTE_STRATEGY_TRAVEL
     for b = 1, #job.beam do
         local state = job.beam[b]
         local options = 0
@@ -4985,7 +5103,16 @@ local function expandBeam(job)
                 unfinished = true
                 local at = job.indexOf[step]
                 local hop = matrixHop(job, state.cursorAt, at)
-                local cost = state.cost + hop - matrixBatch(job, state.chains, chain, step)
+                local batch = 0
+                if strategy == JustLevelFilter.ROUTE_STRATEGY_TRAVEL then
+                    batch = matrixBatch(job, state.chains, chain, step)
+                end
+                local travel = (state.travel or 0) + hop - batch
+                if travel < 0 then
+                    travel = 0
+                end
+                local xp = (state.xp or 0) + stepXpOf(step)
+                local cost = scoredCost(strategy, travel, xp)
                 local nextChains = cloneChains(state.chains)
                 nextChains[i] = {
                     quest = chain.quest,
@@ -5002,6 +5129,8 @@ local function expandBeam(job)
                     path = nextPath,
                     cursorAt = at,
                     cost = cost,
+                    travel = travel,
+                    xp = xp,
                     id = questIdOf(chain),
                     follow = followRank(chain),
                 }
@@ -5017,7 +5146,9 @@ local function expandBeam(job)
                     break
                 end
             end
-            if not pending and (not job.best or state.cost < job.best.cost - 1e-9) then
+            if not pending and (not job.best or state.cost < job.best.cost - 1e-9
+                or (math.abs(state.cost - job.best.cost) <= 1e-9
+                    and (state.travel or 0) < (job.best.travel or 0) - 1e-9)) then
                 -- A finished route stays out of the beam so a cheap prefix cannot evict it.
                 job.best = state
             end
@@ -5032,6 +5163,94 @@ local function expandBeam(job)
         beam[i] = expanded[i]
     end
     job.beam = beam
+    return true
+end
+
+local function remainingChainXp(chain)
+    local xp = 0
+    if type(chain) ~= "table" or type(chain.stops) ~= "table" then
+        return 0
+    end
+    for s = chain.at or 1, #chain.stops do
+        xp = xp + stepXpOf(chain.stops[s])
+    end
+    return xp
+end
+
+-- Greedy next legal stop. `nearest` minimizes hop seconds. `xpTravel`
+-- maximizes remaining quest XP per hop (xp / travel). No travel matrix or beam.
+local function expandGreedy(job)
+    if job.guard <= 0 then
+        return false
+    end
+    job.guard = job.guard - 1
+    local state = job.beam and job.beam[1]
+    if type(state) ~= "table" then
+        return false
+    end
+    local strategy = job.strategy or JustLevelFilter.ROUTE_STRATEGY_NEAREST
+    local bestI, bestHop, bestId, bestCost
+    for i = 1, #state.chains do
+        local chain = state.chains[i]
+        local step = chain.stops[chain.at]
+        if step and not chainBlocked(state.chains, chain) then
+            local from = state.cursor or job.origin
+            local hop = hopSeconds(job.travel, from, step)
+            local id = questIdOf(chain)
+            local cost = hop
+            if strategy == JustLevelFilter.ROUTE_STRATEGY_XP then
+                cost = scoredCost(strategy, hop, remainingChainXp(chain))
+            end
+            local better = not bestI
+                or cost < bestCost - 1e-9
+                or (math.abs(cost - bestCost) <= 1e-9 and (
+                    hop < bestHop - 1e-9
+                    or (math.abs(hop - bestHop) <= 1e-9 and id < bestId)
+                ))
+            if better then
+                bestI, bestHop, bestId, bestCost = i, hop, id, cost
+            end
+        end
+    end
+    if not bestI then
+        local pending = false
+        for i = 1, #state.chains do
+            if state.chains[i].stops[state.chains[i].at] then
+                pending = true
+                break
+            end
+        end
+        if not pending then
+            job.best = state
+        end
+        return false
+    end
+    local chain = state.chains[bestI]
+    local step = chain.stops[chain.at]
+    step.hopSeconds = bestHop
+    local nextChains = cloneChains(state.chains)
+    nextChains[bestI] = {
+        quest = chain.quest,
+        stops = chain.stops,
+        at = chain.at + 1,
+    }
+    local nextPath = {}
+    for p = 1, #state.path do
+        nextPath[p] = state.path[p]
+    end
+    nextPath[#nextPath + 1] = step
+    local travel = (state.travel or 0) + bestHop
+    local xp = (state.xp or 0) + stepXpOf(step)
+    job.beam = {
+        {
+            chains = nextChains,
+            path = nextPath,
+            cursor = step,
+            cost = scoredCost(strategy, travel, xp),
+            travel = travel,
+            xp = xp,
+        },
+    }
     return true
 end
 
@@ -5093,7 +5312,8 @@ end
 
 -- Pairwise travel from the pathing addon, then a beam over the next legal stop
 -- of each chain. `afterQuest` is the precedence edge for a follow-up.
-function JustLevelFilter.StartBestPath(quests, origin, travel, skipCap, onStep)
+-- `strategy` is the Leveling Route Strategy (travel / xpTravel / nearest).
+function JustLevelFilter.StartBestPath(quests, origin, travel, skipCap, onStep, strategy)
     if type(quests) ~= "table" then
         quests = {}
     end
@@ -5105,19 +5325,22 @@ function JustLevelFilter.StartBestPath(quests, origin, travel, skipCap, onStep)
     if type(origin) ~= "table" then
         origin = {}
     end
+    strategy = JustLevelFilter.NormalizeRouteStrategy(strategy)
     quests = JustLevelFilter.MarkFollowUps(quests)
     if not skipCap then
         quests = JustLevelFilter.CapScoreQuests(quests, origin, travel, JustLevelFilter.SCORE_STEPS)
     end
-    local root = chainsOf(quests, travel, onStep)
+    local cluster = strategy ~= JustLevelFilter.ROUTE_STRATEGY_NEAREST
+    local root = chainsOf(quests, travel, onStep, cluster)
     local job = {
         travel = travel,
         origin = origin,
+        strategy = strategy,
         width = JustLevelFilter.BeamWidth(JustLevelFilter.BEAM_WIDTH),
         phase = "done",
         path = {},
         seconds = 0,
-        beam = { { path = {}, chains = {}, cursorAt = 0, cost = 0 } },
+        beam = { { path = {}, chains = {}, cursorAt = 0, cost = 0, travel = 0, xp = 0 } },
         matrix = {},
         indexOf = {},
         nodes = {},
@@ -5126,6 +5349,22 @@ function JustLevelFilter.StartBestPath(quests, origin, travel, skipCap, onStep)
         guard = 0,
     }
     if #root == 0 then
+        return job
+    end
+    if strategy == JustLevelFilter.ROUTE_STRATEGY_NEAREST
+        or strategy == JustLevelFilter.ROUTE_STRATEGY_XP then
+        job.phase = "greedy"
+        job.beam = {
+            {
+                chains = cloneChains(root),
+                path = {},
+                cursor = origin,
+                cost = 0,
+                travel = 0,
+                xp = 0,
+            },
+        }
+        job.guard = remainingStops(root) + 2
         return job
     end
     local indexOf, nodes = {}, {}
@@ -5165,6 +5404,8 @@ function JustLevelFilter.StartBestPath(quests, origin, travel, skipCap, onStep)
             path = {},
             cursorAt = 0,
             cost = 0,
+            travel = 0,
+            xp = 0,
         },
     }
     job.guard = remainingStops(root) + 2
@@ -5259,6 +5500,22 @@ function JustLevelFilter.StepBestPath(job, budgetMs, clock, startedAt)
         return previewPath(job), 0, false
     end
     local expanded = 0
+    while job.phase == "greedy" do
+        if slicing and expanded > 0 and over() then
+            return previewPath(job), 0, false
+        end
+        if slicing and expanded == 0 and shared and over() then
+            return previewPath(job), 0, false
+        end
+        if not expandGreedy(job) then
+            job.phase = "done"
+            break
+        end
+        expanded = expanded + 1
+        if slicing and over() then
+            return previewPath(job), 0, false
+        end
+    end
     while job.phase == "search" do
         if slicing and expanded > 0 and over() then
             return previewPath(job), 0, false
@@ -5278,7 +5535,16 @@ function JustLevelFilter.StepBestPath(job, budgetMs, clock, startedAt)
     local best = job.best or (job.beam and job.beam[1])
     local path = best and best.path or {}
     job.path = path
-    job.seconds = stampMatrix(job, path)
+    if job.strategy == JustLevelFilter.ROUTE_STRATEGY_NEAREST
+        or job.strategy == JustLevelFilter.ROUTE_STRATEGY_XP then
+        local total = 0
+        for i = 1, #path do
+            total = total + (tonumber(path[i].hopSeconds) or 0)
+        end
+        job.seconds = total
+    else
+        job.seconds = stampMatrix(job, path)
+    end
     job.phase = "done"
     return path, job.seconds, true
 end
@@ -5297,9 +5563,10 @@ local function stampHops(path, origin, travel, onStep)
     return total
 end
 
--- Asks `travel` — the pathing addon's times — and beam-searches the order.
--- Returns the ordered stops, the travel seconds, and "least".
-function JustLevelFilter.PlanRoute(quests, origin, travel)
+-- Asks `travel` — the pathing addon's times — and scores the order.
+-- Returns the ordered stops, the travel seconds, and the strategy id used
+-- ("least" for Travel Time Saver so older callers keep matching).
+function JustLevelFilter.PlanRoute(quests, origin, travel, strategy)
     if type(quests) ~= "table" then
         quests = {}
     end
@@ -5308,10 +5575,17 @@ function JustLevelFilter.PlanRoute(quests, origin, travel)
             return 2400
         end
     end
+    strategy = JustLevelFilter.NormalizeRouteStrategy(strategy)
     quests = JustLevelFilter.MarkFollowUps(quests)
-    local job = JustLevelFilter.StartBestPath(quests, origin, travel)
+    local job = JustLevelFilter.StartBestPath(quests, origin, travel, nil, nil, strategy)
     local path, seconds = JustLevelFilter.StepBestPath(job)
-    return path or {}, seconds or 0, "least"
+    local tag = "least"
+    if strategy == JustLevelFilter.ROUTE_STRATEGY_XP then
+        tag = "xpTravel"
+    elseif strategy == JustLevelFilter.ROUTE_STRATEGY_NEAREST then
+        tag = "nearest"
+    end
+    return path or {}, seconds or 0, tag
 end
 
 local SEARCH_STOPS = 3

@@ -13,6 +13,7 @@ JustLevelDB = {
     showQuestLevel = true,
     debug = false,
     pathing = "builtin",
+    routeStrategy = "travel",
     instancePickups = { gnomeregan = true },
     attunePickups = {},
 }
@@ -126,6 +127,17 @@ check("Route path names the pathing addons", route and route.path:find("EasyFind
 check("Route reads builtin", route and route.control.get() == "builtin")
 route.control.set("easyfind")
 check("Route writes pathing", JustLevelDB.pathing == "easyfind")
+
+local strategy = firstNamed("Route Strategy")
+check("Route Strategy is a choice", strategy and strategy.control and strategy.control.kind == "choice")
+check("Route Strategy path names the leveling options",
+    strategy and strategy.path:find("Travel Time Saver", 1, true) ~= nil
+    and strategy.path:find("Nearest objective", 1, true) ~= nil)
+check("Route Strategy reads travel", strategy and strategy.control.get() == "travel")
+strategy.control.set("nearest")
+check("Route Strategy writes nearest", JustLevelDB.routeStrategy == "nearest")
+strategy.control.set("xpTravel")
+check("Route Strategy writes xpTravel", JustLevelDB.routeStrategy == "xpTravel")
 
 -- Without EasyFind.API the register is a quiet no-op.
 EasyFind = nil
