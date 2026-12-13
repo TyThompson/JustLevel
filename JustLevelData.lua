@@ -4592,7 +4592,10 @@ local function continueBest(job, shareStarted)
                     -- Masters you are already standing on join even when Travel's
                     -- world yards still disagree with the map pin (Sepulcher).
                     if JustLevelFlights and JustLevelFlights.Detours then
-                        local detours = JustLevelFlights.Detours(job.faction, job.class, job.origin, woven)
+                        local detours = JustLevelFlights.Detours(
+                            job.faction, job.class, job.origin, woven,
+                            job.playerLevel, job.levelsAbove
+                        )
                         if #detours > 0 then
                             local atFeet = JustLevelFlights.AtFeet and JustLevelFlights.AtFeet(job.origin, detours) or {}
                             if #atFeet > 0 then
@@ -5904,6 +5907,7 @@ function JustLevelData.Build(settings)
     job.origin = origin
     job.guide = guide
     job.playerLevel = playerLevel
+    job.levelsAbove = settings.levelsAbove
     job.mandatoryCount = #mandatory
     job.faction = faction
     job.class = player.class
