@@ -20,10 +20,12 @@ JustLevelGuides.Post = JustLevelGuides.Chain("post", 93269, {
 JustLevelGuides.DefineExtra({
     id = "post",
     name = "Hyjal Postal Satchel",
-    blurb = "18-slot bag. Top of the Post",
+    -- Req 56. Quest levels 56–58; Hyjal (~54+) and Winterspring yetis.
+    blurb = "Level 56–58 · 18-slot bag · Top of the Post",
     icon = "Interface\\Icons\\INV_Misc_Bag_18",
     item = 260307,
     slots = 18,
+    level = 56,
     anchor = { 93197 },
     doneNote = "Hyjal Postal Satchel chain is finished.",
     early = JustLevelGuides.LevelNote(56),

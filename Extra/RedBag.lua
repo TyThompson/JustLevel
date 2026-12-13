@@ -19,10 +19,12 @@ JustLevelGuides.RedBag = JustLevelGuides.Chain("redbag", 84146, {
 JustLevelGuides.DefineExtra({
     id = "redbag",
     name = "Red Bag",
-    blurb = "16-slot bag. Beach Bot through Red Bag Blues",
+    -- Req 55. Quest level 60; Tanaris beach → Everlook → Burning Steppes.
+    blurb = "Level 55–60 · 16-slot bag · Beach Bot through Red Bag Blues",
     icon = "Interface\\Icons\\INV_Misc_Bag_22",
     item = 226697,
     slots = 16,
+    level = 55,
     anchor = { 84135 },
     doneNote = "Red Bag chain is finished.",
     early = JustLevelGuides.LevelNote(55),

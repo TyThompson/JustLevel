@@ -24,10 +24,12 @@ JustLevelGuides.Discs = JustLevelGuides.Chain("discs", { Alliance = 2439, Horde 
 JustLevelGuides.DefineExtra({
     id = "discs",
     name = "Thawpelt Sack",
-    blurb = "14-slot bag. The Platinum Discs",
+    -- Req 40. Quest level 47 inside Uldaman (~40–47 zone / dungeon band).
+    blurb = "Level 40–47 · 14-slot bag · The Platinum Discs",
     icon = "Interface\\Icons\\INV_Misc_Bag_17",
     item = 9587,
     slots = 14,
+    level = 40,
     anchor = { 2278 },
     doneNote = "Thawpelt Sack chain is finished.",
     early = JustLevelGuides.LevelNote(40),
