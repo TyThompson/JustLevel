@@ -3694,7 +3694,9 @@ local function livingName(name)
 end
 
 local function killPressMacro(name)
-    return JustLevelFilter.HostileTargetMacro(name)
+    -- Already on that living name: keep so /targetexact can take the next.
+    -- Otherwise clear first so a miss cannot skull the previous hostile.
+    return JustLevelFilter.HostileTargetMacro(name, livingName(name) or nil)
 end
 
 local function portraitInset(button)

@@ -307,7 +307,7 @@ do
         ui:find("local macro = name and JustLevelFilter.HostileTargetMacro(name) or nil", 1, true) ~= nil
         and ui:find("if name and macro then", 1, true) ~= nil)
     check("kill presses mark a hostile with a skull",
-        ui:find("return JustLevelFilter.HostileTargetMacro(name)", 1, true) ~= nil
+        ui:find("JustLevelFilter.HostileTargetMacro(name, livingName(name) or nil)", 1, true) ~= nil
         and ui:find("JustLevelFilter.HostileTargetMacro(self.killName)", 1, true) ~= nil)
     check("friendly npc rows keep the star mark",
         ui:find("JustLevelFilter.NpcTargetMacro(target.name)", 1, true) ~= nil)

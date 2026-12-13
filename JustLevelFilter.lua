@@ -2789,12 +2789,21 @@ end
 
 -- Click a kill or collect-from-mob row to select that creature and mark a
 -- living hostile with a skull (raid icon 8).
-function JustLevelFilter.HostileTargetMacro(name)
+-- Without `keep`, clear the current target first so a failed /targetexact
+-- cannot leave /tm marking the previous hostile (wrong skull). With `keep`,
+-- skip the clear so a second press on the same name can cycle to the next.
+function JustLevelFilter.HostileTargetMacro(name, keep)
     name = macroName(name)
     if not name then
         return nil
     end
-    local text = "/targetexact " .. name .. "\n" .. SKULL_MARK
+    local lines = {}
+    if not keep then
+        lines[#lines + 1] = "/cleartarget"
+    end
+    lines[#lines + 1] = "/targetexact " .. name
+    lines[#lines + 1] = SKULL_MARK
+    local text = table.concat(lines, "\n")
     if #text > MACRO_LIMIT then
         return "/targetexact " .. name
     end
@@ -2903,13 +2912,18 @@ end
 
 -- Kill rows get a skull mark; friendly cycle rows stay name-only (star comes
 -- from the row's NpcTargetMacro click, not the shared cycle attributes).
+-- Fresh clears first so the skull cannot stick to the prior target; keep
+-- leaves the target so the same name can advance to the next match.
 function JustLevelFilter.CycleTargetMacros(name, kill)
-    local macro
     if kill then
-        macro = JustLevelFilter.HostileTargetMacro(name)
-    else
-        macro = JustLevelFilter.TargetMacro(name)
+        local fresh = JustLevelFilter.HostileTargetMacro(name, false)
+        if not fresh then
+            return nil
+        end
+        local keep = JustLevelFilter.HostileTargetMacro(name, true) or fresh
+        return fresh, keep
     end
+    local macro = JustLevelFilter.TargetMacro(name)
     if not macro then
         return nil
     end
