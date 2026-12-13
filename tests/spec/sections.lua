@@ -168,7 +168,19 @@ check("quest key chains leave Keys when done", not hasId(sectionIds(human, every
 check("drop keys stay until the item is held", hasId(sectionIds(human, everyQuest, "Keys"), "crescent-key")
     and hasId(sectionIds(human, everyQuest, "Keys"), "key-to-the-city")
     and hasId(sectionIds(human, everyQuest, "Keys"), "workshop-key"))
-check("finished chains leave Attunements", #sectionIds(human, everyQuest, "Attunements") == 0)
+check("quest attunes leave Attunements when done",
+    not hasId(sectionIds(human, everyQuest, "Attunements"), "onyxia-alliance")
+    and not hasId(sectionIds(human, everyQuest, "Attunements"), "moltencore"))
+check("eluvitor stays until the sword is held",
+    hasId(sectionIds(human, everyQuest, "Attunements"), "eluvitor"))
+do
+    local saved = GetItemCount
+    GetItemCount = function(id)
+        return id == 284042 and 1 or 0
+    end
+    check("owning Eluvi'tor clears Attunements", #sectionIds(human, everyQuest, "Attunements") == 0)
+    GetItemCount = saved
+end
 check("finished class quests leave Warrior", #sectionIds(human, everyQuest, "Warrior") == 0)
 
 local mage = { class = "MAGE", race = "Human", faction = "Alliance" }
