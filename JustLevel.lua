@@ -3869,12 +3869,71 @@ local function installQuestAuto(auto)
         return dialogueUiLoaded()
     end
 
+    local function openQuestId()
+        if type(GetQuestID) ~= "function" then
+            return nil
+        end
+        local ok, value = pcall(GetQuestID)
+        if ok then
+            return tonumber(value)
+        end
+        return nil
+    end
+
+    -- DialogueUI HandleQuestDetail can AcceptQuest via ShouldAutoAcceptQuest
+    -- without stillAllowGrab. Skip that auto path when the ±2 window refuses.
+    -- Leave ScrollDownOrAcceptQuest in place for a later manual Accept click.
+    local function gateDialogueUiAutoAccept(frame)
+        if type(frame) ~= "table" or type(frame.HandleQuestDetail) ~= "function" then
+            return
+        end
+        if frame.JustLevelGrabGated then
+            return
+        end
+        frame.JustLevelGrabGated = true
+        local origDetail = frame.HandleQuestDetail
+        frame.HandleQuestDetail = function(self, playFadeIn)
+            local blockAuto = false
+            if JustLevelDB and JustLevelDB.autoGrab and JustLevelData and JustLevelData.AllowAutoGrab then
+                local settings = routeSettings()
+                if type(UnitLevel) == "function" then
+                    local ok, level = pcall(UnitLevel, "player")
+                    if ok and type(level) == "number" and level > 0 then
+                        settings.playerLevel = level
+                    end
+                end
+                if JustLevelData.AllowAutoGrab({ questId = openQuestId() }, settings) ~= true then
+                    blockAuto = true
+                end
+            end
+            if not blockAuto then
+                return origDetail(self, playFadeIn)
+            end
+            local origScroll = self.ScrollDownOrAcceptQuest
+            if type(origScroll) == "function" then
+                self.ScrollDownOrAcceptQuest = function()
+                    return true
+                end
+            end
+            local ok, result = pcall(origDetail, self, playFadeIn)
+            if type(origScroll) == "function" then
+                self.ScrollDownOrAcceptQuest = origScroll
+            end
+            if ok then
+                return result
+            end
+        end
+    end
+
     local dialogueUiHooked = false
     function auto.hookDialogueUi(onDetail)
+        local frame = _G.DUIQuestFrame
+        if type(frame) == "table" then
+            gateDialogueUiAutoAccept(frame)
+        end
         if dialogueUiHooked or type(onDetail) ~= "function" then
             return
         end
-        local frame = _G.DUIQuestFrame
         if type(frame) ~= "table" or type(frame.HookScript) ~= "function" then
             return
         end
@@ -3883,12 +3942,18 @@ local function installQuestAuto(auto)
             if not JustLevelDB or not JustLevelDB.autoGrab then
                 return
             end
-            -- DialogueUI shows after QUEST_DETAIL; re-run auto-grab once the
-            -- frame (and GetQuestID) are ready.
+            -- Gossip also shows DUIQuestFrame. Only auto-grab on a real
+            -- QUEST_DETAIL identity so leftover GetQuestID cannot accept.
+            local function run()
+                local id = openQuestId()
+                if id and id > 0 then
+                    onDetail()
+                end
+            end
             if C_Timer and C_Timer.After then
-                C_Timer.After(0.05, onDetail)
+                C_Timer.After(0.05, run)
             else
-                onDetail()
+                run()
             end
         end)
     end
@@ -3930,8 +3995,8 @@ local function considerAutomation(event)
             grabSettings.playerLevel = level
         end
     end
-    -- List filter: nil (not ready) keeps the pickup on the grab list.
-    -- Accept check uses rawAllowGrab so nil still defers instead of accepting.
+    -- Unknown QuestieDB level stays off the grab list (fail closed). Accept
+    -- still uses rawAllowGrab so nil defers instead of accepting.
     local listAllowGrab
     local rawAllowGrab
     if JustLevelData and JustLevelData.AllowAutoGrab then
@@ -3939,11 +4004,7 @@ local function considerAutomation(event)
             return JustLevelData.AllowAutoGrab(step, grabSettings)
         end
         listAllowGrab = function(step)
-            local allowed = rawAllowGrab(step)
-            if allowed == nil then
-                return true
-            end
-            return allowed
+            return rawAllowGrab(step) == true
         end
     end
     -- Auto-grab reuses AllowAutoGrab so it cannot diverge from route filters.
@@ -4050,15 +4111,33 @@ local function considerAutomation(event)
                             refuseGrab(detail, key, "levels not ready")
                         end
                     end
-                elseif questAuto.routeStillBuilding() or questAuto.dialogueUiLoaded() then
-                    -- Route may still be scoring, or DialogueUI showed detail
-                    -- before RecommendedLists saw the pickup (Verog 851).
+                elseif questAuto.routeStillBuilding() then
+                    -- Route may still be scoring when DialogueUI shows detail
+                    -- (Verog 851). Do not retry just because DialogueUI is
+                    -- loaded: that kept trying title matches on out-of-window
+                    -- offers until retries ran out.
                     if not retryWhenReady(key, function()
                         considerAutomation("QUEST_DETAIL")
                     end) then
                         noteAutoGrabSkip(detail, "not on grab list")
                     end
+                else
+                    noteAutoGrabSkip(detail, "not on grab list")
                 end
+            end
+        end
+    elseif event == "QUEST_ACCEPT_CONFIRM" then
+        -- Party share / escort confirm. Same AllowAutoGrab window as gossip.
+        if grabOn and not handsOff then
+            local questId, title, questLevel = openQuestIdentity()
+            local detail = { questId = questId, title = title, questLevel = questLevel }
+            local allowed = stillAllowGrab(detail, rawAllowGrab)
+            if allowed then
+                if type(ConfirmAcceptQuest) == "function" then
+                    pcall(ConfirmAcceptQuest)
+                end
+            elseif allowed == false then
+                noteAutoGrabSkip(detail, "share outside level window or avoid filter")
             end
         end
     elseif event == "QUEST_PROGRESS" and completeOn and not handsOff then
@@ -4119,11 +4198,7 @@ considerHeldStarter = function()
     local allowGrab
     if JustLevelData and JustLevelData.AllowAutoGrab then
         allowGrab = function(step)
-            local allowed = JustLevelData.AllowAutoGrab(step, grabSettings)
-            if allowed == nil then
-                return true
-            end
-            return allowed
+            return JustLevelData.AllowAutoGrab(step, grabSettings) == true
         end
     end
     local step = JustLevelFilter.StarterToActivate(
@@ -4284,6 +4359,7 @@ frame:RegisterEvent("GOSSIP_SHOW")
 frame:RegisterEvent("GOSSIP_CLOSED")
 frame:RegisterEvent("QUEST_GREETING")
 frame:RegisterEvent("QUEST_DETAIL")
+frame:RegisterEvent("QUEST_ACCEPT_CONFIRM")
 frame:RegisterEvent("QUEST_PROGRESS")
 frame:RegisterEvent("QUEST_COMPLETE")
 frame:RegisterEvent("QUEST_FINISHED")
@@ -4373,7 +4449,7 @@ frame:SetScript("OnEvent", function(_, event, arg1)
     end
     if event == "GOSSIP_SHOW" or event == "GOSSIP_CLOSED" or event == "QUEST_GREETING"
         or event == "QUEST_DETAIL" or event == "QUEST_PROGRESS" or event == "QUEST_COMPLETE"
-        or event == "QUEST_FINISHED" then
+        or event == "QUEST_FINISHED" or event == "QUEST_ACCEPT_CONFIRM" then
         considerAutomationSoon(event)
         return
     end

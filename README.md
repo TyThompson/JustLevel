@@ -134,7 +134,7 @@ Options live under Options → AddOns → JustLevel, or `/jl options`. Scroll th
 ### Automation
 
 - **Grab recommended quests** and **Complete recommended quests** start off.
-- Grab accepts a recommended pickup when its window opens. Level and avoid filters only skip that auto-accept — they do not disable Accept or drop a quest you take by hand. A dungeon or attune pickup that stays on the route outside the level window still waits for Accept.
+- Grab accepts a recommended pickup when its window opens. Level and avoid filters only skip that auto-accept — they do not disable Accept or drop a quest you take by hand. A dungeon or attune pickup that stays on the route outside the level window still waits for Accept. Gossip, QUEST_DETAIL, DialogueUI auto-accept, party share, and a quest item in your bags all use that same window.
 - A quest item in your bags that starts a quest in the level window is used first, and that quest is accepted.
 - Complete turns a recommended quest in once it is ready. A reward with more than one choice waits for you.
 - Ctrl, Shift, or Alt leaves that accept or complete for you.

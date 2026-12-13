@@ -122,6 +122,18 @@ do
     )
     check("pick-offered prefers the gossip level when below the route step",
         pickedLow and pickedLow.questId == 7 and pickedLow.questLevel == 14)
+    local titleCollision = JustLevelFilter.PickOffered(
+        { { index = 1, questId = 855, title = "Kobold Camp Cleanup", questLevel = 14 } },
+        { { questId = 7, title = "Kobold Camp Cleanup", questLevel = 16 } }
+    )
+    check("pick-offered does not title-match an offer whose quest id is not wanted",
+        titleCollision == nil)
+    local titleOnly = JustLevelFilter.PickOffered(
+        { { index = 1, title = "Kobold Camp Cleanup", questLevel = 14 } },
+        { { questId = 7, title = "Kobold Camp Cleanup", questLevel = 16 } }
+    )
+    check("pick-offered still title-matches a gossip row with no quest id",
+        titleOnly and titleOnly.questId == 7)
 end
 
 do

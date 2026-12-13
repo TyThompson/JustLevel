@@ -1222,11 +1222,7 @@ function checkDungeonPathPickups()
     check("auto-grab refuses a checked dungeon pickup outside the level window",
         not JustLevelData.AllowAutoGrab(scarletPickup, baseGrab))
     local function listAllow(step)
-        local allowed = JustLevelData.AllowAutoGrab(step, baseGrab)
-        if allowed == nil then
-            return true
-        end
-        return allowed
+        return JustLevelData.AllowAutoGrab(step, baseGrab) == true
     end
     local dungeonGrab = JustLevelFilter.RecommendedLists({ scarletPickup }, listAllow)
     check("recommended grab list drops a checked dungeon pickup outside the window",
@@ -1423,6 +1419,38 @@ function checkDungeonPathPickups()
     baseGrab.instancePickups = {}
     check("auto-grab still refuses an unchecked non-attune dungeon pickup",
         not JustLevelData.AllowAutoGrab(scarletPickup, baseGrab))
+
+    -- Class / keys / race-guide pickups use the same window. A low class
+    -- starter at 18±2 must not auto-grab even when that guide is open.
+    quests[3100] = {
+        name = "Simple Letter",
+        level = 1,
+        requiredLevel = 1,
+        zone = 12,
+    }
+    JustLevelData.Invalidate()
+    local classPickup = {
+        questId = 3100,
+        kind = "pickup",
+        title = "Simple Letter",
+        questLevel = 1,
+        guide = "simple-letter",
+    }
+    check("auto-grab refuses a class-guide pickup outside the level window",
+        not JustLevelData.AllowAutoGrab(classPickup, baseGrab))
+    local classGrab = JustLevelFilter.RecommendedLists({ classPickup }, listAllow)
+    check("recommended grab list drops a class pickup outside the window",
+        #classGrab == 0)
+    quests[7].level = 0
+    quests[7].requiredLevel = 0
+    JustLevelData.Invalidate()
+    check("a missing QuestieDB level is not treated as in-window on the grab list",
+        #JustLevelFilter.RecommendedLists({
+            { questId = 7, kind = "pickup", title = "Kobold Camp Cleanup", questLevel = 16 },
+        }, listAllow) == 0)
+    quests[7].level = 32
+    quests[7].requiredLevel = 1
+    JustLevelData.Invalidate()
 
     ns.LibQuestieDB = previousLib
     Questie = previousQuestie

@@ -788,8 +788,22 @@ check("auto-grab waits for DialogueUI detail and retries pending identity",
     mainRouteText:find("function auto.detailDelay()", 1, true) ~= nil
     and mainRouteText:find("function auto.hookDialogueUi(onDetail)", 1, true) ~= nil
     and mainRouteText:find('key = key and ("detail:" .. key) or "detail:pending"', 1, true) ~= nil
-    and mainRouteText:find("questAuto.dialogueUiLoaded()", 1, true) ~= nil
+    and mainRouteText:find("function auto.dialogueUiLoaded()", 1, true) ~= nil
     and mainRouteText:find('arg1 == "DialogueUI"', 1, true) ~= nil)
+check("DialogueUI auto-accept is gated by AllowAutoGrab",
+    mainRouteText:find("gateDialogueUiAutoAccept", 1, true) ~= nil
+    and mainRouteText:find("HandleQuestDetail", 1, true) ~= nil
+    and mainRouteText:find("ScrollDownOrAcceptQuest", 1, true) ~= nil
+    and mainRouteText:find("JustLevelGrabGated", 1, true) ~= nil)
+check("DialogueUI OnShow auto-grab requires a quest id",
+    mainRouteText:find("Gossip also shows DUIQuestFrame", 1, true) ~= nil
+    and mainRouteText:find("id and id > 0", 1, true) ~= nil)
+check("party share confirm uses the same auto-grab window",
+    mainRouteText:find('event == "QUEST_ACCEPT_CONFIRM"', 1, true) ~= nil
+    and mainRouteText:find("ConfirmAcceptQuest", 1, true) ~= nil)
+check("unknown QuestieDB level is not fail-opened onto the grab list",
+    mainRouteText:find("return rawAllowGrab(step) == true", 1, true) ~= nil
+    and mainRouteText:find("if allowed == nil then", 1, true) == nil)
 check("filters gate auto-grab only — no Accept disable or auto-abandon",
     mainRouteText:find("questAuto.applyAcceptGate", 1, true) == nil
     and mainRouteText:find("disableAcceptButton", 1, true) == nil
