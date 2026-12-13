@@ -337,20 +337,27 @@ function checkCycleTarget()
     check("an empty target list does not cycle", JustLevelFilter.CycleTarget({}, 1, nil) == nil)
     check("a missing index starts at the first target", JustLevelFilter.CycleTarget({ "Boar", "Wolf" }, nil, nil).name == "Boar")
     local fresh, keep = JustLevelFilter.CycleTargetMacros("Boar", true)
-    check("a kill cycle press marks a hostile with a skull",
-        fresh == "/targetexact Boar\n/tm [@target,harm,nodead] !8" and keep == fresh)
+    check("a kill cycle press clears before marking a skull",
+        fresh == "/cleartarget\n/targetexact Boar\n/tm [@target,harm,nodead] !8")
+    check("a repeated kill cycle press keeps the target to take the next",
+        keep == "/targetexact Boar\n/tm [@target,harm,nodead] !8")
     local npcFresh, npcKeep = JustLevelFilter.CycleTargetMacros("Innkeeper")
     check("a friendly cycle press only targets that name", npcFresh == "/targetexact Innkeeper" and npcKeep == npcFresh)
     check("a target macro is the name and nothing else", JustLevelFilter.TargetMacro("Boar") == "/targetexact Boar")
     check("a target macro refuses an empty name", JustLevelFilter.TargetMacro("") == nil)
     local hostile = JustLevelFilter.HostileTargetMacro("Kurzen Commando")
-    check("hostile macro targets the name", hostile and hostile:find("/targetexact Kurzen Commando", 1, true) == 1)
+    check("hostile macro clears first so a miss cannot mark the old target",
+        hostile and hostile:find("/cleartarget\n/targetexact Kurzen Commando\n", 1, true) == 1)
+    check("hostile macro targets the name", hostile and hostile:find("/targetexact Kurzen Commando", 1, true) ~= nil)
     check("hostile macro marks a living hostile with a skull",
         hostile and hostile:find("/tm [@target,harm,nodead] !8", 1, true))
     check("hostile macro stays under the secure limit", hostile and #hostile <= 255)
+    local keepHostile = JustLevelFilter.HostileTargetMacro("Kurzen Commando", true)
+    check("a keep hostile macro skips cleartarget so the same name can cycle",
+        keepHostile == "/targetexact Kurzen Commando\n/tm [@target,harm,nodead] !8")
     local injectedHostile = JustLevelFilter.HostileTargetMacro('Boar; /quit')
     check("a hostile name cannot add a macro line",
-        injectedHostile and injectedHostile:find("/targetexact Boar quit", 1, true) == 1
+        injectedHostile and injectedHostile:find("/targetexact Boar quit", 1, true) ~= nil
         and not injectedHostile:find("/quit", 1, true))
     check("a hostile macro refuses an empty name", JustLevelFilter.HostileTargetMacro("") == nil)
     local snippet = JustLevelFilter.CYCLE_TARGET_AFTER

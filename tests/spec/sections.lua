@@ -628,6 +628,8 @@ local hostileRow = JustLevelFilter.HostileTargetMacro("Savannah Matriarch")
 check("hostile row macro marks a skull",
     hostileRow and hostileRow:find("/tm [@target,harm,nodead] !8", 1, true)
     and not hostileRow:find("/tm [@target,noharm,nodead] !1", 1, true))
+check("hostile row macro clears before targeting",
+    hostileRow and hostileRow:find("/cleartarget\n/targetexact Savannah Matriarch\n", 1, true) == 1)
 check("friendly star is not the skull mark",
     turnin and not turnin:find("/tm [@target,harm,nodead] !8", 1, true))
 
