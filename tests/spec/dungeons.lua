@@ -117,6 +117,7 @@ check("dungeon brackets follow Leveling", sameList(headerTexts(JustLevelGuides.Q
     "50-60",
     "Extra",
     "Professions",
+    "Keys",
     "Attune",
 }))
 

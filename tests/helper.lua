@@ -4,6 +4,7 @@
 dofile("JustLevelFilter.lua")
 dofile("JustLevelGuides.lua")
 dofile("JustLevelAttune.lua")
+dofile("JustLevelKeys.lua")
 dofile("JustLevelProfessions.lua")
 dofile("JustLevelClass.lua")
 dofile("JustLevelGamepad.lua")
@@ -24,6 +25,7 @@ end
 professionFiles = loadTocFolder("Professions")
 extraFiles = loadTocFolder("Extra")
 loadTocFolder("Attune")
+loadTocFolder("Keys")
 JustLevelProfessions.Audit()
 
 local fails = 0

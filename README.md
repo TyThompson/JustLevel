@@ -70,9 +70,16 @@ Holds toys and the quest chains for bags of 14 slots or more.
 - Mage Frostfire quests sit in a **Tier 0.5** folder inside Mage.
 - `/jl class` opens the lowest-level chain you have not finished.
 
+### Keys
+
+- Instance keys: Scholomance, Shadowforge (BRD), Crescent Key (Dire Maul), Seal of Ascension (UBRS), Key to the City (Stratholme), Workshop Key (Gnomeregan), and the Scepter of Celebras (Maraudon).
+- Lower Blackrock Spire has no key; Upper uses the Seal of Ascension.
+- Drop keys finish once the item is in your bags. Quest keys finish when the chain is turned in.
+- `/jl shadowforge`, `/jl ubrs`, and `/jl scholo key` open them.
+
 ### Attune
 
-- The key quests.
+- Raid attunement chains.
 - Onyxia runs through the Drakefire Amulet for your faction.
 - Molten Core is Attunement to the Core.
 - `/jl onyxia` and `/jl mc` open them.
@@ -93,7 +100,7 @@ Holds toys and the quest chains for bags of 14 slots or more.
 ### Completed
 
 - Lists a chain once its quests are turned in, and a profession once its skill cap is 300.
-- That guide leaves Extra, its class, Attune, or Professions.
+- That guide leaves Extra, its class, Keys, Attune, or Professions.
 - Every guide card names its section on the right, so a finished guide still shows where it came from.
 
 ## Options and filters
