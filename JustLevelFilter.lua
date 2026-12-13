@@ -1684,7 +1684,10 @@ function JustLevelFilter.PickOffered(offered, wanted)
         if type(row) == "table" then
             local rank
             local id = tonumber(row.questId)
-            if id and byId[id] then
+            if id and id > 0 then
+                -- A known offer id must be on the grab list. Title fallback
+                -- with a different id selected the wrong gossip row, then
+                -- DialogueUI / QUEST_DETAIL accepted it outside the window.
                 rank = byId[id]
             else
                 local key = titleKey(row.title)
