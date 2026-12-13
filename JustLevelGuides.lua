@@ -1,8 +1,9 @@
 -- Named guides the leveling pane can switch to.
 -- Places are uiMapID and 0-1 coordinates, the same shape the pathing addons expect.
 -- Extra guides live in Extra/. Profession guides live in Professions/.
--- Attune guides live in Attune/. Instance key guides live in Keys/.
--- Extra holds toys and the quest chains that award a bag of 14 slots or more.
+-- Attune guides live in Attunements/. Instance key guides live in Keys/.
+-- Extra holds toys, bag chains of 14 slots or more, and ClassChain extras
+-- such as Eluvi'tor.
 -- Extra, Keys, and Onyxia each carry the reward item's icon and item id. The list
 -- and the tab draw the icon; hovering it shows the item tooltip.
 -- Professions lists the ones this character has. A profession at 300 sits in Completed.

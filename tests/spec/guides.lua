@@ -381,6 +381,7 @@ do
         demon = { icon = "Interface\\Icons\\INV_Misc_Bag_13", item = 10959 },
         redbag = { icon = "Interface\\Icons\\INV_Misc_Bag_22", item = 226697 },
         post = { icon = "Interface\\Icons\\INV_Misc_Bag_18", item = 260307 },
+        eluvitor = { icon = "Interface\\Icons\\trade_archaeology_engravedscimitarpommel", item = 284042 },
     }
     local ok = true
     local count = 0
@@ -394,21 +395,23 @@ do
             end
         end
     end
-    check("every Extra guide carries its reward item icon", ok and count == 6)
+    check("every Extra guide carries its reward item icon", ok and count == 7)
     check("Extra icons are the reward item textures",
         JustLevelGuides.ById("sleepingbag").icon == expected.sleepingbag.icon
         and JustLevelGuides.ById("knapsack").icon == expected.knapsack.icon
         and JustLevelGuides.ById("discs").icon == expected.discs.icon
         and JustLevelGuides.ById("demon").icon == expected.demon.icon
         and JustLevelGuides.ById("redbag").icon == expected.redbag.icon
-        and JustLevelGuides.ById("post").icon == expected.post.icon)
+        and JustLevelGuides.ById("post").icon == expected.post.icon
+        and JustLevelGuides.ById("eluvitor").icon == expected.eluvitor.icon)
     check("Extra guides name the reward item for the icon tooltip",
         JustLevelGuides.ById("sleepingbag").item == 211527
         and JustLevelGuides.ById("knapsack").item == 11324
         and JustLevelGuides.ById("discs").item == 9587
         and JustLevelGuides.ById("demon").item == 10959
         and JustLevelGuides.ById("redbag").item == 226697
-        and JustLevelGuides.ById("post").item == 260307)
+        and JustLevelGuides.ById("post").item == 260307
+        and JustLevelGuides.ById("eluvitor").item == 284042)
     check("an Extra tab keeps room beside its icon",
         JustLevelUI.TabWidth("Cozy Sleeping Bag", expected.sleepingbag.icon)
             == JustLevelUI.TabWidth("Cozy Sleeping Bag") + 18)

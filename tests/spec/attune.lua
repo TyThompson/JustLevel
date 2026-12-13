@@ -4,18 +4,18 @@ do
     local attuneByFile = {
         Onyxia = { "onyxia-alliance", "onyxia-horde" },
         MoltenCore = { "moltencore" },
-        Eluvitor = { "eluvitor" },
     }
     local names = {}
-    for name in toc:gmatch("Attune/([%w_]+%.lua)") do
+    for name in toc:gmatch("Attunements/([%w_]+%.lua)") do
         names[#names + 1] = name
     end
     local apiAt = toc:find("JustLevelAttune.lua", 1, true)
-    local onyxiaAt = toc:find("Attune/Onyxia.lua", 1, true)
-    local coreAt = toc:find("Attune/MoltenCore.lua", 1, true)
-    local eluvitorAt = toc:find("Attune/Eluvitor.lua", 1, true)
-    local attuneFilesOk = #names == 3 and apiAt and onyxiaAt and coreAt and eluvitorAt
-        and apiAt < onyxiaAt and onyxiaAt < coreAt and coreAt < eluvitorAt
+    local onyxiaAt = toc:find("Attunements/Onyxia.lua", 1, true)
+    local coreAt = toc:find("Attunements/MoltenCore.lua", 1, true)
+    local eluvitorAt = toc:find("Extra/Eluvitor.lua", 1, true)
+    local attuneFilesOk = #names == 2 and apiAt and onyxiaAt and coreAt
+        and apiAt < onyxiaAt and onyxiaAt < coreAt
+        and eluvitorAt and coreAt < eluvitorAt
     for i = 1, #names do
         local base = names[i]:match("^([%w_]+)%.lua$")
         local ids = attuneByFile[base]
@@ -30,7 +30,7 @@ do
             end
         end
     end
-    check("toc loads Onyxia, Molten Core, and Eluvi'tor", attuneFilesOk)
+    check("toc loads Onyxia and Molten Core under Attunements", attuneFilesOk)
 end
 
 local both = guideIds(nil, "onyxia")
@@ -97,8 +97,8 @@ do
     local hunter = { class = "HUNTER", faction = "Horde" }
     local mage = { class = "MAGE", faction = "Alliance" }
     local priest = { class = "PRIEST", faction = "Horde" }
-    check("eluvitor is an Attunements card for sword classes",
-        guide.group == "Attunements" and guide.attune and guide.item == 284042
+    check("eluvitor is an Extra card for sword classes",
+        guide.group == "Extra" and not guide.attune and guide.item == 284042
         and guide.itemFinishes and guide.source
         and guide.source:find("warcraft-secrets.com/guides/eluvitor-the-dawn-waker", 1, true))
     check("warrior and hunter can see eluvitor",

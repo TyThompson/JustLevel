@@ -51,7 +51,7 @@ The leveling pane opens on a **dynamic** path: every quest in your log, ordered 
 
 ### Extra
 
-Holds toys and the quest chains for bags of 14 slots or more.
+Holds toys, quest chains for bags of 14 slots or more, and the Eluvi'tor Dawn Waker sword chain.
 
 | Guide | Slots | Chain |
 | --- | --- | --- |
@@ -61,6 +61,7 @@ Holds toys and the quest chains for bags of 14 slots or more.
 | **Demon Hide Sack** | 16 | You Are Rakh'likh, Demon. |
 | **Red Bag** | 16 | Beach Bot through Red Bag Blues. |
 | **Hyjal Postal Satchel** | 18 | Top of the Post. |
+| **Eluvi'tor** | sword | Dawn Waker for Warrior, Paladin, Rogue, Hunter. |
 
 ### Class
 
