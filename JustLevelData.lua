@@ -1637,9 +1637,15 @@ local function fulfilledProgress(obj, step)
     return nil
 end
 
-local function questObjectivesReady(questId)
-    if objectivesDone(questId) then
-        return true
+-- Client "ready for turn-in" marks. Matches isReady's API checks so the pane
+-- can finish a card when the tracker flips before GetQuestObjectives catches up
+-- (Raptor Mastery stuck at 9/10 while Blizzard already says Ready for turn-in).
+local function clientQuestReady(questId)
+    if type(IsQuestComplete) == "function" then
+        local ok, result = pcall(IsQuestComplete, questId)
+        if ok and result then
+            return true
+        end
     end
     if C_QuestLog and C_QuestLog.IsComplete then
         local ok, result = pcall(C_QuestLog.IsComplete, questId)
@@ -1647,7 +1653,23 @@ local function questObjectivesReady(questId)
             return true
         end
     end
+    if C_QuestLog and C_QuestLog.ReadyForTurnIn then
+        local ok, result = pcall(C_QuestLog.ReadyForTurnIn, questId)
+        if ok and result then
+            return true
+        end
+    end
     return false
+end
+
+local function questObjectivesReady(questId, logReady)
+    if objectivesDone(questId) then
+        return true
+    end
+    if logReady and logReady[questId] then
+        return true
+    end
+    return clientQuestReady(questId)
 end
 
 local function matchProgressObjective(step, objectives, used)
@@ -1772,78 +1794,122 @@ function JustLevelData.SyncProgress(steps)
         end
     end
 
+    -- One log walk: Forever often sets info.isComplete / Ready for turn-in a
+    -- tick before GetQuestObjectives publishes finished=true and a full count.
+    local logReady = reuse.syncLogReady
+    if not logReady then
+        logReady = {}
+        reuse.syncLogReady = logReady
+    else
+        clearReuse(logReady)
+    end
+    eachLog(function(questId, info, index)
+        if isReady(info, questId, index) then
+            logReady[questId] = true
+        end
+    end)
+
     for questId, list in pairs(reuse.syncByQuest) do
         local objectives = clientObjectives(questId)
-        if type(objectives) == "table" then
-            local used = reuse.syncUsed
-            if not used then
-                used = {}
-                reuse.syncUsed = used
-            else
-                clearReuse(used)
+        if type(objectives) ~= "table" then
+            objectives = {}
+        end
+        local used = reuse.syncUsed
+        if not used then
+            used = {}
+            reuse.syncUsed = used
+        else
+            clearReuse(used)
+        end
+        local wasComplete = true
+        for i = 1, #list do
+            if not stepSatisfied(list[i].step) then
+                wasComplete = false
             end
-            local wasComplete = true
-            for i = 1, #list do
-                if not stepSatisfied(list[i].step) then
-                    wasComplete = false
+        end
+        local ready = questObjectivesReady(questId, logReady)
+        for i = 1, #list do
+            local step = list[i].step
+            local index = list[i].index
+            local at, obj = matchProgressObjective(step, objectives, used)
+            if at and obj then
+                used[at] = true
+                local wasSatisfied = stepSatisfied(step)
+                local before = step.progress
+                local beforeDetail = step.detail
+                -- Quest ready while the objective row is still one short:
+                -- paint the full count now instead of waiting on finished=.
+                local progressObj = obj
+                if ready and not obj.finished then
+                    progressObj = {
+                        text = obj.text,
+                        numFulfilled = obj.numFulfilled,
+                        numRequired = obj.numRequired,
+                        finished = true,
+                    }
+                end
+                local progress = fulfilledProgress(progressObj, step)
+                if progress then
+                    step.progress = progress
+                    if progressChanged(before, progress) then
+                        reuse.syncChanged[index] = true
+                        syncAny = true
+                    end
+                end
+                if type(obj.text) == "string" and obj.text ~= "" then
+                    local detail = JustLevelFilter.ObjectiveDetail(obj.text, progress or step.progress)
+                    if detail then
+                        step.detail = detail
+                    elseif not step.detail or step.detail == "" then
+                        step.detail = obj.text
+                    end
+                    if step.detail ~= beforeDetail then
+                        reuse.syncChanged[index] = true
+                        syncAny = true
+                    end
+                end
+                if not wasSatisfied and (ready or obj.finished or stepSatisfied(step)) then
+                    noteFinished(step, index)
                 end
             end
+        end
+        if not wasComplete and ready then
+            for i = 1, #list do
+                noteFinished(list[i].step, list[i].index)
+            end
+        end
+        -- The route walks one stop. The card still lists every objective.
+        local lines = JustLevelFilter.FormatObjectiveLines(objectives)
+        if ready and lines then
+            for i = 1, #lines do
+                local line = lines[i]
+                if type(line) == "table" and not line.finished then
+                    line.finished = true
+                    local progress = line.progress
+                    if progress and tonumber(progress.max) and progress.cur < progress.max then
+                        progress.cur = progress.max
+                        local detail = JustLevelFilter.ObjectiveDetail(line.text or line.detail, progress)
+                        if detail then
+                            line.detail = detail
+                        end
+                    end
+                end
+            end
+        end
+        if lines and #lines >= 2 then
+            local stamp = JustLevelFilter.ObjectiveLinesStamp(lines)
             for i = 1, #list do
                 local step = list[i].step
-                local index = list[i].index
-                local at, obj = matchProgressObjective(step, objectives, used)
-                if at and obj then
-                    used[at] = true
-                    local wasSatisfied = stepSatisfied(step)
-                    local before = step.progress
-                    local beforeDetail = step.detail
-                    local progress = fulfilledProgress(obj, step)
-                    if progress then
-                        step.progress = progress
-                        if progressChanged(before, progress) then
-                            reuse.syncChanged[index] = true
-                            syncAny = true
-                        end
-                    end
-                    if type(obj.text) == "string" and obj.text ~= "" then
-                        local detail = JustLevelFilter.ObjectiveDetail(obj.text, progress or step.progress)
-                        if detail then
-                            step.detail = detail
-                        elseif not step.detail or step.detail == "" then
-                            step.detail = obj.text
-                        end
-                        if step.detail ~= beforeDetail then
-                            reuse.syncChanged[index] = true
-                            syncAny = true
-                        end
-                    end
-                    if not wasSatisfied and (obj.finished or stepSatisfied(step)) then
-                        noteFinished(step, index)
-                    end
+                local had = type(step.questObjectives) == "table"
+                if had and JustLevelFilter.ObjectiveLinesStamp(step.questObjectives) ~= stamp then
+                    reuse.syncChanged[list[i].index] = true
+                    syncAny = true
+                elseif not had then
+                    -- First time the log publishes the rest of the quest.
+                    -- Refresh the card without flashing it as new progress.
+                    syncAny = true
                 end
-            end
-            if not wasComplete and questObjectivesReady(questId) then
-                for i = 1, #list do
-                    noteFinished(list[i].step, list[i].index)
-                end
-            end
-            -- The route walks one stop. The card still lists every objective.
-            local lines = JustLevelFilter.FormatObjectiveLines(objectives)
-            if lines and #lines >= 2 then
-                local stamp = JustLevelFilter.ObjectiveLinesStamp(lines)
-                for i = 1, #list do
-                    local step = list[i].step
-                    local had = type(step.questObjectives) == "table"
-                    if had and JustLevelFilter.ObjectiveLinesStamp(step.questObjectives) ~= stamp then
-                        reuse.syncChanged[list[i].index] = true
-                        syncAny = true
-                    elseif not had then
-                        -- First time the log publishes the rest of the quest.
-                        -- Refresh the card without flashing it as new progress.
-                        syncAny = true
-                    end
-                    step.questObjectives = lines
-                end
+                step.questObjectives = lines
             end
         end
     end

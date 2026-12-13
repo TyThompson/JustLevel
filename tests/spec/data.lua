@@ -290,6 +290,68 @@ local function checkSyncProgress()
     check("finishing one wolves objective turns that line done", finished and completed and completed[1]
         and wolves[1].objectiveDone)
 
+    -- Raptor Mastery: tracker Ready for turn-in while GetQuestObjectives is
+    -- still one short and finished=false. Pane must flip without a full score.
+    quests[194] = {
+        { text = "Stranglethorn Raptor slain: 9/10", type = "monster", numFulfilled = 9, numRequired = 10, finished = false },
+    }
+    complete[194] = true
+    local raptor = {
+        { questId = 194, kind = "kill", detail = "9/10 Stranglethorn Raptor", progress = { cur = 9, max = 10 } },
+    }
+    changed, finished, completed = sync(raptor)
+    check("ready-for-turn-in fills a stale kill count", finished and completed and completed[1]
+        and raptor[1].objectiveDone
+        and raptor[1].progress.cur == 10
+        and raptor[1].detail == "10/10 Stranglethorn Raptor")
+
+    complete[194] = nil
+    local readyOnly = {}
+    C_QuestLog.ReadyForTurnIn = function(id)
+        return readyOnly[id] and true or false
+    end
+    quests[194] = {
+        { text = "Stranglethorn Raptor slain: 9/10", type = "monster", numFulfilled = 9, numRequired = 10, finished = false },
+    }
+    local raptorReady = {
+        { questId = 194, kind = "kill", detail = "8/10 Stranglethorn Raptor", progress = { cur = 8, max = 10 } },
+    }
+    changed, finished, completed = sync(raptorReady)
+    check("ReadyForTurnIn alone does not finish a short count", not finished and not raptorReady[1].objectiveDone
+        and raptorReady[1].progress.cur == 9)
+    readyOnly[194] = true
+    changed, finished, completed = sync(raptorReady)
+    check("ReadyForTurnIn finishes when the tracker is ready", finished and completed and completed[1]
+        and raptorReady[1].objectiveDone
+        and raptorReady[1].progress.cur == 10
+        and raptorReady[1].detail == "10/10 Stranglethorn Raptor")
+
+    readyOnly[194] = nil
+    C_QuestLog.IsComplete = function()
+        return false
+    end
+    C_QuestLog.ReadyForTurnIn = nil
+    local logRows = {
+        { questID = 194, isHeader = false, isComplete = 1 },
+    }
+    C_QuestLog.GetNumQuestLogEntries = function()
+        return #logRows
+    end
+    C_QuestLog.GetInfo = function(i)
+        return logRows[i]
+    end
+    quests[194] = {
+        { text = "Stranglethorn Raptor slain: 9/10", type = "monster", numFulfilled = 9, numRequired = 10, finished = false },
+    }
+    local raptorLog = {
+        { questId = 194, kind = "kill", detail = "9/10 Stranglethorn Raptor", progress = { cur = 9, max = 10 } },
+    }
+    changed, finished, completed = sync(raptorLog)
+    check("log isComplete finishes before objective counts catch up", finished and completed and completed[1]
+        and raptorLog[1].objectiveDone
+        and raptorLog[1].progress.cur == 10
+        and raptorLog[1].detail == "10/10 Stranglethorn Raptor")
+
     C_QuestLog = previous
 end
 checkSyncProgress()
