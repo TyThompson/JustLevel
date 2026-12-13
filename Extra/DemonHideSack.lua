@@ -78,10 +78,13 @@ JustLevelGuides.Demon = JustLevelGuides.Chain("demon", 3628, {
 JustLevelGuides.DefineExtra({
     id = "demon",
     name = "Demon Hide Sack",
-    blurb = "16-slot bag. You Are Rakh'likh, Demon",
+    -- Horde Fall From Grace req 45; Alliance Petty Squabbles req 50.
+    -- Stones / Razelikh quest levels 57–60 in Blasted Lands and Azshara.
+    blurb = "Level 45–50 · 16-slot bag · You Are Rakh'likh, Demon",
     icon = "Interface\\Icons\\INV_Misc_Bag_13",
     item = 10959,
     slots = 16,
+    level = 45,
     anchor = { 2783, 2784 },
     doneNote = "Demon Hide Sack chain is finished.",
     early = function(faction, level)

@@ -58,10 +58,21 @@ check("sleeping bag is a toy in Extra", guideById("sleepingbag").group == "Extra
 check("known guide", JustLevelGuides.ById("knapsack").id == "knapsack")
 
 local bagIds = { "knapsack", "discs", "demon", "redbag", "post" }
+local bagLevels = {
+    knapsack = { level = 35, blurb = "Level 35–43 · 14-slot bag · Cortello's Riddle" },
+    discs = { level = 40, blurb = "Level 40–47 · 14-slot bag · The Platinum Discs" },
+    demon = { level = 45, blurb = "Level 45–50 · 16-slot bag · You Are Rakh'likh, Demon" },
+    redbag = { level = 55, blurb = "Level 55–60 · 16-slot bag · Beach Bot through Red Bag Blues" },
+    post = { level = 56, blurb = "Level 56–58 · 18-slot bag · Top of the Post" },
+}
 for i = 1, #bagIds do
-    local guide = guideById(bagIds[i])
-    check(bagIds[i] .. " is an Extra bag of 14 or more",
+    local id = bagIds[i]
+    local guide = guideById(id)
+    local want = bagLevels[id]
+    check(id .. " is an Extra bag of 14 or more",
         guide.group == "Extra" and guide.slots >= 14)
+    check(id .. " shows a level estimate on the guide card",
+        guide.level == want.level and guide.blurb == want.blurb)
 end
 
 local knapsack = JustLevelGuides.Knapsack("Alliance", {}, {})
