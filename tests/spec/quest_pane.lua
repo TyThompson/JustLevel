@@ -188,6 +188,17 @@ function checkQuestPane()
     check("standing still does not restart a score that is still weaving",
         quietText:find("scoreStillRunning() and not scoreQueued", 1, true) ~= nil
         and quietText:find("Weaving pickups then starts over", 1, true) ~= nil)
+    check("objective progress syncs before the quiet log gate",
+        quietText:find("JustLevel.SyncQuestProgress()", 1, true) ~= nil
+        and quietText:find("Paint the pane before quiet/signature gates", 1, true) ~= nil)
+    check("forever quest-log unit and criteria events refresh the pane",
+        quietText:find('RegisterEvent("UNIT_QUEST_LOG_CHANGED")', 1, true) ~= nil
+        and quietText:find('RegisterEvent("QUEST_LOG_CRITERIA_UPDATE")', 1, true) ~= nil
+        and quietText:find('event == "UNIT_QUEST_LOG_CHANGED" and arg1 == "player"', 1, true) ~= nil
+        and quietText:find('event == "QUEST_LOG_CRITERIA_UPDATE"', 1, true) ~= nil)
+    check("questie quest updates sync objective counts before scoring",
+        quietText:find("finishing one line of a multi-", 1, true) ~= nil
+        and quietText:find("paint objective counts first", 1, true) ~= nil)
     local dataFile = io.open("JustLevelData.lua", "r")
     local dataText = dataFile:read("*a")
     dataFile:close()

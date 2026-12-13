@@ -259,6 +259,37 @@ local function checkSyncProgress()
         and camp[1].detail == "0/15 Skeletal Raider"
         and not finished)
 
+    -- Wolves at Our Heels: finishing Starving (11/12 → 12/12) while Rabid is
+    -- still open must refresh the multi-objective card, not wait on a score.
+    quests[226] = {
+        { text = "Starving Dire Wolf slain: 11/12", type = "monster", numFulfilled = 11, numRequired = 12, finished = false },
+        { text = "Rabid Dire Wolf slain: 6/8", type = "monster", numFulfilled = 6, numRequired = 8, finished = false },
+    }
+    local wolves = {
+        {
+            questId = 226,
+            kind = "kill",
+            detail = "11/12 Starving Dire Wolf",
+            progress = { cur = 11, max = 12 },
+            questObjectives = {
+                { detail = "11/12 Starving Dire Wolf", finished = false },
+                { detail = "6/8 Rabid Dire Wolf", finished = false },
+            },
+        },
+    }
+    quests[226][1].numFulfilled = 12
+    quests[226][1].text = "Starving Dire Wolf slain: 12/12"
+    quests[226][1].finished = true
+    changed, finished, completed = sync(wolves)
+    check("finishing one wolves objective updates the card", changed and changed[1]
+        and wolves[1].questObjectives[1].detail == "12/12 Starving Dire Wolf"
+        and wolves[1].questObjectives[1].finished
+        and wolves[1].questObjectives[2].detail == "6/8 Rabid Dire Wolf"
+        and wolves[1].detail == "12/12 Starving Dire Wolf"
+        and wolves[1].progress.cur == 12)
+    check("finishing one wolves objective turns that line done", finished and completed and completed[1]
+        and wolves[1].objectiveDone)
+
     C_QuestLog = previous
 end
 checkSyncProgress()
