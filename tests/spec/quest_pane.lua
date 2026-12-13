@@ -257,7 +257,8 @@ function checkQuestPane()
         local ui = uiFile:read("*a")
         uiFile:close()
         check("a kill row can show the client model before a click",
-            ui:find("elseif card.showCreature(button, card.portraitNpc(name, npcId)) then", 1, true) ~= nil
+            ui:find("if card.showCreature(button, card.portraitNpc(name, npcId)) then", 1, true) ~= nil
+            and ui:find("Prefer the animated PlayerModel for every row.", 1, true) ~= nil
             and ui:find('button.mode ~= "kill" and', 1, true) == nil)
         check("camp rows wire Questie npc ids for portraits",
             ui:find("board.npcIdByName and board.npcIdByName[name]", 1, true) ~= nil)

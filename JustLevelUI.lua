@@ -3961,13 +3961,22 @@ local function applyPortrait(button, name, unit, npcId)
     end
     local was = card.faceShown(button)
     local show = false
-    if unit and button.portraitUnit == unit and button.portraitName == name and portrait:IsShown() then
+    -- Live units still fill the account portrait cache (display id for later).
+    if unit and UnitExists and UnitExists(unit) and JustLevel and JustLevel.NotePortrait then
+        JustLevel.NotePortrait(name, unit, npcId)
+    end
+    -- Forever paints SetPortraitTexture as a flat 2D face when the row's
+    -- unit is "target". Prefer the animated PlayerModel for every row.
+    if card.showCreature(button, card.portraitNpc(name, npcId)) then
+        portrait:Hide()
+        button.portraitName = name
+        button.portraitUnit = unit
+        button.portraitDisplay = nil
         show = true
-    elseif unit and UnitExists and UnitExists(unit) then
-        if JustLevel and JustLevel.NotePortrait then
-            JustLevel.NotePortrait(name, unit, npcId)
-        end
-        if SetPortraitTexture then
+    else
+        if unit and button.portraitUnit == unit and button.portraitName == name and portrait:IsShown() then
+            show = true
+        elseif unit and UnitExists and UnitExists(unit) and SetPortraitTexture then
             portrait:SetVertexColor(1, 1, 1, 1)
             local ok = pcall(SetPortraitTexture, portrait, unit)
             show = ok and true or false
@@ -3976,43 +3985,35 @@ local function applyPortrait(button, name, unit, npcId)
                 button.portraitUnit = unit
             end
         end
-    end
-    if not show and SetPortraitTextureFromCreatureDisplayID then
-        local display = portraitDisplay(name, npcId)
-        if display and button.portraitDisplay == display and portrait:IsShown() then
-            show = true
-        elseif display then
-            portrait:SetVertexColor(1, 1, 1, 1)
-            local ok = pcall(SetPortraitTextureFromCreatureDisplayID, portrait, display)
-            show = ok and true or false
-            if show then
-                button.portraitDisplay = display
+        if not show and SetPortraitTextureFromCreatureDisplayID then
+            local display = portraitDisplay(name, npcId)
+            if display and button.portraitDisplay == display and portrait:IsShown() then
+                show = true
+            elseif display then
+                portrait:SetVertexColor(1, 1, 1, 1)
+                local ok = pcall(SetPortraitTextureFromCreatureDisplayID, portrait, display)
+                show = ok and true or false
+                if show then
+                    button.portraitDisplay = display
+                end
             end
         end
-    end
-    if show then
-        portrait:Show()
-        card.hideCreature(button)
-        button.portraitName = name
-        if not unit then
+        if show then
+            portrait:Show()
+            card.hideCreature(button)
+            button.portraitName = name
+            if not unit then
+                button.portraitUnit = nil
+            end
+        elseif button.portraitName == name and was then
+            show = true
+        else
+            portrait:Hide()
+            card.hideCreature(button)
+            button.portraitName = nil
+            button.portraitDisplay = nil
             button.portraitUnit = nil
         end
-    elseif card.showCreature(button, card.portraitNpc(name, npcId)) then
-        -- Flat display id missing: PlayerModel SetCreature from the Questie
-        -- npc id (kill camps and talk rows). Click still fills display later.
-        portrait:Hide()
-        button.portraitName = name
-        button.portraitUnit = nil
-        button.portraitDisplay = nil
-        show = true
-    elseif button.portraitName == name and was then
-        show = true
-    else
-        portrait:Hide()
-        card.hideCreature(button)
-        button.portraitName = nil
-        button.portraitDisplay = nil
-        button.portraitUnit = nil
     end
     if was == card.faceShown(button) then
         if show then
@@ -4127,7 +4128,12 @@ function card.portraitsStale(board)
             if button.portraitUnit ~= unit or button.portraitName ~= name then
                 return true
             end
-            if unit then
+            local npc = card.portraitNpc(name, button.npcId)
+            if npc then
+                if button.modelNpc ~= npc or not (button.model and button.model:IsShown()) then
+                    return true
+                end
+            elseif unit then
                 if not (button.portrait and button.portrait:IsShown()) then
                     return true
                 end
@@ -4137,15 +4143,8 @@ function card.portraitsStale(board)
                     if button.portraitDisplay ~= display or not (button.portrait and button.portrait:IsShown()) then
                         return true
                     end
-                else
-                    local npc = card.portraitNpc(name, button.npcId)
-                    if npc then
-                        if button.modelNpc ~= npc or not (button.model and button.model:IsShown()) then
-                            return true
-                        end
-                    elseif card.faceShown(button) then
-                        return true
-                    end
+                elseif card.faceShown(button) then
+                    return true
                 end
             end
         end
