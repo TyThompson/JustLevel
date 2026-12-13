@@ -169,6 +169,17 @@ check("far quests wait in yard order behind the turn-in that unlocks them",
     farOrder[1].questId == 1 and farOrder[1].kind == "turnin" and farOrder[2].questId == 9)
 check("beam width stays between 6 and 10",
     JustLevelFilter.BeamWidth(1) == 6 and JustLevelFilter.BeamWidth(8) == 8 and JustLevelFilter.BeamWidth(40) == 10)
+check("route strategy defaults to travel time saver",
+    JustLevelFilter.NormalizeRouteStrategy(nil) == "travel"
+    and JustLevelFilter.RouteStrategyLabel("travel") == "Travel Time Saver")
+check("route strategy labels stay exact",
+    JustLevelFilter.RouteStrategyLabel("xpTravel") == "Exp / Travel Time"
+    and JustLevelFilter.RouteStrategyLabel("nearest") == "Nearest objective")
+check("route strategy aliases normalize",
+    JustLevelFilter.NormalizeRouteStrategy("Exp / Travel Time") == "xpTravel"
+    and JustLevelFilter.NormalizeRouteStrategy("Nearest objective") == "nearest"
+    and JustLevelFilter.NormalizeRouteStrategy("nope") == "travel")
+check("there are three route strategies", #JustLevelFilter.RouteStrategyChoices() == 3)
 
 local fresh = {
     questId = 9,
@@ -187,6 +198,39 @@ local beside = {
 }
 local leastCamp, leastSeconds, leastId = JustLevelFilter.PlanRoute(beside, camp, alongX)
 check("the best path stays for the kill", leastCamp[1].questId == 2 and leastId == "least" and leastSeconds < 300)
+
+local nearTurn = {
+    questId = 11,
+    inLog = true,
+    ready = true,
+    turnin = spot(11, "turnin", 1),
+}
+nearTurn.turnin.xp = 10
+local farTurn = {
+    questId = 12,
+    inLog = true,
+    ready = true,
+    turnin = spot(12, "turnin", 20),
+}
+farTurn.turnin.xp = 400
+local xpOrder, _, xpTag = JustLevelFilter.PlanRoute({ nearTurn, farTurn }, here, alongX, "xpTravel")
+check("exp / travel time prefers the better xp rate",
+    xpTag == "xpTravel" and xpOrder[1].questId == 12 and xpOrder[2].questId == 11)
+local travelOrder, _, travelTag = JustLevelFilter.PlanRoute({ nearTurn, farTurn }, here, alongX, "travel")
+check("travel time saver still prefers the nearer turn-in",
+    travelTag == "least" and travelOrder[1].questId == 11)
+
+local nearKill = logged(21, 2, 40, false)
+local farReady = logged(22, nil, 30, true)
+local nearestOrder, _, nearestTag = JustLevelFilter.PlanRoute({ farReady, nearKill }, here, alongX, "nearest")
+check("nearest objective picks the closest legal stop",
+    nearestTag == "nearest" and nearestOrder[1].questId == 21 and nearestOrder[1].kind == "kill")
+local nearestJob = JustLevelFilter.StartBestPath({ farReady, nearKill }, here, alongX, true, nil, "nearest")
+check("nearest objective skips the travel matrix",
+    nearestJob.phase == "greedy" and #(nearestJob.fills or {}) == 0)
+local xpJob = JustLevelFilter.StartBestPath({ nearTurn, farTurn }, here, alongX, true, nil, "xpTravel")
+check("exp / travel time also skips the travel matrix",
+    xpJob.phase == "greedy" and xpJob.strategy == "xpTravel")
 
 local wrongWay = {
     logged(1, nil, -5, true),
@@ -498,6 +542,7 @@ check("a debug report names the slice and the route", report == table.concat({
     "Note: still routing",
     "Last tick work: GetAllIds×1, giverStep×3, ClosestPlace×8, spawns×120",
     "Route: Leveling",
+    "Route strategy: Travel Time Saver",
     "Quest: Kill Defias",
     "Search: still running (matrix)",
     "Beam width: 8",
@@ -593,6 +638,8 @@ local routeDump = JustLevelFilter.RouteDebugReport({
     continent = 0,
     world = "1700.0, 500.0",
     route = "Leveling",
+    routeStrategy = "travel",
+    routeStrategyLabel = "Travel Time Saver",
     scoreFar = "yes",
     contextSwitchYards = 0,
     pathing = "builtin",
@@ -629,7 +676,8 @@ check("a route debug dump names the player and quest log",
     and string.find(routeDump, "Quest log:", 1, true) ~= nil
     and string.find(routeDump, "443 | Rot Hide Ichor | level 14", 1, true) ~= nil
     and string.find(routeDump, "Fly to Grom'gol | from Undercity | 13:20", 1, true) ~= nil
-    and string.find(routeDump, "Score far: yes", 1, true) ~= nil)
+    and string.find(routeDump, "Score far: yes", 1, true) ~= nil
+    and string.find(routeDump, "Route strategy: Travel Time Saver", 1, true) ~= nil)
 check("a route debug dump names the quest filters",
     string.find(routeDump, "Level filter: -4 / +2 (window 12–18)", 1, true) ~= nil
     and string.find(routeDump, "Avoid: repeatable, pvp, elite", 1, true) ~= nil

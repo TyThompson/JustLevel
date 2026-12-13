@@ -9017,6 +9017,34 @@ do
         end
         refreshPathConflict()
 
+        local strategyRow = addChoice(pathConflict, "JustLevelRouteStrategyDropdown", "Route Strategy", 220, function()
+            local options = JustLevelFilter.RouteStrategyChoices()
+            local entries = {}
+            for i = 1, #options do
+                local opt = options[i]
+                entries[i] = {
+                    value = opt.id,
+                    label = opt.label,
+                }
+            end
+            return entries
+        end, function()
+            return JustLevelFilter.NormalizeRouteStrategy(db.routeStrategy)
+        end, function(value)
+            local nextId = JustLevelFilter.NormalizeRouteStrategy(value)
+            local changed = JustLevelFilter.NormalizeRouteStrategy(db.routeStrategy) ~= nextId
+            db.routeStrategy = nextId
+            playCheck(true)
+            if not changed or not onChanged then
+                return
+            end
+            onChanged()
+        end)
+        strategyRow:ClearAllPoints()
+        strategyRow:SetPoint("TOPLEFT", pathConflict, "BOTTOMLEFT", 0, -10)
+        local strategyHint = hintUnder(strategyRow, "Only the Leveling route uses this. Travel Time Saver keeps the beam that scores by travel time. Exp / Travel Time prefers more experience per second of travel. Nearest objective always takes the closest legal stop and skips clustering and the beam.", 0, -2)
+        JustLevelUI.syncRouteStrategy = strategyRow.Refresh
+
         local taxMax = JustLevelFilter.CONTEXT_SWITCH_MAX
         local tax = addSlider(page, "Context switch", "contextSwitchYards", 0, {
             min = 0,
@@ -9029,7 +9057,7 @@ do
         tax:ClearAllPoints()
         -- The slider frame sits 4px right of the section so its low label, drawn
         -- left of the frame, meets that edge.
-        tax:SetPoint("TOPLEFT", pathConflict, "BOTTOMLEFT", 4, -18)
+        tax:SetPoint("TOPLEFT", strategyHint, "BOTTOMLEFT", 4, -18)
         local taxHint = hintUnder(tax, "Each time the route leaves one zone for another, that step costs this many extra yards. A cave counts as the zone around it. 0 adds nothing. /jl tax N sets the same number. With Built-in selected, the arrow follows the quest log's current step.", -4, -20)
         taxRefresh = function()
             tax:SetValue(JustLevelFilter.ClampContextSwitch(db.contextSwitchYards))
@@ -9257,6 +9285,9 @@ function JustLevelUI.SyncOptions()
     end
     if JustLevelUI.syncPath then
         JustLevelUI.syncPath()
+    end
+    if JustLevelUI.syncRouteStrategy then
+        JustLevelUI.syncRouteStrategy()
     end
     if themeChoiceRefresh then
         themeChoiceRefresh()

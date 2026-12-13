@@ -107,6 +107,10 @@ do
             and ui:find("paintMutedLabel(menuButton)", 1, true) ~= nil)
     check("pathing options clear the prior provider on switch",
         ui:find("JustLevel.SetPathing(nextId)", 1, true) ~= nil)
+    check("pathing options include a route strategy dropdown",
+        ui:find("JustLevelRouteStrategyDropdown", 1, true) ~= nil
+            and ui:find('"Route Strategy"', 1, true) ~= nil
+            and ui:find("JustLevelFilter.RouteStrategyChoices()", 1, true) ~= nil)
     local mainFile = io.open("JustLevel.lua", "r")
     local main = mainFile:read("*a")
     mainFile:close()

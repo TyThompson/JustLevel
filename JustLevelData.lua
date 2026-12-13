@@ -4446,6 +4446,9 @@ local function guideCacheKey(settings, guide, origin, faction, skillStamp)
         settings.scoreFar and "far" or "near",
         (JustLevelPath and JustLevelPath.Normalize and JustLevelPath.Normalize(JustLevelDB and JustLevelDB.pathing)) or "builtin",
         tostring(JustLevelFilter.ClampContextSwitch(JustLevelDB and JustLevelDB.contextSwitchYards)),
+        JustLevelFilter.NormalizeRouteStrategy(
+            settings.routeStrategy or (JustLevelDB and JustLevelDB.routeStrategy)
+        ),
         tostring(faction),
         map,
         tostring(x),
@@ -4459,7 +4462,8 @@ local function guideCacheKey(settings, guide, origin, faction, skillStamp)
     -- Map and pin sit after faction. They are not part of which score is in
     -- progress. A pin that flickers across a bucket would throw that score
     -- away and start another.
-    local placeAt = 14
+    -- parts: guide…contextSwitch, routeStrategy, faction, map, x, y, …
+    local placeAt = 15
     local savedX, savedY = parts[placeAt + 1], parts[placeAt + 2]
     parts[placeAt] = "*"
     parts[placeAt + 1] = "*"
@@ -4649,7 +4653,7 @@ local function continueBest(job, shareStarted)
     elseif (job.mandatoryCount or 0) == 0 then
         note = "Closest quests you can still pick up."
     else
-        note = JustLevelFilter.RouteNote()
+        note = JustLevelFilter.RouteNote(job.routeStrategy)
     end
     local meta = metaFor(job.guide, nil, note, job.playerLevel)
     if not done then
@@ -4718,6 +4722,7 @@ function JustLevelData.RememberDebug(job, done)
         beamCount = beamCount,
         playerLevel = job.playerLevel,
         scoreFar = job.scoreFar and true or false,
+        routeStrategy = job.routeStrategy,
     }
 end
 
@@ -4738,6 +4743,7 @@ function JustLevelData.DebugState()
         beamCount = src.beamCount,
         playerLevel = src.playerLevel,
         scoreFar = src.scoreFar and true or false,
+        routeStrategy = src.routeStrategy,
     }
 end
 
@@ -5858,7 +5864,8 @@ function JustLevelData.Build(settings)
     end
     frontier = cappedFrontier(frontier)
     tick()
-    job.solver = JustLevelFilter.StartBestPath(frontier, origin, travel, true, tick)
+    local routeStrategy = JustLevelFilter.NormalizeRouteStrategy(settings.routeStrategy)
+    job.solver = JustLevelFilter.StartBestPath(frontier, origin, travel, true, tick, routeStrategy)
     job.held = held
     job.activate = activate
     job.optional = optional
@@ -5870,6 +5877,7 @@ function JustLevelData.Build(settings)
         JustLevelFilter.MapKind
     )
     job.scoreFar = scoreFar
+    job.routeStrategy = routeStrategy
     job.skip = settings.skip
     job.origin = origin
     job.guide = guide

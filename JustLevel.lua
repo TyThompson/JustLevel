@@ -14,6 +14,7 @@ local DEFAULTS = {
     autoGrab = false,
     autoComplete = false,
     pathing = "builtin",
+    routeStrategy = "travel",
     arrow = true,
     showQuestLevel = true,
     transparency = 0,
@@ -111,6 +112,7 @@ local function copyDefaults()
         JustLevelGuides.AttuneIdList()
     )
     JustLevelDB.pathing = JustLevelPath.Normalize(JustLevelDB.pathing)
+    JustLevelDB.routeStrategy = JustLevelFilter.NormalizeRouteStrategy(JustLevelDB.routeStrategy)
     JustLevelPath.SyncArrow(JustLevelDB)
     JustLevelDB.theme = JustLevelUI.NormalizeTheme(JustLevelDB.theme)
     local transparency = tonumber(JustLevelDB.transparency) or DEFAULTS.transparency
@@ -1356,6 +1358,7 @@ local function routeSettings()
         guide = JustLevelDB.guide,
         skip = JustLevel.skip,
         scoreFar = scoreFarPending and true or false,
+        routeStrategy = JustLevelDB.routeStrategy,
     }
 end
 
@@ -2094,6 +2097,10 @@ function JustLevel.OpenRouteDebugDump(clicked)
         continent = type(spot) == "table" and spot.continent or nil,
         world = world,
         route = route,
+        routeStrategy = JustLevelDB and JustLevelDB.routeStrategy or nil,
+        routeStrategyLabel = JustLevelFilter.RouteStrategyLabel
+            and JustLevelFilter.RouteStrategyLabel(JustLevelDB and JustLevelDB.routeStrategy)
+            or nil,
         scoreFar = ((type(state) == "table" and state.scoreFar)
             or (type(meta) == "table" and meta.scoredFar)) and "yes" or "no",
         contextSwitchYards = JustLevelDB and JustLevelDB.contextSwitchYards or 0,
@@ -2180,6 +2187,10 @@ fillRecalcDebug = function(name, ms, note)
         ms = ms,
         note = note,
         route = route,
+        routeStrategy = JustLevelDB and JustLevelDB.routeStrategy or nil,
+        routeStrategyLabel = JustLevelFilter.RouteStrategyLabel
+            and JustLevelFilter.RouteStrategyLabel(JustLevelDB and JustLevelDB.routeStrategy)
+            or nil,
         quest = quest,
         search = JustLevelFilter.DebugSearch(routing, phase),
         beamWidth = type(state) == "table" and state.beamWidth or nil,
