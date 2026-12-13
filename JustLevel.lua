@@ -1831,20 +1831,21 @@ local function hookQuestie()
     end)
     if Questie.API.RegisterForQuestUpdates then
         Questie.API.RegisterForQuestUpdates(function()
-            -- Questie reports a tick when its own tracker redraws. The same
-            -- quests are not a new route.
+            -- Questie reports a tick when its own tracker redraws. Always
+            -- paint objective counts first: finishing one line of a multi-
+            -- objective quest changes LogSignature, and a quiet generation
+            -- gate alone used to skip the pane refresh (11/12 stuck).
+            if JustLevel.SyncQuestProgress then
+                JustLevel.SyncQuestProgress()
+            end
             if logQuiet() then
                 return
             end
             local signature = JustLevelData.LogSignature and JustLevelData.LogSignature()
             if signature and signature == logSignature then
-                if JustLevel.SyncQuestProgress then
-                    JustLevel.SyncQuestProgress()
-                end
                 return
             end
             if JustLevel.RoutingPaused and JustLevel.RoutingPaused() then
-                JustLevel.SyncQuestProgress()
                 return
             end
             if JustLevel.RecalcBlocked() then
@@ -1852,6 +1853,9 @@ local function hookQuestie()
                     scheduleRecalcResume()
                 end
                 return
+            end
+            if signature then
+                logSignature = signature
             end
             invalidateGuideData()
             JustLevel.Refresh()
@@ -4349,6 +4353,10 @@ frame:RegisterEvent("QUEST_REMOVED")
 frame:RegisterEvent("QUEST_TURNED_IN")
 frame:RegisterEvent("QUEST_LOG_UPDATE")
 frame:RegisterEvent("QUEST_WATCH_UPDATE")
+-- Forever's quest map listens to these for objective progress; QUEST_LOG_UPDATE
+-- alone can miss a kill that only bumps criteria / the unit quest log.
+frame:RegisterEvent("UNIT_QUEST_LOG_CHANGED")
+frame:RegisterEvent("QUEST_LOG_CRITERIA_UPDATE")
 frame:RegisterEvent("ZONE_CHANGED_NEW_AREA")
 frame:RegisterEvent("SKILL_LINES_CHANGED")
 frame:RegisterEvent("NAME_PLATE_UNIT_ADDED")
@@ -4654,18 +4662,32 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         JustLevelUI.RefreshTargetState()
         return
     end
-    if event == "QUEST_LOG_UPDATE" or event == "QUEST_WATCH_UPDATE" then
+    if event == "QUEST_LOG_UPDATE" or event == "QUEST_WATCH_UPDATE"
+        or event == "QUEST_LOG_CRITERIA_UPDATE"
+        or (event == "UNIT_QUEST_LOG_CHANGED" and arg1 == "player") then
         -- Entering still drops the live path. Objective counts still update.
         -- A quest whose objectives were not published yet is filled in here,
         -- without waiting for the next full score.
+        -- Paint the pane before quiet/signature gates. Finishing one objective
+        -- (Wolves at Our Heels 11/12 → 12/12) changes LogSignature; Questie or
+        -- a prior tick can mark the generation quiet and used to skip Sync,
+        -- leaving the card stuck until a full score finished.
         -- The client also fires this while you stand still, and a score that
         -- reads the log can fire it again. The same quests do not start
         -- another score.
         noteInstancePause()
+        JustLevel.SyncQuestProgress()
+        -- Forever can fire criteria / unit quest-log ticks a frame before
+        -- GetQuestObjectives publishes the new counts. A follow-up Sync is
+        -- cheap when nothing changed.
+        if C_Timer and C_Timer.After then
+            C_Timer.After(0, function()
+                JustLevel.SyncQuestProgress()
+            end)
+        end
         if logQuiet() then
             return
         end
-        JustLevel.SyncQuestProgress()
         local signature = JustLevelData.LogSignature and JustLevelData.LogSignature()
         -- The same quests do not start another score.
         if signature and signature == logSignature then
