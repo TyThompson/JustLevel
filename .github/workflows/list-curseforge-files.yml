@@ -1,6 +1,9 @@
 name: List CurseForge files
 
 on:
+  push:
+    branches:
+      - cursor/cf-list-files-79a4
   workflow_dispatch:
 
 permissions:
@@ -19,11 +22,10 @@ jobs:
             echo "CF_API_TOKEN is empty" >&2
             exit 1
           fi
-          echo "Querying authors + wow.curseforge file APIs for project 1860282..."
+          echo "Querying CurseForge file APIs for project 1860282..."
           for url in \
             "https://wow.curseforge.com/api/projects/1860282/files?pageSize=20&index=0" \
-            "https://authors.curseforge.com/_api/projects/1860282/files?pageSize=20&index=0" \
-            "https://minecraft.curseforge.com/api/projects/1860282/files?pageSize=20&index=0"
+            "https://authors.curseforge.com/_api/projects/1860282/files?pageSize=20&index=0"
           do
             echo "::group::$url"
             code=$(curl -sS -o /tmp/cf.json -w "%{http_code}" \
@@ -34,7 +36,7 @@ jobs:
             python3 - <<'PY'
 import json
 raw=open("/tmp/cf.json").read()
-print(raw[:4000])
+print(raw[:5000])
 try:
   d=json.loads(raw)
 except Exception as e:
