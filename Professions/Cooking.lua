@@ -28,6 +28,8 @@ JustLevelProfessions.Define("Cooking", {
     pin("Shandrina", "Ashenvale", 0.495, 0.670, "Silverwind Refuge", A, nil, 225, "buy", "Expert Cookbook"),
     pin("Wulan", "Desolace", 0.261, 0.697, "Shadowprey Village", H, nil, 225, "buy", "Expert Cookbook"),
     -- Clamlette Surprise (6610). Artisan Cooking; Quest Guide only at 225 skill and level 35.
+    -- Guide emits accept (Talk to Dirge) first, then the quest card with bag reagents
+    -- so players can gather on the long trip to Gadgetzan.
     pin("Dirge Quikcleave", "Tanaris", 0.526, 0.279, "Gadgetzan", B, nil, 300, "talk", nil, nil, 6610, "Clamlette Surprise"),
 }, {
     [150] = { skill = 50, level = 10 },
