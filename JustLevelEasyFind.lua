@@ -217,6 +217,12 @@ local COMMANDS = {
         keywords = { "timing", "copy", "dump" },
     },
     {
+        name = "/jl trace",
+        rest = "trace",
+        tip = "Toggle Trace session dumps for AI review.",
+        keywords = { "timing", "copy", "dump", "performance", "overrun" },
+    },
+    {
         name = "/jl recalc",
         rest = "recalc",
         tip = "Score the route from where you are now.",

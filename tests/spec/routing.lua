@@ -1167,3 +1167,74 @@ function checkRouteStops()
     local nextRank = JustLevelFilter.RouteStops(ranks)
     check("a profession guide points at the next rank only", #nextRank == 1 and nextRank[1].title == "next")
 end
+
+do
+    local session = JustLevelFilter.TraceSessionNew({ version = "1.1.18", startedAt = 100 })
+    JustLevelFilter.TraceRecord(session, {
+        name = "Bramble",
+        ms = 12.04,
+        note = "checking pickups",
+        work = "Last tick work: ClosestPlace×1",
+        route = "Leveling",
+        quest = "Kill Defias",
+        search = "still running",
+        map = "Elwynn Forest (map 1429 at 45.2%, 62.1%)",
+        front = "Kill Defias, kill, quest 18",
+    })
+    JustLevelFilter.TraceRecord(session, {
+        name = "Bramble",
+        ms = 2.1,
+        note = "checking pickups",
+        route = "Leveling",
+    })
+    JustLevelFilter.TraceRecord(session, {
+        name = "Moss",
+        ms = 17.2,
+        note = "still routing",
+        work = "Last tick work: matrix×1",
+        route = "Leveling",
+    })
+    check("trace counts every timed sample", session.sampleCount == 3 and session.overrunCount == 2)
+    check("trace keeps overruns in their own ring", #session.overruns == 2 and session.overruns[2].name == "Moss")
+    check("trace hotspot names the worst phase", (function()
+        local hot = JustLevelFilter.TraceHotspotList(session)
+        return #hot >= 2
+            and hot[1].note == "still routing"
+            and hot[1].overruns == 1
+            and hot[2].note == "checking pickups"
+            and hot[2].count == 2
+    end)())
+    local report = JustLevelFilter.TraceReport(session, { version = "1.1.18", exportedAt = 200 })
+    check("trace export names the separate file",
+        string.find(report, "JustLevel trace", 1, true) == 1
+        and string.find(report, "Version: 1.1.18", 1, true) ~= nil
+        and string.find(report, "JustLevelTrace.lua", 1, true) ~= nil
+        and string.find(report, "not JustLevel.lua settings", 1, true) ~= nil
+        and string.find(report, "Hotspots:", 1, true) ~= nil
+        and string.find(report, "Overruns:", 1, true) ~= nil
+        and string.find(report, "Last tick work: matrix×1", 1, true) ~= nil)
+    local dest = { leftover = true, text = "old" }
+    local flushed = JustLevelFilter.TraceFlush(session, dest, { version = "1.1.18", exportedAt = 200 })
+    check("trace flush replaces old keys and keeps only export fields",
+        dest.leftover == nil
+        and dest.text == flushed
+        and dest.sampleCount == 3
+        and dest.overrunCount == 2
+        and type(dest.samples) ~= "table")
+    local mainFile = io.open("JustLevel.lua", "r")
+    local mainText = mainFile:read("*a")
+    mainFile:close()
+    local optionsFile = io.open("JustLevelUI.lua", "r")
+    local optionsText = optionsFile:read("*a")
+    optionsFile:close()
+    check("main wires quiet trace timing and a dedicated dump",
+        mainText:find("function JustLevel.TimingOn()", 1, true) ~= nil
+        and mainText:find("JustLevelDB.debug or JustLevelDB.trace", 1, true) ~= nil
+        and mainText:find("function JustLevel.OpenTraceDump()", 1, true) ~= nil
+        and mainText:find('addSlash({ "trace" }', 1, true) ~= nil
+        and mainText:find("function JustLevel.WipeTraceFile()", 1, true) ~= nil
+        and mainText:find("JustLevelTraceDB", 1, true) ~= nil
+        and mainText:find("JustLevelFilter.traceLive", 1, true) ~= nil)
+    check("options offer a Trace session checkbox",
+        optionsText:find('placeCheck(timingHint, "Trace session", "trace"', 1, true) ~= nil)
+end

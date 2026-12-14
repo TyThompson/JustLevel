@@ -1799,7 +1799,7 @@ end
 -- How tall the AddOns options page is. The Settings canvas is shorter than this
 -- page, so BuildOptions puts the controls in a scroll child of this height.
 function JustLevelUI.OptionsContentHeight()
-    return 1410
+    return 1480
 end
 
 -- Calendar date from a packager timestamp, or from an already-written YYYY-MM-DD.
@@ -7841,13 +7841,20 @@ local function copyWowheadUrl(step)
     end
 end
 
--- A selectable copy of one debug report. CopyToClipboard is protected here,
--- same as the Wowhead address, so the text sits in an edit box.
+-- A selectable copy of one debug or Trace report. CopyToClipboard is protected
+-- here, same as the Wowhead address, so the text sits in an edit box.
 -- The window stays up until the close button or Escape. A later chat line
 -- does not hide it; only another explicit open replaces the text.
-function JustLevelUI.ShowDebugCopy(text)
+-- Optional title and hint cover Trace dumps (longer than one debug slice).
+function JustLevelUI.ShowDebugCopy(text, titleText, hintText)
     if type(text) ~= "string" then
         text = ""
+    end
+    if type(titleText) ~= "string" or titleText == "" then
+        titleText = "JustLevel debug"
+    end
+    if type(hintText) ~= "string" or hintText == "" then
+        hintText = "Select the text and press Ctrl+C. Paste it in chat."
     end
     local frame = JustLevelUI.debugCopyFrame
     if not frame and CreateFrame then
@@ -7882,10 +7889,14 @@ function JustLevelUI.ShowDebugCopy(text)
         end
         local title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
         title:SetPoint("TOPLEFT", 14, -12)
-        title:SetText("JustLevel debug")
+        title:SetText(titleText)
+        frame.title = title
         local hint = frame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         hint:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -2)
-        hint:SetText("Select the text and press Ctrl+C. Paste it in chat.")
+        hint:SetWidth(390)
+        hint:SetJustifyH("LEFT")
+        hint:SetText(hintText)
+        frame.hint = hint
         local close = CreateFrame("Button", nil, frame, "BackdropTemplate")
         close:SetSize(22, 22)
         close:SetPoint("TOPRIGHT", -8, -8)
@@ -7905,8 +7916,9 @@ function JustLevelUI.ShowDebugCopy(text)
         box:SetAutoFocus(false)
         box:SetFontObject("GameFontHighlightSmall")
         box:SetTextInsets(6, 6, 6, 6)
+        -- Trace dumps are long; 8k cut sessions mid-hotspot.
         if box.SetMaxLetters then
-            box:SetMaxLetters(8000)
+            box:SetMaxLetters(100000)
         end
         box:SetScript("OnEscapePressed", function(self)
             self:ClearFocus()
@@ -7974,6 +7986,12 @@ function JustLevelUI.ShowDebugCopy(text)
             DEFAULT_CHAT_FRAME:AddMessage(text)
         end
         return
+    end
+    if frame.title then
+        frame.title:SetText(titleText)
+    end
+    if frame.hint then
+        frame.hint:SetText(hintText)
     end
     frame.box:SetText(text)
     if frame:IsShown() then
@@ -9951,7 +9969,9 @@ do
         local hintUnder, sectionUnder, CHECK_NUDGE, placeCheck = kit.hintUnder, kit.sectionUnder, kit.CHECK_NUDGE, kit.placeCheck
         local debugLabel = sectionUnder(fadeHint, "Debug")
         local timing = placeCheck(debugLabel, "Recalculation timing", "debug", -4, CHECK_NUDGE, true)
-        hintUnder(timing, "Each score prints its name and the worst time for each section (checking pickups, routing, and so on). Click [copy] for the route and the timing. /jl debug copy opens the latest report after that line scrolls away. With this on, right-click a route suggestion and choose Debug for a quest-log and route dump. Off until you turn it on here. /jl debug toggles the same switch.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
+        local timingHint = hintUnder(timing, "Each score prints its name and the worst time for each section (checking pickups, routing, and so on). Click [copy] for the route and the timing. /jl debug copy opens the latest report after that line scrolls away. With this on, right-click a route suggestion and choose Debug for a quest-log and route dump. Off until you turn it on here. /jl debug toggles the same switch.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
+        local tracing = placeCheck(timingHint, "Trace session", "trace", -8, CHECK_NUDGE, true)
+        hintUnder(tracing, "Quiet performance Trace while you play: frame overruns, phases, and hot helper counters. No chat spam. /jl trace copy opens the dump. Logout writes a separate JustLevelTrace.lua (not your settings file) — safe to delete anytime. /jl trace clear empties it. /jl trace toggles the same switch.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
     end
 
     function JustLevelUI.BuildOptions()

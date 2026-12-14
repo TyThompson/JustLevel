@@ -24,6 +24,8 @@ local DEFAULTS = {
     guide = JustLevelGuides.DYNAMIC,
     enabled = true,
     debug = false,
+    -- Session Trace: quiet timing into JustLevelTrace.lua for AI review.
+    trace = false,
 }
 
 JustLevel = JustLevel or {}
@@ -259,9 +261,109 @@ local function hookDebugLinks()
     end
 end
 
--- Started is set only while debug is on, so this line and its link stay quiet otherwise.
--- Quiet resumes still refresh /jl debug copy latest; chat only speaks a new
--- worst for that nickname + note so one section is not a wall of lines.
+-- Timing / Trace helpers hang on JustLevel* tables (not file locals) so this
+-- chunk stays under Lua 5.1's 200-local limit. Live session is memory-only;
+-- JustLevelTrace.lua is a separate SavedVariables file — safe to delete.
+
+function JustLevel.TimingOn()
+    return JustLevelDB and (JustLevelDB.debug or JustLevelDB.trace) and true or false
+end
+
+function JustLevel.TraceClock()
+    if type(time) == "function" then
+        local ok, value = pcall(time)
+        if ok and value ~= nil then
+            return value
+        end
+    end
+    if GetTime then
+        return GetTime()
+    end
+    return nil
+end
+
+function JustLevel.TraceVersion()
+    if JustLevelUI and type(JustLevelUI.AddonVersion) == "function" then
+        return JustLevelUI.AddonVersion()
+    end
+    return nil
+end
+
+function JustLevel.EnsureTraceSession()
+    local session = JustLevelFilter.traceLive
+    if type(session) == "table" then
+        return session
+    end
+    session = JustLevelFilter.TraceSessionNew({
+        version = JustLevel.TraceVersion(),
+        startedAt = JustLevel.TraceClock(),
+    })
+    JustLevelFilter.traceLive = session
+    return session
+end
+
+function JustLevel.FlushTraceFile()
+    JustLevelTraceDB = JustLevelTraceDB or {}
+    local session = JustLevel.EnsureTraceSession()
+    return JustLevelFilter.TraceFlush(session, JustLevelTraceDB, {
+        version = JustLevel.TraceVersion() or session.version,
+        exportedAt = JustLevel.TraceClock(),
+    })
+end
+
+function JustLevel.WipeTraceFile()
+    JustLevelTraceDB = JustLevelTraceDB or {}
+    for key in pairs(JustLevelTraceDB) do
+        JustLevelTraceDB[key] = nil
+    end
+    JustLevelTraceDB.version = JustLevel.TraceVersion()
+    JustLevelTraceDB.sampleCount = 0
+    JustLevelTraceDB.overrunCount = 0
+    JustLevelTraceDB.text = ""
+    JustLevelTraceDB.exportedAt = JustLevel.TraceClock()
+end
+
+function JustLevel.TraceRecord(info)
+    if not (JustLevelDB and JustLevelDB.trace) then
+        return
+    end
+    if not (JustLevelFilter and JustLevelFilter.TraceRecord) then
+        return
+    end
+    -- Memory only while playing; dump/logout writes JustLevelTrace.lua.
+    JustLevelFilter.TraceRecord(JustLevel.EnsureTraceSession(), info)
+end
+
+function JustLevel.OpenTraceDump()
+    local text = JustLevel.FlushTraceFile()
+    if type(text) ~= "string" or text == "" then
+        say("No Trace yet. Turn Trace on, play, then /jl trace copy.")
+        return
+    end
+    if JustLevelUI and JustLevelUI.ShowDebugCopy then
+        JustLevelUI.ShowDebugCopy(
+            text,
+            "JustLevel Trace",
+            "Select all, copy, paste into Cursor. File is JustLevelTrace.lua (not settings) — safe to delete."
+        )
+        return
+    end
+    if DEFAULT_CHAT_FRAME then
+        DEFAULT_CHAT_FRAME:AddMessage(text)
+    end
+end
+
+function JustLevel.ClearTrace()
+    JustLevelFilter.traceLive = JustLevelFilter.TraceSessionNew({
+        version = JustLevel.TraceVersion(),
+        startedAt = JustLevel.TraceClock(),
+    })
+    JustLevel.WipeTraceFile()
+end
+
+-- Started is set while debug or Trace is on. Debug chat stays quiet unless
+-- recalculation timing is on. Quiet resumes still refresh /jl debug copy
+-- latest; chat only speaks a new worst for that nickname + note.
 local function sayRecalc(started, note, name)
     if not started then
         return
@@ -281,6 +383,12 @@ local function sayRecalc(started, note, name)
     end
     -- Always keep the newest dump for /jl debug copy, even when chat is quiet.
     debugReports.latest = dump
+    if JustLevelDB and JustLevelDB.trace then
+        JustLevel.TraceRecord(info)
+    end
+    if not (JustLevelDB and JustLevelDB.debug) then
+        return
+    end
     if JustLevelFilter.RecalcNewWorst and not JustLevelFilter.RecalcNewWorst(name, note, ms) then
         return
     end
@@ -1411,7 +1519,7 @@ local function yieldPublish(job, note)
             end
             current.armed = false
             current.sliceAt = nowMs()
-            if JustLevelDB and JustLevelDB.debug then
+            if JustLevel.TimingOn() then
                 current.debugStarted = current.sliceAt
                 if JustLevelFilter.BeginTickWork then
                     JustLevelFilter.BeginTickWork()
@@ -1571,7 +1679,7 @@ function JustLevel.Rebuild()
         return
     end
     local sliceAt = nowMs()
-    local started = JustLevelDB.debug and sliceAt or nil
+    local started = JustLevel.TimingOn() and sliceAt or nil
     if started and JustLevelFilter.BeginTickWork then
         JustLevelFilter.BeginTickWork()
     end
@@ -3548,6 +3656,58 @@ addSlash({ "debug" }, function(rest)
     say(JustLevelDB.debug and "Debug is on. Each recalculation prints its name and timing in chat. Click [copy] on that line, or /jl debug copy for the latest. Right-click a route suggestion and choose Debug for a quest-log dump." or "Debug is off.")
 end)
 
+addSlash({ "trace" }, function(rest)
+    local which = (rest or ""):match("^%s*(%S+)")
+    if which == "copy" or which == "dump" or which == "export" or which == "last" then
+        JustLevel.OpenTraceDump()
+        return
+    end
+    if which == "clear" or which == "reset" then
+        JustLevel.ClearTrace()
+        say("Trace cleared. JustLevelTrace.lua stays empty after /reload — or delete that file; settings are untouched.")
+        return
+    end
+    if which == "status" then
+        local on = JustLevelDB.trace and true or false
+        local samples = 0
+        local overs = 0
+        local live = JustLevelFilter.traceLive
+        if type(live) == "table" then
+            samples = tonumber(live.sampleCount) or 0
+            overs = tonumber(live.overrunCount) or 0
+        elseif JustLevelTraceDB then
+            samples = tonumber(JustLevelTraceDB.sampleCount) or 0
+            overs = tonumber(JustLevelTraceDB.overrunCount) or 0
+        end
+        say(string.format(
+            "Trace is %s. Samples %d, over budget %d. /jl trace copy dumps; logout writes JustLevelTrace.lua (separate from settings).",
+            on and "on" or "off",
+            samples,
+            overs
+        ))
+        return
+    end
+    if which == "on" then
+        JustLevelDB.trace = true
+    elseif which == "off" then
+        JustLevelDB.trace = false
+    else
+        JustLevelDB.trace = not JustLevelDB.trace
+    end
+    if JustLevelDB.trace then
+        JustLevel.EnsureTraceSession()
+        say("Trace is on (quiet). Play, then /jl trace copy. Logout writes JustLevelTrace.lua only — not JustLevel settings. Safe to delete that file.")
+    else
+        if type(JustLevelFilter.traceLive) == "table" then
+            JustLevel.FlushTraceFile()
+        end
+        say("Trace is off. Last dump stays in JustLevelTrace.lua until /jl trace clear or you delete that file.")
+    end
+    if JustLevelUI and JustLevelUI.SyncOptions then
+        JustLevelUI.SyncOptions()
+    end
+end)
+
 addSlash({ "recalc", "rebuild" }, function()
     JustLevel.Recalculate()
 end)
@@ -3591,6 +3751,7 @@ function JustLevel.Slash(text)
     say("/jl arrow toggles the Built-in arrow (same as picking Built-in under Route). /jl arrow status explains it.")
     say("/jl theme lists the colors for the quest log and the Targets window. /jl fade N sets both windows.")
     say("/jl debug toggles recalculation timing in chat. Click [copy] on a line, or /jl debug copy, for the latest report. With debug on, right-click a route suggestion and choose Debug for a quest-log dump. The Debug section of the options does the same.")
+    say("/jl trace toggles a quiet session Trace. /jl trace copy opens the dump; logout writes WTF/.../JustLevelTrace.lua (separate from JustLevel settings — safe to delete). /jl trace clear wipes it.")
     say("/jl recalc scores the route now. Set that key under Key Bindings, JustLevel.")
     say("Key Bindings, Cycle targets, steps through the Targets window.")
 end
@@ -4480,6 +4641,10 @@ frame:SetScript("OnEvent", function(_, event, arg1)
     if event == "ADDON_LOADED" then
         if arg1 == ADDON then
             copyDefaults()
+            JustLevelTraceDB = JustLevelTraceDB or {}
+            if JustLevelDB and JustLevelDB.trace then
+                JustLevel.EnsureTraceSession()
+            end
             -- The saved guide is already the open one; re-selecting it must not rebuild.
             appliedGuide = JustLevelDB and JustLevelDB.guide or nil
             -- Character-keyed last-session views so a reload paints the prior
@@ -4545,6 +4710,9 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         rememberGuide(JustLevel.steps, JustLevel.meta)
         persistGuideViews()
         forgetGuideViews()
+        if type(JustLevelFilter.traceLive) == "table" then
+            JustLevel.FlushTraceFile()
+        end
         return
     end
     if event == "PLAYER_LOGIN" or event == "PLAYER_ENTERING_WORLD" then

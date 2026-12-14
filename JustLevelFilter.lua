@@ -4070,6 +4070,289 @@ function JustLevelFilter.DebugReport(info)
     return table.concat(lines, "\n")
 end
 
+-- Session Trace: ring of recent slices plus every frame overrun, rolled into
+-- one export string. JustLevelTraceDB is its own SavedVariables file
+-- (JustLevelTrace.lua), never JustLevelDB — delete that file anytime.
+-- Kept on the filter table so JustLevel.lua and the tests share one shape.
+JustLevelFilter.TRACE_SAMPLE_KEEP = 96
+JustLevelFilter.TRACE_OVERRUN_KEEP = 48
+
+function JustLevelFilter.TraceSessionNew(meta)
+    meta = type(meta) == "table" and meta or {}
+    return {
+        version = meta.version,
+        startedAt = meta.startedAt,
+        sampleCount = 0,
+        overrunCount = 0,
+        samples = {},
+        overruns = {},
+        hotspots = {},
+    }
+end
+
+-- One compact row for the Trace ring. Keeps the fields AI review needs.
+function JustLevelFilter.TraceSampleOf(info)
+    info = type(info) == "table" and info or {}
+    local ms = tonumber(info.ms) or 0
+    local budget = tonumber(JustLevelFilter.FRAME_BUDGET_MS) or 4
+    local work = info.work
+    if type(work) ~= "string" or work == "" then
+        work = JustLevelFilter.TickWorkLine(info.tickWork)
+    end
+    local sample = {
+        name = info.name,
+        ms = ms,
+        note = info.note,
+        work = work,
+        overBudget = ms >= budget,
+        route = info.route,
+        quest = info.quest,
+        search = info.search,
+        map = info.map,
+        front = info.front,
+        filled = info.filled,
+        fillCount = info.fillCount,
+        nodes = info.nodes,
+        beamCount = info.beamCount,
+        beamWidth = info.beamWidth,
+        bestCost = info.bestCost,
+        playerLevel = info.playerLevel,
+        steps = info.steps,
+        holds = info.holds,
+        routeStrategy = info.routeStrategyLabel or info.routeStrategy,
+    }
+    return sample
+end
+
+local function tracePushRing(list, item, keep)
+    keep = tonumber(keep) or 1
+    if keep < 1 then
+        keep = 1
+    end
+    list[#list + 1] = item
+    while #list > keep do
+        table.remove(list, 1)
+    end
+end
+
+-- Record one timed slice into the Trace session. Every overrun is kept in the
+-- overrun ring; under-budget slices only refresh the recent sample ring.
+function JustLevelFilter.TraceRecord(session, info)
+    if type(session) ~= "table" then
+        return nil
+    end
+    local sample = JustLevelFilter.TraceSampleOf(info)
+    session.sampleCount = (tonumber(session.sampleCount) or 0) + 1
+    if type(session.samples) ~= "table" then
+        session.samples = {}
+    end
+    if type(session.overruns) ~= "table" then
+        session.overruns = {}
+    end
+    if type(session.hotspots) ~= "table" then
+        session.hotspots = {}
+    end
+    local note = sample.note
+    if type(note) ~= "string" or note == "" then
+        note = "none"
+    end
+    local hot = session.hotspots[note]
+    if type(hot) ~= "table" then
+        hot = { note = note, count = 0, maxMs = 0, sumMs = 0, overruns = 0 }
+        session.hotspots[note] = hot
+    end
+    hot.count = (tonumber(hot.count) or 0) + 1
+    hot.sumMs = (tonumber(hot.sumMs) or 0) + (tonumber(sample.ms) or 0)
+    if (tonumber(sample.ms) or 0) > (tonumber(hot.maxMs) or 0) then
+        hot.maxMs = sample.ms
+        hot.lastName = sample.name
+        hot.lastWork = sample.work
+    end
+    if sample.overBudget then
+        hot.overruns = (tonumber(hot.overruns) or 0) + 1
+        session.overrunCount = (tonumber(session.overrunCount) or 0) + 1
+        tracePushRing(session.overruns, sample, JustLevelFilter.TRACE_OVERRUN_KEEP)
+    end
+    tracePushRing(session.samples, sample, JustLevelFilter.TRACE_SAMPLE_KEEP)
+    return sample
+end
+
+local function traceSampleLines(sample, index)
+    if type(sample) ~= "table" then
+        return nil
+    end
+    local function plain(value)
+        if value == nil or value == "" then
+            return "none"
+        end
+        return tostring(value)
+    end
+    local ms = tonumber(sample.ms) or 0
+    local lines = {}
+    if index then
+        lines[#lines + 1] = string.format("--- sample %d ---", index)
+    else
+        lines[#lines + 1] = "---"
+    end
+    lines[#lines + 1] = "Name: " .. plain(sample.name)
+    lines[#lines + 1] = string.format("Time: %.1f ms", ms)
+    lines[#lines + 1] = "Over budget: " .. (sample.overBudget and "yes" or "no")
+    lines[#lines + 1] = "Note: " .. plain(sample.note)
+    if type(sample.work) == "string" and sample.work ~= "" then
+        lines[#lines + 1] = sample.work
+    end
+    lines[#lines + 1] = "Route: " .. plain(sample.route)
+    if sample.routeStrategy ~= nil and sample.routeStrategy ~= "" then
+        lines[#lines + 1] = "Route strategy: " .. plain(sample.routeStrategy)
+    end
+    lines[#lines + 1] = "Quest: " .. plain(sample.quest)
+    lines[#lines + 1] = "Search: " .. plain(sample.search)
+    lines[#lines + 1] = "Player map: " .. plain(sample.map)
+    lines[#lines + 1] = "Front step: " .. plain(sample.front)
+    if type(sample.filled) == "number" and type(sample.fillCount) == "number" then
+        lines[#lines + 1] = string.format("Matrix: %d / %d", sample.filled, sample.fillCount)
+    end
+    if type(sample.holds) == "string" and sample.holds ~= "" then
+        lines[#lines + 1] = "Holds: " .. sample.holds
+    end
+    return lines
+end
+
+-- Sorted hotspot rows: most overruns first, then highest max ms.
+function JustLevelFilter.TraceHotspotList(session)
+    local list = {}
+    if type(session) ~= "table" or type(session.hotspots) ~= "table" then
+        return list
+    end
+    for _, hot in pairs(session.hotspots) do
+        if type(hot) == "table" then
+            list[#list + 1] = hot
+        end
+    end
+    table.sort(list, function(a, b)
+        local ao = tonumber(a.overruns) or 0
+        local bo = tonumber(b.overruns) or 0
+        if ao ~= bo then
+            return ao > bo
+        end
+        local am = tonumber(a.maxMs) or 0
+        local bm = tonumber(b.maxMs) or 0
+        if am ~= bm then
+            return am > bm
+        end
+        return tostring(a.note or "") < tostring(b.note or "")
+    end)
+    return list
+end
+
+function JustLevelFilter.TraceHotspotLine(hot)
+    if type(hot) ~= "table" then
+        return nil
+    end
+    local note = hot.note
+    if type(note) ~= "string" or note == "" then
+        note = "none"
+    end
+    local parts = {
+        note,
+        "count " .. tostring(tonumber(hot.count) or 0),
+        string.format("max %.1f ms", tonumber(hot.maxMs) or 0),
+        string.format("sum %.1f ms", tonumber(hot.sumMs) or 0),
+        "overruns " .. tostring(tonumber(hot.overruns) or 0),
+    }
+    if type(hot.lastWork) == "string" and hot.lastWork ~= "" then
+        parts[#parts + 1] = hot.lastWork
+    end
+    return table.concat(parts, " | ")
+end
+
+-- Full Trace export for the SavedVariables file and the copy window.
+function JustLevelFilter.TraceReport(session, meta)
+    session = type(session) == "table" and session or {}
+    meta = type(meta) == "table" and meta or {}
+    local version = meta.version or session.version
+    if version == nil and JustLevelUI and type(JustLevelUI.AddonVersion) == "function" then
+        version = JustLevelUI.AddonVersion()
+    end
+    local budget = tonumber(JustLevelFilter.FRAME_BUDGET_MS) or 4
+    local lines = {
+        "JustLevel trace",
+        JustLevelFilter.DebugVersionLine(version),
+        "File: WTF/Account/<Account>/SavedVariables/JustLevelTrace.lua (not JustLevel.lua settings)",
+        string.format("Frame budget: %.1f ms", budget),
+        "Samples: " .. tostring(tonumber(session.sampleCount) or 0),
+        "Over budget: " .. tostring(tonumber(session.overrunCount) or 0),
+    }
+    if session.startedAt ~= nil then
+        lines[#lines + 1] = "Started: " .. tostring(session.startedAt)
+    end
+    if meta.exportedAt ~= nil then
+        lines[#lines + 1] = "Exported: " .. tostring(meta.exportedAt)
+    end
+    lines[#lines + 1] = ""
+    lines[#lines + 1] = "Hotspots:"
+    local hotspots = JustLevelFilter.TraceHotspotList(session)
+    if #hotspots == 0 then
+        lines[#lines + 1] = "  none"
+    else
+        for i = 1, #hotspots do
+            local line = JustLevelFilter.TraceHotspotLine(hotspots[i])
+            if line then
+                lines[#lines + 1] = "  " .. line
+            end
+        end
+    end
+    lines[#lines + 1] = ""
+    lines[#lines + 1] = "Overruns:"
+    local overruns = type(session.overruns) == "table" and session.overruns or {}
+    if #overruns == 0 then
+        lines[#lines + 1] = "  none"
+    else
+        for i = 1, #overruns do
+            local block = traceSampleLines(overruns[i], i)
+            if block then
+                for j = 1, #block do
+                    lines[#lines + 1] = block[j]
+                end
+            end
+        end
+    end
+    lines[#lines + 1] = ""
+    lines[#lines + 1] = "Recent samples:"
+    local samples = type(session.samples) == "table" and session.samples or {}
+    if #samples == 0 then
+        lines[#lines + 1] = "  none"
+    else
+        for i = 1, #samples do
+            local block = traceSampleLines(samples[i], i)
+            if block then
+                for j = 1, #block do
+                    lines[#lines + 1] = block[j]
+                end
+            end
+        end
+    end
+    return table.concat(lines, "\n")
+end
+
+-- Write only the export text + counters into JustLevelTraceDB (its own file).
+-- No sample tables — keeps the file small and deletable without touching settings.
+function JustLevelFilter.TraceFlush(session, dest, meta)
+    dest = type(dest) == "table" and dest or {}
+    meta = type(meta) == "table" and meta or {}
+    local text = JustLevelFilter.TraceReport(session, meta)
+    for key in pairs(dest) do
+        dest[key] = nil
+    end
+    dest.version = meta.version or (session and session.version) or "dev"
+    dest.exportedAt = meta.exportedAt
+    dest.startedAt = session and session.startedAt or nil
+    dest.sampleCount = session and (tonumber(session.sampleCount) or 0) or 0
+    dest.overrunCount = session and (tonumber(session.overrunCount) or 0) or 0
+    dest.text = text
+    return text
+end
+
 -- "below window" / "above window" when a quest level sits outside the filter.
 -- Logged quests stay on the route either way; the tag explains an old accept
 -- (e.g. Centaur Bracers at 14 was in ±2 at level 16, then grey at 17).
