@@ -7907,9 +7907,10 @@ function JustLevelUI.ShowDebugCopy(text, titleText, hintText)
         close:SetScript("OnClick", function()
             frame:Hide()
         end)
+        -- Leave room on the right for the panel scrollbar (Trace dumps are long).
         local scroll = CreateFrame("ScrollFrame", nil, frame)
         scroll:SetPoint("TOPLEFT", 12, -52)
-        scroll:SetPoint("BOTTOMRIGHT", -12, 12)
+        scroll:SetPoint("BOTTOMRIGHT", -28, 12)
         scroll:EnableMouseWheel(true)
         local box = CreateFrame("EditBox", nil, scroll)
         box:SetMultiLine(true)
@@ -7925,27 +7926,38 @@ function JustLevelUI.ShowDebugCopy(text, titleText, hintText)
             frame:Hide()
         end)
         scroll:SetScrollChild(box)
-        scroll:SetScript("OnMouseWheel", function(self, delta)
-            local current = self:GetVerticalScroll() or 0
-            local nextScroll = current - (24 * (delta or 0))
-            if nextScroll < 0 then
-                nextScroll = 0
+        local function wheelCopy(_, delta)
+            local bar = frame.slider
+            if not bar then
+                return
             end
-            local child = self:GetScrollChild()
-            local maxScroll = 0
-            if child and child.GetHeight and self.GetHeight then
-                maxScroll = child:GetHeight() - self:GetHeight()
-                if maxScroll < 0 then
-                    maxScroll = 0
+            local range = tonumber(bar.range) or 0
+            local value = (bar:GetValue() or 0) - (24 * (delta or 0))
+            if value < 0 then
+                value = 0
+            elseif value > range then
+                value = range
+            end
+            bar:SetValue(value)
+        end
+        scroll:SetScript("OnMouseWheel", wheelCopy)
+        box:EnableMouseWheel(true)
+        box:SetScript("OnMouseWheel", wheelCopy)
+        local slider = attachPanelScrollBar(
+            frame,
+            scroll,
+            "JustLevelDebugCopyScrollBar",
+            wheelCopy,
+            function(_, value)
+                if frame.copySliderGuard or not frame.scroll then
+                    return
                 end
+                frame.scroll:SetVerticalScroll(tonumber(value) or 0)
             end
-            if nextScroll > maxScroll then
-                nextScroll = maxScroll
-            end
-            self:SetVerticalScroll(nextScroll)
-        end)
+        )
         frame.box = box
         frame.scroll = scroll
+        frame.slider = slider
         frame.fit = function(self)
             local edit = self.box
             local scroller = self.scroll
@@ -7967,10 +7979,31 @@ function JustLevelUI.ShowDebugCopy(text, titleText, hintText)
             end
             local height = breaks * 16 + 20
             local view = scroller:GetHeight()
-            if type(view) == "number" and height < view then
+            if type(view) ~= "number" or view < 1 then
+                view = 240
+            end
+            if height < view then
                 height = view
             end
             edit:SetHeight(height)
+            local range = height - view
+            if range < 0 then
+                range = 0
+            end
+            local bar = self.slider
+            if bar then
+                if range <= 1 then
+                    bar.range = 0
+                    bar:Hide()
+                else
+                    bar.range = range
+                    bar:Show()
+                    self.copySliderGuard = true
+                    bar:SetMinMaxValues(0, range)
+                    bar:SetValue(0)
+                    self.copySliderGuard = false
+                end
+            end
             scroller:SetVerticalScroll(0)
             pcall(function()
                 edit:SetFocus()

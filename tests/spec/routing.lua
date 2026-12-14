@@ -966,6 +966,9 @@ uiFile:close()
 check("the copy window waits for him to close it",
     uiText:find("The window stays up until the close button or Escape.", 1, true) ~= nil
     and uiText:find("A later chat line", 1, true) ~= nil)
+check("the copy window has a right-side scrollbar",
+    uiText:find('"JustLevelDebugCopyScrollBar"', 1, true) ~= nil
+    and uiText:find("Leave room on the right for the panel scrollbar", 1, true) ~= nil)
 check("a frame budget stops the search", pacedDone == false)
 local pacedGuard = 0
 local pacedPath
