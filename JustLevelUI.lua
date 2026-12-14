@@ -4554,6 +4554,96 @@ end
 -- A taller pitch leaves a blank row, which reads as an extra return.
 JustLevelUI.OBJECTIVE_LINE = 12
 
+-- Pixel width left for the step detail after the icon column and kind/range/XP.
+-- `inset` is ObjectiveInset's negative right margin.
+function JustLevelUI.DetailTextWidth(rowWidth, textLeft, inset)
+    rowWidth = tonumber(rowWidth) or 0
+    textLeft = tonumber(textLeft) or 8
+    inset = tonumber(inset) or -88
+    local width = rowWidth - textLeft + inset
+    if width < 40 then
+        width = 40
+    end
+    return width
+end
+
+-- How many wrapped rows `text` needs at `width`. `measure(piece)` returns the
+-- unwrapped pixel width of one line (no returns inside the piece).
+function JustLevelUI.DetailWrapLines(text, width, measure)
+    width = tonumber(width) or 0
+    if width < 1 then
+        width = 1
+    end
+    if type(text) ~= "string" or text == "" then
+        return 1
+    end
+    local lines = 0
+    local startAt = 1
+    local len = #text
+    while startAt <= len do
+        local stop = string.find(text, "\n", startAt, true)
+        local piece
+        if stop then
+            piece = string.sub(text, startAt, stop - 1)
+            startAt = stop + 1
+        else
+            piece = string.sub(text, startAt)
+            startAt = len + 1
+        end
+        local pieceWidth = 0
+        if piece ~= "" and type(measure) == "function" then
+            pieceWidth = tonumber(measure(piece)) or 0
+        end
+        local need = 1
+        if pieceWidth > width then
+            need = math.ceil(pieceWidth / width)
+        end
+        lines = lines + need
+        if lines >= 12 then
+            return 12
+        end
+    end
+    if lines < 1 then
+        return 1
+    end
+    return lines
+end
+
+-- Measure one detail line with the live FontString so wrap math matches paint.
+function JustLevelUI.MeasureFontWidth(fontString)
+    return function(piece)
+        if type(fontString) ~= "table" or type(piece) ~= "string" then
+            return 0
+        end
+        local previous
+        if fontString.GetText then
+            previous = fontString:GetText()
+        end
+        if fontString.SetText then
+            fontString:SetText(piece)
+        end
+        local width = 0
+        if fontString.GetUnboundedStringWidth then
+            width = tonumber(fontString:GetUnboundedStringWidth()) or 0
+        elseif fontString.GetStringWidth then
+            width = tonumber(fontString:GetStringWidth()) or 0
+        end
+        if fontString.SetText then
+            fontString:SetText(previous or "")
+        end
+        return width
+    end
+end
+
+-- Placeholder title when a guide has no rows. Profession skill gates use
+-- emptyTitle ("Reach 225 Cooking"); everything else stays "Nothing to do".
+function JustLevelUI.EmptyGuideTitle(meta)
+    if type(meta) == "table" and type(meta.emptyTitle) == "string" and meta.emptyTitle ~= "" then
+        return meta.emptyTitle
+    end
+    return "Nothing to do"
+end
+
 -- One objective keeps the 36px card.
 function JustLevelUI.ObjectiveRowHeight(count)
     count = math.floor(tonumber(count) or 1)
@@ -5165,16 +5255,14 @@ function JustLevelUI.RefreshProgress(changedIndexes, completedIndexes)
             if count < 1 then
                 count = 1
             end
-            local grew = (row.objectiveLines or 1) ~= count
+            local previousLines = row.objectiveLines or 1
             row.objectiveLines = count
-            if grew then
-                placeRowText(row, false, rangeLabel(step), true)
-            end
             if row.detail:GetText() ~= detail then
                 row.detail:SetText(detail)
             end
+            placeRowText(row, false, rangeLabel(step), true)
             row.tip = stepTipText(step, detail)
-            if grew then
+            if (row.objectiveLines or 1) ~= previousLines then
                 layout()
             end
             if done and done[i] then
@@ -5274,10 +5362,11 @@ local function ensureRows(count)
         row.title:SetJustifyH("LEFT")
         row.title:SetWordWrap(false)
         row.detail = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        row.detail:SetPoint("BOTTOMLEFT", 8, 4)
-        row.detail:SetPoint("RIGHT", row, "RIGHT", -64, 0)
+        row.detail:SetPoint("TOPLEFT", 8, -20)
+        row.detail:SetPoint("TOPRIGHT", row, "TOPRIGHT", -64, -20)
         row.detail:SetJustifyH("LEFT")
-        row.detail:SetWordWrap(false)
+        row.detail:SetJustifyV("TOP")
+        row.detail:SetWordWrap(true)
         row.kind = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
         row.kind:SetPoint("RIGHT", -6, 6)
         row.xp = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
@@ -5337,40 +5426,73 @@ placeRowText = function(row, skipped, yards, withIcon)
         row.range:Hide()
         return
     end
-    local lines = math.floor(tonumber(row.objectiveLines) or 1)
-    if lines < 1 then
-        lines = 1
+    local logical = math.floor(tonumber(row.objectiveLines) or 1)
+    if logical < 1 then
+        logical = 1
     end
-    row.objectiveLines = lines
     local left = withIcon and card.textLeft or 8
     row.textLeft = left
+    -- Range text must be set before ObjectiveInset so wrap width is honest.
+    if yards and yards ~= "" then
+        row.range:SetText(yards)
+        row.range:Show()
+    else
+        row.range:SetText("")
+        row.range:Hide()
+    end
+    local inset = JustLevelUI.ObjectiveInset(row)
+    local rowWidth = 0
+    if row.GetWidth then
+        rowWidth = tonumber(row:GetWidth()) or 0
+    end
+    if rowWidth < 1 and questContent and questContent.GetWidth then
+        rowWidth = tonumber(questContent:GetWidth()) or 0
+    end
+    if rowWidth < 1 and pane and pane.GetWidth then
+        rowWidth = (tonumber(pane:GetWidth()) or 0) - 34
+    end
+    local detailText = ""
+    if row.detail and row.detail.GetText then
+        detailText = row.detail:GetText() or ""
+    end
+    local avail = JustLevelUI.DetailTextWidth(rowWidth, left, inset)
+    local wrapped = JustLevelUI.DetailWrapLines(detailText, avail, JustLevelUI.MeasureFontWidth(row.detail))
+    local lines = logical
+    if wrapped > lines then
+        lines = wrapped
+    end
+    row.objectiveLines = lines
     row:SetHeight(JustLevelUI.ObjectiveRowHeight(lines))
     placeRange(row, yards)
-    row.detail:ClearAllPoints()
     row.title:SetPoint("TOPLEFT", left, -4)
-    if lines > 1 then
-        row.title:SetPoint("TOPRIGHT", row.kind, "TOPLEFT", -8, 0)
-        row.detail:SetPoint("TOPLEFT", row, "TOPLEFT", left, -20)
-        row.detail:SetPoint("TOPRIGHT", row, "TOPRIGHT", JustLevelUI.ObjectiveInset(row), -20)
-        row.detail:SetJustifyV("TOP")
-        row.detail:SetWordWrap(true)
-        if row.icon and withIcon then
-            row.icon:ClearAllPoints()
+    row.title:SetPoint("TOPRIGHT", row.kind, "TOPLEFT", -8, 0)
+    row.detail:ClearAllPoints()
+    row.detail:SetPoint("TOPLEFT", row, "TOPLEFT", left, -20)
+    row.detail:SetPoint("TOPRIGHT", row, "TOPRIGHT", inset, -20)
+    row.detail:SetJustifyV("TOP")
+    row.detail:SetWordWrap(true)
+    if row.icon and withIcon then
+        row.icon:ClearAllPoints()
+        if lines > 1 then
             row.icon:SetPoint("TOP", row, "TOPLEFT", card.center, -8)
-        end
-    else
-        row.title:SetPoint("RIGHT", row.kind, "LEFT", -8, 0)
-        row.detail:SetPoint("BOTTOMLEFT", left, 4)
-        row.detail:SetPoint("RIGHT", row.kind, "LEFT", -8, 0)
-        row.detail:SetWordWrap(false)
-        if row.icon and withIcon then
-            row.icon:ClearAllPoints()
+        else
             row.icon:SetPoint("CENTER", row, "LEFT", card.center, 0)
         end
     end
     row.detail:Show()
     row.kind:Show()
     row.xp:Show()
+end
+
+-- Re-measure wrapped detail lines after the quest pane changes width.
+function JustLevelUI.RefreshDetailWraps()
+    for i = 1, #rows do
+        local row = rows[i]
+        local step = shown[i]
+        if row and row.IsShown and row:IsShown() and step and not step.skipped and not skip.hide[step] then
+            placeRowText(row, false, rangeLabel(step), true)
+        end
+    end
 end
 
 local function toggleFolder(path)
@@ -7934,6 +8056,9 @@ function JustLevelUI.Init(saved, callbacks)
         })
     end
     pane:SetScript("OnSizeChanged", function()
+        if JustLevelUI.RefreshDetailWraps then
+            JustLevelUI.RefreshDetailWraps()
+        end
         layout()
         if refreshTabs then
             refreshTabs()
@@ -8182,7 +8307,7 @@ function JustLevelUI.Show(steps, meta, paintFrom, stop)
                 rows[1].kind:SetText("")
                 paint(rows[1], card.green[1], card.green[2], card.green[3], card.green[4])
             else
-                rows[1].title:SetText("Nothing to do")
+                rows[1].title:SetText(JustLevelUI.EmptyGuideTitle(shownMeta))
                 rows[1].detail:SetText(shownMeta.note or shownMeta.blurb or "Change the level range, or pick another guide.")
                 rows[1].title:SetTextColor(0.7, 0.7, 0.7)
                 rows[1].kind:SetText("")
@@ -8245,7 +8370,6 @@ function JustLevelUI.Show(steps, meta, paintFrom, stop)
                         row.xp:SetText("")
                     end
                 end
-                placeRowText(row, step.skipped, rangeLabel(step), not step.skipped)
                 row.title:SetText(number .. "  " .. label)
                 if step.skipped then
                     row.title:SetTextColor(0.45, 0.45, 0.45)
@@ -8253,6 +8377,7 @@ function JustLevelUI.Show(steps, meta, paintFrom, stop)
                         local rr, rg, rb = JustLevelUI.ThemePaneWash(themeKey())
                         paint(row, rr, rg, rb, 0.75)
                     end
+                    placeRowText(row, true, rangeLabel(step), false)
                 else
                     card.showIcon(row, step.kind, step.dungeonPickup)
                     local r, g, b = levelColor(step.questLevel, shownMeta.playerLevel)
@@ -8267,6 +8392,7 @@ function JustLevelUI.Show(steps, meta, paintFrom, stop)
                         local rr, rg, rb, ra = rowBasePaint(number)
                         paint(row, rr, rg, rb, ra)
                     end
+                    placeRowText(row, false, rangeLabel(step), true)
                 end
                 row.tipTitle = label
                 row.tip = stepTipText(step, detail)

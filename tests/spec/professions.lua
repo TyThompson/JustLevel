@@ -143,6 +143,9 @@ local function checkOneProfession()
 
     local levelCookGuide, levelCookText = JustLevelProfessions.Guide("Cooking", skill("Cooking", 225, 225), "Alliance", 34, goldshire, hop)
     check("clamlette guide waits for level 35", #levelCookGuide == 0 and levelCookText == "Cooking is 225 / 225. Requires level 35.")
+    check("cooking under the artisan gate names the skill to reach", JustLevelProfessions.WaitingHeader("Cooking", skill("Cooking", 224, 225), 40) == "Reach 225 Cooking")
+    check("cooking at the artisan skill waits on level", JustLevelProfessions.WaitingHeader("Cooking", skill("Cooking", 225, 225), 34) == "Reach level 35")
+    check("cooking ready for clamlette has no waiting header", JustLevelProfessions.WaitingHeader("Cooking", skill("Cooking", 225, 225), 35) == nil)
 
     local earlySmith, smithText = JustLevelProfessions.Guide("Blacksmithing", skill("Blacksmithing", 180, 225), "Alliance", 20, ironforge, hop)
     check("blacksmithing keeps the level on the skill line", smithText == "Blacksmithing is 180 / 225. The next rank opens at 200. Requires level 35.")

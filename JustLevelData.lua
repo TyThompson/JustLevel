@@ -5249,6 +5249,9 @@ function JustLevelData.Build(settings)
         else
             meta.blurb = "Not learned"
         end
+        if #kept == 0 and JustLevelProfessions.WaitingHeader then
+            meta.emptyTitle = JustLevelProfessions.WaitingHeader(selected.profession, skill, playerLevel)
+        end
         return finishGuide(cacheKey, kept, meta)
     end
 
