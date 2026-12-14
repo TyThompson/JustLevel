@@ -474,7 +474,10 @@ function checkCycleTarget()
     check("a repeated kill cycle press keeps the target to take the next",
         keep == "/targetexact Boar\n/tm [@target,harm,nodead] !8")
     local npcFresh, npcKeep = JustLevelFilter.CycleTargetMacros("Innkeeper")
-    check("a friendly cycle press only targets that name", npcFresh == "/targetexact Innkeeper" and npcKeep == npcFresh)
+    check("a friendly cycle press marks a living friendly with a star",
+        npcFresh == "/targetexact Innkeeper\n/tm [@target,noharm,nodead] !1" and npcKeep == npcFresh)
+    check("a friendly cycle press is not the skull mark",
+        npcFresh and not npcFresh:find("/tm [@target,harm,nodead] !8", 1, true))
     check("a target macro is the name and nothing else", JustLevelFilter.TargetMacro("Boar") == "/targetexact Boar")
     check("a target macro refuses an empty name", JustLevelFilter.TargetMacro("") == nil)
     local hostile = JustLevelFilter.HostileTargetMacro("Kurzen Commando")
