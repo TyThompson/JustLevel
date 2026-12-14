@@ -1,0 +1,64 @@
+name: List CurseForge files
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/list-curseforge-files.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    steps:
+      - name: List recent CurseForge project files
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${CF_API_TOKEN:-}" ]; then
+            echo "CF_API_TOKEN is empty" >&2
+            exit 1
+          fi
+          echo "Querying CurseForge file APIs for project 1860282..."
+          for url in \
+            "https://wow.curseforge.com/api/projects/1860282/files?pageSize=20&index=0" \
+            "https://authors.curseforge.com/_api/projects/1860282/files?pageSize=20&index=0"
+          do
+            echo "::group::$url"
+            code=$(curl -sS -o /tmp/cf.json -w "%{http_code}" \
+              -H "X-Api-Token: ${CF_API_TOKEN}" \
+              -H "Accept: application/json" \
+              "$url" || true)
+            echo "HTTP $code"
+            python3 - <<'PY'
+import json
+raw=open("/tmp/cf.json").read()
+print(raw[:5000])
+try:
+  d=json.loads(raw)
+except Exception as e:
+  print("not json", e)
+  raise SystemExit(0)
+files=d.get("data", d) if isinstance(d, dict) else d
+if isinstance(files, dict) and "files" in files:
+  files=files["files"]
+if not isinstance(files, list):
+  print("unexpected shape", type(files))
+else:
+  for f in files[:20]:
+    print(
+      f.get("id"),
+      f.get("displayName") or f.get("name"),
+      "rt", f.get("releaseType"),
+      "st", f.get("status") or f.get("fileStatus"),
+      f.get("dateCreated") or f.get("fileDate"),
+    )
+  print("has_1_1_16", any("1-1-16" in str(f.get("displayName") or f.get("name") or "") for f in files))
+PY
+            echo "::endgroup::"
+          done
