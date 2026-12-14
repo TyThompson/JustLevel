@@ -812,6 +812,19 @@ check("a later stop keeps its own objective", #JustLevelUI.StepObjectiveLines(pr
 check("one objective stays one row tall", JustLevelUI.ObjectiveRowHeight(1) == 36)
 check("two objectives sit on the card without a blank row", JustLevelUI.ObjectiveRowHeight(2) == 48)
 check("three objectives make the row taller", JustLevelUI.ObjectiveRowHeight(3) == 60)
+check("detail width clears the kind column", JustLevelUI.DetailTextWidth(400, 32, -88) == 280)
+check("a narrow pane still keeps a readable detail strip", JustLevelUI.DetailTextWidth(100, 32, -88) == 40)
+do
+    local function chars(text)
+        return #text * 10
+    end
+    check("a short detail stays one wrapped line", JustLevelUI.DetailWrapLines("Talk to Dirge", 200, chars) == 1)
+    check("a long detail wraps once the pane runs out", JustLevelUI.DetailWrapLines("Talk to Dirge Quikcleave here in Gadgetzan", 200, chars) == 3)
+    check("explicit returns still count as their own rows", JustLevelUI.DetailWrapLines("0/8 Boar\n0/6 Wolf", 400, chars) == 2)
+    check("wrap count caps at twelve lines", JustLevelUI.DetailWrapLines(string.rep("W", 400), 50, chars) == 12)
+end
+check("empty guide title keeps the old copy", JustLevelUI.EmptyGuideTitle({}) == "Nothing to do")
+check("a skill gate uses the waiting header", JustLevelUI.EmptyGuideTitle({ emptyTitle = "Reach 225 Cooking" }) == "Reach 225 Cooking")
 reagentStep = {
     questId = 1458,
     kind = "item",

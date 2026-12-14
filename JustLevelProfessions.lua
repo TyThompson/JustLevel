@@ -691,6 +691,32 @@ local function rankSteps(name, rank, maxRank, faction, playerLevel, origin, trav
     return steps
 end
 
+-- Empty quest-pane title while the next profession rank is gated on skill or
+-- level. Nil when the guide is not waiting on a gate.
+function JustLevelProfessions.WaitingHeader(name, skill, playerLevel)
+    if type(name) ~= "string" or not SOURCES[name] then
+        return nil
+    end
+    local rank = skill and tonumber(skill.rank) or 0
+    local maxRank = skill and tonumber(skill.maxRank) or 0
+    if maxRank <= 0 or maxRank >= 300 then
+        return nil
+    end
+    local cap = bracketCap(maxRank)
+    local gate = cap and gateFor(name, cap)
+    if not gate then
+        return nil
+    end
+    playerLevel = tonumber(playerLevel) or 1
+    if gate.skill and rank < gate.skill then
+        return string.format("Reach %d %s", gate.skill, name)
+    end
+    if gate.level and playerLevel < gate.level then
+        return string.format("Reach level %d", gate.level)
+    end
+    return nil
+end
+
 -- One profession's remaining ranks, through 300. A missing skill starts with the
 -- trainer who teaches it. A rank that is still closed stays in the list, and the
 -- note says when the next one opens.
