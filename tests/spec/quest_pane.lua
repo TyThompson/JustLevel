@@ -191,6 +191,13 @@ function checkQuestPane()
     check("objective progress syncs before the quiet log gate",
         quietText:find("JustLevel.SyncQuestProgress()", 1, true) ~= nil
         and quietText:find("Paint the pane before quiet/signature gates", 1, true) ~= nil)
+    do
+        local flushBody = quietText:match("local function flushHeldStarters%(%)(.-)\nend")
+        check("bag updates sync pre-accept reagent counts on the quest card",
+            quietText:find("Profession rank quests list reagents before accept", 1, true) ~= nil
+            and flushBody
+            and flushBody:find("JustLevel.SyncQuestProgress", 1, true) ~= nil)
+    end
     check("forever quest-log unit and criteria events refresh the pane",
         quietText:find('RegisterEvent("UNIT_QUEST_LOG_CHANGED")', 1, true) ~= nil
         and quietText:find('RegisterEvent("QUEST_LOG_CRITERIA_UPDATE")', 1, true) ~= nil
