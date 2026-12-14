@@ -6,6 +6,7 @@ on:
       - main
     paths:
       - .github/workflows/list-curseforge-files.yml
+      - .github/scripts/probe-curseforge.sh
   workflow_dispatch:
 
 permissions:
@@ -15,19 +16,11 @@ jobs:
   list:
     runs-on: ubuntu-latest
     steps:
-      - name: List recent CurseForge project files
+      - name: Clone project
+        uses: actions/checkout@v4
+
+      - name: Probe CurseForge list and upload
         env:
           CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
-        run: |
-          set -euo pipefail
-          test -n "${CF_API_TOKEN}"
-          echo "=== wow.curseforge ==="
-          curl -sS -H "X-Api-Token: ${CF_API_TOKEN}" -H "Accept: application/json" \
-            "https://wow.curseforge.com/api/projects/1860282/files?pageSize=20&index=0" \
-            -o /tmp/cf-wow.json
-          python3 -c "import json; d=json.load(open('/tmp/cf-wow.json')); print(type(d), list(d)[:20] if isinstance(d,dict) else len(d)); print(json.dumps(d, indent=2)[:12000])"
-          echo "=== authors ==="
-          curl -sS -H "X-Api-Token: ${CF_API_TOKEN}" -H "Accept: application/json" \
-            "https://authors.curseforge.com/_api/projects/1860282/files?pageSize=20&index=0" \
-            -o /tmp/cf-authors.json || true
-          python3 -c "import json; d=json.load(open('/tmp/cf-authors.json')); print(type(d)); print(json.dumps(d, indent=2)[:12000])" || cat /tmp/cf-authors.json | head -c 4000
+          CF_API_KEY: ${{ secrets.CF_API_KEY }}
+        run: bash .github/scripts/probe-curseforge.sh
