@@ -252,13 +252,17 @@ function checkQuestPane()
         check("the retail white kitten display does not replace forever", tableText:find("[7386]=9990", 1, true) == nil)
         check("savannah patriarch has a classic display id", tableText:find("[3241]=1977", 1, true) ~= nil)
         check("savannah matriarch has a classic display id", tableText:find("[3416]=1058", 1, true) ~= nil)
+        check("drywhisker kobold has a classic display id", tableText:find("[2572]=2153", 1, true) ~= nil)
+        check("drywhisker surveyor has a classic display id", tableText:find("[2573]=371", 1, true) ~= nil)
+        check("drywhisker digger has a classic display id", tableText:find("[2574]=511", 1, true) ~= nil)
 
         local uiFile = io.open("JustLevelUI.lua", "r")
         local ui = uiFile:read("*a")
         uiFile:close()
         check("a kill row can show the client model before a click",
-            ui:find("if card.showCreature(button, card.portraitNpc(name, npcId)) then", 1, true) ~= nil
-            and ui:find("Prefer the animated PlayerModel for every row.", 1, true) ~= nil
+            ui:find("if card.showCreature(button, npc, unit, display) then", 1, true) ~= nil
+            and ui:find("Prefer the animated PlayerModel for every row:", 1, true) ~= nil
+            and ui:find("SetUnit for a live nameplate/target", 1, true) ~= nil
             and ui:find('button.mode ~= "kill" and', 1, true) == nil)
         check("camp rows wire Questie npc ids for portraits",
             ui:find("board.npcIdByName and board.npcIdByName[name]", 1, true) ~= nil)
