@@ -2039,13 +2039,8 @@ function JustLevelGuides.HasItem(itemId, need)
     if not itemId or itemId <= 0 or need <= 0 then
         return false
     end
-    if GetItemCount then
-        local ok, count = pcall(GetItemCount, itemId, true)
-        if ok and (tonumber(count) or 0) >= need then
-            return true
-        end
-    end
-    return false
+    local count = JustLevelFilter.ItemCount and JustLevelFilter.ItemCount(itemId, true) or 0
+    return count >= need
 end
 
 -- A quest row can finish by inventory instead of (or as well as) a quest flag.
