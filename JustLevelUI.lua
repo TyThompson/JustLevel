@@ -2936,6 +2936,19 @@ local function attachPanelScrollBar(parent, scroll, name, onWheel, onValue)
     return bar
 end
 
+-- Quest pane OnSizeChanged: while the corner grip is dragging, only stretch
+-- the scroll region. Full wrap/tab/row rebuild waits until the drag ends
+-- (or the next frame when size changes outside a drag).
+function JustLevelUI.PaneSizeChangedAction(sizing, pending)
+    if sizing then
+        return "cheap"
+    end
+    if pending then
+        return "skip"
+    end
+    return "schedule"
+end
+
 -- Corner grip phases. Mouse-down only claims the corner so a parent move
 -- does not start. StartSizing waits for a real drag; a click alone must
 -- not jump the window size.
@@ -3745,6 +3758,69 @@ end
 
 function JustLevelUI.Relayout()
     layout()
+end
+
+-- Stretch the quest list to the new pane size without re-wrapping rows,
+-- rebuilding tabs, or laying out Targets / festive chrome. Hung on
+-- JustLevelUI / card so this file stays under Lua 5.1's 200 locals.
+card.paneSizePending = false
+
+function JustLevelUI.CheapPaneReflow()
+    if not pane or not questScroll then
+        return
+    end
+    local anchorY = JustLevelUI.FestiveQuestTop and JustLevelUI.FestiveQuestTop() or -32
+    local bottom = 20
+    if skip.pane and skip.pane.IsShown and skip.pane:IsShown() then
+        local skipH = skip.pane:GetHeight() or 0
+        if skipH > 0 then
+            bottom = (skip.bottom or 20) + skipH + 6
+        end
+    end
+    questScroll:ClearAllPoints()
+    questScroll:SetPoint("TOPLEFT", pane, "TOPLEFT", 8, anchorY)
+    questScroll:SetPoint("BOTTOMRIGHT", pane, "BOTTOMRIGHT", -26, bottom)
+    if questContent then
+        local width = questScroll:GetWidth() or 0
+        if width < 1 then
+            width = 1
+        end
+        questContent:SetWidth(width)
+    end
+end
+
+function JustLevelUI.FlushPaneSizeLayout()
+    card.paneSizePending = false
+    if JustLevelUI.RefreshDetailWraps then
+        JustLevelUI.RefreshDetailWraps()
+    end
+    layout()
+    if refreshTabs then
+        refreshTabs()
+    end
+end
+
+function JustLevelUI.RequestPaneSizeLayout(sizing)
+    local action = JustLevelUI.PaneSizeChangedAction(sizing, card.paneSizePending)
+    if action == "cheap" then
+        JustLevelUI.CheapPaneReflow()
+        card.paneSizePending = true
+        return
+    end
+    if action == "skip" then
+        return
+    end
+    card.paneSizePending = true
+    if C_Timer and C_Timer.After then
+        C_Timer.After(0, function()
+            if pane and pane.justLevelSizing then
+                return
+            end
+            JustLevelUI.FlushPaneSizeLayout()
+        end)
+    else
+        JustLevelUI.FlushPaneSizeLayout()
+    end
 end
 
 local function livingName(name)
@@ -8187,8 +8263,7 @@ local function buildQuestScroll()
         saveSize()
         savePoint(pane)
         nudgeOnScreen(pane)
-        layout()
-        refreshTabs()
+        JustLevelUI.FlushPaneSizeLayout()
     end, true)
 end
 
@@ -8354,16 +8429,7 @@ function JustLevelUI.Init(saved, callbacks)
         })
     end
     pane:SetScript("OnSizeChanged", function()
-        if JustLevelUI.RefreshDetailWraps then
-            JustLevelUI.RefreshDetailWraps()
-        end
-        layout()
-        if refreshTabs then
-            refreshTabs()
-        end
-        if JustLevelUI.FestiveLayoutHeader then
-            JustLevelUI.FestiveLayoutHeader()
-        end
+        JustLevelUI.RequestPaneSizeLayout(pane.justLevelSizing)
     end)
     applyPaneSize()
     local elapsed = 0
