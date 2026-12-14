@@ -356,6 +356,118 @@ local function checkSyncProgress()
 end
 checkSyncProgress()
 
+function checkBagItemProgress()
+    local previousLog = C_QuestLog
+    local previousCount = GetItemCount
+    local previousLib = ns.LibQuestieDB
+    local bags = {
+        [12207] = 12,
+        [7974] = 4,
+        [8932] = 20,
+    }
+    local names = {
+        [12207] = "Giant Egg",
+        [7974] = "Zesty Clam Meat",
+        [8932] = "Alterac Swiss",
+    }
+    GetItemCount = function(id)
+        return bags[id] or 0
+    end
+    ns.LibQuestieDB = {
+        Item = {
+            name = function(id)
+                return names[id]
+            end,
+        },
+        Quest = {
+            objectives = function(id)
+                if id == 6610 then
+                    return {
+                        {},
+                        {},
+                        { { 12207 }, { 7974 }, { 8932 } },
+                    }
+                end
+                return nil
+            end,
+        },
+    }
+    C_QuestLog = {
+        GetQuestObjectives = function(id)
+            if id == 6610 then
+                return {
+                    { text = "Giant Egg: 0/12", type = "item", numFulfilled = 0, numRequired = 12, finished = false },
+                    { text = "Zesty Clam Meat: 0/10", type = "item", numFulfilled = 0, numRequired = 10, finished = false },
+                    { text = "Alterac Swiss: 0/20", type = "item", numFulfilled = 0, numRequired = 20, finished = false },
+                }
+            end
+            return nil
+        end,
+        IsOnQuest = function()
+            return false
+        end,
+    }
+
+    local lines = JustLevelData.QuestObjectiveLines(6610)
+    check("pre-accept Clamlette lines use bag counts", lines
+        and #lines == 3
+        and lines[1].detail == "12/12 Giant Egg"
+        and lines[1].finished
+        and lines[2].detail == "4/10 Zesty Clam Meat"
+        and not lines[2].finished
+        and lines[3].detail == "20/20 Alterac Swiss"
+        and lines[3].finished)
+
+    local talk = {
+        {
+            questId = 6610,
+            kind = "talk",
+            detail = "Complete Clamlette Surprise with Dirge Quikcleave here in Gadgetzan to go from 225 - 300 Cooking",
+            title = "Clamlette Surprise",
+        },
+    }
+    local changed, finished, completed = JustLevelData.SyncProgress(talk)
+    check("bag sync updates the talk card objectives", talk[1].questObjectives
+        and talk[1].questObjectives[1].detail == "12/12 Giant Egg"
+        and talk[1].questObjectives[2].detail == "4/10 Zesty Clam Meat"
+        and talk[1].questObjectives[3].detail == "20/20 Alterac Swiss")
+    check("partial bag reagents do not finish the talk card", not finished and not (completed and completed[1])
+        and not talk[1].objectiveDone)
+    check("bag sync keeps the talk sentence", talk[1].detail:find("Complete Clamlette Surprise", 1, true) ~= nil)
+
+    bags[7974] = 10
+    changed, finished, completed = JustLevelData.SyncProgress(talk)
+    check("more bag reagents refresh the open line", changed and changed[1]
+        and talk[1].questObjectives[2].detail == "10/10 Zesty Clam Meat"
+        and talk[1].questObjectives[2].finished)
+    check("full bag reagents still leave the talk card open before accept", not finished and not talk[1].objectiveDone)
+
+    C_QuestLog.IsOnQuest = function()
+        return true
+    end
+    C_QuestLog.GetQuestObjectives = function(id)
+        if id == 6610 then
+            return {
+                { text = "Giant Egg: 0/12", type = "item", numFulfilled = 0, numRequired = 12, finished = false },
+                { text = "Zesty Clam Meat: 0/10", type = "item", numFulfilled = 0, numRequired = 10, finished = false },
+                { text = "Alterac Swiss: 0/20", type = "item", numFulfilled = 0, numRequired = 20, finished = false },
+            }
+        end
+        return nil
+    end
+    local held = JustLevelData.QuestObjectiveLines(6610)
+    check("an accepted quest keeps client counts over bags", held
+        and held[1].detail == "0/12 Giant Egg"
+        and held[2].detail == "0/10 Zesty Clam Meat"
+        and held[3].detail == "0/20 Alterac Swiss")
+
+    C_QuestLog = previousLog
+    GetItemCount = previousCount
+    ns.LibQuestieDB = previousLib
+    JustLevelData.Invalidate()
+end
+checkBagItemProgress()
+
 function checkDungeonDrops()
     local function idsOf(step)
         local list = {}

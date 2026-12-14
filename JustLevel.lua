@@ -4247,6 +4247,11 @@ end
 local function flushHeldStarters()
     bagFlushArmed = false
     noteHeldStarters()
+    -- Profession rank quests list reagents before accept. Bag moves must
+    -- refresh those card counts the same way a quest-log tick does.
+    if JustLevel.SyncQuestProgress then
+        JustLevel.SyncQuestProgress()
+    end
 end
 
 local function considerAutomationSoon(event)

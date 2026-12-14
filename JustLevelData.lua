@@ -1572,13 +1572,106 @@ function JustLevelData.LogGeneration()
     return genN, genSum, genProg
 end
 
+-- True when this quest is already in the character's quest log.
+-- Hung on JustLevelData so this file stays under Lua 5.1's 200 locals.
+function JustLevelData.QuestIsLogged(questId)
+    questId = tonumber(questId)
+    if not questId or questId <= 0 then
+        return false
+    end
+    if C_QuestLog and C_QuestLog.IsOnQuest then
+        local ok, on = pcall(C_QuestLog.IsOnQuest, questId)
+        if ok then
+            return on and true or false
+        end
+    end
+    if C_QuestLog and C_QuestLog.GetLogIndexForQuestID then
+        local ok, index = pcall(C_QuestLog.GetLogIndexForQuestID, questId)
+        if ok then
+            return type(index) == "number" and index > 0
+        end
+    end
+    local found = false
+    eachLog(function(id)
+        if id == questId then
+            found = true
+        end
+    end)
+    return found
+end
+
+-- Overlay bag counts onto item objectives. Used for pre-accept profession
+-- quests (Clamlette Surprise) where the client publishes 0/N until accept.
+-- Caller decides when bag counts should win; does not re-check the log.
+-- Hung on JustLevelData so this file stays under Lua 5.1's 200 locals.
+function JustLevelData.WithBagItemProgress(questId, objectives)
+    questId = tonumber(questId)
+    if not questId or type(objectives) ~= "table" or #objectives == 0 then
+        return objectives
+    end
+    if not GetItemCount then
+        return objectives
+    end
+    local buckets = bucketsFor(questId)
+    local used = {}
+    local out = {}
+    for i = 1, #objectives do
+        local obj = objectives[i]
+        if type(obj) ~= "table" then
+            out[i] = obj
+        else
+            local copy = {
+                text = obj.text,
+                type = obj.type,
+                numFulfilled = obj.numFulfilled,
+                numRequired = obj.numRequired,
+                finished = obj.finished and true or false,
+            }
+            local kind = normType(obj.type)
+            local slain = JustLevelFilter.KillTargetName(obj.text)
+            local label = JustLevelFilter.ObjectiveLabel(obj.text)
+            local itemId
+            if kind ~= "object" and kind ~= "monster" and not slain then
+                itemId = takeNamedItem(buckets, used, label)
+                if not itemId and kind == "item" then
+                    itemId = takeNextItem(buckets, used)
+                end
+            end
+            if itemId then
+                local ok, count = pcall(GetItemCount, itemId)
+                local have = ok and (tonumber(count) or 0) or 0
+                if have < 0 then
+                    have = 0
+                end
+                local progress = JustLevelFilter.ObjectiveProgress(copy.numFulfilled, copy.numRequired, copy.text)
+                local need = progress and progress.max
+                if need and need > 0 then
+                    if have > need then
+                        have = need
+                    end
+                    copy.numFulfilled = have
+                    copy.finished = have >= need
+                end
+            end
+            out[i] = copy
+        end
+    end
+    return out
+end
+
 -- Live quest-log lines for a card. Nil when the log has fewer than two,
 -- so a one-objective step keeps the single detail it already shows.
+-- Before accept, item objectives use bag counts so profession rank cards
+-- show reagents already in bags (Clamlette Surprise Giant Egg / Clam Meat).
 function JustLevelData.QuestObjectiveLines(questId)
     if type(questId) ~= "number" then
         return nil
     end
-    local lines = JustLevelFilter.FormatObjectiveLines(clientObjectives(questId))
+    local objectives = clientObjectives(questId)
+    if not JustLevelData.QuestIsLogged(questId) then
+        objectives = JustLevelData.WithBagItemProgress(questId, objectives)
+    end
+    local lines = JustLevelFilter.FormatObjectiveLines(objectives)
     if not lines or #lines < 2 then
         return nil
     end
@@ -1803,7 +1896,15 @@ function JustLevelData.SyncProgress(steps)
     else
         clearReuse(logReady)
     end
+    local logSeen = reuse.syncLogSeen
+    if not logSeen then
+        logSeen = {}
+        reuse.syncLogSeen = logSeen
+    else
+        clearReuse(logSeen)
+    end
     eachLog(function(questId, info, index)
+        logSeen[questId] = true
         if isReady(info, questId, index) then
             logReady[questId] = true
         end
@@ -1813,6 +1914,11 @@ function JustLevelData.SyncProgress(steps)
         local objectives = clientObjectives(questId)
         if type(objectives) ~= "table" then
             objectives = {}
+        end
+        local logged = logSeen[questId] and true or false
+        -- Pre-accept profession cards: bag counts fill item objectives.
+        if not logged then
+            objectives = JustLevelData.WithBagItemProgress(questId, objectives) or objectives
         end
         local used = reuse.syncUsed
         if not used then
@@ -1831,45 +1937,53 @@ function JustLevelData.SyncProgress(steps)
         for i = 1, #list do
             local step = list[i].step
             local index = list[i].index
-            local at, obj = matchProgressObjective(step, objectives, used)
-            if at and obj then
-                used[at] = true
-                local wasSatisfied = stepSatisfied(step)
-                local before = step.progress
-                local beforeDetail = step.detail
-                -- Quest ready while the objective row is still one short:
-                -- paint the full count now instead of waiting on finished=.
-                local progressObj = obj
-                if ready and not obj.finished then
-                    progressObj = {
-                        text = obj.text,
-                        numFulfilled = obj.numFulfilled,
-                        numRequired = obj.numRequired,
-                        finished = true,
-                    }
-                end
-                local progress = fulfilledProgress(progressObj, step)
-                if progress then
-                    step.progress = progress
-                    if progressChanged(before, progress) then
-                        reuse.syncChanged[index] = true
-                        syncAny = true
+            -- Pre-accept talk/train/buy cards only refresh questObjectives.
+            -- Binding a reagent line onto the talk step would finish it from
+            -- one bag stack (Giant Egg 12/12 while Clam Meat is still short).
+            local kind = step.kind
+            if not logged and (kind == "talk" or kind == "train" or kind == "buy") then
+                -- questObjectives below still update the multi-line card
+            else
+                local at, obj = matchProgressObjective(step, objectives, used)
+                if at and obj then
+                    used[at] = true
+                    local wasSatisfied = stepSatisfied(step)
+                    local before = step.progress
+                    local beforeDetail = step.detail
+                    -- Quest ready while the objective row is still one short:
+                    -- paint the full count now instead of waiting on finished=.
+                    local progressObj = obj
+                    if ready and not obj.finished then
+                        progressObj = {
+                            text = obj.text,
+                            numFulfilled = obj.numFulfilled,
+                            numRequired = obj.numRequired,
+                            finished = true,
+                        }
                     end
-                end
-                if type(obj.text) == "string" and obj.text ~= "" then
-                    local detail = JustLevelFilter.ObjectiveDetail(obj.text, progress or step.progress)
-                    if detail then
-                        step.detail = detail
-                    elseif not step.detail or step.detail == "" then
-                        step.detail = obj.text
+                    local progress = fulfilledProgress(progressObj, step)
+                    if progress then
+                        step.progress = progress
+                        if progressChanged(before, progress) then
+                            reuse.syncChanged[index] = true
+                            syncAny = true
+                        end
                     end
-                    if step.detail ~= beforeDetail then
-                        reuse.syncChanged[index] = true
-                        syncAny = true
+                    if type(obj.text) == "string" and obj.text ~= "" then
+                        local detail = JustLevelFilter.ObjectiveDetail(obj.text, progress or step.progress)
+                        if detail then
+                            step.detail = detail
+                        elseif not step.detail or step.detail == "" then
+                            step.detail = obj.text
+                        end
+                        if step.detail ~= beforeDetail then
+                            reuse.syncChanged[index] = true
+                            syncAny = true
+                        end
                     end
-                end
-                if not wasSatisfied and (ready or obj.finished or stepSatisfied(step)) then
-                    noteFinished(step, index)
+                    if not wasSatisfied and (ready or obj.finished or stepSatisfied(step)) then
+                        noteFinished(step, index)
+                    end
                 end
             end
         end
