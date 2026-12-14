@@ -317,8 +317,9 @@ do
     check("camp kill rows keep their Questie npc id",
         ui:find("button.npcId = board.npcIdByName and board.npcIdByName[name]", 1, true) ~= nil)
     check("kill rows prefer SetCreature over flat SetPortraitTexture",
-        ui:find("if card.showCreature(button, card.portraitNpc(name, npcId)) then", 1, true) ~= nil
-        and ui:find("Prefer the animated PlayerModel for every row.", 1, true) ~= nil
+        ui:find("if card.showCreature(button, npc, unit, display) then", 1, true) ~= nil
+        and ui:find("Prefer the animated PlayerModel for every row:", 1, true) ~= nil
+        and ui:find("SetUnit for a live nameplate/target", 1, true) ~= nil
         and ui:find('button.mode ~= "kill" and card.showCreature', 1, true) == nil)
     local mainFile = io.open("JustLevel.lua", "r")
     local main = mainFile:read("*a")
