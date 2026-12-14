@@ -4844,27 +4844,43 @@ function JustLevelUI.StepObjectiveLines(step, full)
     return lines
 end
 
--- Hide every objective-item icon on a quest card.
+-- Hide every objective-item icon and its paired line text on a quest card.
 local function clearObjectiveItemIcons(row)
-    if type(row) ~= "table" or type(row.objIcons) ~= "table" then
+    if type(row) ~= "table" then
         return
     end
-    for i = 1, #row.objIcons do
-        local hit = row.objIcons[i]
-        if hit then
-            hit.tipId = nil
-            hit.tipKind = nil
-            hit.itemId = nil
-            hit:EnableMouse(false)
-            hit:Hide()
+    if type(row.objIcons) == "table" then
+        for i = 1, #row.objIcons do
+            local hit = row.objIcons[i]
+            if hit then
+                hit.tipId = nil
+                hit.tipKind = nil
+                hit.itemId = nil
+                hit:EnableMouse(false)
+                hit:Hide()
+            end
+        end
+    end
+    if type(row.objTexts) == "table" then
+        for i = 1, #row.objTexts do
+            local fs = row.objTexts[i]
+            if fs then
+                fs:SetText("")
+                if fs.SetAlpha then
+                    fs:SetAlpha(1)
+                end
+                fs:Hide()
+            end
         end
     end
     row.objIconInset = 0
 end
 
 -- Small item icons beside each reagent line on a multi-objective card.
+-- Each line is its own FontString, LEFT-anchored to its icon so text and icon
+-- share a vertical center (a single multi-line detail drifts on later rows).
 -- Hover shows the item tooltip (same hit pattern as guide reward icons).
--- Returns the extra left inset the detail text needs.
+-- Returns the extra left inset reserved for the icon column.
 function JustLevelUI.SyncObjectiveItemIcons(row, step)
     if type(row) ~= "table" then
         return 0
@@ -4894,33 +4910,80 @@ function JustLevelUI.SyncObjectiveItemIcons(row, step)
     if type(row.objIcons) ~= "table" then
         row.objIcons = {}
     end
+    if type(row.objTexts) ~= "table" then
+        row.objTexts = {}
+    end
     while #row.objIcons < #source do
         row.objIcons[#row.objIcons + 1] = makeGuideIcon(row)
+    end
+    while #row.objTexts < #source do
+        local fs = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        fs:SetJustifyH("LEFT")
+        fs:SetJustifyV("MIDDLE")
+        fs:SetWordWrap(false)
+        fs:Hide()
+        row.objTexts[#row.objTexts + 1] = fs
     end
     local size = JustLevelUI.OBJECTIVE_ITEM_ICON
     local gap = JustLevelUI.OBJECTIVE_ITEM_ICON_GAP
     local baseLeft = (row.icon and row.icon:IsShown()) and card.textLeft or 8
     local lineH = JustLevelUI.OBJECTIVE_LINE
+    local rightInset = -88
+    if JustLevelUI.ObjectiveInset then
+        rightInset = JustLevelUI.ObjectiveInset(row)
+    end
     for i = 1, #source do
         local hit = row.objIcons[i]
+        local fs = row.objTexts[i]
         local id = ids[i]
-        if hit and id then
+        local lineText = JustLevelFilter.ObjectiveLineText(source[i])
+        local y = -20 - (i - 1) * lineH
+        if hit and id and lineText then
             local path = JustLevelFilter.ItemIcon and JustLevelFilter.ItemIcon(id)
             hit.texture:SetTexture(path or "Interface\\Icons\\INV_Misc_QuestionMark")
             hit:ClearAllPoints()
             hit:SetSize(size, size)
-            hit:SetPoint("TOPLEFT", row, "TOPLEFT", baseLeft, -20 - (i - 1) * lineH)
+            hit:SetPoint("TOPLEFT", row, "TOPLEFT", baseLeft, y)
             hit.tipKind = "item"
             hit.tipId = id
             hit.itemId = id
             hit:EnableMouse(true)
             hit:Show()
-        elseif hit then
-            hit.tipId = nil
-            hit.tipKind = nil
-            hit.itemId = nil
-            hit:EnableMouse(false)
-            hit:Hide()
+            if fs then
+                fs:ClearAllPoints()
+                fs:SetPoint("LEFT", hit, "RIGHT", gap, 0)
+                fs:SetPoint("RIGHT", row, "RIGHT", rightInset, 0)
+                fs:SetText(lineText)
+                fs:SetTextColor(card.detail[1], card.detail[2], card.detail[3])
+                if fs.SetAlpha then
+                    fs:SetAlpha(1)
+                end
+                fs:Show()
+            end
+        else
+            if hit then
+                hit.tipId = nil
+                hit.tipKind = nil
+                hit.itemId = nil
+                hit:EnableMouse(false)
+                hit:Hide()
+            end
+            if fs and lineText then
+                -- Keep the icon column so lines without an id still share the
+                -- same text left edge as reagent rows above/below.
+                fs:ClearAllPoints()
+                fs:SetPoint("TOPLEFT", row, "TOPLEFT", baseLeft + size + gap, y)
+                fs:SetPoint("TOPRIGHT", row, "TOPRIGHT", rightInset, y)
+                fs:SetText(lineText)
+                fs:SetTextColor(card.detail[1], card.detail[2], card.detail[3])
+                if fs.SetAlpha then
+                    fs:SetAlpha(1)
+                end
+                fs:Show()
+            elseif fs then
+                fs:SetText("")
+                fs:Hide()
+            end
         end
     end
     for i = #source + 1, #row.objIcons do
@@ -4932,6 +4995,18 @@ function JustLevelUI.SyncObjectiveItemIcons(row, step)
             hit:EnableMouse(false)
             hit:Hide()
         end
+    end
+    for i = #source + 1, #row.objTexts do
+        local fs = row.objTexts[i]
+        if fs then
+            fs:SetText("")
+            fs:Hide()
+        end
+    end
+    -- Per-line texts own the paint; the combined detail would sit on top and
+    -- still use multi-line pitch that drifts vs the icons.
+    if row.detail then
+        row.detail:Hide()
     end
     row.objIconInset = size + gap
     return row.objIconInset
@@ -5262,6 +5337,17 @@ function card.stop(row)
             row.detail:SetAlpha(1)
         end
     end
+    if type(row.objTexts) == "table" then
+        for i = 1, #row.objTexts do
+            local fs = row.objTexts[i]
+            if fs then
+                fs:SetTextColor(card.detail[1], card.detail[2], card.detail[3])
+                if fs.SetAlpha then
+                    fs:SetAlpha(1)
+                end
+            end
+        end
+    end
     if row.icon and row.icon.task then
         card.tint(row.icon.task, card.amber, 1)
         card.glyph(row.icon.task, 1)
@@ -5280,8 +5366,17 @@ function card.apply(row, elapsed)
     if row.flash then
         row.flash:SetAlpha(sample.blink)
     end
+    local detailAlpha = 0.4 + 0.6 * sample.check
     if row.detail and row.detail.SetAlpha then
-        row.detail:SetAlpha(0.4 + 0.6 * sample.check)
+        row.detail:SetAlpha(detailAlpha)
+    end
+    if type(row.objTexts) == "table" then
+        for i = 1, #row.objTexts do
+            local fs = row.objTexts[i]
+            if fs and fs.SetAlpha then
+                fs:SetAlpha(detailAlpha)
+            end
+        end
     end
     if row.icon and row.icon.task then
         card.tint(row.icon.task, card.amber, 1 - sample.check)
@@ -5366,6 +5461,14 @@ function card.paintDone(row)
     paint(row, card.fill[1], card.fill[2], card.fill[3], card.fill[4])
     if row.detail then
         row.detail:SetTextColor(0.55, 0.93, 0.75)
+    end
+    if type(row.objTexts) == "table" then
+        for i = 1, #row.objTexts do
+            local fs = row.objTexts[i]
+            if fs then
+                fs:SetTextColor(0.55, 0.93, 0.75)
+            end
+        end
     end
     if row.kind then
         row.kind:SetTextColor(card.emerald[1], card.emerald[2], card.emerald[3])
@@ -5592,7 +5695,8 @@ placeRowText = function(row, skipped, yards, withIcon)
         logical = 1
     end
     local left = withIcon and card.textLeft or 8
-    local detailLeft = left + (tonumber(row.objIconInset) or 0)
+    local iconInset = tonumber(row.objIconInset) or 0
+    local detailLeft = left + iconInset
     row.textLeft = detailLeft
     -- Range text must be set before ObjectiveInset so wrap width is honest.
     if yards and yards ~= "" then
@@ -5628,11 +5732,38 @@ placeRowText = function(row, skipped, yards, withIcon)
     placeRange(row, yards)
     row.title:SetPoint("TOPLEFT", left, -4)
     row.title:SetPoint("TOPRIGHT", row.kind, "TOPLEFT", -8, 0)
-    row.detail:ClearAllPoints()
-    row.detail:SetPoint("TOPLEFT", row, "TOPLEFT", detailLeft, -20)
-    row.detail:SetPoint("TOPRIGHT", row, "TOPRIGHT", inset, -20)
-    row.detail:SetJustifyV("TOP")
-    row.detail:SetWordWrap(true)
+    local usingObjLines = iconInset > 0 and type(row.objTexts) == "table"
+    if usingObjLines then
+        -- Per-line texts stay LEFT of each icon (set in SyncObjectiveItemIcons).
+        -- Refresh the right edge after range/XP inset changes.
+        local gap = JustLevelUI.OBJECTIVE_ITEM_ICON_GAP
+        local lineH = JustLevelUI.OBJECTIVE_LINE
+        for i = 1, #row.objTexts do
+            local fs = row.objTexts[i]
+            local hit = row.objIcons and row.objIcons[i]
+            if fs and fs.IsShown and fs:IsShown() then
+                fs:ClearAllPoints()
+                if hit and hit.IsShown and hit:IsShown() then
+                    fs:SetPoint("LEFT", hit, "RIGHT", gap, 0)
+                    fs:SetPoint("RIGHT", row, "RIGHT", inset, 0)
+                else
+                    local y = -20 - (i - 1) * lineH
+                    fs:SetPoint("TOPLEFT", row, "TOPLEFT", detailLeft, y)
+                    fs:SetPoint("TOPRIGHT", row, "TOPRIGHT", inset, y)
+                end
+            end
+        end
+        if row.detail then
+            row.detail:Hide()
+        end
+    else
+        row.detail:ClearAllPoints()
+        row.detail:SetPoint("TOPLEFT", row, "TOPLEFT", detailLeft, -20)
+        row.detail:SetPoint("TOPRIGHT", row, "TOPRIGHT", inset, -20)
+        row.detail:SetJustifyV("TOP")
+        row.detail:SetWordWrap(true)
+        row.detail:Show()
+    end
     if row.icon and withIcon then
         row.icon:ClearAllPoints()
         if lines > 1 then
@@ -5641,7 +5772,6 @@ placeRowText = function(row, skipped, yards, withIcon)
             row.icon:SetPoint("CENTER", row, "LEFT", card.center, 0)
         end
     end
-    row.detail:Show()
     row.kind:Show()
     row.xp:Show()
 end

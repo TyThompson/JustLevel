@@ -447,6 +447,10 @@ do
     check("objective item icons use the shared item tooltip hit",
         ui:find("row.objIcons[#row.objIcons + 1] = makeGuideIcon(row)", 1, true) ~= nil
         and ui:find('hit.tipKind = "item"', 1, true) ~= nil)
+    check("reagent objective text is per-line and centered on its icon",
+        ui:find("row.objTexts", 1, true) ~= nil
+        and ui:find('fs:SetPoint("LEFT", hit, "RIGHT", gap, 0)', 1, true) ~= nil
+        and ui:find("a single multi-line detail drifts on later rows", 1, true) ~= nil)
 end
 
 check("Forever opens the map quest details",
