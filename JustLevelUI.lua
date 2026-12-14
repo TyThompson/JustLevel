@@ -2936,6 +2936,34 @@ local function attachPanelScrollBar(parent, scroll, name, onWheel, onValue)
     return bar
 end
 
+-- Corner grip phases. Mouse-down only claims the corner so a parent move
+-- does not start. StartSizing waits for a real drag; a click alone must
+-- not jump the window size.
+function JustLevelUI.ResizeGripAction(phase, claimed, dragged, inCombat, holdInCombat)
+    if phase == "down" then
+        return "claim"
+    end
+    if phase == "drag" then
+        if not claimed then
+            return "ignore"
+        end
+        return "start"
+    end
+    if phase == "up" then
+        if holdInCombat and inCombat then
+            if dragged then
+                return "hold"
+            end
+            return "cancel"
+        end
+        if dragged then
+            return "finish"
+        end
+        return "cancel"
+    end
+    return "ignore"
+end
+
 local function attachResizeGrip(frame, onDown, onUp, holdInCombat)
     local grip = CreateFrame("Button", nil, frame)
     grip:SetSize(16, 16)
@@ -2944,6 +2972,8 @@ local function attachResizeGrip(frame, onDown, onUp, holdInCombat)
     grip:SetNormalTexture(THEME.GRABBER_UP)
     grip:SetHighlightTexture(THEME.GRABBER_HIGHLIGHT)
     grip:SetPushedTexture(THEME.GRABBER_DOWN)
+    grip:RegisterForDrag("LeftButton")
+    local dragged = false
     grip:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText("Drag to resize", 1, 0.82, 0)
@@ -2956,27 +2986,60 @@ local function attachResizeGrip(frame, onDown, onUp, holdInCombat)
         if button ~= "LeftButton" then
             return
         end
+        if JustLevelUI.ResizeGripAction("down", false, false, false, holdInCombat) ~= "claim" then
+            return
+        end
+        dragged = false
+        -- Claim before any drag so the parent window does not StartMoving.
+        frame.justLevelSizing = true
+    end)
+    grip:SetScript("OnDragStart", function()
+        if JustLevelUI.ResizeGripAction("drag", frame.justLevelSizing, dragged, false, holdInCombat) ~= "start" then
+            return
+        end
         if onDown then
             onDown()
         end
+        -- Combat can refuse StartSizing and clear the claim.
+        dragged = frame.justLevelSizing and true or false
     end)
-    grip:SetScript("OnMouseUp", function(_, button)
-        if button ~= "LeftButton" then
+    local function finish()
+        local action = JustLevelUI.ResizeGripAction(
+            "up",
+            frame.justLevelSizing,
+            dragged,
+            combatLocked(),
+            holdInCombat
+        )
+        if action == "hold" then
+            -- The quest log cannot StopMovingOrSizing in combat. A resize
+            -- that started beforehand finishes once combat ends. Keep
+            -- dragged so a paired OnMouseUp stays on hold instead of
+            -- canceling the claim.
+            frame.justLevelStopSizing = true
             return
         end
-        -- The quest log cannot StopMovingOrSizing in combat. A resize that
-        -- started beforehand finishes once combat ends.
-        if holdInCombat and combatLocked() then
-            if frame.justLevelSizing then
-                frame.justLevelStopSizing = true
-            end
+        if action == "cancel" then
+            frame.justLevelSizing = nil
+            dragged = false
             return
         end
+        if action ~= "finish" then
+            return
+        end
+        dragged = false
         frame.justLevelSizing = nil
         frame:StopMovingOrSizing()
         if onUp then
             onUp()
         end
+    end
+    grip:SetScript("OnDragStop", finish)
+    grip:SetScript("OnMouseUp", function(_, button)
+        if button ~= "LeftButton" then
+            return
+        end
+        finish()
     end)
     if JustLevelGamepad and JustLevelGamepad.Ignore then
         JustLevelGamepad.Ignore(grip)
@@ -5837,6 +5900,9 @@ local function buildPicker()
     picker:EnableMouse(true)
     picker:RegisterForDrag("LeftButton")
     picker:SetScript("OnDragStart", function(self)
+        if self.justLevelSizing then
+            return
+        end
         self:StartMoving()
     end)
     picker:SetScript("OnDragStop", function(self)
@@ -6743,7 +6809,7 @@ local function buildTargets()
     targetPane:SetFrameLevel((pane and pane:GetFrameLevel() or 10) + 5)
     targetPane:RegisterForDrag("LeftButton")
     targetPane:SetScript("OnDragStart", function(self)
-        -- The corner grip starts a resize on mouse-down. A drag that begins
+        -- The corner grip claims this flag on mouse-down. A drag that begins
         -- there must not also move the window.
         if self.justLevelSizing then
             return
@@ -7958,6 +8024,9 @@ function JustLevelUI.Init(saved, callbacks)
     end)
     pane:RegisterForDrag("LeftButton")
     pane:SetScript("OnDragStart", function(self)
+        if self.justLevelSizing then
+            return
+        end
         paneDrag.begin(self)
     end)
     pane:SetScript("OnDragStop", function()
