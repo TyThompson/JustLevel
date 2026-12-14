@@ -2913,8 +2913,8 @@ function JustLevelFilter.TargetMacro(name)
     return text
 end
 
--- Kill rows get a skull mark; friendly cycle rows stay name-only (star comes
--- from the row's NpcTargetMacro click, not the shared cycle attributes).
+-- Kill rows get a skull mark; friendly cycle rows use the same star mark as
+-- the row's NpcTargetMacro click so the Cycle targets keybind stars NPCs.
 -- Fresh clears first so the skull cannot stick to the prior target; keep
 -- leaves the target so the same name can advance to the next match.
 function JustLevelFilter.CycleTargetMacros(name, kill)
@@ -2926,7 +2926,7 @@ function JustLevelFilter.CycleTargetMacros(name, kill)
         local keep = JustLevelFilter.HostileTargetMacro(name, true) or fresh
         return fresh, keep
     end
-    local macro = JustLevelFilter.TargetMacro(name)
+    local macro = JustLevelFilter.NpcTargetMacro(name)
     if not macro then
         return nil
     end
