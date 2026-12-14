@@ -38,10 +38,13 @@ local goldshireCook = JustLevelProfessions.Steps({ skill("Cooking", 60, 75) }, "
 check("journeyman cooking uses the Goldshire trainer", goldshireCook[1].npcName == "Tomas")
 
 local artisanCook = JustLevelProfessions.Steps({ skill("Cooking", 225, 225) }, "Alliance", 40, goldshire, hop)
-check("artisan cooking is Dirge in Gadgetzan", artisanCook[1].npcName == "Dirge Quikcleave" and artisanCook[1].kind == "talk" and artisanCook[1].map == 1446)
-check("artisan cooking is Clamlette Surprise", artisanCook[1].questId == 6610 and artisanCook[1].title == "Clamlette Surprise")
-check("artisan cooking names the quest", artisanCook[1].detail:find("Complete Clamlette Surprise with Dirge Quikcleave here in Gadgetzan to go from 225 - 300 Cooking", 1, true) == 1)
-check("artisan cooking is not the cookbook", artisanCook[1].detail:find("Cookbook", 1, true) == nil)
+check("clamlette starts with accept at Dirge", artisanCook[1].npcName == "Dirge Quikcleave" and artisanCook[1].kind == "pickup" and artisanCook[1].map == 1446)
+check("clamlette accept names the quest", artisanCook[1].questId == 6610 and artisanCook[1].title == "Clamlette Surprise"
+    and artisanCook[1].detail:find("Talk to Dirge Quikcleave here in Gadgetzan to accept Clamlette Surprise", 1, true) == 1)
+check("clamlette quest card follows accept", #artisanCook == 2 and artisanCook[2].kind == "talk" and artisanCook[2].questId == 6610
+    and artisanCook[2].title == "Clamlette Surprise"
+    and artisanCook[2].detail:find("Complete Clamlette Surprise with Dirge Quikcleave here in Gadgetzan to go from 225 - 300 Cooking", 1, true) == 1)
+check("artisan cooking is not the cookbook", artisanCook[2].detail:find("Cookbook", 1, true) == nil)
 
 local earlyArtisanCook = JustLevelProfessions.Steps({ skill("Cooking", 225, 225) }, "Alliance", 34, goldshire, hop)
 check("clamlette waits for level 35", #earlyArtisanCook == 0)
@@ -139,7 +142,25 @@ local function checkOneProfession()
     check("clamlette stays off until skill and level", #earlyCookGuide == 1)
 
     local readyCookGuide = JustLevelProfessions.Guide("Cooking", skill("Cooking", 225, 225), "Alliance", 35, goldshire, hop)
-    check("clamlette appears at 225 cooking and level 35", #readyCookGuide == 1 and readyCookGuide[1].questId == 6610 and readyCookGuide[1].title == "Clamlette Surprise" and readyCookGuide[1].npcName == "Dirge Quikcleave")
+    check("clamlette appears at 225 cooking and level 35", #readyCookGuide == 2
+        and readyCookGuide[1].kind == "pickup" and readyCookGuide[1].questId == 6610
+        and readyCookGuide[1].title == "Clamlette Surprise" and readyCookGuide[1].npcName == "Dirge Quikcleave"
+        and readyCookGuide[1].detail:find("accept Clamlette Surprise", 1, true) ~= nil
+        and readyCookGuide[2].kind == "talk" and readyCookGuide[2].questId == 6610
+        and readyCookGuide[2].title == "Clamlette Surprise"
+        and readyCookGuide[2].detail:find("Complete Clamlette Surprise", 1, true) ~= nil)
+
+    local previousLog = C_QuestLog
+    C_QuestLog = {
+        IsOnQuest = function(id)
+            return id == 6610
+        end,
+    }
+    local heldCookGuide = JustLevelProfessions.Guide("Cooking", skill("Cooking", 225, 225), "Alliance", 35, goldshire, hop)
+    check("accepted clamlette drops the pickup and keeps the quest card", #heldCookGuide == 1
+        and heldCookGuide[1].kind == "talk" and heldCookGuide[1].questId == 6610
+        and heldCookGuide[1].key:find("-quest", 1, true) ~= nil)
+    C_QuestLog = previousLog
 
     local levelCookGuide, levelCookText = JustLevelProfessions.Guide("Cooking", skill("Cooking", 225, 225), "Alliance", 34, goldshire, hop)
     check("clamlette guide waits for level 35", #levelCookGuide == 0 and levelCookText == "Cooking is 225 / 225. Requires level 35.")

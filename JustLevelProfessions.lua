@@ -412,6 +412,82 @@ local function makeStep(profession, source, floor, cap, playerLevel, needLevel, 
     return step
 end
 
+-- Accept line for a profession rank quest (Clamlette Surprise). Long travel to
+-- the giver; the next card lists reagents so players can gather on the way.
+local function acceptSentence(source, playerLevel, needLevel, needSkill, rank)
+    local where
+    if source.inside then
+        where = "inside " .. source.place
+    else
+        where = "here in " .. source.place
+    end
+    local quest = source.quest
+    if type(quest) ~= "string" or quest == "" then
+        quest = "the quest"
+    end
+    local line = string.format("Talk to %s %s to accept %s", source.name, where, quest)
+    if needSkill and (tonumber(rank) or 0) < needSkill then
+        line = line .. ". Opens at " .. needSkill
+    end
+    if needLevel and playerLevel < needLevel then
+        line = line .. ". Requires level " .. needLevel
+    end
+    return line
+end
+
+local function questIsLogged(questId)
+    if JustLevelData and JustLevelData.QuestIsLogged then
+        return JustLevelData.QuestIsLogged(questId)
+    end
+    -- Profession specs load before JustLevelData; still honor a live IsOnQuest.
+    if C_QuestLog and C_QuestLog.IsOnQuest then
+        local ok, on = pcall(C_QuestLog.IsOnQuest, questId)
+        if ok then
+            return on and true or false
+        end
+    end
+    return false
+end
+
+-- Rank quests emit accept first, then the quest card (bag reagent lines). The
+-- Cooking guide shows both so Clamlette mats stay visible while traveling to Dirge.
+local function questRankSteps(profession, source, floor, cap, playerLevel, needLevel, hop, needSkill, rank)
+    local out = {}
+    local questId = source.questId
+    if JustLevelGuides and JustLevelGuides.QuestCompleted and JustLevelGuides.QuestCompleted(questId) then
+        return out
+    end
+    local logged = questIsLogged(questId)
+    if not logged then
+        local pickup = makeStep(profession, source, floor, cap, playerLevel, needLevel, hop, needSkill, rank)
+        pickup.kind = "pickup"
+        pickup.stopKind = "pickup"
+        pickup.hold = false
+        pickup.detail = acceptSentence(source, playerLevel, needLevel, needSkill, rank)
+        pickup.key = "prof-" .. profession .. "-" .. cap .. "-pickup"
+        if JustLevelFilter and JustLevelFilter.WorkSeconds then
+            pickup.workSeconds = JustLevelFilter.WorkSeconds("pickup", 1)
+        end
+        out[#out + 1] = pickup
+    end
+    local card = makeStep(profession, source, floor, cap, playerLevel, needLevel, hop, needSkill, rank)
+    card.key = "prof-" .. profession .. "-" .. cap .. "-quest"
+    out[#out + 1] = card
+    return out
+end
+
+local function appendRankSteps(list, profession, source, floor, cap, playerLevel, needLevel, hop, needSkill, rank)
+    local added
+    if source.questId then
+        added = questRankSteps(profession, source, floor, cap, playerLevel, needLevel, hop, needSkill, rank)
+    else
+        added = { makeStep(profession, source, floor, cap, playerLevel, needLevel, hop, needSkill, rank) }
+    end
+    for i = 1, #added do
+        list[#list + 1] = added[i]
+    end
+end
+
 -- skills: { name, rank, maxRank } for each profession the character has.
 -- faction is "Horde" or anything else (treated as Alliance).
 -- Returns the nearest next-rank stop for each profession that can train it now,
@@ -446,7 +522,7 @@ function JustLevelProfessions.Steps(skills, faction, playerLevel, origin, travel
             else
                 local best, bestHop = nearestSource(name, cap, faction, origin, travel)
                 if best and questReady(best, gate, rank, playerLevel) then
-                    steps[#steps + 1] = makeStep(name, best, bracketFloor(cap), cap, playerLevel, gate.level, bestHop)
+                    appendRankSteps(steps, name, best, bracketFloor(cap), cap, playerLevel, gate.level, bestHop)
                 end
             end
         end
@@ -456,7 +532,16 @@ function JustLevelProfessions.Steps(skills, faction, playerLevel, origin, travel
         if a.hopSeconds ~= b.hopSeconds then
             return a.hopSeconds < b.hopSeconds
         end
-        return a.title < b.title
+        if a.title ~= b.title then
+            return a.title < b.title
+        end
+        -- Same quest: accept before the reagent card.
+        local aPickup = a.kind == "pickup"
+        local bPickup = b.kind == "pickup"
+        if aPickup ~= bPickup then
+            return aPickup
+        end
+        return (a.key or "") < (b.key or "")
     end)
 
     local note
@@ -663,29 +748,17 @@ local function capsAbove(maxRank)
     return caps
 end
 
-local function rankStep(name, cap, rank, faction, playerLevel, origin, travel)
-    local gate = gateFor(name, cap)
-    if not gate then
-        return nil
-    end
-    local best, bestHop = nearestSource(name, cap, faction, origin, travel)
-    if not best then
-        return nil
-    end
-    if not questReady(best, gate, rank, playerLevel) then
-        return nil
-    end
-    return makeStep(name, best, bracketFloor(cap), cap, playerLevel, gate.level, bestHop, gate.skill, rank)
-end
-
--- Every rank still ahead of maxRank, in order, through 300.
 local function rankSteps(name, rank, maxRank, faction, playerLevel, origin, travel)
     local caps = capsAbove(maxRank)
     local steps = {}
     for i = 1, #caps do
-        local step = rankStep(name, caps[i], rank, faction, playerLevel, origin, travel)
-        if step then
-            steps[#steps + 1] = step
+        local cap = caps[i]
+        local gate = gateFor(name, cap)
+        if gate then
+            local best, bestHop = nearestSource(name, cap, faction, origin, travel)
+            if best and questReady(best, gate, rank, playerLevel) then
+                appendRankSteps(steps, name, best, bracketFloor(cap), cap, playerLevel, gate.level, bestHop, gate.skill, rank)
+            end
         end
     end
     return steps
