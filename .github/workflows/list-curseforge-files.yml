@@ -3,7 +3,9 @@ name: List CurseForge files
 on:
   push:
     branches:
-      - cursor/cf-list-files-79a4
+      - main
+    paths:
+      - .github/workflows/list-curseforge-files.yml
   workflow_dispatch:
 
 permissions:
