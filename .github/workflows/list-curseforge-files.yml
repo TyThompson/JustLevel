@@ -15,19 +15,49 @@ jobs:
   list:
     runs-on: ubuntu-latest
     steps:
-      - name: List recent CurseForge project files
+      - name: Probe CurseForge with token and key
         env:
           CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CF_API_KEY: ${{ secrets.CF_API_KEY }}
         run: |
           set -euo pipefail
-          test -n "${CF_API_TOKEN}"
-          echo "=== wow.curseforge ==="
-          curl -sS -H "X-Api-Token: ${CF_API_TOKEN}" -H "Accept: application/json" \
-            "https://wow.curseforge.com/api/projects/1860282/files?pageSize=20&index=0" \
-            -o /tmp/cf-wow.json
-          python3 -c "import json; d=json.load(open('/tmp/cf-wow.json')); print(type(d), list(d)[:20] if isinstance(d,dict) else len(d)); print(json.dumps(d, indent=2)[:12000])"
-          echo "=== authors ==="
-          curl -sS -H "X-Api-Token: ${CF_API_TOKEN}" -H "Accept: application/json" \
-            "https://authors.curseforge.com/_api/projects/1860282/files?pageSize=20&index=0" \
-            -o /tmp/cf-authors.json || true
-          python3 -c "import json; d=json.load(open('/tmp/cf-authors.json')); print(type(d)); print(json.dumps(d, indent=2)[:12000])" || cat /tmp/cf-authors.json | head -c 4000
+          echo "token_set=$([ -n "${CF_API_TOKEN:-}" ] && echo yes || echo no)"
+          echo "key_set=$([ -n "${CF_API_KEY:-}" ] && echo yes || echo no)"
+          for auth in token key; do
+            if [ "$auth" = token ]; then
+              HDR="x-api-token: ${CF_API_TOKEN:-}"
+              LABEL=CF_API_TOKEN
+            else
+              HDR="x-api-token: ${CF_API_KEY:-}"
+              LABEL=CF_API_KEY
+            fi
+            echo "=== list with $LABEL ==="
+            code=$(curl -sS -o /tmp/cf.json -w "%{http_code}" -H "$HDR" -H "Accept: application/json" \
+              "https://wow.curseforge.com/api/projects/1860282/files?pageSize=20&index=0" || true)
+            echo "HTTP $code"
+            python3 -c "import json; raw=open('/tmp/cf.json').read(); print(raw[:4000]);
+d=json.loads(raw) if raw.strip().startswith('{') or raw.strip().startswith('[') else None
+print('parsed', type(d))"
+          done
+          echo "=== reupload probe (expect duplicate or new id) ==="
+          curl -sSL -o /tmp/jl.zip \
+            "https://github.com/TyThompson/JustLevel/releases/download/1-1-16-release/JustLevel-1-1-16-release-forever.zip"
+          ls -la /tmp/jl.zip
+          # Resolve forever game version id
+          curl -sS -H "x-api-token: ${CF_API_TOKEN}" \
+            "https://wow.curseforge.com/api/game/wow/versions" -o /tmp/versions.json
+          python3 -c "import json; vs=json.load(open('/tmp/versions.json'));
+matches=[v for v in vs if v.get('gameVersionTypeID')==88568 and v.get('name')=='1.60.1'];
+print('matches', matches[:3]); open('/tmp/gvid.txt','w').write(str(matches[0]['id']) if matches else '')"
+          GVID=$(cat /tmp/gvid.txt)
+          echo "gameVersionId=$GVID"
+          META=$(python3 -c "import json; print(json.dumps({'displayName':'1-1-16-release-forever','gameVersions':[int(open('/tmp/gvid.txt').read())],'releaseType':'release','changelog':'verify upload','changelogType':'text'}))")
+          echo "metadata=$META"
+          code=$(curl -sS -o /tmp/upload.json -w "%{http_code}" \
+            -H "x-api-token: ${CF_API_TOKEN}" \
+            -F "metadata=$META" \
+            -F "file=@/tmp/jl.zip;filename=JustLevel-1-1-16-release-forever.zip" \
+            "https://wow.curseforge.com/api/projects/1860282/upload-file" || true)
+          echo "upload HTTP $code"
+          cat /tmp/upload.json
+          echo
