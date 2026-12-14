@@ -160,6 +160,11 @@ check("a grip drag release finishes", JustLevelUI.ResizeGripAction("up", true, t
 check("a combat grip drag release holds", JustLevelUI.ResizeGripAction("up", true, true, true, true) == "hold")
 check("a combat grip click cancels", JustLevelUI.ResizeGripAction("up", true, false, true, true) == "cancel")
 check("an unknown grip phase is ignored", JustLevelUI.ResizeGripAction("nope", true, true, false, true) == "ignore")
+
+check("a grip resize stays on the cheap path", JustLevelUI.PaneSizeChangedAction(true, false) == "cheap")
+check("a grip resize stays cheap even when a flush is pending", JustLevelUI.PaneSizeChangedAction(true, true) == "cheap")
+check("a pending pane size flush is skipped", JustLevelUI.PaneSizeChangedAction(false, true) == "skip")
+check("a settled pane size change schedules a full flush", JustLevelUI.PaneSizeChangedAction(false, false) == "schedule")
 check("a plain unit name matches", JustLevelUI.UnitNameMatches("Thatog", "Thatog") == true)
 check("a different unit name does not match", JustLevelUI.UnitNameMatches("Thatog", "Young Wolf") == false)
 check("a missing unit name does not match", JustLevelUI.UnitNameMatches(nil, "Thatog") == false)
