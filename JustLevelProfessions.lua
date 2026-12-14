@@ -94,7 +94,9 @@ local LAND = {
 
 -- up: this trainer can open every bracket through that cap.
 -- only: a book or a quest opens that one bracket and nothing under it.
-local function pin(name, map, x, y, place, faction, up, only, kind, book, inside)
+-- questId / quest name a rank quest for the Quest Guide. Those rows wait for
+-- both the skill and level gates so eligibility is never ambiguous.
+local function pin(name, map, x, y, place, faction, up, only, kind, book, inside, questId, quest)
     return {
         name = name,
         map = MAP[map],
@@ -107,6 +109,8 @@ local function pin(name, map, x, y, place, faction, up, only, kind, book, inside
         kind = kind or "train",
         book = book,
         inside = inside,
+        questId = questId,
+        quest = quest,
     }
 end
 
@@ -343,6 +347,8 @@ local function sentence(source, profession, floor, cap, playerLevel, needLevel, 
     local line
     if source.kind == "buy" then
         line = string.format("Buy %s from %s %s to go from %s %s", source.book, source.name, where, range, profession)
+    elseif source.kind == "talk" and source.quest then
+        line = string.format("Complete %s with %s %s to go from %s %s", source.quest, source.name, where, range, profession)
     elseif source.kind == "talk" then
         line = string.format("Talk to %s %s to go from %s %s", source.name, where, range, profession)
     else
@@ -357,9 +363,26 @@ local function sentence(source, profession, floor, cap, playerLevel, needLevel, 
     return line
 end
 
+-- Rank quests with a questId wait for skill and level together.
+local function questReady(source, gate, rank, playerLevel)
+    if not source or not source.questId then
+        return true
+    end
+    if not gate then
+        return false
+    end
+    if gate.skill and (tonumber(rank) or 0) < gate.skill then
+        return false
+    end
+    if gate.level and (tonumber(playerLevel) or 0) < gate.level then
+        return false
+    end
+    return true
+end
+
 local function makeStep(profession, source, floor, cap, playerLevel, needLevel, hop, needSkill, rank)
     local detail = sentence(source, profession, floor, cap, playerLevel, needLevel, needSkill, rank)
-    return {
+    local step = {
         key = "prof-" .. profession .. "-" .. cap,
         title = profession .. " " .. floor .. " - " .. cap,
         detail = detail,
@@ -379,6 +402,14 @@ local function makeStep(profession, source, floor, cap, playerLevel, needLevel, 
         xp = 0,
         hopSeconds = hop,
     }
+    if source.questId then
+        step.questId = source.questId
+        if type(source.quest) == "string" and source.quest ~= "" then
+            step.title = source.quest
+            step.routeTitle = source.quest
+        end
+    end
+    return step
 end
 
 -- skills: { name, rank, maxRank } for each profession the character has.
@@ -414,7 +445,7 @@ function JustLevelProfessions.Steps(skills, faction, playerLevel, origin, travel
                 -- Still working the current bracket. Each profession guide previews the stop.
             else
                 local best, bestHop = nearestSource(name, cap, faction, origin, travel)
-                if best then
+                if best and questReady(best, gate, rank, playerLevel) then
                     steps[#steps + 1] = makeStep(name, best, bracketFloor(cap), cap, playerLevel, gate.level, bestHop)
                 end
             end
@@ -641,6 +672,9 @@ local function rankStep(name, cap, rank, faction, playerLevel, origin, travel)
     if not best then
         return nil
     end
+    if not questReady(best, gate, rank, playerLevel) then
+        return nil
+    end
     return makeStep(name, best, bracketFloor(cap), cap, playerLevel, gate.level, bestHop, gate.skill, rank)
 end
 
@@ -696,6 +730,8 @@ function JustLevelProfessions.Guide(name, skill, faction, playerLevel, origin, t
         if gate.level and playerLevel < gate.level then
             note = note .. " Requires level " .. gate.level .. "."
         end
+    elseif gate and gate.level and playerLevel < gate.level then
+        note = string.format("%s is %d / %d. Requires level %d.", name, rank, maxRank, gate.level)
     end
     if #steps == 0 then
         return steps, note or (name .. " is " .. rank .. " / " .. maxRank .. ".")

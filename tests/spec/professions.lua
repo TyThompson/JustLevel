@@ -39,8 +39,15 @@ check("journeyman cooking uses the Goldshire trainer", goldshireCook[1].npcName 
 
 local artisanCook = JustLevelProfessions.Steps({ skill("Cooking", 225, 225) }, "Alliance", 40, goldshire, hop)
 check("artisan cooking is Dirge in Gadgetzan", artisanCook[1].npcName == "Dirge Quikcleave" and artisanCook[1].kind == "talk" and artisanCook[1].map == 1446)
-check("artisan cooking is 225 - 300", artisanCook[1].detail:find("to go from 225 - 300 Cooking", 1, true) ~= nil)
+check("artisan cooking is Clamlette Surprise", artisanCook[1].questId == 6610 and artisanCook[1].title == "Clamlette Surprise")
+check("artisan cooking names the quest", artisanCook[1].detail:find("Complete Clamlette Surprise with Dirge Quikcleave here in Gadgetzan to go from 225 - 300 Cooking", 1, true) == 1)
 check("artisan cooking is not the cookbook", artisanCook[1].detail:find("Cookbook", 1, true) == nil)
+
+local earlyArtisanCook = JustLevelProfessions.Steps({ skill("Cooking", 225, 225) }, "Alliance", 34, goldshire, hop)
+check("clamlette waits for level 35", #earlyArtisanCook == 0)
+
+local earlyArtisanSkill = JustLevelProfessions.Steps({ skill("Cooking", 224, 225) }, "Alliance", 40, goldshire, hop)
+check("clamlette waits for cooking 225", #earlyArtisanSkill == 0)
 
 local lowArtisan = JustLevelProfessions.Steps({ skill("Blacksmithing", 200, 225) }, "Alliance", 20, ironforge, hop)
 check("artisan blacksmithing is Brikk", lowArtisan[1].npcName == "Brikk Keencraft" and lowArtisan[1].map == 1434)
@@ -129,7 +136,13 @@ local function checkOneProfession()
     local earlyCookGuide, cookText = JustLevelProfessions.Guide("Cooking", skill("Cooking", 100, 150), "Alliance", 20, goldshire, hop)
     check("cooking says the book opens at 125", cookText == "Cooking is 100 / 150. The next rank opens at 125.")
     check("cooking previews the Ashenvale book", earlyCookGuide[1].npcName == "Shandrina" and earlyCookGuide[1].kind == "buy")
-    check("cooking continues to Dirge", #earlyCookGuide == 2 and earlyCookGuide[2].npcName == "Dirge Quikcleave" and earlyCookGuide[2].detail:find("Opens at 225. Requires level 35", 1, true) ~= nil)
+    check("clamlette stays off until skill and level", #earlyCookGuide == 1)
+
+    local readyCookGuide = JustLevelProfessions.Guide("Cooking", skill("Cooking", 225, 225), "Alliance", 35, goldshire, hop)
+    check("clamlette appears at 225 cooking and level 35", #readyCookGuide == 1 and readyCookGuide[1].questId == 6610 and readyCookGuide[1].title == "Clamlette Surprise" and readyCookGuide[1].npcName == "Dirge Quikcleave")
+
+    local levelCookGuide, levelCookText = JustLevelProfessions.Guide("Cooking", skill("Cooking", 225, 225), "Alliance", 34, goldshire, hop)
+    check("clamlette guide waits for level 35", #levelCookGuide == 0 and levelCookText == "Cooking is 225 / 225. Requires level 35.")
 
     local earlySmith, smithText = JustLevelProfessions.Guide("Blacksmithing", skill("Blacksmithing", 180, 225), "Alliance", 20, ironforge, hop)
     check("blacksmithing keeps the level on the skill line", smithText == "Blacksmithing is 180 / 225. The next rank opens at 200. Requires level 35.")

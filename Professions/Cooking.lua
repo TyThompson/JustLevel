@@ -27,7 +27,8 @@ JustLevelProfessions.Define("Cooking", {
     pin("Zamja", "Orgrimmar", 0.574, 0.538, "Orgrimmar", H, 150),
     pin("Shandrina", "Ashenvale", 0.495, 0.670, "Silverwind Refuge", A, nil, 225, "buy", "Expert Cookbook"),
     pin("Wulan", "Desolace", 0.261, 0.697, "Shadowprey Village", H, nil, 225, "buy", "Expert Cookbook"),
-    pin("Dirge Quikcleave", "Tanaris", 0.526, 0.279, "Gadgetzan", B, nil, 300, "talk"),
+    -- Clamlette Surprise (6610). Artisan Cooking; Quest Guide only at 225 skill and level 35.
+    pin("Dirge Quikcleave", "Tanaris", 0.526, 0.279, "Gadgetzan", B, nil, 300, "talk", nil, nil, 6610, "Clamlette Surprise"),
 }, {
     [150] = { skill = 50, level = 10 },
     [225] = { skill = 125 },
