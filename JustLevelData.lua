@@ -1359,7 +1359,7 @@ end
 
 local function bucketsFor(questId)
     local quest = dbQuest()
-    local objectives = call(quest.objectives, questId) or {}
+    local objectives = (quest and call(quest.objectives, questId)) or {}
     local monster = rowsOf(objectives[1])
     local credit = rowsOf(objectives[5])
     for i = 1, #credit do
@@ -1604,12 +1604,15 @@ end
 -- quests (Clamlette Surprise) where the client publishes 0/N until accept.
 -- Caller decides when bag counts should win; does not re-check the log.
 -- Hung on JustLevelData so this file stays under Lua 5.1's 200 locals.
+-- Forever has C_Item.GetItemCount, not the global GetItemCount (#306 follow-up).
 function JustLevelData.WithBagItemProgress(questId, objectives)
     questId = tonumber(questId)
     if not questId or type(objectives) ~= "table" or #objectives == 0 then
         return objectives
     end
-    if not GetItemCount then
+    if not (JustLevelFilter and JustLevelFilter.ItemCount)
+        and not (C_Item and C_Item.GetItemCount)
+        and not GetItemCount then
         return objectives
     end
     local buckets = bucketsFor(questId)
@@ -1638,11 +1641,8 @@ function JustLevelData.WithBagItemProgress(questId, objectives)
                 end
             end
             if itemId then
-                local ok, count = pcall(GetItemCount, itemId)
-                local have = ok and (tonumber(count) or 0) or 0
-                if have < 0 then
-                    have = 0
-                end
+                copy.itemId = itemId
+                local have = JustLevelFilter.ItemCount(itemId, false)
                 local progress = JustLevelFilter.ObjectiveProgress(copy.numFulfilled, copy.numRequired, copy.text)
                 local need = progress and progress.max
                 if need and need > 0 then
@@ -2413,7 +2413,8 @@ local function attachItem(step, logIndex, questId)
     if not item then
         local quest = dbQuest()
         local source = call(quest.sourceItemId, questId)
-        if type(source) == "number" and source > 0 and GetItemCount and GetItemCount(source) > 0 then
+        if type(source) == "number" and source > 0
+            and JustLevelFilter.ItemCount and JustLevelFilter.ItemCount(source) > 0 then
             if step.kind == "use" or step.kind == "explore" then
                 local itemDb = dbItem()
                 local name = itemDb and call(itemDb.name, source) or "Quest item"

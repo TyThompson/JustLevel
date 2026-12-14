@@ -12,14 +12,17 @@ check("a blank return is not an objective", JustLevelFilter.ObjectiveDetail("\n"
 check("a trailing return does not become its own row", JustLevelFilter.ObjectiveLineText({ detail = "0/3 Aged Kodo Hide\n" }) == "0/3 Aged Kodo Hide")
 check("a blank return is left off the card", JustLevelFilter.ObjectiveLineText({ detail = "\n" }) == nil)
 reagentLines = JustLevelFilter.FormatObjectiveLines({
-    { text = "Scorpashi Venom: 0/7", numFulfilled = 0, numRequired = 7 },
-    { text = "Aged Kodo Hide: 0/3\n", numFulfilled = 0, numRequired = 3 },
+    { text = "Scorpashi Venom: 0/7", numFulfilled = 0, numRequired = 7, itemId = 858 },
+    { text = "Aged Kodo Hide: 0/3\n", numFulfilled = 0, numRequired = 3, itemId = 4234 },
     { text = "\n" },
 })
 check("a blank log line is left off the reagents card", reagentLines
     and #reagentLines == 2
     and reagentLines[1].detail == "0/7 Scorpashi Venom"
     and reagentLines[2].detail == "0/3 Aged Kodo Hide")
+check("formatted objective lines keep item ids for icons", reagentLines
+    and reagentLines[1].itemId == 858
+    and reagentLines[2].itemId == 4234)
 provingLines = JustLevelFilter.FormatObjectiveLines({
     { text = "Skeletal Raider slain: 0/15", numFulfilled = 0, numRequired = 15, finished = false },
     { text = "Skeletal Healer slain: 0/3", numFulfilled = 0, numRequired = 3, finished = false },

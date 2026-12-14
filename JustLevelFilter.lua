@@ -2352,6 +2352,58 @@ function JustLevelFilter.StepNeedsTarget(step)
     return true
 end
 
+-- Bags (and optional bank) for an item id. Forever documents C_Item.GetItemCount;
+-- the global GetItemCount is missing there, so prefer C_Item and fall back.
+function JustLevelFilter.ItemCount(itemId, includeBank)
+    itemId = tonumber(itemId)
+    if not itemId or itemId <= 0 then
+        return 0
+    end
+    includeBank = includeBank and true or false
+    if C_Item and C_Item.GetItemCount then
+        local ok, count = pcall(C_Item.GetItemCount, itemId, includeBank)
+        if ok then
+            count = tonumber(count) or 0
+            if count < 0 then
+                count = 0
+            end
+            return count
+        end
+    end
+    if GetItemCount then
+        local ok, count = pcall(GetItemCount, itemId, includeBank)
+        if ok then
+            count = tonumber(count) or 0
+            if count < 0 then
+                count = 0
+            end
+            return count
+        end
+    end
+    return 0
+end
+
+-- Texture path for an item id. Forever prefers C_Item.GetItemIconByID.
+function JustLevelFilter.ItemIcon(itemId)
+    itemId = tonumber(itemId)
+    if not itemId or itemId <= 0 then
+        return nil
+    end
+    if C_Item and C_Item.GetItemIconByID then
+        local ok, icon = pcall(C_Item.GetItemIconByID, itemId)
+        if ok and icon then
+            return icon
+        end
+    end
+    if GetItemIcon then
+        local ok, icon = pcall(GetItemIcon, itemId)
+        if ok and icon then
+            return icon
+        end
+    end
+    return nil
+end
+
 -- Have/need for a kill row ("2/10"). Explicit counts win. The objective line
 -- fills whatever the client left out ("Kurzen Commando slain: 2/10").
 function JustLevelFilter.ObjectiveProgress(cur, max, text)
@@ -2465,11 +2517,16 @@ function JustLevelFilter.FormatObjectiveLines(objectives)
         end
         local detail = JustLevelFilter.ObjectiveDetail(text, progress)
         if detail and detail ~= "" then
+            local itemId = type(obj) == "table" and tonumber(obj.itemId) or nil
+            if itemId and itemId <= 0 then
+                itemId = nil
+            end
             lines[#lines + 1] = {
                 detail = detail,
                 progress = progress,
                 finished = finished and true or false,
                 text = text,
+                itemId = itemId,
             }
         end
     end

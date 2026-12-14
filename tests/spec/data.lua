@@ -359,6 +359,7 @@ checkSyncProgress()
 function checkBagItemProgress()
     local previousLog = C_QuestLog
     local previousCount = GetItemCount
+    local previousCItem = C_Item
     local previousLib = ns.LibQuestieDB
     local bags = {
         [12207] = 12,
@@ -370,9 +371,16 @@ function checkBagItemProgress()
         [7974] = "Zesty Clam Meat",
         [8932] = "Alterac Swiss",
     }
-    GetItemCount = function(id)
-        return bags[id] or 0
-    end
+    -- Forever exposes C_Item.GetItemCount; the global GetItemCount is absent.
+    GetItemCount = nil
+    C_Item = {
+        GetItemCount = function(id)
+            return bags[id] or 0
+        end,
+        GetItemIconByID = function(id)
+            return "icon:" .. tostring(id)
+        end,
+    }
     ns.LibQuestieDB = {
         Item = {
             name = function(id)
@@ -408,6 +416,10 @@ function checkBagItemProgress()
         end,
     }
 
+    check("ItemCount prefers C_Item when the global is missing", JustLevelFilter.ItemCount(12207) == 12
+        and JustLevelFilter.ItemCount(7974) == 4
+        and JustLevelFilter.ItemIcon(8932) == "icon:8932")
+
     local lines = JustLevelData.QuestObjectiveLines(6610)
     check("pre-accept Clamlette lines use bag counts", lines
         and #lines == 3
@@ -417,6 +429,10 @@ function checkBagItemProgress()
         and not lines[2].finished
         and lines[3].detail == "20/20 Alterac Swiss"
         and lines[3].finished)
+    check("pre-accept Clamlette lines keep item ids for icons", lines
+        and lines[1].itemId == 12207
+        and lines[2].itemId == 7974
+        and lines[3].itemId == 8932)
 
     local talk = {
         {
@@ -431,6 +447,10 @@ function checkBagItemProgress()
         and talk[1].questObjectives[1].detail == "12/12 Giant Egg"
         and talk[1].questObjectives[2].detail == "4/10 Zesty Clam Meat"
         and talk[1].questObjectives[3].detail == "20/20 Alterac Swiss")
+    check("bag sync keeps item ids on objective lines", talk[1].questObjectives
+        and talk[1].questObjectives[1].itemId == 12207
+        and talk[1].questObjectives[2].itemId == 7974
+        and talk[1].questObjectives[3].itemId == 8932)
     check("partial bag reagents do not finish the talk card", not finished and not (completed and completed[1])
         and not talk[1].objectiveDone)
     check("bag sync keeps the talk sentence", talk[1].detail:find("Complete Clamlette Surprise", 1, true) ~= nil)
@@ -463,6 +483,7 @@ function checkBagItemProgress()
 
     C_QuestLog = previousLog
     GetItemCount = previousCount
+    C_Item = previousCItem
     ns.LibQuestieDB = previousLib
     JustLevelData.Invalidate()
 end

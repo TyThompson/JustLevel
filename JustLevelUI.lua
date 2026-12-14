@@ -4616,6 +4616,9 @@ end
 -- Small-font pitch. The card adds the title and 4px under the last line.
 -- A taller pitch leaves a blank row, which reads as an extra return.
 JustLevelUI.OBJECTIVE_LINE = 12
+-- Item icons beside multi-line reagent objectives (Clamlette Surprise).
+JustLevelUI.OBJECTIVE_ITEM_ICON = 12
+JustLevelUI.OBJECTIVE_ITEM_ICON_GAP = 2
 
 -- Pixel width left for the step detail after the icon column and kind/range/XP.
 -- `inset` is ObjectiveInset's negative right margin.
@@ -4839,6 +4842,99 @@ function JustLevelUI.StepObjectiveLines(step, full)
         return single()
     end
     return lines
+end
+
+-- Hide every objective-item icon on a quest card.
+local function clearObjectiveItemIcons(row)
+    if type(row) ~= "table" or type(row.objIcons) ~= "table" then
+        return
+    end
+    for i = 1, #row.objIcons do
+        local hit = row.objIcons[i]
+        if hit then
+            hit.tipId = nil
+            hit.tipKind = nil
+            hit.itemId = nil
+            hit:EnableMouse(false)
+            hit:Hide()
+        end
+    end
+    row.objIconInset = 0
+end
+
+-- Small item icons beside each reagent line on a multi-objective card.
+-- Hover shows the item tooltip (same hit pattern as guide reward icons).
+-- Returns the extra left inset the detail text needs.
+function JustLevelUI.SyncObjectiveItemIcons(row, step)
+    if type(row) ~= "table" then
+        return 0
+    end
+    if not step or step.skipped or not row.showAllObjectives then
+        clearObjectiveItemIcons(row)
+        return 0
+    end
+    local source = step.questObjectives
+    if type(source) ~= "table" or #source < 2 then
+        clearObjectiveItemIcons(row)
+        return 0
+    end
+    local ids = {}
+    local any = false
+    for i = 1, #source do
+        local id = type(source[i]) == "table" and tonumber(source[i].itemId) or nil
+        if id and id > 0 then
+            ids[i] = id
+            any = true
+        end
+    end
+    if not any then
+        clearObjectiveItemIcons(row)
+        return 0
+    end
+    if type(row.objIcons) ~= "table" then
+        row.objIcons = {}
+    end
+    while #row.objIcons < #source do
+        row.objIcons[#row.objIcons + 1] = makeGuideIcon(row)
+    end
+    local size = JustLevelUI.OBJECTIVE_ITEM_ICON
+    local gap = JustLevelUI.OBJECTIVE_ITEM_ICON_GAP
+    local baseLeft = (row.icon and row.icon:IsShown()) and card.textLeft or 8
+    local lineH = JustLevelUI.OBJECTIVE_LINE
+    for i = 1, #source do
+        local hit = row.objIcons[i]
+        local id = ids[i]
+        if hit and id then
+            local path = JustLevelFilter.ItemIcon and JustLevelFilter.ItemIcon(id)
+            hit.texture:SetTexture(path or "Interface\\Icons\\INV_Misc_QuestionMark")
+            hit:ClearAllPoints()
+            hit:SetSize(size, size)
+            hit:SetPoint("TOPLEFT", row, "TOPLEFT", baseLeft, -20 - (i - 1) * lineH)
+            hit.tipKind = "item"
+            hit.tipId = id
+            hit.itemId = id
+            hit:EnableMouse(true)
+            hit:Show()
+        elseif hit then
+            hit.tipId = nil
+            hit.tipKind = nil
+            hit.itemId = nil
+            hit:EnableMouse(false)
+            hit:Hide()
+        end
+    end
+    for i = #source + 1, #row.objIcons do
+        local hit = row.objIcons[i]
+        if hit then
+            hit.tipId = nil
+            hit.tipKind = nil
+            hit.itemId = nil
+            hit:EnableMouse(false)
+            hit:Hide()
+        end
+    end
+    row.objIconInset = size + gap
+    return row.objIconInset
 end
 
 function JustLevelUI.StepObjectiveText(step, full)
@@ -5323,6 +5419,7 @@ function JustLevelUI.RefreshProgress(changedIndexes, completedIndexes)
             if row.detail:GetText() ~= detail then
                 row.detail:SetText(detail)
             end
+            JustLevelUI.SyncObjectiveItemIcons(row, step)
             placeRowText(row, false, rangeLabel(step), true)
             row.tip = stepTipText(step, detail)
             if (row.objectiveLines or 1) ~= previousLines then
@@ -5480,6 +5577,7 @@ placeRowText = function(row, skipped, yards, withIcon)
         row.icon:Hide()
     end
     if skipped then
+        clearObjectiveItemIcons(row)
         row:SetHeight(18)
         row.title:SetPoint("LEFT", 8, 0)
         row.title:SetPoint("RIGHT", -8, 0)
@@ -5494,7 +5592,8 @@ placeRowText = function(row, skipped, yards, withIcon)
         logical = 1
     end
     local left = withIcon and card.textLeft or 8
-    row.textLeft = left
+    local detailLeft = left + (tonumber(row.objIconInset) or 0)
+    row.textLeft = detailLeft
     -- Range text must be set before ObjectiveInset so wrap width is honest.
     if yards and yards ~= "" then
         row.range:SetText(yards)
@@ -5518,7 +5617,7 @@ placeRowText = function(row, skipped, yards, withIcon)
     if row.detail and row.detail.GetText then
         detailText = row.detail:GetText() or ""
     end
-    local avail = JustLevelUI.DetailTextWidth(rowWidth, left, inset)
+    local avail = JustLevelUI.DetailTextWidth(rowWidth, detailLeft, inset)
     local wrapped = JustLevelUI.DetailWrapLines(detailText, avail, JustLevelUI.MeasureFontWidth(row.detail))
     local lines = logical
     if wrapped > lines then
@@ -5530,7 +5629,7 @@ placeRowText = function(row, skipped, yards, withIcon)
     row.title:SetPoint("TOPLEFT", left, -4)
     row.title:SetPoint("TOPRIGHT", row.kind, "TOPLEFT", -8, 0)
     row.detail:ClearAllPoints()
-    row.detail:SetPoint("TOPLEFT", row, "TOPLEFT", left, -20)
+    row.detail:SetPoint("TOPLEFT", row, "TOPLEFT", detailLeft, -20)
     row.detail:SetPoint("TOPRIGHT", row, "TOPRIGHT", inset, -20)
     row.detail:SetJustifyV("TOP")
     row.detail:SetWordWrap(true)
@@ -8461,6 +8560,7 @@ function JustLevelUI.Show(steps, meta, paintFrom, stop)
                         local rr, rg, rb, ra = rowBasePaint(number)
                         paint(row, rr, rg, rb, ra)
                     end
+                    JustLevelUI.SyncObjectiveItemIcons(row, step)
                     placeRowText(row, false, rangeLabel(step), true)
                 end
                 row.tipTitle = label

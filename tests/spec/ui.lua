@@ -440,6 +440,13 @@ do
     check("held-quest check uses IsOnQuest before log indexes",
         ui:find("function card.questIsHeld(questId)", 1, true) ~= nil
         and ui:find("C_QuestLog.IsOnQuest", 1, true) ~= nil)
+    check("quest cards paint item icons beside reagent objectives",
+        ui:find("function JustLevelUI.SyncObjectiveItemIcons(row, step)", 1, true) ~= nil
+        and ui:find("JustLevelUI.SyncObjectiveItemIcons(row, step)", 1, true) ~= nil
+        and ui:find("OBJECTIVE_ITEM_ICON", 1, true) ~= nil)
+    check("objective item icons use the shared item tooltip hit",
+        ui:find("row.objIcons[#row.objIcons + 1] = makeGuideIcon(row)", 1, true) ~= nil
+        and ui:find('hit.tipKind = "item"', 1, true) ~= nil)
 end
 
 check("Forever opens the map quest details",
