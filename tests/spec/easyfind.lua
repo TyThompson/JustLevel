@@ -85,6 +85,10 @@ local jlComplete = firstNamed("/jl complete")
 check("/jl complete path says what it does",
     jlComplete and jlComplete.path:find("completing", 1, true) ~= nil)
 
+local jlTrace = firstNamed("/jl trace")
+check("/jl trace is indexed for EasyFind", jlTrace ~= nil)
+check("/jl trace path mentions Trace", jlTrace and jlTrace.path:find("Trace", 1, true) ~= nil)
+
 local pvp = namedWith("PvP Quests", "PvP")
 check("PvP Quests path says what selecting does", pvp and pvp.control and pvp.control.kind == "check")
 check("PvP Quests reads the saved flag", pvp and pvp.control.get() == false)
