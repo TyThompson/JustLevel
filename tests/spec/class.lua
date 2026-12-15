@@ -165,6 +165,52 @@ local dreadReward = JustLevelGuides.ById(dread[1].id)
 check("dreadsteed teaches summon dreadsteed",
     dreadReward and dreadReward.reward and dreadReward.reward.id == 23161)
 
+do
+    local function bindingKill(id)
+        local guide = JustLevelGuides.ById(id)
+        if not guide or not guide.quests then
+            return nil
+        end
+        for i = 1, #guide.quests do
+            local quest = guide.quests[i]
+            if quest.name == "The Binding" and quest.objectives and quest.objectives[1] then
+                return quest.objectives[1]
+            end
+        end
+        return nil
+    end
+    local function near(a, b)
+        return type(a) == "number" and type(b) == "number" and math.abs(a - b) < 0.0005
+    end
+    local function atCircle(pin, map, x, y, npcId)
+        return pin and pin.kind == "kill" and pin.map == map and near(pin.x, x) and near(pin.y, y) and pin.npcId == npcId
+    end
+
+    check("undercity voidwalker binds at Carendin's circle",
+        atCircle(bindingKill("class-1471-all"), 1458, 0.866, 0.271, 5676))
+    check("orgrimmar voidwalker binds in Neeru's tent",
+        atCircle(bindingKill("class-1504-all"), 1454, 0.494, 0.500, 5676))
+    check("stormwind voidwalker binds in Gakin's crypt",
+        atCircle(bindingKill("class-1689-all"), 1453, 0.391, 0.844, 5676))
+    check("undercity succubus binds at Carendin's circle",
+        atCircle(bindingKill("class-1474-all"), 1458, 0.866, 0.271, 5677))
+    check("orgrimmar succubus binds in Neeru's tent",
+        atCircle(bindingKill("class-1513-all"), 1454, 0.494, 0.500, 5677))
+    check("stormwind succubus binds in Gakin's crypt",
+        atCircle(bindingKill("class-1739-all"), 1453, 0.391, 0.844, 5677))
+    check("horde felhunter binds at Strahad's circle",
+        atCircle(bindingKill("class-1795-178"), 1413, 0.626, 0.353, 6268))
+    check("alliance felhunter binds at Strahad's circle",
+        atCircle(bindingKill("class-1795-77"), 1413, 0.626, 0.353, 6268))
+
+    local gakin = JustLevelGuides.ById("class-1689-all")
+    local binding = gakin and gakin.quests and gakin.quests[#gakin.quests]
+    check("stormwind Binding turns in at Forever Gakin",
+        binding and binding.id == 1689
+            and near(binding.ends.x, 0.392) and near(binding.ends.y, 0.852)
+            and binding.ends.npcId == 6122)
+end
+
 local nextId = JustLevelGuides.NextClass(human, {})
 local nextGuide = JustLevelGuides.ById(nextId)
 check("the next class chain is the lowest level one", nextGuide.class == "WARRIOR" and nextGuide.level == 1)

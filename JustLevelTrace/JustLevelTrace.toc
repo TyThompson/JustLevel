@@ -4,5 +4,5 @@
 ## Title: JustLevel Trace
 ## Notes: Separate SavedVariables file for JustLevel performance Trace dumps. Safe to delete anytime; JustLevel settings are untouched.
 ## Author: Ty
-## Version: 1.1.39
+## Version: 1.1.41
 ## SavedVariables: JustLevelTraceDB
