@@ -2810,6 +2810,12 @@ function JustLevelFilter.ShownRoute(currentSteps, currentMeta, nextSteps, nextMe
             return nextSteps, nextMeta
         end
     end
+    -- Scan previews allocate an empty list on each resume. Keep the same
+    -- placeholder on screen, but still report the current phase to Trace.
+    if currentGuide == nextGuide and type(currentSteps) == "table" and not currentSteps[1]
+        and type(nextSteps) == "table" and not nextSteps[1] then
+        return currentSteps, nextMeta
+    end
     if type(currentSteps) ~= "table" or not currentSteps[1] then
         return nextSteps, nextMeta
     end
@@ -3589,6 +3595,9 @@ JustLevelFilter.ROUTE_STRATEGY_CHOICES = {
 -- WoW's Lua budget is about 3–5 ms a frame. A newer request waits
 -- until the slice already running finishes, then takes its place.
 JustLevelFilter.FRAME_BUDGET_MS = 4
+-- Trace counts equality as an overrun. Leave time for the last unit of work
+-- and the return from the coroutine before Rebuild records the whole slice.
+JustLevelFilter.SLICE_BUDGET_MS = JustLevelFilter.FRAME_BUDGET_MS - 0.5
 -- Debug prints one of these beside the timing, so a hitch has a name.
 -- The same score keeps its name across slices. The list repeats with a number.
 JustLevelFilter.RECALC_NAMES = {
