@@ -109,8 +109,15 @@ function checkTravel()
     CreateVector2D = nil
     JustLevelTravel.Reset()
     hbdCalls.zone = 0
+    local probe = JustLevelTravel.Prepare({ speed = 7, faction = "Alliance", known = known })
+    check("probing matrix cells does not convert cold pins or price flights",
+        probe(elwynnA, elwynnB, true) == nil and hbdCalls.zone == 0
+        and probe(stormwind, westfall, true) == nil)
     local pinSeconds = JustLevelTravel.Seconds(elwynnA, elwynnB, { speed = 7 })
     check("here be dragons places a zone pin", hbdCalls.zone >= 2 and pinSeconds and math.abs(pinSeconds - (300 / 7)) < 0.001)
+    local distant = { map = 1429, x = 0.9, y = 0.4, wx = 1900, wy = 2400, continent = 0 }
+    check("only a known short walk can prefill the travel matrix",
+        probe(elwynnA, elwynnB, true) == pinSeconds and probe(elwynnA, distant, true) == nil)
     check("zone distance is not the score", pinSeconds ~= nil)
 
     C_Map = {
@@ -1027,9 +1034,9 @@ local function checkPublishYield()
             local yards = JustLevelFilter.tickWork.yards
             JustLevelFilter.EndTickWork()
             JustLevelTravel.Yards = previous
-            -- Opening tick + after noting + before each of 3 candidates + after
-            -- each of 2 Yards + re-note after the first candidate batch of 2.
-            local renotes = math.floor(#places / JustLevelFilter.CLOSEST_CANDIDATES_CAP)
+            -- Check time on all three pins, but only the two actual Yards
+            -- reads spend a candidate slot.
+            local renotes = math.floor(yards / JustLevelFilter.CLOSEST_CANDIDATES_CAP)
             return ticks == 2 + #places + JustLevelFilter.CLOSEST_YARDS_CAP + renotes
                 and yards == JustLevelFilter.CLOSEST_YARDS_CAP
         end)())
@@ -1088,7 +1095,7 @@ checkPublishYield()
 
 -- Exercise the timer -> Rebuild -> Trace path, including the work done
 -- outside the coroutine. Isolate the event handlers and per-character cache.
-local function checkRebuildTrace()
+local function checkRebuildTrace(fromMap)
     local queue, onEvent = {}
     local ms, bags, decodes, paints = 0, 0, 0, 0
     local pins = {}
@@ -1156,7 +1163,16 @@ local function checkRebuildTrace()
         chunk("JustLevel", ns)
     end
     local filter, guides = env.JustLevelFilter, env.JustLevelGuides
-    filter.PlayerSpot = function() return { map = 1443, x = 0.5, y = 0.5 } end
+    filter.PlayerSpot = function() return { map = fromMap or 1443, x = 0.5, y = 0.5 } end
+    if fromMap then
+        env.C_Map = { GetMapInfo = function(id)
+            if id == 9001 then return { mapType = 5, parentMapID = 1443 } end
+            return { mapType = 3 }
+        end }
+        env.JustLevelTravel = { Yards = function(from, to)
+            if to.x then return math.abs(to.x - from.x) * 1000 end
+        end }
+    end
     guides.UseCharacterGuides(env.JustLevelDB, "Runner")
     local function drain()
         for i = 1, 256 do
@@ -1169,6 +1185,13 @@ local function checkRebuildTrace()
     drain()
     local score, parts = filter.Fitness.Score(filter.traceLive)
     local step = env.JustLevel.steps[1]
+    if fromMap then
+        local label = fromMap == 9001 and "parent" or "distant"
+        check(label .. " map pins keep the best measured outdoor pin without yielding for each memo hit",
+            score == 0 and parts.samples < #pins and step and step.map == 1443
+            and step.x == pins[2][1] / 100 and #step.places == #pins + 1)
+        return
+    end
     check("timed rebuild includes bag setup and separates cold zone reads",
         parts.samples > 1 and parts.worstMs >= 3.6 and score == 0)
     check("prefetch replaces the unpinned route with the nearest outdoor pin and all alternatives",
@@ -1196,3 +1219,5 @@ local function checkRebuildTrace()
         last and last.x == 0.51 and #last.places == #pins + 1)
 end
 checkRebuildTrace()
+checkRebuildTrace(9001)
+checkRebuildTrace(9002)

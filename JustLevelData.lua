@@ -455,8 +455,11 @@ local function makeTravel()
     -- One score asks for the same pair from the beam and again while weaving.
     -- The flight and boat work stays on the first answer.
     local cache = {}
-    return function(from, to)
+    return function(from, to, cachedOnly)
         if type(from) ~= "table" or type(to) ~= "table" then
+            if cachedOnly then
+                return nil
+            end
             return taxed(from, to)
         end
         local row = cache[from]
@@ -468,7 +471,20 @@ local function makeTravel()
         if hit ~= nil then
             return hit
         end
-        local hop = taxed(from, to)
+        local hop
+        if cachedOnly then
+            -- The scan already placed the pins. Short same-map walks pay
+            -- no zone tax; everything else needs the sliced travel path.
+            if not seconds or not from.map or from.map ~= to.map or not from.x or not to.x then
+                return nil
+            end
+            hop = seconds(from, to, true)
+            if hop == nil then
+                return nil
+            end
+        else
+            hop = taxed(from, to)
+        end
         -- A matrix hop that stopped mid-flight or mid-boat must not cache the
         -- 2400 fallback; the same pair retries next frame with warmer Travel caches.
         if JustLevelTravel and JustLevelTravel.HopYielded and JustLevelTravel.HopYielded() then
@@ -1135,88 +1151,48 @@ local function choosePlace(places, origin, onStep)
     end
 
     local near = originMap and JustLevelFilter.MapLine and JustLevelFilter.MapLine(originMap) or nil
-    local outdoor = {}
     local sameMap = {}
     local parentPool = {}
     local far = {}
-    local candLeft = JustLevelFilter.CLOSEST_CANDIDATES_CAP
-    if type(candLeft) ~= "number" or candLeft < 1 then
-        candLeft = 1
-    end
     for i = 1, #places do
         if type(onStep) == "function" then
             onStep()
         end
         local place = places[i]
         if type(place) == "table" then
-            local classified = false
-            if originMap and place.map == originMap then
-                if not areaIsDungeon(place.areaId) then
-                    outdoor[#outdoor + 1] = place
-                    sameMap[#sameMap + 1] = place
-                end
-                classified = true
-            elseif near and near[place.map] then
-                if not areaIsDungeon(place.areaId) then
-                    outdoor[#outdoor + 1] = place
-                    parentPool[#parentPool + 1] = place
-                end
-                classified = true
-            elseif near and JustLevelFilter.MapParent then
-                local parent = JustLevelFilter.MapParent(place.map)
-                if parent and near[parent] then
-                    if not areaIsDungeon(place.areaId) then
-                        outdoor[#outdoor + 1] = place
-                        parentPool[#parentPool + 1] = place
-                    end
-                    classified = true
-                else
-                    far[#far + 1] = place
+            -- Many pins share a map and area. Yield for the actual client
+            -- or Questie read, not for each subsequent lookup in the memo.
+            local same = originMap and place.map == originMap
+            local nearby = near and near[place.map]
+            if near and not same and not nearby and JustLevelFilter.MapParent then
+                local parent = JustLevelFilter.MapParent(place.map, noteClosest)
+                nearby = parent and near[parent]
+            end
+            if same or nearby then
+                if not areaIsDungeon(place.areaId, noteClosest) then
+                    local pool = same and sameMap or parentPool
+                    pool[#pool + 1] = place
                 end
             else
                 far[#far + 1] = place
             end
-            if classified then
-                -- Tick after IsDungeonZone / MapParent so one cold classify
-                -- cannot own the resume after ResetSliceLoad.
-                noteClosest()
-            else
-                candLeft = candLeft - 1
-                if candLeft <= 0 then
-                    noteClosest()
-                    candLeft = JustLevelFilter.CLOSEST_CANDIDATES_CAP
-                    if type(candLeft) ~= "number" or candLeft < 1 then
-                        candLeft = 1
-                    end
-                end
-            end
         end
     end
     -- Local pins win without decoding the rest of the world as outdoor.
-    if #sameMap == 0 and #parentPool == 0 and #far > 0 then
+    local pool = sameMap[1] and sameMap or parentPool
+    if not pool[1] then
         for i = 1, #far do
             if type(onStep) == "function" then
                 onStep()
             end
             local place = far[i]
-            if not areaIsDungeon(place.areaId) then
-                outdoor[#outdoor + 1] = place
+            if not areaIsDungeon(place.areaId, noteClosest) then
+                pool[#pool + 1] = place
             end
-            noteClosest()
         end
     end
-    local pool
-    if #sameMap > 0 then
-        pool = sameMap
-    elseif #parentPool > 0 then
-        pool = parentPool
-    elseif #outdoor > 0 then
-        pool = outdoor
-    else
-        pool = places
-    end
-    local place = closestPlace(pool, origin, onStep)
-    local inside = place and #outdoor == 0 and areaIsDungeon(place.areaId) or false
+    local place = closestPlace(pool[1] and pool or places, origin, onStep)
+    local inside = place and not pool[1] and areaIsDungeon(place.areaId) or false
     return place, inside
 end
 
@@ -5197,11 +5173,9 @@ function JustLevelData.RememberDebug(job, done)
         end
         width = solver.width
         if type(solver.fillAt) == "number" and type(solver.fills) == "table" then
-            filled = solver.fillAt - 1
-            if filled < 0 then
-                filled = 0
-            end
-            fillCount = #solver.fills
+            local prefilled = solver.prefilled or 0
+            filled = prefilled + math.max(0, solver.fillAt - 1)
+            fillCount = prefilled + #solver.fills
         end
         if type(solver.nodes) == "table" then
             nodes = #solver.nodes
@@ -6374,7 +6348,10 @@ function JustLevelData.Build(settings, sliceAt)
     frontier = cappedFrontier(frontier)
     tick()
     local routeStrategy = JustLevelFilter.NormalizeRouteStrategy(settings.routeStrategy)
-    job.solver = JustLevelFilter.StartBestPath(frontier, origin, travel, true, tick, routeStrategy)
+    local function cachedHop(from, to)
+        return travel(from, to, true)
+    end
+    job.solver = JustLevelFilter.StartBestPath(frontier, origin, travel, true, tick, routeStrategy, cachedHop)
     job.held = held
     job.activate = activate
     job.optional = optional

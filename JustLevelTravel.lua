@@ -161,7 +161,7 @@ local function fromMap(map, x, y)
 end
 
 -- World yards and the continent they belong to. Nil when the pin cannot be placed.
-function JustLevelTravel.World(place)
+function JustLevelTravel.World(place, cachedOnly)
     if type(place) ~= "table" then
         return nil
     end
@@ -180,6 +180,9 @@ function JustLevelTravel.World(place)
             return nil
         end
         return cached.wx, cached.wy, cached.instance
+    end
+    if cachedOnly then
+        return nil
     end
     -- The row distance is the client world. A classic pin from HereBeDragons can
     -- sit in a different world and send a new character across the zone.
@@ -653,12 +656,14 @@ function JustLevelTravel.Prepare(ctx)
         row[to] = flown or false
         return flown
     end
-    return function(from, to)
+    -- A matrix probe may use the normal short-walk answer, but must never
+    -- start a world conversion, flight search or boat scan.
+    return function(from, to, cachedWalkOnly)
         if type(from) ~= "table" or type(to) ~= "table" then
             return nil
         end
-        local ax, ay, ai = JustLevelTravel.World(from)
-        local bx, by, bi = JustLevelTravel.World(to)
+        local ax, ay, ai = JustLevelTravel.World(from, cachedWalkOnly)
+        local bx, by, bi = JustLevelTravel.World(to, cachedWalkOnly)
         if hopShouldStop() then
             return nil
         end
@@ -674,6 +679,9 @@ function JustLevelTravel.Prepare(ctx)
         local shortHop = JustLevelTravel.SHORT_HOP_SECONDS or 45
         if from.map and to.map and from.map == to.map and type(ground) == "number" and ground <= shortHop then
             return ground
+        end
+        if cachedWalkOnly then
+            return nil
         end
         local flown
         if sameLand then
