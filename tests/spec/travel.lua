@@ -906,6 +906,9 @@ local function checkPublishYield()
         dataText:find("Rank same-map outdoor pins first and return", 1, true) ~= nil
         and dataText:find("Flint 1.0.71 WANTED: Baron Longshore", 1, true) ~= nil
         and dataText:find("NoteTickWork(\"closest\", 1)", dataText:find("local function choosePlace", 1, true), true) ~= nil)
+    check("choosePlace only IsDungeonZones same-map pins that beat the best",
+        dataText:find("IsDungeonZone a pin when it would beat the current best", 1, true) ~= nil
+            and dataText:find("Desolace\n    -- Karnitol Trace", 1, true) ~= nil)
     check("item objectives prefer the player map on SpawnsFor",
         dataText:find("local function itemSource(itemId, onStep, origin)", 1, true) ~= nil
         and dataText:find("npcPlaces(ids, onStep, origin)", 1, true) ~= nil
@@ -941,17 +944,17 @@ local function checkPublishYield()
                 order[#order + 1] = "tick"
             end)
             -- Opening tick, tick after noting, one before each candidate, plus a
-            -- re-note tick after each CLOSEST_CANDIDATES_CAP batch (2 of 3).
+            -- re-note tick after each CLOSEST_CANDIDATES_CAP batch.
             local renotes = math.floor(#places / JustLevelFilter.CLOSEST_CANDIDATES_CAP)
             return #order == #places + 2 + renotes and order[1] == "tick" and pick and pick.x == 0.2
         end)())
     check("closest place batches long pools so the closest cap can yield mid-call",
-        JustLevelFilter.CLOSEST_CANDIDATES_CAP == 2
+        JustLevelFilter.CLOSEST_CANDIDATES_CAP == 1
         and (function()
             local ticks = 0
             local yields = 0
             local previousCap = JustLevelFilter.CLOSEST_CANDIDATES_CAP
-            JustLevelFilter.CLOSEST_CANDIDATES_CAP = 2
+            JustLevelFilter.CLOSEST_CANDIDATES_CAP = 1
             JustLevelFilter.ResetSliceLoad()
             JustLevelFilter.BeginTickWork()
             local places = {}
@@ -969,8 +972,8 @@ local function checkPublishYield()
             local closest = JustLevelFilter.tickWork.closest
             JustLevelFilter.EndTickWork()
             JustLevelFilter.CLOSEST_CANDIDATES_CAP = previousCap
-            -- Opening note + one re-note after each batch of 2 among 5 candidates.
-            return yields >= 2 and closest >= 3 and ticks >= 5 + 2
+            -- Opening note + one re-note after each candidate when the cap is 1.
+            return yields >= 5 and closest >= 6 and ticks >= 5 + 2
         end)())
     check("closest place keeps same-map pins in map space",
         (function()
