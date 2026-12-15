@@ -2618,11 +2618,11 @@ end
 -- finished card leaves the list and the pathing addon stays quiet.
 -- A blocked recalc still drops the finished step and sends that order to the
 -- map. The full score waits for the existing resume.
-function JustLevel.SyncQuestProgress()
+function JustLevel.SyncQuestProgress(opts)
     if not JustLevel.steps or not JustLevelData.SyncProgress then
         return false
     end
-    local changed, finished, completed = JustLevelData.SyncProgress(JustLevel.steps)
+    local changed, finished, completed = JustLevelData.SyncProgress(JustLevel.steps, opts)
     local painted = false
     if (changed or completed) and JustLevelUI and JustLevelUI.RefreshProgress then
         painted = JustLevelUI.RefreshProgress(changed, completed) and true or false
@@ -4409,9 +4409,10 @@ local function flushHeldStarters()
     bagFlushArmed = false
     noteHeldStarters()
     -- Profession rank quests list reagents before accept. Bag moves must
-    -- refresh those card counts the same way a quest-log tick does.
+    -- refresh those card counts. Skip logged quests: loot Sync used to
+    -- republish stale 0/N rows and wipe real progress on the pane.
     if JustLevel.SyncQuestProgress then
-        JustLevel.SyncQuestProgress()
+        JustLevel.SyncQuestProgress({ unloggedOnly = true })
     end
     -- Targets pane Items rows use bag counts; refresh even when the card
     -- stamp did not change.
