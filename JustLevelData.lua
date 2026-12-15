@@ -1806,11 +1806,59 @@ function JustLevelData.TargetPaneQuestIds(steps, board)
     return ids
 end
 
--- Quest items for the Targets pane Items section. Resolves objective item
--- ids the same way as Clamlette bag progress (QuestieDB name match), then
--- paints bag counts via ItemCount. Finished objectives are omitted; empty
--- means the Items header should stay hidden.
-function JustLevelData.TargetPaneItems(questIds)
+-- Steps whose `item` (special / source use button) should appear under Items.
+-- Same sources as TargetPaneQuestIds: camp area rows, then the front target.
+function JustLevelData.TargetPaneItemSteps(steps, board)
+    local list = reuse.paneItemSteps
+    local seen = reuse.paneItemStepSeen
+    if not list then
+        list = {}
+        reuse.paneItemSteps = list
+    else
+        for i = #list, 1, -1 do
+            list[i] = nil
+        end
+    end
+    if not seen then
+        seen = {}
+        reuse.paneItemStepSeen = seen
+    else
+        for key in pairs(seen) do
+            seen[key] = nil
+        end
+    end
+    local function push(step)
+        if type(step) ~= "table" or step.skipped or seen[step] then
+            return
+        end
+        seen[step] = true
+        list[#list + 1] = step
+    end
+    if board and board.inArea and type(board.areaSteps) == "table" then
+        for i = 1, #board.areaSteps do
+            push(board.areaSteps[i])
+        end
+    end
+    local front
+    if JustLevelFilter.TargetStep then
+        front = JustLevelFilter.TargetStep(steps)
+    elseif steps then
+        front = steps[1]
+    end
+    push(front)
+    if steps and steps[1] and steps[1] ~= front then
+        push(steps[1])
+    end
+    return list
+end
+
+-- Quest items for the Targets pane Items section. Usable special/source items
+-- (Crate of Ghost Magnets) list first when still in bags, then unfinished
+-- objective reagents (Ghost-o-plasm) resolved the Clamlette way. Finished
+-- objectives are omitted; empty means the Items header should stay hidden.
+-- `steps` is optional: step.item from TargetPaneItemSteps covers special items
+-- the log exposes when Questie sourceItemId is missing.
+function JustLevelData.TargetPaneItems(questIds, steps)
     local items = reuse.paneItems
     local seen = reuse.paneItemSeen
     if not items then
@@ -1836,6 +1884,44 @@ function JustLevelData.TargetPaneItems(questIds)
         and not (C_Item and C_Item.GetItemCount)
         and not GetItemCount then
         return items
+    end
+    local function pushUsable(itemId, name)
+        itemId = tonumber(itemId)
+        if not itemId or itemId <= 0 or seen[itemId] then
+            return
+        end
+        local have = JustLevelFilter.ItemCount(itemId, false)
+        if not have or have <= 0 then
+            return
+        end
+        seen[itemId] = true
+        if type(name) ~= "string" or name == "" then
+            name = itemNameOfId(itemId) or "Quest item"
+        end
+        items[#items + 1] = {
+            id = itemId,
+            name = name,
+            have = have,
+            usable = true,
+        }
+    end
+    -- Special item on the card (GetQuestLogSpecialItemInfo / attachItem).
+    if type(steps) == "table" then
+        for i = 1, #steps do
+            local step = steps[i]
+            local item = step and step.item
+            if type(item) == "table" then
+                pushUsable(item.id, item.name)
+            end
+        end
+    end
+    -- Questie source item given on accept (same crate when special-item API is quiet).
+    local quest = dbQuest()
+    for q = 1, #questIds do
+        local questId = tonumber(questIds[q])
+        if questId and questId > 0 and quest then
+            pushUsable(call(quest.sourceItemId, questId))
+        end
     end
     for q = 1, #questIds do
         local questId = tonumber(questIds[q])

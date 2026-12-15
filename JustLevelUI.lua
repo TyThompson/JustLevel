@@ -3386,7 +3386,10 @@ local function syncTargetItems(board)
     end
     local list
     if JustLevelData and JustLevelData.TargetPaneItems and JustLevelData.TargetPaneQuestIds then
-        list = JustLevelData.TargetPaneItems(JustLevelData.TargetPaneQuestIds(shown, board or campBoard))
+        local paneBoard = board or campBoard
+        local questIds = JustLevelData.TargetPaneQuestIds(shown, paneBoard)
+        local itemSteps = JustLevelData.TargetPaneItemSteps and JustLevelData.TargetPaneItemSteps(shown, paneBoard)
+        list = JustLevelData.TargetPaneItems(questIds, itemSteps)
     end
     if type(list) ~= "table" or #list == 0 then
         hideTargetItemRows()
