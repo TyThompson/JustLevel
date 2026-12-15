@@ -50,14 +50,11 @@ function Invoke-TraceExport([string]$Path) {
         return
     }
     Write-Host "$(Get-Date -Format o) Exporting $Path"
-    $argList = @(
-        "-NoProfile",
-        "-ExecutionPolicy", "Bypass",
-        "-File", $exportScript,
-        "-SavedVariablesPath", $Path
-    )
+    # Start-Process joins -ArgumentList with spaces and does not quote tokens.
+    # Paths like E:\World of Warcraft\... must be wrapped or they truncate at the first space.
+    $argList = "-NoProfile -ExecutionPolicy Bypass -File `"$exportScript`" -SavedVariablesPath `"$Path`""
     if ($GitHub) {
-        $argList += "-GitHub"
+        $argList += " -GitHub"
     }
     $p = Start-Process -FilePath "powershell.exe" -ArgumentList $argList -Wait -PassThru -NoNewWindow
     if ($p.ExitCode -ne 0) {

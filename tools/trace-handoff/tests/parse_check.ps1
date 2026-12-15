@@ -59,5 +59,25 @@ if (-not $hasBom) {
     Write-Host "OK   Export has UTF-8 BOM"
 }
 
+$watch = Join-Path $root "Watch-JustLevelTrace.ps1"
+$watchText = Get-Content -LiteralPath $watch -Raw
+# Regression: unquoted -SavedVariablesPath $Path truncates at spaces under Start-Process.
+if ($watchText -match '-SavedVariablesPath",\s*\$Path\b') {
+    Write-Host "FAIL Watch passes -SavedVariablesPath without quoting (spaces truncate)"
+    $failed++
+} elseif ($watchText -notmatch '-SavedVariablesPath `"\$Path`"') {
+    Write-Host "FAIL Watch missing quoted -SavedVariablesPath for Start-Process"
+    $failed++
+} else {
+    Write-Host "OK   Watch quotes -SavedVariablesPath for Start-Process"
+}
+
+if ($exportText -notmatch 'must end with JustLevelTrace\.lua') {
+    Write-Host "FAIL Export missing SavedVariablesPath leaf harden"
+    $failed++
+} else {
+    Write-Host "OK   Export hardens SavedVariablesPath leaf"
+}
+
 if ($failed -gt 0) { exit 1 }
 exit 0
