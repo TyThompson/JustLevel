@@ -1853,11 +1853,14 @@ function JustLevelData.TargetPaneItemSteps(steps, board)
 end
 
 -- Quest items for the Targets pane Items section. Usable special/source items
--- (Crate of Ghost Magnets) list first when still in bags, then unfinished
--- objective reagents (Ghost-o-plasm) resolved the Clamlette way. Finished
--- objectives are omitted; empty means the Items header should stay hidden.
+-- (Crate of Ghost Magnets, Bloodstone Choker) list first when still usable,
+-- then unfinished objective reagents (Ghost-o-plasm) resolved the Clamlette
+-- way. Finished objectives are omitted; empty means the Items header should
+-- stay hidden.
 -- `steps` is optional: step.item from TargetPaneItemSteps covers special items
--- the log exposes when Questie sourceItemId is missing.
+-- the log exposes when Questie sourceItemId is missing. Forever can leave bag
+-- count at 0 for some quest-log special items while GetQuestLogSpecialItemInfo
+-- still returns a link; those rows still belong under Items.
 function JustLevelData.TargetPaneItems(questIds, steps)
     local items = reuse.paneItems
     local seen = reuse.paneItemSeen
@@ -1877,20 +1880,22 @@ function JustLevelData.TargetPaneItems(questIds, steps)
             seen[key] = nil
         end
     end
-    if type(questIds) ~= "table" or #questIds == 0 then
-        return items
-    end
     if not (JustLevelFilter and JustLevelFilter.ItemCount)
         and not (C_Item and C_Item.GetItemCount)
         and not GetItemCount then
         return items
     end
-    local function pushUsable(itemId, name)
+    -- `heldFloor` covers quest-log special items whose bag count stays 0 on
+    -- Forever while the use-button link is still live (The Binding choker).
+    local function pushUsable(itemId, name, heldFloor)
         itemId = tonumber(itemId)
         if not itemId or itemId <= 0 or seen[itemId] then
             return
         end
         local have = JustLevelFilter.ItemCount(itemId, false)
+        if (not have or have <= 0) and heldFloor and heldFloor > 0 then
+            have = heldFloor
+        end
         if not have or have <= 0 then
             return
         end
@@ -1906,14 +1911,18 @@ function JustLevelData.TargetPaneItems(questIds, steps)
         }
     end
     -- Special item on the card (GetQuestLogSpecialItemInfo / attachItem).
+    -- Run even when questIds is empty so a kill-only Binding step still lists.
     if type(steps) == "table" then
         for i = 1, #steps do
             local step = steps[i]
             local item = step and step.item
             if type(item) == "table" then
-                pushUsable(item.id, item.name)
+                pushUsable(item.id, item.name, item.link and 1 or nil)
             end
         end
+    end
+    if type(questIds) ~= "table" or #questIds == 0 then
+        return items
     end
     -- Questie source item given on accept (same crate when special-item API is quiet).
     local quest = dbQuest()
@@ -2828,7 +2837,10 @@ local function attachItem(step, logIndex, questId)
         local source = call(quest.sourceItemId, questId)
         if type(source) == "number" and source > 0
             and JustLevelFilter.ItemCount and JustLevelFilter.ItemCount(source) > 0 then
-            if step.kind == "use" or step.kind == "explore" then
+            -- Kill/item cards also need the accept-given use item (Bloodstone
+            -- Choker on The Binding) when the special-item API is quiet.
+            local kind = step.kind
+            if kind == "use" or kind == "explore" or kind == "kill" or kind == "item" then
                 local itemDb = dbItem()
                 local name = itemDb and call(itemDb.name, source) or "Quest item"
                 item = { id = source, name = name }
