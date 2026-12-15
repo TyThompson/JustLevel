@@ -1470,6 +1470,43 @@ local function routeSettings()
     }
 end
 
+local spawnPrefetchArmed = false
+
+-- Warm deferred Questie spawn tables only when no route job is open. One
+-- decode per idle tick; a huge cold table can still hitch this frame
+-- (residual risk — not billed to scan Trace phases).
+local function scheduleSpawnPrefetch()
+    if spawnPrefetchArmed or not (C_Timer and C_Timer.After) then
+        return
+    end
+    if not (JustLevelData and JustLevelData.SpawnPrefetchPending and JustLevelData.SpawnPrefetchPending()) then
+        return
+    end
+    spawnPrefetchArmed = true
+    C_Timer.After(0, function()
+        spawnPrefetchArmed = false
+        if JustLevelData.coldSpawnDeferActive
+            or (JustLevelData.RouteJobActive and JustLevelData.RouteJobActive())
+            or publishJob then
+            scheduleSpawnPrefetch()
+            return
+        end
+        if JustLevelData.PrefetchDrain then
+            JustLevelData.PrefetchDrain(1)
+        end
+        if JustLevelData.SpawnPrefetchPending and JustLevelData.SpawnPrefetchPending() then
+            scheduleSpawnPrefetch()
+            return
+        end
+        if JustLevelData.SpawnPrefetchNeedsRefresh and JustLevelData.SpawnPrefetchNeedsRefresh() then
+            if JustLevelData.ClearSpawnPrefetchRefresh then
+                JustLevelData.ClearSpawnPrefetchRefresh()
+            end
+            JustLevel.Refresh(true)
+        end
+    end)
+end
+
 local function continueRebuild()
     if not (C_Timer and C_Timer.After) or routeContinue then
         return
@@ -1764,6 +1801,7 @@ function JustLevel.Rebuild()
             considerHeldStarter()
         end
         sayRecalc(started, (shownMeta and (shownMeta.scanNote or shownMeta.note)) or "still routing", label)
+        scheduleSpawnPrefetch()
         return
     end
     -- The beam and the pickup weave already stopped at 4 ms. What is left is
@@ -1785,6 +1823,7 @@ function JustLevel.Rebuild()
         sliceAt = sliceAt,
     }
     runPublish()
+    scheduleSpawnPrefetch()
 end
 
 -- A click updates the tab immediately. The route waits until the clicks pause,

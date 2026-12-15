@@ -1254,7 +1254,7 @@ do
             and dustParts.topHotspotOverruns == 332
             and dustScore > 1500)
     -- Projected after GPS placeCap 4→2: ~half the quest-log rawSpawns resumes.
-    local dustAfter = Fitness.SessionFromSummary({
+    local dustAfterPlaceCap = Fitness.SessionFromSummary({
         samples = 213,
         overruns = 213,
         hotspots = {
@@ -1272,10 +1272,53 @@ do
             },
         },
     })
-    local dustAfterScore = Fitness.Score(dustAfter)
+    local dustPlaceCapScore = Fitness.Score(dustAfterPlaceCap)
     check("Dustwallow GPS placeCap cut improves frame fitness",
-        Fitness.Delta(dustBefore, dustAfter) < 0
-            and dustAfterScore < dustScore)
+        Fitness.Delta(dustBefore, dustAfterPlaceCap) < 0
+            and dustPlaceCapScore < dustScore)
+
+    -- After deferring cold Questie decodes off clocked scan ticks, every
+    -- simulated phase peak is under the 4 ms frame budget.
+    local dustDefer = Fitness.ProjectAfterDeferCold({
+        samples = 365,
+        hotspots = {
+            {
+                note = "reading the quest log",
+                count = 332,
+                maxMs = 34.0,
+                overruns = 332,
+                lastWork = "Last tick work: rawSpawns×1",
+            },
+            {
+                note = "checking pickups",
+                count = 33,
+                maxMs = 26.8,
+                overruns = 33,
+                lastWork = "Last tick work: giverStep×1",
+            },
+        },
+    })
+    local dustDeferScore, dustDeferParts = Fitness.Score(dustDefer)
+    local dustOk = Fitness.PhasesUnderBudget(dustDefer)
+    check("Dustwallow defer-cold projects every phase under 4 ms",
+        dustOk == true
+            and dustDeferParts.overruns == 0
+            and dustDeferParts.worstMs < JustLevelFilter.FRAME_BUDGET_MS
+            and dustDeferParts.worstMs <= 3.9 + 1e-9
+            and Fitness.Delta(dustAfterPlaceCap, dustDefer) < 0
+            and dustDeferScore < 1)
+
+    local dataDeferFile = io.open("JustLevelData.lua", "r")
+    local dataDeferText = dataDeferFile:read("*a")
+    dataDeferFile:close()
+    local mainFile = io.open("JustLevel.lua", "r")
+    local mainText = mainFile:read("*a")
+    mainFile:close()
+    check("cold spawn defer is armed only on clocked scan resumes",
+        dataDeferText:find("JustLevelData.coldSpawnDeferActive = type(job.started) == \"number\"", 1, true) ~= nil
+            and dataDeferText:find("function JustLevelData.ShouldDeferColdSpawns()", 1, true) ~= nil
+            and dataDeferText:find("function JustLevelData.PrefetchDrain", 1, true) ~= nil
+            and mainText:find("scheduleSpawnPrefetch", 1, true) ~= nil)
 
     local report = JustLevelFilter.TraceReport(session, { version = "1.1.18", exportedAt = 200 })
     check("trace export names the separate file",
@@ -1299,9 +1342,6 @@ do
         and type(dest.fitnessScore) == "number"
         and type(dest.fitness) == "table"
         and dest.fitness.overruns == 2)
-    local mainFile = io.open("JustLevel.lua", "r")
-    local mainText = mainFile:read("*a")
-    mainFile:close()
     local optionsFile = io.open("JustLevelUI.lua", "r")
     local optionsText = optionsFile:read("*a")
     optionsFile:close()

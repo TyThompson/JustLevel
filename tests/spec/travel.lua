@@ -819,11 +819,27 @@ local function checkPublishYield()
                 and dataText:find("function JustLevelData.dungeonGuide.pickups(dungeon, settings, origin, playerLevel, onStep)", 1, true) ~= nil
         end)())
     check("raw Questie spawn fetches share one memo and yield before another",
-        dataText:find("function JustLevelData.RawSpawns(kind, id, onStep)", 1, true) ~= nil
+        dataText:find("function JustLevelData.RawSpawns(kind, id, onStep, force)", 1, true) ~= nil
         and dataText:find("SLICE_RAW_SPAWNS_CAP", 1, true) ~= nil
         and dataText:find("JustLevelData.RawSpawns(kind, id, onStep)", 1, true) ~= nil
+        and dataText:find("ShouldDeferColdSpawns", 1, true) ~= nil
+        and dataText:find("PrefetchDrain", 1, true) ~= nil
         and filterText:find("JustLevelFilter.SLICE_RAW_SPAWNS_CAP = 1", 1, true) ~= nil
         and filterText:find('add("rawSpawns", work.rawSpawns)', 1, true) ~= nil)
+    check("deferred cold RawSpawns queues idle prefetch without decoding",
+        (function()
+            JustLevelData.forceDeferColdSpawns = true
+            JustLevelData.spawnRawMemo = nil
+            JustLevelData.spawnPrefetch = nil
+            local deferred = JustLevelData.RawSpawns("npc", 424242)
+            local pending = JustLevelData.SpawnPrefetchPending()
+            JustLevelData.forceDeferColdSpawns = false
+            local drained = JustLevelData.PrefetchDrain(1)
+            return deferred == nil
+                and pending == true
+                and drained == 1
+                and JustLevelData.SpawnPrefetchPending() == false
+        end)())
     check("a finished dungeon scan publishes without the beam",
         dataText:find('if job.phase == "dungeon-done" then', 1, true) ~= nil
         and dataText:find("return finishGuide(key, steps, meta)", 1, true) ~= nil
@@ -1016,7 +1032,7 @@ local function checkPublishYield()
         end)())
     check("item source caps GPS drop-NPC expands under the quest-log note",
         dataText:find("Targets keep the full drop list. GPS only expands a few NPCs", 1, true) ~= nil
-        and dataText:find("local placeCap = 2", 1, true) ~= nil)
+        and dataText:find("local placeCap = 1", 1, true) ~= nil)
     check("a finished score yields while preparing camps", mainText:find('"preparing camps"', 1, true) ~= nil)
     check("a finished score yields while showing the list", mainText:find('"showing the list"', 1, true) ~= nil)
     check("a finished score yields before the pathing handoff", mainText:find('"handing off the path"', 1, true) ~= nil)

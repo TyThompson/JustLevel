@@ -817,13 +817,99 @@ local function closestPlace(list, origin, onStep)
     return JustLevelFilter.ClosestPlace(list, origin, onStep)
 end
 
+-- True while a clocked scan/matrix resume is inside coroutine.resume. Cold
+-- Questie npc.spawns can own 15–34 ms atomically (Dustwallow Hungry! Bramble
+-- 1.1.18); defer those fetches off the timed slice and warm them idle.
+function JustLevelData.ShouldDeferColdSpawns()
+    return JustLevelData.coldSpawnDeferActive == true
+        or JustLevelData.forceDeferColdSpawns == true
+end
+
+-- True while a scan/score job is queued (including between yielded slices).
+function JustLevelData.RouteJobActive()
+    return routeJob ~= nil
+end
+
+function JustLevelData.QueueSpawnPrefetch(kind, id)
+    if (kind ~= "npc" and kind ~= "object") or type(id) ~= "number" or id <= 0 then
+        return
+    end
+    local q = JustLevelData.spawnPrefetch
+    if type(q) ~= "table" then
+        q = { order = {}, seen = {}, dirty = false }
+        JustLevelData.spawnPrefetch = q
+    end
+    if type(q.order) ~= "table" then
+        q.order = {}
+    end
+    if type(q.seen) ~= "table" then
+        q.seen = {}
+    end
+    local key = kind .. ":" .. tostring(id)
+    if q.seen[key] then
+        return
+    end
+    q.seen[key] = true
+    q.order[#q.order + 1] = { kind = kind, id = id }
+    q.dirty = true
+end
+
+function JustLevelData.SpawnPrefetchPending()
+    local q = JustLevelData.spawnPrefetch
+    return type(q) == "table" and type(q.order) == "table" and #q.order > 0
+end
+
+function JustLevelData.SpawnPrefetchNeedsRefresh()
+    local q = JustLevelData.spawnPrefetch
+    return type(q) == "table" and q.needsRefresh == true
+end
+
+function JustLevelData.ClearSpawnPrefetchRefresh()
+    local q = JustLevelData.spawnPrefetch
+    if type(q) == "table" then
+        q.needsRefresh = nil
+    end
+end
+
+-- Decode one queued cold spawn (force=true). Residual: a single Questie table
+-- can still exceed FRAME_BUDGET_MS on this idle frame; scan phases stay clean.
+function JustLevelData.PrefetchDrain(limit)
+    limit = math.floor(tonumber(limit) or 1)
+    if limit < 1 then
+        limit = 1
+    end
+    local q = JustLevelData.spawnPrefetch
+    if type(q) ~= "table" or type(q.order) ~= "table" or #q.order < 1 then
+        return 0
+    end
+    local n = 0
+    while n < limit and #q.order > 0 do
+        local item = table.remove(q.order, 1)
+        if type(item) == "table" then
+            JustLevelData.RawSpawns(item.kind, item.id, nil, true)
+            n = n + 1
+        end
+    end
+    if #q.order == 0 then
+        q.seen = {}
+        if q.dirty then
+            q.dirty = false
+            q.needsRefresh = true
+        end
+    end
+    return n
+end
+
 -- Cold Questie npc/object.spawns table. Shared by SpawnsFor (pickup pins) and
 -- workZones (dungeon claims) so a Ragefire keep scan reuses the same decode.
 -- Notes rawSpawns and ticks before the Questie call so SLICE_RAW_SPAWNS_CAP
 -- can end the slice before another 15 ms table fetch (Yarrow 1.0.45 dump
 -- showed only spawns×1 under "checking pickups" because the pin counter
 -- was billed after the expensive call).
-function JustLevelData.RawSpawns(kind, id, onStep)
+-- `force` bypasses defer (idle prefetch). Clocked resumes set
+-- coldSpawnDeferActive so Hungry!-class rawSpawns×1 / giverStep×1 dumps no
+-- longer pay the atomic Questie decode under scan notes.
+function JustLevelData.RawSpawns(kind, id, onStep, force)
     if type(id) ~= "number" or id <= 0 then
         return nil
     end
@@ -849,6 +935,13 @@ function JustLevelData.RawSpawns(kind, id, onStep)
             return nil
         end
         return raw
+    end
+    if not force and JustLevelData.ShouldDeferColdSpawns() then
+        JustLevelData.QueueSpawnPrefetch(kind, id)
+        if type(onStep) == "function" then
+            onStep()
+        end
+        return nil
     end
     -- Yield first when the slice is already on budget (prior giver/pin work).
     -- Note immediately before Questie so the dump that pays for the decode
@@ -923,6 +1016,16 @@ function JustLevelData.SpawnsFor(kind, id, onStep, origin)
         end
     end
     local raw = JustLevelData.RawSpawns(kind, id, onStep)
+    -- Deferred cold fetch leaves spawnRawMemo unset. Do not memoize an empty
+    -- world list or a temporary prefer miss — idle prefetch fills the raw
+    -- table, then a refresh expands for real.
+    do
+        local root = JustLevelData.spawnRawMemo
+        local kindMemo = root and root[kind]
+        if not (kindMemo and kindMemo[id] ~= nil) then
+            return {}
+        end
+    end
     local prefer
     if originMap and JustLevelFilter.MapLine then
         -- Bandarion Keep and other nested micros need the whole line up to the
@@ -2285,12 +2388,12 @@ local function itemSource(itemId, onStep, origin)
     -- Targets keep the full drop list. GPS only expands a few NPCs — Hungry!
     -- (Bramble 1.1.18) still paid rawSpawns×1 / ClosestPlace×1 overruns while
     -- decoding six drop tables under "reading the quest log". JA-167 capped
-    -- GPS at 4; Dustwallow still showed 332 quest-log overruns (max 34 ms on
-    -- rawSpawns×1). Two cold expands are enough to pin a camp; the rest wait.
+    -- GPS at 4; placeCap 2 still left 180 quest-log overruns (max 34 ms). One
+    -- GPS expand is enough to pin a camp; idle prefetch warms the rest.
     local ids = collectDropNpcIds(drops, 6)
     if #ids > 0 then
         local placeIds = {}
-        local placeCap = 2
+        local placeCap = 1
         for i = 1, #ids do
             if #placeIds >= placeCap then
                 break
@@ -5193,7 +5296,10 @@ local function continueRoute(job)
         if JustLevelFilter.ResetSliceLoad then
             JustLevelFilter.ResetSliceLoad()
         end
+        -- Only defer cold Questie decodes on clocked resumes (live client).
+        JustLevelData.coldSpawnDeferActive = type(job.started) == "number"
         local ok, err = coroutine.resume(job.co)
+        JustLevelData.coldSpawnDeferActive = false
         if not ok then
             routeJob = nil
             error(err)

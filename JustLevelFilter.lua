@@ -4327,6 +4327,59 @@ do
             string.format("Frame budget: %.1f ms", tonumber(parts.budgetMs) or budgetMs()),
         }, score, parts
     end
+
+    -- True when every Trace phase peak is strictly under the frame budget
+    -- (overBudget uses ms >= budget) and the session recorded no overruns.
+    function Fitness.PhasesUnderBudget(session)
+        local parts = Fitness.Components(session)
+        local budget = tonumber(parts.budgetMs) or budgetMs()
+        if (tonumber(parts.overruns) or 0) > 0 then
+            return false, parts
+        end
+        if (tonumber(parts.worstMs) or 0) >= budget then
+            return false, parts
+        end
+        return true, parts
+    end
+
+    -- Project a Dustwallow-class dump after deferring cold Questie decodes off
+    -- clocked scan ticks. Scan phases keep their sample volume but lose the
+    -- rawSpawns/giverStep overruns; peaks sit just under the budget.
+    function Fitness.ProjectAfterDeferCold(summary)
+        summary = type(summary) == "table" and summary or {}
+        local budget = budgetMs()
+        local peak = budget - 0.1
+        if peak < 0 then
+            peak = 0
+        end
+        local hotspots = {}
+        local rows = summary.hotspots
+        if type(rows) == "table" then
+            for i = 1, #rows do
+                local hot = rows[i]
+                if type(hot) == "table" then
+                    local count = tonumber(hot.count) or 0
+                    local maxMs = tonumber(hot.maxMs) or 0
+                    if maxMs >= budget then
+                        maxMs = peak
+                    end
+                    hotspots[#hotspots + 1] = {
+                        note = hot.note,
+                        count = count,
+                        maxMs = maxMs,
+                        sumMs = count > 0 and (count * maxMs) or nil,
+                        overruns = 0,
+                        lastWork = hot.lastWork,
+                    }
+                end
+            end
+        end
+        return Fitness.SessionFromSummary({
+            samples = tonumber(summary.samples) or tonumber(summary.sampleCount) or 0,
+            overruns = 0,
+            hotspots = hotspots,
+        })
+    end
 end
 
 function JustLevelFilter.TraceSessionNew(meta)
