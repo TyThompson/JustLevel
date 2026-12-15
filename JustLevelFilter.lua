@@ -4076,8 +4076,9 @@ function JustLevelFilter.DebugReport(info)
 end
 
 -- Session Trace: ring of recent slices plus every frame overrun, rolled into
--- one export string. JustLevelTraceDB is its own SavedVariables file
--- (JustLevelTrace.lua), never JustLevelDB — delete that file anytime.
+-- one export string. JustLevelTraceDB is owned by the JustLevelTrace companion
+-- addon so WoW writes SavedVariables/JustLevelTrace.lua (one SV file per TOC).
+-- Never JustLevelDB — delete that file anytime.
 -- Kept on the filter table so JustLevel.lua and the tests share one shape.
 JustLevelFilter.TRACE_SAMPLE_KEEP = 96
 JustLevelFilter.TRACE_OVERRUN_KEEP = 48
@@ -4283,7 +4284,7 @@ function JustLevelFilter.TraceReport(session, meta)
     local lines = {
         "JustLevel trace",
         JustLevelFilter.DebugVersionLine(version),
-        "File: WTF/Account/<Account>/SavedVariables/JustLevelTrace.lua (not JustLevel.lua settings)",
+        "File: WTF/Account/<Account>/SavedVariables/JustLevelTrace.lua (JustLevelTrace companion; not JustLevel.lua settings)",
         string.format("Frame budget: %.1f ms", budget),
         "Samples: " .. tostring(tonumber(session.sampleCount) or 0),
         "Over budget: " .. tostring(tonumber(session.overrunCount) or 0),

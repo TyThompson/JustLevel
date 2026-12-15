@@ -1,5 +1,10 @@
 package-as: JustLevel
 
+# Ship JustLevelTrace as a sibling AddOn so WoW writes a separate
+# SavedVariables/JustLevelTrace.lua (one SV file per addon TOC).
+move-folders:
+  JustLevel/JustLevelTrace: JustLevelTrace
+
 ignore:
   - tests
   - assets
