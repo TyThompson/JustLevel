@@ -940,10 +940,10 @@ check("closest place counts off-map Yards in tick work",
     and filterText:find('add("yards", work.yards)', 1, true) ~= nil
     and JustLevelFilter.CLOSEST_YARDS_CAP == 2)
 check("closest place ticks after noting and batches candidates under the slice cap",
-    filterText:find("JustLevelFilter.CLOSEST_CANDIDATES_CAP = 4", 1, true) ~= nil
+    filterText:find("JustLevelFilter.CLOSEST_CANDIDATES_CAP = 2", 1, true) ~= nil
     and filterText:find("Same pattern as giverStep: note, then tick so SLICE_CLOSEST_CAP", 1, true) ~= nil
     and filterText:find("Re-note so SliceLoadOver trips after ResetSliceLoad", 1, true) ~= nil
-    and JustLevelFilter.CLOSEST_CANDIDATES_CAP == 4)
+    and JustLevelFilter.CLOSEST_CANDIDATES_CAP == 2)
 local openAt = debugText:find("function JustLevel.OpenDebugDump(id)", 1, true)
 local openEnd = openAt and debugText:find("\nend\n\n-- The chat link", openAt, true)
 local openBody = openAt and openEnd and debugText:sub(openAt, openEnd)
@@ -1207,6 +1207,76 @@ do
             and hot[2].note == "checking pickups"
             and hot[2].count == 2
     end)())
+    local Fitness = JustLevelFilter.Fitness
+    local fitScore, fitParts = Fitness.Score(session)
+    check("frame fitness scores a trace session",
+        type(fitScore) == "number"
+            and fitScore > 0
+            and fitParts.samples == 3
+            and fitParts.overruns == 2
+            and fitParts.worstMs == 17.2
+            and math.abs(fitParts.peakExcessMs - (17.2 - JustLevelFilter.FRAME_BUDGET_MS)) < 1e-9
+            and fitParts.topHotspotNote == "still routing")
+    local clean = JustLevelFilter.TraceSessionNew({ version = "1.1.18" })
+    JustLevelFilter.TraceRecord(clean, { name = "Cedar", ms = 1.5, note = "placing pickups" })
+    JustLevelFilter.TraceRecord(clean, { name = "Cedar", ms = 2.0, note = "placing pickups" })
+    local cleanScore = Fitness.Score(clean)
+    check("fewer overruns scores a better frame fitness",
+        Fitness.Delta(session, clean) < 0 and cleanScore < fitScore)
+
+    -- Dustwallow Hungry! (Bramble 1.1.18) from Project store JA-167 notes.
+    local dustBefore = Fitness.SessionFromSummary({
+        samples = 365,
+        overruns = 365,
+        hotspots = {
+            {
+                note = "reading the quest log",
+                count = 332,
+                maxMs = 34.0,
+                overruns = 332,
+                lastWork = "Last tick work: rawSpawns×1",
+            },
+            {
+                note = "checking pickups",
+                count = 33,
+                maxMs = 26.8,
+                overruns = 33,
+                lastWork = "Last tick work: giverStep×1",
+            },
+        },
+    })
+    local dustScore, dustParts = Fitness.Score(dustBefore)
+    check("Dustwallow Hungry baseline is fully over budget",
+        dustParts.samples == 365
+            and dustParts.overruns == 365
+            and dustParts.worstMs == 34.0
+            and dustParts.topHotspotNote == "reading the quest log"
+            and dustParts.topHotspotOverruns == 332
+            and dustScore > 1500)
+    -- Projected after GPS placeCap 4→2: ~half the quest-log rawSpawns resumes.
+    local dustAfter = Fitness.SessionFromSummary({
+        samples = 213,
+        overruns = 213,
+        hotspots = {
+            {
+                note = "reading the quest log",
+                count = 180,
+                maxMs = 34.0,
+                overruns = 180,
+            },
+            {
+                note = "checking pickups",
+                count = 33,
+                maxMs = 26.8,
+                overruns = 33,
+            },
+        },
+    })
+    local dustAfterScore = Fitness.Score(dustAfter)
+    check("Dustwallow GPS placeCap cut improves frame fitness",
+        Fitness.Delta(dustBefore, dustAfter) < 0
+            and dustAfterScore < dustScore)
+
     local report = JustLevelFilter.TraceReport(session, { version = "1.1.18", exportedAt = 200 })
     check("trace export names the separate file",
         string.find(report, "JustLevel trace", 1, true) == 1
@@ -1215,7 +1285,9 @@ do
         and string.find(report, "not JustLevel.lua settings", 1, true) ~= nil
         and string.find(report, "Hotspots:", 1, true) ~= nil
         and string.find(report, "Overruns:", 1, true) ~= nil
-        and string.find(report, "Last tick work: matrix×1", 1, true) ~= nil)
+        and string.find(report, "Last tick work: matrix×1", 1, true) ~= nil
+        and string.find(report, "Frame fitness:", 1, true) ~= nil
+        and string.find(report, "Fitness weights:", 1, true) ~= nil)
     local dest = { leftover = true, text = "old" }
     local flushed = JustLevelFilter.TraceFlush(session, dest, { version = "1.1.18", exportedAt = 200 })
     check("trace flush replaces old keys and keeps only export fields",
@@ -1223,7 +1295,10 @@ do
         and dest.text == flushed
         and dest.sampleCount == 3
         and dest.overrunCount == 2
-        and type(dest.samples) ~= "table")
+        and type(dest.samples) ~= "table"
+        and type(dest.fitnessScore) == "number"
+        and type(dest.fitness) == "table"
+        and dest.fitness.overruns == 2)
     local mainFile = io.open("JustLevel.lua", "r")
     local mainText = mainFile:read("*a")
     mainFile:close()

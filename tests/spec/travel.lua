@@ -924,11 +924,13 @@ local function checkPublishYield()
             local pick = JustLevelFilter.ClosestPlace(places, { map = 1420, x = 0.21, y = 0.21 }, function()
                 order[#order + 1] = "tick"
             end)
-            -- Opening tick, tick after noting the call, then one before each candidate.
-            return #order == #places + 2 and order[1] == "tick" and pick and pick.x == 0.2
+            -- Opening tick, tick after noting, one before each candidate, plus a
+            -- re-note tick after each CLOSEST_CANDIDATES_CAP batch (2 of 3).
+            local renotes = math.floor(#places / JustLevelFilter.CLOSEST_CANDIDATES_CAP)
+            return #order == #places + 2 + renotes and order[1] == "tick" and pick and pick.x == 0.2
         end)())
     check("closest place batches long pools so the closest cap can yield mid-call",
-        JustLevelFilter.CLOSEST_CANDIDATES_CAP == 4
+        JustLevelFilter.CLOSEST_CANDIDATES_CAP == 2
         and (function()
             local ticks = 0
             local yields = 0
@@ -1006,13 +1008,15 @@ local function checkPublishYield()
             local yards = JustLevelFilter.tickWork.yards
             JustLevelFilter.EndTickWork()
             JustLevelTravel.Yards = previous
-            -- Opening tick + after noting + before each of 3 candidates + after each of 2 Yards.
-            return ticks == 2 + #places + JustLevelFilter.CLOSEST_YARDS_CAP
+            -- Opening tick + after noting + before each of 3 candidates + after
+            -- each of 2 Yards + re-note after the first candidate batch of 2.
+            local renotes = math.floor(#places / JustLevelFilter.CLOSEST_CANDIDATES_CAP)
+            return ticks == 2 + #places + JustLevelFilter.CLOSEST_YARDS_CAP + renotes
                 and yards == JustLevelFilter.CLOSEST_YARDS_CAP
         end)())
     check("item source caps GPS drop-NPC expands under the quest-log note",
         dataText:find("Targets keep the full drop list. GPS only expands a few NPCs", 1, true) ~= nil
-        and dataText:find("local placeCap = 4", 1, true) ~= nil)
+        and dataText:find("local placeCap = 2", 1, true) ~= nil)
     check("a finished score yields while preparing camps", mainText:find('"preparing camps"', 1, true) ~= nil)
     check("a finished score yields while showing the list", mainText:find('"showing the list"', 1, true) ~= nil)
     check("a finished score yields before the pathing handoff", mainText:find('"handing off the path"', 1, true) ~= nil)

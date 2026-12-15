@@ -2284,11 +2284,13 @@ local function itemSource(itemId, onStep, origin)
     local drops = item and call(item.npcDrops, itemId)
     -- Targets keep the full drop list. GPS only expands a few NPCs — Hungry!
     -- (Bramble 1.1.18) still paid rawSpawns×1 / ClosestPlace×1 overruns while
-    -- decoding six drop tables under "reading the quest log".
+    -- decoding six drop tables under "reading the quest log". JA-167 capped
+    -- GPS at 4; Dustwallow still showed 332 quest-log overruns (max 34 ms on
+    -- rawSpawns×1). Two cold expands are enough to pin a camp; the rest wait.
     local ids = collectDropNpcIds(drops, 6)
     if #ids > 0 then
         local placeIds = {}
-        local placeCap = 4
+        local placeCap = 2
         for i = 1, #ids do
             if #placeIds >= placeCap then
                 break
