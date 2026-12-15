@@ -1899,7 +1899,7 @@ function JustLevelUI.AddonVersionLabel()
     if type(getMetadata) == "function" then
         updated = getMetadata("JustLevel", "X-JustLevel-Updated")
     end
-    return JustLevelUI.VersionHeader(JustLevelUI.AddonVersion(), updated, date, "2026-12-14") -- justlevel-source-updated
+    return JustLevelUI.VersionHeader(JustLevelUI.AddonVersion(), updated, date, "2026-12-15") -- justlevel-source-updated
 end
 
 -- The checkbox frame sits a few pixels left of its section header so the
@@ -7659,9 +7659,15 @@ local function selectQuest(questId)
     return classic or inLog
 end
 
--- Left-click opens the Blizzard quest log on a held quest.
--- Forever: QuestMapFrame_OpenToQuestDetails (same as the objective tracker).
--- Classic 1.12 leftover: ShowUIPanel(QuestLogFrame) + QuestLog_SetSelection.
+-- Left-click opens Blizzard quest chrome for a held quest.
+-- Never open Forever's map-side quest details from addon code: that writes
+-- the details frame's quest id (and related tracker fields) tainted, and the
+-- next TOGGLEWORLDMAP QuestDataProvider AcquirePin then blocks
+-- Button:SetPassThroughButtons with JustLevel blamed (Forever client-limits;
+-- Adventure Guide Forever #534). Classic QuestLogFrame and the standalone
+-- popup stay fine. When only Forever's map-side log exists, select the quest
+-- and open the map through C_Map.OpenWorldMap via securecallfunction so pin
+-- setup stays untainted.
 function JustLevelUI.OpenQuestLogPlan(api)
     api = type(api) == "table" and api or {}
     if not api.inLog then
@@ -7670,20 +7676,15 @@ function JustLevelUI.OpenQuestLogPlan(api)
     if api.combat then
         return "select"
     end
-    if api.openToQuestDetails then
-        return "map"
-    end
-    if api.openQuestDetails or api.popupDetail then
+    -- Standalone popup only. The map-side details helper is the taint path.
+    if api.popupDetail then
         return "popup"
     end
     if api.questLogFrame and api.questLogSetSelection and api.classicIndex then
         return "classic"
     end
-    if api.showQuestDetails then
-        return "details"
-    end
-    if api.openQuestLog or api.questLogFrame then
-        return "open"
+    if api.securecall and api.clientOpenMap then
+        return "securemap"
     end
     return "select"
 end
@@ -7709,15 +7710,13 @@ function card.loadQuestLogAddOn(name)
 end
 
 function card.ensureQuestLogUI()
-    if type(QuestMapFrame_OpenToQuestDetails) == "function"
-        or (QuestUtil and type(QuestUtil.OpenQuestDetails) == "function")
+    if (QuestLogPopupDetailFrame and type(QuestLogPopupDetailFrame.ShowQuest) == "function")
         or type(QuestLog_SetSelection) == "function" then
         return
     end
+    -- Load classic / popup chrome only. Never force-load the world map LoD:
+    -- that is the same taint class as opening map-side quest details here.
     card.loadQuestLogAddOn("Blizzard_UIPanels_Game")
-    if type(QuestMapFrame_OpenToQuestDetails) ~= "function" then
-        card.loadQuestLogAddOn("Blizzard_WorldMap")
-    end
 end
 
 function card.questIsHeld(questId)
@@ -7750,41 +7749,28 @@ function card.openQuestInLog(questId)
         return true
     end
     card.ensureQuestLogUI()
+    local clientOpenMap = C_Map and C_Map.OpenWorldMap
     local plan = JustLevelUI.OpenQuestLogPlan({
         inLog = true,
         combat = false,
         classicIndex = type(classic) == "number" and classic or nil,
-        openToQuestDetails = type(QuestMapFrame_OpenToQuestDetails) == "function",
         questLogFrame = QuestLogFrame ~= nil,
         questLogSetSelection = type(QuestLog_SetSelection) == "function",
-        showQuestDetails = type(QuestMapFrame_ShowQuestDetails) == "function",
-        openQuestDetails = QuestUtil and type(QuestUtil.OpenQuestDetails) == "function",
         popupDetail = QuestLogPopupDetailFrame and type(QuestLogPopupDetailFrame.ShowQuest) == "function",
-        openQuestLog = type(OpenQuestLog) == "function",
+        securecall = type(securecallfunction) == "function",
+        clientOpenMap = type(clientOpenMap) == "function",
     })
     if plan == "none" then
         return false
     end
-    if plan == "map" then
-        local ok = pcall(QuestMapFrame_OpenToQuestDetails, questId)
-        if ok then
-            return true
-        end
-        plan = "popup"
-    end
     if plan == "popup" then
-        if QuestUtil and type(QuestUtil.OpenQuestDetails) == "function" then
-            local ok = pcall(QuestUtil.OpenQuestDetails, questId)
-            if ok then
-                return true
-            end
-        end
         if QuestLogPopupDetailFrame and type(QuestLogPopupDetailFrame.ShowQuest) == "function" then
             local ok = pcall(QuestLogPopupDetailFrame.ShowQuest, QuestLogPopupDetailFrame, questId)
             if ok then
                 return true
             end
         end
+        plan = "classic"
     end
     if plan == "classic" and type(classic) == "number" and type(QuestLog_SetSelection) == "function" then
         if ExpandQuestHeader then
@@ -7804,30 +7790,11 @@ function card.openQuestInLog(questId)
     if not selectQuest(questId) then
         return false
     end
-    if plan == "select" then
+    if plan == "securemap" and type(clientOpenMap) == "function" and type(securecallfunction) == "function" then
+        -- Same pattern as OpenOptions: the C opener runs through
+        -- securecallfunction so WorldMap pin AcquirePin stays untainted.
+        securecallfunction(clientOpenMap)
         return true
-    end
-    if plan == "details" then
-        if type(OpenQuestLog) == "function" then
-            OpenQuestLog()
-        elseif QuestMapFrame and QuestMapFrame.GetParent and ShowUIPanel then
-            ShowUIPanel(QuestMapFrame:GetParent())
-        end
-        if type(QuestMapFrame_ShowQuestDetails) == "function" then
-            QuestMapFrame_ShowQuestDetails(questId)
-        elseif QuestUtil and type(QuestUtil.OpenQuestDetails) == "function" then
-            QuestUtil.OpenQuestDetails(questId)
-        elseif QuestLogPopupDetailFrame and type(QuestLogPopupDetailFrame.ShowQuest) == "function" then
-            QuestLogPopupDetailFrame:ShowQuest(questId)
-        end
-        return true
-    end
-    if type(OpenQuestLog) == "function" then
-        OpenQuestLog()
-    elseif QuestLogFrame and ShowUIPanel then
-        ShowUIPanel(QuestLogFrame)
-    elseif QuestLogFrame and QuestLogFrame.Show then
-        QuestLogFrame:Show()
     end
     return true
 end
