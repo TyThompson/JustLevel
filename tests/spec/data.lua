@@ -188,6 +188,22 @@ local function checkSyncProgress()
     check("a later item updates the card count", changed and changed[1] and partial[1].progress.cur == 5 and partial[1].detail == "5/6 Boar Meat")
     check("a later item is not the finished objective", not finished and not (completed and completed[1]) and not partial[1].objectiveDone)
 
+    -- Loot / BAG_UPDATE always SyncProgress. Guide wording → log wording with
+    -- the same counts must refresh the card text without a green flash.
+    quests[41] = {
+        { text = "Boar Meat: 5/6", type = "item", numFulfilled = 5, numRequired = 6, finished = false },
+    }
+    local sameCount = {
+        { questId = 41, kind = "item", detail = "Collect Boar Meat", progress = { cur = 5, max = 6 } },
+    }
+    changed, finished, completed = sync(sameCount)
+    check("same counts reformat the detail without a green flash",
+        type(changed) == "table" and not changed[1]
+        and sameCount[1].detail == "5/6 Boar Meat"
+        and not finished and not (completed and completed[1]))
+    changed, finished, completed = sync(sameCount)
+    check("a second same-count sync stays quiet", not changed and not finished)
+
     quests[10] = {
         { text = "Boar Meat: 5/6", type = "item", numFulfilled = 5, numRequired = 6, finished = true },
     }

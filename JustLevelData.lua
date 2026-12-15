@@ -1976,8 +1976,10 @@ function JustLevelData.SyncProgress(steps)
                         elseif not step.detail or step.detail == "" then
                             step.detail = obj.text
                         end
+                        -- Guide wording → "5/6 Boar Meat" must refresh the card
+                        -- without a green flash. BAG_UPDATE / loot always Sync;
+                        -- only count changes and finished objectives light rows.
                         if step.detail ~= beforeDetail then
-                            reuse.syncChanged[index] = true
                             syncAny = true
                         end
                     end
