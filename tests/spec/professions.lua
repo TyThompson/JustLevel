@@ -24,6 +24,11 @@ check("journeyman alchemy trains in Stormwind", alchemy[1].npcName == "Lilyssia 
 check("journeyman bracket is 75 - 150", alchemy[1].detail:find("75 - 150 Alchemy", 1, true) ~= nil)
 check("train sentence names the trainer", alchemy[1].detail:find("Train with Lilyssia Nightbreeze here in Stormwind to go from 75 - 150 Alchemy", 1, true) == 1)
 
+local expertTailoring = JustLevelProfessions.Steps({ skill("Tailoring", 130, 150) }, "Alliance", 20, stormwind, hop)
+check("expert tailoring in Stormwind is Georgio Bolero", expertTailoring[1].npcName == "Georgio Bolero" and expertTailoring[1].map == 1453)
+check("expert tailoring bracket is 150 - 225", expertTailoring[1].detail:find("150 - 225 Tailoring", 1, true) ~= nil)
+check("expert tailoring names Georgio", expertTailoring[1].detail:find("Train with Georgio Bolero here in Stormwind to go from 150 - 225 Tailoring", 1, true) == 1)
+
 local earlyCook = JustLevelProfessions.Steps({ skill("Cooking", 100, 150) }, "Alliance", 20, goldshire, hop)
 check("cooking under 125 stays off the list", #earlyCook == 0)
 
