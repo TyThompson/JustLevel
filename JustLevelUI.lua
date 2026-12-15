@@ -5270,7 +5270,7 @@ JustLevelUI.PROGRESS_HOLD = 0.7
 -- Finished-quest sequence, in seconds (whole quest ready for turn-in).
 -- The icon pop overlaps the blink. After the fade, the cards below slide up.
 -- The route waits for that slide. Partial objective progress only green-blinks
--- (PROGRESS_HOLD) and does not run this sequence.
+-- (PROGRESS_HOLD); the card stays put with no fade, slide, or neighbor reflow.
 JustLevelUI.COMPLETE_POP = 0.26
 JustLevelUI.COMPLETE_BLINK = 0.46
 JustLevelUI.COMPLETE_BEAT = 0.34
@@ -5708,7 +5708,8 @@ local placeRowText
 
 -- Quest-log progress only. A tick flashes light green. A whole quest that just
 -- finished turns emerald, swaps its task icon for a check, blinks, fades, and
--- slides away. Partial objective finishes stay on the green blink only.
+-- slides away. Partial objective finishes stay on the green blink only; the
+-- card does not leave the list until the quest is ready for turn-in.
 -- The route rebuild is separate.
 function JustLevelUI.RefreshProgress(changedIndexes, completedIndexes)
     if not pane or not db or not db.enabled or not pane:IsShown() then

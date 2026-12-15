@@ -443,6 +443,22 @@ end
 check("an open kill still needs its target", JustLevelFilter.StepNeedsTarget({ kind = "kill", progress = { cur = 4, max = 8 } }))
 check("a finished kill drops its target", not JustLevelFilter.StepNeedsTarget({ kind = "kill", progress = { cur = 8, max = 8 } }))
 check("a finished objective drops its target", not JustLevelFilter.StepNeedsTarget({ kind = "item", objectiveDone = true, progress = { cur = 3, max = 6 } }))
+check("a multi-objective card keeps targets while a sibling line is open", JustLevelFilter.StepNeedsTarget({
+    kind = "kill",
+    progress = { cur = 12, max = 12 },
+    questObjectives = {
+        { detail = "12/12 Starving Dire Wolf", finished = true, progress = { cur = 12, max = 12 } },
+        { detail = "6/8 Rabid Dire Wolf", finished = false, progress = { cur = 6, max = 8 } },
+    },
+}))
+check("a multi-objective card drops targets when every line is done", not JustLevelFilter.StepNeedsTarget({
+    kind = "kill",
+    progress = { cur = 12, max = 12 },
+    questObjectives = {
+        { detail = "12/12 Starving Dire Wolf", finished = true, progress = { cur = 12, max = 12 } },
+        { detail = "8/8 Rabid Dire Wolf", finished = true, progress = { cur = 8, max = 8 } },
+    },
+}))
 check("a turn-in keeps its target", JustLevelFilter.StepNeedsTarget({ kind = "turnin" }))
 check("a skipped step does not keep a target", not JustLevelFilter.StepNeedsTarget({ kind = "kill", skipped = true, progress = { cur = 1, max = 8 } }))
 

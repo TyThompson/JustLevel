@@ -291,14 +291,25 @@ local function checkSyncProgress()
         { questId = 30, kind = "item", detail = "1/4 Wolf Meat", progress = { cur = 1, max = 4 } },
     }
     changed, finished, completed = sync(both)
-    check("only the finished objective blinks green", finished and changed and changed[1] and not changed[2]
+    check("only the finished objective blinks green", changed and changed[1] and not changed[2]
         and both[1].objectiveDone and not both[2].objectiveDone)
     check("a partial objective finish does not slide the card", not (completed and completed[1]) and not (completed and completed[2]))
+    check("a partial objective finish does not rebuild the pane", not finished)
     check("the open objective keeps its count", both[1].detail == "6/6 Boar Meat" and both[2].progress.cur == 1 and both[2].detail == "1/4 Wolf Meat")
     check("both cards learn the full quest log", both[1].questObjectives and #both[1].questObjectives == 2
         and both[1].questObjectives[1].detail == "6/6 Boar Meat"
         and both[1].questObjectives[2].detail == "1/4 Wolf Meat"
         and both[2].questObjectives == both[1].questObjectives)
+
+    quests[30] = {
+        { text = "Boar Meat: 6/6", type = "item", numFulfilled = 6, numRequired = 6, finished = true },
+        { text = "Wolf Meat: 4/4", type = "item", numFulfilled = 4, numRequired = 4, finished = true },
+    }
+    both[2].progress = { cur = 3, max = 4 }
+    both[2].detail = "3/4 Wolf Meat"
+    changed, finished, completed = sync(both)
+    check("finishing the last objective slides every card of the quest", finished and completed and completed[1] and completed[2]
+        and both[2].objectiveDone and both[2].progress.cur == 4)
 
     quests[31] = {
         { text = "Skeletal Raider slain: 0/15", type = "monster", numFulfilled = 0, numRequired = 15, finished = false },
@@ -365,7 +376,7 @@ local function checkSyncProgress()
         and wolves[1].questObjectives[2].detail == "6/8 Rabid Dire Wolf"
         and wolves[1].detail == "12/12 Starving Dire Wolf"
         and wolves[1].progress.cur == 12)
-    check("finishing one wolves objective marks that step done", finished and wolves[1].objectiveDone)
+    check("finishing one wolves objective keeps the multi-line card open", not finished and not wolves[1].objectiveDone)
     check("finishing one wolves objective does not slide the card", not (completed and completed[1]))
 
     -- Raptor Mastery: tracker Ready for turn-in while GetQuestObjectives is
