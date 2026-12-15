@@ -344,7 +344,7 @@ function JustLevel.OpenTraceDump()
         JustLevelUI.ShowDebugCopy(
             text,
             "JustLevel Trace",
-            "Select all to copy if needed. /reload writes JustLevelTrace.lua; the Ty-AMD Trace watcher hands it to Cursor. File is not settings — safe to delete."
+            "Select all to copy if needed. /reload writes JustLevelTrace.lua; the local Trace watcher hands it to Cursor. File is not settings — safe to delete."
         )
         return
     end
@@ -3751,7 +3751,7 @@ function JustLevel.Slash(text)
     say("/jl arrow toggles the Built-in arrow (same as picking Built-in under Route). /jl arrow status explains it.")
     say("/jl theme lists the colors for the quest log and the Targets window. /jl fade N sets both windows.")
     say("/jl debug toggles recalculation timing in chat. Click [copy] on a line, or /jl debug copy, for the latest report. With debug on, right-click a route suggestion and choose Debug for a quest-log dump. The Debug section of the options does the same.")
-    say("/jl trace toggles a quiet session Trace. /jl trace copy opens the dump; /reload or logout writes WTF/.../JustLevelTrace.lua for the optional Ty-AMD watcher (separate from settings — safe to delete). /jl trace clear wipes it.")
+    say("/jl trace toggles a quiet session Trace. /jl trace copy opens the dump; /reload or logout writes WTF/.../JustLevelTrace.lua for the optional local watcher (separate from settings — safe to delete). /jl trace clear wipes it.")
     say("/jl recalc scores the route now. Set that key under Key Bindings, JustLevel.")
     say("Key Bindings, Cycle targets, steps through the Targets window.")
 end
