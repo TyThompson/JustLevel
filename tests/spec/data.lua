@@ -505,6 +505,113 @@ function checkBagItemProgress()
 end
 checkBagItemProgress()
 
+function checkTargetPaneItems()
+    local previousLog = C_QuestLog
+    local previousCount = GetItemCount
+    local previousCItem = C_Item
+    local previousLib = ns.LibQuestieDB
+    local bags = {
+        [4234] = 1,
+        [858] = 7,
+    }
+    local names = {
+        [4234] = "Aged Kodo Hide",
+        [858] = "Scorpashi Venom",
+    }
+    GetItemCount = nil
+    C_Item = {
+        GetItemCount = function(id)
+            return bags[id] or 0
+        end,
+        GetItemIconByID = function(id)
+            return "icon:" .. tostring(id)
+        end,
+    }
+    ns.LibQuestieDB = {
+        Item = {
+            name = function(id)
+                return names[id]
+            end,
+        },
+        Quest = {
+            objectives = function(id)
+                if id == 5501 then
+                    return {
+                        {},
+                        {},
+                        { { 4234 } },
+                    }
+                end
+                if id == 1438 then
+                    return {
+                        {},
+                        {},
+                        { { 858 }, { 4234 } },
+                    }
+                end
+                return nil
+            end,
+        },
+    }
+    C_QuestLog = {
+        GetQuestObjectives = function(id)
+            if id == 5501 then
+                return {
+                    { text = "Aged Kodo Hide: 1/3", type = "item", numFulfilled = 1, numRequired = 3, finished = false },
+                }
+            end
+            if id == 1438 then
+                return {
+                    { text = "Scorpashi Venom: 7/7", type = "item", numFulfilled = 7, numRequired = 7, finished = true },
+                    { text = "Aged Kodo Hide: 1/3", type = "item", numFulfilled = 1, numRequired = 3, finished = false },
+                }
+            end
+            return nil
+        end,
+        IsOnQuest = function()
+            return true
+        end,
+    }
+
+    local campIds = JustLevelData.TargetPaneQuestIds({
+        { questId = 9, kind = "talk", skipped = true },
+        { questId = 5501, kind = "item", progress = { cur = 1, max = 3 }, targets = { { name = "Aged Kodo" } } },
+    }, {
+        inArea = true,
+        areaSteps = {
+            { questId = 5501, kind = "item", progress = { cur = 1, max = 3 }, targets = { { name = "Aged Kodo" } } },
+        },
+    })
+    check("camp area steps feed TargetPaneQuestIds", #campIds == 1 and campIds[1] == 5501)
+
+    local items = JustLevelData.TargetPaneItems(campIds)
+    check("TargetPaneItems lists the open hide with bag count", items
+        and #items == 1
+        and items[1].id == 4234
+        and items[1].name == "Aged Kodo Hide"
+        and items[1].have == 1
+        and items[1].need == 3)
+
+    local multi = JustLevelData.TargetPaneItems({ 1438 })
+    check("finished item objectives stay off the Items list", multi
+        and #multi == 1
+        and multi[1].id == 4234
+        and multi[1].have == 1)
+    check("empty quest ids leave the Items list empty", #JustLevelData.TargetPaneItems({}) == 0)
+
+    local frontIds = JustLevelData.TargetPaneQuestIds({
+        { questId = 5501, kind = "item", progress = { cur = 1, max = 3 }, targets = { { name = "Aged Kodo" } } },
+    }, nil)
+    check("TargetStep front feeds TargetPaneQuestIds without a camp", #frontIds == 1 and frontIds[1] == 5501)
+
+    C_QuestLog = previousLog
+    GetItemCount = previousCount
+    C_Item = previousCItem
+    ns.LibQuestieDB = previousLib
+    JustLevelData.Invalidate()
+end
+checkTargetPaneItems()
+
 function checkDungeonDrops()
     local function idsOf(step)
         local list = {}

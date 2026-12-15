@@ -4413,6 +4413,11 @@ local function flushHeldStarters()
     if JustLevel.SyncQuestProgress then
         JustLevel.SyncQuestProgress()
     end
+    -- Targets pane Items rows use bag counts; refresh even when the card
+    -- stamp did not change.
+    if JustLevelUI and JustLevelUI.RefreshTargetItems then
+        JustLevelUI.RefreshTargetItems()
+    end
 end
 
 local function considerAutomationSoon(event)

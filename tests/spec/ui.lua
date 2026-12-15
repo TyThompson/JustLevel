@@ -316,6 +316,15 @@ do
     check("kill refresh re-layouts when the board is unchanged",
         ui:find("layoutTargets()", 1, true) ~= nil
         and ui:find("TARGET_NEAR_YARDS; re-layout so the pane can show or hide.", 1, true) ~= nil)
+    check("targets pane builds an Items section under creature rows",
+        ui:find('itemsTitle:SetText("Items")', 1, true) ~= nil
+        and ui:find("JustLevelData.TargetPaneItems", 1, true) ~= nil
+        and ui:find("syncTargetItems", 1, true) ~= nil
+        and ui:find("hideTargetItemRows", 1, true) ~= nil
+        and ui:find("ITEM_ROWS = 6", 1, true) ~= nil)
+    check("empty Items list hides the Items header",
+        ui:find("hideTargetItemRows()", 1, true) ~= nil
+        and ui:find("itemsTitle:Hide()", 1, true) ~= nil)
     check("a kill row without a macro stays hidden",
         ui:find("local macro = name and JustLevelFilter.HostileTargetMacro(name) or nil", 1, true) ~= nil
         and ui:find("if name and macro then", 1, true) ~= nil)

@@ -1659,6 +1659,153 @@ function JustLevelData.WithBagItemProgress(questId, objectives)
     return out
 end
 
+-- Quest ids / item rows for the Targets pane Items section hang on `reuse`
+-- so this file stays under Lua 5.1's 200-local limit.
+function JustLevelData.TargetPaneQuestIds(steps, board)
+    local ids = reuse.paneQuestIds
+    local seen = reuse.paneQuestSeen
+    if not ids then
+        ids = {}
+        reuse.paneQuestIds = ids
+    else
+        for i = #ids, 1, -1 do
+            ids[i] = nil
+        end
+    end
+    if not seen then
+        seen = {}
+        reuse.paneQuestSeen = seen
+    else
+        for key in pairs(seen) do
+            seen[key] = nil
+        end
+    end
+    local function push(step)
+        if type(step) ~= "table" or step.skipped then
+            return
+        end
+        local questId = tonumber(step.questId)
+        if not questId or questId <= 0 or seen[questId] then
+            return
+        end
+        -- Finished collect/kill stops drop off. Talk/train/buy cards still
+        -- list reagents (Clamlette Surprise) while the pickup is open.
+        local kind = step.kind
+        local keep = JustLevelFilter.StepNeedsTarget(step)
+        if not keep and (kind == "talk" or kind == "train" or kind == "buy") then
+            keep = not step.objectiveDone
+        end
+        if not keep then
+            return
+        end
+        seen[questId] = true
+        ids[#ids + 1] = questId
+    end
+    if board and board.inArea and type(board.areaSteps) == "table" then
+        for i = 1, #board.areaSteps do
+            push(board.areaSteps[i])
+        end
+    end
+    local front
+    if JustLevelFilter.TargetStep then
+        front = JustLevelFilter.TargetStep(steps)
+    elseif steps then
+        front = steps[1]
+    end
+    push(front)
+    if steps and steps[1] and steps[1] ~= front then
+        push(steps[1])
+    end
+    return ids
+end
+
+-- Quest items for the Targets pane Items section. Resolves objective item
+-- ids the same way as Clamlette bag progress (QuestieDB name match), then
+-- paints bag counts via ItemCount. Finished objectives are omitted; empty
+-- means the Items header should stay hidden.
+function JustLevelData.TargetPaneItems(questIds)
+    local items = reuse.paneItems
+    local seen = reuse.paneItemSeen
+    if not items then
+        items = {}
+        reuse.paneItems = items
+    else
+        for i = #items, 1, -1 do
+            items[i] = nil
+        end
+    end
+    if not seen then
+        seen = {}
+        reuse.paneItemSeen = seen
+    else
+        for key in pairs(seen) do
+            seen[key] = nil
+        end
+    end
+    if type(questIds) ~= "table" or #questIds == 0 then
+        return items
+    end
+    if not (JustLevelFilter and JustLevelFilter.ItemCount)
+        and not (C_Item and C_Item.GetItemCount)
+        and not GetItemCount then
+        return items
+    end
+    for q = 1, #questIds do
+        local questId = tonumber(questIds[q])
+        if questId and questId > 0 then
+            local objectives = clientObjectives(questId)
+            if type(objectives) == "table" and #objectives > 0 then
+                local buckets = bucketsFor(questId)
+                local used = {}
+                for i = 1, #objectives do
+                    local obj = objectives[i]
+                    if type(obj) == "table" then
+                        local kind = normType(obj.type)
+                        local slain = JustLevelFilter.KillTargetName(obj.text)
+                        local label = JustLevelFilter.ObjectiveLabel(obj.text)
+                        local itemId
+                        if kind ~= "object" and kind ~= "monster" and not slain then
+                            itemId = takeNamedItem(buckets, used, label)
+                            if not itemId and kind == "item" then
+                                itemId = takeNextItem(buckets, used)
+                            end
+                        end
+                        itemId = tonumber(itemId)
+                        if itemId and itemId > 0 and not seen[itemId] then
+                            local progress = JustLevelFilter.ObjectiveProgress(
+                                obj.numFulfilled, obj.numRequired, obj.text)
+                            local need = progress and tonumber(progress.max) or nil
+                            local have = JustLevelFilter.ItemCount(itemId, false)
+                            if need and need > 0 and have > need then
+                                have = need
+                            end
+                            local done = obj.finished and true or false
+                            if not done and need and need > 0 and have >= need then
+                                done = true
+                            end
+                            if not done then
+                                seen[itemId] = true
+                                local name = label
+                                if type(name) ~= "string" or name == "" then
+                                    name = itemNameOfId(itemId) or "Quest item"
+                                end
+                                items[#items + 1] = {
+                                    id = itemId,
+                                    name = name,
+                                    have = have,
+                                    need = need,
+                                    done = false,
+                                }
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return items
+end
+
 -- Live quest-log lines for a card. Nil when the log has fewer than two,
 -- so a one-objective step keeps the single detail it already shows.
 -- Before accept, item objectives use bag counts so profession rank cards
