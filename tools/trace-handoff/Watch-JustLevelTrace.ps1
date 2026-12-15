@@ -1,7 +1,7 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
-  Always-on FileSystemWatcher for JustLevelTrace.lua → Export-JustLevelTrace.ps1
+  Always-on FileSystemWatcher for JustLevelTrace.lua -> Export-JustLevelTrace.ps1
 
 .DESCRIPTION
   Default loop: watch WTF Account SavedVariables for JustLevelTrace.lua changes

@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
   Install or remove a per-user Startup shortcut that runs Watch-JustLevelTrace.ps1.
