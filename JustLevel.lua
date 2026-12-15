@@ -3912,6 +3912,21 @@ local function greetingOffers(which)
     return list
 end
 
+-- Accept / select / complete from addon code can MarkDirty ObjectiveTracker
+-- while JustLevel is tainted; Forever then blocks secret GetAuraDataByIndex
+-- in ShouldShowMawBuffs on the next DirtiableMixin RunNextFrame. Prefer
+-- JustLevelUI.SecureCall (securecallfunction) like OpenOptions / quest open.
+local function secureGame(fn, ...)
+    if JustLevelUI and type(JustLevelUI.SecureCall) == "function" then
+        return JustLevelUI.SecureCall(fn, ...)
+    end
+    if type(fn) ~= "function" then
+        return false
+    end
+    local ok = pcall(fn, ...)
+    return ok and true or false
+end
+
 local function selectOffer(which, api, row)
     if not row then
         return false
@@ -3921,19 +3936,19 @@ local function selectOffer(which, api, row)
         local fn = which == "active" and C_GossipInfo.SelectActiveQuest or C_GossipInfo.SelectAvailableQuest
         local arg = row.questId or row.index
         if type(fn) == "function" and arg then
-            return pcall(fn, arg)
+            return secureGame(fn, arg)
         end
     end
     if api == "greeting" then
         local fn = which == "active" and SelectActiveQuest or SelectAvailableQuest
         if type(fn) == "function" and row.index then
-            return pcall(fn, row.index)
+            return secureGame(fn, row.index)
         end
         return false
     end
     local fn = which == "active" and SelectGossipActiveQuest or SelectGossipAvailableQuest
     if type(fn) == "function" and row.index then
-        return pcall(fn, row.index)
+        return secureGame(fn, row.index)
     end
     return false
 end
@@ -4299,7 +4314,9 @@ local function considerAutomation(event)
                     if allowed then
                         actionTried[key] = true
                         if type(AcceptQuest) == "function" then
-                            pcall(AcceptQuest)
+                            -- QUEST_ACCEPTED → AddQuestWatch MarkDirty must not
+                            -- keep JustLevel taint onto the next tracker Update.
+                            secureGame(AcceptQuest)
                         end
                     elseif allowed == false then
                         refuseGrab(detail, key, "outside level window or avoid filter")
@@ -4333,7 +4350,7 @@ local function considerAutomation(event)
             local allowed = stillAllowGrab(detail, rawAllowGrab)
             if allowed then
                 if type(ConfirmAcceptQuest) == "function" then
-                    pcall(ConfirmAcceptQuest)
+                    secureGame(ConfirmAcceptQuest)
                 end
             elseif allowed == false then
                 noteAutoGrabSkip(detail, "share outside level window or avoid filter")
@@ -4352,7 +4369,7 @@ local function considerAutomation(event)
         if key and not actionTried[key] and ready and JustLevelFilter.AllowAutoComplete(questId, title)
             and type(CompleteQuest) == "function" then
             actionTried[key] = true
-            pcall(CompleteQuest)
+            secureGame(CompleteQuest)
         end
     elseif event == "QUEST_COMPLETE" and completeOn and not handsOff then
         local questId, title = openQuestIdentity()
@@ -4370,7 +4387,7 @@ local function considerAutomation(event)
             local choice = JustLevelFilter.AutoRewardChoice(count)
             if choice then
                 actionTried[key] = true
-                pcall(GetQuestReward, choice)
+                secureGame(GetQuestReward, choice)
             end
         end
     end

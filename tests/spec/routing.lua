@@ -865,6 +865,13 @@ check("DialogueUI OnShow auto-grab requires a quest id",
 check("party share confirm uses the same auto-grab window",
     mainRouteText:find('event == "QUEST_ACCEPT_CONFIRM"', 1, true) ~= nil
     and mainRouteText:find("ConfirmAcceptQuest", 1, true) ~= nil)
+check("auto accept/complete use SecureCall so tracker MarkDirty stays untainted",
+    mainRouteText:find("local function secureGame(fn, ...)", 1, true) ~= nil
+    and mainRouteText:find("secureGame(AcceptQuest)", 1, true) ~= nil
+    and mainRouteText:find("secureGame(ConfirmAcceptQuest)", 1, true) ~= nil
+    and mainRouteText:find("secureGame(CompleteQuest)", 1, true) ~= nil
+    and mainRouteText:find("secureGame(GetQuestReward, choice)", 1, true) ~= nil
+    and mainRouteText:find("JustLevelUI.SecureCall", 1, true) ~= nil)
 check("unknown QuestieDB level is not fail-opened onto the grab list",
     mainRouteText:find("return rawAllowGrab(step) == true", 1, true) ~= nil
     and mainRouteText:find("if allowed == nil then", 1, true) == nil)

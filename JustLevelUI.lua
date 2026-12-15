@@ -7642,6 +7642,25 @@ local function questIsPushable(questId)
     return JustLevelFilter.CanShareQuest(livePushable(questId), playerInGroup())
 end
 
+-- Blizzard quest / settings helpers that MarkDirty ObjectiveTracker schedule
+-- DirtiableMixin's callback with RunNextFrame. That keeps this addon's taint
+-- onto the next tracker Update, where ScenarioObjectiveTracker:LayoutContents
+-- calls ShouldShowMawBuffs → C_UnitAuras.GetAuraDataByIndex and Forever
+-- refuses secret aura reads while tainted. securecallfunction clears taint
+-- for the Blizzard work (and any MarkDirty it queues). Same pattern as
+-- OpenOptions / OpenWorldMap.
+function JustLevelUI.SecureCall(fn, ...)
+    if type(fn) ~= "function" then
+        return false
+    end
+    if type(securecallfunction) == "function" then
+        local ok = pcall(securecallfunction, fn, ...)
+        return ok and true or false
+    end
+    local ok = pcall(fn, ...)
+    return ok and true or false
+end
+
 local function selectQuest(questId)
     local classic = classicIndexFor(questId)
     local inLog = questLogIndex(questId)
@@ -7649,12 +7668,12 @@ local function selectQuest(questId)
         return nil
     end
     if C_QuestLog and C_QuestLog.SetSelectedQuest then
-        pcall(C_QuestLog.SetSelectedQuest, questId)
+        JustLevelUI.SecureCall(C_QuestLog.SetSelectedQuest, questId)
     end
     if classic and SelectQuestLogEntry then
-        SelectQuestLogEntry(classic)
+        JustLevelUI.SecureCall(SelectQuestLogEntry, classic)
     elseif not (C_QuestLog and C_QuestLog.SetSelectedQuest) and inLog and SelectQuestLogEntry then
-        SelectQuestLogEntry(inLog)
+        JustLevelUI.SecureCall(SelectQuestLogEntry, inLog)
     end
     return classic or inLog
 end
@@ -7664,10 +7683,12 @@ end
 -- the details frame's quest id (and related tracker fields) tainted, and the
 -- next TOGGLEWORLDMAP QuestDataProvider AcquirePin then blocks
 -- Button:SetPassThroughButtons with JustLevel blamed (Forever client-limits;
--- Adventure Guide Forever #534). Classic QuestLogFrame and the standalone
--- popup stay fine. When only Forever's map-side log exists, select the quest
--- and open the map through C_Map.OpenWorldMap via securecallfunction so pin
--- setup stays untainted.
+-- Adventure Guide Forever #534). Popup ShowQuest, classic ShowUIPanel, and
+-- SetSelectedQuest also MarkDirty the objective tracker under addon taint;
+-- Forever then blocks GetAuraDataByIndex in ShouldShowMawBuffs on the next
+-- DirtiableMixin RunNextFrame. Run those helpers through SecureCall. When
+-- only Forever's map-side log exists, select the quest and open the map
+-- through C_Map.OpenWorldMap via SecureCall so pin setup stays untainted.
 function JustLevelUI.OpenQuestLogPlan(api)
     api = type(api) == "table" and api or {}
     if not api.inLog then
@@ -7765,8 +7786,9 @@ function card.openQuestInLog(questId)
     end
     if plan == "popup" then
         if QuestLogPopupDetailFrame and type(QuestLogPopupDetailFrame.ShowQuest) == "function" then
-            local ok = pcall(QuestLogPopupDetailFrame.ShowQuest, QuestLogPopupDetailFrame, questId)
-            if ok then
+            -- ShowQuest SetSelectedQuest + ShowUIPanel can MarkDirty the
+            -- objective tracker; SecureCall keeps that RunNextFrame clean.
+            if JustLevelUI.SecureCall(QuestLogPopupDetailFrame.ShowQuest, QuestLogPopupDetailFrame, questId) then
                 return true
             end
         end
@@ -7774,26 +7796,26 @@ function card.openQuestInLog(questId)
     end
     if plan == "classic" and type(classic) == "number" and type(QuestLog_SetSelection) == "function" then
         if ExpandQuestHeader then
-            ExpandQuestHeader(0)
+            JustLevelUI.SecureCall(ExpandQuestHeader, 0)
         end
         if ShowUIPanel then
-            ShowUIPanel(QuestLogFrame)
+            JustLevelUI.SecureCall(ShowUIPanel, QuestLogFrame)
         elseif QuestLogFrame and QuestLogFrame.Show then
-            QuestLogFrame:Show()
+            JustLevelUI.SecureCall(QuestLogFrame.Show, QuestLogFrame)
         end
-        QuestLog_SetSelection(classic)
+        JustLevelUI.SecureCall(QuestLog_SetSelection, classic)
         if QuestLog_Update then
-            QuestLog_Update()
+            JustLevelUI.SecureCall(QuestLog_Update)
         end
         return true
     end
     if not selectQuest(questId) then
         return false
     end
-    if plan == "securemap" and type(clientOpenMap) == "function" and type(securecallfunction) == "function" then
-        -- Same pattern as OpenOptions: the C opener runs through
-        -- securecallfunction so WorldMap pin AcquirePin stays untainted.
-        securecallfunction(clientOpenMap)
+    if plan == "securemap" and type(clientOpenMap) == "function" then
+        -- Same pattern as OpenOptions: the C opener runs through SecureCall
+        -- so WorldMap pin AcquirePin stays untainted.
+        JustLevelUI.SecureCall(clientOpenMap)
         return true
     end
     return true
@@ -7804,7 +7826,7 @@ local function shareQuest(questId)
         return
     end
     if QuestLogPushQuest then
-        QuestLogPushQuest()
+        JustLevelUI.SecureCall(QuestLogPushQuest)
     end
 end
 
@@ -7826,11 +7848,11 @@ local function abandonQuest(questId, fallbackTitle)
                 previous = selected
             end
         end
-        pcall(C_QuestLog.SetSelectedQuest, questId)
-        pcall(C_QuestLog.SetAbandonQuest)
+        JustLevelUI.SecureCall(C_QuestLog.SetSelectedQuest, questId)
+        JustLevelUI.SecureCall(C_QuestLog.SetAbandonQuest)
     elseif selectQuest(questId) then
         if SetAbandonQuest then
-            SetAbandonQuest()
+            JustLevelUI.SecureCall(SetAbandonQuest)
         end
     else
         return
@@ -7846,7 +7868,7 @@ local function abandonQuest(questId, fallbackTitle)
     -- A different quest was marked. Do not open a dialog that would drop that one.
     if marked ~= questId then
         if type(previous) == "number" and previous > 0 and C_QuestLog and C_QuestLog.SetSelectedQuest then
-            pcall(C_QuestLog.SetSelectedQuest, previous)
+            JustLevelUI.SecureCall(C_QuestLog.SetSelectedQuest, previous)
         end
         return
     end
@@ -7928,7 +7950,7 @@ local function abandonQuest(questId, fallbackTitle)
         pcall(StaticPopup_Show, which, promptTitle, extra)
     end
     if modern and type(previous) == "number" and previous > 0 and previous ~= questId then
-        pcall(C_QuestLog.SetSelectedQuest, previous)
+        JustLevelUI.SecureCall(C_QuestLog.SetSelectedQuest, previous)
     end
 end
 
