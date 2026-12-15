@@ -575,10 +575,17 @@ function checkTargetPaneItems()
     local bags = {
         [4234] = 1,
         [858] = 7,
+        [15848] = 1,
+        [15849] = 7,
     }
     local names = {
         [4234] = "Aged Kodo Hide",
         [858] = "Scorpashi Venom",
+        [15848] = "Crate of Ghost Magnets",
+        [15849] = "Ghost-o-plasm",
+    }
+    local sourceItems = {
+        [6134] = 15848,
     }
     GetItemCount = nil
     C_Item = {
@@ -611,7 +618,17 @@ function checkTargetPaneItems()
                         { { 858 }, { 4234 } },
                     }
                 end
+                if id == 6134 then
+                    return {
+                        {},
+                        {},
+                        { { 15849 } },
+                    }
+                end
                 return nil
+            end,
+            sourceItemId = function(id)
+                return sourceItems[id]
             end,
         },
     }
@@ -628,6 +645,11 @@ function checkTargetPaneItems()
                     { text = "Aged Kodo Hide: 1/3", type = "item", numFulfilled = 1, numRequired = 3, finished = false },
                 }
             end
+            if id == 6134 then
+                return {
+                    { text = "Ghost-o-plasm: 7/8", type = "item", numFulfilled = 7, numRequired = 8, finished = false },
+                }
+            end
             return nil
         end,
         IsOnQuest = function()
@@ -635,14 +657,18 @@ function checkTargetPaneItems()
         end,
     }
 
+    local campStep = {
+        questId = 5501,
+        kind = "item",
+        progress = { cur = 1, max = 3 },
+        targets = { { name = "Aged Kodo" } },
+    }
     local campIds = JustLevelData.TargetPaneQuestIds({
         { questId = 9, kind = "talk", skipped = true },
-        { questId = 5501, kind = "item", progress = { cur = 1, max = 3 }, targets = { { name = "Aged Kodo" } } },
+        campStep,
     }, {
         inArea = true,
-        areaSteps = {
-            { questId = 5501, kind = "item", progress = { cur = 1, max = 3 }, targets = { { name = "Aged Kodo" } } },
-        },
+        areaSteps = { campStep },
     })
     check("camp area steps feed TargetPaneQuestIds", #campIds == 1 and campIds[1] == 5501)
 
@@ -665,6 +691,49 @@ function checkTargetPaneItems()
         { questId = 5501, kind = "item", progress = { cur = 1, max = 3 }, targets = { { name = "Aged Kodo" } } },
     }, nil)
     check("TargetStep front feeds TargetPaneQuestIds without a camp", #frontIds == 1 and frontIds[1] == 5501)
+
+    -- Ghost-o-plasm Round Up: usable crate (source / special) plus the open
+    -- Ghost-o-plasm objective both belong under Items.
+    local magnetsStep = {
+        questId = 6134,
+        kind = "item",
+        detail = "7/8 Ghost-o-plasm",
+        progress = { cur = 7, max = 8 },
+        targets = { { name = "Centaur Spectre" } },
+        item = { id = 15848, name = "Crate of Ghost Magnets" },
+    }
+    local magnetIds = JustLevelData.TargetPaneQuestIds({ magnetsStep }, {
+        inArea = true,
+        areaSteps = { magnetsStep },
+    })
+    check("Ghost Magnets camp feeds TargetPaneQuestIds", #magnetIds == 1 and magnetIds[1] == 6134)
+    local magnetSteps = JustLevelData.TargetPaneItemSteps({ magnetsStep }, {
+        inArea = true,
+        areaSteps = { magnetsStep },
+    })
+    check("Ghost Magnets camp feeds TargetPaneItemSteps", #magnetSteps == 1 and magnetSteps[1] == magnetsStep)
+    local magnets = JustLevelData.TargetPaneItems(magnetIds, magnetSteps)
+    check("Ghost Magnets lists the usable crate before plasm", magnets
+        and #magnets == 2
+        and magnets[1].id == 15848
+        and magnets[1].name == "Crate of Ghost Magnets"
+        and magnets[1].usable
+        and magnets[1].have == 1
+        and not magnets[1].need
+        and magnets[2].id == 15849
+        and magnets[2].name == "Ghost-o-plasm"
+        and magnets[2].have == 7
+        and magnets[2].need == 8)
+    local fromSource = JustLevelData.TargetPaneItems({ 6134 })
+    check("Ghost Magnets sourceItemId alone still lists the crate", fromSource
+        and #fromSource == 2
+        and fromSource[1].id == 15848
+        and fromSource[2].id == 15849)
+    bags[15848] = 0
+    local noCrate = JustLevelData.TargetPaneItems({ 6134 }, { magnetsStep })
+    check("Ghost Magnets leaves the crate off when bags are empty", noCrate
+        and #noCrate == 1
+        and noCrate[1].id == 15849)
 
     C_QuestLog = previousLog
     GetItemCount = previousCount

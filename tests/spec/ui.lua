@@ -343,6 +343,7 @@ do
     check("targets pane builds an Items section under creature rows",
         ui:find('itemsTitle:SetText("Items")', 1, true) ~= nil
         and ui:find("JustLevelData.TargetPaneItems", 1, true) ~= nil
+        and ui:find("JustLevelData.TargetPaneItemSteps", 1, true) ~= nil
         and ui:find("syncTargetItems", 1, true) ~= nil
         and ui:find("hideTargetItemRows", 1, true) ~= nil
         and ui:find("ITEM_ROWS = 6", 1, true) ~= nil)
