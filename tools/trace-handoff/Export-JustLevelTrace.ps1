@@ -249,10 +249,12 @@ Agents: read the dump below (or the local latest.txt). Open a ready-for-review p
 
 "@
 
-    $body = $header + "```text`n" + $DumpText + "`n```"
+    # Use single-quoted fences: in "..." a trailing ` before " escapes the closer (PS 5.1 parse break).
+    $fence = '```'
+    $body = $header + $fence + "text`n" + $DumpText + "`n" + $fence
     $maxBody = 60000
     if ($body.Length -gt $maxBody) {
-        $gistFile = [System.IO.Path]::GetTempFileName() + "-justlevel-trace.txt"
+        $gistFile = [System.IO.Path]::GetTempFileName() + '-justlevel-trace.txt'
         Set-Content -LiteralPath $gistFile -Value $DumpText -Encoding UTF8
         $gistUrl = & gh gist create --desc "JustLevel Trace handoff $stamp" $gistFile 2>$null
         Remove-Item -LiteralPath $gistFile -Force -ErrorAction SilentlyContinue
@@ -393,9 +395,9 @@ if ($clipOk) {
     $summary = "$summary · clipboard set"
 }
 Write-Info $summary
-$toastBody = "Attach latest.txt in Cursor (or @traces/latest.txt)"
+$toastBody = 'Attach latest.txt in Cursor (or @traces/latest.txt)'
 if ($issueUrl) {
     $toastBody = "$toastBody · GitHub issue refreshed"
 }
-Show-Toast "JustLevel Trace ready" $toastBody
+Show-Toast -Title 'JustLevel Trace ready' -Body $toastBody
 exit 0
