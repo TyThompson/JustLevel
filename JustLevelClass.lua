@@ -6111,7 +6111,7 @@ JustLevelGuides.CLASS = {
                 starts = { map = 1458, x = 0.851, y = 0.260, where = "Carendin Halgar", npcId = 5675 },
                 ends = { map = 1458, x = 0.851, y = 0.260, where = "Carendin Halgar", npcId = 5675 },
                 objectives = {
-                    { kind = "kill", map = 1453, x = 0.251, y = 0.774, where = "Summoned Voidwalker", npcId = 5676, detail = "Kill Summoned Voidwalker" },
+                    { kind = "kill", map = 1458, x = 0.866, y = 0.271, where = "Summoned Voidwalker", npcId = 5676, detail = "Kill Summoned Voidwalker" },
                 },
             },
         },
@@ -6130,7 +6130,7 @@ JustLevelGuides.CLASS = {
                 starts = { map = 1454, x = 0.482, y = 0.453, where = "Gan'rul Bloodeye", npcId = 5875 },
                 ends = { map = 1454, x = 0.482, y = 0.453, where = "Gan'rul Bloodeye", npcId = 5875 },
                 objectives = {
-                    { kind = "kill", map = 1453, x = 0.251, y = 0.774, where = "Summoned Voidwalker", npcId = 5676, detail = "Kill Summoned Voidwalker" },
+                    { kind = "kill", map = 1454, x = 0.494, y = 0.500, where = "Summoned Voidwalker", npcId = 5676, detail = "Kill Summoned Voidwalker" },
                 },
             },
         },
@@ -6188,7 +6188,7 @@ JustLevelGuides.CLASS = {
                 starts = { map = 1458, x = 0.851, y = 0.260, where = "Carendin Halgar", npcId = 5675 },
                 ends = { map = 1458, x = 0.851, y = 0.260, where = "Carendin Halgar", npcId = 5675 },
                 objectives = {
-                    { kind = "kill", map = 1453, x = 0.251, y = 0.774, where = "Summoned Succubus", npcId = 5677, detail = "Kill Summoned Succubus" },
+                    { kind = "kill", map = 1458, x = 0.866, y = 0.271, where = "Summoned Succubus", npcId = 5677, detail = "Kill Summoned Succubus" },
                 },
             },
         },
@@ -6243,7 +6243,7 @@ JustLevelGuides.CLASS = {
                 starts = { map = 1454, x = 0.482, y = 0.453, where = "Gan'rul Bloodeye", npcId = 5875 },
                 ends = { map = 1454, x = 0.482, y = 0.453, where = "Gan'rul Bloodeye", npcId = 5875 },
                 objectives = {
-                    { kind = "kill", map = 1453, x = 0.251, y = 0.774, where = "Summoned Succubus", npcId = 5677, detail = "Kill Summoned Succubus" },
+                    { kind = "kill", map = 1454, x = 0.494, y = 0.500, where = "Summoned Succubus", npcId = 5677, detail = "Kill Summoned Succubus" },
                 },
             },
         },
@@ -6334,7 +6334,7 @@ JustLevelGuides.CLASS = {
                 starts = { map = 1413, x = 0.626, y = 0.355, where = "Strahad Farsan", npcId = 6251, fac = false },
                 ends = { map = 1413, x = 0.626, y = 0.355, where = "Strahad Farsan", npcId = 6251, fac = false },
                 objectives = {
-                    { kind = "kill", map = 1417, x = 0.793, y = 0.265, where = "Summoned Felhunter", npcId = 6268, detail = "Kill Summoned Felhunter" },
+                    { kind = "kill", map = 1413, x = 0.626, y = 0.353, where = "Summoned Felhunter", npcId = 6268, detail = "Kill Summoned Felhunter" },
                 },
             },
         },
@@ -6371,7 +6371,7 @@ JustLevelGuides.CLASS = {
                 starts = { map = 1413, x = 0.626, y = 0.355, where = "Strahad Farsan", npcId = 6251, fac = false },
                 ends = { map = 1413, x = 0.626, y = 0.355, where = "Strahad Farsan", npcId = 6251, fac = false },
                 objectives = {
-                    { kind = "kill", map = 1417, x = 0.793, y = 0.265, where = "Summoned Felhunter", npcId = 6268, detail = "Kill Summoned Felhunter" },
+                    { kind = "kill", map = 1413, x = 0.626, y = 0.353, where = "Summoned Felhunter", npcId = 6268, detail = "Kill Summoned Felhunter" },
                 },
             },
         },
