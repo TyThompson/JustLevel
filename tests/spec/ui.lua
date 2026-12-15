@@ -119,6 +119,30 @@ check("options have no opener when the client offers none", JustLevelUI.OptionsO
 check("a missing options plan stays closed", JustLevelUI.OptionsOpenPlan(nil) == nil)
 
 do
+    local previous = securecallfunction
+    local seen
+    securecallfunction = function(fn, a, b)
+        seen = { fn = fn, a = a, b = b }
+        return fn(a, b)
+    end
+    local ran
+    local ok = JustLevelUI.SecureCall(function(x, y)
+        ran = x + y
+        return ran
+    end, 2, 3)
+    check("SecureCall prefers securecallfunction", ok == true and ran == 5 and seen and seen.a == 2 and seen.b == 3)
+    securecallfunction = nil
+    ran = nil
+    ok = JustLevelUI.SecureCall(function(x)
+        ran = x
+        return true
+    end, 9)
+    check("SecureCall falls back to pcall when securecall is missing", ok == true and ran == 9)
+    check("SecureCall refuses a missing function", JustLevelUI.SecureCall(nil) == false)
+    securecallfunction = previous
+end
+
+do
     local left, bottom, width, height = JustLevelUI.TargetDragRect(100, 80, 10, 20, 240, 60, 1920, 1080)
     check("a drag keeps the grab point under the cursor", left == 90 and bottom == 60 and width == 240 and height == 60)
 end
@@ -451,10 +475,14 @@ do
         ui:find('loadQuestLogAddOn("Blizzard_WorldMap")', 1, true) == nil)
     check("Forever opens the map through the client C opener",
         ui:find('return "securemap"', 1, true) ~= nil
-        and ui:find("securecallfunction(clientOpenMap)", 1, true) ~= nil)
+        and ui:find("JustLevelUI.SecureCall(clientOpenMap)", 1, true) ~= nil)
+    check("popup ShowQuest runs through SecureCall so tracker MarkDirty stays clean",
+        ui:find("JustLevelUI.SecureCall(QuestLogPopupDetailFrame.ShowQuest, QuestLogPopupDetailFrame, questId)", 1, true) ~= nil)
     check("classic leftover still has QuestLogFrame with SetSelection",
-        ui:find("ShowUIPanel(QuestLogFrame)", 1, true) ~= nil
-        and ui:find("QuestLog_SetSelection(classic)", 1, true) ~= nil)
+        ui:find("JustLevelUI.SecureCall(ShowUIPanel, QuestLogFrame)", 1, true) ~= nil
+        and ui:find("JustLevelUI.SecureCall(QuestLog_SetSelection, classic)", 1, true) ~= nil)
+    check("SetSelectedQuest uses SecureCall",
+        ui:find("JustLevelUI.SecureCall(C_QuestLog.SetSelectedQuest, questId)", 1, true) ~= nil)
     check("the quest log open plan skips Forever map details",
         ui:find("function JustLevelUI.OpenQuestLogPlan(api)", 1, true) ~= nil
         and ui:find("api.openToQuestDetails", 1, true) == nil)
