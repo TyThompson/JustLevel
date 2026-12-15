@@ -5264,8 +5264,10 @@ end
 -- How long a mid-objective tick stays light green before the card fades back.
 JustLevelUI.PROGRESS_HOLD = 0.7
 
--- Finished-objective sequence, in seconds. The icon pop overlaps the blink.
--- After the fade, the cards below slide up. The route waits for that slide.
+-- Finished-quest sequence, in seconds (whole quest ready for turn-in).
+-- The icon pop overlaps the blink. After the fade, the cards below slide up.
+-- The route waits for that slide. Partial objective progress only green-blinks
+-- (PROGRESS_HOLD) and does not run this sequence.
 JustLevelUI.COMPLETE_POP = 0.26
 JustLevelUI.COMPLETE_BLINK = 0.46
 JustLevelUI.COMPLETE_BEAT = 0.34
@@ -5701,8 +5703,9 @@ end
 -- (Lua would otherwise look up a nil global and crash).
 local placeRowText
 
--- Quest-log progress only. A tick flashes light green. The objective that just
--- finished turns emerald, swaps its task icon for a check, blinks, and fades.
+-- Quest-log progress only. A tick flashes light green. A whole quest that just
+-- finished turns emerald, swaps its task icon for a check, blinks, fades, and
+-- slides away. Partial objective finishes stay on the green blink only.
 -- The route rebuild is separate.
 function JustLevelUI.RefreshProgress(changedIndexes, completedIndexes)
     if not pane or not db or not db.enabled or not pane:IsShown() then

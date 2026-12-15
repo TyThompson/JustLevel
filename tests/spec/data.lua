@@ -291,7 +291,9 @@ local function checkSyncProgress()
         { questId = 30, kind = "item", detail = "1/4 Wolf Meat", progress = { cur = 1, max = 4 } },
     }
     changed, finished, completed = sync(both)
-    check("only the finished objective turns green", finished and completed and completed[1] and not completed[2])
+    check("only the finished objective blinks green", finished and changed and changed[1] and not changed[2]
+        and both[1].objectiveDone and not both[2].objectiveDone)
+    check("a partial objective finish does not slide the card", not (completed and completed[1]) and not (completed and completed[2]))
     check("the open objective keeps its count", both[1].detail == "6/6 Boar Meat" and both[2].progress.cur == 1 and both[2].detail == "1/4 Wolf Meat")
     check("both cards learn the full quest log", both[1].questObjectives and #both[1].questObjectives == 2
         and both[1].questObjectives[1].detail == "6/6 Boar Meat"
@@ -363,8 +365,8 @@ local function checkSyncProgress()
         and wolves[1].questObjectives[2].detail == "6/8 Rabid Dire Wolf"
         and wolves[1].detail == "12/12 Starving Dire Wolf"
         and wolves[1].progress.cur == 12)
-    check("finishing one wolves objective turns that line done", finished and completed and completed[1]
-        and wolves[1].objectiveDone)
+    check("finishing one wolves objective marks that step done", finished and wolves[1].objectiveDone)
+    check("finishing one wolves objective does not slide the card", not (completed and completed[1]))
 
     -- Raptor Mastery: tracker Ready for turn-in while GetQuestObjectives is
     -- still one short and finished=false. Pane must flip without a full score.
