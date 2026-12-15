@@ -504,6 +504,88 @@ check("a Ready fly needs the destination roost learned",
 check("Stormwind to Sentinel Hill takes 1:18",
     flyWestfall and flyWestfall.seconds == 78 and flyWestfall.clock == "01:18")
 
+-- Class / profession guide steps only stamp map/x/y. Suggest and Hop used to
+-- mix catalog Era roost wx with Forever client pins from GetWorldPosFromMapPos,
+-- so long hops never cleared SAVINGS_YARDS. Walk both pins through Travel.
+do
+    local previousMap = C_Map
+    local previousVector = CreateVector2D
+    local previousTravel = JustLevelTravel and JustLevelTravel.Reset
+    local foreverShift = 5000
+    local roostWorld = {
+        [1453] = { wx = -8840.6, wy = 489.7 },
+        [1436] = { wx = -10628.9, wy = 1036.7 },
+        [1433] = { wx = -9429.1, wy = -2231.4 },
+        [1446] = { wx = -7224.0, wy = -3734.6 },
+    }
+    CreateVector2D = function(x, y)
+        return { x = x, y = y }
+    end
+    C_Map = {
+        GetWorldPosFromMapPos = function(map)
+            local roost = roostWorld[map]
+            if not roost then
+                return 0, { x = 0, y = 0 }
+            end
+            return 0, { x = roost.wx + foreverShift, y = roost.wy + foreverShift }
+        end,
+    }
+    if previousTravel then
+        JustLevelTravel.Reset()
+    end
+    local classStep = {
+        map = 1436, x = 0.685, y = 0.701, title = "Agent Kearnen", kind = "turnin",
+    }
+    local classSuggest = JustLevelFlights.Suggest(stormwindOpen, { classStep })
+    check("a class chain map pin still suggests the flight for a long hop",
+        classSuggest and classSuggest.id == 4 and classSuggest.title == "Agent Kearnen")
+    local atForeverStormwind = {
+        map = 1453, continent = 0, x = 0.663, y = 0.627,
+        wx = -8840.6 + foreverShift, wy = 489.7 + foreverShift,
+    }
+    local classHop = JustLevelFlights.Hop(atForeverStormwind, { classStep }, knownRoosts, "Alliance", "ROGUE")
+    check("a class chain Ready fly covers a large distance",
+        classHop and classHop.title == "Fly to Sentinel Hill" and classHop.destId == 4)
+    -- Same continent as Stormwind: Booty Bay artisan smith (not Kalimdor Tanaris).
+    local professionStep = {
+        map = 1434, x = 0.289, y = 0.754, title = "Blacksmithing 225 - 300", kind = "train",
+        profession = "Blacksmithing", npcName = "Brikk Keencraft",
+    }
+    local knownBooty = { ids = { [2] = true, [4] = true, [5] = true, [19] = true }, names = {} }
+    roostWorld[1434] = { wx = -14473.0, wy = 464.1 }
+    if previousTravel then
+        JustLevelTravel.Reset()
+    end
+    local professionHop = JustLevelFlights.Hop(
+        atForeverStormwind, { professionStep }, knownBooty, "Alliance", "WARRIOR"
+    )
+    check("a profession guide Ready fly covers a large distance",
+        professionHop and professionHop.title == "Fly to Booty Bay" and professionHop.destId == 19)
+    local classChain = JustLevelGuides.ClassChain("class-2609-all", {
+        class = "ROGUE", faction = "Alliance", race = "Human",
+    }, {}, { [2360] = true }, {})
+    local westfallClass
+    for i = 1, #classChain do
+        local step = classChain[i]
+        if step and step.map == 1436 and step.kind == "turnin" then
+            westfallClass = step
+            break
+        end
+    end
+    check("the Touch of Zanzil chain still has a Westfall turn-in pin",
+        westfallClass and type(westfallClass.x) == "number" and westfallClass.wx == nil)
+    local chainHop = JustLevelFlights.Hop(
+        atForeverStormwind, { westfallClass }, knownRoosts, "Alliance", "ROGUE"
+    )
+    check("a real class chain step gets a Ready fly for the long hop",
+        chainHop and chainHop.destId == 4 and chainHop.title == "Fly to Sentinel Hill")
+    C_Map = previousMap
+    CreateVector2D = previousVector
+    if previousTravel then
+        JustLevelTravel.Reset()
+    end
+end
+
 -- Stale known bits must not become Ready fly-tos: an open taxi map that
 -- lists a roost as DISTANT refuses it even when the character cache is wrong.
 JustLevelFlights.ForgetMapHydration()
