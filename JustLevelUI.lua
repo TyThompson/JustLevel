@@ -10004,7 +10004,7 @@ do
         local timing = placeCheck(debugLabel, "Recalculation timing", "debug", -4, CHECK_NUDGE, true)
         local timingHint = hintUnder(timing, "Each score prints its name and the worst time for each section (checking pickups, routing, and so on). Click [copy] for the route and the timing. /jl debug copy opens the latest report after that line scrolls away. With this on, right-click a route suggestion and choose Debug for a quest-log and route dump. Off until you turn it on here. /jl debug toggles the same switch.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
         local tracing = placeCheck(timingHint, "Trace session", "trace", -8, CHECK_NUDGE, true)
-        hintUnder(tracing, "Quiet performance Trace while you play: frame overruns, phases, and hot helper counters. No chat spam. /jl trace copy opens the dump. Logout writes a separate JustLevelTrace.lua (not your settings file) — safe to delete anytime. /jl trace clear empties it. /jl trace toggles the same switch.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
+        hintUnder(tracing, "Quiet performance Trace while you play: frame overruns, phases, and hot helper counters. No chat spam. /jl trace copy opens the dump; /reload writes JustLevelTrace.lua for the optional local watcher (not your settings file) — safe to delete anytime. /jl trace clear empties it. /jl trace toggles the same switch.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
     end
 
     function JustLevelUI.BuildOptions()
