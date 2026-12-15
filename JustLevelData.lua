@@ -44,6 +44,18 @@ function JustLevelData.DungeonFinished(id)
     return type(id) == "string" and finishedDungeons[id] and true or false
 end
 
+-- A scan can finish with missing pins while a cold spawn is queued. Drop
+-- those derived results together, not the raw tables or warm travel caches.
+local function clearSpawnResults()
+    guideCache = {}
+    guideCacheCount = 0
+    giverCache = {}
+    dropCache = {}
+    workCache = {}
+    claimMemo = {}
+    pickupCache = {}
+end
+
 function JustLevelData.Invalidate()
     -- The standing spot stays. Forgetting it here made the next pin flicker
     -- look like a walk, and that walk started another score.
@@ -51,17 +63,11 @@ function JustLevelData.Invalidate()
         JustLevelTravel.Reset()
     end
     guideGeneration = guideGeneration + 1
-    guideCache = {}
-    guideCacheCount = 0
+    clearSpawnResults()
     parentCache = {}
     routeJob = nil
     areaToUiCache = nil
     parentZoneCache = nil
-    giverCache = {}
-    dropCache = {}
-    workCache = {}
-    claimMemo = {}
-    pickupCache = {}
     -- uiMap / full-world spawn expansions stay valid for the session. Clearing
     -- them on every rescore made checking pickups decode the same giver lists
     -- again after each quest log change. Local-prefer pins are cheap to redo
@@ -793,7 +799,7 @@ local function placesFromSpawns(spawns, onStep, preferMaps)
     return list
 end
 
-local function areaIsDungeon(areaId)
+local function areaIsDungeon(areaId, onColdRead)
     local zone = Zone()
     if not areaId or not zone or not zone.IsDungeonZone then
         return false
@@ -810,6 +816,9 @@ local function areaIsDungeon(areaId)
     local ok, result = pcall(zone.IsDungeonZone, areaId)
     local inside = ok and result and true or false
     memo[areaId] = inside
+    if onColdRead then
+        onColdRead()
+    end
     return inside
 end
 
@@ -851,7 +860,6 @@ function JustLevelData.QueueSpawnPrefetch(kind, id)
     end
     q.seen[key] = true
     q.order[#q.order + 1] = { kind = kind, id = id }
-    q.dirty = true
 end
 
 function JustLevelData.SpawnPrefetchPending()
@@ -886,13 +894,17 @@ function JustLevelData.PrefetchDrain(limit)
     while n < limit and #q.order > 0 do
         local item = table.remove(q.order, 1)
         if type(item) == "table" then
-            JustLevelData.RawSpawns(item.kind, item.id, nil, true)
+            local raw = JustLevelData.RawSpawns(item.kind, item.id, nil, true)
+            if type(raw) == "table" and next(raw) then
+                q.dirty = true
+            end
             n = n + 1
         end
     end
     if #q.order == 0 then
         q.seen = {}
         if q.dirty then
+            clearSpawnResults()
             q.dirty = false
             q.needsRefresh = true
         end
@@ -1076,37 +1088,27 @@ end
 -- before ClosestPlace ran. Rank same-map outdoor pins first and return; only
 -- build the zone-line / world pools when no local outdoor pin exists.
 local function choosePlace(places, origin, onStep)
-    places = places or {}
+    if not places or #places == 0 then
+        return nil, false
+    end
     local originMap = origin and origin.map
-    local near = originMap and JustLevelFilter.MapLine and JustLevelFilter.MapLine(originMap) or nil
-    -- Note before the filter walk so dumps blame ClosestPlace for placement
-    -- work, and SLICE_CLOSEST_CAP can yield before a cached world list when
-    -- the slice already spent the budget on earlier steps.
-    if type(onStep) == "function" then
-        onStep()
-    end
-    JustLevelFilter.NoteTickWork("closest", 1)
-    if type(onStep) == "function" then
-        onStep()
-    end
-
     local function noteClosest()
         JustLevelFilter.NoteTickWork("closest", 1)
         if type(onStep) == "function" then
             onStep()
         end
     end
+    if type(onStep) == "function" then
+        onStep()
+    end
+    noteClosest()
 
     -- Same-map outdoor win: score by map fractions first (cheap), and only
     -- IsDungeonZone a pin when it would beat the current best. Desolace
     -- Karnitol Trace (1.1.28) still paid ClosestPlace×1 at 4–18 ms under
-    -- placing pickups while dungeon-checking every coastal pin; contenders
-    -- are a small fraction of a dense spawn list.
+    -- placing pickups. Check time on every pin, but only spend another
+    -- closest cap on a cold zone read, not arithmetic or a memo hit.
     local sameBest, sameBestScore
-    local candLeft = JustLevelFilter.CLOSEST_CANDIDATES_CAP
-    if type(candLeft) ~= "number" or candLeft < 1 then
-        candLeft = 1
-    end
     if originMap and type(origin) == "table" and type(origin.x) == "number" then
         for i = 1, #places do
             if type(onStep) == "function" then
@@ -1122,23 +1124,8 @@ local function choosePlace(places, origin, onStep)
                 else
                     score = 1000000 + i
                 end
-                if not sameBest or score < sameBestScore then
-                    if not areaIsDungeon(place.areaId) then
-                        sameBest, sameBestScore = place, score
-                    end
-                    -- Contender path paid IsDungeonZone — re-note so
-                    -- ResetSliceLoad cannot let another cold zone check ride
-                    -- this resume (SLICE_CLOSEST_CAP is 1).
-                    noteClosest()
-                else
-                    candLeft = candLeft - 1
-                    if candLeft <= 0 then
-                        noteClosest()
-                        candLeft = JustLevelFilter.CLOSEST_CANDIDATES_CAP
-                        if type(candLeft) ~= "number" or candLeft < 1 then
-                            candLeft = 1
-                        end
-                    end
+                if (not sameBest or score < sameBestScore) and not areaIsDungeon(place.areaId, noteClosest) then
+                    sameBest, sameBestScore = place, score
                 end
             end
         end
@@ -1147,11 +1134,12 @@ local function choosePlace(places, origin, onStep)
         end
     end
 
+    local near = originMap and JustLevelFilter.MapLine and JustLevelFilter.MapLine(originMap) or nil
     local outdoor = {}
     local sameMap = {}
     local parentPool = {}
     local far = {}
-    candLeft = JustLevelFilter.CLOSEST_CANDIDATES_CAP
+    local candLeft = JustLevelFilter.CLOSEST_CANDIDATES_CAP
     if type(candLeft) ~= "number" or candLeft < 1 then
         candLeft = 1
     end
@@ -5032,9 +5020,8 @@ end
 
 -- The best path fills its travel matrix a few cells at a time. The quest scan
 -- stays on the job so the next frame only measures more world-yard hops.
--- `shareStarted` is this resume's scan clock when the quest scan just finished
--- with time left; matrix fills share that budget instead of taking a fresh 4 ms.
-local function continueBest(job, shareStarted)
+-- `sliceStarted` includes setup and any scan work on this frame.
+local function continueBest(job, sliceStarted)
     -- A new travel function every slice forgot every pair it had already
     -- priced. Weaving the quests in town then searched flights again from
     -- scratch while the player was standing still.
@@ -5046,20 +5033,7 @@ local function continueBest(job, shareStarted)
     if job.solver then
         job.solver.travel = travel
     end
-    local budget, clock, sliceStarted
-    if type(debugprofilestop) == "function" and C_Timer and C_Timer.After then
-        budget = JustLevelFilter.FRAME_BUDGET_MS
-        clock = debugprofilestop
-        if type(shareStarted) == "number" then
-            sliceStarted = shareStarted
-        elseif type(job.started) == "number" and job.clock == clock and type(job.budget) == "number" then
-            -- Mid-scan handoff on this resume already stamped job.started.
-            sliceStarted = job.started
-            budget = job.budget
-        else
-            sliceStarted = clock()
-        end
-    end
+    local budget, clock = job.budget, job.clock
     local path, _, done = JustLevelFilter.StepBestPath(job.solver, budget, clock, sliceStarted)
     local ordered = path or {}
     local function sliceSpent()
@@ -5294,27 +5268,27 @@ end
 
 -- Resume a queued route calculation. One slice of the quest scan, then the
 -- beam. A slice that already used the frame budget does not start the beam.
-local function continueRoute(job)
+local function continueRoute(job, sliceAt)
     if type(job) ~= "table" then
         return {}, nil
     end
-    local shareStarted
+    local budget, clock
+    if type(debugprofilestop) == "function" and C_Timer and C_Timer.After then
+        budget = JustLevelFilter.SLICE_BUDGET_MS
+        clock = debugprofilestop
+    end
+    local shareStarted = clock and (sliceAt or clock()) or nil
+    job.budget = budget
+    job.clock = clock
+    job.started = shareStarted
+    if JustLevelFilter.ResetSliceLoad then
+        JustLevelFilter.ResetSliceLoad()
+    end
     if job.phase == "scan" and type(job.co) == "thread" then
         if coroutine.status(job.co) == "dead" then
             routeJob = nil
             JustLevelData.RememberDebug(job, true)
             return finishGuide(job.cacheKey, {}, metaFor(job.guide, nil, "No quests in this level range.", job.playerLevel))
-        end
-        local budget, clock
-        if type(debugprofilestop) == "function" and C_Timer and C_Timer.After then
-            budget = JustLevelFilter.FRAME_BUDGET_MS
-            clock = debugprofilestop
-        end
-        job.budget = budget
-        job.clock = clock
-        job.started = type(clock) == "function" and clock() or nil
-        if JustLevelFilter.ResetSliceLoad then
-            JustLevelFilter.ResetSliceLoad()
         end
         -- Only defer cold Questie decodes on clocked resumes (live client).
         JustLevelData.coldSpawnDeferActive = type(job.started) == "number"
@@ -5337,20 +5311,13 @@ local function continueRoute(job)
             JustLevelData.RememberDebug(job, false)
             return scanPreview(job)
         end
-        if type(job.started) == "number" and type(clock) == "function" and type(budget) == "number" then
+        -- Matrix shares the same slice clock. Don't start it on a spent frame.
+        if type(shareStarted) == "number" then
             local now = clock()
-            if type(now) == "number" and (now - job.started) >= budget then
+            if type(now) == "number" and (now - shareStarted) >= budget then
                 JustLevelData.RememberDebug(job, false)
                 return scanPreview(job)
             end
-            -- Scan finished under budget. Matrix shares the same slice clock.
-            shareStarted = job.started
-        end
-    else
-        -- A later matrix/search resume gets its own 4 ms, not a stale scan stamp.
-        job.started = nil
-        if JustLevelFilter.ResetSliceLoad then
-            JustLevelFilter.ResetSliceLoad()
         end
     end
     return continueBest(job, shareStarted)
@@ -5623,7 +5590,7 @@ function JustLevelData.PatchLog(steps, settings)
     return current, pending
 end
 
-function JustLevelData.Build(settings)
+function JustLevelData.Build(settings, sliceAt)
     settings = settings or {}
     local playerLevel = 1
     if UnitLevel then
@@ -5634,10 +5601,6 @@ function JustLevelData.Build(settings)
     end
     settings.playerLevel = playerLevel
     local faction = UnitFactionGroup and UnitFactionGroup("player") or "Alliance"
-    local player = JustLevelGuides.Player()
-    if not player.faction then
-        player.faction = faction
-    end
     local guide = settings.guide or JustLevelGuides.DYNAMIC
     if JustLevelGuides.Canonical then
         guide = JustLevelGuides.Canonical(guide)
@@ -5663,13 +5626,13 @@ function JustLevelData.Build(settings)
         end
     end
     local cacheKey, identity = guideCacheKey(settings, guide, spot, faction, skillStamp)
-    local heldStamp = "|i:" .. JustLevelData.HeldStarterStamp()
+    local heldStamp = "|i:" .. (settings.heldStamp or JustLevelData.HeldStarterStamp())
     cacheKey = cacheKey .. heldStamp
     identity = identity .. heldStamp
     -- A score already running keeps going when only the pin changed. Standing
     -- in the keep jitters that pin. Quest and setting changes use another identity.
     if routeJob and routeJob.identity == identity then
-        return continueRoute(routeJob)
+        return continueRoute(routeJob, sliceAt)
     end
     routeJob = nil
     local cachedSteps, cachedMeta = loadGuide(cacheKey)
@@ -5720,6 +5683,10 @@ function JustLevelData.Build(settings)
         return finishGuide(cacheKey, chainGuide(guide, faction, playerLevel, settings.skip))
     end
 
+    local player = JustLevelGuides.Player()
+    if not player.faction then
+        player.faction = faction
+    end
     if questGuide then
         return finishGuide(cacheKey, classGuideSteps(questGuide, player, playerLevel, settings.skip))
     end
@@ -5771,7 +5738,7 @@ function JustLevelData.Build(settings)
             job.builtMeta = meta
             job.phase = "dungeon-done"
         end)
-        return continueRoute(job)
+        return continueRoute(job, sliceAt)
     end
     -- The quest scan is one queued calculation. It yields when the frame
     -- budget is spent, and the next Build call resumes it. A newer score
@@ -6430,5 +6397,5 @@ function JustLevelData.Build(settings)
     job.class = player.class
     job.phase = "score"
     end)
-    return continueRoute(job)
+    return continueRoute(job, sliceAt)
 end

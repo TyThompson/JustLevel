@@ -1239,20 +1239,12 @@ local function rememberGuide(steps, meta)
     savedMeta.routing = nil
     savedMeta.scanning = nil
     savedMeta.scanNote = nil
-    local saved = {
+    -- Tab switches only need the in-memory view. PLAYER_LOGOUT already
+    -- serializes all views, including every spawn on every step.
+    guideView[meta.guide] = {
         steps = copyStepList(steps),
         meta = savedMeta,
     }
-    guideView[meta.guide] = saved
-    if JustLevelDB and JustLevelGuides.StoreSessionView then
-        JustLevelGuides.StoreSessionView(
-            JustLevelDB,
-            meta.guide,
-            saved.steps,
-            saved.meta,
-            sessionVersion()
-        )
-    end
 end
 
 -- Drop the in-memory presentation map. The character's SavedVariables keep
@@ -1528,8 +1520,7 @@ local function continueRebuild()
     end)
 end
 
--- The search stops on its own 4 ms clock. This only asks whether the publish
--- that runs after that score returns has used the rest of the same frame.
+-- The search and publish share the frame that started in Rebuild.
 local function publishOver(job)
     if type(job.sliceAt) ~= "number" then
         return false
@@ -1538,8 +1529,7 @@ local function publishOver(job)
         return false
     end
     local now = nowMs()
-    local budget = JustLevelFilter.FRAME_BUDGET_MS or 4
-    return type(now) == "number" and (now - job.sliceAt) >= budget
+    return type(now) == "number" and (now - job.sliceAt) >= JustLevelFilter.SLICE_BUDGET_MS
 end
 
 local publishSerial = 0
@@ -1720,6 +1710,7 @@ function JustLevel.Rebuild()
     if started and JustLevelFilter.BeginTickWork then
         JustLevelFilter.BeginTickWork()
     end
+    local resuming = recalcSame and JustLevel.meta and JustLevel.meta.guide == JustLevelDB.guide
     local label = recalcLabel()
     if not JustLevelDB.guide then
         JustLevel.steps = {}
@@ -1738,10 +1729,17 @@ function JustLevel.Rebuild()
     end
     -- This slice is the queued score. A quest change during it sets the flag again.
     scoreQueued = false
-    -- Keep the list on screen before this slice replaces it. Coming back to
-    -- Leveling uses that copy instead of the dungeon or profession guide.
-    rememberGuide(JustLevel.steps, JustLevel.meta)
-    local steps, meta = JustLevelData.Build(routeSettings())
+    -- A continuation holds the same list. Don't prune and copy it or walk
+    -- every bag slot again for each pin. BAG_UPDATE can arrive mid-scan.
+    if not resuming then
+        rememberGuide(JustLevel.steps, JustLevel.meta)
+    end
+    if not resuming or bagFlushArmed then
+        bagStamp = JustLevelData.HeldStarterStamp()
+    end
+    local settings = routeSettings()
+    settings.heldStamp = bagStamp
+    local steps, meta = JustLevelData.Build(settings, sliceAt)
     if meta and meta.scoredFar then
         scoreFarPending = false
     end
@@ -1790,10 +1788,9 @@ function JustLevel.Rebuild()
         -- The scan slice already spent the frame under its note (Otter 1.0.42
         -- billed arrow aim and bag starters to "reading the quest log"). Skip
         -- both when this Rebuild is already over budget; the next tick can aim.
-        local budget = JustLevelFilter.FRAME_BUDGET_MS or 4
-        local overBudget = type(sliceAt) == "number"
-            and type(nowMs()) == "number"
-            and (nowMs() - sliceAt) >= budget
+        local now = nowMs()
+        local overBudget = type(sliceAt) == "number" and type(now) == "number"
+            and (now - sliceAt) >= JustLevelFilter.SLICE_BUDGET_MS
         if not overBudget and not unchanged and JustLevelArrow and JustLevelArrow.Refresh then
             JustLevelArrow.Refresh()
         end
@@ -1804,8 +1801,7 @@ function JustLevel.Rebuild()
         scheduleSpawnPrefetch()
         return
     end
-    -- The beam and the pickup weave already stopped at 4 ms. What is left is
-    -- the publish: camps, every row, the pathing handoff, and the arrow.
+    -- Publish camps, every row, the pathing handoff, and the arrow.
     local phase = "show"
     local index
     if type(steps) == "table" and meta and meta.guide == JustLevelGuides.DYNAMIC then

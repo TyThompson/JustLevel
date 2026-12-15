@@ -1085,3 +1085,114 @@ local function checkPublishYield()
         and refreshBody:find("aimAccum = POLL", 1, true) == nil)
 end
 checkPublishYield()
+
+-- Exercise the timer -> Rebuild -> Trace path, including the work done
+-- outside the coroutine. Isolate the event handlers and per-character cache.
+local function checkRebuildTrace()
+    local queue, onEvent = {}
+    local ms, bags, decodes, paints = 0, 0, 0, 0
+    local pins = {}
+    for i = 1, 64 do
+        pins[i] = { 51 + (64 - i) / 10, 50 }
+    end
+    local zone = {
+        GetUiMapIdByAreaId = function() return 1443 end,
+        IsDungeonZone = function(area)
+            ms = ms + 2.1
+            return area == 2
+        end,
+    }
+    local env = setmetatable({
+        JustLevel = {}, JustLevelData = {}, JustLevelFilter = {}, JustLevelGuides = {},
+        JustLevelDB = { guide = "dynamic", trace = true }, JustLevelTraceDB = {},
+        JustLevelFlights = false, JustLevelArrow = false, JustLevelTravel = false,
+        JustLevelProfessions = { Audit = function() end },
+        JustLevelPath = {
+            Normalize = function() return "builtin" end, OnCleared = function() end,
+            Ready = function() return true end, MissingText = function() return "" end,
+        },
+        JustLevelUI = { Show = function(steps, meta)
+            if meta.routing and not steps[1] then paints = paints + 1 end
+        end },
+        SlashCmdList = {},
+        CreateFrame = function()
+            return { RegisterEvent = function() end, SetScript = function(_, _, f) onEvent = f end }
+        end,
+        C_Timer = { After = function(_, f) queue[#queue + 1] = f end },
+        debugprofilestop = function() return ms end,
+        UnitLevel = function() return 36 end,
+        C_Container = {
+            GetContainerNumSlots = function(bag) return bag == 0 and 1 or 0 end,
+            GetContainerItemID = function()
+                bags = bags + 1
+                if bags == 1 then ms = ms + 3.6 end
+                return 123
+            end,
+        },
+        C_QuestLog = {
+            GetNumQuestLogEntries = function() return 1 end,
+            GetInfo = function() return { questID = 99001, title = "Turn in", isComplete = true } end,
+            IsQuestFlaggedCompleted = function() return false end,
+        },
+        Questie = false, GetLibQuestieDB = false,
+        QuestieLoader = { ImportModule = function() return zone end },
+        LibQuestieDB = {
+            Quest = {
+                questLevel = function() ms = ms + 0.6; return 36 end,
+                finishedBy = function() return { { 11, 12 } } end,
+            },
+            Npc = { spawns = function(id)
+                decodes = decodes + 1
+                if id == 11 then return { [1] = pins } end
+                return { [2] = { { 50, 50 } } }
+            end },
+        },
+    }, { __index = _G })
+    env._G = env
+    local ns = {}
+    for _, file in ipairs({ "JustLevelFilter.lua", "JustLevelGuides.lua", "JustLevelData.lua", "JustLevel.lua" }) do
+        local chunk = assert(loadfile(file, "t", env))
+        if setfenv then setfenv(chunk, env) end
+        chunk("JustLevel", ns)
+    end
+    local filter, guides = env.JustLevelFilter, env.JustLevelGuides
+    filter.PlayerSpot = function() return { map = 1443, x = 0.5, y = 0.5 } end
+    guides.UseCharacterGuides(env.JustLevelDB, "Runner")
+    local function drain()
+        for i = 1, 256 do
+            if not queue[1] then return end
+            table.remove(queue, 1)()
+        end
+        error("route did not finish")
+    end
+    env.JustLevel.Rebuild()
+    drain()
+    local score, parts = filter.Fitness.Score(filter.traceLive)
+    local step = env.JustLevel.steps[1]
+    check("timed rebuild includes bag setup and separates cold zone reads",
+        parts.samples > 1 and parts.worstMs >= 3.6 and score == 0)
+    check("prefetch replaces the unpinned route with the nearest outdoor pin and all alternatives",
+        decodes == 2 and step and step.map == 1443 and step.x == 0.51
+        and #step.places == #pins + 1 and not env.JustLevel.meta.routing)
+    check("cached same-map pins do not cost a frame, bag walk or repaint each",
+        parts.samples < #pins and bags == 2 and paints == 1)
+    check("scoring does not serialize the displayed guide on each slice",
+        env.JustLevelDB.characters.Runner.sessionCache == nil)
+
+    env.JustLevelData.DropBuiltGuides()
+    env.JustLevel.Rebuild()
+    env.C_Container.GetContainerItemID = function() return 456 end
+    env.LibQuestieDB.Item = { startQuest = function(id) if id == 456 then return 99002 end end }
+    onEvent(nil, "BAG_UPDATE")
+    drain()
+    local first = env.JustLevel.steps[1]
+    check("a bag update during a timed scan still adds the new starter",
+        first and first.activateItem and first.item.id == 456 and first.questId == 99002)
+
+    onEvent(nil, "PLAYER_LOGOUT")
+    local saved = guides.RestoreSessionViews(env.JustLevelDB, "dev").dynamic
+    local last = saved and saved.steps[#saved.steps]
+    check("logout still saves the complete guide for warm load",
+        last and last.x == 0.51 and #last.places == #pins + 1)
+end
+checkRebuildTrace()
