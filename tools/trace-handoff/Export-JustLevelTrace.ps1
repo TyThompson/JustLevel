@@ -312,6 +312,10 @@ if (-not $SavedVariablesPath) {
         $SavedVariablesPath = Get-DefaultSvPath
     }
 }
+# Catch truncated / mis-bound paths (e.g. unquoted spaces via Start-Process).
+if ($SavedVariablesPath -notmatch '(?i)(?:^|[/\\])JustLevelTrace\.lua$') {
+    throw "SavedVariablesPath must end with JustLevelTrace.lua (got: $SavedVariablesPath). If the path has spaces, quote -SavedVariablesPath."
+}
 if (-not $OutDir) {
     if ($env:JL_TRACE_OUT) {
         $OutDir = $env:JL_TRACE_OUT
