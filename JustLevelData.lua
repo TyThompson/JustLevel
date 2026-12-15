@@ -990,7 +990,7 @@ local function choosePlace(places, origin, onStep)
     local sameBest, sameBestScore
     local candLeft = JustLevelFilter.CLOSEST_CANDIDATES_CAP
     if type(candLeft) ~= "number" or candLeft < 1 then
-        candLeft = 8
+        candLeft = 4
     end
     if originMap and type(origin) == "table" and type(origin.x) == "number" then
         for i = 1, #places do
@@ -1019,7 +1019,7 @@ local function choosePlace(places, origin, onStep)
                         end
                         candLeft = JustLevelFilter.CLOSEST_CANDIDATES_CAP
                         if type(candLeft) ~= "number" or candLeft < 1 then
-                            candLeft = 8
+                            candLeft = 4
                         end
                     end
                 end
@@ -2093,18 +2093,34 @@ local function itemSource(itemId, onStep, origin)
     end
     local item = dbItem()
     local drops = item and call(item.npcDrops, itemId)
+    -- Targets keep the full drop list. GPS only expands a few NPCs — Hungry!
+    -- (Bramble 1.1.18) still paid rawSpawns×1 / ClosestPlace×1 overruns while
+    -- decoding six drop tables under "reading the quest log".
     local ids = collectDropNpcIds(drops, 6)
     if #ids > 0 then
-        return npcPlaces(ids, onStep, origin), targetsFrom(ids)
+        local placeIds = {}
+        local placeCap = 4
+        for i = 1, #ids do
+            if #placeIds >= placeCap then
+                break
+            end
+            placeIds[#placeIds + 1] = ids[i]
+        end
+        return npcPlaces(placeIds, onStep, origin), targetsFrom(ids)
     end
     local objects = item and call(item.objectDrops, itemId)
     local places = {}
     if type(objects) == "table" then
+        local objectCount = 0
         for _, id in ipairs(objects) do
             if type(id) == "number" and id > 0 then
                 local found = JustLevelData.SpawnsFor("object", id, onStep, origin)
                 for j = 1, #found do
                     places[#places + 1] = found[j]
+                end
+                objectCount = objectCount + 1
+                if objectCount >= 4 then
+                    break
                 end
             end
             if type(onStep) == "function" then

@@ -163,7 +163,9 @@ JustLevelFilter.CLOSEST_YARDS_CAP = 2
 -- Flint 1.0.71 still hit 17.7 ms with ClosestPlace×1 on WANTED: Baron
 -- Longshore after #256; keep batches small so a long same-map pool cannot
 -- own the frame after ResetSliceLoad.
-JustLevelFilter.CLOSEST_CANDIDATES_CAP = 8
+-- Bramble 1.1.18 Hungry! Trace still finished ClosestPlace×1 at 7–25 ms with
+-- batches of 8; four candidates re-note sooner so the slice cap can yield.
+JustLevelFilter.CLOSEST_CANDIDATES_CAP = 4
 
 -- The spawn closest to the character. World yards win, including a spawn on
 -- another map. A pin the client cannot place falls back to this map, then to
@@ -195,7 +197,7 @@ function JustLevelFilter.ClosestPlace(list, origin, onStep)
     end
     local candLeft = JustLevelFilter.CLOSEST_CANDIDATES_CAP
     if type(candLeft) ~= "number" or candLeft < 1 then
-        candLeft = 8
+        candLeft = 4
     end
     for i = 1, #list do
         if type(onStep) == "function" then
@@ -236,7 +238,7 @@ function JustLevelFilter.ClosestPlace(list, origin, onStep)
                 end
                 candLeft = JustLevelFilter.CLOSEST_CANDIDATES_CAP
                 if type(candLeft) ~= "number" or candLeft < 1 then
-                    candLeft = 8
+                    candLeft = 4
                 end
             end
         end
@@ -3828,7 +3830,10 @@ JustLevelFilter.SLICE_GIVER_CAP = 1
 JustLevelFilter.SLICE_CLOSEST_CAP = 1
 JustLevelFilter.SLICE_YARDS_CAP = 2
 JustLevelFilter.SLICE_RAW_SPAWNS_CAP = 1
-JustLevelFilter.SLICE_SPAWNS_CAP = 48
+-- Bramble 1.1.18 Hungry! Trace still expanded spawns×28 beside ClosestPlace×1
+-- at 12 ms under "reading the quest log"; sixteen pins are enough to rank a
+-- camp and let SliceLoadOver end the resume before the rest of the table.
+JustLevelFilter.SLICE_SPAWNS_CAP = 16
 -- Travel-matrix cells per StepBestPath resume. Spruce 1.0.53 still spent
 -- 10.8 ms filling matrix×4 on Tirisfal→Silverpine; one cross-zone hop can
 -- burn most of the frame, so the cap is one completed cell. Mid-hop yield

@@ -714,7 +714,7 @@ local function checkPublishYield()
         and JustLevelFilter.SLICE_CLOSEST_CAP == 1
         and JustLevelFilter.SLICE_YARDS_CAP == 2
         and JustLevelFilter.SLICE_RAW_SPAWNS_CAP == 1
-        and JustLevelFilter.SLICE_SPAWNS_CAP == 48)
+        and JustLevelFilter.SLICE_SPAWNS_CAP == 16)
     check("giverStep ticks again after noting so the giver cap yields before the expand",
         dataText:find("note this expand, then tick again so a one-giver", 1, true) ~= nil
         and dataText:find("JustLevelFilter.NoteTickWork(\"giverStep\", 1)", 1, true) ~= nil)
@@ -928,7 +928,7 @@ local function checkPublishYield()
             return #order == #places + 2 and order[1] == "tick" and pick and pick.x == 0.2
         end)())
     check("closest place batches long pools so the closest cap can yield mid-call",
-        JustLevelFilter.CLOSEST_CANDIDATES_CAP == 8
+        JustLevelFilter.CLOSEST_CANDIDATES_CAP == 4
         and (function()
             local ticks = 0
             local yields = 0
@@ -1010,6 +1010,9 @@ local function checkPublishYield()
             return ticks == 2 + #places + JustLevelFilter.CLOSEST_YARDS_CAP
                 and yards == JustLevelFilter.CLOSEST_YARDS_CAP
         end)())
+    check("item source caps GPS drop-NPC expands under the quest-log note",
+        dataText:find("Targets keep the full drop list. GPS only expands a few NPCs", 1, true) ~= nil
+        and dataText:find("local placeCap = 4", 1, true) ~= nil)
     check("a finished score yields while preparing camps", mainText:find('"preparing camps"', 1, true) ~= nil)
     check("a finished score yields while showing the list", mainText:find('"showing the list"', 1, true) ~= nil)
     check("a finished score yields before the pathing handoff", mainText:find('"handing off the path"', 1, true) ~= nil)
