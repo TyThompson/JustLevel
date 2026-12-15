@@ -610,13 +610,76 @@ local function catalogNode(row)
     return nil
 end
 
+-- Map pin for a catalog roost. Catalog Era wx/wy stay off this table so
+-- Travel / yardsBetween use Forever's client world (same as stepFor).
+local function nodePlace(node)
+    if type(node) ~= "table" or not node.map then
+        return nil
+    end
+    return {
+        map = node.map,
+        x = node.x,
+        y = node.y,
+        continent = node.continent,
+    }
+end
+
+-- Guide steps often only have map/x/y (class chains, profession trainers).
+-- Prefer those fractions so Forever world matches the roost pin; stamped wx
+-- can be Era catalog yards from older callers/tests.
+local function stepPlace(step)
+    if type(step) ~= "table" then
+        return nil
+    end
+    if step.kind == "flight" then
+        local node = BY_ID[tonumber(step.flightNode)]
+        if node then
+            return nodePlace(node)
+        end
+    end
+    if type(step.map) == "number" and type(step.x) == "number" and type(step.y) == "number" then
+        return {
+            map = step.map,
+            x = step.x,
+            y = step.y,
+            continent = JustLevelFlights.ContinentOf(step.map, step.continent),
+        }
+    end
+    return step
+end
+
 local function placeOf(step)
     if type(step) ~= "table" then
         return nil
     end
     local node = step.kind == "flight" and BY_ID[tonumber(step.flightNode)]
     if node then
+        -- Map pin only; Era catalog wx mixed with Forever player spots before.
+        local pin = nodePlace(node)
+        if JustLevelTravel and JustLevelTravel.World and pin then
+            local wx, wy, instance = JustLevelTravel.World(pin)
+            if type(wx) == "number" and type(wy) == "number" then
+                return {
+                    wx = wx,
+                    wy = wy,
+                    continent = JustLevelFlights.ContinentOf(node.map, instance or node.continent),
+                    map = node.map,
+                }
+            end
+        end
         return { wx = node.wx, wy = node.wy, continent = node.continent, map = node.map }
+    end
+    local pin = stepPlace(step)
+    if JustLevelTravel and JustLevelTravel.World and pin then
+        local wx, wy, instance = JustLevelTravel.World(pin)
+        if type(wx) == "number" and type(wy) == "number" then
+            return {
+                wx = wx,
+                wy = wy,
+                continent = JustLevelFlights.ContinentOf(step.map, instance or step.continent),
+                map = step.map,
+            }
+        end
     end
     local continent = JustLevelFlights.ContinentOf(step.map, step.continent)
     local wx, wy = step.wx, step.wy
@@ -654,6 +717,53 @@ local function flightYards(from, to)
     return math.sqrt(dx * dx + dy * dy)
 end
 
+-- Walk yards from a roost to the next guide step. Uses Forever map pins
+-- (yardsBetween / Travel) so class and profession steps without stamped wx
+-- still get a Ready fly when the hop saves enough walking. Catalog Era wx
+-- on the roost table is only a fallback when Travel cannot place the pin.
+local function walkFromRoost(node, step)
+    if type(node) ~= "table" or type(step) ~= "table" then
+        return nil
+    end
+    local pin = nodePlace(node)
+    local dest = stepPlace(step)
+    if pin and dest then
+        local yards = yardsBetween(pin, dest)
+        if type(yards) == "number" then
+            return yards
+        end
+    end
+    local place = placeOf(step)
+    if not place then
+        return nil
+    end
+    return flightYards(node, place)
+end
+
+-- Walk yards from the player (or any origin pin) to a roost.
+local function walkToRoost(origin, node)
+    if type(origin) ~= "table" or type(node) ~= "table" then
+        return nil
+    end
+    local pin = nodePlace(node)
+    if pin then
+        local yards = yardsBetween(origin, pin)
+        if type(yards) == "number" then
+            return yards
+        end
+    end
+    local continent = JustLevelFlights.ContinentOf(origin.map, origin.continent)
+    if type(origin.wx) ~= "number" or type(origin.wy) ~= "number" or continent == nil then
+        return nil
+    end
+    return flightYards({
+        wx = origin.wx,
+        wy = origin.wy,
+        continent = continent,
+        map = origin.map,
+    }, node)
+end
+
 -- The reachable hop that leaves the shortest walk to the next step.
 -- Nil when this flight master is already as close, the hop is still unknown,
 -- or the savings stay under SAVINGS_YARDS. Learning the path you are standing
@@ -687,16 +797,12 @@ function JustLevelFlights.Suggest(observations, steps)
             end
         end
     end
-    if not step then
-        return nil
-    end
-    local place = placeOf(step)
-    if not place then
+    if not step or not here then
         return nil
     end
     local best, bestWalk
     for i = 1, #reachable do
-        local walk = flightYards(reachable[i].node, place)
+        local walk = walkFromRoost(reachable[i].node, step)
         if walk and (not bestWalk or walk < bestWalk) then
             best = reachable[i]
             bestWalk = walk
@@ -705,7 +811,7 @@ function JustLevelFlights.Suggest(observations, steps)
     if not best then
         return nil
     end
-    local hereWalk = flightYards(here, place)
+    local hereWalk = walkFromRoost(here, step)
     if not hereWalk or (hereWalk - bestWalk) < JustLevelFlights.SAVINGS_YARDS then
         return nil
     end
@@ -1873,7 +1979,6 @@ function JustLevelFlights.Hop(origin, steps, cache, faction, class)
     if not mapsHydrated then
         JustLevelFlights.HydrateKnown()
     end
-    local here = { wx = origin.wx, wy = origin.wy, continent = continent, map = origin.map }
     local limit = hopDepartLimit()
     local observations = {}
     local depart
@@ -1900,7 +2005,8 @@ function JustLevelFlights.Hop(origin, steps, cache, faction, class)
         if not depart then
             return nil
         end
-        local departYards = flightYards(here, depart)
+        -- Forever map pin vs player spot (not catalog Era wx on the roost).
+        local departYards = walkToRoost(origin, depart)
         if not departYards or departYards > limit then
             return nil
         end
@@ -1922,7 +2028,7 @@ function JustLevelFlights.Hop(origin, steps, cache, faction, class)
         end
         local departYards
         for i = 1, #known do
-            local yards = flightYards(here, known[i])
+            local yards = walkToRoost(origin, known[i])
             if yards and (not departYards or yards < departYards) then
                 depart = known[i]
                 departYards = yards
