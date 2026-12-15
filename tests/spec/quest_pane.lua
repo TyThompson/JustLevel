@@ -404,7 +404,8 @@ function checkHatefuryHorns()
     check("both reagents become collect steps", #typedItems == 2)
     check("the claw step names its satyrs", typedItems[1] and named(typedItems[1], "Hatefury Rogue") and named(typedItems[1], "Hatefury Trickster") and not named(typedItems[1], "Hatefury Hellcaller"))
     check("the horn step names the horn satyrs", typedItems[2] and named(typedItems[2], "Hatefury Felsworn") and named(typedItems[2], "Hatefury Hellcaller") and not named(typedItems[2], "Hatefury Rogue"))
-    check("the horn step keeps every satyr spawn", typedItems[2] and type(typedItems[2].places) == "table" and #typedItems[2].places >= 4)
+    check("the horn step keeps GPS pins for the first drop NPCs",
+        typedItems[2] and type(typedItems[2].places) == "table" and #typedItems[2].places >= 2)
 
     objectives[1458] = {
         { text = "Hatefury Claw: 0/10", numFulfilled = 0, numRequired = 10, finished = false },

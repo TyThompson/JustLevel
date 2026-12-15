@@ -164,8 +164,9 @@ JustLevelFilter.CLOSEST_YARDS_CAP = 2
 -- Longshore after #256; keep batches small so a long same-map pool cannot
 -- own the frame after ResetSliceLoad.
 -- Bramble 1.1.18 Hungry! Trace still finished ClosestPlace×1 at 7–25 ms with
--- batches of 8; four candidates re-note sooner so the slice cap can yield.
-JustLevelFilter.CLOSEST_CANDIDATES_CAP = 4
+-- batches of 8; JA-167 cut to 4. Dustwallow still billed reading-the-quest-log
+-- overruns on ClosestPlace after rawSpawns — two candidates re-note sooner.
+JustLevelFilter.CLOSEST_CANDIDATES_CAP = 2
 
 -- The spawn closest to the character. World yards win, including a spawn on
 -- another map. A pin the client cannot place falls back to this map, then to
@@ -4093,6 +4094,241 @@ end
 JustLevelFilter.TRACE_SAMPLE_KEEP = 96
 JustLevelFilter.TRACE_OVERRUN_KEEP = 48
 
+-- Frame-timing fitness for Trace sessions / agent hillclimbing. Lower score is
+-- better (less hitching). Built from existing Trace counters so dumps stay
+-- comparable across versions without external ML.
+--   score = W_RATE * (overruns/samples)*1000
+--         + W_PEAK * max(0, worstMs - budget)
+--         + W_EXCESS * (sumOverrunExcessMs / samples)
+--         + W_HOT * topHotspotOverruns
+JustLevelFilter.Fitness = JustLevelFilter.Fitness or {}
+do
+    local Fitness = JustLevelFilter.Fitness
+    Fitness.WEIGHTS = {
+        overrunRate = 1,
+        peakExcess = 1,
+        meanExcess = 1,
+        topHotspot = 2,
+    }
+
+    local function budgetMs()
+        return tonumber(JustLevelFilter.FRAME_BUDGET_MS) or 4
+    end
+
+    function Fitness.EmptyComponents()
+        return {
+            samples = 0,
+            overruns = 0,
+            overrunRate = 0,
+            worstMs = 0,
+            peakExcessMs = 0,
+            overrunExcessMs = 0,
+            meanExcessMs = 0,
+            topHotspotNote = nil,
+            topHotspotOverruns = 0,
+            budgetMs = budgetMs(),
+        }
+    end
+
+    -- Components from a live Trace session (or a flushed dest with counters +
+    -- optional hotspots/overruns tables). Missing rings still score from
+    -- sampleCount / overrunCount alone.
+    function Fitness.Components(session)
+        local out = Fitness.EmptyComponents()
+        if type(session) ~= "table" then
+            return out
+        end
+        local samples = tonumber(session.sampleCount) or 0
+        local overruns = tonumber(session.overrunCount) or 0
+        if samples < 0 then
+            samples = 0
+        end
+        if overruns < 0 then
+            overruns = 0
+        end
+        out.samples = samples
+        out.overruns = overruns
+        out.budgetMs = budgetMs()
+        if samples > 0 then
+            out.overrunRate = overruns / samples
+        end
+
+        local worst = 0
+        local excess = 0
+        local overrunRows = session.overruns
+        if type(overrunRows) == "table" then
+            for i = 1, #overrunRows do
+                local row = overrunRows[i]
+                local ms = type(row) == "table" and tonumber(row.ms) or nil
+                if ms then
+                    if ms > worst then
+                        worst = ms
+                    end
+                    if ms > out.budgetMs then
+                        excess = excess + (ms - out.budgetMs)
+                    end
+                end
+            end
+        end
+        local sampleRows = session.samples
+        if type(sampleRows) == "table" then
+            for i = 1, #sampleRows do
+                local row = sampleRows[i]
+                local ms = type(row) == "table" and tonumber(row.ms) or nil
+                if ms and ms > worst then
+                    worst = ms
+                end
+            end
+        end
+        local hotspots = JustLevelFilter.TraceHotspotList
+            and JustLevelFilter.TraceHotspotList(session)
+            or {}
+        if #hotspots == 0 and type(session.hotspots) == "table" then
+            -- Flushed tables sometimes keep a list already.
+            for i = 1, #session.hotspots do
+                local hot = session.hotspots[i]
+                if type(hot) == "table" then
+                    hotspots[#hotspots + 1] = hot
+                end
+            end
+        end
+        local hotspotExcess = 0
+        if #hotspots > 0 then
+            local top = hotspots[1]
+            out.topHotspotNote = top.note
+            out.topHotspotOverruns = tonumber(top.overruns) or 0
+            -- Prefer hotspot max when the overrun ring was trimmed.
+            for i = 1, #hotspots do
+                local hot = hotspots[i]
+                local hotMax = tonumber(hot.maxMs) or 0
+                if hotMax > worst then
+                    worst = hotMax
+                end
+                local hotOver = tonumber(hot.overruns) or 0
+                local hotCount = tonumber(hot.count) or 0
+                local hotSum = tonumber(hot.sumMs)
+                local avg = hotMax
+                if hotSum and hotCount > 0 then
+                    avg = hotSum / hotCount
+                elseif hotMax > out.budgetMs then
+                    -- Dump notes often omit sumMs; mid-estimate between budget and max.
+                    avg = (out.budgetMs + hotMax) * 0.5
+                end
+                if avg > out.budgetMs and hotOver > 0 then
+                    hotspotExcess = hotspotExcess + hotOver * (avg - out.budgetMs)
+                end
+            end
+        end
+        -- Overrun rings are capped (TRACE_OVERRUN_KEEP); prefer hotspot volume
+        -- when the ring under-represents the session (store dump scoring).
+        local ringCount = type(overrunRows) == "table" and #overrunRows or 0
+        if hotspotExcess > excess and (ringCount == 0 or ringCount < overruns) then
+            excess = hotspotExcess
+        end
+        out.worstMs = worst
+        out.peakExcessMs = worst > out.budgetMs and (worst - out.budgetMs) or 0
+        out.overrunExcessMs = excess
+        if samples > 0 then
+            out.meanExcessMs = excess / samples
+        end
+        return out
+    end
+
+    function Fitness.ScoreComponents(parts)
+        parts = type(parts) == "table" and parts or Fitness.EmptyComponents()
+        local w = Fitness.WEIGHTS
+        local score = (w.overrunRate or 1) * (tonumber(parts.overrunRate) or 0) * 1000
+            + (w.peakExcess or 1) * (tonumber(parts.peakExcessMs) or 0)
+            + (w.meanExcess or 1) * (tonumber(parts.meanExcessMs) or 0) * 10
+            + (w.topHotspot or 2) * (tonumber(parts.topHotspotOverruns) or 0)
+        return score
+    end
+
+    -- Rebuild a scorable session from Trace dump counters / hotspot rows
+    -- (Project store notes, flushed Trace text summaries, agent handoffs).
+    function Fitness.SessionFromSummary(summary)
+        summary = type(summary) == "table" and summary or {}
+        local session = {
+            sampleCount = tonumber(summary.samples) or tonumber(summary.sampleCount) or 0,
+            overrunCount = tonumber(summary.overruns) or tonumber(summary.overrunCount) or 0,
+            samples = {},
+            overruns = {},
+            hotspots = {},
+        }
+        local rows = summary.hotspots
+        if type(rows) == "table" then
+            for i = 1, #rows do
+                local hot = rows[i]
+                if type(hot) == "table" then
+                    local note = hot.note
+                    if type(note) ~= "string" or note == "" then
+                        note = "none"
+                    end
+                    session.hotspots[note] = {
+                        note = note,
+                        count = tonumber(hot.count) or 0,
+                        maxMs = tonumber(hot.maxMs) or 0,
+                        sumMs = tonumber(hot.sumMs),
+                        overruns = tonumber(hot.overruns) or 0,
+                        lastWork = hot.lastWork,
+                    }
+                end
+            end
+        end
+        return session
+    end
+
+    -- One comparable number for a Trace session. Lower = smoother frames.
+    function Fitness.Score(session)
+        local parts = Fitness.Components(session)
+        local score = Fitness.ScoreComponents(parts)
+        return score, parts
+    end
+
+    -- Negative delta means `after` is better (fewer hitches).
+    function Fitness.Delta(before, after)
+        local a = type(before) == "number" and before or select(1, Fitness.Score(before))
+        local b = type(after) == "number" and after or select(1, Fitness.Score(after))
+        return b - a
+    end
+
+    function Fitness.Format(score, parts)
+        score = tonumber(score) or 0
+        parts = type(parts) == "table" and parts or {}
+        local note = parts.topHotspotNote
+        if type(note) ~= "string" or note == "" then
+            note = "none"
+        end
+        return string.format(
+            "score %.1f | samples %d | overruns %d (%.0f%%) | worst %.1f ms | peak +%.1f ms | mean excess %.2f ms | hot %s×%d",
+            score,
+            tonumber(parts.samples) or 0,
+            tonumber(parts.overruns) or 0,
+            (tonumber(parts.overrunRate) or 0) * 100,
+            tonumber(parts.worstMs) or 0,
+            tonumber(parts.peakExcessMs) or 0,
+            tonumber(parts.meanExcessMs) or 0,
+            note,
+            tonumber(parts.topHotspotOverruns) or 0
+        )
+    end
+
+    function Fitness.DumpLines(session)
+        local score, parts = Fitness.Score(session)
+        return {
+            "Frame fitness: " .. Fitness.Format(score, parts),
+            string.format(
+                "Fitness weights: rate=%.2f peak=%.2f mean=%.2f hot=%.2f",
+                Fitness.WEIGHTS.overrunRate or 1,
+                Fitness.WEIGHTS.peakExcess or 1,
+                Fitness.WEIGHTS.meanExcess or 1,
+                Fitness.WEIGHTS.topHotspot or 2
+            ),
+            string.format("Frame budget: %.1f ms", tonumber(parts.budgetMs) or budgetMs()),
+        }, score, parts
+    end
+end
+
 function JustLevelFilter.TraceSessionNew(meta)
     meta = type(meta) == "table" and meta or {}
     return {
@@ -4299,6 +4535,12 @@ function JustLevelFilter.TraceReport(session, meta)
         "Samples: " .. tostring(tonumber(session.sampleCount) or 0),
         "Over budget: " .. tostring(tonumber(session.overrunCount) or 0),
     }
+    if JustLevelFilter.Fitness and JustLevelFilter.Fitness.DumpLines then
+        local fitnessLines = JustLevelFilter.Fitness.DumpLines(session)
+        for i = 1, #fitnessLines do
+            lines[#lines + 1] = fitnessLines[i]
+        end
+    end
     if session.startedAt ~= nil then
         lines[#lines + 1] = "Started: " .. tostring(session.startedAt)
     end
@@ -4365,6 +4607,11 @@ function JustLevelFilter.TraceFlush(session, dest, meta)
     dest.startedAt = session and session.startedAt or nil
     dest.sampleCount = session and (tonumber(session.sampleCount) or 0) or 0
     dest.overrunCount = session and (tonumber(session.overrunCount) or 0) or 0
+    if JustLevelFilter.Fitness and JustLevelFilter.Fitness.Score then
+        local score, parts = JustLevelFilter.Fitness.Score(session)
+        dest.fitnessScore = score
+        dest.fitness = parts
+    end
     dest.text = text
     return text
 end
