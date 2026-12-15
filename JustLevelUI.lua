@@ -79,6 +79,8 @@ local LAYOUT = {
     TARGET_PANE_PAD = 8,
     TARGET_TITLE_H = 22,
     TARGET_ROWS = 8,
+    -- Quest-item rows under the Targets list (Clamlette reagents, kodo hides).
+    ITEM_ROWS = 6,
     TAB_LEFT = 6,
     HEADER_BTN = 22,
     HEADER_GAP = 2,
@@ -3353,6 +3355,93 @@ local function targetButtonCanTarget(button)
     })
 end
 
+local function hideTargetItemRows()
+    local itemsTitle = targetButtons.itemsTitle
+    if itemsTitle then
+        itemsTitle:Hide()
+    end
+    local itemRows = targetButtons.items
+    if type(itemRows) ~= "table" then
+        return
+    end
+    for i = 1, #itemRows do
+        local row = itemRows[i]
+        if row then
+            row.itemId = nil
+            row:Hide()
+        end
+    end
+end
+
+-- Paint quest-item rows under Targets. Empty list hides the Items header the
+-- same way a pane with no usable target rows stays down.
+local function syncTargetItems(board)
+    if not targetPane then
+        return
+    end
+    local itemRows = targetButtons.items
+    local itemsTitle = targetButtons.itemsTitle
+    if type(itemRows) ~= "table" or not itemsTitle then
+        return
+    end
+    local list
+    if JustLevelData and JustLevelData.TargetPaneItems and JustLevelData.TargetPaneQuestIds then
+        list = JustLevelData.TargetPaneItems(JustLevelData.TargetPaneQuestIds(shown, board or campBoard))
+    end
+    if type(list) ~= "table" or #list == 0 then
+        hideTargetItemRows()
+        return
+    end
+    local limit = #itemRows
+    if #list < limit then
+        limit = #list
+    end
+    for i = 1, limit do
+        local info = list[i]
+        local row = itemRows[i]
+        local id = info and tonumber(info.id)
+        if row and id and id > 0 then
+            local path = JustLevelFilter.ItemIcon and JustLevelFilter.ItemIcon(id)
+            row.icon:SetTexture(path or "Interface\\Icons\\INV_Misc_QuestionMark")
+            row.nameText:SetText(info.name or "Quest item")
+            row.nameText:SetTextColor(chromeColor())
+            local progress = JustLevelFilter.KillProgressText({
+                cur = info.have,
+                max = info.need,
+            })
+            if progress and progress ~= "" then
+                row.countText:SetText(progress)
+                row.countText:SetTextColor(1, 1, 1)
+                row.countText:Show()
+                row.nameText:ClearAllPoints()
+                row.nameText:SetPoint("LEFT", 36, 0)
+                row.nameText:SetPoint("RIGHT", row.countText, "LEFT", -8, 0)
+            else
+                row.countText:Hide()
+                row.nameText:ClearAllPoints()
+                row.nameText:SetPoint("LEFT", 36, 0)
+                row.nameText:SetPoint("RIGHT", -8, 0)
+            end
+            row.itemId = id
+            local rr, rg, rb = JustLevelUI.ThemeRowWash(themeKey(), false)
+            paint(row, rr, rg, rb, 1)
+            row:Show()
+        elseif row then
+            row.itemId = nil
+            row:Hide()
+        end
+    end
+    for i = limit + 1, #itemRows do
+        local row = itemRows[i]
+        if row then
+            row.itemId = nil
+            row:Hide()
+        end
+    end
+    itemsTitle:SetTextColor(chromeColor())
+    itemsTitle:Show()
+end
+
 local function layoutTargets()
     if not targetPane then
         return
@@ -3381,6 +3470,35 @@ local function layoutTargets()
             end
             anchorY = anchorY - (button:GetHeight() or 36) - 4
         end
+    end
+    local itemsTitle = targetButtons.itemsTitle
+    local itemRows = targetButtons.items
+    local anyItem = false
+    if type(itemRows) == "table" then
+        for i = 1, #itemRows do
+            if itemRows[i] and itemRows[i]:IsShown() then
+                anyItem = true
+                break
+            end
+        end
+    end
+    if anyItem and itemsTitle then
+        itemsTitle:ClearAllPoints()
+        itemsTitle:SetPoint("TOPLEFT", targetPane, "TOPLEFT", LAYOUT.TARGET_PANE_PAD, anchorY)
+        itemsTitle:SetPoint("TOPRIGHT", targetPane, "TOPRIGHT", -LAYOUT.TARGET_PANE_PAD, anchorY)
+        itemsTitle:Show()
+        anchorY = anchorY - LAYOUT.TARGET_TITLE_H - 2
+        for i = 1, #itemRows do
+            local row = itemRows[i]
+            if row and row:IsShown() then
+                row:ClearAllPoints()
+                row:SetPoint("TOPLEFT", targetPane, "TOPLEFT", LAYOUT.TARGET_PANE_PAD, anchorY)
+                row:SetPoint("TOPRIGHT", targetPane, "TOPRIGHT", -LAYOUT.TARGET_PANE_PAD, anchorY)
+                anchorY = anchorY - (row:GetHeight() or 32) - 4
+            end
+        end
+    elseif itemsTitle then
+        itemsTitle:Hide()
     end
     local contentH = JustLevelUI.TargetContentHeight(anchorY)
     targetPane.justLevelContentH = contentH
@@ -3423,6 +3541,14 @@ local function layoutTargets()
     if JustLevelGamepad and JustLevelGamepad.Refresh then
         JustLevelGamepad.Refresh(targetPane)
     end
+end
+
+function JustLevelUI.RefreshTargetItems()
+    if combatLocked() then
+        return
+    end
+    syncTargetItems(campBoard)
+    layoutTargets()
 end
 
 function skip.rowsFit()
@@ -4414,6 +4540,7 @@ local function applySecure()
             clearKillRow(targetButtons[i])
             targetButtons[i]:Hide()
         end
+        hideTargetItemRows()
         if itemButton then
             itemButton.itemId = nil
             JustLevelUI.RefreshItemCooldown()
@@ -4544,6 +4671,7 @@ local function applySecure()
     JustLevelUI.PaintTargetSelection()
     refreshTargetPortraits(board)
     card.rememberBoard(board)
+    syncTargetItems(board)
     if itemButton then
         if step and step.item and step.item.name then
             itemButton:SetAttribute("type", "item")
@@ -5651,6 +5779,8 @@ function JustLevelUI.RefreshKillWindow()
         end
         -- Board rows can stay the same while the character walks into or out
         -- of TARGET_NEAR_YARDS; re-layout so the pane can show or hide.
+        -- Bag counts on Items still move when the mob list does not.
+        syncTargetItems(board)
         layoutTargets()
         return
     end
@@ -6961,10 +7091,23 @@ function JustLevelUI.PaintTargetFonts()
     if targetPane and targetPane.title then
         targetPane.title:SetTextColor(r, g, b)
     end
+    local itemsTitle = targetButtons.itemsTitle
+    if itemsTitle and itemsTitle:IsShown() then
+        itemsTitle:SetTextColor(r, g, b)
+    end
     for i = 1, #targetButtons do
         local button = targetButtons[i]
         if button.nameText and (button.mode == "kill" or button:IsShown()) then
             button.nameText:SetTextColor(r, g, b)
+        end
+    end
+    local itemRows = targetButtons.items
+    if type(itemRows) == "table" then
+        for i = 1, #itemRows do
+            local row = itemRows[i]
+            if row and row:IsShown() and row.nameText then
+                row.nameText:SetTextColor(r, g, b)
+            end
         end
     end
     targetDrag.paintTheme()
@@ -7267,6 +7410,60 @@ local function buildTargets()
         end)
         button:Hide()
         targetButtons[i] = button
+    end
+
+    -- Items section under Targets: same row chrome, item icon + bag count.
+    -- Hung on targetButtons so this chunk stays under Lua's local limit.
+    local itemsTitle = targetPane:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    itemsTitle:SetJustifyH("LEFT")
+    itemsTitle:SetText("Items")
+    itemsTitle:SetTextColor(chromeColor())
+    itemsTitle:Hide()
+    targetButtons.itemsTitle = itemsTitle
+
+    local itemRows = {}
+    targetButtons.items = itemRows
+    for i = 1, LAYOUT.ITEM_ROWS do
+        local row = CreateFrame("Button", "JustLevelTargetItem" .. i, targetPane, "BackdropTemplate")
+        row:SetHeight(32)
+        do
+            local rr, rg, rb = JustLevelUI.ThemeRowWash(themeKey(), false)
+            paint(row, rr, rg, rb, 1)
+        end
+        row.icon = row:CreateTexture(nil, "ARTWORK")
+        row.icon:SetSize(22, 22)
+        row.icon:SetPoint("LEFT", 6, 0)
+        row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        row.nameText = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        row.nameText:SetPoint("LEFT", 36, 0)
+        row.nameText:SetPoint("RIGHT", -8, 0)
+        row.nameText:SetJustifyH("LEFT")
+        row.nameText:SetWordWrap(false)
+        row.countText = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        row.countText:SetPoint("RIGHT", -8, 0)
+        row.countText:Hide()
+        row:SetScript("OnEnter", function(self)
+            local id = tonumber(self.itemId)
+            if not id or id <= 0 or not GameTooltip then
+                return
+            end
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            local shownTip = pcall(GameTooltip.SetHyperlink, GameTooltip, "item:" .. id)
+            if shownTip then
+                GameTooltip:Show()
+            else
+                GameTooltip:SetText(self.nameText and self.nameText:GetText() or "Quest item", chromeColor())
+                GameTooltip:Show()
+            end
+        end)
+        row:SetScript("OnLeave", function()
+            if GameTooltip then
+                GameTooltip:Hide()
+            end
+        end)
+        row:EnableMouse(true)
+        row:Hide()
+        itemRows[i] = row
     end
 
     attachResizeGrip(targetPane, function()
