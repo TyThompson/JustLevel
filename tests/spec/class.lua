@@ -190,18 +190,25 @@ do
         atCircle(bindingKill("class-1471-all"), 1458, 0.866, 0.271, 5676))
     check("orgrimmar voidwalker binds in Neeru's tent",
         atCircle(bindingKill("class-1504-all"), 1454, 0.494, 0.500, 5676))
-    check("stormwind voidwalker stays by Gakin",
-        atCircle(bindingKill("class-1689-all"), 1453, 0.251, 0.774, 5676))
+    check("stormwind voidwalker binds in Gakin's crypt",
+        atCircle(bindingKill("class-1689-all"), 1453, 0.391, 0.844, 5676))
     check("undercity succubus binds at Carendin's circle",
         atCircle(bindingKill("class-1474-all"), 1458, 0.866, 0.271, 5677))
     check("orgrimmar succubus binds in Neeru's tent",
         atCircle(bindingKill("class-1513-all"), 1454, 0.494, 0.500, 5677))
-    check("stormwind succubus stays by Gakin",
-        atCircle(bindingKill("class-1739-all"), 1453, 0.251, 0.774, 5677))
+    check("stormwind succubus binds in Gakin's crypt",
+        atCircle(bindingKill("class-1739-all"), 1453, 0.391, 0.844, 5677))
     check("horde felhunter binds at Strahad's circle",
         atCircle(bindingKill("class-1795-178"), 1413, 0.626, 0.353, 6268))
     check("alliance felhunter binds at Strahad's circle",
         atCircle(bindingKill("class-1795-77"), 1413, 0.626, 0.353, 6268))
+
+    local gakin = JustLevelGuides.ById("class-1689-all")
+    local binding = gakin and gakin.quests and gakin.quests[#gakin.quests]
+    check("stormwind Binding turns in at Forever Gakin",
+        binding and binding.id == 1689
+            and near(binding.ends.x, 0.392) and near(binding.ends.y, 0.852)
+            and binding.ends.npcId == 6122)
 end
 
 local nextId = JustLevelGuides.NextClass(human, {})
