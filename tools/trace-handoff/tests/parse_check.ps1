@@ -1,4 +1,4 @@
-# Parse-check Export-JustLevelTrace.ps1 (and sibling watchers).
+﻿# Parse-check Export-JustLevelTrace.ps1 (and sibling watchers).
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $root = Split-Path -Parent $here
 $files = @(
@@ -33,6 +33,30 @@ if (-not $errs -or $errs.Count -eq 0) {
     $failed++
 } else {
     Write-Host "OK   broken fence form still rejected ($($errs.Count) errors)"
+}
+
+$export = Join-Path $root "Export-JustLevelTrace.ps1"
+$exportText = Get-Content -LiteralPath $export -Raw
+if ($exportText -match '\$header\s*=\s*@"') {
+    Write-Host "FAIL Export still uses expandable `$header here-string"
+    $failed++
+} else {
+    Write-Host "OK   Export has no expandable `$header here-string"
+}
+if ($exportText -match '\$pointer\s*=\s*@"') {
+    Write-Host "FAIL Export still uses expandable `$pointer here-string"
+    $failed++
+} else {
+    Write-Host "OK   Export has no expandable `$pointer here-string"
+}
+
+$bytes = [System.IO.File]::ReadAllBytes($export)
+$hasBom = ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF)
+if (-not $hasBom) {
+    Write-Host "FAIL Export missing UTF-8 BOM (needed for Windows PowerShell 5.1)"
+    $failed++
+} else {
+    Write-Host "OK   Export has UTF-8 BOM"
 }
 
 if ($failed -gt 0) { exit 1 }

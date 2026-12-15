@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
   Extract JustLevelTraceDB.text from a WoW SavedVariables file for Cursor handoff.
@@ -194,7 +194,7 @@ function Show-Toast([string]$Title, [string]$Body) {
             Start-Sleep -Milliseconds 500
             $notify.Dispose()
         } catch {
-            Write-Info "$Title — $Body"
+            Write-Info "$Title - $Body"
         }
     }
 }
@@ -231,25 +231,30 @@ function Update-GitHubHandoff {
     $ver = $Meta.Version
     if (-not $ver) { $ver = "?" }
 
-    $header = @"
-<!-- justlevel-trace-handoff -->
-**Auto Trace handoff** (Windows) · $stamp
+    # Build with single-quoted lines (no @" here-string): PS 5.1 treats markdown | as pipelines
+    # if a here-string opener is lost to encoding / quote issues.
+    $tick = [char]96
+    $codeLocal = "$tick$tick$LocalPath$tick$tick"
+    $codeSv = "$tick$tick$($Meta.SourcePath)$tick$tick"
+    $header = @(
+        '<!-- justlevel-trace-handoff -->'
+        "**Auto Trace handoff** (Windows) - $stamp"
+        ''
+        '| Field | Value |'
+        '| --- | --- |'
+        "| Addon | $ver |"
+        "| Samples | $samples |"
+        "| Over budget | $overs |"
+        "| Local file | $codeLocal |"
+        "| Source SV | $codeSv |"
+        ''
+        'Agents: read the dump below (or the local latest.txt). Open a ready-for-review performance PR with a TOC patch bump when hotspots warrant it. Do not merge.'
+        ''
+        '---'
+        ''
+    ) -join "`n"
 
-| Field | Value |
-| --- | --- |
-| Addon | $ver |
-| Samples | $samples |
-| Over budget | $overs |
-| Local file | ``$LocalPath`` |
-| Source SV | ``$($Meta.SourcePath)`` |
-
-Agents: read the dump below (or the local latest.txt). Open a ready-for-review performance PR with a TOC patch bump when hotspots warrant it. Do not merge.
-
----
-
-"@
-
-    # Use single-quoted fences: in "..." a trailing ` before " escapes the closer (PS 5.1 parse break).
+    # Single-quoted fences: in "..." a trailing ` before " escapes the closer (PS 5.1 parse break).
     $fence = '```'
     $body = $header + $fence + "text`n" + $DumpText + "`n" + $fence
     $maxBody = 60000
@@ -353,16 +358,16 @@ try {
     New-Item -ItemType Directory -Path $CheckoutTraceDir -Force | Out-Null
     $mirrorPath = Join-Path $CheckoutTraceDir "latest.txt"
     Set-Content -LiteralPath $mirrorPath -Value $parsed.Text -Encoding UTF8
-    $pointer = @"
-JustLevel Trace handoff (Cursor)
-
-1. Local dump: $latestPath
-2. Checkout mirror (gitignored): $mirrorPath
-3. In Cursor Desktop on the JustLevel workspace: @traces/latest.txt
-4. In the JustLevel Project chat: attach or drag $latestPath (or paste clipboard)
-
-Watcher writes these after /jl trace copy + /reload. No gh required.
-"@
+    $pointer = @(
+        'JustLevel Trace handoff (Cursor)'
+        ''
+        "1. Local dump: $latestPath"
+        "2. Checkout mirror (gitignored): $mirrorPath"
+        '3. In Cursor Desktop on the JustLevel workspace: @traces/latest.txt'
+        "4. In the JustLevel Project chat: attach or drag $latestPath (or paste clipboard)"
+        ''
+        'Watcher writes these after /jl trace copy + /reload. No gh required.'
+    ) -join "`n"
     Set-Content -LiteralPath (Join-Path $OutDir "CURSOR_HANDOFF.txt") -Value $pointer -Encoding UTF8
     Set-Content -LiteralPath (Join-Path $CheckoutTraceDir "CURSOR_HANDOFF.txt") -Value $pointer -Encoding UTF8
 } catch {
@@ -383,21 +388,21 @@ if ($GitHub) {
 
 $summary = "Trace dump written to $latestPath"
 if ($mirrorPath) {
-    $summary = "$summary · mirrored $mirrorPath"
-}
-if ($opened) {
-    $summary = "$summary · opened in Cursor"
-}
-if ($issueUrl) {
-    $summary = "$summary · issue $issueUrl"
-}
-if ($clipOk) {
-    $summary = "$summary · clipboard set"
-}
-Write-Info $summary
-$toastBody = 'Attach latest.txt in Cursor (or @traces/latest.txt)'
-if ($issueUrl) {
-    $toastBody = "$toastBody · GitHub issue refreshed"
-}
+        $summary = "$summary | mirrored $mirrorPath"
+    }
+    if ($opened) {
+        $summary = "$summary | opened in Cursor"
+    }
+    if ($issueUrl) {
+        $summary = "$summary | issue $issueUrl"
+    }
+    if ($clipOk) {
+        $summary = "$summary | clipboard set"
+    }
+    Write-Info $summary
+    $toastBody = 'Attach latest.txt in Cursor (or @traces/latest.txt)'
+    if ($issueUrl) {
+        $toastBody = "$toastBody | GitHub issue refreshed"
+    }
 Show-Toast -Title 'JustLevel Trace ready' -Body $toastBody
 exit 0
