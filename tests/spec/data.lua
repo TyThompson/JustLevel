@@ -204,6 +204,53 @@ local function checkSyncProgress()
     changed, finished, completed = sync(sameCount)
     check("a second same-count sync stays quiet", not changed and not finished)
 
+    -- Stale 0 numFulfilled while the objective line still says 5/6 (loot /
+    -- bag sync before the log settles) must not wipe the card.
+    quests[42] = {
+        { text = "Boar Meat: 5/6", type = "item", numFulfilled = 0, numRequired = 6, finished = false },
+    }
+    local staleZero = {
+        { questId = 42, kind = "item", detail = "5/6 Boar Meat", progress = { cur = 5, max = 6 } },
+    }
+    changed, finished, completed = sync(staleZero)
+    check("a stale zero fulfilled count does not wipe progress",
+        staleZero[1].progress.cur == 5 and staleZero[1].detail == "5/6 Boar Meat"
+        and not finished and not (completed and completed[1]))
+
+    -- Both the count and the line briefly say 0/6; keep the painted 5/6.
+    quests[42] = {
+        { text = "Boar Meat: 0/6", type = "item", numFulfilled = 0, numRequired = 6, finished = false },
+    }
+    changed, finished, completed = sync(staleZero)
+    check("a brief 0/N republish does not wipe progress",
+        staleZero[1].progress.cur == 5 and staleZero[1].detail == "5/6 Boar Meat"
+        and not finished and not (completed and completed[1]))
+
+    -- BAG_UPDATE sync is for pre-accept reagents only; leave logged cards alone
+    -- even when the client would advance the count.
+    local bagLog = {
+        { questID = 42, isHeader = false, isComplete = false },
+    }
+    C_QuestLog.GetNumQuestLogEntries = function()
+        return #bagLog
+    end
+    C_QuestLog.GetInfo = function(i)
+        return bagLog[i]
+    end
+    quests[42] = {
+        { text = "Boar Meat: 6/6", type = "item", numFulfilled = 6, numRequired = 6, finished = true },
+    }
+    changed, finished, completed = JustLevelData.SyncProgress(staleZero, { unloggedOnly = true })
+    check("bag sync leaves logged quest progress alone",
+        staleZero[1].progress.cur == 5 and staleZero[1].detail == "5/6 Boar Meat"
+        and not changed and not finished)
+    changed, finished, completed = sync(staleZero)
+    check("a full sync still advances a logged quest",
+        finished and completed and completed[1]
+        and staleZero[1].progress.cur == 6 and staleZero[1].detail == "6/6 Boar Meat")
+    C_QuestLog.GetNumQuestLogEntries = nil
+    C_QuestLog.GetInfo = nil
+
     quests[10] = {
         { text = "Boar Meat: 5/6", type = "item", numFulfilled = 5, numRequired = 6, finished = true },
     }
@@ -272,6 +319,19 @@ local function checkSyncProgress()
     changed, finished, completed = sync(camp)
     check("a sibling objective updates the quest log", changed and changed[1]
         and camp[1].questObjectives[2].detail == "1/3 Skeletal Healer"
+        and camp[1].detail == "0/15 Skeletal Raider"
+        and not finished)
+
+    -- Multi-line card: a brief 0/N republish must keep sibling counts.
+    quests[31] = {
+        { text = "Skeletal Raider slain: 0/15", type = "monster", numFulfilled = 0, numRequired = 15, finished = false },
+        { text = "Skeletal Healer slain: 0/3", type = "monster", numFulfilled = 0, numRequired = 3, finished = false },
+        { text = "Skeletal Warder slain: 0/3", type = "monster", numFulfilled = 0, numRequired = 3, finished = false },
+    }
+    changed, finished, completed = sync(camp)
+    check("a brief multi-line 0/N republish keeps sibling counts",
+        camp[1].questObjectives[2].detail == "1/3 Skeletal Healer"
+        and camp[1].questObjectives[1].detail == "0/15 Skeletal Raider"
         and camp[1].detail == "0/15 Skeletal Raider"
         and not finished)
 

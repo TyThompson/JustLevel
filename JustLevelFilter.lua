@@ -2406,14 +2406,24 @@ function JustLevelFilter.ItemIcon(itemId)
     return nil
 end
 
--- Have/need for a kill row ("2/10"). Explicit counts win. The objective line
--- fills whatever the client left out ("Kurzen Commando slain: 2/10").
+-- Have/need for a kill row ("2/10"). Explicit counts and the objective line
+-- both contribute ("Kurzen Commando slain: 2/10"). When they disagree, keep
+-- the higher fulfilled count so a stale numFulfilled of 0 cannot wipe a
+-- "5/6" line during BAG_UPDATE / loot sync before the log settles.
 function JustLevelFilter.ObjectiveProgress(cur, max, text)
     cur, max = tonumber(cur), tonumber(max)
-    if type(text) == "string" and (not cur or not max) then
-        local have, need = text:match("(%d+)%s*/%s*(%d+)")
-        if not cur then cur = tonumber(have) end
-        if not max then max = tonumber(need) end
+    local have, need
+    if type(text) == "string" then
+        have, need = text:match("(%d+)%s*/%s*(%d+)")
+        have, need = tonumber(have), tonumber(need)
+    end
+    if not cur then cur = have end
+    if not max then max = need end
+    if cur and have and have > cur then
+        cur = have
+    end
+    if max and need and need > max then
+        max = need
     end
     if not max or max <= 0 then
         return nil

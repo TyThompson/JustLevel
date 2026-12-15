@@ -196,7 +196,8 @@ function checkQuestPane()
         check("bag updates sync pre-accept reagent counts on the quest card",
             quietText:find("Profession rank quests list reagents before accept", 1, true) ~= nil
             and flushBody
-            and flushBody:find("JustLevel.SyncQuestProgress", 1, true) ~= nil)
+            and flushBody:find("JustLevel.SyncQuestProgress", 1, true) ~= nil
+            and flushBody:find("unloggedOnly", 1, true) ~= nil)
     end
     check("forever quest-log unit and criteria events refresh the pane",
         quietText:find('RegisterEvent("UNIT_QUEST_LOG_CHANGED")', 1, true) ~= nil

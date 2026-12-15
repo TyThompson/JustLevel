@@ -4,6 +4,10 @@ check("progress uses the client counts", JustLevelFilter.KillProgressText(JustLe
 check("progress reads the objective line", JustLevelFilter.KillProgressText(JustLevelFilter.ObjectiveProgress(nil, nil, "Kurzen Commando slain: 2/10")) == "2/10")
 check("progress clamps a surplus", JustLevelFilter.KillProgressText(JustLevelFilter.ObjectiveProgress(12, 10)) == "10/10")
 check("progress ignores a goal of none", JustLevelFilter.ObjectiveProgress(nil, nil, "Go to the camp") == nil)
+check("progress keeps the higher of counts and the objective line",
+    JustLevelFilter.KillProgressText(JustLevelFilter.ObjectiveProgress(0, 6, "Boar Meat: 5/6")) == "5/6")
+check("progress keeps an explicit bag count over a stale 0/N line",
+    JustLevelFilter.KillProgressText(JustLevelFilter.ObjectiveProgress(12, 12, "Giant Egg: 0/12")) == "12/12")
 check("an objective label drops the count", JustLevelFilter.ObjectiveLabel("Fine Crab Chunks: 4/6") == "Fine Crab Chunks")
 check("an objective label drops slain", JustLevelFilter.ObjectiveLabel("Kurzen Commando slain: 2/10") == "Kurzen Commando")
 check("progress detail leads with the count", JustLevelFilter.ObjectiveDetail("Fine Crab Chunks: 3/6", { cur = 4, max = 6 }) == "4/6 Fine Crab Chunks")
