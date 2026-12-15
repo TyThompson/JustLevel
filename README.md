@@ -186,7 +186,7 @@ Options live under Options → AddOns → JustLevel, or `/jl options`. Scroll th
 
 ### Row menu
 
-- Left-click a held quest's title or its objective lines to open the quest log focused on that quest.
+- Left-click a held quest's title or its objective lines to open Blizzard quest chrome for that quest (classic log or popup when present; otherwise select it and open the world map through the client's map opener so quest pins stay untainted).
 - Right-click a row and choose **Skip** to set that quest aside for this character until you choose **Unskip**. That choice is kept after a reload or logout.
 - Skipped quests in the zone you are in sit in a **Skipped quests** list at the bottom of the pane. Click a row there to put it back. That list stays hidden when this zone has none.
 - The same menu shares a quest you have when the quest log will share it, abandons it, or opens its Wowhead URL so you can copy it.
