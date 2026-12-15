@@ -7,7 +7,7 @@
   Default loop: watch WTF Account SavedVariables for JustLevelTrace.lua changes
   (logout /reload after /jl trace copy flushes the file), debounce, then export.
   Runs until Ctrl+C. Prefer starting via Register-JustLevelTraceWatch.ps1 so it
-  survives logon.
+  survives logon. Default export is Cursor-only (no gh).
 
 .PARAMETER AccountRoot
   WTF Account folder. Default: E:\World of Warcraft\_forever_\WTF\Account
@@ -15,14 +15,14 @@
 .PARAMETER DebounceMs
   Wait after the last write before exporting (WoW may rewrite the file twice).
 
-.PARAMETER NoGitHub
-  Pass -NoGitHub through to the exporter.
+.PARAMETER GitHub
+  Pass -GitHub through to the exporter (optional; requires gh).
 #>
 [CmdletBinding()]
 param(
     [string]$AccountRoot = "E:\World of Warcraft\_forever_\WTF\Account",
     [int]$DebounceMs = 1500,
-    [switch]$NoGitHub
+    [switch]$GitHub
 )
 
 Set-StrictMode -Version Latest
@@ -48,8 +48,8 @@ function Invoke-TraceExport([string]$Path) {
         "-File", $exportScript,
         "-SavedVariablesPath", $Path
     )
-    if ($NoGitHub) {
-        $argList += "-NoGitHub"
+    if ($GitHub) {
+        $argList += "-GitHub"
     }
     $p = Start-Process -FilePath "powershell.exe" -ArgumentList $argList -Wait -PassThru -NoNewWindow
     if ($p.ExitCode -ne 0) {
@@ -68,6 +68,7 @@ $watcher.EnableRaisingEvents = $true
 
 Write-Host "Watching $AccountRoot\**\JustLevelTrace.lua (debounce ${DebounceMs}ms). Ctrl+C to stop."
 Write-Host "After /jl trace copy, /reload or logout so WoW writes the SV file."
+Write-Host "Default handoff is Cursor-only (latest.txt). Pass -GitHub only if gh is installed."
 
 # One-shot seed so an already-flushed dump is handed off without waiting for another write.
 Get-ChildItem -LiteralPath $AccountRoot -Recurse -Filter "JustLevelTrace.lua" -ErrorAction SilentlyContinue |

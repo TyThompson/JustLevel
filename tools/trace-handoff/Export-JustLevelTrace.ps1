@@ -1,27 +1,30 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-  Extract JustLevelTraceDB.text from a WoW SavedVariables file and hand it off
-  for Cursor Project agents (local dump + optional rolling GitHub issue).
+  Extract JustLevelTraceDB.text from a WoW SavedVariables file for Cursor handoff.
 
 .DESCRIPTION
-  WoW cannot HTTP-upload from the addon. This script runs on Ty-AMD outside the
-  client. It reads WTF/.../SavedVariables/JustLevelTrace.lua, writes a plain-text
-  dump agents can open, and (when gh is available) updates one rolling GitHub
-  issue labeled "trace-handoff".
+  WoW cannot HTTP-upload from the addon. This script runs on Windows outside the
+  client. Default handoff is Cursor-only: write latest.txt, mirror into the
+  JustLevel checkout traces\ folder (gitignored), copy dump to clipboard, and
+  toast. No gh CLI required.
 
 .PARAMETER SavedVariablesPath
-  Path to JustLevelTrace.lua. Default: Ty's Forever account SV file.
+  Path to JustLevelTrace.lua. Default: known Forever account SV, else newest.
 
 .PARAMETER OutDir
   Directory for latest.txt and timestamped archives.
   Default: %LOCALAPPDATA%\JustLevel\traces
 
-.PARAMETER Repo
-  GitHub repo for the rolling handoff issue. Default: TyThompson/JustLevel
+.PARAMETER CheckoutTraceDir
+  Optional mirror directory under the JustLevel checkout (traces\).
+  Default: <repo>\traces next to tools\trace-handoff.
 
-.PARAMETER NoGitHub
-  Skip the GitHub issue update (local files + clipboard only).
+.PARAMETER Repo
+  GitHub repo for the optional rolling handoff issue. Default: TyThompson/JustLevel
+
+.PARAMETER GitHub
+  Opt-in: also update a rolling GitHub issue labeled "trace-handoff" (requires gh).
 
 .PARAMETER Quiet
   Suppress non-error console output.
@@ -30,8 +33,9 @@
 param(
     [string]$SavedVariablesPath = "",
     [string]$OutDir = "",
+    [string]$CheckoutTraceDir = "",
     [string]$Repo = "TyThompson/JustLevel",
-    [switch]$NoGitHub,
+    [switch]$GitHub,
     [switch]$Quiet
 )
 
@@ -46,7 +50,7 @@ function Write-Info([string]$Message) {
 
 function Get-DefaultSvPath {
     $forever = "E:\World of Warcraft\_forever_\WTF\Account"
-    # Known Ty-AMD account from Trace setup; fall back to newest JustLevelTrace.lua.
+    # Known Forever account from Trace setup; fall back to newest JustLevelTrace.lua.
     $known = Join-Path $forever "139543#3\SavedVariables\JustLevelTrace.lua"
     if (Test-Path -LiteralPath $known) {
         return $known
@@ -160,7 +164,6 @@ function Set-ClipboardText([string]$Text) {
         return $true
     } catch {
         try {
-            # Fallback for hosts without the Clipboard module.
             Add-Type -AssemblyName System.Windows.Forms -ErrorAction SilentlyContinue
             [System.Windows.Forms.Clipboard]::SetText($Text)
             return $true
@@ -182,7 +185,6 @@ function Show-Toast([string]$Title, [string]$Body) {
         $toast = [Windows.UI.Notifications.ToastNotification]::new($template)
         [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier("JustLevel Trace").Show($toast)
     } catch {
-        # Toast is best-effort; balloon / console is enough.
         try {
             Add-Type -AssemblyName System.Windows.Forms -ErrorAction SilentlyContinue
             $notify = New-Object System.Windows.Forms.NotifyIcon
@@ -197,6 +199,20 @@ function Show-Toast([string]$Title, [string]$Body) {
     }
 }
 
+function Open-CursorHandoff([string]$Path) {
+    # Best-effort: open the dump in Cursor Desktop if the CLI is on PATH.
+    $cursor = Get-Command cursor -ErrorAction SilentlyContinue
+    if ($cursor) {
+        try {
+            Start-Process -FilePath $cursor.Source -ArgumentList @($Path) -ErrorAction Stop | Out-Null
+            return $true
+        } catch {
+            return $false
+        }
+    }
+    return $false
+}
+
 function Update-GitHubHandoff {
     param(
         [string]$RepoName,
@@ -206,8 +222,7 @@ function Update-GitHubHandoff {
     )
     $gh = Get-Command gh -ErrorAction SilentlyContinue
     if (-not $gh) {
-        Write-Info "gh not on PATH; skipped GitHub handoff issue."
-        return $null
+        throw "gh not on PATH (optional -GitHub handoff requires the GitHub CLI)."
     }
 
     $stamp = Get-Date -Format "yyyy-MM-dd HH:mm:ss zzz"
@@ -218,7 +233,7 @@ function Update-GitHubHandoff {
 
     $header = @"
 <!-- justlevel-trace-handoff -->
-**Auto Trace handoff** from Ty-AMD · $stamp
+**Auto Trace handoff** (Windows) · $stamp
 
 | Field | Value |
 | --- | --- |
@@ -228,14 +243,13 @@ function Update-GitHubHandoff {
 | Local file | ``$LocalPath`` |
 | Source SV | ``$($Meta.SourcePath)`` |
 
-Agents: read the dump below (or the local file on Ty-AMD). Open a ready-for-review performance PR with a TOC patch bump when hotspots warrant it. Do not merge.
+Agents: read the dump below (or the local latest.txt). Open a ready-for-review performance PR with a TOC patch bump when hotspots warrant it. Do not merge.
 
 ---
 
 "@
 
     $body = $header + "```text`n" + $DumpText + "`n```"
-    # GitHub issue body hard limit is 65536. Leave headroom for edits.
     $maxBody = 60000
     if ($body.Length -gt $maxBody) {
         $gistFile = [System.IO.Path]::GetTempFileName() + "-justlevel-trace.txt"
@@ -271,7 +285,6 @@ Agents: read the dump below (or the local file on Ty-AMD). Open a ready-for-revi
         return "https://github.com/$RepoName/issues/$existingNum"
     }
 
-    # Ensure label exists (ignore failure if missing permissions).
     & gh label create "trace-handoff" --repo $RepoName --description "Auto Trace dump handoff for Cursor agents" --color "0E8A16" 2>$null | Out-Null
 
     $tmp = [System.IO.Path]::GetTempFileName()
@@ -282,6 +295,9 @@ Agents: read the dump below (or the local file on Ty-AMD). Open a ready-for-revi
 }
 
 # --- main ---
+$here = Split-Path -Parent $MyInvocation.MyCommand.Path
+$repoRoot = Split-Path -Parent (Split-Path -Parent $here)
+
 if (-not $SavedVariablesPath) {
     if ($env:JL_TRACE_SV) {
         $SavedVariablesPath = $env:JL_TRACE_SV
@@ -294,6 +310,13 @@ if (-not $OutDir) {
         $OutDir = $env:JL_TRACE_OUT
     } else {
         $OutDir = Join-Path $env:LOCALAPPDATA "JustLevel\traces"
+    }
+}
+if (-not $CheckoutTraceDir) {
+    if ($env:JL_TRACE_CHECKOUT) {
+        $CheckoutTraceDir = $env:JL_TRACE_CHECKOUT
+    } else {
+        $CheckoutTraceDir = Join-Path $repoRoot "traces"
     }
 }
 
@@ -323,25 +346,56 @@ Set-Content -LiteralPath $latestPath -Value $parsed.Text -Encoding UTF8
 Set-Content -LiteralPath $archivePath -Value $parsed.Text -Encoding UTF8
 Set-Content -LiteralPath $statePath -Value $hash -Encoding ASCII
 
+$mirrorPath = $null
+try {
+    New-Item -ItemType Directory -Path $CheckoutTraceDir -Force | Out-Null
+    $mirrorPath = Join-Path $CheckoutTraceDir "latest.txt"
+    Set-Content -LiteralPath $mirrorPath -Value $parsed.Text -Encoding UTF8
+    $pointer = @"
+JustLevel Trace handoff (Cursor)
+
+1. Local dump: $latestPath
+2. Checkout mirror (gitignored): $mirrorPath
+3. In Cursor Desktop on the JustLevel workspace: @traces/latest.txt
+4. In the JustLevel Project chat: attach or drag $latestPath (or paste clipboard)
+
+Watcher writes these after /jl trace copy + /reload. No gh required.
+"@
+    Set-Content -LiteralPath (Join-Path $OutDir "CURSOR_HANDOFF.txt") -Value $pointer -Encoding UTF8
+    Set-Content -LiteralPath (Join-Path $CheckoutTraceDir "CURSOR_HANDOFF.txt") -Value $pointer -Encoding UTF8
+} catch {
+    Write-Warning "Checkout mirror skipped: $($_.Exception.Message)"
+}
+
 $clipOk = Set-ClipboardText $parsed.Text
+$opened = Open-CursorHandoff $latestPath
+
 $issueUrl = $null
-if (-not $NoGitHub) {
+if ($GitHub) {
     try {
         $issueUrl = Update-GitHubHandoff -RepoName $Repo -DumpText $parsed.Text -Meta $parsed -LocalPath $latestPath
     } catch {
-        Write-Warning "GitHub handoff failed: $($_.Exception.Message)"
+        Write-Warning "Optional GitHub handoff failed: $($_.Exception.Message)"
     }
 }
 
 $summary = "Trace dump written to $latestPath"
+if ($mirrorPath) {
+    $summary = "$summary · mirrored $mirrorPath"
+}
+if ($opened) {
+    $summary = "$summary · opened in Cursor"
+}
 if ($issueUrl) {
     $summary = "$summary · issue $issueUrl"
-} elseif (-not $NoGitHub) {
-    $summary = "$summary · GitHub issue not updated (use gh auth, or -NoGitHub)"
 }
 if ($clipOk) {
     $summary = "$summary · clipboard set"
 }
 Write-Info $summary
-Show-Toast "JustLevel Trace ready" "latest.txt updated$(if ($issueUrl) { ' · GitHub issue refreshed' } else { '' })"
+$toastBody = "Attach latest.txt in Cursor (or @traces/latest.txt)"
+if ($issueUrl) {
+    $toastBody = "$toastBody · GitHub issue refreshed"
+}
+Show-Toast "JustLevel Trace ready" $toastBody
 exit 0
