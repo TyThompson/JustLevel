@@ -176,8 +176,8 @@ JustLevelFilter.CLOSEST_CANDIDATES_CAP = 1
 -- and after each Yards read so a slice already on the budget can yield before
 -- another World read. Same-map pins use map fractions so a dense spawn list
 -- does not call GetWorldPosFromMapPos once per row. Off-map reads stop after
--- CLOSEST_YARDS_CAP. Candidate batches stop after CLOSEST_CANDIDATES_CAP so a
--- long same-map pool cannot finish in one resume after the closest cap resets.
+-- CLOSEST_YARDS_CAP. Only measured candidates spend the candidate cap; keep
+-- checking time on fallback rows in case a later same-map pin can still win.
 function JustLevelFilter.ClosestPlace(list, origin, onStep)
     if type(list) ~= "table" then
         return nil
@@ -213,8 +213,10 @@ function JustLevelFilter.ClosestPlace(list, origin, onStep)
                 local dx = place.x - origin.x
                 local dy = (place.y or 0) - (origin.y or 0)
                 score = math.sqrt(dx * dx + dy * dy) * 10000
+                candLeft = candLeft - 1
             elseif yardsLeft > 0 and JustLevelTravel and type(JustLevelTravel.Yards) == "function" then
                 yardsLeft = yardsLeft - 1
+                candLeft = candLeft - 1
                 JustLevelFilter.NoteTickWork("yards", 1)
                 local yards = JustLevelTravel.Yards(origin, place)
                 if type(onStep) == "function" then
@@ -230,7 +232,6 @@ function JustLevelFilter.ClosestPlace(list, origin, onStep)
             if not best or score < bestScore then
                 best, bestScore = place, score
             end
-            candLeft = candLeft - 1
             if candLeft <= 0 then
                 -- Re-note so SliceLoadOver trips after ResetSliceLoad cleared the
                 -- opening closest×1 yield; the next onStep ends this resume.
@@ -514,7 +515,7 @@ function JustLevelFilter.ClampContextSwitch(value)
     return value
 end
 
-function JustLevelFilter.MapInfo(mapId)
+function JustLevelFilter.MapInfo(mapId, onColdRead)
     mapId = tonumber(mapId)
     if not mapId or mapId <= 0 or not (C_Map and C_Map.GetMapInfo) then
         return nil
@@ -534,16 +535,15 @@ function JustLevelFilter.MapInfo(mapId)
         return cached
     end
     local ok, info = pcall(C_Map.GetMapInfo, mapId)
-    if not ok or type(info) ~= "table" then
-        memo[mapId] = false
-        return nil
+    memo[mapId] = ok and type(info) == "table" and info or false
+    if type(onColdRead) == "function" then
+        onColdRead()
     end
-    memo[mapId] = info
-    return info
+    return memo[mapId] or nil
 end
 
-function JustLevelFilter.MapParent(mapId)
-    local info = JustLevelFilter.MapInfo(mapId)
+function JustLevelFilter.MapParent(mapId, onColdRead)
+    local info = JustLevelFilter.MapInfo(mapId, onColdRead)
     if not info then
         return nil
     end
@@ -5662,7 +5662,7 @@ local function followRank(chain)
     return 1
 end
 
--- Clone chain progress for beam branches without sharing `at` pointers.
+-- The preview advances cursors in place, so it needs its own copies.
 local function cloneChains(chains)
     local copy = {}
     for i = 1, #chains do
@@ -5674,6 +5674,22 @@ local function cloneChains(chains)
         }
     end
     return copy
+end
+
+-- Search states never move a cursor in place. Only the chain we advance
+-- needs a new record; the others can be shared by the surviving paths.
+local function advancePath(state, index)
+    local chains, path = {}, {}
+    for i = 1, #state.chains do
+        chains[i] = state.chains[i]
+    end
+    local chain = chains[index]
+    chains[index] = { quest = chain.quest, stops = chain.stops, at = chain.at + 1 }
+    for i = 1, #state.path do
+        path[i] = state.path[i]
+    end
+    path[#path + 1] = chain.stops[chain.at]
+    return chains, path
 end
 
 local function remainingStops(chains)
@@ -5786,17 +5802,20 @@ local function scoredCost(strategy, travel, xp)
     return travel
 end
 
--- One layer of the beam. False when every kept route is finished.
-local function expandBeam(job)
-    if job.guard <= 0 then
-        return false
+-- Nil pauses a layer between parents; false ends the search. Keep the
+-- previous beam intact for previews until every parent has competed.
+local function expandBeam(job, stop)
+    local expanded = job.expanding
+    if not expanded then
+        if job.guard <= 0 then
+            return false
+        end
+        job.guard = job.guard - 1
+        expanded = {}
     end
-    job.guard = job.guard - 1
-    local expanded = {}
-    local unfinished = false
     local width = job.width
     local strategy = job.strategy or JustLevelFilter.ROUTE_STRATEGY_TRAVEL
-    for b = 1, #job.beam do
+    for b = job.expandAt or 1, #job.beam do
         local state = job.beam[b]
         local options = 0
         for i = 1, #state.chains do
@@ -5804,7 +5823,6 @@ local function expandBeam(job)
             local step = chain.stops[chain.at]
             if step and not chainBlocked(state.chains, chain) then
                 options = options + 1
-                unfinished = true
                 local at = job.indexOf[step]
                 local hop = matrixHop(job, state.cursorAt, at)
                 local batch = 0
@@ -5817,20 +5835,9 @@ local function expandBeam(job)
                 end
                 local xp = (state.xp or 0) + stepXpOf(step)
                 local cost = scoredCost(strategy, travel, xp)
-                local nextChains = cloneChains(state.chains)
-                nextChains[i] = {
-                    quest = chain.quest,
-                    stops = chain.stops,
-                    at = chain.at + 1,
-                }
-                local nextPath = {}
-                for p = 1, #state.path do
-                    nextPath[p] = state.path[p]
-                end
-                nextPath[#nextPath + 1] = step
                 expanded[#expanded + 1] = {
-                    chains = nextChains,
-                    path = nextPath,
+                    parent = state,
+                    choice = i,
                     cursorAt = at,
                     cost = cost,
                     travel = travel,
@@ -5838,8 +5845,6 @@ local function expandBeam(job)
                     id = questIdOf(chain),
                     follow = followRank(chain),
                 }
-            elseif step then
-                unfinished = true
             end
         end
         if options == 0 then
@@ -5857,14 +5862,23 @@ local function expandBeam(job)
                 job.best = state
             end
         end
+        if stop and stop() then
+            job.expanding, job.expandAt = expanded, b + 1
+            return nil
+        end
     end
-    if not unfinished or #expanded == 0 then
+    job.expanding, job.expandAt = nil, nil
+    if #expanded == 0 then
         return false
     end
     table.sort(expanded, rankStates)
+    -- Rank first: most candidates never become a path.
     local beam = {}
     for i = 1, math.min(width, #expanded) do
-        beam[i] = expanded[i]
+        local child = expanded[i]
+        child.chains, child.path = advancePath(child.parent, child.choice)
+        child.parent, child.choice = nil, nil
+        beam[i] = child
     end
     job.beam = beam
     return true
@@ -5932,17 +5946,7 @@ local function expandGreedy(job)
     local chain = state.chains[bestI]
     local step = chain.stops[chain.at]
     step.hopSeconds = bestHop
-    local nextChains = cloneChains(state.chains)
-    nextChains[bestI] = {
-        quest = chain.quest,
-        stops = chain.stops,
-        at = chain.at + 1,
-    }
-    local nextPath = {}
-    for p = 1, #state.path do
-        nextPath[p] = state.path[p]
-    end
-    nextPath[#nextPath + 1] = step
+    local nextChains, nextPath = advancePath(state, bestI)
     local travel = (state.travel or 0) + bestHop
     local xp = (state.xp or 0) + stepXpOf(step)
     job.beam = {
@@ -6014,10 +6018,10 @@ local function previewPath(job)
     return path
 end
 
--- Pairwise travel from the pathing addon, then a beam over the next legal stop
--- of each chain. `afterQuest` is the precedence edge for a follow-up.
+-- Price only possible transitions for the beam. `cachedHop` may supply an
+-- already known cost without starting any cold travel work.
 -- `strategy` is the Leveling Route Strategy (travel / xpTravel / nearest).
-function JustLevelFilter.StartBestPath(quests, origin, travel, skipCap, onStep, strategy)
+function JustLevelFilter.StartBestPath(quests, origin, travel, skipCap, onStep, strategy, cachedHop)
     if type(quests) ~= "table" then
         quests = {}
     end
@@ -6049,6 +6053,7 @@ function JustLevelFilter.StartBestPath(quests, origin, travel, skipCap, onStep, 
         indexOf = {},
         nodes = {},
         fills = {},
+        prefilled = 0,
         fillAt = 1,
         guard = 0,
     }
@@ -6071,7 +6076,7 @@ function JustLevelFilter.StartBestPath(quests, origin, travel, skipCap, onStep, 
         job.guard = remainingStops(root) + 2
         return job
     end
-    local indexOf, nodes = {}, {}
+    local indexOf, nodes, owner, position = {}, {}, {}, {}
     local n = 0
     for c = 1, #root do
         local stops = root[c].stops
@@ -6081,8 +6086,21 @@ function JustLevelFilter.StartBestPath(quests, origin, travel, skipCap, onStep, 
                 n = n + 1
                 nodes[n] = step
                 indexOf[step] = n
+                owner[n], position[n] = c, s
+            else
+                -- A shared step may be reached at more than one position.
+                local at = indexOf[step]
+                owner[at], position[at] = nil, nil
             end
         end
+    end
+    local function possible(i, j)
+        if i == 0 then
+            return not position[j] or position[j] == 1
+        end
+        -- A chain can advance by one stop, never backwards or over a stop.
+        -- Keep both directions between chains for turn-in bonuses and rides.
+        return i ~= j and (not owner[i] or owner[i] ~= owner[j] or position[j] == position[i] + 1)
     end
     local matrix = {}
     for i = 0, n do
@@ -6091,9 +6109,20 @@ function JustLevelFilter.StartBestPath(quests, origin, travel, skipCap, onStep, 
     end
     local fills = {}
     for i = 0, n do
-        for j = 0, n do
-            if i ~= j then
-                fills[#fills + 1] = { i, j }
+        local from = i == 0 and origin or nodes[i]
+        -- The player starts the route but is never a destination.
+        for j = 1, n do
+            if possible(i, j) then
+                local hop = cachedHop and cachedHop(from, nodes[j])
+                if type(hop) == "number" and hop >= 0 then
+                    matrix[i][j] = hop
+                    job.prefilled = job.prefilled + 1
+                else
+                    fills[#fills + 1] = { i, j }
+                end
+                if cachedHop and type(onStep) == "function" then
+                    onStep()
+                end
             end
         end
     end
@@ -6176,7 +6205,7 @@ function JustLevelFilter.StepBestPath(job, budgetMs, clock, startedAt)
         end
         local pair = job.fills[job.fillAt]
         local from = pair[1] == 0 and job.origin or job.nodes[pair[1]]
-        local to = pair[2] == 0 and job.origin or job.nodes[pair[2]]
+        local to = job.nodes[pair[2]]
         -- Mid-hop yield: Travel checks the same clock between nearest/flight
         -- and boat dock yards. An unfinished cell leaves fillsAt alone so the
         -- next resume retries with warmer dock/flight caches.
@@ -6227,7 +6256,11 @@ function JustLevelFilter.StepBestPath(job, budgetMs, clock, startedAt)
         if slicing and expanded == 0 and shared and over() then
             return previewPath(job), 0, false
         end
-        if not expandBeam(job) then
+        local advanced = expandBeam(job, slicing and over)
+        if advanced == nil then
+            return previewPath(job), 0, false
+        end
+        if not advanced then
             job.phase = "done"
             break
         end

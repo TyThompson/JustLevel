@@ -408,13 +408,77 @@ local beamPath, beamSeconds, beamId = JustLevelFilter.PlanRoute(beside, camp, al
 check("the scored route is the best path", beamId == "least" and #beamPath > 0 and type(beamSeconds) == "number")
 check("the scored route stays for the kill beside the camp", beamPath[1].questId == 2 and beamPath[1].kind == "kill")
 
-local calls = 0
-local function countingTravel(from, to)
-    calls = calls + 1
-    return alongX(from, to)
+do
+    local first, work, hand = beside[1].turnin, beside[2].objectives[1], beside[2].turnin
+    local expected = {
+        [camp] = { [first] = true, [work] = true },
+        [first] = { [work] = true, [hand] = true },
+        [work] = { [first] = true, [hand] = true },
+        [hand] = { [first] = true },
+    }
+    local function counted(from, to)
+        assert(expected[from][to], "duplicate, backwards or unreachable travel pair")
+        expected[from][to] = nil
+        return alongX(from, to)
+    end
+    local path, seconds = JustLevelFilter.PlanRoute(beside, camp, counted)
+    check("the beam prices each reachable directed pair once and never returns to the player",
+        not next(expected[camp]) and not next(expected[first]) and not next(expected[work])
+        and not next(expected[hand]) and path[1] == work and seconds == beamSeconds)
+
+    local function known(from, to)
+        if from ~= camp then return alongX(from, to) end
+    end
+    local function cold(from, to)
+        assert(from == camp, "re-priced a warm pair")
+        return alongX(from, to)
+    end
+    local job = JustLevelFilter.StartBestPath(beside, camp, cold, true, nil, nil, known)
+    local function steady() return 0 end
+    local done
+    for i = 1, 3 do
+        JustLevelFilter.ResetSliceLoad()
+        path, seconds, done = JustLevelFilter.StepBestPath(job, 4, steady)
+        if done then break end
+    end
+    check("warm prices leave only cold hops to slice and preserve the full route",
+        done and job.prefilled == 5 and seconds == beamSeconds
+        and path[1] == beamPath[1] and path[2] == beamPath[2] and path[3] == beamPath[3])
 end
-JustLevelFilter.PlanRoute(beside, camp, countingTravel)
-check("the beam asks the pathing addon once per hop", calls == 12)
+
+do
+    -- The warm matrix leaves enough time to start a layer, but not to
+    -- compare every possible combination of nearby turn-ins.
+    local plans = {}
+    for i = 1, 6 do
+        plans[i] = logged(i, nil, i * 10, true)
+        plans[i].turnin.wx = i * 100
+    end
+    local previous = JustLevelTravel.Yards
+    local ms = 0
+    JustLevelTravel.Yards = function(a, b)
+        ms = ms + 0.02
+        return math.abs(a.wx - b.wx)
+    end
+    local full, fullSeconds = JustLevelFilter.PlanRoute(plans, here, alongX)
+    local job = JustLevelFilter.StartBestPath(plans, here, alongX, true, nil, nil, alongX)
+    local function clock() return ms end
+    local path, seconds, done
+    local peak, slices = 0, 0
+    repeat
+        local start = ms
+        path, seconds, done = JustLevelFilter.StepBestPath(job, JustLevelFilter.SLICE_BUDGET_MS, clock)
+        peak = math.max(peak, ms - start)
+        slices = slices + 1
+    until done or slices > 20
+    JustLevelTravel.Yards = previous
+    local same = done and seconds == fullSeconds and #path == #full
+    for i = 1, #full do
+        same = same and path[i] == full[i]
+    end
+    check("a busy beam pauses inside a layer without losing candidates",
+        same and slices > 1 and peak < JustLevelFilter.FRAME_BUDGET_MS)
+end
 
 local unlocks = {
     { questId = 1, inLog = true, ready = true, nextChain = 3, turnin = spot(1, "turnin", 0) },
