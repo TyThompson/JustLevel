@@ -4283,7 +4283,9 @@ local function applyPortrait(button, name, unit, npcId)
         JustLevel.NotePortrait(name, unit, npcId)
     end
     local npc = card.portraitNpc(name, npcId)
-    local display = portraitDisplay(name, npcId)
+    -- Resolve display from the npc id that will drive SetCreature, not only
+    -- the row's raw id, so a name→npc cache fill still finds Wago / face data.
+    local display = portraitDisplay(name, npc or npcId)
     -- Forever paints SetPortraitTexture as a flat 2D face when the row's
     -- unit is "target". Prefer the animated PlayerModel for every row:
     -- SetUnit for a live nameplate/target, else SetCreature / SetDisplayInfo.
@@ -4450,7 +4452,7 @@ function card.portraitsStale(board)
                 return true
             end
             local npc = card.portraitNpc(name, button.npcId)
-            local display = portraitDisplay(name, button.npcId)
+            local display = portraitDisplay(name, npc or button.npcId)
             -- Model path when a live unit, Questie npc, or display id can drive
             -- PlayerModel. Flat textures are only the fallback after that fails.
             if npc or display or unit then
