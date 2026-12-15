@@ -940,10 +940,10 @@ check("closest place counts off-map Yards in tick work",
     and filterText:find('add("yards", work.yards)', 1, true) ~= nil
     and JustLevelFilter.CLOSEST_YARDS_CAP == 2)
 check("closest place ticks after noting and batches candidates under the slice cap",
-    filterText:find("JustLevelFilter.CLOSEST_CANDIDATES_CAP = 2", 1, true) ~= nil
+    filterText:find("JustLevelFilter.CLOSEST_CANDIDATES_CAP = 1", 1, true) ~= nil
     and filterText:find("Same pattern as giverStep: note, then tick so SLICE_CLOSEST_CAP", 1, true) ~= nil
     and filterText:find("Re-note so SliceLoadOver trips after ResetSliceLoad", 1, true) ~= nil
-    and JustLevelFilter.CLOSEST_CANDIDATES_CAP == 2)
+    and JustLevelFilter.CLOSEST_CANDIDATES_CAP == 1)
 local openAt = debugText:find("function JustLevel.OpenDebugDump(id)", 1, true)
 local openEnd = openAt and debugText:find("\nend\n\n-- The chat link", openAt, true)
 local openBody = openAt and openEnd and debugText:sub(openAt, openEnd)
@@ -1307,6 +1307,41 @@ do
             and dustDeferParts.worstMs <= 3.9 + 1e-9
             and Fitness.Delta(dustAfterPlaceCap, dustDefer) < 0
             and dustDeferScore < 1)
+
+    -- Desolace Karnitol Trace (1.1.28): ClosestPlace×1 after defer-cold.
+    local desoBefore = Fitness.SessionFromSummary({
+        samples = 2324,
+        overruns = 1234,
+        hotspots = {
+            { note = "placing pickups", count = 882, maxMs = 13.0, sumMs = 3798.1, overruns = 675 },
+            { note = "reading the quest log", count = 785, maxMs = 18.3, sumMs = 2670.2, overruns = 315 },
+            { note = "checking pickups", count = 597, maxMs = 14.4, sumMs = 1957.3, overruns = 197 },
+            { note = "placing pins", count = 18, maxMs = 16.9, sumMs = 210.0, overruns = 18 },
+        },
+    })
+    local desoScore, desoParts = Fitness.Score(desoBefore)
+    check("Desolace ClosestPlace Trace is still over budget after defer-cold",
+        desoParts.worstMs == 18.3
+            and desoParts.topHotspotNote == "placing pickups"
+            and desoParts.topHotspotOverruns == 675
+            and desoScore > 1800)
+    local desoAfter = Fitness.ProjectAfterDeferCold({
+        samples = 2324,
+        hotspots = {
+            { note = "placing pickups", count = 882, maxMs = 13.0, overruns = 675 },
+            { note = "reading the quest log", count = 785, maxMs = 18.3, overruns = 315 },
+            { note = "checking pickups", count = 597, maxMs = 14.4, overruns = 197 },
+            { note = "placing pins", count = 18, maxMs = 16.9, overruns = 18 },
+        },
+    })
+    local desoAfterScore, desoAfterParts = Fitness.Score(desoAfter)
+    local desoOk = Fitness.PhasesUnderBudget(desoAfter)
+    check("Desolace ClosestPlace cut projects scan phases under 4 ms",
+        desoOk == true
+            and desoAfterParts.overruns == 0
+            and desoAfterParts.worstMs < JustLevelFilter.FRAME_BUDGET_MS
+            and Fitness.Delta(desoBefore, desoAfter) < 0
+            and desoAfterScore < desoScore)
 
     local dataDeferFile = io.open("JustLevelData.lua", "r")
     local dataDeferText = dataDeferFile:read("*a")

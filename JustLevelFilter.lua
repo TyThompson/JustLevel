@@ -164,9 +164,10 @@ JustLevelFilter.CLOSEST_YARDS_CAP = 2
 -- Longshore after #256; keep batches small so a long same-map pool cannot
 -- own the frame after ResetSliceLoad.
 -- Bramble 1.1.18 Hungry! Trace still finished ClosestPlace×1 at 7–25 ms with
--- batches of 8; JA-167 cut to 4. Dustwallow still billed reading-the-quest-log
--- overruns on ClosestPlace after rawSpawns — two candidates re-note sooner.
-JustLevelFilter.CLOSEST_CANDIDATES_CAP = 2
+-- batches of 8; JA-167 cut to 4. Dustwallow placeCap left ClosestPlace after
+-- rawSpawns. Desolace Karnitol Trace (1.1.28) then showed ClosestPlace×1 at
+-- 4–18 ms under placing pickups with batches of 2 — one candidate per resume.
+JustLevelFilter.CLOSEST_CANDIDATES_CAP = 1
 
 -- The spawn closest to the character. World yards win, including a spawn on
 -- another map. A pin the client cannot place falls back to this map, then to

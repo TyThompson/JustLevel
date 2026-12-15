@@ -1090,10 +1090,22 @@ local function choosePlace(places, origin, onStep)
         onStep()
     end
 
+    local function noteClosest()
+        JustLevelFilter.NoteTickWork("closest", 1)
+        if type(onStep) == "function" then
+            onStep()
+        end
+    end
+
+    -- Same-map outdoor win: score by map fractions first (cheap), and only
+    -- IsDungeonZone a pin when it would beat the current best. Desolace
+    -- Karnitol Trace (1.1.28) still paid ClosestPlace×1 at 4–18 ms under
+    -- placing pickups while dungeon-checking every coastal pin; contenders
+    -- are a small fraction of a dense spawn list.
     local sameBest, sameBestScore
     local candLeft = JustLevelFilter.CLOSEST_CANDIDATES_CAP
     if type(candLeft) ~= "number" or candLeft < 1 then
-        candLeft = 4
+        candLeft = 1
     end
     if originMap and type(origin) == "table" and type(origin.x) == "number" then
         for i = 1, #places do
@@ -1102,34 +1114,31 @@ local function choosePlace(places, origin, onStep)
             end
             local place = places[i]
             if type(place) == "table" and place.map == originMap then
-                if not areaIsDungeon(place.areaId) then
-                    local score
-                    if type(place.x) == "number" then
-                        local dx = place.x - origin.x
-                        local dy = (place.y or 0) - (origin.y or 0)
-                        score = math.sqrt(dx * dx + dy * dy) * 10000
-                    else
-                        score = 1000000 + i
-                    end
-                    if not sameBest or score < sameBestScore then
+                local score
+                if type(place.x) == "number" then
+                    local dx = place.x - origin.x
+                    local dy = (place.y or 0) - (origin.y or 0)
+                    score = math.sqrt(dx * dx + dy * dy) * 10000
+                else
+                    score = 1000000 + i
+                end
+                if not sameBest or score < sameBestScore then
+                    if not areaIsDungeon(place.areaId) then
                         sameBest, sameBestScore = place, score
                     end
+                    -- Contender path paid IsDungeonZone — re-note so
+                    -- ResetSliceLoad cannot let another cold zone check ride
+                    -- this resume (SLICE_CLOSEST_CAP is 1).
+                    noteClosest()
+                else
                     candLeft = candLeft - 1
                     if candLeft <= 0 then
-                        JustLevelFilter.NoteTickWork("closest", 1)
-                        if type(onStep) == "function" then
-                            onStep()
-                        end
+                        noteClosest()
                         candLeft = JustLevelFilter.CLOSEST_CANDIDATES_CAP
                         if type(candLeft) ~= "number" or candLeft < 1 then
-                            candLeft = 4
+                            candLeft = 1
                         end
                     end
-                end
-                -- Tick after IsDungeonZone so one cold Questie decode cannot
-                -- own the resume between onStep clock checks.
-                if type(onStep) == "function" then
-                    onStep()
                 end
             end
         end
@@ -1142,28 +1151,29 @@ local function choosePlace(places, origin, onStep)
     local sameMap = {}
     local parentPool = {}
     local far = {}
+    candLeft = JustLevelFilter.CLOSEST_CANDIDATES_CAP
+    if type(candLeft) ~= "number" or candLeft < 1 then
+        candLeft = 1
+    end
     for i = 1, #places do
         if type(onStep) == "function" then
             onStep()
         end
         local place = places[i]
         if type(place) == "table" then
+            local classified = false
             if originMap and place.map == originMap then
                 if not areaIsDungeon(place.areaId) then
                     outdoor[#outdoor + 1] = place
                     sameMap[#sameMap + 1] = place
                 end
-                if type(onStep) == "function" then
-                    onStep()
-                end
+                classified = true
             elseif near and near[place.map] then
                 if not areaIsDungeon(place.areaId) then
                     outdoor[#outdoor + 1] = place
                     parentPool[#parentPool + 1] = place
                 end
-                if type(onStep) == "function" then
-                    onStep()
-                end
+                classified = true
             elseif near and JustLevelFilter.MapParent then
                 local parent = JustLevelFilter.MapParent(place.map)
                 if parent and near[parent] then
@@ -1171,14 +1181,26 @@ local function choosePlace(places, origin, onStep)
                         outdoor[#outdoor + 1] = place
                         parentPool[#parentPool + 1] = place
                     end
-                    if type(onStep) == "function" then
-                        onStep()
-                    end
+                    classified = true
                 else
                     far[#far + 1] = place
                 end
             else
                 far[#far + 1] = place
+            end
+            if classified then
+                -- Tick after IsDungeonZone / MapParent so one cold classify
+                -- cannot own the resume after ResetSliceLoad.
+                noteClosest()
+            else
+                candLeft = candLeft - 1
+                if candLeft <= 0 then
+                    noteClosest()
+                    candLeft = JustLevelFilter.CLOSEST_CANDIDATES_CAP
+                    if type(candLeft) ~= "number" or candLeft < 1 then
+                        candLeft = 1
+                    end
+                end
             end
         end
     end
@@ -1192,9 +1214,7 @@ local function choosePlace(places, origin, onStep)
             if not areaIsDungeon(place.areaId) then
                 outdoor[#outdoor + 1] = place
             end
-            if type(onStep) == "function" then
-                onStep()
-            end
+            noteClosest()
         end
     end
     local pool
