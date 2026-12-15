@@ -209,6 +209,39 @@ do
         binding and binding.id == 1689
             and near(binding.ends.x, 0.392) and near(binding.ends.y, 0.852)
             and binding.ends.npcId == 6122)
+    check("stormwind Binding carries Bloodstone Choker",
+        binding and binding.item and binding.item.id == 6928
+            and binding.item.name == "Bloodstone Choker")
+
+    local function bindingQuest(id)
+        local guide = JustLevelGuides.ById(id)
+        if not guide or not guide.quests then
+            return nil
+        end
+        for i = 1, #guide.quests do
+            if guide.quests[i].name == "The Binding" then
+                return guide.quests[i]
+            end
+        end
+        return nil
+    end
+    check("undercity voidwalker Binding carries Runes of Summoning",
+        (bindingQuest("class-1471-all") or {}).item
+            and bindingQuest("class-1471-all").item.id == 6284)
+    check("orgrimmar voidwalker Binding carries Glyphs of Summoning",
+        (bindingQuest("class-1504-all") or {}).item
+            and bindingQuest("class-1504-all").item.id == 7464)
+
+    local chain = JustLevelGuides.ClassChain("class-1689-all", { faction = "Alliance", class = "WARLOCK" }, {}, { [1689] = true }, {})
+    local kill
+    for i = 1, #chain do
+        if chain[i].kind == "kill" and chain[i].questId == 1689 then
+            kill = chain[i]
+            break
+        end
+    end
+    check("ClassChain Binding kill step carries Bloodstone Choker",
+        kill and kill.item and kill.item.id == 6928 and kill.item.name == "Bloodstone Choker")
 end
 
 local nextId = JustLevelGuides.NextClass(human, {})

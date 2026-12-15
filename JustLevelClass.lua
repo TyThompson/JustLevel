@@ -6110,6 +6110,7 @@ JustLevelGuides.CLASS = {
                 id = 1471, name = "The Binding", level = 10,
                 starts = { map = 1458, x = 0.851, y = 0.260, where = "Carendin Halgar", npcId = 5675 },
                 ends = { map = 1458, x = 0.851, y = 0.260, where = "Carendin Halgar", npcId = 5675 },
+                item = { id = 6284, name = "Runes of Summoning" },
                 objectives = {
                     { kind = "kill", map = 1458, x = 0.866, y = 0.271, where = "Summoned Voidwalker", npcId = 5676, detail = "Kill Summoned Voidwalker" },
                 },
@@ -6129,6 +6130,7 @@ JustLevelGuides.CLASS = {
                 id = 1504, name = "The Binding", level = 10, questLevel = 11,
                 starts = { map = 1454, x = 0.482, y = 0.453, where = "Gan'rul Bloodeye", npcId = 5875 },
                 ends = { map = 1454, x = 0.482, y = 0.453, where = "Gan'rul Bloodeye", npcId = 5875 },
+                item = { id = 7464, name = "Glyphs of Summoning" },
                 objectives = {
                     { kind = "kill", map = 1454, x = 0.494, y = 0.500, where = "Summoned Voidwalker", npcId = 5676, detail = "Kill Summoned Voidwalker" },
                 },
@@ -6157,6 +6159,7 @@ JustLevelGuides.CLASS = {
                 id = 1689, name = "The Binding", level = 10,
                 starts = { map = 1453, x = 0.392, y = 0.852, where = "Gakin the Darkbinder", npcId = 6122 },
                 ends = { map = 1453, x = 0.392, y = 0.852, where = "Gakin the Darkbinder", npcId = 6122 },
+                item = { id = 6928, name = "Bloodstone Choker" },
                 objectives = {
                     { kind = "kill", map = 1453, x = 0.391, y = 0.844, where = "Summoned Voidwalker", npcId = 5676, detail = "Kill Summoned Voidwalker" },
                 },
@@ -6187,6 +6190,7 @@ JustLevelGuides.CLASS = {
                 id = 1474, name = "The Binding", level = 20,
                 starts = { map = 1458, x = 0.851, y = 0.260, where = "Carendin Halgar", npcId = 5675 },
                 ends = { map = 1458, x = 0.851, y = 0.260, where = "Carendin Halgar", npcId = 5675 },
+                item = { id = 6286, name = "Pure Hearts" },
                 objectives = {
                     { kind = "kill", map = 1458, x = 0.866, y = 0.271, where = "Summoned Succubus", npcId = 5677, detail = "Kill Summoned Succubus" },
                 },
@@ -6242,6 +6246,7 @@ JustLevelGuides.CLASS = {
                 id = 1513, name = "The Binding", level = 20,
                 starts = { map = 1454, x = 0.482, y = 0.453, where = "Gan'rul Bloodeye", npcId = 5875 },
                 ends = { map = 1454, x = 0.482, y = 0.453, where = "Gan'rul Bloodeye", npcId = 5875 },
+                item = { id = 6626, name = "Dogran's Pendant" },
                 objectives = {
                     { kind = "kill", map = 1454, x = 0.494, y = 0.500, where = "Summoned Succubus", npcId = 5677, detail = "Kill Summoned Succubus" },
                 },
@@ -6272,6 +6277,7 @@ JustLevelGuides.CLASS = {
                 id = 1739, name = "The Binding", level = 20,
                 starts = { map = 1453, x = 0.392, y = 0.852, where = "Gakin the Darkbinder", npcId = 6122 },
                 ends = { map = 1453, x = 0.392, y = 0.852, where = "Gakin the Darkbinder", npcId = 6122 },
+                item = { id = 6913, name = "Heartswood Core" },
                 objectives = {
                     { kind = "kill", map = 1453, x = 0.391, y = 0.844, where = "Summoned Succubus", npcId = 5677, detail = "Kill Summoned Succubus" },
                 },
@@ -6333,6 +6339,7 @@ JustLevelGuides.CLASS = {
                 id = 1795, name = "The Binding", level = 30,
                 starts = { map = 1413, x = 0.626, y = 0.355, where = "Strahad Farsan", npcId = 6251, fac = false },
                 ends = { map = 1413, x = 0.626, y = 0.355, where = "Strahad Farsan", npcId = 6251, fac = false },
+                item = { id = 6999, name = "Tome of the Cabal" },
                 objectives = {
                     { kind = "kill", map = 1413, x = 0.626, y = 0.353, where = "Summoned Felhunter", npcId = 6268, detail = "Kill Summoned Felhunter" },
                 },
@@ -6370,6 +6377,7 @@ JustLevelGuides.CLASS = {
                 id = 1795, name = "The Binding", level = 30,
                 starts = { map = 1413, x = 0.626, y = 0.355, where = "Strahad Farsan", npcId = 6251, fac = false },
                 ends = { map = 1413, x = 0.626, y = 0.355, where = "Strahad Farsan", npcId = 6251, fac = false },
+                item = { id = 6999, name = "Tome of the Cabal" },
                 objectives = {
                     { kind = "kill", map = 1413, x = 0.626, y = 0.353, where = "Summoned Felhunter", npcId = 6268, detail = "Kill Summoned Felhunter" },
                 },

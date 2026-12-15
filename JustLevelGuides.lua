@@ -1821,7 +1821,9 @@ local function classStep(guide, quest, questId, key, title, detail, kind, place)
     if place and place.where and place.target ~= false then
         step.targets = { { npcId = place.npcId, name = place.where } }
     end
-    if quest.item and (kind == "pickup" or kind == "use") then
+    -- Kill Binding steps need the summon item on the card and under Targets
+    -- Items the same way use/pickup rows carry quest.item.
+    if quest.item and (kind == "pickup" or kind == "use" or kind == "kill" or kind == "explore" or kind == "item") then
         step.item = { id = quest.item.id, name = quest.item.name }
     end
     step.workSeconds = JustLevelFilter.WorkSeconds(kind, 1)

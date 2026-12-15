@@ -746,6 +746,74 @@ function checkTargetPaneItems()
         and #noCrate == 1
         and noCrate[1].id == 15849)
 
+    -- The Binding: kill-only objective with a quest-log special item. Forever
+    -- can report bag count 0 while GetQuestLogSpecialItemInfo still returns a
+    -- link (Bloodstone Choker beside the Quest Pane).
+    names[6928] = "Bloodstone Choker"
+    bags[6928] = 0
+    sourceItems[1689] = 6928
+    C_QuestLog.GetQuestObjectives = function(id)
+        if id == 5501 then
+            return {
+                { text = "Aged Kodo Hide: 1/3", type = "item", numFulfilled = 1, numRequired = 3, finished = false },
+            }
+        end
+        if id == 1438 then
+            return {
+                { text = "Scorpashi Venom: 7/7", type = "item", numFulfilled = 7, numRequired = 7, finished = true },
+                { text = "Aged Kodo Hide: 1/3", type = "item", numFulfilled = 1, numRequired = 3, finished = false },
+            }
+        end
+        if id == 6134 then
+            return {
+                { text = "Ghost-o-plasm: 7/8", type = "item", numFulfilled = 7, numRequired = 8, finished = false },
+            }
+        end
+        if id == 1689 then
+            return {
+                { text = "Summoned Voidwalker slain: 0/1", type = "monster", numFulfilled = 0, numRequired = 1, finished = false },
+            }
+        end
+        return nil
+    end
+    local bindingStep = {
+        questId = 1689,
+        kind = "kill",
+        detail = "0/1 Summoned Voidwalker",
+        progress = { cur = 0, max = 1 },
+        targets = { { name = "Summoned Voidwalker", npcId = 5676 } },
+        item = {
+            id = 6928,
+            name = "Bloodstone Choker",
+            link = "|cffffffff|Hitem:6928::::::::10:::::::|h[Bloodstone Choker]|h|r",
+        },
+    }
+    local bindingIds = JustLevelData.TargetPaneQuestIds({ bindingStep }, nil)
+    check("Binding kill feeds TargetPaneQuestIds", #bindingIds == 1 and bindingIds[1] == 1689)
+    local bindingSteps = JustLevelData.TargetPaneItemSteps({ bindingStep }, nil)
+    check("Binding kill feeds TargetPaneItemSteps", #bindingSteps == 1 and bindingSteps[1] == bindingStep)
+    local bindingItems = JustLevelData.TargetPaneItems(bindingIds, bindingSteps)
+    check("Binding lists Bloodstone Choker under Items with zero bag count", bindingItems
+        and #bindingItems == 1
+        and bindingItems[1].id == 6928
+        and bindingItems[1].name == "Bloodstone Choker"
+        and bindingItems[1].usable
+        and bindingItems[1].have == 1
+        and not bindingItems[1].need)
+    local bindingNoLink = {
+        questId = 1689,
+        kind = "kill",
+        item = { id = 6928, name = "Bloodstone Choker" },
+    }
+    check("Binding guide item without a special-item link still needs bags",
+        #JustLevelData.TargetPaneItems({ 1689 }, { bindingNoLink }) == 0)
+    bags[6928] = 1
+    local bindingFromBags = JustLevelData.TargetPaneItems({ 1689 }, { bindingNoLink })
+    check("Binding lists the choker from bags without a special-item link", bindingFromBags
+        and #bindingFromBags == 1
+        and bindingFromBags[1].id == 6928
+        and bindingFromBags[1].have == 1)
+
     C_QuestLog = previousLog
     GetItemCount = previousCount
     C_Item = previousCItem
