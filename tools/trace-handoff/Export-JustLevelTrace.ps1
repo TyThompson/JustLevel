@@ -1,0 +1,347 @@
+#Requires -Version 5.1
+<#
+.SYNOPSIS
+  Extract JustLevelTraceDB.text from a WoW SavedVariables file and hand it off
+  for Cursor Project agents (local dump + optional rolling GitHub issue).
+
+.DESCRIPTION
+  WoW cannot HTTP-upload from the addon. This script runs on Ty-AMD outside the
+  client. It reads WTF/.../SavedVariables/JustLevelTrace.lua, writes a plain-text
+  dump agents can open, and (when gh is available) updates one rolling GitHub
+  issue labeled "trace-handoff".
+
+.PARAMETER SavedVariablesPath
+  Path to JustLevelTrace.lua. Default: Ty's Forever account SV file.
+
+.PARAMETER OutDir
+  Directory for latest.txt and timestamped archives.
+  Default: %LOCALAPPDATA%\JustLevel\traces
+
+.PARAMETER Repo
+  GitHub repo for the rolling handoff issue. Default: TyThompson/JustLevel
+
+.PARAMETER NoGitHub
+  Skip the GitHub issue update (local files + clipboard only).
+
+.PARAMETER Quiet
+  Suppress non-error console output.
+#>
+[CmdletBinding()]
+param(
+    [string]$SavedVariablesPath = "",
+    [string]$OutDir = "",
+    [string]$Repo = "TyThompson/JustLevel",
+    [switch]$NoGitHub,
+    [switch]$Quiet
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = "Stop"
+
+function Write-Info([string]$Message) {
+    if (-not $Quiet) {
+        Write-Host $Message
+    }
+}
+
+function Get-DefaultSvPath {
+    $forever = "E:\World of Warcraft\_forever_\WTF\Account"
+    # Known Ty-AMD account from Trace setup; fall back to newest JustLevelTrace.lua.
+    $known = Join-Path $forever "139543#3\SavedVariables\JustLevelTrace.lua"
+    if (Test-Path -LiteralPath $known) {
+        return $known
+    }
+    if (-not (Test-Path -LiteralPath $forever)) {
+        return $known
+    }
+    $hits = Get-ChildItem -LiteralPath $forever -Recurse -Filter "JustLevelTrace.lua" -ErrorAction SilentlyContinue |
+        Sort-Object LastWriteTime -Descending
+    if ($hits -and $hits.Count -gt 0) {
+        return $hits[0].FullName
+    }
+    return $known
+}
+
+function Unescape-LuaString([string]$Escaped) {
+    # WoW SV strings use Lua short-string escapes.
+    $sb = New-Object System.Text.StringBuilder
+    $i = 0
+    while ($i -lt $Escaped.Length) {
+        $c = $Escaped[$i]
+        if ($c -eq '\' -and ($i + 1) -lt $Escaped.Length) {
+            $n = $Escaped[$i + 1]
+            switch ($n) {
+                'n' { [void]$sb.Append("`n"); $i += 2; continue }
+                'r' { [void]$sb.Append("`r"); $i += 2; continue }
+                't' { [void]$sb.Append("`t"); $i += 2; continue }
+                '\' { [void]$sb.Append('\'); $i += 2; continue }
+                '"' { [void]$sb.Append('"'); $i += 2; continue }
+                "'" { [void]$sb.Append("'"); $i += 2; continue }
+                default { [void]$sb.Append($n); $i += 2; continue }
+            }
+        }
+        [void]$sb.Append($c)
+        $i++
+    }
+    return $sb.ToString()
+}
+
+function Get-TraceTextFromSv([string]$Path) {
+    if (-not (Test-Path -LiteralPath $Path)) {
+        throw "SavedVariables file not found: $Path"
+    }
+    # WoW may still be writing on logout; retry briefly.
+    $raw = $null
+    for ($attempt = 1; $attempt -le 8; $attempt++) {
+        try {
+            $raw = [System.IO.File]::ReadAllText($Path)
+            break
+        } catch {
+            Start-Sleep -Milliseconds (100 * $attempt)
+        }
+    }
+    if ($null -eq $raw) {
+        throw "Could not read SavedVariables file: $Path"
+    }
+
+    # Match ["text"] = "..." or text = "..." with Lua escapes.
+    $pattern = '(?:\["text"\]|\btext)\s*=\s*"((?:\\.|[^"\\])*)"'
+    $m = [regex]::Match($raw, $pattern, [System.Text.RegularExpressions.RegexOptions]::Singleline)
+    if (-not $m.Success) {
+        return @{
+            Text         = ""
+            SampleCount  = 0
+            OverrunCount = 0
+            ExportedAt   = $null
+            Version      = $null
+            Empty        = $true
+            Reason       = "no text field"
+        }
+    }
+    $text = Unescape-LuaString $m.Groups[1].Value
+
+    function Get-NumField([string]$Name) {
+        $pm = [regex]::Match($raw, '(?:\["' + $Name + '"\]|\b' + $Name + ')\s*=\s*(-?\d+(?:\.\d+)?)')
+        if ($pm.Success) { return [double]$pm.Groups[1].Value }
+        return $null
+    }
+    function Get-StrField([string]$Name) {
+        $pm = [regex]::Match($raw, '(?:\["' + $Name + '"\]|\b' + $Name + ')\s*=\s*"((?:\\.|[^"\\])*)"')
+        if ($pm.Success) { return Unescape-LuaString $pm.Groups[1].Value }
+        return $null
+    }
+
+    $trimmed = if ($null -eq $text) { "" } else { $text.Trim() }
+    return @{
+        Text         = $text
+        SampleCount  = Get-NumField "sampleCount"
+        OverrunCount = Get-NumField "overrunCount"
+        ExportedAt   = Get-NumField "exportedAt"
+        Version      = Get-StrField "version"
+        Empty        = ($trimmed.Length -eq 0)
+        Reason       = $(if ($trimmed.Length -eq 0) { "empty text" } else { "ok" })
+    }
+}
+
+function Get-ContentHash([string]$Text) {
+    $bytes = [System.Text.Encoding]::UTF8.GetBytes($Text)
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        $hash = $sha.ComputeHash($bytes)
+        return ([System.BitConverter]::ToString($hash) -replace '-', '').ToLowerInvariant()
+    } finally {
+        $sha.Dispose()
+    }
+}
+
+function Set-ClipboardText([string]$Text) {
+    try {
+        Set-Clipboard -Value $Text -ErrorAction Stop
+        return $true
+    } catch {
+        try {
+            # Fallback for hosts without the Clipboard module.
+            Add-Type -AssemblyName System.Windows.Forms -ErrorAction SilentlyContinue
+            [System.Windows.Forms.Clipboard]::SetText($Text)
+            return $true
+        } catch {
+            return $false
+        }
+    }
+}
+
+function Show-Toast([string]$Title, [string]$Body) {
+    try {
+        [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
+        $template = [Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent(
+            [Windows.UI.Notifications.ToastTemplateType]::ToastText02
+        )
+        $textNodes = $template.GetElementsByTagName("text")
+        $textNodes.Item(0).AppendChild($template.CreateTextNode($Title)) | Out-Null
+        $textNodes.Item(1).AppendChild($template.CreateTextNode($Body)) | Out-Null
+        $toast = [Windows.UI.Notifications.ToastNotification]::new($template)
+        [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier("JustLevel Trace").Show($toast)
+    } catch {
+        # Toast is best-effort; balloon / console is enough.
+        try {
+            Add-Type -AssemblyName System.Windows.Forms -ErrorAction SilentlyContinue
+            $notify = New-Object System.Windows.Forms.NotifyIcon
+            $notify.Icon = [System.Drawing.SystemIcons]::Information
+            $notify.Visible = $true
+            $notify.ShowBalloonTip(4000, $Title, $Body, [System.Windows.Forms.ToolTipIcon]::Info)
+            Start-Sleep -Milliseconds 500
+            $notify.Dispose()
+        } catch {
+            Write-Info "$Title — $Body"
+        }
+    }
+}
+
+function Update-GitHubHandoff {
+    param(
+        [string]$RepoName,
+        [string]$DumpText,
+        [hashtable]$Meta,
+        [string]$LocalPath
+    )
+    $gh = Get-Command gh -ErrorAction SilentlyContinue
+    if (-not $gh) {
+        Write-Info "gh not on PATH; skipped GitHub handoff issue."
+        return $null
+    }
+
+    $stamp = Get-Date -Format "yyyy-MM-dd HH:mm:ss zzz"
+    $samples = $Meta.SampleCount
+    $overs = $Meta.OverrunCount
+    $ver = $Meta.Version
+    if (-not $ver) { $ver = "?" }
+
+    $header = @"
+<!-- justlevel-trace-handoff -->
+**Auto Trace handoff** from Ty-AMD · $stamp
+
+| Field | Value |
+| --- | --- |
+| Addon | $ver |
+| Samples | $samples |
+| Over budget | $overs |
+| Local file | ``$LocalPath`` |
+| Source SV | ``$($Meta.SourcePath)`` |
+
+Agents: read the dump below (or the local file on Ty-AMD). Open a ready-for-review performance PR with a TOC patch bump when hotspots warrant it. Do not merge.
+
+---
+
+"@
+
+    $body = $header + "```text`n" + $DumpText + "`n```"
+    # GitHub issue body hard limit is 65536. Leave headroom for edits.
+    $maxBody = 60000
+    if ($body.Length -gt $maxBody) {
+        $gistFile = [System.IO.Path]::GetTempFileName() + "-justlevel-trace.txt"
+        Set-Content -LiteralPath $gistFile -Value $DumpText -Encoding UTF8
+        $gistUrl = & gh gist create --desc "JustLevel Trace handoff $stamp" $gistFile 2>$null
+        Remove-Item -LiteralPath $gistFile -Force -ErrorAction SilentlyContinue
+        if (-not $gistUrl) {
+            throw "Trace dump exceeds GitHub issue size and gist create failed."
+        }
+        $body = $header + "Dump is large; full text: $gistUrl`n"
+    }
+
+    $existingJson = & gh issue list --repo $RepoName --label "trace-handoff" --state open --json number,title,body --limit 5 2>$null
+    $existingNum = $null
+    if ($existingJson) {
+        $issues = @($existingJson | ConvertFrom-Json)
+        foreach ($issue in $issues) {
+            if ($issue.title -eq "JustLevel Trace handoff (auto)" -or ($issue.body -match "justlevel-trace-handoff")) {
+                $existingNum = $issue.number
+                break
+            }
+        }
+        if (-not $existingNum -and $issues.Length -gt 0) {
+            $existingNum = $issues[0].number
+        }
+    }
+
+    if ($existingNum) {
+        $tmp = [System.IO.Path]::GetTempFileName()
+        Set-Content -LiteralPath $tmp -Value $body -Encoding UTF8
+        & gh issue edit $existingNum --repo $RepoName --body-file $tmp | Out-Null
+        Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
+        return "https://github.com/$RepoName/issues/$existingNum"
+    }
+
+    # Ensure label exists (ignore failure if missing permissions).
+    & gh label create "trace-handoff" --repo $RepoName --description "Auto Trace dump handoff for Cursor agents" --color "0E8A16" 2>$null | Out-Null
+
+    $tmp = [System.IO.Path]::GetTempFileName()
+    Set-Content -LiteralPath $tmp -Value $body -Encoding UTF8
+    $created = & gh issue create --repo $RepoName --title "JustLevel Trace handoff (auto)" --label "trace-handoff" --body-file $tmp
+    Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
+    return "$created"
+}
+
+# --- main ---
+if (-not $SavedVariablesPath) {
+    if ($env:JL_TRACE_SV) {
+        $SavedVariablesPath = $env:JL_TRACE_SV
+    } else {
+        $SavedVariablesPath = Get-DefaultSvPath
+    }
+}
+if (-not $OutDir) {
+    if ($env:JL_TRACE_OUT) {
+        $OutDir = $env:JL_TRACE_OUT
+    } else {
+        $OutDir = Join-Path $env:LOCALAPPDATA "JustLevel\traces"
+    }
+}
+
+$parsed = Get-TraceTextFromSv -Path $SavedVariablesPath
+$parsed.SourcePath = $SavedVariablesPath
+
+if ($parsed.Empty) {
+    Write-Info "No Trace text in $SavedVariablesPath ($($parsed.Reason)). Nothing to hand off."
+    exit 0
+}
+
+New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
+$latestPath = Join-Path $OutDir "latest.txt"
+$hash = Get-ContentHash $parsed.Text
+$statePath = Join-Path $OutDir "last-hash.txt"
+if (Test-Path -LiteralPath $statePath) {
+    $prev = (Get-Content -LiteralPath $statePath -Raw).Trim()
+    if ($prev -eq $hash) {
+        Write-Info "Trace dump unchanged (hash $hash). Skipping handoff."
+        exit 0
+    }
+}
+
+$stampName = Get-Date -Format "yyyyMMdd-HHmmss"
+$archivePath = Join-Path $OutDir "trace-$stampName.txt"
+Set-Content -LiteralPath $latestPath -Value $parsed.Text -Encoding UTF8
+Set-Content -LiteralPath $archivePath -Value $parsed.Text -Encoding UTF8
+Set-Content -LiteralPath $statePath -Value $hash -Encoding ASCII
+
+$clipOk = Set-ClipboardText $parsed.Text
+$issueUrl = $null
+if (-not $NoGitHub) {
+    try {
+        $issueUrl = Update-GitHubHandoff -RepoName $Repo -DumpText $parsed.Text -Meta $parsed -LocalPath $latestPath
+    } catch {
+        Write-Warning "GitHub handoff failed: $($_.Exception.Message)"
+    }
+}
+
+$summary = "Trace dump written to $latestPath"
+if ($issueUrl) {
+    $summary = "$summary · issue $issueUrl"
+} elseif (-not $NoGitHub) {
+    $summary = "$summary · GitHub issue not updated (use gh auth, or -NoGitHub)"
+}
+if ($clipOk) {
+    $summary = "$summary · clipboard set"
+}
+Write-Info $summary
+Show-Toast "JustLevel Trace ready" "latest.txt updated$(if ($issueUrl) { ' · GitHub issue refreshed' } else { '' })"
+exit 0
