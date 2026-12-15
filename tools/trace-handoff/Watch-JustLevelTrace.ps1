@@ -8,7 +8,8 @@
   JustLevelTrace.lua creates/writes (logout /reload after /jl trace copy),
   debounce, and export. Missing Account root or missing SV file is not fatal —
   the script keeps waiting so you can start it before WoW. Runs until Ctrl+C.
-  Prefer Register-JustLevelTraceWatch.ps1 for logon. Default export is Cursor-only.
+  Prefer Register-JustLevelTraceWatch.ps1 for logon. Default export is Cursor-only
+  with Agent CLI auto-send when agent is on PATH.
 
 .PARAMETER AccountRoot
   WTF Account folder. Default: E:\World of Warcraft\_forever_\WTF\Account
@@ -21,13 +22,25 @@
 
 .PARAMETER GitHub
   Pass -GitHub through to the exporter (optional; requires gh).
+
+.PARAMETER NoAgent
+  Pass -NoAgent through to the exporter (skip Cursor Agent CLI auto-send).
+
+.PARAMETER OpenInCursor
+  Pass -OpenInCursor through to the exporter (opt-in open latest.txt in Desktop).
+
+.PARAMETER AgentAsk
+  Pass -AgentAsk through to the exporter (propose only; no --force edits).
 #>
 [CmdletBinding()]
 param(
     [string]$AccountRoot = "E:\World of Warcraft\_forever_\WTF\Account",
     [int]$DebounceMs = 1500,
     [int]$PollSeconds = 5,
-    [switch]$GitHub
+    [switch]$GitHub,
+    [switch]$NoAgent,
+    [switch]$OpenInCursor,
+    [switch]$AgentAsk
 )
 
 Set-StrictMode -Version Latest
@@ -56,6 +69,15 @@ function Invoke-TraceExport([string]$Path) {
     if ($GitHub) {
         $argList += " -GitHub"
     }
+    if ($NoAgent) {
+        $argList += " -NoAgent"
+    }
+    if ($OpenInCursor) {
+        $argList += " -OpenInCursor"
+    }
+    if ($AgentAsk) {
+        $argList += " -AgentAsk"
+    }
     $p = Start-Process -FilePath "powershell.exe" -ArgumentList $argList -Wait -PassThru -NoNewWindow
     if ($p.ExitCode -ne 0) {
         Write-Warning "Export exited $($p.ExitCode) for $Path"
@@ -78,7 +100,8 @@ function Wait-AccountRoot {
 
 Write-Host "JustLevel Trace watcher. Ctrl+C to stop."
 Write-Host "After /jl trace copy, /reload or logout so WoW writes the SV file."
-Write-Host "Default handoff is Cursor-only (latest.txt). Pass -GitHub only if gh is installed."
+Write-Host "Default handoff: latest.txt + Cursor Agent CLI auto-send (no gh)."
+Write-Host "Pass -NoAgent to skip agent; -OpenInCursor to open the dump file; -GitHub only if gh is installed."
 
 try {
     while ($true) {

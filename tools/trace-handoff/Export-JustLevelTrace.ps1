@@ -6,8 +6,9 @@
 .DESCRIPTION
   WoW cannot HTTP-upload from the addon. This script runs on Windows outside the
   client. Default handoff is Cursor-only: write latest.txt, mirror into the
-  JustLevel checkout traces\ folder (gitignored), copy dump to clipboard, and
-  toast. No gh CLI required.
+  JustLevel checkout traces\ folder (gitignored), copy dump to clipboard, toast,
+  and auto-send into the Cursor Agent CLI (agent -p) when installed. No gh CLI
+  required. Opening latest.txt in Cursor Desktop is opt-in (-OpenInCursor).
 
 .PARAMETER SavedVariablesPath
   Path to JustLevelTrace.lua. Default: known Forever account SV, else newest.
@@ -26,6 +27,15 @@
 .PARAMETER GitHub
   Opt-in: also update a rolling GitHub issue labeled "trace-handoff" (requires gh).
 
+.PARAMETER NoAgent
+  Skip Cursor Agent CLI auto-send (env JL_TRACE_NO_AGENT=1 also skips).
+
+.PARAMETER OpenInCursor
+  Open latest.txt in Cursor Desktop via the cursor CLI (opt-in; not default).
+
+.PARAMETER AgentAsk
+  Auto-send in ask/plan mode without --force (propose only; no file edits).
+
 .PARAMETER Quiet
   Suppress non-error console output.
 #>
@@ -36,6 +46,9 @@ param(
     [string]$CheckoutTraceDir = "",
     [string]$Repo = "TyThompson/JustLevel",
     [switch]$GitHub,
+    [switch]$NoAgent,
+    [switch]$OpenInCursor,
+    [switch]$AgentAsk,
     [switch]$Quiet
 )
 
@@ -200,7 +213,7 @@ function Show-Toast([string]$Title, [string]$Body) {
 }
 
 function Open-CursorHandoff([string]$Path) {
-    # Best-effort: open the dump in Cursor Desktop if the CLI is on PATH.
+    # Opt-in: open the dump in Cursor Desktop if the cursor CLI is on PATH.
     $cursor = Get-Command cursor -ErrorAction SilentlyContinue
     if ($cursor) {
         try {
@@ -211,6 +224,122 @@ function Open-CursorHandoff([string]$Path) {
         }
     }
     return $false
+}
+
+function Find-CursorAgentCommand {
+    foreach ($name in @("agent", "cursor-agent")) {
+        $cmd = Get-Command $name -ErrorAction SilentlyContinue
+        if ($cmd -and $cmd.Source) {
+            return $cmd
+        }
+    }
+    return $null
+}
+
+function Escape-SingleQuotes([string]$Value) {
+    if ($null -eq $Value) { return "" }
+    return ($Value -replace "'", "''")
+}
+
+function Start-CursorAgentHandoff {
+    param(
+        [string]$DumpPath,
+        [string]$Workspace,
+        [string]$LogPath,
+        [switch]$AskOnly
+    )
+
+    $agent = Find-CursorAgentCommand
+    if (-not $agent) {
+        return @{
+            Ok     = $false
+            Reason = "agent CLI not on PATH (install: irm 'https://cursor.com/install?win32=true' | iex ; then agent login)"
+        }
+    }
+
+    $stamp = Get-Date -Format "yyyy-MM-dd HH:mm:ss zzz"
+    if ($AskOnly) {
+        $promptLines = @(
+            "JustLevel Trace performance handoff (auto, ask only) - $stamp"
+            "WoW Trace dump was exported after /jl trace copy + /reload."
+            ""
+            "1. Read the full dump file at: $DumpPath"
+            "2. Map hotspots, overruns, and tick-work counters to JustLevel code."
+            "3. Propose a focused performance fix plan; do not edit files."
+            "4. No gh CLI / no GitHub issues from Trace automation."
+        )
+    } else {
+        $promptLines = @(
+            "JustLevel Trace performance handoff (auto) - $stamp"
+            "WoW Trace dump was exported after /jl trace copy + /reload."
+            ""
+            "1. Read the full dump file at: $DumpPath"
+            "2. Map hotspots, overruns, and tick-work counters to JustLevel code."
+            "3. Apply a focused performance fix when warranted; bump TOC Version patch digit."
+            "4. Open a ready-for-review PR (do not merge). No gh CLI / no GitHub issues from Trace automation."
+            "5. Summarize what you changed."
+        )
+    }
+    $prompt = $promptLines -join "`n"
+
+    $guid = [guid]::NewGuid().ToString("N")
+    $promptFile = Join-Path $env:TEMP ("jl-trace-agent-{0}.txt" -f $guid)
+    $runnerFile = Join-Path $env:TEMP ("jl-trace-agent-run-{0}.ps1" -f $guid)
+    Set-Content -LiteralPath $promptFile -Value $prompt -Encoding UTF8
+
+    $agentPath = Escape-SingleQuotes $agent.Source
+    $promptEsc = Escape-SingleQuotes $promptFile
+    $workspaceEsc = Escape-SingleQuotes $Workspace
+    $logEsc = Escape-SingleQuotes $LogPath
+    $runnerEsc = Escape-SingleQuotes $runnerFile
+
+    # Runner script avoids nested -Command quoting. Stdin prompt is Windows-safe for size.
+    $runnerLines = @(
+        "Set-Location -LiteralPath '$workspaceEsc'"
+        "`$ErrorActionPreference = 'Continue'"
+        "`$agentArgs = @('-p', '--trust', '--workspace', '$workspaceEsc', '--output-format', 'text')"
+    )
+    if ($AskOnly) {
+        $runnerLines += "`$agentArgs += @('--mode', 'ask')"
+    } else {
+        $runnerLines += "`$agentArgs += '--force'"
+    }
+    $runnerLines += @(
+        "try {"
+        "  Get-Content -LiteralPath '$promptEsc' -Raw | & '$agentPath' @agentArgs *>> '$logEsc'"
+        "} finally {"
+        "  Remove-Item -LiteralPath '$promptEsc' -Force -ErrorAction SilentlyContinue"
+        "  Remove-Item -LiteralPath '$runnerEsc' -Force -ErrorAction SilentlyContinue"
+        "}"
+    )
+    Set-Content -LiteralPath $runnerFile -Value ($runnerLines -join "`n") -Encoding UTF8
+
+    try {
+        $header = @(
+            "==== JustLevel Trace agent handoff $(Get-Date -Format o) ===="
+            "agent: $($agent.Source)"
+            "workspace: $Workspace"
+            "dump: $DumpPath"
+            "askOnly: $AskOnly"
+            ""
+        ) -join "`n"
+        Add-Content -LiteralPath $LogPath -Value $header -Encoding UTF8
+
+        $argList = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$runnerFile`""
+        Start-Process -FilePath "powershell.exe" -ArgumentList $argList -WorkingDirectory $Workspace -WindowStyle Hidden | Out-Null
+
+        return @{
+            Ok     = $true
+            Reason = "started $($agent.Name) (log $LogPath)"
+        }
+    } catch {
+        Remove-Item -LiteralPath $promptFile -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $runnerFile -Force -ErrorAction SilentlyContinue
+        return @{
+            Ok     = $false
+            Reason = $_.Exception.Message
+        }
+    }
 }
 
 function Update-GitHubHandoff {
@@ -331,6 +460,10 @@ if (-not $CheckoutTraceDir) {
     }
 }
 
+if ($env:JL_TRACE_NO_AGENT -eq "1") { $NoAgent = $true }
+if ($env:JL_TRACE_OPEN_CURSOR -eq "1") { $OpenInCursor = $true }
+if ($env:JL_TRACE_AGENT_ASK -eq "1") { $AgentAsk = $true }
+
 $parsed = Get-TraceTextFromSv -Path $SavedVariablesPath
 $parsed.SourcePath = $SavedVariablesPath
 
@@ -363,13 +496,15 @@ try {
     $mirrorPath = Join-Path $CheckoutTraceDir "latest.txt"
     Set-Content -LiteralPath $mirrorPath -Value $parsed.Text -Encoding UTF8
     $pointer = @(
-        'JustLevel Trace handoff (Cursor)'
+        'JustLevel Trace handoff (Cursor Agent CLI)'
         ''
         "1. Local dump: $latestPath"
         "2. Checkout mirror (gitignored): $mirrorPath"
-        '3. In Cursor Desktop on the JustLevel workspace: @traces/latest.txt'
-        "4. In the JustLevel Project chat: attach or drag $latestPath (or paste clipboard)"
+        '3. Default: exporter auto-sends via agent -p --force --trust --workspace (stdin prompt).'
+        '4. Backup: clipboard has the dump; attach latest.txt only if agent CLI is missing.'
+        '5. Opt-in open file in Desktop: Export/Watch -OpenInCursor'
         ''
+        'Install once: irm ''https://cursor.com/install?win32=true'' | iex ; agent login'
         'Watcher writes these after /jl trace copy + /reload. No gh required.'
     ) -join "`n"
     Set-Content -LiteralPath (Join-Path $OutDir "CURSOR_HANDOFF.txt") -Value $pointer -Encoding UTF8
@@ -379,7 +514,26 @@ try {
 }
 
 $clipOk = Set-ClipboardText $parsed.Text
-$opened = Open-CursorHandoff $latestPath
+
+$agentResult = $null
+$agentOk = $false
+if (-not $NoAgent) {
+    $dumpForAgent = $latestPath
+    if ($mirrorPath -and (Test-Path -LiteralPath $mirrorPath)) {
+        $dumpForAgent = $mirrorPath
+    }
+    $agentLog = Join-Path $OutDir "agent-last.log"
+    $agentResult = Start-CursorAgentHandoff -DumpPath $dumpForAgent -Workspace $repoRoot -LogPath $agentLog -AskOnly:$AgentAsk
+    $agentOk = [bool]$agentResult.Ok
+    if (-not $agentOk) {
+        Write-Warning "Cursor Agent auto-send skipped: $($agentResult.Reason)"
+    }
+}
+
+$opened = $false
+if ($OpenInCursor) {
+    $opened = Open-CursorHandoff $latestPath
+}
 
 $issueUrl = $null
 if ($GitHub) {
@@ -392,21 +546,33 @@ if ($GitHub) {
 
 $summary = "Trace dump written to $latestPath"
 if ($mirrorPath) {
-        $summary = "$summary | mirrored $mirrorPath"
-    }
-    if ($opened) {
-        $summary = "$summary | opened in Cursor"
-    }
-    if ($issueUrl) {
-        $summary = "$summary | issue $issueUrl"
-    }
-    if ($clipOk) {
-        $summary = "$summary | clipboard set"
-    }
-    Write-Info $summary
-    $toastBody = 'Attach latest.txt in Cursor (or @traces/latest.txt)'
-    if ($issueUrl) {
-        $toastBody = "$toastBody | GitHub issue refreshed"
-    }
-Show-Toast -Title 'JustLevel Trace ready' -Body $toastBody
+    $summary = "$summary | mirrored $mirrorPath"
+}
+if ($agentOk) {
+    $summary = "$summary | agent auto-send $($agentResult.Reason)"
+} elseif (-not $NoAgent) {
+    $summary = "$summary | agent not started"
+}
+if ($opened) {
+    $summary = "$summary | opened in Cursor Desktop"
+}
+if ($issueUrl) {
+    $summary = "$summary | issue $issueUrl"
+}
+if ($clipOk) {
+    $summary = "$summary | clipboard set"
+}
+Write-Info $summary
+
+if ($agentOk) {
+    $toastBody = "Sent to Cursor Agent CLI (see agent-last.log)"
+} elseif ($NoAgent) {
+    $toastBody = "latest.txt ready (agent auto-send disabled)"
+} else {
+    $toastBody = "Install agent CLI then re-export, or paste clipboard"
+}
+if ($issueUrl) {
+    $toastBody = "$toastBody | GitHub issue refreshed"
+}
+Show-Toast -Title "JustLevel Trace ready" -Body $toastBody
 exit 0

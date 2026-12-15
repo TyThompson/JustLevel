@@ -1,4 +1,4 @@
-﻿# Parse-check Export-JustLevelTrace.ps1 (and sibling watchers).
+﻿﻿# Parse-check Export-JustLevelTrace.ps1 (and sibling watchers).
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $root = Split-Path -Parent $here
 $files = @(
@@ -77,6 +77,69 @@ if ($exportText -notmatch 'must end with JustLevelTrace\.lua') {
     $failed++
 } else {
     Write-Host "OK   Export hardens SavedVariablesPath leaf"
+}
+
+
+if ($exportText -notmatch 'function Start-CursorAgentHandoff') {
+    Write-Host "FAIL Export missing Start-CursorAgentHandoff"
+    $failed++
+} else {
+    Write-Host "OK   Export has Start-CursorAgentHandoff"
+}
+
+if ($exportText -notmatch 'Find-CursorAgentCommand') {
+    Write-Host "FAIL Export missing Find-CursorAgentCommand"
+    $failed++
+} else {
+    Write-Host "OK   Export has Find-CursorAgentCommand"
+}
+
+if ($exportText -notmatch '\[switch\]\$NoAgent') {
+    Write-Host "FAIL Export missing -NoAgent switch"
+    $failed++
+} else {
+    Write-Host "OK   Export has -NoAgent"
+}
+
+if ($exportText -notmatch '\[switch\]\$OpenInCursor') {
+    Write-Host "FAIL Export missing -OpenInCursor switch"
+    $failed++
+} else {
+    Write-Host "OK   Export has -OpenInCursor"
+}
+
+# Default must not always open Desktop; Open-CursorHandoff only when -OpenInCursor.
+if ($exportText -match '\$opened = Open-CursorHandoff \$latestPath\s*\r?\n\s*\$issueUrl') {
+    Write-Host "FAIL Export still opens Cursor Desktop unconditionally"
+    $failed++
+} elseif ($exportText -notmatch 'if \(\$OpenInCursor\)') {
+    Write-Host "FAIL Export missing OpenInCursor gate around Open-CursorHandoff"
+    $failed++
+} else {
+    Write-Host "OK   Export gates Open-CursorHandoff behind -OpenInCursor"
+}
+
+if ($exportText -notmatch 'agent -p|--force|--trust|--workspace') {
+    Write-Host "FAIL Export missing agent -p/--force/--trust/--workspace handoff"
+    $failed++
+} else {
+    Write-Host "OK   Export uses agent CLI flags"
+}
+
+if ($watchText -notmatch '\$NoAgent') {
+    Write-Host "FAIL Watch missing -NoAgent passthrough"
+    $failed++
+} else {
+    Write-Host "OK   Watch passes -NoAgent"
+}
+
+$reg = Join-Path $root "Register-JustLevelTraceWatch.ps1"
+$regText = Get-Content -LiteralPath $reg -Raw
+if ($regText -notmatch '\$NoAgent') {
+    Write-Host "FAIL Register missing -NoAgent passthrough"
+    $failed++
+} else {
+    Write-Host "OK   Register passes -NoAgent"
 }
 
 if ($failed -gt 0) { exit 1 }
