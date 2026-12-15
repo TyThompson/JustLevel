@@ -11,7 +11,6 @@ JustLevelProfessions.Define("Tailoring", {
     pin("Taleen Shimmerthread", "Zephras", 0.448, 0.443, "Shen'dar Village", B, 150),
     pin("Charles Worth", "Alterac", 0.179, 0.607, "Dalaran", A, 225),
     pin("Georgio Bolero", "Stormwind", 0.533, 0.817, "Stormwind", A, 225),
-    pin("Lawrence Schneider", "Stormwind", 0.535, 0.818, "Stormwind", A, 225),
     pin("Timothy Worthington", "Dustwallow", 0.662, 0.516, "Theramore", A, 300),
     pin("Magar", "Orgrimmar", 0.637, 0.500, "Orgrimmar", H, 150),
     pin("Mahani", "Barrens", 0.448, 0.595, "Camp Taurajo", H, 150),
