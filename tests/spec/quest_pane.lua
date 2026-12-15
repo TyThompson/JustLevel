@@ -207,12 +207,19 @@ function checkQuestPane()
     check("questie quest updates sync objective counts before scoring",
         quietText:find("finishing one line of a multi-", 1, true) ~= nil
         and quietText:find("paint objective counts first", 1, true) ~= nil)
+    check("partial objective finishes do not rebuild after the green blink",
+        quietText:find("finishing only green-blinks; the card stays put", 1, true) ~= nil
+        and quietText:find("finished is only set for whole-quest ready", 1, true) ~= nil)
     local dataFile = io.open("JustLevelData.lua", "r")
     local dataText = dataFile:read("*a")
     dataFile:close()
     local invalidateBody = dataText:match("function JustLevelData%.Invalidate%(%)(.-)\nfunction JustLevelData%.DropBuiltGuides")
     check("a quest tick keeps the spot you are standing on",
         invalidateBody and not invalidateBody:find("ResetPlayerSpot", 1, true))
+    check("partial finishes leave the card put without a rebuild",
+        dataText:find("without dropping the card or sliding neighbors", 1, true) ~= nil
+        and dataText:find("Multi-objective card: one line done, siblings", 1, true) ~= nil
+        and dataText:find("Finished on an earlier partial tick; still slide now", 1, true) ~= nil)
 
     C_QuestLog = previousLog
     C_Timer = previousTimer

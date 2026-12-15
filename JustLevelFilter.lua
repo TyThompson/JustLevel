@@ -2343,8 +2343,25 @@ end
 
 -- A finished objective does not keep its mobs or NPC in the target window.
 -- A turn-in still does: handing the quest in is the work that is left.
+-- A multi-objective card still needs targets while any log line is open, even
+-- when this stop's own count is already full.
 function JustLevelFilter.StepNeedsTarget(step)
     if type(step) ~= "table" or step.skipped or step.objectiveDone then
+        return false
+    end
+    local lines = step.questObjectives
+    if type(lines) == "table" and #lines >= 2 then
+        for i = 1, #lines do
+            local line = lines[i]
+            if type(line) == "table" and not line.finished then
+                local progress = line.progress
+                local cur = progress and tonumber(progress.cur)
+                local max = progress and tonumber(progress.max)
+                if not cur or not max or max <= 0 or cur < max then
+                    return true
+                end
+            end
+        end
         return false
     end
     local progress = step.progress

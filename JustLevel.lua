@@ -2650,7 +2650,7 @@ end
 -- Quest-log ticks refresh counts, including inside an instance where routing
 -- stays paused. Finishing the whole quest plays that card's completion, then
 -- the cards below slide up and the route rebuilds. One of several objectives
--- finishing only green-blinks; the route still rebuilds after PROGRESS_HOLD.
+-- finishing only green-blinks; the card stays put (no drop/reflow).
 -- Inside an instance the finished card leaves the list and the pathing addon
 -- stays quiet.
 -- A blocked recalc still drops the finished step and sends that order to the
@@ -2688,14 +2688,10 @@ function JustLevel.SyncQuestProgress(opts)
             invalidateGuideData()
             JustLevel.Refresh()
         end
+        -- finished is only set for whole-quest ready; wait for fade+slide.
         local hold = nil
-        -- Wait for fade+slide only when a card actually ran that sequence.
-        -- Partial objective finishes green-blink only (PROGRESS_HOLD).
-        if painted and completed and JustLevelUI and JustLevelUI.CompleteSequenceDuration then
+        if painted and JustLevelUI and JustLevelUI.CompleteSequenceDuration then
             hold = tonumber(JustLevelUI.CompleteSequenceDuration())
-        end
-        if not hold and painted and JustLevelUI then
-            hold = tonumber(JustLevelUI.PROGRESS_HOLD)
         end
         if hold and hold > 0 and C_Timer and C_Timer.After then
             C_Timer.After(hold, rebuild)

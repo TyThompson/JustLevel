@@ -2116,10 +2116,19 @@ local function matchProgressObjective(step, objectives, used)
 end
 
 -- Update counts on the listed steps from the quest log. Does not rebuild the route.
--- Returns changed step indexes, whether an objective just finished, and the
--- indexes that finished the whole quest (card fade + slide). Partial objective
--- finishes stay in changed only so the pane green-blinks without moving.
+-- Returns changed step indexes, whether the whole quest just finished (rebuild +
+-- fade/slide), and the indexes that should run that completion sequence.
+-- Partial objective finishes stay in changed only so the pane green-blinks
+-- without dropping the card or sliding neighbors.
 local syncAny, syncAnyCompleted, syncFinished
+
+local function noteCompleted(index)
+    reuse.syncCompleted[index] = true
+    syncAnyCompleted = true
+    reuse.syncChanged[index] = true
+    syncAny = true
+    syncFinished = true
+end
 
 local function noteFinished(step, index, animate)
     if step.objectiveDone then
@@ -2137,15 +2146,15 @@ local function noteFinished(step, index, animate)
         end
     end
     step.objectiveDone = true
-    -- Fade/slide only when the quest is ready for turn-in. One of several
-    -- objectives finishing should blink green and stay put until rebuild.
+    -- Fade/slide and route rebuild only when the quest is ready for turn-in.
+    -- One of several objectives finishing blinks green and leaves the card put
+    -- (no DropFinishedObjectives reflow that looks like a slide).
     if animate then
-        reuse.syncCompleted[index] = true
-        syncAnyCompleted = true
+        noteCompleted(index)
+        return
     end
     reuse.syncChanged[index] = true
     syncAny = true
-    syncFinished = true
 end
 
 local function syncRow(index, step)
@@ -2325,14 +2334,33 @@ function JustLevelData.SyncProgress(steps, opts)
                             end
                         end
                         if not wasSatisfied and (ready or obj.finished or stepSatisfied(step)) then
-                            noteFinished(step, index, ready)
+                            if ready then
+                                noteFinished(step, index, true)
+                            elseif #list == 1 and #objectives >= 2
+                                and not JustLevelFilter.ObjectivesComplete(objectives) then
+                                -- Multi-objective card: one line done, siblings
+                                -- still open. Blink only; keep the card working.
+                                reuse.syncChanged[index] = true
+                                syncAny = true
+                            else
+                                -- Dedicated stop finished; mark done for
+                                -- targeting, leave the card until turn-in ready.
+                                noteFinished(step, index, false)
+                            end
                         end
                     end
                 end
             end
             if not wasComplete and ready then
                 for i = 1, #list do
-                    noteFinished(list[i].step, list[i].index, true)
+                    local step = list[i].step
+                    local index = list[i].index
+                    if step.objectiveDone then
+                        -- Finished on an earlier partial tick; still slide now.
+                        noteCompleted(index)
+                    else
+                        noteFinished(step, index, true)
+                    end
                 end
             end
             -- The route walks one stop. The card still lists every objective.
