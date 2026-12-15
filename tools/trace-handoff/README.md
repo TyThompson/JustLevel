@@ -25,6 +25,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Watch-JustLevelTrace.ps1
 
 `Register-JustLevelTraceWatch.ps1` adds a **Startup** shortcut so the watcher comes back after sign-in. It is machine-local — not a git hook and not part of CurseForge packaging.
 
+`Watch-JustLevelTrace.ps1` stays running if the Account folder or `JustLevelTrace.lua` is missing yet — it polls until they appear (set-and-forget before WoW).
+
 One-shot without watching:
 
 ```powershell
