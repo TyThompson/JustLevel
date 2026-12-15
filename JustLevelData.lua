@@ -2031,10 +2031,11 @@ end
 
 -- Update counts on the listed steps from the quest log. Does not rebuild the route.
 -- Returns changed step indexes, whether an objective just finished, and the
--- indexes that just finished so those cards can turn light green.
+-- indexes that finished the whole quest (card fade + slide). Partial objective
+-- finishes stay in changed only so the pane green-blinks without moving.
 local syncAny, syncAnyCompleted, syncFinished
 
-local function noteFinished(step, index)
+local function noteFinished(step, index, animate)
     if step.objectiveDone then
         return
     end
@@ -2050,8 +2051,12 @@ local function noteFinished(step, index)
         end
     end
     step.objectiveDone = true
-    reuse.syncCompleted[index] = true
-    syncAnyCompleted = true
+    -- Fade/slide only when the quest is ready for turn-in. One of several
+    -- objectives finishing should blink green and stay put until rebuild.
+    if animate then
+        reuse.syncCompleted[index] = true
+        syncAnyCompleted = true
+    end
     reuse.syncChanged[index] = true
     syncAny = true
     syncFinished = true
@@ -2234,14 +2239,14 @@ function JustLevelData.SyncProgress(steps, opts)
                             end
                         end
                         if not wasSatisfied and (ready or obj.finished or stepSatisfied(step)) then
-                            noteFinished(step, index)
+                            noteFinished(step, index, ready)
                         end
                     end
                 end
             end
             if not wasComplete and ready then
                 for i = 1, #list do
-                    noteFinished(list[i].step, list[i].index)
+                    noteFinished(list[i].step, list[i].index, true)
                 end
             end
             -- The route walks one stop. The card still lists every objective.
