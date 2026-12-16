@@ -6,13 +6,54 @@
 -- Always-visible panes (quest log, Targets) register as passive: they join the
 -- LT/RT stack without claiming UI focus. Auto-focusing those HUD windows stole
 -- face buttons from StaticPopups such as EQUIP_BIND.
+--
+-- Forever keeps the caller's taint on FrameControlsManager / InputBindingManager
+-- state. Calling FrameShown from addon OnShow poisoned that state, so later
+-- Edit Mode → CompactUnitFrame_UpdateHealthColor compared secret bar colors
+-- "while execution tainted by JustLevel". Announce and withdraw through
+-- securecallfunction (same pattern as quest-open SecureCall). In combat the
+-- manager refuses insecure callers; sync again when combat ends or the
+-- interface style switches.
 
 JustLevelGamepad = JustLevelGamepad or {}
 
 local GROUP = "JustLevel"
 
+-- Frames Wire() has prepared. Sync re-announces after combat / style changes.
+local tracked = {}
+-- True while FrameControlsManager holds the frame (so Sync can withdraw).
+local registered = {}
+
 local function manager()
     return GamepadMode and GamepadMode.FrameControlsManager
+end
+
+-- Blizzard manager APIs must run through securecallfunction — a JustLevel
+-- closure around them still writes addon taint into shownFrames / bindings.
+local function callSecure(fn, ...)
+    if type(fn) ~= "function" then
+        return false
+    end
+    if JustLevelUI and type(JustLevelUI.SecureCall) == "function" then
+        return JustLevelUI.SecureCall(fn, ...)
+    end
+    if type(securecallfunction) == "function" then
+        local ok = pcall(securecallfunction, fn, ...)
+        return ok and true or false
+    end
+    local ok = pcall(fn, ...)
+    return ok and true or false
+end
+
+local function combatBlocked()
+    if InCombatLockdown and InCombatLockdown() then
+        return true
+    end
+    if C_RestrictedActions and C_RestrictedActions.IsAddOnRestrictionActive
+        and Enum and Enum.AddOnRestrictionType and Enum.AddOnRestrictionType.Combat then
+        return C_RestrictedActions.IsAddOnRestrictionActive(Enum.AddOnRestrictionType.Combat)
+    end
+    return false
 end
 
 function JustLevelGamepad.Available()
@@ -36,14 +77,14 @@ end
 local function hideFooter(frame)
     local footer = frame and frame.justLevelGamepadFooter
     if footer and footer.HideAndDeactivateBindings then
-        footer:HideAndDeactivateBindings()
+        callSecure(footer.HideAndDeactivateBindings, footer)
     end
 end
 
 local function showFooter(frame)
     local footer = frame and frame.justLevelGamepadFooter
     if footer and footer.ShowAndActivateBindings then
-        footer:ShowAndActivateBindings()
+        callSecure(footer.ShowAndActivateBindings, footer)
     end
 end
 
@@ -52,10 +93,10 @@ local function focusScroll(frame, scrollFrame)
         return
     end
     if scrollFrame and SmartNavigation.SetScrollFrameForFrame then
-        SmartNavigation:SetScrollFrameForFrame(frame, scrollFrame)
+        callSecure(SmartNavigation.SetScrollFrameForFrame, SmartNavigation, frame, scrollFrame)
     end
     if SmartNavigation.SelectFirstButton then
-        SmartNavigation:SelectFirstButton()
+        callSecure(SmartNavigation.SelectFirstButton, SmartNavigation)
     end
     if scrollFrame and GamepadScrollBarHint and GamepadScrollBarHint.SetOwner then
         local bar = scrollFrame.ScrollBar
@@ -65,8 +106,10 @@ local function focusScroll(frame, scrollFrame)
             thumb = bar
         end
         if thumb then
-            GamepadScrollBarHint:SetOwner(thumb, "CENTER")
-            GamepadScrollBarHint:Show()
+            callSecure(GamepadScrollBarHint.SetOwner, GamepadScrollBarHint, thumb, "CENTER")
+            if GamepadScrollBarHint.Show then
+                callSecure(GamepadScrollBarHint.Show, GamepadScrollBarHint)
+            end
         end
     end
 end
@@ -74,9 +117,57 @@ end
 local function skipAutoFocus(frame)
     local mgr = manager()
     if mgr and mgr.SkipGamepadAutoFocus then
-        mgr:SkipGamepadAutoFocus(frame)
+        callSecure(mgr.SkipGamepadAutoFocus, mgr, frame)
     else
         frame.skipGamepadAutoFocus = true
+    end
+end
+
+local function announce(frame, isPopup, passive)
+    if registered[frame] or combatBlocked() then
+        return
+    end
+    local mgr = manager()
+    if not mgr or not JustLevelGamepad.Available() then
+        return
+    end
+    if passive then
+        skipAutoFocus(frame)
+    end
+    if callSecure(mgr.FrameShown, mgr, frame, isPopup and true or false) then
+        registered[frame] = true
+    end
+end
+
+local function withdraw(frame)
+    if not registered[frame] or combatBlocked() then
+        return
+    end
+    local mgr = manager()
+    if not mgr then
+        registered[frame] = nil
+        return
+    end
+    if not (InputUtil and InputUtil.IsGamepadUIEnabled and InputUtil.IsGamepadUIEnabled()) then
+        registered[frame] = nil
+        return
+    end
+    callSecure(mgr.FrameHidden, mgr, frame)
+    registered[frame] = nil
+end
+
+-- Catch up after combat or a keyboard ↔ gamepad style switch. The manager
+-- drops its list on INPUT_DEVICE_INTERFACE_TRANSITION; re-announce shown panes.
+function JustLevelGamepad.Sync()
+    if combatBlocked() then
+        return
+    end
+    for frame, opts in pairs(tracked) do
+        if JustLevelGamepad.Available() and frame.IsShown and frame:IsShown() then
+            announce(frame, opts.isPopup and true or false, opts.passive and true or false)
+        else
+            withdraw(frame)
+        end
     end
 end
 
@@ -98,6 +189,19 @@ function JustLevelGamepad.Wire(frame, opts)
     if opts.keepVisibleOnBack then
         frame.returnToPlayerControl = true
     end
+    -- Passiveive HUD panes still pass isPopup to FrameShown so they join the
+    -- LT/RT stack; SkipGamepadAutoFocus keeps them from stealing face buttons.
+    local passive = opts.passive and true or false
+    tracked[frame] = {
+        isPopup = (opts.isPopup or passive) and true or false,
+        passive = passive,
+        scrollFrame = opts.scrollFrame,
+        scrollBar = opts.scrollBar,
+        onClose = opts.onClose,
+        onFocus = opts.onFocus,
+        onUnfocus = opts.onUnfocus,
+        keepVisibleOnBack = opts.keepVisibleOnBack and true or false,
+    }
 
     if GamepadSharedUtility and GamepadSharedUtility.CreatePromptedBindingFooter then
         local footer = GamepadSharedUtility.CreatePromptedBindingFooter(
@@ -121,36 +225,39 @@ function JustLevelGamepad.Wire(frame, opts)
         if not JustLevelGamepad.Available() then
             return
         end
-        self.justLevelScrollBar = opts.scrollBar
-        focusScroll(self, opts.scrollFrame)
+        local info = tracked[self]
+        self.justLevelScrollBar = info and info.scrollBar
+        focusScroll(self, info and info.scrollFrame)
         showFooter(self)
-        if opts.onFocus then
-            opts.onFocus(self)
+        if info and info.onFocus then
+            info.onFocus(self)
         end
     end
 
     frame.UnfocusGamepad = function(self)
         hideFooter(self)
         if GamepadScrollBarHint and GamepadScrollBarHint.Hide then
-            GamepadScrollBarHint:Hide()
+            callSecure(GamepadScrollBarHint.Hide, GamepadScrollBarHint)
         end
-        if opts.onUnfocus then
-            opts.onUnfocus(self)
+        local info = tracked[self]
+        if info and info.onUnfocus then
+            info.onUnfocus(self)
         end
     end
 
     frame.SmartNavigationCloseHandler = function(self)
-        if opts.onClose then
-            local handled = opts.onClose(self)
+        local info = tracked[self]
+        if info and info.onClose then
+            local handled = info.onClose(self)
             if handled then
                 return true
             end
         end
-        if opts.keepVisibleOnBack then
+        if info and info.keepVisibleOnBack then
             JustLevelGamepad.Hide(self)
             -- Stay on the LT/RT stack without reclaiming face buttons from a
             -- StaticPopup or the world.
-            if opts.passive and self:IsShown() then
+            if info.passive and self.IsShown and self:IsShown() then
                 JustLevelGamepad.Show(self, true, true)
             end
             return true
@@ -162,21 +269,27 @@ function JustLevelGamepad.Wire(frame, opts)
     end
 
     if opts.isPopup and not opts.passive and manager() and manager().DismissOnUnfocus then
-        manager():DismissOnUnfocus(frame)
+        callSecure(manager().DismissOnUnfocus, manager(), frame)
     end
 
     if not frame.justLevelGamepadShowHooked then
         frame.justLevelGamepadShowHooked = true
         frame:HookScript("OnShow", function(self)
-            if opts.passive then
+            local info = tracked[self]
+            if info and info.passive then
                 JustLevelGamepad.Show(self, true, true)
             else
-                JustLevelGamepad.Show(self, opts.isPopup and true or false, false)
+                JustLevelGamepad.Show(self, info and info.isPopup and true or false, false)
             end
         end)
         frame:HookScript("OnHide", function(self)
             JustLevelGamepad.Hide(self)
         end)
+    end
+
+    if frame.IsShown and frame:IsShown() and JustLevelGamepad.Available() then
+        local info = tracked[frame]
+        announce(frame, info.isPopup, info.passive)
     end
 end
 
@@ -184,20 +297,23 @@ function JustLevelGamepad.Show(frame, isPopup, passive)
     if not frame or not JustLevelGamepad.Available() then
         return
     end
-    if passive then
-        skipAutoFocus(frame)
+    local info = tracked[frame]
+    if info then
+        if isPopup ~= nil then
+            info.isPopup = isPopup and true or false
+        end
+        if passive ~= nil then
+            info.passive = passive and true or false
+        end
     end
-    manager():FrameShown(frame, isPopup and true or false)
+    announce(frame, isPopup and true or false, passive and true or false)
 end
 
 function JustLevelGamepad.Hide(frame)
-    if not frame or not manager() then
+    if not frame then
         return
     end
-    if not (InputUtil and InputUtil.IsGamepadUIEnabled and InputUtil.IsGamepadUIEnabled()) then
-        return
-    end
-    manager():FrameHidden(frame)
+    withdraw(frame)
 end
 
 function JustLevelGamepad.Refresh(frame)
@@ -208,19 +324,19 @@ function JustLevelGamepad.Refresh(frame)
         return
     end
     if SmartNavigation.RefreshButtonGroups then
-        SmartNavigation:RefreshButtonGroups()
+        callSecure(SmartNavigation.RefreshButtonGroups, SmartNavigation)
     elseif SmartNavigation.HandlePanelOpen then
-        SmartNavigation:HandlePanelOpen(frame)
+        callSecure(SmartNavigation.HandlePanelOpen, SmartNavigation, frame)
     end
     if SmartNavigation.GetCurrentButton and not SmartNavigation:GetCurrentButton() then
         if SmartNavigation.SelectFirstButton then
-            SmartNavigation:SelectFirstButton()
+            callSecure(SmartNavigation.SelectFirstButton, SmartNavigation)
         end
     end
 end
 
 -- Prompted-binding Lua is insecure. Button:Click on a SecureHandler-wrapped
--- SecureActionButton fails with Invalid 'header' frame handle. Drive the
+-- SecureActionButton fails with incomplete 'header' frame handle. Drive the
 -- action the same way Forever's gamepad action bars do, then advance the
 -- cycle list in Lua when combat allows.
 local function fireSecureAction(button)
@@ -255,4 +371,32 @@ function JustLevelGamepad.UseQuestItem()
         return false
     end
     return fireSecureAction(button)
+end
+
+do
+    local function clearRegistered()
+        for key in pairs(registered) do
+            registered[key] = nil
+        end
+    end
+
+    if type(CreateFrame) == "function" then
+        local syncFrame = CreateFrame("Frame")
+        if syncFrame and syncFrame.RegisterEvent and syncFrame.SetScript then
+            syncFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
+            pcall(syncFrame.RegisterEvent, syncFrame, "INPUT_DEVICE_INTERFACE_TRANSITION")
+            syncFrame:SetScript("OnEvent", function(_, event)
+                if event == "INPUT_DEVICE_INTERFACE_TRANSITION" then
+                    clearRegistered()
+                    if C_Timer and C_Timer.After then
+                        C_Timer.After(0, JustLevelGamepad.Sync)
+                    else
+                        JustLevelGamepad.Sync()
+                    end
+                else
+                    JustLevelGamepad.Sync()
+                end
+            end)
+        end
+    end
 end
