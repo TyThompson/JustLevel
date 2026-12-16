@@ -4,7 +4,7 @@
 ## Title: JustLevel
 ## Notes: Leveling path for WoW Forever. Dynamic XP per hour, a guide per dungeon, class quests, toys and 14-slot bag chains, instance keys, attunement keys, and a guide per profession.
 ## Author: Ty
-## Version: 1.1.50
+## Version: 1.1.51
 # Last commit time (POSIX seconds). The packager fills this in; settings shows the date.
 ## X-JustLevel-Updated: @project-timestamp@
 ## IconTexture: Interface\AddOns\JustLevel\JustLevel
@@ -12,7 +12,9 @@
 ## SavedVariables: JustLevelDB
 ## Dependencies: QuestieDB
 ## OptionalDeps: Questie, EasyFind, EasyFind_GPS, ShortestPathForever, PathLab, ZugZugGo, WaypointUI
+## X-AddonGazette: 1
 
+GazetteProvider.lua
 JustLevelFilter.lua
 JustLevelGuides.lua
 JustLevelProfessions.lua

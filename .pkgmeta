@@ -6,6 +6,14 @@ package-as: JustLevel
 move-folders:
   JustLevel/JustLevelTrace: JustLevelTrace
 
+# Keep GazetteProvider.lua byte-identical through packaging (no token rewrite).
+plain-copy:
+  - GazetteProvider.lua
+
+# Optional CurseForge relation only — JustLevel loads without Addon Gazette.
+optional-dependencies:
+  - addon-gazette
+
 ignore:
   - tests
   - assets
