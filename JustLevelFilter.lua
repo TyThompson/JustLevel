@@ -2563,6 +2563,17 @@ function JustLevelFilter.ItemCount(itemId, includeBank)
     return 0
 end
 
+-- True when an ItemIcon / GetItemIcon result can be passed to SetTexture.
+-- Forever's C_Item.GetItemIconByID sometimes returns 0 for Unique quest tools
+-- (Digging Claw) before the icon is cached; 0 is truthy in Lua and blanks the
+-- Target Pane Items row while GetItemIcon still returns a usable path.
+function JustLevelFilter.UsableItemIcon(icon)
+    if type(icon) == "number" then
+        return icon > 0
+    end
+    return type(icon) == "string" and icon ~= ""
+end
+
 -- Texture path for an item id. Forever prefers C_Item.GetItemIconByID.
 function JustLevelFilter.ItemIcon(itemId)
     itemId = tonumber(itemId)
@@ -2571,13 +2582,13 @@ function JustLevelFilter.ItemIcon(itemId)
     end
     if C_Item and C_Item.GetItemIconByID then
         local ok, icon = pcall(C_Item.GetItemIconByID, itemId)
-        if ok and icon then
+        if ok and JustLevelFilter.UsableItemIcon(icon) then
             return icon
         end
     end
     if GetItemIcon then
         local ok, icon = pcall(GetItemIcon, itemId)
-        if ok and icon then
+        if ok and JustLevelFilter.UsableItemIcon(icon) then
             return icon
         end
     end

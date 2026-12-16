@@ -508,6 +508,25 @@ function checkBagItemProgress()
     check("ItemCount prefers C_Item when the global is missing", JustLevelFilter.ItemCount(12207) == 12
         and JustLevelFilter.ItemCount(7974) == 4
         and JustLevelFilter.ItemIcon(8932) == "icon:8932")
+    check("UsableItemIcon rejects a zero file id", not JustLevelFilter.UsableItemIcon(0)
+        and not JustLevelFilter.UsableItemIcon("")
+        and JustLevelFilter.UsableItemIcon(134400)
+        and JustLevelFilter.UsableItemIcon("Interface\\Icons\\INV_Misc_QuestionMark"))
+    do
+        local previousGetItemIcon = GetItemIcon
+        C_Item.GetItemIconByID = function()
+            return 0
+        end
+        GetItemIcon = function(id)
+            return "fallback:" .. tostring(id)
+        end
+        check("ItemIcon skips a zero C_Item file id and uses GetItemIcon",
+            JustLevelFilter.ItemIcon(5059) == "fallback:5059")
+        GetItemIcon = previousGetItemIcon
+        C_Item.GetItemIconByID = function(id)
+            return "icon:" .. tostring(id)
+        end
+    end
 
     local lines = JustLevelData.QuestObjectiveLines(6610)
     check("pre-accept Clamlette lines use bag counts", lines
@@ -889,6 +908,33 @@ function checkTargetPaneItems()
         and eggItems[2].name == "Silithid Egg"
         and eggItems[2].have == 5
         and eggItems[2].need == 12)
+    -- Forever can expose Digging Claw as a special-item texture without a
+    -- parseable item link (bag count stays 0). attachItem marks held=true.
+    local eggHeldOnly = {
+        questId = 868,
+        kind = "item",
+        detail = "5/12 Silithid Egg",
+        progress = { cur = 5, max = 12 },
+        targets = {},
+        item = { id = 5059, name = "Digging Claw", held = true },
+    }
+    local eggHeldItems = JustLevelData.TargetPaneItems({ 868 }, { eggHeldOnly })
+    check("Egg Hunt lists Digging Claw from held special item without a link", eggHeldItems
+        and #eggHeldItems >= 1
+        and eggHeldItems[1].id == 5059
+        and eggHeldItems[1].name == "Digging Claw"
+        and eggHeldItems[1].usable
+        and eggHeldItems[1].have == 1)
+    local eggNoHeld = JustLevelData.TargetPaneItems({ 868 }, {
+        {
+            questId = 868,
+            kind = "item",
+            item = { id = 5059, name = "Digging Claw" },
+        },
+    })
+    check("Egg Hunt guide item without link or held still needs bags", eggNoHeld
+        and #eggNoHeld == 1
+        and eggNoHeld[1].id == 5058)
 
     C_QuestLog = previousLog
     GetItemCount = previousCount

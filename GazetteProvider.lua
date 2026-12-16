@@ -11,6 +11,22 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "Populate Digging Claw under Target Pane Items when Forever leaves bag count at 0 and only exposes a special-item texture (no parseable link).",
+                ["type"] = "fixed",
+            },
+            {
+                ["text"] = "Skip a zero C_Item.GetItemIconByID file id so Digging Claw's Items row icon is not a blank square.",
+                ["type"] = "fixed",
+            },
+        },
+        ["date"] = "2026-12-16",
+        ["headline"] = "Digging Claw icon under Target Pane Items",
+        ["id"] = 1001052,
+        ["version"] = "1.1.52",
+    },
+    {
+        ["changes"] = {
+            {
                 ["text"] = "Share player-facing patch notes through Addon Gazette API v1.1 (optional; JustLevel still loads without Gazette).",
                 ["type"] = "added",
             },
