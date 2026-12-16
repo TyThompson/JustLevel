@@ -3265,12 +3265,14 @@ function JustLevelUI.TargetNearEnough(info)
 end
 
 -- Hide the Targets window when every row is a dead shell (disabled or
--- unwired), or when no quest target on the current route is nearby.
+-- unwired), there are no Items rows either, or no quest target on the
+-- current route is nearby. Collect-object tools (Digging Claw / Egg Hunt)
+-- list under Items with no creature rows — those still need the pane.
 -- Forever's limited-input API is for gamepad simulated mouse edges, not
 -- normal click-targeting, so it must not gate this pane.
 function JustLevelUI.TargetPaneShouldShow(info)
     info = type(info) == "table" and info or {}
-    if not info.hasUsableRow then
+    if not info.hasUsableRow and not info.hasItemRows then
         return false
     end
     if not info.dbEnabled then
@@ -3507,6 +3509,7 @@ local function layoutTargets()
     targetPane.justLevelContentH = contentH
     local wantShown = JustLevelUI.TargetPaneShouldShow({
         hasUsableRow = usable,
+        hasItemRows = anyItem,
         dbEnabled = db and db.enabled and true or false,
         questPaneShown = pane and pane:IsShown() and true or false,
         nearTarget = targetsNearPlayer(),

@@ -814,6 +814,82 @@ function checkTargetPaneItems()
         and bindingFromBags[1].id == 6928
         and bindingFromBags[1].have == 1)
 
+    -- Egg Hunt: Digging Claw is a Unique collect-object tool (source / special).
+    -- Forever can report bag count 0 while GetQuestLogSpecialItemInfo still
+    -- returns a link. Silithid Eggs come from mounds — no creature Targets rows.
+    names[5059] = "Digging Claw"
+    names[5058] = "Silithid Egg"
+    bags[5059] = 0
+    bags[5058] = 5
+    sourceItems[868] = 5059
+    C_QuestLog.GetQuestObjectives = function(id)
+        if id == 868 then
+            return {
+                { text = "Silithid Egg: 5/12", type = "item", numFulfilled = 5, numRequired = 12, finished = false },
+            }
+        end
+        if id == 6134 then
+            return {
+                { text = "Ghost-o-plasm: 7/8", type = "item", numFulfilled = 7, numRequired = 8, finished = false },
+            }
+        end
+        return nil
+    end
+    ns.LibQuestieDB.Quest.objectives = function(id)
+        if id == 868 then
+            return {
+                {},
+                { { 3685 } },
+                { { 5058 } },
+            }
+        end
+        if id == 6134 then
+            return {
+                {},
+                {},
+                { { 15849 } },
+            }
+        end
+        if id == 5501 then
+            return {
+                {},
+                {},
+                { { 4234 } },
+            }
+        end
+        return nil
+    end
+    local eggStep = {
+        questId = 868,
+        kind = "item",
+        detail = "5/12 Silithid Egg",
+        progress = { cur = 5, max = 12 },
+        targets = {},
+        item = {
+            id = 5059,
+            name = "Digging Claw",
+            link = "|cffffffff|Hitem:5059::::::::22:::::::|h[Digging Claw]|h|r",
+        },
+    }
+    local eggIds = JustLevelData.TargetPaneQuestIds({ eggStep }, nil)
+    check("Egg Hunt feeds TargetPaneQuestIds", #eggIds == 1 and eggIds[1] == 868)
+    local eggSteps = JustLevelData.TargetPaneItemSteps({ eggStep }, nil)
+    check("Egg Hunt feeds TargetPaneItemSteps", #eggSteps == 1 and eggSteps[1] == eggStep)
+    local eggItems = JustLevelData.TargetPaneItems(eggIds, eggSteps)
+    check("Egg Hunt lists Digging Claw under Items with zero bag count", eggItems
+        and #eggItems >= 1
+        and eggItems[1].id == 5059
+        and eggItems[1].name == "Digging Claw"
+        and eggItems[1].usable
+        and eggItems[1].have == 1
+        and not eggItems[1].need)
+    check("Egg Hunt still lists open Silithid Eggs after Digging Claw", eggItems
+        and #eggItems == 2
+        and eggItems[2].id == 5058
+        and eggItems[2].name == "Silithid Egg"
+        and eggItems[2].have == 5
+        and eggItems[2].need == 12)
+
     C_QuestLog = previousLog
     GetItemCount = previousCount
     C_Item = previousCItem

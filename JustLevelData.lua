@@ -1853,10 +1853,11 @@ function JustLevelData.TargetPaneItemSteps(steps, board)
 end
 
 -- Quest items for the Targets pane Items section. Usable special/source items
--- (Crate of Ghost Magnets, Bloodstone Choker) list first when still usable,
--- then unfinished objective reagents (Ghost-o-plasm) resolved the Clamlette
--- way. Finished objectives are omitted; empty means the Items header should
--- stay hidden.
+-- (Crate of Ghost Magnets, Bloodstone Choker, Digging Claw) list first when
+-- still usable, then unfinished objective reagents (Ghost-o-plasm) resolved
+-- the Clamlette way. Finished objectives are omitted; empty means the Items
+-- header should stay hidden. Collect-object tools still belong here when the
+-- Targets list has no creature rows (Egg Hunt / Silithid Mounds).
 -- `steps` is optional: step.item from TargetPaneItemSteps covers special items
 -- the log exposes when Questie sourceItemId is missing. Forever can leave bag
 -- count at 0 for some quest-log special items while GetQuestLogSpecialItemInfo
@@ -2840,10 +2841,12 @@ local function attachItem(step, logIndex, questId)
         local source = call(quest.sourceItemId, questId)
         if type(source) == "number" and source > 0
             and JustLevelFilter.ItemCount and JustLevelFilter.ItemCount(source) > 0 then
-            -- Kill/item cards also need the accept-given use item (Bloodstone
-            -- Choker on The Binding) when the special-item API is quiet.
+            -- Kill/item/object cards also need the accept-given use item
+            -- (Bloodstone Choker; Digging Claw on Egg Hunt) when the
+            -- special-item API is quiet.
             local kind = step.kind
-            if kind == "use" or kind == "explore" or kind == "kill" or kind == "item" then
+            if kind == "use" or kind == "explore" or kind == "kill"
+                or kind == "item" or kind == "object" then
                 local itemDb = dbItem()
                 local name = itemDb and call(itemDb.name, source) or "Quest item"
                 item = { id = source, name = name }
