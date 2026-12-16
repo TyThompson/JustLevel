@@ -1,0 +1,76 @@
+{
+  "justlevel_contract": 6,
+  "notes": "Upstream WoW addons are not vendored. Pins track the last reviewed GitHub release so Actions can notice moves, run lua5.1 tests/filter_spec.lua, and open a PR. CurseForge publish stays tag-driven (N-N-N-release) via .github/workflows/release.yml — never from this watch.",
+  "deps": [
+    {
+      "id": "questiedb",
+      "name": "QuestieDB",
+      "repo": "Questie/QuestieDB",
+      "required": true,
+      "watch": "latest_release",
+      "tag": "v1.1.15",
+      "sha": "8495a119bb78f3eddcffe5d4557794247396566b",
+      "contract_config": "src/config.lua",
+      "toc_role": "Dependencies"
+    },
+    {
+      "id": "shortest-path-forever",
+      "name": "Shortest Path Forever",
+      "repo": "cjber/shortest-path-forever",
+      "required": false,
+      "watch": "latest_release",
+      "tag": "v1.59.5",
+      "sha": "23351f059c5a6ed90fe5fe092bb488101dcf3439",
+      "toc_role": "OptionalDeps"
+    },
+    {
+      "id": "questie",
+      "name": "Questie",
+      "repo": "Questie/Questie",
+      "required": false,
+      "watch": "none",
+      "reason": "Optional; JustLevel reads quest facts through QuestieDB. Revisit if Questie-specific hooks grow.",
+      "toc_role": "OptionalDeps"
+    },
+    {
+      "id": "justlevel-trace",
+      "name": "JustLevel Trace",
+      "required": false,
+      "watch": "none",
+      "reason": "Shipped in-repo as JustLevelTrace/; optional companion. Covered by CI + toc specs, not an upstream pin.",
+      "toc_role": "in-repo"
+    },
+    {
+      "id": "easyfind",
+      "name": "EasyFind / EasyFind_GPS",
+      "required": false,
+      "watch": "none",
+      "reason": "No stable public GitHub pin wired yet; TOC OptionalDeps only.",
+      "toc_role": "OptionalDeps"
+    },
+    {
+      "id": "pathlab",
+      "name": "PathLab",
+      "required": false,
+      "watch": "none",
+      "reason": "No stable public GitHub pin wired yet; TOC OptionalDeps only.",
+      "toc_role": "OptionalDeps"
+    },
+    {
+      "id": "zugzuggo",
+      "name": "ZugZugGo",
+      "required": false,
+      "watch": "none",
+      "reason": "No stable public GitHub pin wired yet; TOC OptionalDeps only.",
+      "toc_role": "OptionalDeps"
+    },
+    {
+      "id": "waypointui",
+      "name": "WaypointUI",
+      "required": false,
+      "watch": "none",
+      "reason": "No stable public GitHub pin wired yet; TOC OptionalDeps only.",
+      "toc_role": "OptionalDeps"
+    }
+  ]
+}
