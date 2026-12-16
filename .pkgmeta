@@ -1,7 +1,8 @@
 package-as: JustLevel
 
-# Ship JustLevelTrace as a sibling AddOn so WoW writes a separate
-# SavedVariables/JustLevelTrace.lua (one SV file per addon TOC).
+# Ship JustLevelTrace as an optional sibling AddOn so WoW writes a separate
+# SavedVariables/JustLevelTrace.lua (one SV file per addon TOC). JustLevel does
+# not depend on it; Trace lists JustLevel as its dependency.
 move-folders:
   JustLevel/JustLevelTrace: JustLevelTrace
 
