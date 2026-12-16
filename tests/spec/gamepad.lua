@@ -8,6 +8,20 @@ function checkGamepad()
     check("gamepad refresh is a no-op without APIs", JustLevelGamepad.Refresh({}) == nil)
     check("cycle targets needs the secure button", JustLevelGamepad.CycleTargets() == false)
     check("use quest item needs the item button", JustLevelGamepad.UseQuestItem() == false)
+    local gamepadFile = io.open("JustLevelGamepad.lua", "r")
+    local gamepadSource = gamepadFile:read("*a")
+    gamepadFile:close()
+    check("FrameShown runs through securecall so Edit Mode stays untainted",
+        gamepadSource:find("callSecure(mgr.FrameShown, mgr, frame", 1, true) ~= nil)
+    check("FrameHidden runs through securecall",
+        gamepadSource:find("callSecure(mgr.FrameHidden, mgr, frame)", 1, true) ~= nil)
+    check("binding footers activate through securecall",
+        gamepadSource:find("callSecure(footer.ShowAndActivateBindings, footer)", 1, true) ~= nil
+            and gamepadSource:find("callSecure(footer.HideAndDeactivateBindings, footer)", 1, true) ~= nil)
+    check("gamepad syncs after combat and style switches",
+        gamepadSource:find('RegisterEvent("PLAYER_REGEN_ENABLED")', 1, true) ~= nil
+            and gamepadSource:find("INPUT_DEVICE_INTERFACE_TRANSITION", 1, true) ~= nil
+            and gamepadSource:find("function JustLevelGamepad.Sync()", 1, true) ~= nil)
 
     do
         local clicked, usedClick = {}, false
