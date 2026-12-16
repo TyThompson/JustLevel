@@ -105,6 +105,102 @@ function JustLevelFilter.PendingPickup(steps, questId)
     return false
 end
 
+-- Npc ids on a kill or collect-from-mob step. Empty when the step is not a
+-- camp or has no Questie targets yet.
+function JustLevelFilter.MobNpcSet(step)
+    local set = {}
+    if not JustLevelFilter.IsMobCamp(step and step.kind) then
+        return set
+    end
+    local targets = step.targets
+    if type(targets) ~= "table" then
+        return set
+    end
+    for i = 1, #targets do
+        local npcId = tonumber(targets[i] and targets[i].npcId)
+        if npcId and npcId > 0 then
+            set[npcId] = true
+        end
+    end
+    return set
+end
+
+-- Every kill/item npc id still on the route for this quest. Used to spot a
+-- pickup whose objectives share mobs with a camp you are about to work.
+function JustLevelFilter.QuestMobNpcSet(steps, questId)
+    local set = {}
+    questId = tonumber(questId)
+    if not questId then
+        return set
+    end
+    for i = 1, #(steps or {}) do
+        local step = steps[i]
+        if step and not step.skipped and tonumber(step.questId) == questId then
+            local targets = JustLevelFilter.MobNpcSet(step)
+            for npcId in pairs(targets) do
+                set[npcId] = true
+            end
+        end
+    end
+    return set
+end
+
+function JustLevelFilter.NpcSetsOverlap(a, b)
+    if type(a) ~= "table" or type(b) ~= "table" then
+        return false
+    end
+    for npcId in pairs(a) do
+        if b[npcId] then
+            return true
+        end
+    end
+    return false
+end
+
+-- When the next kill/collect camp shares mobs with another available pickup,
+-- gather that pickup first so kills count on both quests (Barrens: Consumed
+-- by Hatred + Tribes at War). Quest-item starters stay in front. Skipped rows
+-- and filters are left alone — filters only gate auto-grab.
+function JustLevelFilter.PreferSharedMobPickups(steps)
+    if type(steps) ~= "table" then
+        return steps or {}
+    end
+    local i = 1
+    while i <= #steps do
+        local camp = steps[i]
+        if camp and not camp.skipped and JustLevelFilter.IsMobCamp(camp.kind) then
+            local campNpcs = JustLevelFilter.MobNpcSet(camp)
+            if next(campNpcs) then
+                local pullAt = {}
+                for j = i + 1, #steps do
+                    local step = steps[j]
+                    if step and not step.skipped and step.kind == "pickup"
+                        and not step.activateItem
+                        and tonumber(step.questId)
+                        and tonumber(step.questId) ~= tonumber(camp.questId) then
+                        local other = JustLevelFilter.QuestMobNpcSet(steps, step.questId)
+                        if JustLevelFilter.NpcSetsOverlap(campNpcs, other) then
+                            pullAt[#pullAt + 1] = j
+                        end
+                    end
+                end
+                if #pullAt > 0 then
+                    local moved = {}
+                    for p = #pullAt, 1, -1 do
+                        table.insert(moved, 1, table.remove(steps, pullAt[p]))
+                    end
+                    for p = 1, #moved do
+                        table.insert(steps, i + p - 1, moved[p])
+                    end
+                    i = i + #moved
+                end
+            end
+        end
+        i = i + 1
+    end
+    return steps
+end
+
 -- The kill or collect camp you are already among becomes the current step,
 -- so its target row shows. A skipped quest stays where it was put, at the
 -- bottom of the list. A camp for a quest you have not picked up yet stays
@@ -6396,13 +6492,14 @@ function JustLevelFilter.PlanRoute(quests, origin, travel, strategy)
     quests = JustLevelFilter.MarkFollowUps(quests)
     local job = JustLevelFilter.StartBestPath(quests, origin, travel, nil, nil, strategy)
     local path, seconds = JustLevelFilter.StepBestPath(job)
+    path = JustLevelFilter.PreferSharedMobPickups(path or {})
     local tag = "least"
     if strategy == JustLevelFilter.ROUTE_STRATEGY_XP then
         tag = "xpTravel"
     elseif strategy == JustLevelFilter.ROUTE_STRATEGY_NEAREST then
         tag = "nearest"
     end
-    return path or {}, seconds or 0, tag
+    return path, seconds or 0, tag
 end
 
 local SEARCH_STOPS = 3
@@ -6534,6 +6631,7 @@ function JustLevelFilter.SpliceQuestChains(path, quests, origin, travel, limit, 
         table.remove(pending, bestAt)
         added = added + 1
     end
+    result = JustLevelFilter.PreferSharedMobPickups(result)
     stampHops(result, origin, travel, onStep)
     return result
 end

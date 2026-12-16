@@ -5259,6 +5259,10 @@ local function continueBest(job, sliceStarted)
     for i = 1, #far do
         steps[#steps + 1] = far[i]
     end
+    -- Shared-mob pickups (Consumed by Hatred / Tribes at War) gather before
+    -- the kill camp they overlap, including a related pickup that landed in
+    -- the far yard list. Held/skipped rows stay parked below.
+    steps = JustLevelFilter.PreferSharedMobPickups(steps)
     local held = job.held or {}
     for i = 1, #held do
         steps[#steps + 1] = held[i]

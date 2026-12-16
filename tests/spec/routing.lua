@@ -321,6 +321,87 @@ check("the pickup turn-in stays after its objective", handAt and objAt and objAt
 check("the pickup turn-in is not before the objective you already have", handAt and haveAt and haveAt < handAt)
 check("the giver is the first stop when it is on the way out", woven[1].kind == "pickup")
 
+-- Barrens: Consumed by Hatred (899, quilboar tusks) and Tribes at War (878,
+-- named Bristlebacks). Same npc ids — gather the open pickup before the kill.
+do
+    local waterSeeker, thornweaver, geomancer = 3260, 3261, 3263
+    local hatredKill = spot(899, "kill", 5)
+    hatredKill.targets = {
+        { name = "Bristleback Water Seeker", npcId = waterSeeker },
+        { name = "Bristleback Geomancer", npcId = geomancer },
+    }
+    local hatredTurn = spot(899, "turnin", 0)
+    local tribesPickup = spot(878, "pickup", 40)
+    local tribesKill = spot(878, "kill", 5)
+    tribesKill.targets = {
+        { name = "Bristleback Water Seeker", npcId = waterSeeker },
+        { name = "Bristleback Thornweaver", npcId = thornweaver },
+        { name = "Bristleback Geomancer", npcId = geomancer },
+    }
+    local tribesTurn = spot(878, "turnin", 45)
+    local hatredLogged = {
+        questId = 899,
+        inLog = true,
+        objectives = { hatredKill },
+        turnin = hatredTurn,
+    }
+    local tribesOffer = {
+        questId = 878,
+        start = tribesPickup,
+        objectives = { tribesKill },
+        turnin = tribesTurn,
+    }
+    local hatredFirst = JustLevelFilter.PlanRoute({ hatredLogged }, here, alongX)
+    local barrens = JustLevelFilter.SpliceQuestChains(hatredFirst, { tribesOffer }, here, alongX, 4)
+    local tribesPickAt = indexOf(barrens, 878, "pickup")
+    local hatredKillAt = indexOf(barrens, 899, "kill")
+    local tribesKillAt = indexOf(barrens, 878, "kill")
+    check("Consumed by Hatred kill lists Bristleback npc ids",
+        JustLevelFilter.NpcSetsOverlap(
+            JustLevelFilter.MobNpcSet(hatredKill),
+            { [waterSeeker] = true, [geomancer] = true }))
+    check("Tribes at War shares those quilboar npc ids",
+        JustLevelFilter.NpcSetsOverlap(
+            JustLevelFilter.MobNpcSet(hatredKill),
+            JustLevelFilter.QuestMobNpcSet(barrens, 878)))
+    check("Tribes at War is gathered before Consumed by Hatred kills",
+        tribesPickAt and hatredKillAt and tribesPickAt < hatredKillAt)
+    check("Tribes at War keeps pickup before its own kill",
+        tribesPickAt and tribesKillAt and tribesPickAt < tribesKillAt)
+
+    local alreadyAhead = {
+        tribesPickup,
+        hatredKill,
+        tribesKill,
+        hatredTurn,
+        tribesTurn,
+    }
+    local stay = JustLevelFilter.PreferSharedMobPickups(alreadyAhead)
+    check("a shared-mob pickup already ahead of the camp stays put",
+        stay[1] == tribesPickup and stay[2] == hatredKill)
+
+    local unrelatedPickup = spot(900, "pickup", 50)
+    local unrelatedKill = spot(900, "kill", 55)
+    unrelatedKill.targets = { { name = "Zhevra", npcId = 3242 } }
+    local withUnrelated = {
+        hatredKill,
+        unrelatedPickup,
+        unrelatedKill,
+        tribesPickup,
+        tribesKill,
+    }
+    local pulled = JustLevelFilter.PreferSharedMobPickups(withUnrelated)
+    check("only the overlapping pickup is pulled before the camp",
+        pulled[1] == tribesPickup and pulled[2] == hatredKill and pulled[3] == unrelatedPickup)
+
+    local starter = spot(901, "pickup", 0)
+    starter.activateItem = { id = 1, name = "Starter" }
+    local withStarter = { starter, hatredKill, tribesPickup, tribesKill }
+    local keepStarter = JustLevelFilter.PreferSharedMobPickups(withStarter)
+    check("a quest-item starter stays ahead of a pulled shared-mob pickup",
+        keepStarter[1] == starter and keepStarter[2] == tribesPickup and keepStarter[3] == hatredKill)
+end
+
 function checkWeavePauses()
     local pauses = 0
     JustLevelFilter.SpliceQuestChains(mandatory, {
