@@ -319,6 +319,15 @@ check("far yards alone hide a targets window", JustLevelUI.TargetPaneShouldShow(
 check("no usable row hides the targets window", JustLevelUI.TargetPaneShouldShow({
     hasUsableRow = false, dbEnabled = true, questPaneShown = true, nearTarget = true,
 }) == false)
+check("Items alone can show a targets window", JustLevelUI.TargetPaneShouldShow({
+    hasUsableRow = false, hasItemRows = true, dbEnabled = true, questPaneShown = true, nearTarget = true,
+}) == true)
+check("Items alone still hide when far", JustLevelUI.TargetPaneShouldShow({
+    hasUsableRow = false, hasItemRows = true, dbEnabled = true, questPaneShown = true, nearTarget = false,
+}) == false)
+check("empty Items with no usable row still hides", JustLevelUI.TargetPaneShouldShow({
+    hasUsableRow = false, hasItemRows = false, dbEnabled = true, questPaneShown = true, nearTarget = true,
+}) == false)
 check("a closed quest log hides the targets window", JustLevelUI.TargetPaneShouldShow({
     hasUsableRow = true, dbEnabled = true, questPaneShown = false, nearTarget = true,
 }) == false)
@@ -333,6 +342,7 @@ do
         ui:find("JustLevelUI.TargetPaneShouldShow({", 1, true) ~= nil
         and ui:find("targetButtonCanTarget(button)", 1, true) ~= nil
         and ui:find("nearTarget = targetsNearPlayer()", 1, true) ~= nil
+        and ui:find("hasItemRows = anyItem", 1, true) ~= nil
         and ui:find("TARGET_NEAR_YARDS = 132", 1, true) ~= nil
         and ui:find("limitedMouseUpAllowed()", 1, true) == nil
         and ui:find("TargetClickAllowed", 1, true) == nil
