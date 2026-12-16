@@ -1,0 +1,173 @@
+name: Dependency watch
+
+# Scheduled / manual check of upstream addon releases (QuestieDB, SPF, …).
+# On a pin move: run the suite, open a reviewable PR with the bump.
+# On suite or contract failure: open/update a GitHub issue and fail loud.
+#
+# NEVER creates release tags and NEVER publishes to CurseForge.
+# Releases stay tag-driven: push N-N-N-release after a TOC bump on main
+# (see .github/workflows/release.yml).
+
+on:
+  schedule:
+    # Daily ~15:17 UTC — off the hour to reduce Actions stampede noise.
+    - cron: "17 15 * * *"
+  workflow_dispatch:
+    inputs:
+      force_pr:
+        description: "Open a pin-bump PR even when tags are unchanged (re-check / force refresh)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: dependency-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Clone project
+        uses: actions/checkout@v4
+
+      - name: Install Lua 5.1
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq lua5.1
+
+      - name: Compare dependency pins
+        id: pins
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FORCE: ${{ github.event_name == 'workflow_dispatch' && inputs.force_pr && '1' || '0' }}
+          APPLY: "0"
+        run: |
+          set +e
+          bash .github/scripts/check-dependency-pins.sh
+          code=$?
+          set -e
+          echo "pin_exit=${code}" >> "$GITHUB_OUTPUT"
+          if [[ "$code" -eq 1 ]]; then
+            echo "Pin/contract check hard-failed."
+          elif [[ "$code" -eq 2 ]]; then
+            echo "Upstream moved (or force requested); will propose a pin PR."
+          elif [[ "$code" -ne 0 ]]; then
+            echo "Unexpected pin script exit ${code}"
+            exit "$code"
+          fi
+
+      - name: Run filter_spec suite
+        id: suite
+        continue-on-error: true
+        run: lua5.1 tests/filter_spec.lua
+
+      - name: Apply pin bump when upstream moved
+        id: apply
+        if: steps.pins.outputs.changed == 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FORCE: ${{ github.event_name == 'workflow_dispatch' && inputs.force_pr && '1' || '0' }}
+          APPLY: "1"
+        run: bash .github/scripts/check-dependency-pins.sh
+
+      - name: Open or refresh pin-bump PR
+        if: steps.pins.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SUMMARY: ${{ steps.pins.outputs.summary }}
+          SUITE_OK: ${{ steps.suite.outcome == 'success' && 'true' || 'false' }}
+          CONTRACT_OK: ${{ steps.pins.outputs.contract_ok }}
+        run: |
+          set -euo pipefail
+          branch="deps/watch-pins"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$branch"
+          git add .github/dependency-pins.json
+          if git diff --cached --quiet; then
+            echo "No pin file diff after apply; skipping PR."
+            exit 0
+          fi
+          git commit -m "chore(deps): bump watched upstream release pins"
+
+          # Push with lease; recreate remote branch if needed.
+          if ! git push -u origin "$branch" --force-with-lease; then
+            git push -u origin "$branch" --force
+          fi
+
+          body="$(cat <<EOF
+          ## Dependency pin bump
+
+          Automated by \`dependency-watch\` (schedule / workflow_dispatch).
+
+          ${SUMMARY}
+
+          ### Checks
+          - Lua suite (\`lua5.1 tests/filter_spec.lua\`): **${SUITE_OK}**
+          - QuestieDB contract vs JustLevel \`GetLibQuestieDB(6)\`: **${CONTRACT_OK}**
+
+          ### Release gate (manual)
+          This PR does **not** cut a CurseForge release.
+          After merge, if a JustLevel code/TOC change is needed:
+          1. Bump \`## Version\` in \`JustLevel.toc\` (patch digit).
+          2. Merge to \`main\`.
+          3. Tag \`N-N-N-release\` on \`main\` so \`.github/workflows/release.yml\` packages and uploads.
+
+          If only the pin file moved and JustLevel needs no code change, merge the pins and leave tagging for the next real cut.
+          EOF
+          )"
+          # Strip leading indentation from heredoc.
+          body="$(printf '%s\n' "$body" | sed -e 's/^          //')"
+
+          existing="$(gh pr list --head "$branch" --base main --json number --jq '.[0].number // empty')"
+          title="chore(deps): bump watched upstream release pins"
+          if [[ -n "$existing" ]]; then
+            gh pr edit "$existing" --title "$title" --body "$body"
+            echo "Updated PR #${existing}"
+          else
+            gh pr create --base main --head "$branch" --title "$title" --body "$body"
+          fi
+
+      - name: Open or refresh failure issue
+        if: steps.suite.outcome != 'success' || steps.pins.outputs.contract_ok == 'false' || steps.pins.outputs.pin_exit == '1'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SUMMARY: ${{ steps.pins.outputs.summary }}
+          SUITE_OUTCOME: ${{ steps.suite.outcome }}
+          CONTRACT_OK: ${{ steps.pins.outputs.contract_ok }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          title="Dependency watch failed"
+          marker="<!-- justlevel-dependency-watch -->"
+          body="$(cat <<EOF
+          ${marker}
+          Dependency watch reported a failure.
+
+          - Suite outcome: **${SUITE_OUTCOME}**
+          - Contract ok: **${CONTRACT_OK}**
+          - Run: ${RUN_URL}
+
+          ${SUMMARY}
+
+          Release remains gated: do **not** tag \`N-N-N-release\` until this is green and any JustLevel fix is on \`main\`.
+          EOF
+          )"
+          existing="$(gh issue list --search "$marker in:body" --state open --json number --jq '.[0].number // empty')"
+          if [[ -n "$existing" ]]; then
+            gh issue comment "$existing" --body "$body"
+            echo "Commented on issue #${existing}"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi
+
+      - name: Fail the job when suite or contract broke
+        if: steps.suite.outcome != 'success' || steps.pins.outputs.contract_ok == 'false' || steps.pins.outputs.pin_exit == '1'
+        run: |
+          echo "Dependency watch failed loud (suite and/or contract)."
+          exit 1

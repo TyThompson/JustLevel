@@ -1,0 +1,28 @@
+name: CI
+
+# Runs the offline Lua 5.1 suite on every push/PR. Does not publish to CurseForge.
+# Packaging remains tag-driven via .github/workflows/release.yml (N-N-N-release).
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Clone project
+        uses: actions/checkout@v4
+
+      - name: Install Lua 5.1
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq lua5.1
+
+      - name: Run filter_spec suite
+        run: lua5.1 tests/filter_spec.lua
