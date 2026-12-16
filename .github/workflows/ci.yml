@@ -26,3 +26,23 @@ jobs:
 
       - name: Run filter_spec suite
         run: lua5.1 tests/filter_spec.lua
+
+  gazette:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Clone project
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # Addon Gazette 1.4.0 · Provider API v1.1
+      - name: Validate GazetteProvider.lua
+        uses: simonjacknine/addongazette@v1.4.0
+        with:
+          provider: GazetteProvider.lua
+          toc: JustLevel.toc
+          locale: enUS

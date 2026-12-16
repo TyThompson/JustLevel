@@ -18,6 +18,36 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # Addon Gazette 1.4.0 · Provider API v1.1 (checked-in GazetteProvider.lua).
+      - name: Validate Gazette provider and prepare pkgmeta
+        uses: simonjacknine/addongazette@v1.4.0
+        with:
+          mode: validate
+          packager: bigwigs
+          addon-name: JustLevel
+          optional-dependency: "true"
+          locale: enUS
+
+      - name: Package without publishing
+        uses: BigWigsMods/packager@v2.7.0
+        with:
+          args: -d
+
+      - name: Verify Gazette provider inside packaged ZIP
+        uses: simonjacknine/addongazette@v1.4.0
+        with:
+          mode: verify-zip
+          packager: bigwigs
+          addon-name: JustLevel
+          optional-dependency: "true"
+          locale: enUS
+          archive: ".release/*.zip"
+
       - name: Package and release
         uses: BigWigsMods/packager@v2.7.0
         env:
