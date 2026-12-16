@@ -7492,8 +7492,7 @@ local function buildTargets()
         layoutTargets()
     end, true)
     if JustLevelGamepad and JustLevelGamepad.Wire then
-        -- No CreatePromptedBinding handlers here: footer function binds ActivateBindingGroup
-        -- under JustLevel taint and block SetPreferredGamepadInteractTarget (see JustLevelGamepad).
+        -- Wire only; JustLevelGamepad no longer FrameShown/FrameHidden (Hide/DeactivateBinding taint).
         JustLevelGamepad.Wire(targetPane, {
             footerName = "JustLevelTargetFooter",
             passive = true,
@@ -8610,8 +8609,7 @@ function JustLevelUI.Init(saved, callbacks)
     buildTargets()
     buildItemButton()
     if JustLevelGamepad and JustLevelGamepad.Wire then
-        -- Legend-only footer (Select/Back). No Cycle/UseItem PromptedBinding functions:
-        -- those ActivateBindingGroup under JustLevel taint (SetPreferredGamepadInteractTarget).
+        -- Wire only; no FrameControlsManager announce (see JustLevelGamepad header).
         JustLevelGamepad.Wire(pane, {
             footerName = "JustLevelPaneFooter",
             scrollFrame = questScroll,
