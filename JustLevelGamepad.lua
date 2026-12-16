@@ -74,10 +74,8 @@ function JustLevelGamepad.Wire(frame, opts)
     frame.FocusGamepad = function()
     end
 
+    -- No-op: without FrameControlsManager registration Forever should not call these.
     frame.UnfocusGamepad = function()
-        if GamepadScrollBarHint and GamepadScrollBarHint.Hide then
-            callSecure(GamepadScrollBarHint.Hide, GamepadScrollBarHint)
-        end
     end
 
     frame.SmartNavigationCloseHandler = function(self)
