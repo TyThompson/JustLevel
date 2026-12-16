@@ -18,10 +18,15 @@ function checkGamepad()
     check("binding footers activate through securecall",
         gamepadSource:find("callSecure(footer.ShowAndActivateBindings, footer)", 1, true) ~= nil
             and gamepadSource:find("callSecure(footer.HideAndDeactivateBindings, footer)", 1, true) ~= nil)
+    check("Ignore marks frames through securecall",
+        gamepadSource:find("callSecure(SmartNavigation_MarkFrameIgnored, frame)", 1, true) ~= nil)
     check("gamepad syncs after combat and style switches",
         gamepadSource:find('RegisterEvent("PLAYER_REGEN_ENABLED")', 1, true) ~= nil
             and gamepadSource:find("INPUT_DEVICE_INTERFACE_TRANSITION", 1, true) ~= nil
             and gamepadSource:find("function JustLevelGamepad.Sync()", 1, true) ~= nil)
+    check("footer docs warn against function PromptedBindings",
+        gamepadSource:find("SetPreferredGamepadInteractTarget", 1, true) ~= nil
+            and gamepadSource:find("requiresBindingGroup", 1, true) ~= nil)
 
     do
         local clicked, usedClick = {}, false
@@ -241,6 +246,14 @@ function checkGamepad()
     check("the quest menu wires for gamepad", ui:find('JustLevelGamepad.Wire(questMenu', 1, true) ~= nil)
     check("the quest log stays passive for gamepad", ui:find("passive = true", 1, true) ~= nil)
     check("quest rows answer gamepad select", ui:find("function row:OnSmartNavClick()", 1, true) ~= nil)
+    check("quest and target panes do not add footer function binds",
+        ui:find("CreatePromptedBinding(\n                        GAMEPAD_FACE_LEFT", 1, true) == nil
+            and ui:find("JustLevelGamepad.CycleTargets,", 1, true) == nil
+            and ui:find("JustLevelGamepad.UseQuestItem,", 1, true) == nil)
+    check("settings dropdowns step under gamepad instead of SetupMenu open",
+        ui:find("function gamepadUiOn()", 1, true) ~= nil
+            and ui:find("if gamepadUiOn() then", 1, true) ~= nil
+            and ui:find("stepChoice()", 1, true) ~= nil)
 
     InputUtil = nil
     GamepadMode = nil
