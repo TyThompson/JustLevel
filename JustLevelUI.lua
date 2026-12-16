@@ -9360,15 +9360,25 @@ do
                         end
                     end
                 end)
-                -- Forever's MenuProxy path is the modern dropdown; legacy lists still
-                -- open under the template OnClick. Step on pre-click when gamepad is on.
-                if dropdown.HookScript then
-                    dropdown:HookScript("OnClick", function()
+                -- Forever's MenuProxy path is the modern dropdown. Legacy lists open
+                -- from the template button OnClick; HookScript runs after that open and
+                -- can still FrameShown under JustLevel taint. Replace the button click
+                -- (same gate as WowStyle1) so gamepad never opens the list.
+                local legacyButton = dropdown.Button
+                    or (dropdown.GetName and _G[dropdown:GetName() .. "Button"])
+                local clickTarget = (legacyButton and legacyButton.SetScript and legacyButton) or dropdown
+                local previousClick = clickTarget.GetScript and clickTarget:GetScript("OnClick")
+                if clickTarget.SetScript then
+                    clickTarget:SetScript("OnClick", function(self, ...)
                         if gamepadUiOn() then
                             stepChoice()
                             if CloseDropDownMenus then
                                 CloseDropDownMenus()
                             end
+                            return
+                        end
+                        if previousClick then
+                            previousClick(self, ...)
                         end
                     end)
                 end

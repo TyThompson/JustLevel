@@ -157,6 +157,13 @@ function checkGamepad()
         ui:find("function gamepadUiOn()", 1, true) ~= nil
             and ui:find("if gamepadUiOn() then", 1, true) ~= nil
             and ui:find("stepChoice()", 1, true) ~= nil)
+    check("legacy settings dropdown replaces button OnClick under gamepad",
+        ui:find('local legacyButton = dropdown.Button', 1, true) ~= nil
+            and ui:find("clickTarget:SetScript(\"OnClick\"", 1, true) ~= nil
+            and ui:find('dropdown:HookScript("OnClick"', 1, true) == nil)
+    check("UnfocusGamepad does not call scroll-bar hint Hide",
+        gamepadSource:find("GamepadScrollBarHint.Hide", 1, true) == nil
+            and gamepadSource:find("callSecure(GamepadScrollBarHint", 1, true) == nil)
 
     InputUtil = nil
     GamepadMode = nil

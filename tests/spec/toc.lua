@@ -5,7 +5,7 @@ checkRouteStops()
 check("questie and pathing addons are optional", toc:find("## OptionalDeps: Questie, EasyFind, EasyFind_GPS, ShortestPathForever, PathLab, ZugZugGo, WaypointUI", 1, true) ~= nil)
 check("questiedb is required; trace companion is not", (toc:match("## Dependencies: ([^\r\n]+)") or "") == "QuestieDB")
 check("main toc does not list JustLevelTrace as a dependency", not toc:find("JustLevelTrace", 1, true))
-check("the toc carries a dotted development version", toc:find("## Version: 1.1.48", 1, true) ~= nil)
+check("the toc carries a dotted development version", toc:find("## Version: 1.1.49", 1, true) ~= nil)
 check("main toc only saves JustLevelDB", toc:find("## SavedVariables: JustLevelDB\n", 1, true) ~= nil)
 check("trace companion depends on JustLevel and owns JustLevelTraceDB", (function()
     local companion = io.open("JustLevelTrace/JustLevelTrace.toc", "r")
@@ -16,7 +16,7 @@ check("trace companion depends on JustLevel and owns JustLevelTraceDB", (functio
     companion:close()
     return text:find("## Dependencies: JustLevel\n", 1, true) ~= nil
         and text:find("## SavedVariables: JustLevelTraceDB", 1, true) ~= nil
-        and text:find("## Version: 1.1.48", 1, true) ~= nil
+        and text:find("## Version: 1.1.49", 1, true) ~= nil
 end)())
 check("easyfind discovery loads with the addon", toc:find("\nJustLevelEasyFind.lua\n", 1, true) ~= nil)
 check("easyfind discovery loads after the UI", (function()
