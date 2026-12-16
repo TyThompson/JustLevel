@@ -322,6 +322,45 @@ check("pvp tag", JustLevelFilter.IsPvP({ tagId = 41 }) and JustLevelFilter.IsPvP
 check("pvp quest flag", JustLevelFilter.IsPvP({ flags = 0x2000 }))
 check("a daily quest is not pvp", not JustLevelFilter.IsPvP({ flags = 0x1000, tagName = "Daily" }))
 check("a missing quest is neither", not JustLevelFilter.IsRepeatable(nil) and not JustLevelFilter.IsPvP("pvp"))
+-- Forever omits tag 41 / 0x2000 on Mark of Honor turn-ins; title and text must still match.
+check("untagged warsong gulch title is pvp", JustLevelFilter.IsPvP({ name = "Battle of Warsong Gulch" }))
+check("untagged alliance warsong title is pvp", JustLevelFilter.IsPvP({ name = "Fight for Warsong Gulch" }))
+check("untagged arathi basin title is pvp", JustLevelFilter.IsPvP({ name = "Conquering Arathi Basin" }))
+check("untagged alliance arathi title is pvp", JustLevelFilter.IsPvP({ name = "Claiming Arathi Basin" }))
+check("untagged alterac valley title is pvp", JustLevelFilter.IsPvP({ name = "Invaders of Alterac Valley" }))
+check("for great honor title is pvp", JustLevelFilter.IsPvP({ name = "For Great Honor" }))
+check("concerted efforts title is pvp", JustLevelFilter.IsPvP({ name = "Concerted Efforts" }))
+check("mark of honor objective text is pvp", JustLevelFilter.IsPvP({
+    texts = { "Bring 3 Warsong Marks of Honor to a Horde Warbringer outside the battlegrounds." },
+}))
+check("warsong gulch zoneOrSort is pvp", JustLevelFilter.IsPvP({ zone = 3277 }))
+check("arathi basin zoneOrSort is pvp", JustLevelFilter.IsPvP({ zoneOrSort = 3358 }))
+check("alterac valley zoneOrSort is pvp", JustLevelFilter.IsPvP({ zone = 2597 }))
+check("ashenvale warsong lumber is not pvp by short name", not JustLevelFilter.IsPvP({ name = "The Warsong Reports" }))
+check("alterac mountains quest is not pvp by short name", not JustLevelFilter.IsPvP({ name = "Crushridge Warmongers" }))
+check("hidden untagged warsong matches avoid pvp", JustLevelFilter.QuestTypeHidden(
+    { name = "Battle of Warsong Gulch" },
+    { hidePvp = true }
+))
+check("shown untagged warsong when avoid pvp is off", not JustLevelFilter.QuestTypeHidden(
+    { name = "Battle of Warsong Gulch" },
+    { hidePvp = false }
+))
+do
+    local warsong = {
+        questId = 8368,
+        kind = "pickup",
+        title = "Battle of Warsong Gulch",
+        questLevel = 19,
+    }
+    local grab = JustLevelFilter.RecommendedLists({ warsong }, function(step)
+        return not JustLevelFilter.QuestTypeHidden(
+            { name = step.title },
+            { hidePvp = true }
+        )
+    end)
+    check("auto-grab drops untagged warsong when avoid pvp is on", #grab == 0)
+end
 
 check("a negative quest level is elite", JustLevelFilter.IsElite({ level = -30 }))
 check("the client elite mark is elite", JustLevelFilter.IsElite({ elite = true }))

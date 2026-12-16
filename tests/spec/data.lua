@@ -1526,6 +1526,23 @@ function checkDungeonPathPickups()
             zone = 1,
             startedBy = { { 88002 } },
         },
+        -- Forever Battle of Warsong Gulch: WSG zone, no tag 41 / 0x2000.
+        [8368] = {
+            name = "Battle of Warsong Gulch",
+            level = 19,
+            requiredLevel = 10,
+            zone = 3277,
+            objectivesText = "Bring 3 Warsong Marks of Honor to a Horde Warbringer outside the battlegrounds.",
+            startedBy = { { 15350 } },
+        },
+        [8372] = {
+            name = "Fight for Warsong Gulch",
+            level = 19,
+            requiredLevel = 10,
+            zone = 3277,
+            objectivesText = "Bring 3 Warsong Gulch Marks of Honor to an Alliance Brigadier General outside the battlegrounds.",
+            startedBy = { { 15351 } },
+        },
     }
     local function field(id, key)
         local row = quests[id]
@@ -1534,7 +1551,7 @@ function checkDungeonPathPickups()
     ns.LibQuestieDB = {
         Quest = {
             GetAllIds = function()
-                return { 6141, 261, 1052, 88001 }
+                return { 6141, 261, 1052, 88001, 8368, 8372 }
             end,
             name = function(id) return field(id, "name") end,
             questLevel = function(id) return field(id, "level") end,
@@ -1544,11 +1561,20 @@ function checkDungeonPathPickups()
             preQuestSingle = function(id) return field(id, "preQuestSingle") end,
             startedBy = function(id) return field(id, "startedBy") end,
             finishedBy = function(id) return field(id, "startedBy") end,
+            objectivesText = function(id) return field(id, "objectivesText") end,
+            questFlags = function() return 0 end,
+            specialFlags = function() return 0 end,
         },
         Npc = {
             name = function(id)
                 if id == 61410 then
                     return "Brother Anton"
+                end
+                if id == 15350 then
+                    return "Horde Warbringer"
+                end
+                if id == 15351 then
+                    return "Alliance Brigadier General"
                 end
                 return "A Local"
             end,
@@ -1798,6 +1824,31 @@ function checkDungeonPathPickups()
     -- questInfo for 7 is not PvP in this fixture; a tagged pvp row still gates.
     -- QuestieDB and gossip level are both 32, inside 34±10.
     check("auto-grab allows an ordinary world pickup", JustLevelData.AllowAutoGrab(worldPickup, baseGrab))
+    local warsongPickup = {
+        questId = 8368,
+        kind = "pickup",
+        title = "Battle of Warsong Gulch",
+        questLevel = 19,
+    }
+    baseGrab.playerLevel = 17
+    baseGrab.levelsBelow = 10
+    baseGrab.levelsAbove = 10
+    JustLevelData.Invalidate()
+    check("auto-grab refuses untagged warsong when avoid pvp is on",
+        not JustLevelData.AllowAutoGrab(warsongPickup, baseGrab))
+    local allianceWarsong = {
+        questId = 8372,
+        kind = "pickup",
+        title = "Fight for Warsong Gulch",
+        questLevel = 19,
+    }
+    check("auto-grab refuses untagged alliance warsong when avoid pvp is on",
+        not JustLevelData.AllowAutoGrab(allianceWarsong, baseGrab))
+    baseGrab.hidePvp = false
+    JustLevelData.Invalidate()
+    check("auto-grab allows untagged warsong when avoid pvp is off",
+        JustLevelData.AllowAutoGrab(warsongPickup, baseGrab) == true)
+    baseGrab.hidePvp = true
 
     local elitePickup = {
         questId = 6481,

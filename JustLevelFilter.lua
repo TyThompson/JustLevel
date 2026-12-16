@@ -1528,8 +1528,50 @@ function JustLevelFilter.IsRepeatable(info)
     return tag == "Daily" or tag == "Weekly" or tag == "Repeatable"
 end
 
--- Tag 41 and questFlags 0x2000 are the PvP marks. A battleground pause is a
--- different check and does not make a quest a PvP quest.
+-- Classic battleground area ids (Questie zoneOrSort). Forever mark turn-ins
+-- often sit in these zones without tag 41 or questFlags 0x2000.
+local BATTLEGROUND_ZONES = {
+    [2597] = true, -- Alterac Valley
+    [3277] = true, -- Warsong Gulch
+    [3358] = true, -- Arathi Basin
+}
+
+-- Multi-BG honor turn-ins whose titles omit a battleground name.
+local PVP_HONOR_TITLES = {
+    ["for great honor"] = true,
+    ["concerted efforts"] = true,
+}
+
+-- Title or objective lines Forever leaves untagged: Marks of Honor turn-ins
+-- and Warbringer / Brigadier General battleground quests.
+local function pvpLine(text)
+    if type(text) ~= "string" or text == "" then
+        return false
+    end
+    if text:find("Mark of Honor", 1, true) or text:find("Marks of Honor", 1, true) then
+        return true
+    end
+    if text:find("[Bb]attleground") then
+        return true
+    end
+    local lower = text:lower()
+    if PVP_HONOR_TITLES[lower] then
+        return true
+    end
+    -- Full battleground names only: "Warsong" alone hits Ashenvale lumber
+    -- quests, and bare "Alterac" hits mountains / cooking.
+    if lower:find("warsong gulch", 1, true)
+        or lower:find("arathi basin", 1, true)
+        or lower:find("alterac valley", 1, true) then
+        return true
+    end
+    return false
+end
+
+-- Tag 41 and questFlags 0x2000 are the PvP marks. Forever often omits both on
+-- Warsong / Arathi / Alterac Mark of Honor quests, so titles, objective text,
+-- and battleground zoneOrSort cover the same gap IsEscort covers for escorts.
+-- A battleground pause is a different check and does not make a quest PvP.
 function JustLevelFilter.IsPvP(info)
     if type(info) ~= "table" then
         return false
@@ -1538,7 +1580,28 @@ function JustLevelFilter.IsPvP(info)
         return true
     end
     local flags = tonumber(info.flags) or tonumber(info.questFlags) or 0
-    return flagBit(flags, 0x2000)
+    if flagBit(flags, 0x2000) then
+        return true
+    end
+    local zone = tonumber(info.zone) or tonumber(info.zoneOrSort)
+    if zone and BATTLEGROUND_ZONES[zone] then
+        return true
+    end
+    if pvpLine(info.name) then
+        return true
+    end
+    local texts = info.texts
+    if type(texts) == "string" then
+        return pvpLine(texts)
+    end
+    if type(texts) == "table" then
+        for i = 1, #texts do
+            if pvpLine(texts[i]) then
+                return true
+            end
+        end
+    end
+    return false
 end
 
 -- Questie stores an elite as a negative quest level. The client also reports

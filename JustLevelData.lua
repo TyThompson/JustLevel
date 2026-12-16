@@ -2638,6 +2638,7 @@ local function questInfo(questId, name)
     local tagId, tagName, elite = questTag(questId)
     local quest = dbQuest()
     local flags = call(quest.questFlags, questId)
+    local zone = call(quest.zoneOrSort, questId)
     local logged = logFacts(questId)
     if (type(tagName) ~= "string" or tagName == "") and logged and type(logged.tagName) == "string" then
         tagName = logged.tagName
@@ -2666,6 +2667,8 @@ local function questInfo(questId, name)
         ),
         specialFlags = call(quest.specialFlags, questId),
         flags = flags,
+        zone = zone,
+        zoneOrSort = zone,
         level = call(quest.questLevel, questId),
         logLevel = logged and logged.level,
         elite = elite and true or false,
