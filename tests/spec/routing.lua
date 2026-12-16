@@ -1538,6 +1538,8 @@ do
         and mainText:find("function JustLevel.OpenTraceDump()", 1, true) ~= nil
         and mainText:find('addSlash({ "trace" }', 1, true) ~= nil
         and mainText:find("function JustLevel.WipeTraceFile()", 1, true) ~= nil
+        and mainText:find("function JustLevel.TraceCompanionLoaded()", 1, true) ~= nil
+        and mainText:find("function JustLevel.TraceDest()", 1, true) ~= nil
         and mainText:find("JustLevelTraceDB", 1, true) ~= nil
         and mainText:find("JustLevelFilter.traceLive", 1, true) ~= nil)
     check("options offer a Trace session checkbox",

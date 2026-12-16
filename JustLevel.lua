@@ -264,6 +264,7 @@ end
 -- Timing / Trace helpers hang on JustLevel* tables (not file locals) so this
 -- chunk stays under Lua 5.1's 200-local limit. Live session is memory-only;
 -- JustLevelTrace.lua is a separate SavedVariables file — safe to delete.
+-- JustLevelTrace is always optional: JustLevel loads and runs without it.
 
 function JustLevel.TimingOn()
     return JustLevelDB and (JustLevelDB.debug or JustLevelDB.trace) and true or false
@@ -289,6 +290,36 @@ function JustLevel.TraceVersion()
     return nil
 end
 
+-- True when the optional JustLevelTrace companion is loaded (owns JustLevelTraceDB).
+function JustLevel.TraceCompanionLoaded()
+    if C_AddOns and type(C_AddOns.IsAddOnLoaded) == "function" then
+        local ok, loaded = pcall(C_AddOns.IsAddOnLoaded, "JustLevelTrace")
+        if ok then
+            return loaded and true or false
+        end
+    end
+    if type(IsAddOnLoaded) == "function" then
+        local ok, loaded = pcall(IsAddOnLoaded, "JustLevelTrace")
+        if ok then
+            return loaded and true or false
+        end
+    end
+    return false
+end
+
+-- Dest for TraceFlush: companion SavedVariables when present, else a scratch
+-- table so /jl trace copy still works without persisting a file.
+function JustLevel.TraceDest()
+    if JustLevel.TraceCompanionLoaded() then
+        JustLevelTraceDB = JustLevelTraceDB or {}
+        return JustLevelTraceDB
+    end
+    if type(JustLevelTraceDB) == "table" then
+        return JustLevelTraceDB
+    end
+    return {}
+end
+
 function JustLevel.EnsureTraceSession()
     local session = JustLevelFilter.traceLive
     if type(session) == "table" then
@@ -303,15 +334,17 @@ function JustLevel.EnsureTraceSession()
 end
 
 function JustLevel.FlushTraceFile()
-    JustLevelTraceDB = JustLevelTraceDB or {}
     local session = JustLevel.EnsureTraceSession()
-    return JustLevelFilter.TraceFlush(session, JustLevelTraceDB, {
+    return JustLevelFilter.TraceFlush(session, JustLevel.TraceDest(), {
         version = JustLevel.TraceVersion() or session.version,
         exportedAt = JustLevel.TraceClock(),
     })
 end
 
 function JustLevel.WipeTraceFile()
+    if not JustLevel.TraceCompanionLoaded() and type(JustLevelTraceDB) ~= "table" then
+        return
+    end
     JustLevelTraceDB = JustLevelTraceDB or {}
     for key in pairs(JustLevelTraceDB) do
         JustLevelTraceDB[key] = nil
@@ -4699,7 +4732,8 @@ frame:SetScript("OnEvent", function(_, event, arg1)
     if event == "ADDON_LOADED" then
         if arg1 == ADDON then
             copyDefaults()
-            JustLevelTraceDB = JustLevelTraceDB or {}
+            -- JustLevelTrace loads after JustLevel (optional companion) and
+            -- owns JustLevelTraceDB. Do not create that global here.
             if JustLevelDB and JustLevelDB.trace then
                 JustLevel.EnsureTraceSession()
             end

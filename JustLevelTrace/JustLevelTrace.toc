@@ -2,7 +2,8 @@
 # WoW Forever only. Do not add retail/classic Interface values; BigWigs Packager
 # uploads every Interface value as a supported CurseForge / Wago game version.
 ## Title: JustLevel Trace
-## Notes: Separate SavedVariables file for JustLevel performance Trace dumps. Safe to delete anytime; JustLevel settings are untouched.
+## Notes: Separate SavedVariables file for JustLevel performance Trace dumps. Optional companion — JustLevel loads without it. Safe to delete anytime; JustLevel settings are untouched.
 ## Author: Ty
-## Version: 1.1.45
+## Version: 1.1.46
+## Dependencies: JustLevel
 ## SavedVariables: JustLevelTraceDB
