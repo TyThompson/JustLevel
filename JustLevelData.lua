@@ -1913,12 +1913,14 @@ function JustLevelData.TargetPaneItems(questIds, steps)
     end
     -- Special item on the card (GetQuestLogSpecialItemInfo / attachItem).
     -- Run even when questIds is empty so a kill-only Binding step still lists.
+    -- `held` covers Digging Claw when Forever leaves bag count at 0 and the
+    -- special-item API only exposes a texture (no parseable item link).
     if type(steps) == "table" then
         for i = 1, #steps do
             local step = steps[i]
             local item = step and step.item
             if type(item) == "table" then
-                pushUsable(item.id, item.name, item.link and 1 or nil)
+                pushUsable(item.id, item.name, (item.link or item.held) and 1 or nil)
             end
         end
     end
@@ -2802,40 +2804,63 @@ local function newStep(questId, name, level, kind, detail)
     }
 end
 
-local function specialItem(logIndex)
+-- Quest-log special / use item (Digging Claw, Bloodstone Choker). Forever's
+-- GetQuestLogSpecialItemInfo returns link, texture, charges — Blizzard's
+-- QuestUtil treats a non-nil texture as "button is up". A texture without a
+-- parseable item link still means the tool is held (bag count often stays 0).
+local function specialItem(logIndex, questId)
     if not logIndex then
         return nil
     end
-    local link
-    if C_QuestLog and C_QuestLog.GetQuestLogSpecialItemInfo then
-        local ok, a = pcall(C_QuestLog.GetQuestLogSpecialItemInfo, logIndex)
-        if ok and type(a) == "string" then
-            link = a
-        end
-    end
-    if not link and GetQuestLogSpecialItemInfo then
-        local a = GetQuestLogSpecialItemInfo(logIndex)
+    local link, texture
+    local function take(a, b)
         if type(a) == "string" then
-            link = a
+            if a:find("item:", 1, true) then
+                link = a
+            elseif not texture then
+                texture = a
+            end
+        elseif type(a) == "number" and a > 0 and not texture then
+            texture = a
+        end
+        if type(b) == "string" or (type(b) == "number" and b > 0) then
+            texture = texture or b
         end
     end
-    if not link then
-        return nil
+    if C_QuestLog and C_QuestLog.GetQuestLogSpecialItemInfo then
+        local ok, a, b = pcall(C_QuestLog.GetQuestLogSpecialItemInfo, logIndex)
+        if ok then
+            take(a, b)
+        end
     end
-    local id = tonumber(link:match("item:(%d+)"))
+    if GetQuestLogSpecialItemInfo and (not link or not texture) then
+        local a, b = GetQuestLogSpecialItemInfo(logIndex)
+        take(a, b)
+    end
+    local id
+    if type(link) == "string" then
+        id = tonumber(link:match("item:(%d+)"))
+    end
+    if not id and (link or texture) and questId then
+        local quest = dbQuest()
+        local source = call(quest.sourceItemId, questId)
+        if type(source) == "number" and source > 0 then
+            id = source
+        end
+    end
     if not id then
         return nil
     end
     local item = dbItem()
     local name = item and call(item.name, id)
     if type(name) ~= "string" or name == "" then
-        name = link:match("%[(.-)%]") or "Quest item"
+        name = (type(link) == "string" and link:match("%[(.-)%]")) or "Quest item"
     end
-    return { id = id, name = name, link = link }
+    return { id = id, name = name, link = link, held = true }
 end
 
 local function attachItem(step, logIndex, questId)
-    local item = specialItem(logIndex)
+    local item = specialItem(logIndex, questId)
     if not item then
         local quest = dbQuest()
         local source = call(quest.sourceItemId, questId)

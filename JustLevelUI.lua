@@ -3407,7 +3407,10 @@ local function syncTargetItems(board)
         local id = info and tonumber(info.id)
         if row and id and id > 0 then
             local path = JustLevelFilter.ItemIcon and JustLevelFilter.ItemIcon(id)
-            row.icon:SetTexture(path or "Interface\\Icons\\INV_Misc_QuestionMark")
+            if not (JustLevelFilter.UsableItemIcon and JustLevelFilter.UsableItemIcon(path)) then
+                path = "Interface\\Icons\\INV_Misc_QuestionMark"
+            end
+            row.icon:SetTexture(path)
             row.nameText:SetText(info.name or "Quest item")
             row.nameText:SetTextColor(chromeColor())
             local progress = JustLevelFilter.KillProgressText({
@@ -4685,12 +4688,7 @@ local function applySecure()
             itemButton:SetAttribute("type", "item")
             itemButton:SetAttribute("item", step.item.name)
             itemButton.itemId = step.item.id or step.item.name
-            local icon
-            if GetItemIcon then
-                icon = GetItemIcon(step.item.id)
-            elseif C_Item and C_Item.GetItemIconByID then
-                icon = C_Item.GetItemIconByID(step.item.id)
-            end
+            local icon = JustLevelFilter.ItemIcon and JustLevelFilter.ItemIcon(step.item.id)
             itemButton.icon:SetTexture(icon or "Interface\\Icons\\INV_Misc_QuestionMark")
             itemButton:Show()
             JustLevelUI.RefreshItemCooldown()
@@ -5152,7 +5150,10 @@ function JustLevelUI.SyncObjectiveItemIcons(row, step)
         local y = -20 - (i - 1) * lineH
         if hit and id and lineText then
             local path = JustLevelFilter.ItemIcon and JustLevelFilter.ItemIcon(id)
-            hit.texture:SetTexture(path or "Interface\\Icons\\INV_Misc_QuestionMark")
+            if not (JustLevelFilter.UsableItemIcon and JustLevelFilter.UsableItemIcon(path)) then
+                path = "Interface\\Icons\\INV_Misc_QuestionMark"
+            end
+            hit.texture:SetTexture(path)
             hit:ClearAllPoints()
             hit:SetSize(size, size)
             hit:SetPoint("TOPLEFT", row, "TOPLEFT", baseLeft, y)
