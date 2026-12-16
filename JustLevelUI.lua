@@ -7492,29 +7492,12 @@ local function buildTargets()
         layoutTargets()
     end, true)
     if JustLevelGamepad and JustLevelGamepad.Wire then
+        -- No CreatePromptedBinding handlers here: footer function binds ActivateBindingGroup
+        -- under JustLevel taint and block SetPreferredGamepadInteractTarget (see JustLevelGamepad).
         JustLevelGamepad.Wire(targetPane, {
             footerName = "JustLevelTargetFooter",
             passive = true,
             keepVisibleOnBack = true,
-            setupFooter = function(footer)
-                if not (GamepadSharedUtility and GamepadSharedUtility.CreatePromptedBinding and GAMEPAD_FACE_LEFT) then
-                    return
-                end
-                local cycle = GamepadSharedUtility.CreatePromptedBinding(
-                    GAMEPAD_FACE_LEFT,
-                    JustLevelGamepad.CycleTargets,
-                    "Cycle targets"
-                )
-                if cycle and cycle.AddCondition then
-                    cycle:AddCondition(function()
-                        return _G.JustLevelCycleTarget ~= nil
-                    end)
-                end
-                if cycle and cycle.SetVisibilityType and PromptedBindingMixin and PromptedBindingMixin.VISIBILITY_TYPE then
-                    cycle:SetVisibilityType(PromptedBindingMixin.VISIBILITY_TYPE.ONLY_IF_USABLE)
-                end
-                footer:AddPromptedBinding(cycle)
-            end,
         })
     end
 end
@@ -8627,51 +8610,14 @@ function JustLevelUI.Init(saved, callbacks)
     buildTargets()
     buildItemButton()
     if JustLevelGamepad and JustLevelGamepad.Wire then
+        -- Legend-only footer (Select/Back). No Cycle/UseItem PromptedBinding functions:
+        -- those ActivateBindingGroup under JustLevel taint (SetPreferredGamepadInteractTarget).
         JustLevelGamepad.Wire(pane, {
             footerName = "JustLevelPaneFooter",
             scrollFrame = questScroll,
             scrollBar = questSlider,
             passive = true,
             keepVisibleOnBack = true,
-            setupFooter = function(footer)
-                if not (GamepadSharedUtility and GamepadSharedUtility.CreatePromptedBinding) then
-                    return
-                end
-                if GAMEPAD_FACE_LEFT then
-                    local cycle = GamepadSharedUtility.CreatePromptedBinding(
-                        GAMEPAD_FACE_LEFT,
-                        JustLevelGamepad.CycleTargets,
-                        "Cycle targets"
-                    )
-                    if cycle and cycle.AddCondition then
-                        cycle:AddCondition(function()
-                            local button = _G.JustLevelCycleTarget
-                            return button and button.GetAttribute and button:GetAttribute("macrotext") ~= nil
-                        end)
-                    end
-                    if cycle and cycle.SetVisibilityType and PromptedBindingMixin and PromptedBindingMixin.VISIBILITY_TYPE then
-                        cycle:SetVisibilityType(PromptedBindingMixin.VISIBILITY_TYPE.ONLY_IF_USABLE)
-                    end
-                    footer:AddPromptedBinding(cycle)
-                end
-                if GAMEPAD_FACE_TOP then
-                    local useItem = GamepadSharedUtility.CreatePromptedBinding(
-                        GAMEPAD_FACE_TOP,
-                        JustLevelGamepad.UseQuestItem,
-                        CONTEXT_ACTION_LABEL_USE or "Use item"
-                    )
-                    if useItem and useItem.AddCondition then
-                        useItem:AddCondition(function()
-                            local button = _G.JustLevelItemButton
-                            return button and button.IsShown and button:IsShown()
-                        end)
-                    end
-                    if useItem and useItem.SetVisibilityType and PromptedBindingMixin and PromptedBindingMixin.VISIBILITY_TYPE then
-                        useItem:SetVisibilityType(PromptedBindingMixin.VISIBILITY_TYPE.ONLY_IF_USABLE)
-                    end
-                    footer:AddPromptedBinding(useItem)
-                end
-            end,
         })
     end
     pane:SetScript("OnSizeChanged", function()
@@ -9325,23 +9271,34 @@ do
                     CloseDropDownMenus()
                 end
             end
+            -- Under the native gamepad UI, Blizzard MenuProxy.OnShow runs FrameShown
+            -- with the addon's taint. That poisons InputBindingManager and later blocks
+            -- SetPreferredGamepadInteractTarget (SkillUpForever #398 / WoWUIBugs #896).
+            -- Step the choice instead of opening a menu — same as the fallback button.
+            -- Check IsGamepadUIEnabled at click time: the interface style can switch
+            -- after this settings page was built.
+            local function stepChoice()
+                local entries = entriesFn()
+                if #entries == 0 then
+                    return
+                end
+                local value = getValue()
+                local index = 1
+                for i = 1, #entries do
+                    if entries[i].value == value then
+                        index = i
+                        break
+                    end
+                end
+                local nextEntry = entries[(index % #entries) + 1]
+                choose(nextEntry.value)
+            end
+            local function gamepadUiOn()
+                return InputUtil and InputUtil.IsGamepadUIEnabled
+                    and InputUtil.IsGamepadUIEnabled()
+            end
             if dropdown.fallback then
-                dropdown:SetScript("OnClick", function()
-                    local entries = entriesFn()
-                    if #entries == 0 then
-                        return
-                    end
-                    local value = getValue()
-                    local index = 1
-                    for i = 1, #entries do
-                        if entries[i].value == value then
-                            index = i
-                            break
-                        end
-                    end
-                    local nextEntry = entries[(index % #entries) + 1]
-                    choose(nextEntry.value)
-                end)
+                dropdown:SetScript("OnClick", stepChoice)
             elseif useModern then
                 dropdown:SetupMenu(function(_, root)
                     local entries = entriesFn()
@@ -9366,8 +9323,22 @@ do
                         end
                     end
                 end)
+                dropdown:SetScript("OnClick", function(self)
+                    if gamepadUiOn() then
+                        stepChoice()
+                        return
+                    end
+                    if self.OpenMenu then
+                        self:OpenMenu()
+                    elseif self.ToggleMenu then
+                        self:ToggleMenu()
+                    end
+                end)
             else
                 UIDropDownMenu_Initialize(dropdown, function()
+                    if gamepadUiOn() then
+                        return
+                    end
                     local entries = entriesFn()
                     for i = 1, #entries do
                         local entry = entries[i]
@@ -9391,6 +9362,18 @@ do
                         end
                     end
                 end)
+                -- Forever's MenuProxy path is the modern dropdown; legacy lists still
+                -- open under the template OnClick. Step on pre-click when gamepad is on.
+                if dropdown.HookScript then
+                    dropdown:HookScript("OnClick", function()
+                        if gamepadUiOn() then
+                            stepChoice()
+                            if CloseDropDownMenus then
+                                CloseDropDownMenus()
+                            end
+                        end
+                    end)
+                end
             end
             row.Refresh = function()
                 paintSelection()

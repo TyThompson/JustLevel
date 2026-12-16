@@ -14,6 +14,14 @@
 -- securecallfunction (same pattern as quest-open SecureCall). In combat the
 -- manager refuses insecure callers; sync again when combat ends or the
 -- interface style switches.
+--
+-- PromptedBindingFooter function bindings are worse: CreatePromptedBinding with
+-- a Lua handler sets requiresBindingGroup, and ShowAndActivateBindings →
+-- ActivateBindingGroup (plus later SmartNavigation Refresh callbacks) rewrite
+-- InputBindingManager under JustLevel taint. That blocks the protected
+-- SetPreferredGamepadInteractTarget in MainActionBarFrame UpdateInteractIcons
+-- (WoWUIBugs #896). Keep Select/Back as legend-only prompts; cycle targets /
+-- use item stay on keybinds and SecureActionButton clicks, not footer binds.
 
 JustLevelGamepad = JustLevelGamepad or {}
 
@@ -70,7 +78,7 @@ end
 
 function JustLevelGamepad.Ignore(frame)
     if frame and SmartNavigation_MarkFrameIgnored then
-        SmartNavigation_MarkFrameIgnored(frame)
+        callSecure(SmartNavigation_MarkFrameIgnored, frame)
     end
 end
 
