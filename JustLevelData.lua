@@ -2143,7 +2143,15 @@ local function noteCompleted(index)
 end
 
 local function noteFinished(step, index, animate)
+    -- Already marked done on an earlier tick (dedicated stop finished before
+    -- Ready for turn-in). When the quest is ready now, still run fade/slide
+    -- once; otherwise SyncQuestProgress never DropFinished / rebuilds and the
+    -- last kill card stays stuck (Cleansing of the Infected 19/20).
     if step.objectiveDone then
+        if animate and not step.readySequence then
+            step.readySequence = true
+            noteCompleted(index)
+        end
         return
     end
     local max = step.progress and tonumber(step.progress.max)
@@ -2158,10 +2166,12 @@ local function noteFinished(step, index, animate)
         end
     end
     step.objectiveDone = true
-    -- Fade/slide and route rebuild only when the quest is ready for turn-in.
-    -- One of several objectives finishing blinks green and leaves the card put
-    -- (no DropFinishedObjectives reflow that looks like a slide).
+    -- Fade/slide and route rebuild only when the quest is ready for turn-in
+    -- (or every objective line is done). One of several objectives finishing
+    -- blinks green and leaves the card put (no DropFinishedObjectives reflow
+    -- that looks like a slide).
     if animate then
+        step.readySequence = true
         noteCompleted(index)
         return
     end
@@ -2259,9 +2269,16 @@ function JustLevelData.SyncProgress(steps, opts)
 
     for questId, list in pairs(reuse.syncByQuest) do
         local logged = logSeen[questId] and true or false
+        -- Turned-in / flagged complete: finish any kill/item cards still on the
+        -- pane so DropFinishedObjectives can leave even when GetQuestObjectives
+        -- never published 20/20 (stuck last objective after hand-in).
+        if isCompleted(questId) then
+            for i = 1, #list do
+                noteFinished(list[i].step, list[i].index, true)
+            end
         -- BAG_UPDATE / loot only needs pre-accept reagent cards. Syncing
         -- logged quests there republished stale 0/N rows and wiped the pane.
-        if not (unloggedOnly and logged) then
+        elseif not (unloggedOnly and logged) then
             local objectives = clientObjectives(questId)
             if type(objectives) ~= "table" then
                 objectives = {}
@@ -2279,11 +2296,15 @@ function JustLevelData.SyncProgress(steps, opts)
             end
             local wasComplete = true
             for i = 1, #list do
-                if not stepSatisfied(list[i].step) then
+                local step = list[i].step
+                -- objectiveDone without readySequence still needs the ready
+                -- fade/slide; treat that as incomplete for this gate.
+                if not stepSatisfied(step) or (step.objectiveDone and not step.readySequence) then
                     wasComplete = false
                 end
             end
             local ready = questObjectivesReady(questId, logReady)
+            local allDone = JustLevelFilter.ObjectivesComplete(objectives)
             for i = 1, #list do
                 local step = list[i].step
                 local index = list[i].index
@@ -2303,7 +2324,7 @@ function JustLevelData.SyncProgress(steps, opts)
                         -- Quest ready while the objective row is still one short:
                         -- paint the full count now instead of waiting on finished=.
                         local progressObj = obj
-                        if ready and not obj.finished then
+                        if (ready or allDone) and not obj.finished then
                             progressObj = {
                                 text = obj.text,
                                 numFulfilled = obj.numFulfilled,
@@ -2321,7 +2342,7 @@ function JustLevelData.SyncProgress(steps, opts)
                             local ac = tonumber(progress.cur)
                             local am = tonumber(progress.max)
                             if bc and bm and ac and am and bm == am and ac < bc
-                                and not (ready or obj.finished) then
+                                and not (ready or allDone or obj.finished) then
                                 progress = before
                             else
                                 step.progress = progress
@@ -2345,11 +2366,10 @@ function JustLevelData.SyncProgress(steps, opts)
                                 syncAny = true
                             end
                         end
-                        if not wasSatisfied and (ready or obj.finished or stepSatisfied(step)) then
-                            if ready then
+                        if not wasSatisfied and (ready or allDone or obj.finished or stepSatisfied(step)) then
+                            if ready or allDone then
                                 noteFinished(step, index, true)
-                            elseif #list == 1 and #objectives >= 2
-                                and not JustLevelFilter.ObjectivesComplete(objectives) then
+                            elseif #list == 1 and #objectives >= 2 then
                                 -- Multi-objective card: one line done, siblings
                                 -- still open. Blink only; keep the card working.
                                 reuse.syncChanged[index] = true
@@ -2365,19 +2385,15 @@ function JustLevelData.SyncProgress(steps, opts)
             end
             if not wasComplete and ready then
                 for i = 1, #list do
-                    local step = list[i].step
-                    local index = list[i].index
-                    if step.objectiveDone then
-                        -- Finished on an earlier partial tick; still slide now.
-                        noteCompleted(index)
-                    else
-                        noteFinished(step, index, true)
-                    end
+                    -- Finished on an earlier partial tick; still slide now.
+                    -- noteFinished animates already-done steps that never ran
+                    -- the ready sequence (readySequence gate inside).
+                    noteFinished(list[i].step, list[i].index, true)
                 end
             end
             -- The route walks one stop. The card still lists every objective.
             local lines = JustLevelFilter.FormatObjectiveLines(objectives)
-            if ready and lines then
+            if (ready or allDone) and lines then
                 for i = 1, #lines do
                     local line = lines[i]
                     if type(line) == "table" and not line.finished then
@@ -2397,7 +2413,7 @@ function JustLevelData.SyncProgress(steps, opts)
                 -- Same log order: keep a higher count when the client briefly
                 -- republishes 0/N for a multi-objective card.
                 local prior = list[1] and list[1].step and list[1].step.questObjectives
-                if type(prior) == "table" and #prior == #lines and not ready then
+                if type(prior) == "table" and #prior == #lines and not ready and not allDone then
                     local merged = {}
                     for li = 1, #lines do
                         local neu = lines[li]

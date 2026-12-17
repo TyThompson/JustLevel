@@ -441,6 +441,68 @@ local function checkSyncProgress()
         and raptorLog[1].progress.cur == 10
         and raptorLog[1].detail == "10/10 Stranglethorn Raptor")
 
+    -- Cleansing of the Infected: last kill publishes finished=true / 20/20
+    -- before Ready for turn-in. Must slide now (not leave objectiveDone without
+    -- syncFinished until a ready tick that wasComplete then skipped).
+    C_QuestLog.GetNumQuestLogEntries = nil
+    C_QuestLog.GetInfo = nil
+    C_QuestLog.IsComplete = function(id)
+        return complete[id] and true or false
+    end
+    complete[2138] = nil
+    quests[2138] = {
+        { text = "Rabid Thistle Bear slain: 20/20", type = "monster", numFulfilled = 20, numRequired = 20, finished = true },
+    }
+    local cleansing = {
+        { questId = 2138, kind = "kill", detail = "19/20 Rabid Thistle Bear", progress = { cur = 19, max = 20 } },
+    }
+    changed, finished, completed = sync(cleansing)
+    check("the last kill finishes the card before Ready for turn-in", finished and completed and completed[1]
+        and cleansing[1].objectiveDone and cleansing[1].readySequence
+        and cleansing[1].progress.cur == 20
+        and cleansing[1].detail == "20/20 Rabid Thistle Bear")
+    changed, finished, completed = sync(cleansing)
+    check("a second sync does not replay the ready sequence", not finished and not (completed and completed[1]))
+
+    -- Dedicated stop already objectiveDone from an earlier tick (no readySequence).
+    -- Ready for turn-in must still fade/slide once.
+    complete[2140] = true
+    quests[2140] = {
+        { text = "Foo slain: 9/10", type = "monster", numFulfilled = 9, numRequired = 10, finished = false },
+    }
+    local pendingReady = {
+        { questId = 2140, kind = "kill", detail = "9/10 Foo", progress = { cur = 9, max = 10 }, objectiveDone = true },
+    }
+    changed, finished, completed = sync(pendingReady)
+    check("ready slides a step that finished before the ready tick", finished and completed and completed[1]
+        and pendingReady[1].readySequence
+        and pendingReady[1].progress.cur == 10
+        and pendingReady[1].detail == "10/10 Foo")
+    changed, finished, completed = sync(pendingReady)
+    check("ready sequence does not repeat after it has run", not finished and not (completed and completed[1]))
+    complete[2140] = nil
+
+    -- Quest already turned in while the pane still shows a stale 19/20 kill.
+    complete[2138] = nil
+    local previousFlagged = C_QuestLog.IsQuestFlaggedCompleted
+    C_QuestLog.IsQuestFlaggedCompleted = function(id)
+        return id == 2138
+    end
+    JustLevelGuides.ForgetQuestCache()
+    quests[2138] = {
+        { text = "Rabid Thistle Bear slain: 19/20", type = "monster", numFulfilled = 19, numRequired = 20, finished = false },
+    }
+    local turnedIn = {
+        { questId = 2138, kind = "kill", detail = "19/20 Rabid Thistle Bear", progress = { cur = 19, max = 20 }, inLog = true },
+    }
+    changed, finished, completed = sync(turnedIn)
+    check("a turned-in quest finishes a stuck last objective", finished and completed and completed[1]
+        and turnedIn[1].objectiveDone and turnedIn[1].readySequence
+        and turnedIn[1].progress.cur == 20
+        and turnedIn[1].detail == "20/20 Rabid Thistle Bear")
+    C_QuestLog.IsQuestFlaggedCompleted = previousFlagged
+    JustLevelGuides.ForgetQuestCache()
+
     C_QuestLog = previous
 end
 checkSyncProgress()

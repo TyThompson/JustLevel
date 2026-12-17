@@ -11,6 +11,22 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "Finish and drop the last kill/item card when every objective is done, even if Ready for turn-in lags one tick (Cleansing of the Infected stuck at 19/20).",
+                ["type"] = "fixed",
+            },
+            {
+                ["text"] = "Slide cards that were marked done before Ready for turn-in, and finish stuck objective rows after the quest is already turned in.",
+                ["type"] = "fixed",
+            },
+        },
+        ["date"] = "2026-12-17",
+        ["headline"] = "Clear stuck last objective after quest complete",
+        ["id"] = 1001053,
+        ["version"] = "1.1.53",
+    },
+    {
+        ["changes"] = {
+            {
                 ["text"] = "Populate Digging Claw under Target Pane Items when Forever leaves bag count at 0 and only exposes a special-item texture (no parseable link).",
                 ["type"] = "fixed",
             },
