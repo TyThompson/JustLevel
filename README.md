@@ -151,6 +151,7 @@ Options live under Options → AddOns → JustLevel, or `/jl options`. Scroll th
   - A disabled or missing pathing addon stays in the list greyed as `(not loaded)`.
   - **WaypointUI** is optional pin styling, not a Route choice: when loaded it names the active pathing pin (`PinLabel` / `Fly to <roost>`) with quiet arrival.
   - Options warns when EasyFind and Shortest Path Forever are both loaded at once.
+  - **Clear Blizzard waypoint after EasyFind** (off by default) appears only when EasyFind is loaded. After EasyFind places its navigation pin, JustLevel clears Blizzard's map waypoint so the objective under that pin stays visible. EasyFind's route and GPS beacon stay.
 - Each map pin is named for the work at that step, such as Kill 8 Boars or Turn in to Marshal McBride. The quest task sits on the pin tooltip, with its level when **Show quest level on tasks** is on.
 - **Context switch** adds extra yards each time the route leaves one zone for another.
   - A cave counts as the zone around it.

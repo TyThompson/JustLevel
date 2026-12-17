@@ -9952,6 +9952,7 @@ do
 
     function Section.pathing(kit, autoHint)
         local page, hintUnder, sectionUnder, addChoice = kit.page, kit.hintUnder, kit.sectionUnder, kit.addChoice
+        local placeCheck, CHECK_NUDGE = kit.placeCheck, kit.CHECK_NUDGE
         local pathLabel = sectionUnder(autoHint, "Pathing")
         local pathRow = addChoice(pathLabel, "JustLevelPathDropdown", "Route", 250, function()
             local options = JustLevelPath.Choices()
@@ -9989,11 +9990,29 @@ do
         end)
         local pathHint = hintUnder(pathRow, "Built-in is JustLevel's arrow under your character. EasyFind walks the closest step. Shortest Path Forever, PathLab, and ZugZugGo draw the route when you pick them. Picking EasyFind, Shortest Path Forever, PathLab, or ZugZugGo turns the Built-in arrow off. WaypointUI, when loaded, styles the map pin for whichever Route is active. A disabled or missing pathing addon stays in the list greyed as (not loaded).", 0, -2)
 
+        -- Only when EasyFind is loaded: auto-clear Blizzard's map pin after EasyFind places it.
+        local clearCheck = placeCheck(pathHint, "Clear Blizzard waypoint after EasyFind", "clearEasyFindWaypoint", -6, CHECK_NUDGE, true)
+        local clearHint = hintUnder(clearCheck, "After EasyFind places its navigation pin, clear Blizzard's map waypoint so the objective under that pin stays visible. EasyFind's route and GPS beacon stay. Off until you turn it on.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
+
         local pathConflict = page:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-        pathConflict:SetPoint("TOPLEFT", pathHint, "BOTTOMLEFT", 0, -6)
+        pathConflict:SetPoint("TOPLEFT", clearHint, "BOTTOMLEFT", 0, -6)
         pathConflict:SetWidth(480)
         pathConflict:SetJustifyH("LEFT")
         pathConflict:SetTextColor(1, 0.45, 0.4)
+        local function refreshClearWaypoint()
+            local show = JustLevelPath.Loaded and JustLevelPath.Loaded("easyfind")
+            if show then
+                clearCheck:Show()
+                clearHint:Show()
+                pathConflict:ClearAllPoints()
+                pathConflict:SetPoint("TOPLEFT", clearHint, "BOTTOMLEFT", 0, -6)
+            else
+                clearCheck:Hide()
+                clearHint:Hide()
+                pathConflict:ClearAllPoints()
+                pathConflict:SetPoint("TOPLEFT", pathHint, "BOTTOMLEFT", 0, -6)
+            end
+        end
         local function refreshPathConflict()
             local text = JustLevelPath.ConflictText and JustLevelPath.ConflictText()
             if text then
@@ -10007,8 +10026,10 @@ do
         local refreshPath = pathRow.Refresh
         JustLevelUI.syncPath = function()
             refreshPath()
+            refreshClearWaypoint()
             refreshPathConflict()
         end
+        refreshClearWaypoint()
         refreshPathConflict()
 
         local strategyRow = addChoice(pathConflict, "JustLevelRouteStrategyDropdown", "Route Strategy", 220, function()

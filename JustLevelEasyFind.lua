@@ -429,6 +429,19 @@ local function pathingRows(out, pause)
             end,
         },
     })
+    -- Only when EasyFind is loaded/available — same gate as the Options checkbox.
+    if JustLevelPath.Loaded and JustLevelPath.Loaded("easyfind") then
+        if pause then
+            pause()
+        end
+        push(out, boolToggle(
+            "clearEasyFindWaypoint",
+            "Pathing",
+            "Clear Blizzard waypoint after EasyFind",
+            "After EasyFind places its navigation pin, clear Blizzard's map waypoint so the objective under that pin stays visible. EasyFind's route and GPS beacon stay.",
+            { "pathing", "easyfind", "waypoint", "pin", "map", "clear" }
+        ))
+    end
 end
 
 local function routeStrategyRows(out, pause)
