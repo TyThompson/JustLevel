@@ -7,6 +7,15 @@ JustLevel uses dotted TOC versions (`major.regular.minor`) and ships CurseForge 
 
 ## [Unreleased]
 
+## [1.1.53] - 2026-12-17
+
+headline: Clear stuck last objective after quest complete
+
+### Fixed
+
+- Finish and drop the last kill/item card when every objective is done, even if Ready for turn-in lags one tick (Cleansing of the Infected stuck at 19/20).
+- Slide cards that were marked done before Ready for turn-in, and finish stuck objective rows after the quest is already turned in.
+
 ## [1.1.52] - 2026-12-16
 
 headline: Digging Claw icon under Target Pane Items
@@ -29,6 +38,7 @@ headline: Patch notes in Addon Gazette
 
 - Silithid Mound Egg Hunt rows no longer leave the Targets pane empty when Digging Claw is the only usable item.
 
-[unreleased]: https://github.com/TyThompson/JustLevel/compare/1-1-52-release...HEAD
+[unreleased]: https://github.com/TyThompson/JustLevel/compare/1-1-53-release...HEAD
+[1.1.53]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-53-release
 [1.1.52]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-52-release
 [1.1.51]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-51-release
