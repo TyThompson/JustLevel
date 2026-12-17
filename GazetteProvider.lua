@@ -11,6 +11,18 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "Options → Pathing: Clear Blizzard waypoint after EasyFind (off by default). When EasyFind is loaded, clear Blizzard's map pin after EasyFind places it so the objective under that pin stays visible. EasyFind's route and GPS beacon are unchanged. Hidden when EasyFind is not loaded.",
+                ["type"] = "added",
+            },
+        },
+        ["date"] = "2026-12-17",
+        ["headline"] = "Clear EasyFind Blizzard waypoint option",
+        ["id"] = 1001054,
+        ["version"] = "1.1.54",
+    },
+    {
+        ["changes"] = {
+            {
                 ["text"] = "Finish and drop the last kill/item card when every objective is done, even if Ready for turn-in lags one tick (Cleansing of the Infected stuck at 19/20).",
                 ["type"] = "fixed",
             },

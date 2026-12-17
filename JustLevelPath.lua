@@ -434,6 +434,54 @@ local function tellCleared()
     end
 end
 
+-- Drop Blizzard's user waypoint pin only. EasyFind's GPS route / world beacon
+-- stay; WaypointUI overlay pins are separate (ClearPin).
+local function clearBlizzardUserWaypoint()
+    local map = C_Map
+    if type(map) ~= "table" or type(map.ClearUserWaypoint) ~= "function" then
+        return false
+    end
+    if type(map.HasUserWaypoint) == "function" then
+        local ok, has = pcall(map.HasUserWaypoint)
+        if ok and not has then
+            return false
+        end
+    end
+    local ok = pcall(map.ClearUserWaypoint)
+    if not ok then
+        return false
+    end
+    local super = C_SuperTrack
+    if type(super) == "table"
+        and type(super.IsSuperTrackingUserWaypoint) == "function"
+        and type(super.SetSuperTrackedUserWaypoint) == "function" then
+        local trackOk, tracking = pcall(super.IsSuperTrackingUserWaypoint)
+        if trackOk and tracking then
+            pcall(super.SetSuperTrackedUserWaypoint, false)
+        end
+    end
+    return true
+end
+
+-- When the option is on, clear Blizzard's map pin after EasyFind places it.
+function JustLevelPath.MaybeClearEasyFindWaypoint()
+    if not (JustLevelDB and JustLevelDB.clearEasyFindWaypoint) then
+        return false
+    end
+    return clearBlizzardUserWaypoint()
+end
+
+local function scheduleClearEasyFindWaypoint()
+    if not (JustLevelDB and JustLevelDB.clearEasyFindWaypoint) then
+        return
+    end
+    if C_Timer and type(C_Timer.After) == "function" then
+        C_Timer.After(0, JustLevelPath.MaybeClearEasyFindWaypoint)
+        return
+    end
+    JustLevelPath.MaybeClearEasyFindWaypoint()
+end
+
 local function onStarted(dest)
     if gpsDrop and gpsSpot and sameSpot(dest, gpsSpot) then
         local api = easyApi()
@@ -446,6 +494,8 @@ local function onStarted(dest)
     if gpsSpot and sameSpot(dest, gpsSpot) then
         gpsPending = false
         gpsPendingAt = 0
+        -- EasyFind_GPS places the Blizzard waypoint as the route lands.
+        JustLevelPath.MaybeClearEasyFindWaypoint()
         return
     end
     if gpsSpot or gpsPending then
@@ -822,6 +872,8 @@ function JustLevelPath.Navigate(id, stops)
         gpsPendingAt = GetTime and GetTime() or 0
         gpsDrop = false
         accepted = true
+        -- PlaceUserWaypoint may run during navigate; also clear again on routeStarted.
+        scheduleClearEasyFindWaypoint()
     else
         return nil
     end

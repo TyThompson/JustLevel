@@ -111,6 +111,10 @@ do
         ui:find("JustLevelRouteStrategyDropdown", 1, true) ~= nil
             and ui:find('"Route Strategy"', 1, true) ~= nil
             and ui:find("JustLevelFilter.RouteStrategyChoices()", 1, true) ~= nil)
+    check("pathing options include clear EasyFind Blizzard waypoint",
+        ui:find("Clear Blizzard waypoint after EasyFind", 1, true) ~= nil
+            and ui:find('"clearEasyFindWaypoint"', 1, true) ~= nil
+            and ui:find('JustLevelPath.Loaded("easyfind")', 1, true) ~= nil)
     local mainFile = io.open("JustLevel.lua", "r")
     local main = mainFile:read("*a")
     mainFile:close()
@@ -495,6 +499,66 @@ gpsHandlers.routeStarted({ mapID = 13, x = 0.5, y = 0.5 })
 gpsDest = { mapID = 13, x = 0.5, y = 0.5 }
 gpsHandlers.routeCleared()
 check("the player putting the arrow away is remembered", cleared == before + 1 and JustLevelPath.Leading() == false)
+
+do
+    local clearCalls = 0
+    local hasWaypoint = true
+    local superOff = 0
+    local previousMap, previousSuper, previousTimer = C_Map, C_SuperTrack, C_Timer
+    local previousDb = JustLevelDB
+    C_Map = {
+        HasUserWaypoint = function()
+            return hasWaypoint
+        end,
+        ClearUserWaypoint = function()
+            clearCalls = clearCalls + 1
+            hasWaypoint = false
+        end,
+    }
+    C_SuperTrack = {
+        IsSuperTrackingUserWaypoint = function()
+            return true
+        end,
+        SetSuperTrackedUserWaypoint = function(on)
+            if not on then
+                superOff = superOff + 1
+            end
+        end,
+    }
+    C_Timer = {
+        After = function(_, fn)
+            fn()
+        end,
+    }
+    JustLevelDB = { clearEasyFindWaypoint = false }
+    clearCalls = 0
+    check("clear waypoint stays off by default", JustLevelPath.MaybeClearEasyFindWaypoint() == false and clearCalls == 0)
+    JustLevelDB.clearEasyFindWaypoint = true
+    hasWaypoint = true
+    check("clear waypoint removes Blizzard's pin when on", JustLevelPath.MaybeClearEasyFindWaypoint() == true and clearCalls == 1 and superOff == 1)
+    hasWaypoint = false
+    check("clear waypoint no-ops without a pin", JustLevelPath.MaybeClearEasyFindWaypoint() == false and clearCalls == 1)
+
+    clearCalls = 0
+    superOff = 0
+    hasWaypoint = true
+    JustLevelDB.clearEasyFindWaypoint = true
+    gpsCalls = {}
+    check("navigate with clear on schedules a Blizzard clear", JustLevelPath.Navigate("easyfind", {
+        { map = 15, x = 0.3, y = 0.4, title = "Clear me", kind = "objective" },
+    }) == true and clearCalls == 1)
+    hasWaypoint = true
+    clearCalls = 0
+    gpsDest = { mapID = 15, x = 0.3, y = 0.4 }
+    gpsHandlers.routeStarted({ mapID = 15, x = 0.3, y = 0.4 })
+    check("routeStarted also clears Blizzard's pin when on", clearCalls == 1 and JustLevelPath.Leading() == true)
+    JustLevelPath.Release("easyfind")
+
+    JustLevelDB = previousDb
+    C_Map = previousMap
+    C_SuperTrack = previousSuper
+    C_Timer = previousTimer
+end
 
 JustLevelPath.Navigate("easyfind", { { map = 14, x = 0.2, y = 0.2, title = "Drop" } })
 JustLevelPath.Release("easyfind")

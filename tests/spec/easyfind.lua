@@ -10,6 +10,7 @@ JustLevelDB = {
     hideElite = false,
     autoGrab = true,
     autoComplete = false,
+    clearEasyFindWaypoint = false,
     showQuestLevel = true,
     debug = false,
     pathing = "builtin",
@@ -148,6 +149,34 @@ check("Route path names the pathing addons", route and route.path:find("EasyFind
 check("Route reads builtin", route and route.control.get() == "builtin")
 route.control.set("easyfind")
 check("Route writes pathing", JustLevelDB.pathing == "easyfind")
+
+local clearPin = firstNamed("Clear Blizzard waypoint after EasyFind")
+check("clear Blizzard waypoint is hidden without EasyFind loaded", clearPin == nil)
+do
+    local previousLoaded = IsAddOnLoaded
+    local previousCAddOns = C_AddOns
+    IsAddOnLoaded = function(name)
+        return name == "EasyFind" or name == "EasyFind_GPS"
+    end
+    C_AddOns = {
+        IsAddOnLoaded = IsAddOnLoaded,
+    }
+    local withEasy = JustLevelEasyFind.SettingsRows()
+    local found
+    for i = 1, #withEasy do
+        if withEasy[i].name == "Clear Blizzard waypoint after EasyFind" then
+            found = withEasy[i]
+            break
+        end
+    end
+    check("clear Blizzard waypoint is indexed when EasyFind is loaded", found ~= nil and found.control and found.control.kind == "check")
+    check("clear Blizzard waypoint reads off by default", found and found.control.get() == false)
+    found.control.set(true)
+    check("clear Blizzard waypoint writes the saved flag", JustLevelDB.clearEasyFindWaypoint == true)
+    found.control.set(false)
+    IsAddOnLoaded = previousLoaded
+    C_AddOns = previousCAddOns
+end
 
 local strategy = firstNamed("Route Strategy")
 check("Route Strategy is a choice", strategy and strategy.control and strategy.control.kind == "choice")

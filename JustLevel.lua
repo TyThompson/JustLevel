@@ -16,6 +16,9 @@ local DEFAULTS = {
     pathing = "builtin",
     routeStrategy = "travel",
     arrow = true,
+    -- After EasyFind places Blizzard's map waypoint, clear it so objectives under
+    -- the pin stay visible. Off by default; only applies when EasyFind is loaded.
+    clearEasyFindWaypoint = false,
     showQuestLevel = true,
     transparency = 0,
     targetTransparency = 0,
@@ -4787,6 +4790,10 @@ frame:SetScript("OnEvent", function(_, event, arg1)
             hookQuestie()
             if JustLevelEasyFind and JustLevelEasyFind.Register then
                 JustLevelEasyFind.Register()
+            end
+            -- EasyFind load can reveal the clear-waypoint option while Options is open.
+            if JustLevelUI and JustLevelUI.SyncOptions then
+                JustLevelUI.SyncOptions()
             end
             JustLevel.Refresh()
         elseif arg1 == "DialogueUI" then
