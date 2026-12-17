@@ -922,7 +922,16 @@ local function checkPublishYield()
         and dataText:find("itemSource(itemId, onStep, origin)", 1, true) ~= nil)
     check("item drop lists accept Forever hash tables",
         dataText:find("local function collectDropNpcIds(raw, limit)", 1, true) ~= nil
-        and dataText:find("collectDropNpcIds(drops, 6)", 1, true) ~= nil)
+        and dataText:find("collectDropNpcIds(drops, 6)", 1, true) ~= nil
+        and dataText:find("collectDropNpcIds(item and call(item.objectDrops, itemId), 4)", 1, true) ~= nil
+        and dataText:find("Used for both npcDrops and objectDrops", 1, true) ~= nil)
+    check("object click objectives hold like kill and collect camps",
+        dataText:find('step.kind == "object"', dataText:find("local function finishStep", 1, true) or 1, true) ~= nil
+        and dataText:find("Object clicks (chests, crates, campfires)", 1, true) ~= nil)
+    check("Forever object spawn fallbacks cover Highway Robbery",
+        dataText:find("JustLevelData.foreverObjectSpawns", 1, true) ~= nil
+        and dataText:find("[417353]", 1, true) ~= nil
+        and dataText:find("Extinguished Campfire", 1, true) ~= nil)
     check("empty kill rows resolve slain names to npc ids",
         dataText:find("ids = npcIdsByName(slain)", 1, true) ~= nil
         and dataText:find("Savannah Matriarch after #268", 1, true) ~= nil)
