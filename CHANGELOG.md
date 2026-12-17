@@ -7,6 +7,14 @@ JustLevel uses dotted TOC versions (`major.regular.minor`) and ships CurseForge 
 
 ## [Unreleased]
 
+## [1.1.56] - 2026-12-17
+
+headline: Reliable clear of EasyFind Blizzard waypoint
+
+### Fixed
+
+- **Clear Blizzard waypoint after EasyFind** now clears after EasyFind_GPS's TrackStep places the pin (routeStarted fires first), drops a place still waiting for the world map to close, disowns EasyFind's pin before clear so MapSearch does not ClearAll, and re-clears on `USER_WAYPOINT_UPDATED` while JustLevel is leading the route.
+
 ## [1.1.55] - 2026-12-17
 
 headline: Interactable gather objects on leveling routes
@@ -55,7 +63,9 @@ headline: Patch notes in Addon Gazette
 
 - Silithid Mound Egg Hunt rows no longer leave the Targets pane empty when Digging Claw is the only usable item.
 
-[unreleased]: https://github.com/TyThompson/JustLevel/compare/1-1-54-release...HEAD
+[unreleased]: https://github.com/TyThompson/JustLevel/compare/1-1-56-release...HEAD
+[1.1.56]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-56-release
+[1.1.55]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-55-release
 [1.1.54]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-54-release
 [1.1.53]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-53-release
 [1.1.52]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-52-release

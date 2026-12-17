@@ -9992,7 +9992,17 @@ do
 
         -- Only when EasyFind is loaded: auto-clear Blizzard's map pin after EasyFind places it.
         local clearCheck = placeCheck(pathHint, "Clear Blizzard waypoint after EasyFind", "clearEasyFindWaypoint", -6, CHECK_NUDGE, true)
-        local clearHint = hintUnder(clearCheck, "After EasyFind places its navigation pin, clear Blizzard's map waypoint so the objective under that pin stays visible. EasyFind's route and GPS beacon stay. Off until you turn it on.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
+        local clearHint = hintUnder(clearCheck, "After EasyFind places its navigation pin, clear Blizzard's map waypoint so the objective under that pin stays visible. EasyFind's route and GPS beacon stay. Off until you turn it on here.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
+        if clearCheck.HookScript then
+            clearCheck:HookScript("OnClick", function(self)
+                if not self:GetChecked() then
+                    return
+                end
+                if JustLevelPath and JustLevelPath.ScheduleClearEasyFindWaypoint then
+                    JustLevelPath.ScheduleClearEasyFindWaypoint()
+                end
+            end)
+        end
 
         local pathConflict = page:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
         pathConflict:SetPoint("TOPLEFT", clearHint, "BOTTOMLEFT", 0, -6)

@@ -436,31 +436,118 @@ end
 
 -- Drop Blizzard's user waypoint pin only. EasyFind's GPS route / world beacon
 -- stay; WaypointUI overlay pins are separate (ClearPin).
+--
+-- EasyFind_GPS fires routeStarted, then TrackStep → PlaceUserWaypoint. With the
+-- world map open, place is deferred until the map closes (WaypointChange). A
+-- one-shot clear on routeStarted therefore runs before the pin exists, and a
+-- deferred place can land after After(0). Re-clear on USER_WAYPOINT_UPDATED,
+-- drop a queued place, and disown EasyFind's pin first (same as GPS.DropPin)
+-- so MapSearch does not ClearAll when the game's pin vanishes.
+local clearingBlizzardWaypoint = false
+local waypointWatch
+
+local function easyMapSearch()
+    local ns = EasyFind and EasyFind._ns
+    local ms = ns and ns.MapSearch
+    if type(ms) == "table" then
+        return ms
+    end
+    if type(MapSearch) == "table" then
+        return MapSearch
+    end
+    return nil
+end
+
 local function clearBlizzardUserWaypoint()
     local map = C_Map
     if type(map) ~= "table" or type(map.ClearUserWaypoint) ~= "function" then
         return false
     end
-    if type(map.HasUserWaypoint) == "function" then
-        local ok, has = pcall(map.HasUserWaypoint)
-        if ok and not has then
+    local ms = easyMapSearch()
+    -- Kill a place still waiting for the world map to close.
+    if ms and type(ms.DropWaypointChange) == "function" then
+        pcall(ms.DropWaypointChange, "place")
+    end
+    -- Disown before clear so USER_WAYPOINT_UPDATED does not ClearAll EasyFind.
+    if ms and type(ms.SetEasyFindWaypointPlaced) == "function" then
+        pcall(ms.SetEasyFindWaypointPlaced, ms, false)
+    end
+
+    local function doClear()
+        if type(map.HasUserWaypoint) == "function" then
+            local ok, has = pcall(map.HasUserWaypoint)
+            if ok and not has then
+                return false
+            end
+        end
+        local ok = pcall(map.ClearUserWaypoint)
+        if not ok then
             return false
         end
-    end
-    local ok = pcall(map.ClearUserWaypoint)
-    if not ok then
-        return false
-    end
-    local super = C_SuperTrack
-    if type(super) == "table"
-        and type(super.IsSuperTrackingUserWaypoint) == "function"
-        and type(super.SetSuperTrackedUserWaypoint) == "function" then
-        local trackOk, tracking = pcall(super.IsSuperTrackingUserWaypoint)
-        if trackOk and tracking then
-            pcall(super.SetSuperTrackedUserWaypoint, false)
+        local super = C_SuperTrack
+        if type(super) == "table"
+            and type(super.IsSuperTrackingUserWaypoint) == "function"
+            and type(super.SetSuperTrackedUserWaypoint) == "function" then
+            local trackOk, tracking = pcall(super.IsSuperTrackingUserWaypoint)
+            if trackOk and tracking then
+                pcall(super.SetSuperTrackedUserWaypoint, false)
+            end
         end
+        return true
     end
-    return true
+
+    -- Clears run at once even with the map open (EasyFind WaypointChange).
+    if ms and type(ms.WaypointChange) == "function" then
+        local cleared = false
+        pcall(ms.WaypointChange, "clear", function()
+            cleared = doClear() and true or false
+        end)
+        return cleared
+    end
+    return doClear()
+end
+
+local function armWaypointWatch()
+    if waypointWatch or type(CreateFrame) ~= "function" then
+        return
+    end
+    local frame = CreateFrame("Frame")
+    if not frame or type(frame.RegisterEvent) ~= "function" then
+        return
+    end
+    frame:RegisterEvent("USER_WAYPOINT_UPDATED")
+    frame:SetScript("OnEvent", function()
+        if clearingBlizzardWaypoint then
+            return
+        end
+        if not (JustLevelDB and JustLevelDB.clearEasyFindWaypoint) then
+            return
+        end
+        -- Only while JustLevel is leading an EasyFind route.
+        if not gpsSpot and not gpsPending then
+            return
+        end
+        local map = C_Map
+        if type(map) ~= "table" or type(map.HasUserWaypoint) ~= "function" then
+            return
+        end
+        local ok, has = pcall(map.HasUserWaypoint)
+        if not (ok and has) then
+            return
+        end
+        clearingBlizzardWaypoint = true
+        local function finish()
+            JustLevelPath.MaybeClearEasyFindWaypoint()
+            clearingBlizzardWaypoint = false
+        end
+        if C_Timer and type(C_Timer.After) == "function" then
+            -- After SetUserWaypoint's synchronous USER_WAYPOINT_UPDATED.
+            C_Timer.After(0, finish)
+        else
+            finish()
+        end
+    end)
+    waypointWatch = frame
 end
 
 -- When the option is on, clear Blizzard's map pin after EasyFind places it.
@@ -468,19 +555,35 @@ function JustLevelPath.MaybeClearEasyFindWaypoint()
     if not (JustLevelDB and JustLevelDB.clearEasyFindWaypoint) then
         return false
     end
+    armWaypointWatch()
     return clearBlizzardUserWaypoint()
 end
+
+-- EasyFind places after routeStarted (TrackStep). Retry past deferred places.
+local CLEAR_RETRY_SECONDS = { 0, 0.1, 0.5, 1.5 }
 
 local function scheduleClearEasyFindWaypoint()
     if not (JustLevelDB and JustLevelDB.clearEasyFindWaypoint) then
         return
     end
+    armWaypointWatch()
+    -- Drop a queued place immediately so a closed map cannot land it later.
+    local ms = easyMapSearch()
+    if ms and type(ms.DropWaypointChange) == "function" then
+        pcall(ms.DropWaypointChange, "place")
+    end
     if C_Timer and type(C_Timer.After) == "function" then
-        C_Timer.After(0, JustLevelPath.MaybeClearEasyFindWaypoint)
+        for i = 1, #CLEAR_RETRY_SECONDS do
+            local delay = CLEAR_RETRY_SECONDS[i]
+            C_Timer.After(delay, JustLevelPath.MaybeClearEasyFindWaypoint)
+        end
         return
     end
     JustLevelPath.MaybeClearEasyFindWaypoint()
 end
+
+-- Public so Options can clear as soon as the checkbox is turned on.
+JustLevelPath.ScheduleClearEasyFindWaypoint = scheduleClearEasyFindWaypoint
 
 local function onStarted(dest)
     if gpsDrop and gpsSpot and sameSpot(dest, gpsSpot) then
@@ -494,8 +597,9 @@ local function onStarted(dest)
     if gpsSpot and sameSpot(dest, gpsSpot) then
         gpsPending = false
         gpsPendingAt = 0
-        -- EasyFind_GPS places the Blizzard waypoint as the route lands.
-        JustLevelPath.MaybeClearEasyFindWaypoint()
+        -- routeStarted fires before TrackStep's PlaceUserWaypoint — schedule
+        -- retries; USER_WAYPOINT_UPDATED catches the place itself.
+        scheduleClearEasyFindWaypoint()
         return
     end
     if gpsSpot or gpsPending then

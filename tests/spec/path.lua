@@ -504,8 +504,43 @@ do
     local clearCalls = 0
     local hasWaypoint = true
     local superOff = 0
+    local droppedPlace = 0
+    local disowned = 0
+    local timerFns = {}
     local previousMap, previousSuper, previousTimer = C_Map, C_SuperTrack, C_Timer
+    local previousEasy, previousCreate = EasyFind, CreateFrame
     local previousDb = JustLevelDB
+    local watchOnEvent
+    EasyFind = EasyFind or {}
+    EasyFind._ns = {
+        MapSearch = {
+            DropWaypointChange = function(kind)
+                if kind == "place" then
+                    droppedPlace = droppedPlace + 1
+                end
+            end,
+            SetEasyFindWaypointPlaced = function(_, placed)
+                if not placed then
+                    disowned = disowned + 1
+                end
+            end,
+            WaypointChange = function(kind, fn)
+                if kind == "clear" then
+                    fn()
+                end
+            end,
+        },
+    }
+    CreateFrame = function()
+        return {
+            RegisterEvent = function() end,
+            SetScript = function(_, name, fn)
+                if name == "OnEvent" then
+                    watchOnEvent = fn
+                end
+            end,
+        }
+    end
     C_Map = {
         HasUserWaypoint = function()
             return hasWaypoint
@@ -526,8 +561,11 @@ do
         end,
     }
     C_Timer = {
-        After = function(_, fn)
-            fn()
+        After = function(delay, fn)
+            timerFns[#timerFns + 1] = { delay = delay, fn = fn }
+            if delay == 0 then
+                fn()
+            end
         end,
     }
     JustLevelDB = { clearEasyFindWaypoint = false }
@@ -536,28 +574,42 @@ do
     JustLevelDB.clearEasyFindWaypoint = true
     hasWaypoint = true
     check("clear waypoint removes Blizzard's pin when on", JustLevelPath.MaybeClearEasyFindWaypoint() == true and clearCalls == 1 and superOff == 1)
+    check("clear waypoint disowns EasyFind before clear", disowned >= 1)
+    check("clear waypoint drops a queued place", droppedPlace >= 1)
     hasWaypoint = false
     check("clear waypoint no-ops without a pin", JustLevelPath.MaybeClearEasyFindWaypoint() == false and clearCalls == 1)
 
     clearCalls = 0
     superOff = 0
+    droppedPlace = 0
+    disowned = 0
     hasWaypoint = true
+    timerFns = {}
     JustLevelDB.clearEasyFindWaypoint = true
     gpsCalls = {}
     check("navigate with clear on schedules a Blizzard clear", JustLevelPath.Navigate("easyfind", {
         { map = 15, x = 0.3, y = 0.4, title = "Clear me", kind = "objective" },
-    }) == true and clearCalls == 1)
+    }) == true and clearCalls >= 1)
+    check("navigate schedules more than one clear retry", #timerFns >= 2)
     hasWaypoint = true
     clearCalls = 0
     gpsDest = { mapID = 15, x = 0.3, y = 0.4 }
     gpsHandlers.routeStarted({ mapID = 15, x = 0.3, y = 0.4 })
-    check("routeStarted also clears Blizzard's pin when on", clearCalls == 1 and JustLevelPath.Leading() == true)
+    check("routeStarted schedules clears after EasyFind places", clearCalls >= 1 and JustLevelPath.Leading() == true)
+    -- Simulate EasyFind_GPS TrackStep placing after routeStarted.
+    hasWaypoint = true
+    clearCalls = 0
+    check("USER_WAYPOINT_UPDATED watch is armed", type(watchOnEvent) == "function")
+    watchOnEvent()
+    check("USER_WAYPOINT_UPDATED re-clears a late place", clearCalls >= 1 and hasWaypoint == false)
     JustLevelPath.Release("easyfind")
 
     JustLevelDB = previousDb
     C_Map = previousMap
     C_SuperTrack = previousSuper
     C_Timer = previousTimer
+    EasyFind = previousEasy
+    CreateFrame = previousCreate
 end
 
 JustLevelPath.Navigate("easyfind", { { map = 14, x = 0.2, y = 0.2, title = "Drop" } })

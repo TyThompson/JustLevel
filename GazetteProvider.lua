@@ -11,6 +11,18 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "Clear Blizzard waypoint after EasyFind now clears after EasyFind_GPS TrackStep places the pin, drops a place waiting for the world map to close, disowns EasyFind's pin before clear, and re-clears on USER_WAYPOINT_UPDATED while JustLevel leads the route.",
+                ["type"] = "fixed",
+            },
+        },
+        ["date"] = "2026-12-17",
+        ["headline"] = "Reliable clear of EasyFind Blizzard waypoint",
+        ["id"] = 1001056,
+        ["version"] = "1.1.56",
+    },
+    {
+        ["changes"] = {
+            {
                 ["text"] = "Leveling routes place waypoints for interactable gather objects (chests, crates, corpses, campfires) the same way as kill/collect stops — including Forever object drop hashes and held click objectives.",
                 ["type"] = "fixed",
             },
