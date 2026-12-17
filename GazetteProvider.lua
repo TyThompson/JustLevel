@@ -11,6 +11,22 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "Leveling routes place waypoints for interactable gather objects (chests, crates, corpses, campfires) the same way as kill/collect stops — including Forever object drop hashes and held click objectives.",
+                ["type"] = "fixed",
+            },
+            {
+                ["text"] = "Highway Robbery Extinguished Campfire pickup and No Honor Among Thieves pouch/cache/rowboat use Forever community coords when Questie has no object spawns.",
+                ["type"] = "fixed",
+            },
+        },
+        ["date"] = "2026-12-17",
+        ["headline"] = "Interactable gather objects on leveling routes",
+        ["id"] = 1001055,
+        ["version"] = "1.1.55",
+    },
+    {
+        ["changes"] = {
+            {
                 ["text"] = "Options → Pathing: Clear Blizzard waypoint after EasyFind (off by default). When EasyFind is loaded, clear Blizzard's map pin after EasyFind places it so the objective under that pin stays visible. EasyFind's route and GPS beacon are unchanged. Hidden when EasyFind is not loaded.",
                 ["type"] = "added",
             },

@@ -2258,3 +2258,175 @@ function checkDungeonPathPickups()
     JustLevelData.Invalidate()
 end
 checkDungeonPathPickups()
+
+local function checkHighwayRobberyGather()
+    local previousLib = ns.LibQuestieDB
+    local previousLoader = QuestieLoader
+    JustLevelData.Invalidate()
+    JustLevelData.spawnRawMemo = nil
+    JustLevelData.spawnPlaceMemo = nil
+    JustLevelData.spawnLocalMemo = nil
+    JustLevelData.uiMapMemo = nil
+    JustLevelData.forceDeferColdSpawns = nil
+    JustLevelData.coldSpawnDeferActive = nil
+
+    ns.LibQuestieDB = {
+        Support = {
+            Get = function(name)
+                if name ~= "ZoneDB" then
+                    return nil
+                end
+                return {
+                    private = {
+                        areaIdToUiMapId = "return { [405] = 1443, [45] = 1417 }",
+                        areaIdToUiMapIdOverride = "return {}",
+                        subZoneToParentZone = "return {}",
+                        subZoneToParentZoneOverride = "return {}",
+                    },
+                }
+            end,
+        },
+        Object = {
+            -- Forever game files omit object positions; force the community fallback.
+            spawns = function()
+                return nil
+            end,
+            name = function()
+                return nil
+            end,
+        },
+        Npc = {
+            name = function(id)
+                if id == 11438 then
+                    return "Bibbly F'utzbuckle"
+                end
+                return "NPC " .. tostring(id)
+            end,
+            spawns = function(id)
+                if id == 11438 then
+                    return { [405] = { { 62.3, 39.0 } } }
+                end
+                return nil
+            end,
+        },
+        Item = {
+            name = function(id)
+                if id == 212347 then
+                    return "Illari's Key"
+                end
+                return "Item " .. tostring(id)
+            end,
+            npcDrops = function()
+                return nil
+            end,
+            -- Forever hash table: ipairs would miss Dropped Pouch entirely.
+            objectDrops = function(id)
+                if id == 212347 then
+                    return { [423569] = true }
+                end
+                return nil
+            end,
+        },
+        Quest = {
+            startedBy = function(id)
+                if id == 79229 then
+                    return { {}, { 417353 }, {} }
+                end
+                return nil
+            end,
+            finishedBy = function(id)
+                if id == 79229 then
+                    return { { 11438 }, {} }
+                end
+                if id == 79242 then
+                    return { {}, { 418855 }, {} }
+                end
+                return nil
+            end,
+            name = function(id)
+                if id == 79229 then
+                    return "Highway Robbery"
+                end
+                if id == 79242 then
+                    return "No Honor Among Thieves"
+                end
+                return "Quest " .. tostring(id)
+            end,
+            questLevel = function()
+                return 40
+            end,
+            requiredLevel = function()
+                return 30
+            end,
+            objectives = function()
+                return {}
+            end,
+        },
+    }
+    QuestieLoader = nil
+
+    local origin = { map = 1443, x = 0.50, y = 0.50 }
+    local camp = JustLevelData.SpawnsFor("object", 417353, nil, origin)
+    check("Highway Robbery campfire uses Forever Desolace coords",
+        camp[1] and camp[1].map == 1443
+        and math.abs(camp[1].x - 0.475) < 0.0001
+        and math.abs(camp[1].y - 0.546) < 0.0001
+        and camp[1].objectId == 417353)
+
+    local pickup = {
+        kind = "pickup",
+        questId = 79229,
+        title = "Highway Robbery",
+        targets = { { objectId = 417353, name = "Extinguished Campfire" } },
+    }
+    local place = JustLevelData.PlaceOf(pickup, origin)
+    check("PlaceOf pins an object pickup without Questie spawns",
+        place and place.source == "object" and place.map == 1443
+        and math.abs(place.x - 0.475) < 0.0001
+        and pickup.objectId == 417353)
+
+    local pouch = JustLevelData.SpawnsFor("object", 423569, nil, { map = 1417, x = 0.9, y = 0.7 })
+    check("Illari's Key pouch uses Forever Arathi coords",
+        pouch[1] and pouch[1].map == 1417
+        and math.abs(pouch[1].x - 0.938) < 0.0001
+        and pouch[1].objectId == 423569)
+
+    local cache = JustLevelData.SpawnsFor("object", 418855, nil, { map = 1417, x = 0.9, y = 0.7 })
+    check("Illari's Loot Cache turn-in uses Forever coords",
+        cache[1] and cache[1].map == 1417
+        and math.abs(cache[1].x - 0.941) < 0.0001)
+
+    local turnin = {
+        kind = "turnin",
+        questId = 79242,
+        title = "No Honor Among Thieves",
+        targets = { { objectId = 418855, name = "Illari's Loot Cache" } },
+    }
+    local hand = JustLevelData.PlaceOf(turnin, { map = 1417, x = 0.9, y = 0.7 })
+    check("PlaceOf pins an object turn-in",
+        hand and hand.source == "object" and hand.map == 1417)
+
+    local stop = JustLevelFilter.RouteStop({
+        kind = "object",
+        questId = 79229,
+        title = "Highway Robbery",
+        map = 1443,
+        x = 0.475,
+        y = 0.546,
+        hold = true,
+        radius = 45,
+        stopKind = "objective",
+        objectId = 417353,
+    })
+    check("an object gather stop holds on the leveling route",
+        stop and stop.hold == true and stop.radius == 45 and stop.kind == "objective")
+
+    ns.LibQuestieDB = previousLib
+    QuestieLoader = previousLoader
+    JustLevelData.spawnRawMemo = nil
+    JustLevelData.spawnPlaceMemo = nil
+    JustLevelData.spawnLocalMemo = nil
+    JustLevelData.uiMapMemo = nil
+    JustLevelData.Invalidate()
+end
+checkHighwayRobberyGather()

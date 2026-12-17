@@ -20,6 +20,25 @@ end
 
 JustLevelData = JustLevelData or {}
 
+-- Forever object pins when Questie has no spawns. Forever's game files omit
+-- where world objects stand; community coords keep interactable gather /
+-- pickup / turn-in objects (chests, campfires, caches) on the leveling route.
+-- Keys are object ids; values are Questie-shaped areaId → { {x%, y%}, ... }.
+-- Highway Robbery [quest:79229] campfire and the No Honor Among Thieves
+-- pouch / cache / rowboat (thott.bot Forever community, 2026-12-15).
+JustLevelData.foreverObjectSpawns = {
+    [417353] = { [405] = { { 47.5, 54.6 } } }, -- Extinguished Campfire (Desolace)
+    [423569] = { [45] = { { 93.8, 71.4 } } }, -- Dropped Pouch (Arathi)
+    [418855] = { [45] = { { 94.1, 69.4 } } }, -- Illari's Loot Cache (Arathi)
+    [420054] = { [45] = { { 53.7, 91.9 } } }, -- Rowboat (Arathi)
+}
+JustLevelData.foreverObjectNames = {
+    [417353] = "Extinguished Campfire",
+    [423569] = "Dropped Pouch",
+    [418855] = "Illari's Loot Cache",
+    [420054] = "Rowboat",
+}
+
 -- Built guides are kept until a quest, zone, or skill change.
 -- Switching guides reuses the list instead of scanning Questie again.
 local guideGeneration = 0
@@ -986,6 +1005,11 @@ function JustLevelData.RawSpawns(kind, id, onStep, force)
     else
         local object = dbObject()
         raw = object and call(object.spawns, id)
+        -- Forever community pins when Questie has no object.spawns row.
+        if type(raw) ~= "table" or not next(raw) then
+            local forever = JustLevelData.foreverObjectSpawns
+            raw = forever and forever[id]
+        end
     end
     rawMemo[id] = raw or false
     if type(onStep) == "function" then
@@ -1059,7 +1083,7 @@ function JustLevelData.SpawnsFor(kind, id, onStep, origin)
         -- Bandarion Keep and other nested micros need the whole line up to the
         -- zone, not only MapParent once, or prefer misses Tirisfal pins.
         prefer = JustLevelFilter.MapLine(originMap)
-        local localFound = placesFromSpawns(raw, onStep, prefer)
+            local localFound = placesFromSpawns(raw, onStep, prefer)
         if #localFound > 0 then
             -- Local pins are enough to rank a pickup. Remember them for this
             -- origin map so the next nearby pickup does not decode again.
@@ -1067,6 +1091,10 @@ function JustLevelData.SpawnsFor(kind, id, onStep, origin)
             if kind == "npc" then
                 for i = 1, #localFound do
                     localFound[i].npcId = id
+                end
+            elseif kind == "object" then
+                for i = 1, #localFound do
+                    localFound[i].objectId = id
                 end
             end
             local byMap = localMemo[id]
@@ -1082,6 +1110,10 @@ function JustLevelData.SpawnsFor(kind, id, onStep, origin)
     if kind == "npc" then
         for i = 1, #found do
             found[i].npcId = id
+        end
+    elseif kind == "object" then
+        for i = 1, #found do
+            found[i].objectId = id
         end
     end
     memo[id] = found
@@ -1216,6 +1248,33 @@ local function targetsFrom(ids)
     return list
 end
 
+-- Hung on JustLevelData so this file stays under Lua 5.1's 200 locals.
+-- Questie Object.name, else Forever community labels for interactable gather objects.
+function JustLevelData.ObjectName(id)
+    local object = dbObject()
+    local name = object and call(object.name, id)
+    if type(name) == "string" and name ~= "" then
+        return name
+    end
+    local forever = JustLevelData.foreverObjectNames
+    name = forever and forever[id]
+    if type(name) == "string" and name ~= "" then
+        return name
+    end
+    return "Object " .. tostring(id)
+end
+
+function JustLevelData.ObjectTargets(ids)
+    local list = {}
+    for i = 1, #(ids or {}) do
+        if #list >= 8 then
+            break
+        end
+        list[#list + 1] = { objectId = ids[i], name = JustLevelData.ObjectName(ids[i]) }
+    end
+    return list
+end
+
 local function npcPlaces(ids, onStep, origin)
     local places = {}
     for i = 1, #ids do
@@ -1265,7 +1324,7 @@ local function giverPlaces(questId, role, onStep, origin)
         targets = targetsFrom(npcIds)
     else
         places = {}
-        targets = {}
+        targets = JustLevelData.ObjectTargets(objectIds)
         for i = 1, #objectIds do
             local found = JustLevelData.SpawnsFor("object", objectIds[i], onStep, origin)
             for j = 1, #found do
@@ -2473,7 +2532,8 @@ end
 -- full cached world NPC lists, then choosePlace paid the world walk under the
 -- quest-log note before ClosestPlace noted once.
 -- Questie usually returns an array. Forever corrections sometimes ship a
--- creature-id hash ({ [npcId] = true }); ipairs alone would miss every id.
+-- creature/object-id hash ({ [id] = true }); ipairs alone would miss every id.
+-- Used for both npcDrops and objectDrops (chests/crates that yield turn-in items).
 local function collectDropNpcIds(raw, limit)
     local ids, seen = {}, {}
     if type(raw) ~= "table" then
@@ -2521,6 +2581,7 @@ local function itemSource(itemId, onStep, origin)
     -- decoding six drop tables under "reading the quest log". JA-167 capped
     -- GPS at 4; placeCap 2 still left 180 quest-log overruns (max 34 ms). One
     -- GPS expand is enough to pin a camp; idle prefetch warms the rest.
+    local places, targets = {}, {}
     local ids = collectDropNpcIds(drops, 6)
     if #ids > 0 then
         local placeIds = {}
@@ -2531,35 +2592,33 @@ local function itemSource(itemId, onStep, origin)
             end
             placeIds[#placeIds + 1] = ids[i]
         end
-        return npcPlaces(placeIds, onStep, origin), targetsFrom(ids)
+        places = npcPlaces(placeIds, onStep, origin)
+        targets = targetsFrom(ids)
     end
-    local objects = item and call(item.objectDrops, itemId)
-    local places = {}
-    if type(objects) == "table" then
-        local objectCount = 0
-        for _, id in ipairs(objects) do
-            if type(id) == "number" and id > 0 then
-                local found = JustLevelData.SpawnsFor("object", id, onStep, origin)
-                for j = 1, #found do
-                    places[#places + 1] = found[j]
-                end
-                objectCount = objectCount + 1
-                if objectCount >= 4 then
-                    break
-                end
-            end
-            if type(onStep) == "function" then
-                onStep()
-            end
+    -- Chests / crates / corpses that yield the turn-in item. Forever often
+    -- ships objectDrops as a creature-id hash; ipairs alone missed every id
+    -- (same shape as npcDrops). Merge with NPC camps so an object-only or
+    -- mixed source still gets a waypoint.
+    local objectIds = collectDropNpcIds(item and call(item.objectDrops, itemId), 4)
+    for i = 1, #objectIds do
+        local found = JustLevelData.SpawnsFor("object", objectIds[i], onStep, origin)
+        for j = 1, #found do
+            places[#places + 1] = found[j]
+        end
+        if type(onStep) == "function" then
+            onStep()
         end
     end
-    return places, {}
+    if #targets == 0 and #objectIds > 0 then
+        targets = JustLevelData.ObjectTargets(objectIds)
+    end
+    return places, targets
 end
 
-local function objectPlaces(ids, onStep)
+local function objectPlaces(ids, onStep, origin)
     local places = {}
     for i = 1, #ids do
-        local found = JustLevelData.SpawnsFor("object", ids[i], onStep)
+        local found = JustLevelData.SpawnsFor("object", ids[i], onStep, origin)
         for j = 1, #found do
             places[#places + 1] = found[j]
         end
@@ -2719,6 +2778,9 @@ local function applyPlace(step, place, inside)
     if place.npcId then
         step.npcId = place.npcId
     end
+    if place.objectId then
+        step.objectId = place.objectId
+    end
 end
 
 local function stepTitle(step)
@@ -2752,15 +2814,26 @@ function JustLevelData.PlaceOf(step, origin)
     end
     origin = origin or playerOrigin()
     local npcId = step.npcId
+    local objectId = step.objectId
     if type(npcId) ~= "number" or npcId <= 0 then
         local target = step.targets and step.targets[1]
         npcId = target and target.npcId
+        if type(objectId) ~= "number" or objectId <= 0 then
+            objectId = target and target.objectId
+        end
+    elseif type(objectId) ~= "number" or objectId <= 0 then
+        local target = step.targets and step.targets[1]
+        objectId = target and target.objectId
     end
     local place, inside
     local source
     if type(npcId) == "number" and npcId > 0 then
         place, inside = choosePlace(npcPlaces({ npcId }), origin)
         source = "npc"
+    end
+    if not place and type(objectId) == "number" and objectId > 0 then
+        place, inside = choosePlace(JustLevelData.SpawnsFor("object", objectId, nil, origin), origin)
+        source = "object"
     end
     if not place and type(step.questId) == "number" then
         local role = step.kind
@@ -2785,12 +2858,15 @@ function JustLevelData.PlaceOf(step, origin)
     resolved.title = stepTitle(step)
     resolved.source = source or "resolved"
     resolved.npcId = step.npcId
+    resolved.objectId = step.objectId
     return resolved
 end
 
 local function finishStep(step, count)
     step.workSeconds = JustLevelFilter.WorkSeconds(step.kind, count)
-    if step.kind == "kill" or step.kind == "item" or step.kind == "use" or step.kind == "explore" then
+    -- Object clicks (chests, crates, campfires) hold like kill/collect camps.
+    if step.kind == "kill" or step.kind == "item" or step.kind == "object"
+        or step.kind == "use" or step.kind == "explore" then
         step.hold = true
         step.radius = 45
         step.stopKind = "objective"
@@ -2966,8 +3042,10 @@ local function stepFromClientObj(questId, name, level, origin, obj, buckets, cur
 
     if kind == "object" then
         local row = take(buckets, cursors, "object")
+        local ids = row and row.ids or {}
         step = newStep(questId, name, level, "object", text)
-        local places = objectPlaces(row and row.ids or {}, onStep)
+        step.targets = JustLevelData.ObjectTargets(ids)
+        local places = objectPlaces(ids, onStep, origin)
         local place, inside = choosePlace(places, origin, onStep)
         applyPlace(step, place, inside)
         keepPlaces(step, places)
@@ -3103,7 +3181,8 @@ local function objectiveSteps(questId, name, level, origin, logIndex, onStep)
         end
         for i = 1, #buckets.object do
             local row = buckets.object[i]
-            push("object", nextText(), objectPlaces(row.ids or {}, onStep), {}, 1)
+            local ids = row.ids or {}
+            push("object", nextText(), objectPlaces(ids, onStep, origin), JustLevelData.ObjectTargets(ids), 1)
         end
         for i = 1, #buckets.spell do
             local row = buckets.spell[i]
@@ -3168,9 +3247,12 @@ local function giverStep(questId, name, level, role, origin, onStep)
     end
     local places, targets = giverPlaces(questId, role, onStep, origin)
     local who = targets[1] and targets[1].name
+    local fromObject = targets[1] and targets[1].objectId
     local detail
     if role == "turnin" then
         detail = who and ("Turn in to " .. who) or "Turn the quest in"
+    elseif fromObject then
+        detail = who and ("Click " .. who) or "Pick up the quest"
     else
         detail = who and ("Talk to " .. who) or "Pick up the quest"
     end
@@ -4316,11 +4398,10 @@ local function workZones(questId, onStep)
             for jDrop = 1, #drops do
                 addNpc(drops[jDrop])
             end
-            local objects = item and call(item.objectDrops, itemId)
-            if type(objects) == "table" then
-                for _, objectId in ipairs(objects) do
-                    addObject(objectId)
-                end
+            -- Same Forever hash shape as npcDrops; ipairs missed object sources.
+            local objects = collectDropNpcIds(item and call(item.objectDrops, itemId), 8)
+            for jDrop = 1, #objects do
+                addObject(objects[jDrop])
             end
             step()
         end
@@ -4540,7 +4621,9 @@ local function leaderboardOpen(questId, name, level, origin, logIndex)
         local detail = (type(text) == "string" and text ~= "") and text or "Objective"
         local label = JustLevelFilter.ObjectiveLabel(detail)
         if done then
-            if kind == "item" or (kind ~= "monster" and kind ~= "object" and not slain) then
+            if kind == "object" then
+                take(buckets, cursors, "object")
+            elseif kind == "item" or (kind ~= "monster" and not slain) then
                 claimItem(buckets, cursors, label, kind == "item")
             end
         else
@@ -4562,6 +4645,20 @@ local function leaderboardOpen(questId, name, level, origin, logIndex)
                 applyPlace(step, place, inside)
                 keepPlaces(step, places)
                 step.key = questId .. ":item:" .. i
+                steps[#steps + 1] = finishStep(step, count)
+            elseif kind == "object" then
+                local row = take(buckets, cursors, "object")
+                local ids = row and row.ids or {}
+                local progress = JustLevelFilter.ObjectiveProgress(nil, nil, detail)
+                local count = (progress and progress.max) or 1
+                local places = objectPlaces(ids, nil, origin)
+                local step = newStep(questId, name, level, "object", detail)
+                step.targets = JustLevelData.ObjectTargets(ids)
+                step.progress = progress
+                local place, inside = choosePlace(places, origin)
+                applyPlace(step, place, inside)
+                keepPlaces(step, places)
+                step.key = questId .. ":object:" .. i
                 steps[#steps + 1] = finishStep(step, count)
             else
                 local stepKind = (slain or kind == "monster") and "kill" or "explore"
