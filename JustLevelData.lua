@@ -1945,8 +1945,9 @@ function JustLevelData.TargetPaneItems(questIds, steps)
         and not GetItemCount then
         return items
     end
-    -- `heldFloor` covers quest-log special items whose bag count stays 0 on
-    -- Forever while the use-button link is still live (The Binding choker).
+    -- `heldFloor` covers quest-log special / use items whose bag count stays 0
+    -- on Forever while the Quest Pane use button is still live (Binding choker,
+    -- Digging Claw, Ghost Magnets crate).
     local function pushUsable(itemId, name, heldFloor)
         itemId = tonumber(itemId)
         if not itemId or itemId <= 0 or seen[itemId] then
@@ -1970,23 +1971,24 @@ function JustLevelData.TargetPaneItems(questIds, steps)
             usable = true,
         }
     end
-    -- Special item on the card (GetQuestLogSpecialItemInfo / attachItem).
-    -- Run even when questIds is empty so a kill-only Binding step still lists.
-    -- `held` covers Digging Claw when Forever leaves bag count at 0 and the
-    -- special-item API only exposes a texture (no parseable item link).
+    -- Special / use item on the card (GetQuestLogSpecialItemInfo / attachItem /
+    -- Questie spell stamp). Same signal as the floating Quest Pane use button:
+    -- a live step.item always belongs under Items, even when Forever leaves
+    -- Unique tools at bag count 0 and the special-item API is quiet.
     if type(steps) == "table" then
         for i = 1, #steps do
             local step = steps[i]
             local item = step and step.item
             if type(item) == "table" then
-                pushUsable(item.id, item.name, (item.link or item.held) and 1 or nil)
+                pushUsable(item.id, item.name, 1)
             end
         end
     end
     if type(questIds) ~= "table" or #questIds == 0 then
         return items
     end
-    -- Questie source item given on accept (same crate when special-item API is quiet).
+    -- Questie source item given on accept (same crate when no step.item yet).
+    -- Still needs a bag count: without a card stamp there is no use-button signal.
     local quest = dbQuest()
     for q = 1, #questIds do
         local questId = tonumber(questIds[q])
@@ -2896,10 +2898,12 @@ local function newStep(questId, name, level, kind, detail)
     }
 end
 
--- Quest-log special / use item (Digging Claw, Bloodstone Choker). Forever's
--- GetQuestLogSpecialItemInfo returns link, texture, charges — Blizzard's
--- QuestUtil treats a non-nil texture as "button is up". A texture without a
--- parseable item link still means the tool is held (bag count often stays 0).
+-- Quest-log special / use item (Digging Claw, Bloodstone Choker, Ghost Magnets
+-- crate). Forever's GetQuestLogSpecialItemInfo returns link, texture, charges —
+-- Blizzard's QuestUtil treats a non-nil texture as "button is up". A texture
+-- without a parseable item link still means the tool is held (bag count often
+-- stays 0). Some Unique tools never expose link/texture at all; Questie
+-- sourceItemId / spell stamps still put the use item on the card.
 local function specialItem(logIndex, questId)
     if not logIndex then
         return nil
@@ -2966,7 +2970,29 @@ local function attachItem(step, logIndex, questId)
                 or kind == "item" or kind == "object" then
                 local itemDb = dbItem()
                 local name = itemDb and call(itemDb.name, source) or "Quest item"
-                item = { id = source, name = name }
+                item = { id = source, name = name, held = true }
+            end
+        end
+        -- Questie spell / guide stamps can put the accept tool on the card
+        -- while Forever reports Unique bag count 0 and leaves the special-item
+        -- API quiet (Ghost Magnets crate). Digging Claw #359 only marked held
+        -- when that API returned a texture — promote a matching stamp so the
+        -- floating use button and Target Pane Items stay aligned.
+        if not item and type(step) == "table" and type(step.item) == "table" then
+            local stamped = tonumber(step.item.id)
+            if stamped and stamped > 0
+                and (type(source) ~= "number" or source <= 0 or source == stamped) then
+                local name = step.item.name
+                if type(name) ~= "string" or name == "" then
+                    local itemDb = dbItem()
+                    name = (itemDb and call(itemDb.name, stamped)) or "Quest item"
+                end
+                item = {
+                    id = stamped,
+                    name = name,
+                    link = step.item.link,
+                    held = true,
+                }
             end
         end
     end

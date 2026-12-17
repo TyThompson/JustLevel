@@ -822,10 +822,27 @@ function checkTargetPaneItems()
         and fromSource[1].id == 15848
         and fromSource[2].id == 15849)
     bags[15848] = 0
-    local noCrate = JustLevelData.TargetPaneItems({ 6134 }, { magnetsStep })
-    check("Ghost Magnets leaves the crate off when bags are empty", noCrate
-        and #noCrate == 1
-        and noCrate[1].id == 15849)
+    -- Quest Pane use button still has step.item while Forever Unique bag count
+    -- stays 0 and the special-item API may be quiet — Items must match.
+    local stampedCrate = JustLevelData.TargetPaneItems({ 6134 }, { magnetsStep })
+    check("Ghost Magnets lists the stamped crate when bags report empty", stampedCrate
+        and #stampedCrate == 2
+        and stampedCrate[1].id == 15848
+        and stampedCrate[1].usable
+        and stampedCrate[1].have == 1
+        and stampedCrate[2].id == 15849)
+    local noStamp = JustLevelData.TargetPaneItems({ 6134 }, {
+        {
+            questId = 6134,
+            kind = "item",
+            detail = "7/8 Ghost-o-plasm",
+            progress = { cur = 7, max = 8 },
+            targets = { { name = "Centaur Spectre" } },
+        },
+    })
+    check("Ghost Magnets sourceItemId alone still needs bags when empty", noStamp
+        and #noStamp == 1
+        and noStamp[1].id == 15849)
 
     -- The Binding: kill-only objective with a quest-log special item. Forever
     -- can report bag count 0 while GetQuestLogSpecialItemInfo still returns a
@@ -886,11 +903,19 @@ function checkTargetPaneItems()
         kind = "kill",
         item = { id = 6928, name = "Bloodstone Choker" },
     }
-    check("Binding guide item without a special-item link still needs bags",
-        #JustLevelData.TargetPaneItems({ 1689 }, { bindingNoLink }) == 0)
+    -- A live step.item is the Quest Pane use-button signal; Items matches even
+    -- when Forever leaves Unique bag count at 0 without a special-item link.
+    local bindingStamped = JustLevelData.TargetPaneItems({ 1689 }, { bindingNoLink })
+    check("Binding lists a stamped choker when bags report empty", bindingStamped
+        and #bindingStamped == 1
+        and bindingStamped[1].id == 6928
+        and bindingStamped[1].usable
+        and bindingStamped[1].have == 1)
     bags[6928] = 1
-    local bindingFromBags = JustLevelData.TargetPaneItems({ 1689 }, { bindingNoLink })
-    check("Binding lists the choker from bags without a special-item link", bindingFromBags
+    local bindingFromBags = JustLevelData.TargetPaneItems({ 1689 }, {
+        { questId = 1689, kind = "kill" },
+    })
+    check("Binding lists the choker from bags without a step.item stamp", bindingFromBags
         and #bindingFromBags == 1
         and bindingFromBags[1].id == 6928
         and bindingFromBags[1].have == 1)
@@ -987,16 +1012,32 @@ function checkTargetPaneItems()
         and eggHeldItems[1].name == "Digging Claw"
         and eggHeldItems[1].usable
         and eggHeldItems[1].have == 1)
-    local eggNoHeld = JustLevelData.TargetPaneItems({ 868 }, {
+    local eggStamped = JustLevelData.TargetPaneItems({ 868 }, {
         {
             questId = 868,
             kind = "item",
             item = { id = 5059, name = "Digging Claw" },
         },
     })
-    check("Egg Hunt guide item without link or held still needs bags", eggNoHeld
-        and #eggNoHeld == 1
-        and eggNoHeld[1].id == 5058)
+    check("Egg Hunt lists a stamped Digging Claw when bags report empty", eggStamped
+        and #eggStamped == 2
+        and eggStamped[1].id == 5059
+        and eggStamped[1].usable
+        and eggStamped[1].have == 1
+        and eggStamped[2].id == 5058)
+    bags[5059] = 0
+    local eggNoStamp = JustLevelData.TargetPaneItems({ 868 }, {
+        {
+            questId = 868,
+            kind = "item",
+            detail = "5/12 Silithid Egg",
+            progress = { cur = 5, max = 12 },
+            targets = {},
+        },
+    })
+    check("Egg Hunt sourceItemId alone still needs bags when empty", eggNoStamp
+        and #eggNoStamp == 1
+        and eggNoStamp[1].id == 5058)
 
     C_QuestLog = previousLog
     GetItemCount = previousCount

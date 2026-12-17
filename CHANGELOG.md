@@ -7,6 +7,15 @@ JustLevel uses dotted TOC versions (`major.regular.minor`) and ships CurseForge 
 
 ## [Unreleased]
 
+## [1.1.57] - 2026-12-17
+
+headline: Ghost Magnets crate under Target Pane Items
+
+### Fixed
+
+- List Unique quest-use tools (Crate of Ghost Magnets, Digging Claw, Binding choker) under Target Pane Items whenever the Quest Pane use button has a live `step.item`, even when Forever reports bag count 0 and the special-item API is quiet.
+- Digging Claw #359 only marked `held` when GetQuestLogSpecialItemInfo returned a texture; Questie spell/source stamps without that API signal still floated the use button while Items stayed empty.
+
 ## [1.1.56] - 2026-12-17
 
 headline: Reliable clear of EasyFind Blizzard waypoint
@@ -63,7 +72,8 @@ headline: Patch notes in Addon Gazette
 
 - Silithid Mound Egg Hunt rows no longer leave the Targets pane empty when Digging Claw is the only usable item.
 
-[unreleased]: https://github.com/TyThompson/JustLevel/compare/1-1-56-release...HEAD
+[unreleased]: https://github.com/TyThompson/JustLevel/compare/1-1-57-release...HEAD
+[1.1.57]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-57-release
 [1.1.56]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-56-release
 [1.1.55]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-55-release
 [1.1.54]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-54-release

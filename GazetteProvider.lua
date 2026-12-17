@@ -11,6 +11,22 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "List Unique quest-use tools (Crate of Ghost Magnets, Digging Claw, Binding choker) under Target Pane Items whenever the Quest Pane use button has a live step.item, even when Forever reports bag count 0 and the special-item API is quiet.",
+                ["type"] = "fixed",
+            },
+            {
+                ["text"] = "Digging Claw heldFloor only fired when GetQuestLogSpecialItemInfo returned a texture; Questie spell/source stamps without that API signal still floated the use button while Items stayed empty.",
+                ["type"] = "fixed",
+            },
+        },
+        ["date"] = "2026-12-17",
+        ["headline"] = "Ghost Magnets crate under Target Pane Items",
+        ["id"] = 1001057,
+        ["version"] = "1.1.57",
+    },
+    {
+        ["changes"] = {
+            {
                 ["text"] = "Clear Blizzard waypoint after EasyFind now clears after EasyFind_GPS TrackStep places the pin, drops a place waiting for the world map to close, disowns EasyFind's pin before clear, and re-clears on USER_WAYPOINT_UPDATED while JustLevel leads the route.",
                 ["type"] = "fixed",
             },
