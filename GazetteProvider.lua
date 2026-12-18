@@ -11,6 +11,18 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "Artisan-only profession trainers (Blacksmithing Brikk, Enchanting Annora, Engineering Buzzek/Kaylaena, Leatherworking Drakk/Hahrana, Tailoring Timothy/Daryl) no longer steal Expert (past 150); Expert stays on faction Expert trainers.",
+                ["type"] = "fixed",
+            },
+        },
+        ["date"] = "2026-12-18",
+        ["headline"] = "Profession Artisan trainers no longer steal Expert",
+        ["id"] = 1001059,
+        ["version"] = "1.1.59",
+    },
+    {
+        ["changes"] = {
+            {
                 ["text"] = "List Unique quest-use tools (Crate of Ghost Magnets, Digging Claw, Binding choker) under Target Pane Items whenever the Quest Pane use button has a live step.item, even when Forever reports bag count 0 and the special-item API is quiet.",
                 ["type"] = "fixed",
             },

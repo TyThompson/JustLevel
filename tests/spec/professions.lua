@@ -64,6 +64,41 @@ check("level gate stays on the row", lowArtisan[1].detail:find("Requires level 3
 local expertSmith = JustLevelProfessions.Steps({ skill("Blacksmithing", 130, 150) }, "Alliance", 25, ironforge, hop)
 check("expert blacksmithing stays in Ironforge", expertSmith[1].npcName == "Bengus Deepforge")
 
+-- Artisan-only pins must not steal Expert (same class as Alchemy Horde Expert).
+local orgrimmar = { map = 1454, x = 0.5, y = 0.5 }
+local undercity = { map = 1458, x = 0.5, y = 0.5 }
+local bootyBay = { map = 1434, x = 0.28, y = 0.76 }
+local gadgetzan = { map = 1446, x = 0.52, y = 0.28 }
+local theramore = { map = 1445, x = 0.66, y = 0.49 }
+local campMojache = { map = 1444, x = 0.75, y = 0.43 }
+
+local hordeExpertSmith = JustLevelProfessions.Steps({ skill("Blacksmithing", 130, 150) }, "Horde", 25, bootyBay, hop)
+check("booty bay horde expert blacksmithing is Saru not Brikk", hordeExpertSmith[1].npcName == "Saru Steelfury")
+
+local hordeExpertEng = JustLevelProfessions.Steps({ skill("Engineering", 130, 150) }, "Horde", 25, gadgetzan, hop)
+check("gadgetzan horde expert engineering is Roxxik not Buzzek", hordeExpertEng[1].npcName == "Roxxik")
+
+local allianceExpertEng = JustLevelProfessions.Steps({ skill("Engineering", 130, 150) }, "Alliance", 25, gadgetzan, hop)
+check("gadgetzan alliance expert engineering is Springspindle not Buzzek", allianceExpertEng[1].npcName == "Springspindle Fizzlegear")
+
+local hordeExpertLW = JustLevelProfessions.Steps({ skill("Leatherworking", 130, 150) }, "Horde", 25, orgrimmar, hop)
+check("orgrimmar horde expert leatherworking is Una not Hahrana", hordeExpertLW[1].npcName == "Una")
+
+local allianceExpertLW = JustLevelProfessions.Steps({ skill("Leatherworking", 130, 150) }, "Alliance", 25, undercity, hop)
+check("ek alliance expert leatherworking is Telonis not Drakk", allianceExpertLW[1].npcName == "Telonis")
+
+local hordeExpertTailor = JustLevelProfessions.Steps({ skill("Tailoring", 130, 150) }, "Horde", 25, orgrimmar, hop)
+check("orgrimmar horde expert tailoring is Josef not Daryl", hordeExpertTailor[1].npcName == "Josef Gregorian")
+
+local allianceExpertTailor = JustLevelProfessions.Steps({ skill("Tailoring", 130, 150) }, "Alliance", 25, theramore, hop)
+check("theramore alliance expert tailoring is Georgio or Charles not Timothy", allianceExpertTailor[1].npcName == "Georgio Bolero" or allianceExpertTailor[1].npcName == "Charles Worth")
+
+local hordeExpertEnchant = JustLevelProfessions.Steps({ skill("Enchanting", 130, 150) }, "Horde", 25, undercity, hop)
+check("undercity horde expert enchanting is Hgarth not Annora", hordeExpertEnchant[1].npcName == "Hgarth")
+
+local artisanLW = JustLevelProfessions.Steps({ skill("Leatherworking", 200, 225) }, "Horde", 40, campMojache, hop)
+check("artisan leatherworking still uses Hahrana", artisanLW[1].npcName == "Hahrana Ironhide")
+
 local fishing = JustLevelProfessions.Steps({ skill("Fishing", 130, 150) }, "Horde", 25, { map = 1413, x = 0.5, y = 0.5 }, hop)
 check("fishing book is Old Man Heming", fishing[1].npcName == "Old Man Heming" and fishing[1].kind == "buy")
 check("fishing book names the bracket", fishing[1].detail:find("Buy Expert Fishing - The Bass and You from Old Man Heming here in Booty Bay to go from 150 - 225 Fishing", 1, true) == 1)

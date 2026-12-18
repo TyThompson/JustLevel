@@ -11,7 +11,8 @@ JustLevelProfessions.Define("Enchanting", {
     pin("Melanie Sable", "Riverglades", 0.662, 0.833, "Farholde Keep", A, 225),
     pin("Vanessa Sellers", "Alterac", 0.168, 0.624, "Dalaran", A, 225),
     -- Annora stands inside Uldaman. The pin is the Badlands entrance.
-    pin("Annora", "Badlands", 0.446, 0.121, "Uldaman", B, 300, nil, "train", nil, true),
+    -- Artisan only. up=300 would steal Expert for nearby EK players.
+    pin("Annora", "Badlands", 0.446, 0.121, "Uldaman", B, nil, 300, "train", nil, true),
     pin("Godan", "Orgrimmar", 0.536, 0.383, "Orgrimmar", H, 150),
     pin("Lavinia Crowe", "Undercity", 0.625, 0.613, "Undercity", H, 150),
     pin("Teg Dawnstrider", "ThunderBluff", 0.452, 0.385, "Thunder Bluff", H, 150),
