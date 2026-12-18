@@ -11,6 +11,18 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "Horde Alchemy Expert (past 150) routes to Doctor Herbert Halsey in the Undercity Apothecarium instead of Artisan trainers that only teach 225-300.",
+                ["type"] = "fixed",
+            },
+        },
+        ["date"] = "2026-12-18",
+        ["headline"] = "Horde Alchemy Expert trainer",
+        ["id"] = 1001058,
+        ["version"] = "1.1.58",
+    },
+    {
+        ["changes"] = {
+            {
                 ["text"] = "List Unique quest-use tools (Crate of Ghost Magnets, Digging Claw, Binding choker) under Target Pane Items whenever the Quest Pane use button has a live step.item, even when Forever reports bag count 0 and the special-item API is quiet.",
                 ["type"] = "fixed",
             },
