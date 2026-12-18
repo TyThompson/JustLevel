@@ -7,6 +7,14 @@ JustLevel uses dotted TOC versions (`major.regular.minor`) and ships CurseForge 
 
 ## [Unreleased]
 
+## [1.1.58] - 2026-12-18
+
+headline: Horde Alchemy Expert trainer
+
+### Fixed
+
+- Horde Alchemy Expert (past 150) routes to Doctor Herbert Halsey in the Undercity Apothecarium instead of Artisan trainers that only teach 225–300.
+
 ## [1.1.57] - 2026-12-17
 
 headline: Ghost Magnets crate under Target Pane Items
@@ -72,7 +80,8 @@ headline: Patch notes in Addon Gazette
 
 - Silithid Mound Egg Hunt rows no longer leave the Targets pane empty when Digging Claw is the only usable item.
 
-[unreleased]: https://github.com/TyThompson/JustLevel/compare/1-1-57-release...HEAD
+[unreleased]: https://github.com/TyThompson/JustLevel/compare/1-1-58-release...HEAD
+[1.1.58]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-58-release
 [1.1.57]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-57-release
 [1.1.56]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-56-release
 [1.1.55]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-55-release
