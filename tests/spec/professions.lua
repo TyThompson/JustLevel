@@ -165,6 +165,25 @@ local function checkOneProfession()
     local darnassusAlchemy = JustLevelProfessions.Guide("Alchemy", skill("Alchemy", 130, 150), "Alliance", 25, dolanaar, hop)
     check("kalimdor alchemy expert stays in Darnassus", darnassusAlchemy[1].npcName == "Ainethil" and darnassusAlchemy[1].map == 1457)
 
+    local orgrimmar = { map = 1454, x = 0.564, y = 0.338 }
+    local undercity = { map = 1458, x = 0.5, y = 0.5 }
+    local hordeExpert = JustLevelProfessions.Guide("Alchemy", skill("Alchemy", 130, 150), "Horde", 25, orgrimmar, hop)
+    check("horde alchemy expert is Doctor Herbert Halsey", hordeExpert[1].npcName == "Doctor Herbert Halsey" and hordeExpert[1].map == 1458)
+    check("horde alchemy expert names the Apothecarium", hordeExpert[1].detail:find("Train with Doctor Herbert Halsey here in the Apothecarium to go from 150 - 225 Alchemy", 1, true) == 1)
+    check("horde alchemy expert is not an artisan trainer", hordeExpert[1].npcName ~= "Master Mycologist Shurome" and hordeExpert[1].npcName ~= "Rogvar")
+    check("horde alchemy artisan stays on Shurome from Orgrimmar", hordeExpert[2].npcName == "Master Mycologist Shurome" and hordeExpert[2].title == "Alchemy 225 - 300")
+
+    local hordeUcExpert = JustLevelProfessions.Steps({ skill("Alchemy", 130, 150) }, "Horde", 25, undercity, hop)
+    check("undercity horde alchemy expert is Halsey", hordeUcExpert[1].npcName == "Doctor Herbert Halsey" and hordeUcExpert[1].map == 1458)
+
+    local hordeRanks = JustLevelProfessions.Guide("Alchemy", skill("Alchemy", 60, 75), "Horde", 20, orgrimmar, hop)
+    for i = 1, #hordeRanks do
+        local npc = hordeRanks[i].npcName
+        check("horde alchemy rank stays horde or both", npc ~= "Lilyssia Nightbreeze" and npc ~= "Linzy Blackbolt" and npc ~= "Ainethil" and npc ~= "Kylanna Windwhisper")
+    end
+    check("horde alchemy expert from Orgrimmar is Halsey", hordeRanks[2].npcName == "Doctor Herbert Halsey")
+    check("horde alchemy expert preview opens at 125", hordeRanks[2].detail:find("Opens at 125", 1, true) ~= nil)
+
     local waitingOne, waitingText = JustLevelProfessions.Guide("First Aid", skill("First Aid", 80, 150), "Horde", 20, { map = 1454, x = 0.34, y = 0.84 }, hop)
     check("one profession says when the next rank opens", waitingText == "First Aid is 80 / 150. The next rank opens at 125.")
     check("a closed rank still shows the book", waitingOne[1].npcName == "Balai Lok'Wein" and waitingOne[1].kind == "buy")

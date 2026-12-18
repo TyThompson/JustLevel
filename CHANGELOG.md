@@ -15,6 +15,14 @@ headline: Profession Artisan trainers no longer steal Expert
 
 - Artisan-only profession trainers (Blacksmithing Brikk, Enchanting Annora, Engineering Buzzek/Kaylaena, Leatherworking Drakk/Hahrana, Tailoring Timothy/Daryl) use `only=300` so Expert (past 150) stays on faction Expert trainers instead of the nearest Artisan pin.
 
+## [1.1.58] - 2026-12-18
+
+headline: Horde Alchemy Expert trainer
+
+### Fixed
+
+- Horde Alchemy Expert (past 150) routes to Doctor Herbert Halsey in the Undercity Apothecarium instead of Artisan trainers that only teach 225–300.
+
 ## [1.1.57] - 2026-12-17
 
 headline: Ghost Magnets crate under Target Pane Items
@@ -82,6 +90,7 @@ headline: Patch notes in Addon Gazette
 
 [unreleased]: https://github.com/TyThompson/JustLevel/compare/1-1-59-release...HEAD
 [1.1.59]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-59-release
+[1.1.58]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-58-release
 [1.1.57]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-57-release
 [1.1.56]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-56-release
 [1.1.55]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-55-release
