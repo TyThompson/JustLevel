@@ -7,6 +7,14 @@ JustLevel uses dotted TOC versions (`major.regular.minor`) and ships CurseForge 
 
 ## [Unreleased]
 
+## [1.1.59] - 2026-12-18
+
+headline: Profession Artisan trainers no longer steal Expert
+
+### Fixed
+
+- Artisan-only profession trainers (Blacksmithing Brikk, Enchanting Annora, Engineering Buzzek/Kaylaena, Leatherworking Drakk/Hahrana, Tailoring Timothy/Daryl) use `only=300` so Expert (past 150) stays on faction Expert trainers instead of the nearest Artisan pin.
+
 ## [1.1.58] - 2026-12-18
 
 headline: Horde Alchemy Expert trainer
@@ -80,7 +88,8 @@ headline: Patch notes in Addon Gazette
 
 - Silithid Mound Egg Hunt rows no longer leave the Targets pane empty when Digging Claw is the only usable item.
 
-[unreleased]: https://github.com/TyThompson/JustLevel/compare/1-1-58-release...HEAD
+[unreleased]: https://github.com/TyThompson/JustLevel/compare/1-1-59-release...HEAD
+[1.1.59]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-59-release
 [1.1.58]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-58-release
 [1.1.57]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-57-release
 [1.1.56]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-56-release

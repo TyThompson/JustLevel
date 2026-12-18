@@ -11,6 +11,18 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "Artisan-only profession trainers (Blacksmithing Brikk, Enchanting Annora, Engineering Buzzek/Kaylaena, Leatherworking Drakk/Hahrana, Tailoring Timothy/Daryl) no longer steal Expert (past 150); Expert stays on faction Expert trainers.",
+                ["type"] = "fixed",
+            },
+        },
+        ["date"] = "2026-12-18",
+        ["headline"] = "Profession Artisan trainers no longer steal Expert",
+        ["id"] = 1001059,
+        ["version"] = "1.1.59",
+    },
+    {
+        ["changes"] = {
+            {
                 ["text"] = "Horde Alchemy Expert (past 150) routes to Doctor Herbert Halsey in the Undercity Apothecarium instead of Artisan trainers that only teach 225-300.",
                 ["type"] = "fixed",
             },
