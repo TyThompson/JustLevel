@@ -669,15 +669,20 @@ function checkTargetPaneItems()
         [858] = 7,
         [15848] = 1,
         [15849] = 7,
+        [12350] = 1,
+        [12349] = 0,
     }
     local names = {
         [4234] = "Aged Kodo Hide",
         [858] = "Scorpashi Venom",
         [15848] = "Crate of Ghost Magnets",
         [15849] = "Ghost-o-plasm",
+        [12350] = "Empty Sampling Tube",
+        [12349] = "Cliffspring River Sample",
     }
     local sourceItems = {
         [6134] = 15848,
+        [4762] = 12350,
     }
     GetItemCount = nil
     C_Item = {
@@ -717,6 +722,13 @@ function checkTargetPaneItems()
                         { { 15849 } },
                     }
                 end
+                if id == 4762 then
+                    return {
+                        {},
+                        {},
+                        { { 12349 } },
+                    }
+                end
                 return nil
             end,
             sourceItemId = function(id)
@@ -742,6 +754,11 @@ function checkTargetPaneItems()
                     { text = "Ghost-o-plasm: 7/8", type = "item", numFulfilled = 7, numRequired = 8, finished = false },
                 }
             end
+            if id == 4762 then
+                return {
+                    { text = "Cliffspring River Sample: 0/1", type = "item", numFulfilled = 0, numRequired = 1, finished = false },
+                }
+            end
             return nil
         end,
         IsOnQuest = function()
@@ -764,19 +781,12 @@ function checkTargetPaneItems()
     })
     check("camp area steps feed TargetPaneQuestIds", #campIds == 1 and campIds[1] == 5501)
 
+    -- Collect objectives (kodo hide) belong under Targets, not Items.
     local items = JustLevelData.TargetPaneItems(campIds)
-    check("TargetPaneItems lists the open hide with bag count", items
-        and #items == 1
-        and items[1].id == 4234
-        and items[1].name == "Aged Kodo Hide"
-        and items[1].have == 1
-        and items[1].need == 3)
+    check("TargetPaneItems omits collect objectives without a use tool", items and #items == 0)
 
     local multi = JustLevelData.TargetPaneItems({ 1438 })
-    check("finished item objectives stay off the Items list", multi
-        and #multi == 1
-        and multi[1].id == 4234
-        and multi[1].have == 1)
+    check("finished and open collect objectives stay off the Items list", multi and #multi == 0)
     check("empty quest ids leave the Items list empty", #JustLevelData.TargetPaneItems({}) == 0)
 
     local frontIds = JustLevelData.TargetPaneQuestIds({
@@ -784,8 +794,38 @@ function checkTargetPaneItems()
     }, nil)
     check("TargetStep front feeds TargetPaneQuestIds without a camp", #frontIds == 1 and frontIds[1] == 5501)
 
-    -- Ghost-o-plasm Round Up: usable crate (source / special) plus the open
-    -- Ghost-o-plasm objective both belong under Items.
+    -- The Cliffspring River: Empty Sampling Tube is the use tool; the Sample
+    -- collect objective already appears under Targets and must stay off Items.
+    local cliffStep = {
+        questId = 4762,
+        kind = "item",
+        detail = "0/1 Cliffspring River Sample",
+        progress = { cur = 0, max = 1 },
+        targets = { { name = "Cliffspring River Water" } },
+        item = { id = 12350, name = "Empty Sampling Tube" },
+    }
+    local cliffIds = JustLevelData.TargetPaneQuestIds({ cliffStep }, nil)
+    check("Cliffspring feeds TargetPaneQuestIds", #cliffIds == 1 and cliffIds[1] == 4762)
+    local cliffSteps = JustLevelData.TargetPaneItemSteps({ cliffStep }, nil)
+    check("Cliffspring feeds TargetPaneItemSteps", #cliffSteps == 1 and cliffSteps[1] == cliffStep)
+    local cliffItems = JustLevelData.TargetPaneItems(cliffIds, cliffSteps)
+    check("Cliffspring lists only Empty Sampling Tube under Items", cliffItems
+        and #cliffItems == 1
+        and cliffItems[1].id == 12350
+        and cliffItems[1].name == "Empty Sampling Tube"
+        and cliffItems[1].usable
+        and cliffItems[1].have == 1
+        and not cliffItems[1].need)
+    bags[12350] = 0
+    local cliffStamped = JustLevelData.TargetPaneItems({ 4762 }, { cliffStep })
+    check("Cliffspring lists a stamped tube when bags report empty", cliffStamped
+        and #cliffStamped == 1
+        and cliffStamped[1].id == 12350
+        and cliffStamped[1].usable
+        and cliffStamped[1].have == 1)
+    bags[12350] = 1
+
+    -- Ghost-o-plasm Round Up: usable crate only; Ghost-o-plasm stays under Targets.
     local magnetsStep = {
         questId = 6134,
         kind = "item",
@@ -805,32 +845,26 @@ function checkTargetPaneItems()
     })
     check("Ghost Magnets camp feeds TargetPaneItemSteps", #magnetSteps == 1 and magnetSteps[1] == magnetsStep)
     local magnets = JustLevelData.TargetPaneItems(magnetIds, magnetSteps)
-    check("Ghost Magnets lists the usable crate before plasm", magnets
-        and #magnets == 2
+    check("Ghost Magnets lists only the usable crate under Items", magnets
+        and #magnets == 1
         and magnets[1].id == 15848
         and magnets[1].name == "Crate of Ghost Magnets"
         and magnets[1].usable
         and magnets[1].have == 1
-        and not magnets[1].need
-        and magnets[2].id == 15849
-        and magnets[2].name == "Ghost-o-plasm"
-        and magnets[2].have == 7
-        and magnets[2].need == 8)
+        and not magnets[1].need)
     local fromSource = JustLevelData.TargetPaneItems({ 6134 })
     check("Ghost Magnets sourceItemId alone still lists the crate", fromSource
-        and #fromSource == 2
-        and fromSource[1].id == 15848
-        and fromSource[2].id == 15849)
+        and #fromSource == 1
+        and fromSource[1].id == 15848)
     bags[15848] = 0
     -- Quest Pane use button still has step.item while Forever Unique bag count
     -- stays 0 and the special-item API may be quiet — Items must match.
     local stampedCrate = JustLevelData.TargetPaneItems({ 6134 }, { magnetsStep })
     check("Ghost Magnets lists the stamped crate when bags report empty", stampedCrate
-        and #stampedCrate == 2
+        and #stampedCrate == 1
         and stampedCrate[1].id == 15848
         and stampedCrate[1].usable
-        and stampedCrate[1].have == 1
-        and stampedCrate[2].id == 15849)
+        and stampedCrate[1].have == 1)
     local noStamp = JustLevelData.TargetPaneItems({ 6134 }, {
         {
             questId = 6134,
@@ -840,9 +874,7 @@ function checkTargetPaneItems()
             targets = { { name = "Centaur Spectre" } },
         },
     })
-    check("Ghost Magnets sourceItemId alone still needs bags when empty", noStamp
-        and #noStamp == 1
-        and noStamp[1].id == 15849)
+    check("Ghost Magnets sourceItemId alone still needs bags when empty", noStamp and #noStamp == 0)
 
     -- The Binding: kill-only objective with a quest-log special item. Forever
     -- can report bag count 0 while GetQuestLogSpecialItemInfo still returns a
@@ -870,6 +902,11 @@ function checkTargetPaneItems()
         if id == 1689 then
             return {
                 { text = "Summoned Voidwalker slain: 0/1", type = "monster", numFulfilled = 0, numRequired = 1, finished = false },
+            }
+        end
+        if id == 4762 then
+            return {
+                { text = "Cliffspring River Sample: 0/1", type = "item", numFulfilled = 0, numRequired = 1, finished = false },
             }
         end
         return nil
@@ -920,9 +957,8 @@ function checkTargetPaneItems()
         and bindingFromBags[1].id == 6928
         and bindingFromBags[1].have == 1)
 
-    -- Egg Hunt: Digging Claw is a Unique collect-object tool (source / special).
-    -- Forever can report bag count 0 while GetQuestLogSpecialItemInfo still
-    -- returns a link. Silithid Eggs come from mounds — no creature Targets rows.
+    -- Egg Hunt: Digging Claw is the Unique collect-object tool. Silithid Eggs
+    -- are the collect objective and stay off Items.
     names[5059] = "Digging Claw"
     names[5058] = "Silithid Egg"
     bags[5059] = 0
@@ -983,18 +1019,12 @@ function checkTargetPaneItems()
     check("Egg Hunt feeds TargetPaneItemSteps", #eggSteps == 1 and eggSteps[1] == eggStep)
     local eggItems = JustLevelData.TargetPaneItems(eggIds, eggSteps)
     check("Egg Hunt lists Digging Claw under Items with zero bag count", eggItems
-        and #eggItems >= 1
+        and #eggItems == 1
         and eggItems[1].id == 5059
         and eggItems[1].name == "Digging Claw"
         and eggItems[1].usable
         and eggItems[1].have == 1
         and not eggItems[1].need)
-    check("Egg Hunt still lists open Silithid Eggs after Digging Claw", eggItems
-        and #eggItems == 2
-        and eggItems[2].id == 5058
-        and eggItems[2].name == "Silithid Egg"
-        and eggItems[2].have == 5
-        and eggItems[2].need == 12)
     -- Forever can expose Digging Claw as a special-item texture without a
     -- parseable item link (bag count stays 0). attachItem marks held=true.
     local eggHeldOnly = {
@@ -1007,7 +1037,7 @@ function checkTargetPaneItems()
     }
     local eggHeldItems = JustLevelData.TargetPaneItems({ 868 }, { eggHeldOnly })
     check("Egg Hunt lists Digging Claw from held special item without a link", eggHeldItems
-        and #eggHeldItems >= 1
+        and #eggHeldItems == 1
         and eggHeldItems[1].id == 5059
         and eggHeldItems[1].name == "Digging Claw"
         and eggHeldItems[1].usable
@@ -1020,11 +1050,10 @@ function checkTargetPaneItems()
         },
     })
     check("Egg Hunt lists a stamped Digging Claw when bags report empty", eggStamped
-        and #eggStamped == 2
+        and #eggStamped == 1
         and eggStamped[1].id == 5059
         and eggStamped[1].usable
-        and eggStamped[1].have == 1
-        and eggStamped[2].id == 5058)
+        and eggStamped[1].have == 1)
     bags[5059] = 0
     local eggNoStamp = JustLevelData.TargetPaneItems({ 868 }, {
         {
@@ -1035,9 +1064,7 @@ function checkTargetPaneItems()
             targets = {},
         },
     })
-    check("Egg Hunt sourceItemId alone still needs bags when empty", eggNoStamp
-        and #eggNoStamp == 1
-        and eggNoStamp[1].id == 5058)
+    check("Egg Hunt sourceItemId alone still needs bags when empty", eggNoStamp and #eggNoStamp == 0)
 
     C_QuestLog = previousLog
     GetItemCount = previousCount
