@@ -11,6 +11,18 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "Target Pane Items lists usable quest tools (Empty Sampling Tube, Digging Claw, Ghost Magnets crate) and omits collect objectives that already appear under Targets (Cliffspring River Sample, Ghost-o-plasm, Silithid Eggs, kodo hides).",
+                ["type"] = "fixed",
+            },
+        },
+        ["date"] = "2026-12-18",
+        ["headline"] = "Target Pane Items lists quest tools only",
+        ["id"] = 1001060,
+        ["version"] = "1.1.60",
+    },
+    {
+        ["changes"] = {
+            {
                 ["text"] = "Artisan-only profession trainers (Blacksmithing Brikk, Enchanting Annora, Engineering Buzzek/Kaylaena, Leatherworking Drakk/Hahrana, Tailoring Timothy/Daryl) no longer steal Expert (past 150); Expert stays on faction Expert trainers.",
                 ["type"] = "fixed",
             },

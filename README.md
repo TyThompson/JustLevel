@@ -201,7 +201,7 @@ Options live under Options → AddOns → JustLevel, or `/jl options`. Scroll th
 - A talk step shows a target button. A turn-in shows one for the NPC you hand the quest to. Click it to target them and mark a friendly with a star.
 - On a kill or collect-from-mob step, once you are in the objective area, that goal moves to the front and a target row shows the mob and how far the quest is (2/10).
 - Overlapping camps list every mob from every in-area quest you already have; a camp still waiting on its pickup stays off the Targets window.
-- An Items section under those rows lists unfinished quest items and usable special/source tools for the active front step or in-area camps (icon, tooltip, bag count). Collect-object / place tools (Digging Claw, Crate of Ghost Magnets) still open the window when there are no creature rows, and still list when Forever reports bag count 0 while the Quest Pane use button is live. No items means no Items header.
+- An Items section under those rows lists usable special/source tools for the active front step or in-area camps (icon, tooltip) — Empty Sampling Tube, Digging Claw, Crate of Ghost Magnets — matching the Quest Pane use button. Collect objectives stay under Targets only. Collect-object / place tools still open the window when there are no creature rows, and still list when Forever reports bag count 0 while the use button is live. No tools means no Items header.
 - Click a row to target the nearest untapped one and mark it with a skull. Click again to take the next.
 - Key Bindings → JustLevel → Cycle targets steps through those rows. The same name again takes the next mob.
 

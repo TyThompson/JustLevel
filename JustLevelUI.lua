@@ -79,7 +79,7 @@ local LAYOUT = {
     TARGET_PANE_PAD = 8,
     TARGET_TITLE_H = 22,
     TARGET_ROWS = 8,
-    -- Quest-item rows under the Targets list (Clamlette reagents, kodo hides).
+    -- Quest-use tool rows under the Targets list (Empty Sampling Tube, Digging Claw).
     ITEM_ROWS = 6,
     TAB_LEFT = 6,
     HEADER_BTN = 22,

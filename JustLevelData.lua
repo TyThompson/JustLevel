@@ -1911,12 +1911,13 @@ function JustLevelData.TargetPaneItemSteps(steps, board)
     return list
 end
 
--- Quest items for the Targets pane Items section. Usable special/source items
--- (Crate of Ghost Magnets, Bloodstone Choker, Digging Claw) list first when
--- still usable, then unfinished objective reagents (Ghost-o-plasm) resolved
--- the Clamlette way. Finished objectives are omitted; empty means the Items
--- header should stay hidden. Collect-object tools still belong here when the
--- Targets list has no creature rows (Egg Hunt / Silithid Mounds).
+-- Quest items for the Targets pane Items section. Only usable special/source
+-- tools (Empty Sampling Tube, Crate of Ghost Magnets, Bloodstone Choker,
+-- Digging Claw) belong here — the same signal as the floating Quest Pane use
+-- button. Collect objectives (Cliffspring River Sample, Ghost-o-plasm,
+-- Silithid Eggs, kodo hides) already show under Targets and stay off Items.
+-- Empty means the Items header should stay hidden. Collect-object tools still
+-- open the pane when Targets has no creature rows (Egg Hunt / Silithid Mounds).
 -- `steps` is optional: step.item from TargetPaneItemSteps covers special items
 -- the log exposes when Questie sourceItemId is missing. Forever can leave bag
 -- count at 0 for some quest-log special items while GetQuestLogSpecialItemInfo
@@ -1947,7 +1948,7 @@ function JustLevelData.TargetPaneItems(questIds, steps)
     end
     -- `heldFloor` covers quest-log special / use items whose bag count stays 0
     -- on Forever while the Quest Pane use button is still live (Binding choker,
-    -- Digging Claw, Ghost Magnets crate).
+    -- Digging Claw, Ghost Magnets crate, Empty Sampling Tube).
     local function pushUsable(itemId, name, heldFloor)
         itemId = tonumber(itemId)
         if not itemId or itemId <= 0 or seen[itemId] then
@@ -1987,66 +1988,13 @@ function JustLevelData.TargetPaneItems(questIds, steps)
     if type(questIds) ~= "table" or #questIds == 0 then
         return items
     end
-    -- Questie source item given on accept (same crate when no step.item yet).
+    -- Questie source item given on accept (same tool when no step.item yet).
     -- Still needs a bag count: without a card stamp there is no use-button signal.
     local quest = dbQuest()
     for q = 1, #questIds do
         local questId = tonumber(questIds[q])
         if questId and questId > 0 and quest then
             pushUsable(call(quest.sourceItemId, questId))
-        end
-    end
-    for q = 1, #questIds do
-        local questId = tonumber(questIds[q])
-        if questId and questId > 0 then
-            local objectives = clientObjectives(questId)
-            if type(objectives) == "table" and #objectives > 0 then
-                local buckets = bucketsFor(questId)
-                local used = {}
-                for i = 1, #objectives do
-                    local obj = objectives[i]
-                    if type(obj) == "table" then
-                        local kind = normType(obj.type)
-                        local slain = JustLevelFilter.KillTargetName(obj.text)
-                        local label = JustLevelFilter.ObjectiveLabel(obj.text)
-                        local itemId
-                        if kind ~= "object" and kind ~= "monster" and not slain then
-                            itemId = takeNamedItem(buckets, used, label)
-                            if not itemId and kind == "item" then
-                                itemId = takeNextItem(buckets, used)
-                            end
-                        end
-                        itemId = tonumber(itemId)
-                        if itemId and itemId > 0 and not seen[itemId] then
-                            local progress = JustLevelFilter.ObjectiveProgress(
-                                obj.numFulfilled, obj.numRequired, obj.text)
-                            local need = progress and tonumber(progress.max) or nil
-                            local have = JustLevelFilter.ItemCount(itemId, false)
-                            if need and need > 0 and have > need then
-                                have = need
-                            end
-                            local done = obj.finished and true or false
-                            if not done and need and need > 0 and have >= need then
-                                done = true
-                            end
-                            if not done then
-                                seen[itemId] = true
-                                local name = label
-                                if type(name) ~= "string" or name == "" then
-                                    name = itemNameOfId(itemId) or "Quest item"
-                                end
-                                items[#items + 1] = {
-                                    id = itemId,
-                                    name = name,
-                                    have = have,
-                                    need = need,
-                                    done = false,
-                                }
-                            end
-                        end
-                    end
-                end
-            end
         end
     end
     return items
