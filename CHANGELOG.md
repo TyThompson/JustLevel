@@ -7,6 +7,14 @@ JustLevel uses dotted TOC versions (`major.regular.minor`) and ships CurseForge 
 
 ## [Unreleased]
 
+## [1.1.64] - 2026-12-19
+
+headline: Boat and zeppelin cards use their own color
+
+### Changed
+
+- Boat and zeppelin guide cards paint teal, the same way the fly hop card paints gold on navy. Fly card colors are unchanged.
+
 ## [1.1.63] - 2026-12-19
 
 headline: Guides suggest a flight or boat for long trips
@@ -120,7 +128,8 @@ headline: Patch notes in Addon Gazette
 
 - Silithid Mound Egg Hunt rows no longer leave the Targets pane empty when Digging Claw is the only usable item.
 
-[unreleased]: https://github.com/TyThompson/JustLevel/compare/1-1-63-release...HEAD
+[unreleased]: https://github.com/TyThompson/JustLevel/compare/1-1-64-release...HEAD
+[1.1.64]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-64-release
 [1.1.63]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-63-release
 [1.1.62]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-62-release
 [1.1.61]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-61-release

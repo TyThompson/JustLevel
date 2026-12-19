@@ -16,6 +16,10 @@ local card = {
     detail = { 0.55, 0.55, 0.55 },
     amber = { 1, 0.75, 0.28 },
     emerald = { 0.45, 0.93, 0.72 },
+    -- Boat and zeppelin list cards. Fly hop cards keep their gold-on-navy paint.
+    boatFill = { 0.05, 0.16, 0.20, 0.96 },
+    boatBorder = { 0.22, 0.68, 0.74 },
+    boatText = { 0.45, 0.88, 0.92 },
     path = "Interface\\AddOns\\JustLevel\\JustLevelIcons",
     size = 20,
     center = 16,
@@ -5693,6 +5697,29 @@ function card.paintDone(row)
     end
 end
 
+-- Boat and zeppelin rows share kind "boat". Paint the whole card teal so it
+-- reads apart from the gold fly hop card and from ordinary quest rows.
+function JustLevelUI.PaintBoatCard(row)
+    if not row then
+        return
+    end
+    row.justLevelBorder = { card.boatBorder[1], card.boatBorder[2], card.boatBorder[3] }
+    paint(row, card.boatFill[1], card.boatFill[2], card.boatFill[3], card.boatFill[4])
+    local r, g, b = card.boatText[1], card.boatText[2], card.boatText[3]
+    if row.title and row.title.SetTextColor then
+        row.title:SetTextColor(r, g, b)
+    end
+    if row.kind and row.kind.SetTextColor then
+        row.kind:SetTextColor(r, g, b)
+    end
+    if row.detail and row.detail.SetTextColor then
+        row.detail:SetTextColor(r, g, b)
+    end
+    if row.icon and row.icon.task then
+        card.tint(row.icon.task, card.boatText, 1)
+    end
+end
+
 function card.showIcon(row, kind, dungeonPickup)
     if not row.icon or not row.icon.task then
         return
@@ -5761,8 +5788,13 @@ function JustLevelUI.RefreshProgress(changedIndexes, completedIndexes)
                         if row.progressFlash ~= serial then
                             return
                         end
-                        local r, g, b, a = rowBasePaint(i)
-                        paint(row, r, g, b, a)
+                        local stepNow = shown[i]
+                        if stepNow and stepNow.kind == "boat" then
+                            JustLevelUI.PaintBoatCard(row)
+                        else
+                            local r, g, b, a = rowBasePaint(i)
+                            paint(row, r, g, b, a)
+                        end
                     end)
                 end
             end
@@ -8952,6 +8984,9 @@ function JustLevelUI.Show(steps, meta, paintFrom, stop)
                     do
                         local rr, rg, rb, ra = rowBasePaint(number)
                         paint(row, rr, rg, rb, ra)
+                    end
+                    if step.kind == "boat" then
+                        JustLevelUI.PaintBoatCard(row)
                     end
                     JustLevelUI.SyncObjectiveItemIcons(row, step)
                     placeRowText(row, false, rangeLabel(step), true)
