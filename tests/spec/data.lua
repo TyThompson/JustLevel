@@ -2498,3 +2498,322 @@ local function checkHighwayRobberyGather()
     JustLevelData.Invalidate()
 end
 checkHighwayRobberyGather()
+
+function checkRescueKeyDrops()
+    local previousLog = C_QuestLog
+    local previousCount = GetItemCount
+    local previousCItem = C_Item
+    local previousLib = ns.LibQuestieDB
+    local bags = {
+        [3467] = 0,
+        [3499] = 0,
+        [9472] = 0,
+        [5851] = 0,
+        [3704] = 0,
+        [6783] = 0,
+    }
+    local objectives = {
+        [498] = {
+            { text = "Rescue Drull", type = "object", numFulfilled = 0, numRequired = 1, finished = false },
+            { text = "Rescue Tog'thar", type = "object", numFulfilled = 0, numRequired = 1, finished = false },
+        },
+        [2994] = {
+            { text = "Open Sharpbeak's Cage", type = "object", numFulfilled = 0, numRequired = 1, finished = false },
+        },
+        [1182] = {
+            { text = "Fuel Regulator Blueprints: 0/1", type = "item", numFulfilled = 0, numRequired = 1, finished = false },
+        },
+        [1667] = {
+            { text = "Marshal Haggard's Badge: 0/1", type = "item", numFulfilled = 0, numRequired = 1, finished = false },
+        },
+        [503] = {
+            { text = "Rusted Iron Key: 0/1", type = "item", numFulfilled = 0, numRequired = 1, finished = false },
+        },
+    }
+    local logRows = {
+        { questID = 498, title = "The Rescue", isHeader = false, level = 22 },
+    }
+    GetItemCount = nil
+    C_Item = {
+        GetItemCount = function(id)
+            return bags[id] or 0
+        end,
+    }
+    C_QuestLog = {
+        GetNumQuestLogEntries = function()
+            return #logRows
+        end,
+        GetInfo = function(i)
+            return logRows[i]
+        end,
+        GetQuestObjectives = function(id)
+            return objectives[id]
+        end,
+        IsOnQuest = function(id)
+            for i = 1, #logRows do
+                if logRows[i].questID == id then
+                    return true
+                end
+            end
+            return false
+        end,
+    }
+    ns.LibQuestieDB = {
+        Npc = {
+            name = function(id)
+                local names = {
+                    [2427] = "Jailor Eston",
+                    [2428] = "Jailor Marlgen",
+                    [2431] = "Jailor Borhuin",
+                    [7995] = "Vile Priestess Hexx",
+                    [4723] = "Foreman Cozzle",
+                    [6093] = "Dead-Tooth Jack",
+                }
+                return names[id]
+            end,
+            spawns = function()
+                return nil
+            end,
+        },
+        Object = {
+            name = function(id)
+                local names = {
+                    [1721] = "Locked ball and chain",
+                    [1722] = "Locked ball and chain",
+                    [144070] = "Sharpbeak's Cage",
+                    [20691] = "Cozzle's Footlocker",
+                    [85563] = "Dead-tooth's Strongbox",
+                }
+                return names[id] or ("Object " .. tostring(id))
+            end,
+            spawns = function()
+                return nil
+            end,
+        },
+        Item = {
+            name = function(id)
+                local names = {
+                    [3467] = "Dull Iron Key",
+                    [3499] = "Burnished Gold Key",
+                    [9472] = "Hexx's Key",
+                    [5851] = "Cozzle's Key",
+                    [5852] = "Fuel Regulator Blueprints",
+                    [3704] = "Rusted Iron Key",
+                    [6782] = "Marshal Haggard's Badge",
+                    [6783] = "Dead-tooth's Key",
+                }
+                return names[id]
+            end,
+            npcDrops = function(id)
+                local drops = {
+                    [3467] = { 2427 },
+                    [3499] = { 2428 },
+                    [9472] = { 7995 },
+                    [5851] = { 4723 },
+                    [3704] = { 2431 },
+                    [6783] = { 6093 },
+                }
+                return drops[id]
+            end,
+            objectDrops = function(id)
+                if id == 5852 then
+                    return { 20691 }
+                end
+                if id == 6782 then
+                    return { 85563 }
+                end
+                return nil
+            end,
+        },
+        Quest = {
+            name = function(id)
+                local names = {
+                    [498] = "The Rescue",
+                    [2994] = "Saving Sharpbeak",
+                    [1182] = "Goblin Sponsorship",
+                    [1667] = "Dead-tooth Jack",
+                    [503] = "Gol'dir",
+                }
+                return names[id]
+            end,
+            questLevel = function()
+                return 22
+            end,
+            requiredLevel = function()
+                return 17
+            end,
+            objectives = function(id)
+                if id == 498 then
+                    return { nil, { { 1721, "Rescue Drull" }, { 1722, "Rescue Tog'thar" } } }
+                end
+                if id == 2994 then
+                    return { nil, { { 144070, "Open Sharpbeak's Cage" } } }
+                end
+                if id == 1182 then
+                    return { nil, nil, { { 5852 } } }
+                end
+                if id == 1667 then
+                    return { nil, nil, { { 6782 } } }
+                end
+                if id == 503 then
+                    return { nil, nil, { { 3704 } } }
+                end
+                return {}
+            end,
+            requiredSourceItems = function(id)
+                if id == 498 then
+                    return { 3467, 3499 }
+                end
+                if id == 2994 then
+                    return { 9472 }
+                end
+                if id == 1182 then
+                    return { 5851 }
+                end
+                if id == 1667 then
+                    return { 6783 }
+                end
+                return nil
+            end,
+            sourceItemId = function()
+                return nil
+            end,
+            finishedBy = function()
+                return nil
+            end,
+            startedBy = function()
+                return nil
+            end,
+            objectivesText = function()
+                return {}
+            end,
+        },
+    }
+    JustLevelData.Invalidate()
+
+    local settings = { guide = "dynamic", levelsBelow = 10, levelsAbove = 10, playerLevel = 22 }
+    local function stepsFor(questId, level)
+        logRows[1] = { questID = questId, title = "Quest", isHeader = false, level = level or 22 }
+        JustLevelData.Invalidate()
+        local pane = JustLevelData.PatchLog({}, settings)
+        local found = {}
+        for i = 1, #(pane or {}) do
+            if pane[i].questId == questId and pane[i].kind ~= "turnin" then
+                found[#found + 1] = pane[i]
+            end
+        end
+        return found
+    end
+    local function targetIds(steps)
+        local ids = {}
+        for i = 1, #steps do
+            local targets = steps[i].targets or {}
+            for j = 1, #targets do
+                if targets[j].npcId then
+                    ids[#ids + 1] = targets[j].npcId
+                end
+            end
+        end
+        table.sort(ids)
+        return table.concat(ids, ",")
+    end
+    local function hasRequired(steps, itemId)
+        for i = 1, #steps do
+            if steps[i].requiredSource == itemId then
+                return steps[i]
+            end
+        end
+        return nil
+    end
+
+    local rescue = stepsFor(498)
+    check("The Rescue lists both key-drop jailors while the keys are missing",
+        targetIds(rescue) == "2427,2428")
+    local dull = hasRequired(rescue, 3467)
+    local gold = hasRequired(rescue, 3499)
+    check("The Rescue key steps are collect camps, not Items rows",
+        dull and dull.kind == "item" and dull.targets[1] and dull.targets[1].name == "Jailor Eston"
+        and gold and gold.kind == "item" and gold.targets[1] and gold.targets[1].name == "Jailor Marlgen")
+    local rescueItems = JustLevelData.TargetPaneItems({ 498 }, rescue)
+    check("The Rescue keys stay off Target Pane Items", rescueItems and #rescueItems == 0)
+
+    bags[3467] = 1
+    local oneKey = stepsFor(498)
+    check("a held Dull Iron Key drops Jailor Eston and keeps Jailor Marlgen",
+        targetIds(oneKey) == "2428" and not hasRequired(oneKey, 3467) and hasRequired(oneKey, 3499))
+
+    bags[3467] = 0
+    bags[3499] = 0
+    objectives[498][1].finished = true
+    objectives[498][1].numFulfilled = 1
+    local afterDrull = stepsFor(498)
+    check("a finished Drull rescue drops Jailor Eston even after the key is used",
+        targetIds(afterDrull) == "2428" and not hasRequired(afterDrull, 3467))
+    objectives[498][1].finished = false
+    objectives[498][1].numFulfilled = 0
+
+    bags[3467] = 1
+    bags[3499] = 1
+    local bothKeys = stepsFor(498)
+    check("both held keys leave the jailors off Targets",
+        targetIds(bothKeys) == "" and not hasRequired(bothKeys, 3467) and not hasRequired(bothKeys, 3499))
+    bags[3467] = 0
+    bags[3499] = 0
+
+    local sharp = stepsFor(2994)
+    check("Saving Sharpbeak lists Vile Priestess Hexx while the key is missing",
+        targetIds(sharp) == "7995" and hasRequired(sharp, 9472))
+
+    local goblin = stepsFor(1182)
+    local cozzle = hasRequired(goblin, 5851)
+    check("Goblin Sponsorship lists Foreman Cozzle while the key is missing",
+        cozzle and cozzle.targets[1] and cozzle.targets[1].npcId == 4723)
+
+    local jack = stepsFor(1667)
+    local jackKey = hasRequired(jack, 6783)
+    check("Dead-tooth Jack lists Dead-Tooth Jack while the key is missing",
+        jackKey and jackKey.targets[1] and jackKey.targets[1].npcId == 6093)
+
+    local goldir = stepsFor(503)
+    local goldirKeys = 0
+    for i = 1, #goldir do
+        if goldir[i].requiredSource then
+            goldirKeys = goldirKeys + 1
+        end
+    end
+    check("Gol'dir keeps the key as its item objective without a second collect",
+        goldirKeys == 0 and targetIds(goldir) == "2431")
+
+    local keyStep = {
+        questId = 498,
+        kind = "item",
+        detail = "Collect Dull Iron Key",
+        progress = { cur = 0, max = 1 },
+        requiredSource = 3467,
+        inLog = true,
+    }
+    local rescueStep = {
+        questId = 498,
+        kind = "object",
+        detail = "Rescue Drull",
+        progress = { cur = 0, max = 1 },
+        inLog = true,
+    }
+    logRows[1] = { questID = 498, title = "The Rescue", isHeader = false, level = 22 }
+    JustLevelData.SyncProgress({ keyStep, rescueStep })
+    check("a full sync does not bind a missing rescue key to Rescue Drull",
+        not keyStep.objectiveDone and keyStep.progress.cur == 0 and not rescueStep.objectiveDone)
+    bags[3467] = 1
+    JustLevelData.SyncProgress({ keyStep, rescueStep }, { unloggedOnly = true })
+    check("looting a rescue key finishes the collect so Targets can drop the jailor",
+        keyStep.objectiveDone and not rescueStep.objectiveDone)
+    check("a finished key collect no longer needs a target",
+        not JustLevelFilter.StepNeedsTarget(keyStep))
+
+    C_QuestLog = previousLog
+    GetItemCount = previousCount
+    C_Item = previousCItem
+    ns.LibQuestieDB = previousLib
+    JustLevelData.Invalidate()
+end
+checkRescueKeyDrops()

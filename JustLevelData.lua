@@ -2287,6 +2287,21 @@ function JustLevelData.SyncProgress(steps, opts)
             end
         -- BAG_UPDATE / loot only needs pre-accept reagent cards. Syncing
         -- logged quests there republished stale 0/N rows and wiped the pane.
+        elseif unloggedOnly and logged then
+            -- Logged loot sync stays off so a stale 0/N cannot wipe the pane.
+            -- Hidden required keys are not log lines; bag counts still decide
+            -- whether the drop mobs stay on Targets.
+            for i = 1, #list do
+                local step = list[i].step
+                local itemId = step and tonumber(step.requiredSource)
+                if itemId and itemId > 0 and not step.objectiveDone then
+                    local have = JustLevelFilter.ItemCount and JustLevelFilter.ItemCount(itemId, false) or 0
+                    if have and have > 0 then
+                        step.progress = { cur = 1, max = 1 }
+                        noteFinished(step, list[i].index, false)
+                    end
+                end
+            end
         elseif not (unloggedOnly and logged) then
             local objectives = clientObjectives(questId)
             if type(objectives) ~= "table" then
@@ -2321,7 +2336,18 @@ function JustLevelData.SyncProgress(steps, opts)
                 -- Binding a reagent line onto the talk step would finish it from
                 -- one bag stack (Giant Egg 12/12 while Clam Meat is still short).
                 local kind = step.kind
-                if not logged and (kind == "talk" or kind == "train" or kind == "buy") then
+                if step.requiredSource then
+                    -- Key collects are not quest-log lines. Matching them to
+                    -- Rescue Drull would finish the wrong card.
+                    local itemId = tonumber(step.requiredSource)
+                    local have = itemId and JustLevelFilter.ItemCount and JustLevelFilter.ItemCount(itemId, false) or 0
+                    if have and have > 0 then
+                        step.progress = { cur = 1, max = 1 }
+                        if not step.objectiveDone then
+                            noteFinished(step, index, false)
+                        end
+                    end
+                elseif not logged and (kind == "talk" or kind == "train" or kind == "buy") then
                     -- questObjectives below still update the multi-line card
                 else
                     local at, obj = matchProgressObjective(step, objectives, used)
@@ -3061,6 +3087,121 @@ local function consumeFinished(obj, buckets, cursors)
     end
 end
 
+-- Questie requiredSourceItems are needed for the quest and are not log
+-- objectives. The Rescue (498) lists Rescue Drull / Rescue Tog'thar, while
+-- Dull Iron Key and Burnished Gold Key drop from Jailor Eston and Jailor
+-- Marlgen. Those mobs belong on Targets while the key is still missing.
+-- A key already in bags, a key the giver handed over, and a key that is
+-- already an item objective stay off this list. When every log line is an
+-- object click and the counts match, a finished rescue drops its key even
+-- after the key is used up.
+local function prependRequiredSources(steps, questId, name, level, origin, onStep, objectives)
+    if type(steps) ~= "table" or #steps == 0 then
+        return steps
+    end
+    local quest = dbQuest()
+    local raw = quest and call(quest.requiredSourceItems, questId)
+    if type(raw) ~= "table" then
+        return steps
+    end
+    local ids, seen = {}, {}
+    local function addId(id)
+        id = tonumber(id)
+        if id and id > 0 and not seen[id] then
+            seen[id] = true
+            ids[#ids + 1] = id
+        end
+    end
+    for _, id in ipairs(raw) do
+        addId(id)
+    end
+    if #ids == 0 then
+        for key, value in pairs(raw) do
+            if type(key) == "number" then
+                addId(key)
+            end
+            if type(value) == "number" then
+                addId(value)
+            end
+        end
+    end
+    if #ids == 0 then
+        return steps
+    end
+    local objectiveCount = 0
+    if type(objectives) == "table" then
+        for i = 1, #objectives do
+            if type(objectives[i]) == "table" then
+                objectiveCount = objectiveCount + 1
+            end
+        end
+    end
+    -- Pair a hidden item to a log line only when every line is an object
+    -- click and the counts match. The Rescue frees two prisoners with two
+    -- keys, so a used key drops its jailor. A matching count of item lines
+    -- is not that pairing (Cyclonian's charms are not the summon items).
+    local pair = objectiveCount > 0 and objectiveCount == #ids
+    if pair then
+        for i = 1, #objectives do
+            local obj = objectives[i]
+            if type(obj) == "table" and normType(obj.type) ~= "object" then
+                pair = false
+                break
+            end
+        end
+    end
+    local sourceId = call(quest.sourceItemId, questId)
+    local buckets = bucketsFor(questId)
+    local itemObjectives = {}
+    for i = 1, #buckets.item do
+        local rowIds = buckets.item[i].ids or {}
+        for j = 1, #rowIds do
+            itemObjectives[rowIds[j]] = true
+        end
+    end
+    local item = dbItem()
+    local added = {}
+    for i = 1, #ids do
+        local itemId = ids[i]
+        local skip = itemObjectives[itemId] or (type(sourceId) == "number" and sourceId == itemId)
+        if pair then
+            local obj = objectives[i]
+            local done = type(obj) == "table" and obj.finished
+            if not done and type(obj) == "table" then
+                local cur = tonumber(obj.numFulfilled)
+                local max = tonumber(obj.numRequired)
+                done = cur and max and max > 0 and cur >= max
+            end
+            if done then
+                skip = true
+            end
+        end
+        local have = JustLevelFilter.ItemCount and JustLevelFilter.ItemCount(itemId, false) or 0
+        if not skip and (not have or have <= 0) then
+            local drops = collectDropNpcIds(item and call(item.npcDrops, itemId), 6)
+            if #drops > 0 then
+                local places, targets = itemSource(itemId, onStep, origin)
+                local itemName = itemNameOfId(itemId) or "the key"
+                local step = newStep(questId, name, level, "item", "Collect " .. itemName)
+                step.targets = targets or {}
+                step.progress = { cur = 0, max = 1 }
+                step.requiredSource = itemId
+                local place, inside = choosePlace(places, origin, onStep)
+                applyPlace(step, place, inside)
+                keepPlaces(step, places)
+                added[#added + 1] = finishStep(step, 1)
+            end
+        end
+        if type(onStep) == "function" then
+            onStep()
+        end
+    end
+    for i = #added, 1, -1 do
+        table.insert(steps, 1, added[i])
+    end
+    return steps
+end
+
 -- One step per unfinished objective, in log order, so a later route can
 -- visit each of them before the turn-in.
 -- `onStep` yields while spawn lists are read so the quest-log scan,
@@ -3177,6 +3318,7 @@ local function objectiveSteps(questId, name, level, origin, logIndex, onStep)
             attachItem(steps[i], logIndex, questId)
         end
     end
+    prependRequiredSources(steps, questId, name, level, origin, onStep, objectives)
     if #steps == 1 then
         steps[1].key = questId .. ":" .. steps[1].kind
     elseif #steps > 1 then
@@ -4588,6 +4730,7 @@ local function leaderboardOpen(questId, name, level, origin, logIndex)
         end
         logged[#logged + 1] = {
             text = text,
+            type = objType,
             finished = done and true or false,
         }
         local slain = JustLevelFilter.KillTargetName(text)
@@ -4648,6 +4791,14 @@ local function leaderboardOpen(questId, name, level, origin, logIndex)
                 step.key = questId .. ":" .. stepKind .. ":" .. i
                 steps[#steps + 1] = finishStep(step, 1)
             end
+        end
+    end
+    prependRequiredSources(steps, questId, name, level, origin, nil, logged)
+    if #steps == 1 then
+        steps[1].key = questId .. ":" .. steps[1].kind
+    elseif #steps > 1 then
+        for i = 1, #steps do
+            steps[i].key = questId .. ":" .. steps[i].kind .. ":" .. i
         end
     end
     local lines = JustLevelFilter.FormatObjectiveLines(logged)

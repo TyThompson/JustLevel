@@ -7,6 +7,14 @@ JustLevel uses dotted TOC versions (`major.regular.minor`) and ships CurseForge 
 
 ## [Unreleased]
 
+## [1.1.62] - 2026-12-19
+
+headline: Rescue quests list the mobs that drop the keys
+
+### Fixed
+
+- The Rescue lists Jailor Eston and Jailor Marlgen on Targets while Dull Iron Key and Burnished Gold Key are still needed. The same collect shows other hidden key drops, including Saving Sharpbeak and Goblin Sponsorship. Keys stay off Target Pane Items.
+
 ## [1.1.61] - 2026-12-19
 
 headline: Profession guides use the nearest needed trainer
@@ -104,7 +112,8 @@ headline: Patch notes in Addon Gazette
 
 - Silithid Mound Egg Hunt rows no longer leave the Targets pane empty when Digging Claw is the only usable item.
 
-[unreleased]: https://github.com/TyThompson/JustLevel/compare/1-1-60-release...HEAD
+[unreleased]: https://github.com/TyThompson/JustLevel/compare/1-1-62-release...HEAD
+[1.1.62]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-62-release
 [1.1.61]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-61-release
 [1.1.60]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-60-release
 [1.1.59]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-59-release
