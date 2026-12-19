@@ -15,7 +15,7 @@ Minimalist WoW Forever leveling addon. QuestieDB supplies the quests. Built-in a
 The leveling pane opens on a **dynamic** path: every quest in your log, ordered by travel time.
 
 - **Distance.** The client map places each pin in world yards, so the route matches the distance on the row. HereBeDragons places a pin the client does not know.
-- **Travel.** A known flight, or an EasyFind boat when that addon is loaded, can beat the walk.
+- **Travel.** A known flight, or an EasyFind boat when that addon is loaded, can beat the walk. Guides put that flight or boat on the list when it is the real way to the next pin.
 - **Search.** A beam search, six to ten routes wide, looks three turn-ins ahead so handing one quest in can unlock the next stop before you leave. EasyFind then walks the closest step along the ground.
 - **Quest order.** A quest is its start, its objectives, and its turn-in, and that order stays fixed.
 - **Rescoring.** Walking rescores the quests and objectives within 200 yards. Accepting a quest puts its objectives on the pane immediately. The route score is queued with the other hand-ins and runs after the short wait, one slice at a time, including quests outside the nearby range.
@@ -51,7 +51,7 @@ The leveling pane opens on a **dynamic** path: every quest in your log, ordered 
 
 ### Extra
 
-Holds toys, quest chains for bags of 14 slots or more, and the Eluvi'tor Dawn Waker sword chain.
+Holds toys, quest chains for bags of 14 slots or more, and the Eluvi'tor Dawn Waker sword chain. A far turn-in on these guides still starts with the flight or boat that makes the trip.
 
 | Guide | Slots | Chain |
 | --- | --- | --- |

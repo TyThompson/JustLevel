@@ -11,6 +11,18 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "Every guide puts a flight or boat step in front of a far pin when that ride beats the walk. A Horde player in Hillsbrad on the Cozy Sleeping Bag sees Fly to Grom'gol before the Westfall turn-in, and a continent hop names the dock.",
+                ["type"] = "fixed",
+            },
+        },
+        ["date"] = "2026-12-19",
+        ["headline"] = "Guides suggest a flight or boat for long trips",
+        ["id"] = 1001063,
+        ["version"] = "1.1.63",
+    },
+    {
+        ["changes"] = {
+            {
                 ["text"] = "The Rescue lists Jailor Eston and Jailor Marlgen on Targets while the cage keys are still needed. Other hidden key drops, including Saving Sharpbeak and Goblin Sponsorship, show the same way. Keys stay off Target Pane Items.",
                 ["type"] = "fixed",
             },

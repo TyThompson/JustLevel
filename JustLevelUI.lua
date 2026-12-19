@@ -4617,7 +4617,7 @@ local function applySecure()
         local wants = step and step.targets and (
             step.kind == "kill" or step.kind == "item" or step.kind == "talk" or step.kind == "pickup" or step.kind == "turnin"
             or step.kind == "train" or step.kind == "buy" or step.kind == "use" or step.kind == "escort"
-            or step.kind == "flight"
+            or step.kind == "flight" or step.kind == "boat"
         )
         local cycleRows = {}
         for i = 1, #targetButtons do
@@ -4657,6 +4657,8 @@ local function applySecure()
                     action = "Escort"
                 elseif step.kind == "flight" then
                     action = "Flight"
+                elseif step.kind == "boat" then
+                    action = "Boat"
                 end
                 button.actionText:SetText(action)
                 layoutTargetText(button, false)
@@ -4974,7 +4976,7 @@ function JustLevelUI.ShowsQuestObjectives(step)
     end
     local kind = step.kind
     if kind == "pickup" or kind == "turnin" or kind == "enter"
-        or kind == "flight" or kind == "train" or kind == "buy" then
+        or kind == "flight" or kind == "boat" or kind == "train" or kind == "buy" then
         return false
     end
     return true
@@ -5363,6 +5365,7 @@ function JustLevelUI.TaskIcon(kind, dungeonPickup)
         train = JustLevelUI.ICON_TRAIN,
         buy = JustLevelUI.ICON_BUY,
         flight = JustLevelUI.ICON_FLIGHT,
+        boat = JustLevelUI.ICON_FLIGHT,
     }
     return icons[kind] or JustLevelUI.ICON_GO
 end

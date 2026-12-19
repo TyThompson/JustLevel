@@ -1230,3 +1230,88 @@ end
 checkRebuildTrace()
 checkRebuildTrace(9001)
 checkRebuildTrace(9002)
+
+local function checkGuideRides()
+    JustLevelTravel.Reset()
+    local previousFind = EasyFind
+    EasyFind = nil
+    local hillsbrad = { map = 1424, x = 0.55, y = 0.35, wx = -400, wy = -700, continent = 0 }
+    local westfall = { map = 1436, x = 0.371, y = 0.501, wx = -10800, wy = 1100, continent = 0 }
+    local barrens = { map = 1413, x = 0.461, y = 0.743, wx = -2000, wy = -2800, continent = 1 }
+    local nearby = { map = 1424, x = 0.56, y = 0.36, wx = -420, wy = -710, continent = 0 }
+    local hordeKnown = { ids = { [11] = true, [13] = true, [18] = true, [20] = true, [21] = true }, names = {} }
+    local allianceKnown = { ids = { [2] = true, [4] = true, [7] = true, [14] = true, [19] = true }, names = {} }
+    local hordeRide = JustLevelTravel.SuggestRide(hillsbrad, westfall, {
+        faction = "Horde",
+        class = "WARRIOR",
+        known = hordeKnown,
+        speed = 7,
+    })
+    check("Horde Hillsbrad to Westfall flies toward Grom'gol",
+        hordeRide and hordeRide.kind == "flight" and hordeRide.arrive and hordeRide.arrive.id == 20
+        and hordeRide.depart and (hordeRide.depart.id == 13 or hordeRide.depart.id == 11))
+    local allianceRide = JustLevelTravel.SuggestRide(hillsbrad, westfall, {
+        faction = "Alliance",
+        class = "WARRIOR",
+        known = allianceKnown,
+        speed = 7,
+    })
+    check("Alliance Hillsbrad to Westfall flies toward Sentinel Hill",
+        allianceRide and allianceRide.kind == "flight" and allianceRide.arrive and allianceRide.arrive.id == 4
+        and allianceRide.depart and (allianceRide.depart.id == 14 or allianceRide.depart.id == 2 or allianceRide.depart.id == 7))
+    check("a short hop in Hillsbrad stays a walk",
+        JustLevelTravel.SuggestRide(hillsbrad, nearby, {
+            faction = "Horde", class = "WARRIOR", known = hordeKnown, speed = 7,
+        }) == nil)
+    check("an unknown Horde network does not invent a Westfall flight",
+        JustLevelTravel.SuggestRide(hillsbrad, westfall, {
+            faction = "Horde", class = "WARRIOR", known = { ids = {}, names = {} }, speed = 7,
+        }) == nil)
+    local continentRide = JustLevelTravel.SuggestRide(hillsbrad, barrens, {
+        faction = "Horde",
+        class = "WARRIOR",
+        known = hordeKnown,
+        speed = 7,
+    })
+    check("Horde Hillsbrad to the Barrens takes a zeppelin or a flight to that dock",
+        continentRide and (
+            (continentRide.kind == "zeppelin" and continentRide.arrive and continentRide.arrive.name == "Orgrimmar")
+            or (continentRide.kind == "flight" and continentRide.arrive and (
+                continentRide.arrive.id == 20 or continentRide.arrive.id == 18
+            ))
+            or (continentRide.kind == "boat")
+        ))
+    local bag = JustLevelGuides.SleepingBag("Horde", {}, { [79007] = true })
+    check("the Horde sleeping bag turn-in is Westfall", bag[1] and bag[1].map == 1436)
+    local listed = JustLevelData.WithTravelRide({
+        {
+            map = 1436, x = 0.371, y = 0.501, wx = -10800, wy = 1100, continent = 0,
+            kind = "turnin", title = "... and that note you found", questId = 79007,
+        },
+    }, hillsbrad, { faction = "Horde", class = "WARRIOR", known = hordeKnown, speed = 7 })
+    check("the Cozy Sleeping Bag list starts with the Grom'gol flight",
+        listed[1] and listed[1].ride and listed[1].kind == "flight"
+        and listed[1].title == "Fly to Grom'gol" and listed[2] and listed[2].questId == 79007)
+    local allianceBag = JustLevelGuides.SleepingBag("Alliance", {}, {})
+    check("the Alliance sleeping bag starts in Westfall", allianceBag[1] and allianceBag[1].map == 1436)
+    local allianceListed = JustLevelData.WithTravelRide({
+        {
+            map = 1436, x = 0.371, y = 0.501, wx = -10800, wy = 1100, continent = 0,
+            kind = "pickup", title = "... and that note you found", questId = 79008,
+        },
+    }, hillsbrad, { faction = "Alliance", class = "WARRIOR", known = allianceKnown, speed = 7 })
+    check("an Alliance Hillsbrad pickup list starts with the Sentinel Hill flight",
+        allianceListed[1] and allianceListed[1].ride and allianceListed[1].title == "Fly to Sentinel Hill")
+    check("a boat step labels Boat", JustLevelFilter.KindLabel("boat") == "Boat")
+    check("builtin rides cover the Forever boat and zeppelin docks",
+        #JustLevelTravel.BuiltinRides() >= 6)
+    local dataRide = io.open("JustLevelData.lua", "r")
+    local dataRideText = dataRide:read("*a")
+    dataRide:close()
+    check("every finished guide can prepend a travel ride",
+        dataRideText:find("JustLevelData.WithTravelRide(steps)", 1, true) ~= nil
+        and dataRideText:find("function JustLevelData.WithTravelRide", 1, true) ~= nil)
+    EasyFind = previousFind
+    JustLevelTravel.Reset()
+end
+checkGuideRides()

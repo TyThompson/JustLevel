@@ -7,6 +7,14 @@ JustLevel uses dotted TOC versions (`major.regular.minor`) and ships CurseForge 
 
 ## [Unreleased]
 
+## [1.1.63] - 2026-12-19
+
+headline: Guides suggest a flight or boat for long trips
+
+### Fixed
+
+- Every guide puts a flight or boat step in front of a far pin when that ride beats the walk. A Horde player in Hillsbrad on the Cozy Sleeping Bag sees Fly to Grom'gol before the Westfall turn-in, and a continent hop names the dock.
+
 ## [1.1.62] - 2026-12-19
 
 headline: Rescue quests list the mobs that drop the keys
@@ -112,7 +120,8 @@ headline: Patch notes in Addon Gazette
 
 - Silithid Mound Egg Hunt rows no longer leave the Targets pane empty when Digging Claw is the only usable item.
 
-[unreleased]: https://github.com/TyThompson/JustLevel/compare/1-1-62-release...HEAD
+[unreleased]: https://github.com/TyThompson/JustLevel/compare/1-1-63-release...HEAD
+[1.1.63]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-63-release
 [1.1.62]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-62-release
 [1.1.61]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-61-release
 [1.1.60]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-60-release
