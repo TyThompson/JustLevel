@@ -556,3 +556,40 @@ check("the popup details path is used without the map helper",
     }) == "popup")
 check("a quest not in the log stays closed",
     JustLevelUI.OpenQuestLogPlan({ inLog = false, questLogFrame = true }) == "none")
+
+check("a boat card paints teal apart from the gold fly hop", (function()
+    local titleColor, kindColor, detailColor, fill, border, iconColor
+    local row = {
+        title = { SetTextColor = function(_, r, g, b) titleColor = { r, g, b } end },
+        kind = { SetTextColor = function(_, r, g, b) kindColor = { r, g, b } end },
+        detail = { SetTextColor = function(_, r, g, b) detailColor = { r, g, b } end },
+        icon = { task = {
+            SetVertexColor = function(_, r, g, b) iconColor = { r, g, b } end,
+            Show = function() end,
+            Hide = function() end,
+        } },
+        SetBackdrop = function() end,
+        SetBackdropColor = function(_, r, g, b, a) fill = { r, g, b, a } end,
+        SetBackdropBorderColor = function(_, r, g, b) border = { r, g, b } end,
+        GetParent = function() return nil end,
+    }
+    JustLevelUI.PaintBoatCard(row)
+    local fly = io.open("JustLevelFlights.lua", "r")
+    local flyText = fly:read("*a")
+    fly:close()
+    return titleColor and titleColor[1] == 0.45 and titleColor[2] == 0.88 and titleColor[3] == 0.92
+        and kindColor and kindColor[1] == 0.45
+        and detailColor and detailColor[2] == 0.88
+        and iconColor and iconColor[3] == 0.92
+        and fill and fill[1] == 0.05 and fill[2] == 0.16 and fill[3] == 0.20
+        and border and border[1] == 0.22 and border[2] == 0.68 and border[3] == 0.74
+        and flyText:find("JustLevelUI.Paint(row, 0.07, 0.10, 0.18, 0.96)", 1, true) ~= nil
+        and flyText:find("row.title:SetTextColor(1, 0.82, 0)", 1, true) ~= nil
+end)())
+check("guide rows paint boat cards with PaintBoatCard", (function()
+    local ui = io.open("JustLevelUI.lua", "r")
+    local text = ui:read("*a")
+    ui:close()
+    return text:find("if step.kind == \"boat\" then", 1, true) ~= nil
+        and text:find("JustLevelUI.PaintBoatCard(row)", 1, true) ~= nil
+end)())
