@@ -7,6 +7,14 @@ JustLevel uses dotted TOC versions (`major.regular.minor`) and ships CurseForge 
 
 ## [Unreleased]
 
+## [1.1.61] - 2026-12-19
+
+headline: Profession guides use the nearest needed trainer
+
+### Fixed
+
+- Profession guides pick the nearest trainer, book, or quest that can teach the rank the current skill needs. A Stormwind player stays with the city trainer instead of walking to Goldshire, and Expert still stays off later Artisan-only pins.
+
 ## [1.1.60] - 2026-12-18
 
 headline: Target Pane Items lists quest tools only
@@ -97,6 +105,7 @@ headline: Patch notes in Addon Gazette
 - Silithid Mound Egg Hunt rows no longer leave the Targets pane empty when Digging Claw is the only usable item.
 
 [unreleased]: https://github.com/TyThompson/JustLevel/compare/1-1-60-release...HEAD
+[1.1.61]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-61-release
 [1.1.60]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-60-release
 [1.1.59]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-59-release
 [1.1.58]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-58-release

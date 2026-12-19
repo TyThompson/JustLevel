@@ -241,6 +241,77 @@ local function checkOneProfession()
 end
 checkOneProfession()
 
+-- In-game C_Map world yards used to lose to same-map fraction*600, so Stormwind
+-- Cooking / First Aid / Skinning walked to Goldshire. Local needed-rank trainers win.
+local function worldCookCheck()
+    local previousMap, previousVector = C_Map, CreateVector2D
+    local bounds = {
+        [1453] = { left = 1380.9714, right = 36.70063, top = -8278.851, bottom = -9175.205 },
+        [1429] = { left = 1535.4166, right = -1935.4166, top = -7939.583, bottom = -10254.166 },
+        [1455] = { left = -713.5914, right = -1504.2164, top = -4569.241, bottom = -5096.8457 },
+        [1454] = { left = -3680.601, right = -5083.2056, top = 2273.8772, bottom = 1338.4606 },
+        [1411] = { left = -1962.4999, right = -7249.9995, top = 1808.3333, bottom = -1716.6666 },
+        [1458] = { left = 873.1926, right = -86.1824, top = 1877.9453, bottom = 1237.8412 },
+        [1420] = { left = 3033.3333, right = -1485.4166, top = 3837.4998, bottom = 824.99994 },
+        [1440] = { left = 1699.9999, right = -4066.6665, top = 4672.9165, bottom = 829.1666 },
+    }
+    local kalimdor = { [1454] = true, [1411] = true, [1440] = true }
+    local function worldOf(map, x, y)
+        local box = bounds[map]
+        if not box then
+            return nil
+        end
+        return box.top + (box.bottom - box.top) * x, box.left + (box.right - box.left) * y
+    end
+    C_Map = {
+        GetWorldPosFromMapPos = function(map, vec)
+            local wx, wy = worldOf(map, vec.x or vec[1] or 0.5, vec.y or vec[2] or 0.5)
+            if not wx then
+                return nil
+            end
+            return kalimdor[map] and 1 or 0, { x = wx, y = wy }
+        end,
+    }
+    CreateVector2D = function(x, y)
+        return { x = x, y = y }
+    end
+
+    local function at(map, x, y)
+        local wx, wy = worldOf(map, x, y)
+        return { map = map, x = x, y = y, wx = wx, wy = wy, continent = kalimdor[map] and 1 or 0 }
+    end
+
+    local trade = at(1453, 0.555, 0.854)
+    local cook = JustLevelProfessions.Guide("Cooking", skill("Cooking", 60, 75), "Alliance", 20, trade, hop)
+    check("stormwind cooking with world yards stays on Ryback", cook[1].npcName == "Stephen Ryback" and cook[1].map == 1453)
+    check("stormwind cooking does not send the player to Goldshire", cook[1].npcName ~= "Tomas")
+    local learnCook = JustLevelProfessions.Guide("Cooking", nil, "Alliance", 20, trade, hop)
+    check("unlearned stormwind cooking learns from Ryback", learnCook[1].npcName == "Stephen Ryback")
+    local aid = JustLevelProfessions.Guide("First Aid", skill("First Aid", 10, 75), "Alliance", 20, trade, hop)
+    check("stormwind first aid stays on Shaina Fuller", aid[1].npcName == "Shaina Fuller" and aid[1].map == 1453)
+    local skin = JustLevelProfessions.Guide("Skinning", skill("Skinning", 10, 75), "Alliance", 20, trade, hop)
+    check("stormwind skinning stays on Maris Granger", skin[1].npcName == "Maris Granger" and skin[1].map == 1453)
+    local goldshireHere = at(1429, 0.443, 0.660)
+    local goldCook = JustLevelProfessions.Guide("Cooking", skill("Cooking", 60, 75), "Alliance", 12, goldshireHere, hop)
+    check("goldshire cooking still uses Tomas", goldCook[1].npcName == "Tomas" and goldCook[1].map == 1429)
+    local expertCook = JustLevelProfessions.Guide("Cooking", skill("Cooking", 130, 150), "Alliance", 25, trade, hop)
+    check("stormwind expert cooking still buys the Ashenvale book", expertCook[1].npcName == "Shandrina" and expertCook[1].kind == "buy")
+    local artisanCookWorld = JustLevelProfessions.Guide("Cooking", skill("Cooking", 225, 225), "Alliance", 40, trade, hop)
+    check("stormwind artisan cooking still starts at Dirge", artisanCookWorld[1].npcName == "Dirge Quikcleave")
+
+    local org = at(1454, 0.55, 0.55)
+    local hordeCookWorld = JustLevelProfessions.Guide("Cooking", skill("Cooking", 10, 75), "Horde", 20, org, hop)
+    check("orgrimmar cooking stays on Zamja", hordeCookWorld[1].npcName == "Zamja" and hordeCookWorld[1].map == 1454)
+    local hordeExpertWorld = JustLevelProfessions.Guide("Alchemy", skill("Alchemy", 130, 150), "Horde", 25, org, hop)
+    check("orgrimmar horde alchemy expert stays Halsey with world yards", hordeExpertWorld[1].npcName == "Doctor Herbert Halsey")
+    local hordeArtisanWorld = JustLevelProfessions.Guide("Alchemy", skill("Alchemy", 200, 225), "Horde", 40, org, hop)
+    check("orgrimmar horde alchemy artisan stays Shurome", hordeArtisanWorld[1].npcName == "Master Mycologist Shurome")
+
+    C_Map = previousMap
+    CreateVector2D = previousVector
+end
+worldCookCheck()
+
 function sameList(a, b)
     if #a ~= #b then
         return false

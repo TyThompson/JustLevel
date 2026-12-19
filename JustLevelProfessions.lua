@@ -51,7 +51,9 @@ local MAP = {
 
 -- Continent 0 = Eastern Kingdoms, 1 = Kalimdor. hub is the capital or town that
 -- zone feeds into, so a Goldshire player prefers Stormwind over Darnassus when
--- C_Map world yards are unavailable.
+-- C_Map world yards are unavailable. Same-map hops use world yards when C_Map
+-- is live so a city trainer is not compared on a different scale than the
+-- neighboring town.
 local LAND = {
     [MAP.Elwynn] = { continent = 0, hub = MAP.Stormwind },
     [MAP.Redridge] = { continent = 0, hub = MAP.Stormwind },
@@ -255,12 +257,15 @@ local function landSeconds(from, to)
     if not from or not to or not from.map or not to.map then
         return 2400
     end
-    if from.map == to.map then
-        return sameMapSeconds(from, to)
-    end
+    -- Same-map and cross-map hops share world yards when the client can
+    -- convert pins. Map-fraction * 600 made Stormwind walks look longer than
+    -- the road to Goldshire, so Cooking sent a Stormwind player to Tomas.
     local world = worldSeconds(from, to)
     if world then
         return world
+    end
+    if from.map == to.map then
+        return sameMapSeconds(from, to)
     end
     local fa = LAND[from.map]
     local ta = LAND[to.map]
@@ -321,17 +326,31 @@ local function nearer(hop, name, bestHop, bestName)
     return false
 end
 
+-- Closest trainer, book, or quest that can open `cap` for this faction.
+-- A pin on the player's current map wins when it teaches that rank, so a
+-- Stormwind cook is not replaced by Goldshire. Later Artisan-only pins
+-- (`only=300`) stay out of Expert, and the other faction stays out.
 local function nearestSource(name, cap, faction, origin, travel)
     local best, bestHop
+    local localBest, localHop
     local list = SOURCES[name]
+    local originMap = origin and origin.map
     for s = 1, #list do
         local source = list[s]
         if serves(source, faction) and teaches(source, cap) and source.map then
             local hop = hopSeconds(travel, origin, source)
+            if originMap and source.map == originMap then
+                if nearer(hop, source.name, localHop, localBest and localBest.name) then
+                    localBest, localHop = source, hop
+                end
+            end
             if nearer(hop, source.name, bestHop, best and best.name) then
                 best, bestHop = source, hop
             end
         end
+    end
+    if localBest then
+        return localBest, localHop
     end
     return best, bestHop
 end
