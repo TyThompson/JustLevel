@@ -11,6 +11,18 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "The Rescue lists Jailor Eston and Jailor Marlgen on Targets while the cage keys are still needed. Other hidden key drops, including Saving Sharpbeak and Goblin Sponsorship, show the same way. Keys stay off Target Pane Items.",
+                ["type"] = "fixed",
+            },
+        },
+        ["date"] = "2026-12-19",
+        ["headline"] = "Rescue quests list the mobs that drop the keys",
+        ["id"] = 1001062,
+        ["version"] = "1.1.62",
+    },
+    {
+        ["changes"] = {
+            {
                 ["text"] = "Profession guides pick the nearest trainer, book, or quest that can teach the rank the current skill needs. A Stormwind player stays with the city trainer instead of walking to Goldshire, and Expert still stays off later Artisan-only pins.",
                 ["type"] = "fixed",
             },
