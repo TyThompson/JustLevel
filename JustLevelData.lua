@@ -5380,7 +5380,107 @@ local function loadGuide(key)
     return copySteps(row.steps), row.meta
 end
 
+-- Put a flight or boat in front of the next pin when that ride is the real
+-- trip. Extra, class, profession, dungeon, and leveling lists all finish here.
+-- Nested so this file stays inside Lua 5.1's 200 chunk locals.
+function JustLevelData.WithTravelRide(steps, origin, ctx)
+    local function rideStepFrom(ride)
+        if type(ride) ~= "table" or type(ride.depart) ~= "table" then
+            return nil
+        end
+        local depart = ride.depart
+        if not depart.map or type(depart.x) ~= "number" or type(depart.y) ~= "number" then
+            return nil
+        end
+        local destName = ride.titleDest or "there"
+        local fromName = ride.titleFrom or "here"
+        local kind = (ride.kind == "zeppelin" or ride.kind == "boat") and "boat" or "flight"
+        local title, detail, routeTitle
+        if kind == "flight" then
+            title = "Fly to " .. destName
+            detail = "Fly from " .. fromName .. " to " .. destName
+            routeTitle = title
+        elseif ride.kind == "zeppelin" then
+            title = "Zeppelin to " .. destName
+            detail = "Take the zeppelin from " .. fromName .. " to " .. destName
+            routeTitle = title
+        else
+            title = "Boat to " .. destName
+            detail = "Take the boat from " .. fromName .. " to " .. destName
+            routeTitle = title
+        end
+        local step = {
+            key = "ride:" .. kind .. ":" .. tostring(depart.map) .. ":" .. destName,
+            title = title,
+            routeTitle = routeTitle,
+            detail = detail,
+            kind = kind,
+            stopKind = "talk",
+            map = depart.map,
+            x = depart.x,
+            y = depart.y,
+            continent = depart.continent,
+            hold = false,
+            ride = true,
+            workSeconds = 20,
+        }
+        if type(depart.who) == "string" and depart.who ~= "" then
+            step.targets = { { name = depart.who } }
+            step.npcName = depart.who
+        end
+        return step
+    end
+
+    if type(steps) ~= "table" or not steps[1] then
+        return steps
+    end
+    if steps[1].ride then
+        return steps
+    end
+    if not (JustLevelTravel and JustLevelTravel.SuggestRide) then
+        return steps
+    end
+    origin = origin or playerOrigin()
+    local dest
+    for i = 1, #steps do
+        local step = steps[i]
+        if type(step) == "table" and not step.skipped and step.map and step.x then
+            dest = step
+            break
+        end
+    end
+    if not dest then
+        return steps
+    end
+    ctx = type(ctx) == "table" and ctx or {}
+    if ctx.faction == nil and UnitFactionGroup then
+        ctx.faction = UnitFactionGroup("player")
+    end
+    if ctx.class == nil then
+        ctx.class = playerClass()
+    end
+    if ctx.race == nil then
+        ctx.race = playerRace()
+    end
+    if ctx.known == nil and JustLevelFlights and JustLevelFlights.Saved then
+        ctx.known = JustLevelFlights.Saved()
+    end
+    local ride = JustLevelTravel.SuggestRide(origin, dest, ctx)
+    local hop = rideStepFrom(ride)
+    if not hop then
+        return steps
+    end
+    local out = { hop }
+    for i = 1, #steps do
+        out[#out + 1] = steps[i]
+    end
+    return out
+end
+
 local function finishGuide(key, steps, meta)
+    if not (meta and (meta.waiting or meta.routing)) then
+        steps = JustLevelData.WithTravelRide(steps)
+    end
     if key and not (meta and (meta.waiting or meta.routing)) then
         if not guideCache[key] then
             guideCacheCount = guideCacheCount + 1

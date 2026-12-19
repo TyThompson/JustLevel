@@ -18,6 +18,7 @@ local KIND_LABELS = {
     train = "Train",
     buy = "Buy",
     flight = "Flight",
+    boat = "Boat",
 }
 
 function JustLevelFilter.InLevelWindow(questLevel, playerLevel, below, above)
@@ -2177,6 +2178,7 @@ function JustLevelFilter.WorkSeconds(kind, count)
     if kind == "pickup" then return 25 end
     if kind == "talk" then return 30 end
     if kind == "flight" then return 20 end
+    if kind == "boat" then return 20 end
     if kind == "kill" then return 70 + 25 * count end
     if kind == "item" then return 90 + 20 * count end
     if kind == "object" then return 50 end
