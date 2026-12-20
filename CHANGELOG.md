@@ -7,9 +7,17 @@ JustLevel uses dotted TOC versions (`major.regular.minor`) and ships CurseForge 
 
 ## [Unreleased]
 
+## [1.1.80] - 2026-12-20
+
+headline: The pace is called max run speed
+
+### Changed
+
+- The player's maximum reachable ground speed is called max run speed. Options Debug and the debug dumps list it as a paper-doll percent, such as `Speed: 200% Mount`.
+
 ## [1.1.79] - 2026-12-20
 
-headline: Settings Debug shows max walk speed
+headline: Settings Debug shows max run speed
 
 ### Added
 
@@ -25,7 +33,7 @@ headline: Mob tooltips put the drop chance on Blizzard's line
 
 ## [1.1.77] - 2026-12-20
 
-headline: Debug dumps show max walk speed
+headline: Debug dumps show max run speed
 
 ### Added
 
