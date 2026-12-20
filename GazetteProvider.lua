@@ -1,4 +1,4 @@
--- Addon Gazette generated provider v1.1 / SHA256 261c3498effe1622a55b1720fd6affa12eb7fbf0e18ef3d1c184911cceeacd73
+-- Addon Gazette generated provider v1.1 / SHA256 cc21103588bc698222d85354d4a277b44b57e393fde98fd939f83ad53b268824
 local profile = {
     ["title"] = "JustLevel",
     ["category"] = "quests",
@@ -8,6 +8,18 @@ local profile = {
     ["locale"] = "enUS",
 }
 local releases = {
+    {
+        ["changes"] = {
+            {
+                ["text"] = "A Horde player in Hillsbrad on Wet Job is sent toward the Loch Modan turn-in. The list does not lead with the Stonetalon rides for the previous camp.",
+                ["type"] = "fixed",
+            },
+        },
+        ["date"] = "2026-12-19",
+        ["headline"] = "Wet Job sends a Hillsbrad player to Loch Modan",
+        ["id"] = 1001069,
+        ["version"] = "1.1.69",
+    },
     {
         ["changes"] = {
             {

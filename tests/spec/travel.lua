@@ -1422,3 +1422,157 @@ local function checkGuideRides()
     JustLevelTravel.Reset()
 end
 checkGuideRides()
+
+local function checkHillsbradWetJob()
+    JustLevelTravel.Reset()
+    local previousFind = EasyFind
+    EasyFind = nil
+    local previousMap = C_Map
+    local previousVector = CreateVector2D
+    local previousMemo = JustLevelFilter.mapInfoMemo
+    -- Classic WorldMapArea: width, height, left (world Y), top (world X).
+    local bounds = {
+        [1411] = { 5287.5, 3525, -1962.5, 1808.33 },
+        [1417] = { 3600.00, 2400.00, -866.667, -133.333 },
+        [1420] = { 4518.75, 3012.5, 3033.33, 3837.5 },
+        [1424] = { 3200.00, 2133.33, 1066.67, 400 },
+        [1432] = { 2758.33, 1839.58, -1993.75, -4487.5 },
+        [1442] = { 4883.33, 3256.25, 3245.83, 2916.67 },
+        [1454] = { 1402.61, 935.42, -3680.6, 2273.88 },
+        [1458] = { 959.38, 640.1, 873.193, 1877.94 },
+    }
+    C_Map = {
+        GetWorldPosFromMapPos = function(map, vec)
+            local box = bounds[map]
+            if not box or type(vec) ~= "table" then
+                return nil
+            end
+            local wx = box[4] - vec.y * box[2]
+            local wy = box[3] - vec.x * box[1]
+            local continent = JustLevelFlights.ContinentOf(map) or 0
+            return continent, { x = wx, y = wy }
+        end,
+        GetMapInfo = function(id)
+            local names = {
+                [1411] = "Durotar",
+                [1417] = "Arathi Highlands",
+                [1420] = "Tirisfal Glades",
+                [1424] = "Hillsbrad Foothills",
+                [1432] = "Loch Modan",
+                [1442] = "Stonetalon Mountains",
+                [1454] = "Orgrimmar",
+                [1458] = "Undercity",
+            }
+            local name = names[id]
+            if not name then
+                return { mapType = 3 }
+            end
+            return { name = name, mapType = 3 }
+        end,
+    }
+    CreateVector2D = function(x, y)
+        return { x = x, y = y }
+    end
+    JustLevelFilter.mapInfoMemo = nil
+    JustLevelTravel.Reset()
+
+    -- East of Tarren Mill, matching the reported 575 yd flight, 4.8k yd
+    -- Wet Job turn-in, and nearby Arathi satchel.
+    local hillsbrad = { map = 1424, x = 0.78, y = 0.24 }
+    local known = {
+        ids = { [10] = true, [11] = true, [13] = true, [17] = true, [18] = true, [20] = true, [21] = true, [23] = true, [25] = true, [29] = true },
+        names = {},
+    }
+    local ctx = { faction = "Horde", class = "WARRIOR", known = known, speed = 7 }
+    local bag = JustLevelGuides.SleepingBag("Horde", {
+        [79007] = true, [79192] = true, [79980] = true,
+    }, { [79974] = true })
+    check("Horde Wet Job turn-in stays in Loch Modan",
+        bag[1] and bag[1].questId == 79974 and bag[1].map == 1432
+        and bag[2] and bag[2].map == 1417)
+    local listed = JustLevelData.WithTravelRide(bag, hillsbrad, ctx)
+    local lead = listed[1]
+    local stonetalonLead = lead and lead.ride and (
+        lead.title == "Fly to Undercity"
+        or lead.title == "Zeppelin to Orgrimmar"
+        or lead.title == "Fly to Sun Rock Retreat"
+        or lead.arriveMap == 1442
+        or lead.arriveMap == 1458
+        or lead.arriveMap == 1411
+    )
+    check("Hillsbrad on Wet Job does not lead with the Stonetalon rides",
+        lead and not stonetalonLead
+        and (lead.questId == 79974 or (lead.ride and lead.arriveMap ~= 1442)))
+    local wetAt
+    for i = 1, #listed do
+        if listed[i].questId == 79974 then
+            wetAt = i
+            break
+        end
+        check("a ride before Wet Job is not a Stonetalon hop",
+            not listed[i].ride or (listed[i].title ~= "Fly to Sun Rock Retreat"
+                and listed[i].title ~= "Zeppelin to Orgrimmar"
+                and listed[i].arriveMap ~= 1442))
+    end
+    check("Wet Job is on the Hillsbrad list before any Stonetalon camp step",
+        wetAt ~= nil and listed[wetAt].map == 1432)
+    local cards = JustLevelUI.ListedGuideRows(listed, hillsbrad.map)
+    local firstZone, firstStep
+    for i = 1, #cards do
+        if cards[i].zone and not firstZone then
+            firstZone = cards[i].title
+        end
+        if cards[i].step and not firstStep then
+            firstStep = cards[i].step
+        end
+    end
+    check("Hillsbrad Wet Job zone cards describe the Loch Modan trip",
+        firstZone ~= "Undercity" and firstZone ~= "Durotar" and firstZone ~= "Stonetalon Mountains"
+        and firstStep and (firstStep.questId == 79974 or firstStep.ride)
+        and (firstZone == "Loch Modan" or (firstStep.ride and firstStep.arriveMap ~= 1442)))
+
+    local stale = {
+        {
+            ride = true, kind = "flight", map = 1424, x = 0.6021, y = 0.1875,
+            title = "Fly to Undercity", arriveMap = 1458, arriveX = 0.6309, arriveY = 0.4832,
+        },
+        {
+            ride = true, kind = "boat", map = 1420, x = 0.607, y = 0.589,
+            title = "Zeppelin to Orgrimmar", arriveMap = 1411,
+        },
+        {
+            ride = true, kind = "flight", map = 1454, x = 0.4528, y = 0.6375,
+            title = "Fly to Sun Rock Retreat", arriveMap = 1442,
+        },
+        {
+            key = "bag-rekindle", questId = 80001, title = "Rekindle", kind = "object",
+            map = 1442, x = 0.406, y = 0.524, inLog = true,
+        },
+        bag[1],
+        bag[2],
+    }
+    local previousCompleted = C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted
+    C_QuestLog = C_QuestLog or {}
+    C_QuestLog.IsQuestFlaggedCompleted = function(id)
+        return id == 80001
+    end
+    if JustLevelGuides.ForgetQuestCache then
+        JustLevelGuides.ForgetQuestCache()
+    end
+    local pruned, didPrune = JustLevelData.PruneFinishedQuests(stale)
+    check("finishing Rekindle drops the leftover Stonetalon rides",
+        didPrune and pruned[1] and pruned[1].questId == 79974
+        and pruned[1].title ~= "Fly to Undercity"
+        and (not pruned[1].ride or pruned[1].arriveMap ~= 1442))
+    C_QuestLog.IsQuestFlaggedCompleted = previousCompleted
+    if JustLevelGuides.ForgetQuestCache then
+        JustLevelGuides.ForgetQuestCache()
+    end
+
+    C_Map = previousMap
+    CreateVector2D = previousVector
+    JustLevelFilter.mapInfoMemo = previousMemo
+    EasyFind = previousFind
+    JustLevelTravel.Reset()
+end
+checkHillsbradWetJob()

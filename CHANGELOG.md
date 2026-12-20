@@ -7,6 +7,16 @@ JustLevel uses dotted TOC versions (`major.regular.minor`) and ships CurseForge 
 
 ## [Unreleased]
 
+## [1.1.69] - 2026-12-19
+
+headline: Wet Job sends a Hillsbrad player to Loch Modan
+
+### Fixed
+
+- A Horde player in Hillsbrad on Wet Job is sent toward the Loch Modan turn-in. The list does not lead with Fly to Undercity, Zeppelin to Orgrimmar, and Fly to Sun Rock Retreat for the Stonetalon camp.
+- Optional Rekindle stays on the Cozy Sleeping Bag list after the current chain turn-in once Wet Job is underway.
+- Finishing a quest drops rides that belonged to that pin, so leftover Stonetalon flights do not stay in front of Wet Job.
+
 ## [1.1.68] - 2026-12-19
 
 headline: Finished quest objectives leave with the card
@@ -155,7 +165,8 @@ headline: Patch notes in Addon Gazette
 
 - Silithid Mound Egg Hunt rows no longer leave the Targets pane empty when Digging Claw is the only usable item.
 
-[unreleased]: https://github.com/TyThompson/JustLevel/compare/1-1-68-release...HEAD
+[unreleased]: https://github.com/TyThompson/JustLevel/compare/1-1-69-release...HEAD
+[1.1.69]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-69-release
 [1.1.68]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-68-release
 [1.1.67]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-67-release
 [1.1.66]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-66-release
