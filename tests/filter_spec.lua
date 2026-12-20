@@ -14,6 +14,7 @@ local specs = {
     "dungeons",
     "attune",
     "keys",
+    "reps",
     "objectives",
     "sections",
     "routing",

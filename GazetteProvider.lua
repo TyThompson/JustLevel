@@ -2,12 +2,24 @@
 local profile = {
     ["title"] = "JustLevel",
     ["category"] = "quests",
-    ["description"] = "Leveling path for WoW Forever: dynamic XP/hour plus dungeon, class, key, and profession guides.",
+    ["description"] = "Leveling path for WoW Forever: dynamic XP/hour plus dungeon, class, key, reputation, and profession guides.",
     ["logo"] = "JustLevel.tga",
     ["author"] = "Ty",
     ["locale"] = "enUS",
 }
 local releases = {
+    {
+        ["changes"] = {
+            {
+                ["text"] = "The guide list has a Reputations folder with Guardians of Hyjal, Brotherhood of the Horse, Timbermaw Hold, Shen'dralar, Magram Clan, Gelkis Clan, and Nightclaw Druids. Open quests are picked up and finished before the turn-ins, and a repeatable hand-in waits until those unique quests are done.",
+                ["type"] = "added",
+            },
+        },
+        ["date"] = "2026-12-20",
+        ["headline"] = "Reputation guides for seven Forever factions",
+        ["id"] = 1001087,
+        ["version"] = "1.1.87",
+    },
     {
         ["changes"] = {
             {

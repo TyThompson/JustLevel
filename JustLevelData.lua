@@ -5259,7 +5259,7 @@ local function classWho(guide)
 end
 
 local function classGuideSteps(guide, player, playerLevel, skip)
-    if (guide.attune or guide.key) and guide.faction and type(player) == "table" and player.faction and player.faction ~= guide.faction then
+    if (guide.attune or guide.key or guide.reputation) and guide.faction and type(player) == "table" and player.faction and player.faction ~= guide.faction then
         return {}, metaFor(guide.id, nil, "This chain is for the " .. guide.faction .. ".", playerLevel)
     end
     if guide.item and (guide.key or guide.itemFinishes)

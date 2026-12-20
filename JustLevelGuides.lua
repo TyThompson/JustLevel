@@ -2,6 +2,7 @@
 -- Places are uiMapID and 0-1 coordinates, the same shape the pathing addons expect.
 -- Extra guides live in Extra/. Profession guides live in Professions/.
 -- Attune guides live in Attunements/. Instance key guides live in Keys/.
+-- Reputation guides live in Reputations/.
 -- Extra holds toys, bag chains of 14 slots or more, and ClassChain extras
 -- such as Eluvi'tor.
 -- Extra, Keys, and Onyxia each carry the reward item's icon and item id. The list
@@ -734,7 +735,7 @@ local function professionBlurb(guide, player)
 end
 
 local function considerGuide(guide, needle, seen, order, buckets, player, done)
-    if (guide.attune or guide.key) and guide.faction and type(player) == "table" and player.faction and player.faction ~= guide.faction then
+    if (guide.attune or guide.key or guide.reputation) and guide.faction and type(player) == "table" and player.faction and player.faction ~= guide.faction then
         return
     end
     if (guide.class or guide.classes) and not JustLevelGuides.Matches(guide, player) then
@@ -890,6 +891,9 @@ local function groupRank(name)
     end
     if name == "Attunements" then
         return 95
+    end
+    if name == "Reputations" then
+        return 96
     end
     if name == "Completed" then
         return 1000
@@ -1842,9 +1846,142 @@ local function classStep(guide, quest, questId, key, title, detail, kind, place)
     return step
 end
 
+-- A reputation quest this character can still walk. Other classes, the other
+-- faction, and a profession the character does not have stay off the list.
+local function questOpen(quest, player)
+    if quest.faction and player.faction and quest.faction ~= player.faction then
+        return false
+    end
+    local class = player.class
+    if quest.class and class and quest.class ~= class then
+        return false
+    end
+    if quest.classes and class then
+        local ok = false
+        for i = 1, #quest.classes do
+            if quest.classes[i] == class then
+                ok = true
+                break
+            end
+        end
+        if not ok then
+            return false
+        end
+    end
+    if quest.profession and type(player.professions) == "table" and type(player.professions[quest.profession]) ~= "table" then
+        return false
+    end
+    return true
+end
+
+local function idFinished(guide, done, questId)
+    if done[questId] then
+        return true
+    end
+    for q = 1, #guide.quests do
+        local ids = chainIds(guide.quests[q])
+        for i = 1, #ids do
+            if ids[i] == questId and flagged(done, ids) then
+                return true
+            end
+        end
+    end
+    return false
+end
+
+-- A later quest stays hidden until its prerequisites are turned in, unless it
+-- is already in the log. afterAny means any one prerequisite is enough.
+local function afterReady(guide, quest, done, logged)
+    if flagged(logged, chainIds(quest)) then
+        return true
+    end
+    local after = quest.after
+    if type(after) ~= "table" or #after == 0 then
+        return true
+    end
+    if quest.afterAny then
+        for i = 1, #after do
+            if idFinished(guide, done, after[i]) then
+                return true
+            end
+        end
+        return false
+    end
+    for i = 1, #after do
+        if not idFinished(guide, done, after[i]) then
+            return false
+        end
+    end
+    return true
+end
+
+local function appendQuestSteps(steps, guide, quest, player, logged, ready)
+    local ids = chainIds(quest)
+    local inLog = flagged(logged, ids)
+    local isReady = flagged(ready, ids)
+    local questId = inLog or ids[1]
+    local origin = placeOrigin(player)
+    local startPlace = JustLevelGuides.PickPlace(quest.starts, player.faction, player.race, origin)
+    local endPlace = JustLevelGuides.PickPlace(quest.ends, player.faction, player.race, origin)
+    local objectives = quest.objectives or {}
+    if #objectives == 0 and sameGiver(startPlace, endPlace) then
+        local place = endPlace or startPlace
+        local who = (place and place.where) or "the quest giver"
+        local detail = quest.note or ("Talk to " .. who)
+        local kind = (inLog or isReady) and "turnin" or "talk"
+        steps[#steps + 1] = classStep(guide, quest, questId, quest.id .. ":talk", quest.name, detail, kind, place)
+    else
+        if not inLog and startPlace then
+            local who = startPlace.where or "the quest giver"
+            steps[#steps + 1] = classStep(guide, quest, questId, quest.id .. ":pickup", quest.name,
+                "Accept it from " .. who, "pickup", startPlace)
+        end
+        if not isReady then
+            local fallback = endPlace or startPlace
+            for o = 1, #objectives do
+                local obj = objectives[o]
+                local place = {
+                    map = obj.map,
+                    x = obj.x,
+                    y = obj.y,
+                    where = obj.where,
+                    npcId = obj.npcId,
+                }
+                if not place.map and fallback then
+                    place.map = fallback.map
+                    place.x = fallback.x
+                    place.y = fallback.y
+                end
+                local detail = obj.detail or obj.where or "Do the objective"
+                steps[#steps + 1] = classStep(guide, quest, questId, quest.id .. ":obj:" .. o, quest.name,
+                    detail, obj.kind or "kill", place)
+            end
+        end
+        if endPlace and (inLog or isReady or #objectives > 0 or not sameGiver(startPlace, endPlace)) then
+            local who = endPlace.where or "the quest giver"
+            local detail = (#objectives == 0 and quest.note) or ("Turn it in to " .. who)
+            steps[#steps + 1] = classStep(guide, quest, questId, quest.id .. ":turnin", quest.name,
+                detail, "turnin", endPlace)
+        end
+    end
+end
+
+local function stepPhase(kind)
+    if kind == "pickup" or kind == "talk" then
+        return "pickup"
+    end
+    if kind == "turnin" then
+        return "turnin"
+    end
+    return "work"
+end
+
 -- Remaining steps for one class chain.
 -- done[questId] is turned in. logged[questId] is in the log.
 -- ready[questId] is in the log and complete.
+-- Reputation guides pick up and finish every open quest before the turn-ins,
+-- and they hold repeatable turn-ins until the unique quests that are open now
+-- are done.
 function JustLevelGuides.ClassChain(id, player, done, logged, ready)
     id = JustLevelGuides.Canonical(id)
     local guide = JustLevelGuides.ById(id)
@@ -1855,59 +1992,45 @@ function JustLevelGuides.ClassChain(id, player, done, logged, ready)
     done = done or {}
     logged = logged or {}
     ready = ready or {}
-    local steps = {}
+    local open = {}
+    local uniqueOpen = false
     for q = 1, #guide.quests do
         local quest = guide.quests[q]
         local ids = chainIds(quest)
-        local skipSide = quest.faction and player.faction and quest.faction ~= player.faction
-        if not skipSide and not flagged(done, ids) and not JustLevelGuides.QuestItemDone(quest) then
-            local inLog = flagged(logged, ids)
-            local isReady = flagged(ready, ids)
-            local questId = inLog or ids[1]
-            local origin = placeOrigin(player)
-            local startPlace = JustLevelGuides.PickPlace(quest.starts, player.faction, player.race, origin)
-            local endPlace = JustLevelGuides.PickPlace(quest.ends, player.faction, player.race, origin)
-            local objectives = quest.objectives or {}
-            if #objectives == 0 and sameGiver(startPlace, endPlace) then
-                local place = endPlace or startPlace
-                local who = (place and place.where) or "the quest giver"
-                local detail = quest.note or ("Talk to " .. who)
-                local kind = (inLog or isReady) and "turnin" or "talk"
-                steps[#steps + 1] = classStep(guide, quest, questId, quest.id .. ":talk", quest.name, detail, kind, place)
-            else
-                if not inLog and startPlace then
-                    local who = startPlace.where or "the quest giver"
-                    steps[#steps + 1] = classStep(guide, quest, questId, quest.id .. ":pickup", quest.name,
-                        "Accept it from " .. who, "pickup", startPlace)
-                end
-                if not isReady then
-                    local fallback = endPlace or startPlace
-                    for o = 1, #objectives do
-                        local obj = objectives[o]
-                        local place = {
-                            map = obj.map,
-                            x = obj.x,
-                            y = obj.y,
-                            where = obj.where,
-                            npcId = obj.npcId,
-                        }
-                        if not place.map and fallback then
-                            place.map = fallback.map
-                            place.x = fallback.x
-                            place.y = fallback.y
-                        end
-                        local detail = obj.detail or obj.where or "Do the objective"
-                        steps[#steps + 1] = classStep(guide, quest, questId, quest.id .. ":obj:" .. o, quest.name,
-                            detail, obj.kind or "kill", place)
-                    end
-                end
-                if endPlace and (inLog or isReady or #objectives > 0 or not sameGiver(startPlace, endPlace)) then
-                    local who = endPlace.where or "the quest giver"
-                    local detail = (#objectives == 0 and quest.note) or ("Turn it in to " .. who)
-                    steps[#steps + 1] = classStep(guide, quest, questId, quest.id .. ":turnin", quest.name,
-                        detail, "turnin", endPlace)
-                end
+        if questOpen(quest, player) and not flagged(done, ids) and not JustLevelGuides.QuestItemDone(quest)
+            and (not guide.reputation or afterReady(guide, quest, done, logged)) then
+            open[#open + 1] = quest
+            -- Standing-gated and drop-started quests stay listed, but they do
+            -- not hold the repeatable turn-ins the player can do now.
+            if guide.reputation and not quest.repeatable and not quest.optional then
+                uniqueOpen = true
             end
+        end
+    end
+    local steps = {}
+    if not guide.reputation then
+        for i = 1, #open do
+            appendQuestSteps(steps, guide, open[i], player, logged, ready)
+        end
+        return steps
+    end
+    local buckets = { pickup = {}, work = {}, turnin = {} }
+    for i = 1, #open do
+        local quest = open[i]
+        if not (quest.repeatable and uniqueOpen) then
+            local chunk = {}
+            appendQuestSteps(chunk, guide, quest, player, logged, ready)
+            for s = 1, #chunk do
+                local phase = stepPhase(chunk[s].kind)
+                local bucket = buckets[phase]
+                bucket[#bucket + 1] = chunk[s]
+            end
+        end
+    end
+    for _, phase in ipairs({ "pickup", "work", "turnin" }) do
+        local bucket = buckets[phase]
+        for s = 1, #bucket do
+            steps[#steps + 1] = bucket[s]
         end
     end
     return steps
@@ -2105,6 +2228,10 @@ function JustLevelGuides.IsFinished(guide, player, done)
             local quest = guide.quests[q]
             if quest.faction and player and player.faction and quest.faction ~= player.faction then
                 -- Other faction's step does not block finish.
+            elseif quest.repeatable then
+                -- A repeatable turn-in stays available after the unique quests.
+            elseif guide.reputation and player and not questOpen(quest, player) then
+                -- Another class or a missing profession does not block finish.
             elseif JustLevelGuides.QuestItemDone(quest) then
                 any = true
             else
