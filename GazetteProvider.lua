@@ -11,6 +11,18 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "Completing a multi-objective quest such as Rekindle drops that card and its objective lines. Finished lines no longer stay on the next zone card.",
+                ["type"] = "fixed",
+            },
+        },
+        ["date"] = "2026-12-19",
+        ["headline"] = "Finished quest objectives leave with the card",
+        ["id"] = 1001068,
+        ["version"] = "1.1.68",
+    },
+    {
+        ["changes"] = {
+            {
                 ["text"] = "The quest and guide list shows a zone card with the zone name in large letters when the next step takes you to a new zone. Entering that zone flashes the card and fades it away like a finished quest.",
                 ["type"] = "added",
             },
