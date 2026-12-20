@@ -29,6 +29,8 @@ local DEFAULTS = {
     debug = false,
     -- Session Trace: quiet timing into JustLevelTrace.lua for AI review.
     trace = false,
+    -- TOC version in the Quest Pane corner. Off until Options Debug turns it on.
+    showPaneVersion = false,
 }
 
 JustLevel = JustLevel or {}

@@ -1,4 +1,4 @@
--- Addon Gazette generated provider v1.1 / SHA256 159ba2ee95d09741d277b555851352e2be120c7dc50080dd2d0e6f896777377b
+-- Addon Gazette generated provider v1.1 / SHA256 71b0a4db6202435bc74e19869f4546681357b9abcbfb4383f3ab8ba84f19534d
 local profile = {
     ["title"] = "JustLevel",
     ["category"] = "quests",
@@ -8,6 +8,18 @@ local profile = {
     ["locale"] = "enUS",
 }
 local releases = {
+    {
+        ["changes"] = {
+            {
+                ["text"] = "Options Debug has Show version on Quest Pane. It starts off. When it is on, the TOC version is drawn in the bottom left of the Quest Pane so a screenshot can include it.",
+                ["type"] = "added",
+            },
+        },
+        ["date"] = "2026-12-20",
+        ["headline"] = "Debug can show the Quest Pane version",
+        ["id"] = 1001083,
+        ["version"] = "1.1.83",
+    },
     {
         ["changes"] = {
             {

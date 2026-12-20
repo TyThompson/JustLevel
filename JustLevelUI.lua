@@ -1811,7 +1811,7 @@ end
 -- How tall the AddOns options page is. The Settings canvas is shorter than this
 -- page, so BuildOptions puts the controls in a scroll child of this height.
 function JustLevelUI.OptionsContentHeight()
-    return 1500
+    return 1560
 end
 
 -- Same Speed line the debug dumps use. Settings shows it even when
@@ -1917,6 +1917,36 @@ function JustLevelUI.AddonVersion()
         return "dev"
     end
     return version
+end
+
+-- Quest Pane corner text. Off draws nothing. On draws the TOC Version, such as 1.1.83.
+function JustLevelUI.PaneVersionText(enabled, version)
+    if not enabled then
+        return nil
+    end
+    if type(version) == "string" then
+        version = version:match("^%s*(.-)%s*$")
+    end
+    if type(version) ~= "string" or version == "" or version == "@project-version@" then
+        return "dev"
+    end
+    return version
+end
+
+-- Show or hide that corner label from the saved Debug checkbox.
+function JustLevelUI.SyncPaneVersion()
+    local label = pane and pane.versionText
+    if not label then
+        return
+    end
+    local text = JustLevelUI.PaneVersionText(db and db.showPaneVersion, JustLevelUI.AddonVersion())
+    if text then
+        label:SetText(text)
+        label:Show()
+    else
+        label:SetText("")
+        label:Hide()
+    end
 end
 
 -- TOC Version and X-JustLevel-Updated. Updated is still a packager token;
@@ -9039,6 +9069,9 @@ function JustLevelUI.Init(saved, callbacks)
         if JustLevelUI.SyncFestiveTheme then
             JustLevelUI.SyncFestiveTheme()
         end
+        if JustLevelUI.SyncPaneVersion then
+            JustLevelUI.SyncPaneVersion()
+        end
     end)
     pane:SetFrameStrata("MEDIUM")
     restorePoint(pane)
@@ -9051,6 +9084,14 @@ function JustLevelUI.Init(saved, callbacks)
     pane.sub:SetJustifyH("LEFT")
     pane.sub:SetWordWrap(false)
     JustLevelUI.ClearGuideSubtitle()
+
+    -- Bottom-left TOC version for screenshots. Hidden until Options Debug turns it on.
+    pane.versionText = pane:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    pane.versionText:SetPoint("BOTTOMLEFT", pane, "BOTTOMLEFT", 8, 4)
+    pane.versionText:SetJustifyH("LEFT")
+    pane.versionText:SetWordWrap(false)
+    pane.versionText:Hide()
+    JustLevelUI.SyncPaneVersion()
 
     buildQuestScroll()
     skip.build()
@@ -9508,6 +9549,9 @@ local function addCheck(parent, label, key, y, quiet)
         end
         db[key] = self:GetChecked() and true or false
         playCheck(db[key])
+        if key == "showPaneVersion" and JustLevelUI.SyncPaneVersion then
+            JustLevelUI.SyncPaneVersion()
+        end
         if quiet or not onChanged then
             return
         end
@@ -10716,7 +10760,9 @@ do
         local timing = placeCheck(speedText, "Recalculation timing", "debug", -8, CHECK_NUDGE, true)
         local timingHint = hintUnder(timing, "Each score prints its name and the worst time for each section (checking pickups, routing, and so on). Click [copy] for the route and the timing. /jl debug copy opens the latest report after that line scrolls away. With this on, right-click a route suggestion and choose Debug for a quest-log and route dump. Off until you turn it on here. /jl debug toggles the same switch.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
         local tracing = placeCheck(timingHint, "Trace session", "trace", -8, CHECK_NUDGE, true)
-        hintUnder(tracing, "Quiet performance Trace while you play: frame overruns, phases, and hot helper counters. No chat spam. /jl trace copy opens the dump; with the optional JustLevel Trace companion, /reload writes JustLevelTrace.lua for the local watcher (not your settings file) — safe to delete anytime. /jl trace clear empties it. /jl trace toggles the same switch.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
+        local tracingHint = hintUnder(tracing, "Quiet performance Trace while you play: frame overruns, phases, and hot helper counters. No chat spam. /jl trace copy opens the dump; with the optional JustLevel Trace companion, /reload writes JustLevelTrace.lua for the local watcher (not your settings file) — safe to delete anytime. /jl trace clear empties it. /jl trace toggles the same switch.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
+        local paneVersion = placeCheck(tracingHint, "Show version on Quest Pane", "showPaneVersion", -8, CHECK_NUDGE, true)
+        hintUnder(paneVersion, "Draws the TOC version, such as 1.1.83, in the bottom left of the Quest Pane so a screenshot can include it. Off until you turn it on here.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
     end
 
     function JustLevelUI.BuildOptions()
@@ -10821,6 +10867,9 @@ function JustLevelUI.SyncOptions()
     end
     if JustLevelUI.syncSpeed then
         JustLevelUI.syncSpeed()
+    end
+    if JustLevelUI.SyncPaneVersion then
+        JustLevelUI.SyncPaneVersion()
     end
 end
 

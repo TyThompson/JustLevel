@@ -90,6 +90,10 @@ local jlTrace = firstNamed("/jl trace")
 check("/jl trace is indexed for EasyFind", jlTrace ~= nil)
 check("/jl trace path mentions Trace", jlTrace and jlTrace.path:find("Trace", 1, true) ~= nil)
 
+local paneVersion = firstNamed("Show version on Quest Pane")
+check("Show version on Quest Pane is indexed for EasyFind", paneVersion ~= nil and paneVersion.control and paneVersion.control.kind == "check")
+check("Show version on Quest Pane starts off", paneVersion and paneVersion.control.get() == false)
+
 local pvp = namedWith("PvP Quests", "PvP")
 check("PvP Quests path says what selecting does", pvp and pvp.control and pvp.control.kind == "check")
 check("PvP Quests reads the saved flag", pvp and pvp.control.get() == false)
