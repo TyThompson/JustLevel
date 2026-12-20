@@ -11,6 +11,18 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "The Lockpicking guide reads this rogue's Lockpicking skill. A skill of 96 suggests the Waterlogged Footlockers for that band, and the trainer step leaves once Pick Lock is learned.",
+                ["type"] = "fixed",
+            },
+        },
+        ["date"] = "2026-12-20",
+        ["headline"] = "Lockpicking guide follows the rogue's skill",
+        ["id"] = 1001094,
+        ["version"] = "1.1.94",
+    },
+    {
+        ["changes"] = {
+            {
                 ["text"] = "Rogues have a Lockpicking guide. No Forever quest teaches Pick Lock; the guide starts at the class trainer, then walks the level 16 lockpicking class quest for that faction, then the practice locks for each skill band through 300.",
                 ["type"] = "added",
             },

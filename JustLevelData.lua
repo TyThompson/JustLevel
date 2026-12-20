@@ -6174,6 +6174,11 @@ function JustLevelData.Build(settings, sliceAt)
                 break
             end
         end
+    elseif selected.lockpick and JustLevelGuides.Player then
+        local who = JustLevelGuides.Player()
+        if type(who) == "table" and type(who.lockpicking) == "number" then
+            skillStamp = tostring(who.lockpicking) .. "/" .. tostring(who.lockpickingMax or 0)
+        end
     end
     local cacheKey, identity = guideCacheKey(settings, guide, spot, faction, skillStamp)
     local heldStamp = "|i:" .. (settings.heldStamp or JustLevelData.HeldStarterStamp())
