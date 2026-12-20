@@ -1641,6 +1641,95 @@ local CLASS_HOME = {
     Undead = { [1458] = 1, [1420] = 2 },
 }
 
+-- Forever skill-spell 633 is Pick Lock. The Lockpicking skill line uses that id.
+-- Profession scans skip it, because Lockpicking is a rogue skill, not a profession.
+JustLevelGuides.LOCKPICKING_SKILL_ID = 633
+
+local function lockNumber(value)
+    if type(canaccessvalue) == "function" then
+        local allowed, readable = pcall(canaccessvalue, value)
+        if not allowed or not readable then
+            return nil
+        end
+    end
+    local ok, number = pcall(tonumber, value)
+    if ok and type(number) == "number" then
+        return number
+    end
+    return nil
+end
+
+-- Rank plus the bonuses the skill pane shows. A missing line stays unknown.
+local function lockSkillFromInfo(info)
+    if type(info) ~= "table" or info.isHeader then
+        return nil
+    end
+    local rank = lockNumber(info.rank) or 0
+    local maxRank = lockNumber(info.maxRank) or 0
+    if maxRank <= 0 and rank <= 0 then
+        return nil
+    end
+    local bonus = (lockNumber(info.modifier) or 0) + (lockNumber(info.tempPoints) or 0)
+    if maxRank <= 0 then
+        maxRank = rank
+    end
+    return rank + bonus, maxRank
+end
+
+local function readLockpicking()
+    local id = JustLevelGuides.LOCKPICKING_SKILL_ID
+    if C_SkillInfo and type(C_SkillInfo.GetSkillLineInfoByID) == "function" then
+        local ok, info = pcall(C_SkillInfo.GetSkillLineInfoByID, id)
+        if ok then
+            local rank, maxRank = lockSkillFromInfo(info)
+            if rank then
+                return rank, maxRank
+            end
+        end
+    end
+    local countFn = (C_SkillInfo and C_SkillInfo.GetNumSkillLines) or GetNumSkillLines
+    local infoFn = C_SkillInfo and C_SkillInfo.GetSkillLineInfo
+    if type(countFn) == "function" and type(infoFn) == "function" then
+        local okCount, count = pcall(countFn)
+        count = okCount and lockNumber(count) or nil
+        if count and count > 0 then
+            for i = 1, count do
+                local ok, info = pcall(infoFn, i)
+                if ok and type(info) == "table" and not info.isHeader then
+                    local skillId = lockNumber(info.skillID)
+                    if skillId == id or info.name == "Lockpicking" then
+                        local rank, maxRank = lockSkillFromInfo(info)
+                        if rank then
+                            return rank, maxRank
+                        end
+                    end
+                end
+            end
+        end
+    end
+    if type(GetNumSkillLines) == "function" and type(GetSkillLineInfo) == "function" then
+        local okCount, count = pcall(GetNumSkillLines)
+        count = okCount and lockNumber(count) or nil
+        if count and count > 0 then
+            for i = 1, count do
+                local ok, name, isHeader, _, rank, tempPoints, modifier, maxRank = pcall(GetSkillLineInfo, i)
+                if ok and not isHeader and name == "Lockpicking" then
+                    local skill, cap = lockSkillFromInfo({
+                        rank = rank,
+                        tempPoints = tempPoints,
+                        modifier = modifier,
+                        maxRank = maxRank,
+                    })
+                    if skill then
+                        return skill, cap
+                    end
+                end
+            end
+        end
+    end
+    return nil
+end
+
 function JustLevelGuides.Player()
     local class, race, faction
     if UnitClass then
@@ -1656,13 +1745,19 @@ function JustLevelGuides.Player()
     end
     local player = { class = class, race = race, faction = faction }
     if JustLevelProfessions and JustLevelProfessions.Scan and JustLevelProfessions.Index then
-        if GetNumSkillLines or GetProfessions then
+        if GetNumSkillLines or GetProfessions or (C_SkillInfo and C_SkillInfo.GetNumSkillLines) then
             player.professions = JustLevelProfessions.Index(JustLevelProfessions.Scan())
-            local lock = player.professions and player.professions.Lockpicking
-            if type(lock) == "table" then
-                player.lockpicking = tonumber(lock.rank) or 0
-                player.lockpickingMax = tonumber(lock.maxRank) or 0
-            end
+        end
+    end
+    local rank, maxRank = readLockpicking()
+    if rank then
+        player.lockpicking = rank
+        player.lockpickingMax = maxRank
+    else
+        local lock = player.professions and player.professions.Lockpicking
+        if type(lock) == "table" then
+            player.lockpicking = lockNumber(lock.rank) or 0
+            player.lockpickingMax = lockNumber(lock.maxRank) or 0
         end
     end
     return player

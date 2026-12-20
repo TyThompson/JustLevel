@@ -7,6 +7,14 @@ JustLevel uses dotted TOC versions (`major.regular.minor`) and ships CurseForge 
 
 ## [Unreleased]
 
+## [1.1.94] - 2026-12-20
+
+headline: Lockpicking guide follows the rogue's skill
+
+### Fixed
+
+- The Lockpicking guide reads this rogue's Lockpicking skill. A skill of 96 suggests the Waterlogged Footlockers for that band, and the trainer step leaves once Pick Lock is learned.
+
 ## [1.1.93] - 2026-12-20
 
 headline: Rogues get a Lockpicking guide

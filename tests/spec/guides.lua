@@ -533,4 +533,48 @@ do
             class = "ROGUE", race = "Human", faction = "Alliance", lockpicking = 300,
         }, { [2300] = true, [2281] = true, [2282] = true }))
     check("slash finds lockpicking", JustLevelGuides.Find("lockpicking").id == "lockpicking")
+
+    local previousSkill = C_SkillInfo
+    local previousClass = UnitClass
+    local previousRace = UnitRace
+    local previousFaction = UnitFactionGroup
+    C_SkillInfo = {
+        GetSkillLineInfoByID = function(id)
+            if id == JustLevelGuides.LOCKPICKING_SKILL_ID then
+                return { skillID = id, name = "Lockpicking", rank = 96, maxRank = 100, modifier = 0, tempPoints = 0 }
+            end
+        end,
+    }
+    UnitClass = function()
+        return "Rogue", "ROGUE"
+    end
+    UnitRace = function()
+        return "Human", "Human"
+    end
+    UnitFactionGroup = function()
+        return "Alliance"
+    end
+    local live = JustLevelGuides.Player()
+    check("a rogue's Lockpicking skill is read from the skill line",
+        live.lockpicking == 96 and live.lockpickingMax == 100)
+    local liveSteps = JustLevelGuides.ClassChain("lockpicking", live, {
+        [-63301] = true, [2300] = true, [2281] = true, [2282] = true,
+    }, {}, {})
+    check("skill 96 goes to Lake Everstill and leaves the trainer and starter locks",
+        liveSteps[1] and liveSteps[1].questId == -63311 and liveSteps[1].map == 1433
+        and not hasQuest(liveSteps, -63301) and not hasQuest(liveSteps, -63310)
+        and not hasQuest(liveSteps, -63312))
+    C_SkillInfo = {
+        GetSkillLineInfoByID = function(id)
+            if id == JustLevelGuides.LOCKPICKING_SKILL_ID then
+                return { skillID = id, name = "Lockpicking", rank = 91, maxRank = 100, modifier = 5, tempPoints = 0 }
+            end
+        end,
+    }
+    local boosted = JustLevelGuides.Player()
+    check("Lockpicking bonuses count toward the skill the locks use", boosted.lockpicking == 96)
+    C_SkillInfo = previousSkill
+    UnitClass = previousClass
+    UnitRace = previousRace
+    UnitFactionGroup = previousFaction
 end
