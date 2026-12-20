@@ -106,6 +106,7 @@ function checkTravel()
                 ["Aspect of the Cheetah"] = 5118,
                 ["Travel Form"] = 783,
                 ["Ghost Wolf"] = 2645,
+                ["Cat Form"] = 768,
                 ["Apprentice Riding"] = 33388,
                 ["Journeyman Riding"] = 33391,
             }
@@ -146,6 +147,14 @@ function checkTravel()
     knownSpells[783] = true
     check("a standing druid with Travel Form uses that speed",
         JustLevelTravel.RunSpeed() == JustLevelTravel.FORM_YARDS_PER_SECOND)
+    UnitLevel = function()
+        return 39
+    end
+    check("a level 39 druid dump reads Travel Form",
+        JustLevelTravel.SpeedLine() == "Speed: 140% Travel Form")
+    UnitLevel = function()
+        return 25
+    end
     knownSpells[783] = nil
     check("a druid without Travel Form keeps the run rate", JustLevelTravel.RunSpeed() == 7)
     UnitClass = function()
@@ -185,6 +194,14 @@ function checkTravel()
     end
     check("riding 150 prices a level 60 mount",
         JustLevelTravel.RunSpeed() == JustLevelTravel.EPIC_MOUNT_YARDS_PER_SECOND)
+    UnitLevel = function()
+        return 60
+    end
+    check("a level 60 epic mount dump reads Mount",
+        JustLevelTravel.SpeedLine() == "Speed: 200% Mount")
+    UnitLevel = function()
+        return 40
+    end
     local mountedWalk = JustLevelTravel.Seconds(stormwind, westfall, { faction = "Alliance" })
     check("a standing mounted character is priced at the mount speed",
         mountedWalk and walked and mountedWalk < walked - 1)
@@ -307,6 +324,57 @@ function checkTravel()
     end
     check("Pursuit of Justice rank still reads from GetTalentInfo when the trait tree is missing",
         JustLevelTravel.RunSpeed() == JustLevelTravel.PURSUIT_RANK1_YARDS_PER_SECOND)
+    UnitClass = function()
+        return "Druid", "DRUID", 11
+    end
+    UnitLevel = function()
+        return 25
+    end
+    C_SkillInfo = nil
+    local feralRank = 2
+    C_SpecializationInfo.GetTalentInfo = function(query)
+        if query and query.specializationIndex == 2 and query.talentIndex == 6 then
+            return { name = "Feral Swiftness", rank = feralRank }
+        end
+    end
+    check("a druid with Feral Swiftness but no Cat Form keeps the run rate",
+        JustLevelTravel.RunSpeed() == 7)
+    knownSpells[768] = true
+    feralRank = 0
+    check("Cat Form without Feral Swiftness keeps the run rate",
+        JustLevelTravel.RunSpeed() == 7)
+    feralRank = 1
+    check("Cat Form with Feral Swiftness rank 1 prices the 15 percent pace",
+        JustLevelTravel.RunSpeed() == JustLevelTravel.CAT_FORM_RANK1_YARDS_PER_SECOND)
+    check("a Cat Form dump names Feral Swiftness",
+        JustLevelTravel.SpeedLine() == "Speed: 115% Cat Form, Feral Swiftness")
+    feralRank = 2
+    check("Cat Form with Feral Swiftness rank 2 prices the 30 percent pace",
+        JustLevelTravel.RunSpeed() == JustLevelTravel.CAT_FORM_RANK2_YARDS_PER_SECOND)
+    knownSpells[783] = true
+    check("Travel Form stays faster than Cat Form with Feral Swiftness",
+        JustLevelTravel.RunSpeed() == JustLevelTravel.FORM_YARDS_PER_SECOND)
+    knownSpells[783] = nil
+    UnitLevel = function()
+        return 40
+    end
+    C_SkillInfo = {
+        GetSkillLineInfoByID = function(id)
+            if id == JustLevelTravel.RIDING_SKILL_ID then
+                return { name = "Riding", rank = 0 }
+            end
+        end,
+    }
+    check("a level 40 druid with Cat Form and no riding stays at run speed",
+        JustLevelTravel.RunSpeed() == 7)
+    C_SkillInfo.GetSkillLineInfoByID = function(id)
+        if id == JustLevelTravel.RIDING_SKILL_ID then
+            return { name = "Riding", rank = 75 }
+        end
+    end
+    check("a mounted druid keeps the mount speed over Cat Form",
+        JustLevelTravel.RunSpeed() == JustLevelTravel.MOUNT_YARDS_PER_SECOND)
+    knownSpells[768] = nil
     GetUnitSpeed = previousSpeed
     canaccessvalue = previousAccess
     UnitLevel = previousLevel
@@ -887,6 +955,9 @@ local function checkPublishYield()
         and travelText:find("Travel Form", 1, true) ~= nil
         and travelText:find("Ghost Wolf", 1, true) ~= nil
         and travelText:find("Pursuit of Justice", 1, true) ~= nil
+        and travelText:find("Cat Form", 1, true) ~= nil
+        and travelText:find("Feral Swiftness", 1, true) ~= nil
+        and travelText:find("function JustLevelTravel.SpeedLine()", 1, true) ~= nil
         and travelText:find("C_Traits.GetNodeInfo", 1, true) ~= nil
         and travelText:find("ranksPurchased", 1, true) ~= nil
         and travelText:find("C_ClassTalents.GetActiveConfigID", 1, true) ~= nil

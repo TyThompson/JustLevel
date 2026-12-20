@@ -29,6 +29,13 @@ JustLevelTravel.RIDING_MOUNT_60 = 150
 -- stays the faster price when riding skill allows one.
 JustLevelTravel.PURSUIT_RANK1_YARDS_PER_SECOND = 7.56
 JustLevelTravel.PURSUIT_RANK2_YARDS_PER_SECOND = 8.05
+-- Feral Swiftness rank 1 is +15% and rank 2 is +30%, and only in Cat Form.
+-- Forever's talent text says the same. Rank 2 matches Aspect of the Cheetah.
+JustLevelTravel.CAT_FORM_RANK1_YARDS_PER_SECOND = 8.05
+JustLevelTravel.CAT_FORM_RANK2_YARDS_PER_SECOND = 9.1
+-- Forever spell:768 is Cat Form. Travel Form stays the faster druid price
+-- once that spell is trained.
+JustLevelTravel.CAT_FORM_SPELL_ID = 768
 -- Same-map hops at most this long are a walk. A flight or a boat cannot beat
 -- them, and searching every ride was the town weave that never finished.
 JustLevelTravel.SHORT_HOP_SECONDS = 45
@@ -319,7 +326,7 @@ end
 
 -- Forever C_Spell.GetSpellInfo and GetSpellIDForSpellIdentifier accept a name.
 -- The fallback ids are the Forever spell records thott.bot still serves for
--- spell:5118, spell:783, spell:2645, spell:33388, and spell:33391.
+-- spell:5118, spell:783, spell:2645, spell:768, spell:33388, and spell:33391.
 local function spellIdNamed(name, fallbackId)
     if type(name) == "string" and C_Spell then
         if type(C_Spell.GetSpellIDForSpellIdentifier) == "function" then
@@ -523,9 +530,9 @@ local function nodeTalentName(configId, node)
     return spellNameOf(definition.spellID)
 end
 
-local function pursuitRankOnTree(treeId, configId)
+local function talentRankOnTree(treeId, configId, talentName)
     treeId = readableNumber(treeId)
-    if not treeId or not (C_Traits and C_Traits.GetTreeNodes and C_Traits.GetNodeInfo) then
+    if not treeId or type(talentName) ~= "string" or not (C_Traits and C_Traits.GetTreeNodes and C_Traits.GetNodeInfo) then
         return 0
     end
     configId = readableNumber(configId)
@@ -545,7 +552,7 @@ local function pursuitRankOnTree(treeId, configId)
         local nodeId = readableNumber(nodes[i])
         if nodeId then
             local okNode, node = pcall(C_Traits.GetNodeInfo, configId, nodeId)
-            if okNode and nodeTalentName(configId, node) == "Pursuit of Justice" then
+            if okNode and nodeTalentName(configId, node) == talentName then
                 local rank = nodeRank(node)
                 if rank > best then
                     best = rank
@@ -556,8 +563,8 @@ local function pursuitRankOnTree(treeId, configId)
     return best
 end
 
-local function pursuitRankFromTalents()
-    if not (C_SpecializationInfo and type(C_SpecializationInfo.GetTalentInfo) == "function") then
+local function talentRankFromTalents(talentName)
+    if type(talentName) ~= "string" or not (C_SpecializationInfo and type(C_SpecializationInfo.GetTalentInfo) == "function") then
         return 0
     end
     local group
@@ -574,7 +581,7 @@ local function pursuitRankFromTalents()
                 groupIndex = group,
             }
             local ok, info = pcall(C_SpecializationInfo.GetTalentInfo, query)
-            if ok and type(info) == "table" and info.name == "Pursuit of Justice" then
+            if ok and type(info) == "table" and info.name == talentName then
                 local rank = readableNumber(info.rank) or 0
                 if rank > best then
                     best = rank
@@ -592,7 +599,7 @@ local function pursuitRankFromTalents()
                     groupIndex = group,
                 }
                 local ok, info = pcall(C_SpecializationInfo.GetTalentInfo, query)
-                if ok and type(info) == "table" and info.name == "Pursuit of Justice" then
+                if ok and type(info) == "table" and info.name == talentName then
                     local rank = readableNumber(info.rank) or 0
                     if rank > best then
                         best = rank
@@ -606,7 +613,7 @@ end
 
 -- The active class talent config lists the trees the player is using.
 -- TraitConfigType.CamelotCombat is Forever's class talent config.
-local function pursuitRankFromActiveConfig()
+local function talentRankFromActiveConfig(talentName)
     if not (C_ClassTalents and type(C_ClassTalents.GetActiveConfigID) == "function"
         and C_Traits and type(C_Traits.GetConfigInfo) == "function") then
         return 0
@@ -622,7 +629,7 @@ local function pursuitRankFromActiveConfig()
     end
     local best = 0
     for i = 1, #info.treeIDs do
-        local rank = pursuitRankOnTree(info.treeIDs[i], configId)
+        local rank = talentRankOnTree(info.treeIDs[i], configId, talentName)
         if rank > best then
             best = rank
         end
@@ -630,8 +637,9 @@ local function pursuitRankFromActiveConfig()
     return best
 end
 
-local function pursuitRank()
-    local best = pursuitRankFromActiveConfig()
+-- Same trait-tree then GetTalentInfo path Pursuit of Justice already uses.
+local function talentRank(talentName)
+    local best = talentRankFromActiveConfig(talentName)
     if best > 0 then
         return best
     end
@@ -651,7 +659,7 @@ local function pursuitRank()
             specId = okSpec and readableNumber(specId) or nil
             if specId and specId > 0 then
                 local okTree, treeId = pcall(C_ClassTalents.GetTraitTreeForSpec, specId)
-                local rank = okTree and pursuitRankOnTree(treeId) or 0
+                local rank = okTree and talentRankOnTree(treeId, nil, talentName) or 0
                 if rank > best then
                     best = rank
                 end
@@ -661,7 +669,11 @@ local function pursuitRank()
     if best > 0 then
         return best
     end
-    return pursuitRankFromTalents()
+    return talentRankFromTalents(talentName)
+end
+
+local function pursuitRank()
+    return talentRank("Pursuit of Justice")
 end
 
 local function pursuitSpeed(className)
@@ -678,32 +690,102 @@ local function pursuitSpeed(className)
     return nil
 end
 
--- Maximum ground speed. Live GetUnitSpeed is the current pace, which is 0
--- while the character stands still, so the score does not read it.
-function JustLevelTravel.RunSpeed()
+-- Cat Form is trained the same way Travel Form is. Feral Swiftness ranks
+-- come from the same talent read as Pursuit of Justice. The bonus is Cat
+-- Form only, so a trained Cat Form is enough to reach it; standing still
+-- does not drop the walk price back to the run rate.
+local function catFormSpeed(className)
+    if className ~= "DRUID" then
+        return nil
+    end
+    if not spellKnown("Cat Form", JustLevelTravel.CAT_FORM_SPELL_ID or 768) then
+        return nil
+    end
+    local rank = talentRank("Feral Swiftness")
+    if rank >= 2 then
+        return JustLevelTravel.CAT_FORM_RANK2_YARDS_PER_SECOND
+    end
+    if rank >= 1 then
+        return JustLevelTravel.CAT_FORM_RANK1_YARDS_PER_SECOND
+    end
+    return nil
+end
+
+local function classRunModifier(className)
+    if className == "HUNTER" then
+        return "Aspect of the Cheetah"
+    end
+    if className == "DRUID" then
+        return "Travel Form"
+    end
+    if className == "SHAMAN" then
+        return "Ghost Wolf"
+    end
+    return nil
+end
+
+local function considerSpeed(best, bestMod, yards, modifier)
+    if type(yards) == "number" and yards > best then
+        return yards, modifier
+    end
+    return best, bestMod
+end
+
+-- Fastest ground speed and the modifier that produces it.
+-- Live GetUnitSpeed is the current pace, which is 0 while the character
+-- stands still, so the score does not read it.
+function JustLevelTravel.ReachableSpeed()
     local fallback = runFallback()
+    local best = fallback
+    local modifier = nil
     local level = playerLevel()
     local className = playerClassFile()
     if type(level) ~= "number" or level >= 40 then
         local mounted = mountSpeed(ridingRank())
         if mounted then
-            return mounted
+            best, modifier = considerSpeed(best, modifier, mounted, "Mount")
         end
     end
     -- Pursuit of Justice is a talent, so a paladin can have it past level 39.
     -- It does not stack with a mount, and a mount is already the faster price.
     local pursuit = pursuitSpeed(className)
     if pursuit then
-        return pursuit
+        best, modifier = considerSpeed(best, modifier, pursuit, "Pursuit of Justice")
     end
     if type(level) == "number" and level >= 40 then
-        return fallback
+        return best, modifier
     end
     local faster = classRunSpeed(className)
     if faster then
-        return faster
+        best, modifier = considerSpeed(best, modifier, faster, classRunModifier(className))
     end
-    return fallback
+    local cat = catFormSpeed(className)
+    if cat then
+        best, modifier = considerSpeed(best, modifier, cat, "Cat Form, Feral Swiftness")
+    end
+    return best, modifier
+end
+
+function JustLevelTravel.RunSpeed()
+    local yards = JustLevelTravel.ReachableSpeed()
+    return yards
+end
+
+-- Paper-doll percent of the 7 yard run, plus the modifier that reaches it.
+-- A level 60 epic mount reads "Speed: 200% Mount". A level 39 druid with
+-- Travel Form reads "Speed: 140% Travel Form".
+function JustLevelTravel.SpeedLine()
+    local yards, modifier = JustLevelTravel.ReachableSpeed()
+    local base = tonumber(JustLevelTravel.RUN_YARDS_PER_SECOND) or 7
+    if base <= 0 then
+        base = 7
+    end
+    yards = tonumber(yards) or base
+    local percent = math.floor((yards / base) * 100 + 0.5)
+    if type(modifier) == "string" and modifier ~= "" then
+        return "Speed: " .. tostring(percent) .. "% " .. modifier
+    end
+    return "Speed: " .. tostring(percent) .. "%"
 end
 
 local function usableNodes(faction, class, known)

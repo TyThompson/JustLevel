@@ -4032,6 +4032,24 @@ function JustLevelFilter.DebugVersionLine(version)
     return "Version: " .. version
 end
 
+-- One Speed line for debug dumps. Prefer a caller-supplied line so tests
+-- can pin the dump; otherwise read the live maximum the walk price uses.
+function JustLevelFilter.DebugSpeedLine(speed)
+    if type(speed) == "string" then
+        speed = speed:match("^%s*(.-)%s*$")
+        if speed ~= "" then
+            return speed
+        end
+    end
+    if JustLevelTravel and type(JustLevelTravel.SpeedLine) == "function" then
+        local ok, line = pcall(JustLevelTravel.SpeedLine)
+        if ok and type(line) == "string" and line ~= "" then
+            return line
+        end
+    end
+    return nil
+end
+
 -- Hot-helper counters for one RecalcChat slice. Hung on the filter table so
 -- JustLevelData stays under Lua 5.1's 200 locals. Begin only while debug is
 -- on for the dump line; sliceLoad always counts so checking pickups can yield
@@ -4305,6 +4323,10 @@ function JustLevelFilter.DebugReport(info)
     end
     if type(info.playerLevel) == "number" then
         lines[#lines + 1] = "Level: " .. tostring(info.playerLevel)
+    end
+    local speedLine = JustLevelFilter.DebugSpeedLine(info.speed)
+    if speedLine then
+        lines[#lines + 1] = speedLine
     end
     if type(info.steps) == "number" then
         lines[#lines + 1] = "Steps: " .. tostring(info.steps)
@@ -4651,6 +4673,7 @@ function JustLevelFilter.TraceSampleOf(info)
         beamWidth = info.beamWidth,
         bestCost = info.bestCost,
         playerLevel = info.playerLevel,
+        speed = JustLevelFilter.DebugSpeedLine(info.speed),
         steps = info.steps,
         holds = info.holds,
         routeStrategy = info.routeStrategyLabel or info.routeStrategy,
@@ -4735,6 +4758,9 @@ local function traceSampleLines(sample, index)
     if type(sample.work) == "string" and sample.work ~= "" then
         lines[#lines + 1] = sample.work
     end
+    if type(sample.speed) == "string" and sample.speed ~= "" then
+        lines[#lines + 1] = sample.speed
+    end
     lines[#lines + 1] = "Route: " .. plain(sample.route)
     if sample.routeStrategy ~= nil and sample.routeStrategy ~= "" then
         lines[#lines + 1] = "Route strategy: " .. plain(sample.routeStrategy)
@@ -4812,11 +4838,15 @@ function JustLevelFilter.TraceReport(session, meta)
     local lines = {
         "JustLevel trace",
         JustLevelFilter.DebugVersionLine(version),
-        "File: WTF/Account/<Account>/SavedVariables/JustLevelTrace.lua (JustLevelTrace companion; not JustLevel.lua settings)",
-        string.format("Frame budget: %.1f ms", budget),
-        "Samples: " .. tostring(tonumber(session.sampleCount) or 0),
-        "Over budget: " .. tostring(tonumber(session.overrunCount) or 0),
     }
+    local speedLine = JustLevelFilter.DebugSpeedLine(meta.speed)
+    if speedLine then
+        lines[#lines + 1] = speedLine
+    end
+    lines[#lines + 1] = "File: WTF/Account/<Account>/SavedVariables/JustLevelTrace.lua (JustLevelTrace companion; not JustLevel.lua settings)"
+    lines[#lines + 1] = string.format("Frame budget: %.1f ms", budget)
+    lines[#lines + 1] = "Samples: " .. tostring(tonumber(session.sampleCount) or 0)
+    lines[#lines + 1] = "Over budget: " .. tostring(tonumber(session.overrunCount) or 0)
     if JustLevelFilter.Fitness and JustLevelFilter.Fitness.DumpLines then
         local fitnessLines = JustLevelFilter.Fitness.DumpLines(session)
         for i = 1, #fitnessLines do
@@ -5247,19 +5277,23 @@ function JustLevelFilter.RouteDebugReport(info)
         "Faction: " .. plain(info.faction),
         "Class: " .. plain(info.class),
         "Race: " .. plain(info.race),
-        "Player map: " .. plain(info.map),
-        "Continent: " .. plain(info.continent),
-        "World: " .. plain(info.world),
-        "Route: " .. plain(info.route),
-        "Route strategy: " .. plain(
-            info.routeStrategyLabel
-                or (JustLevelFilter.RouteStrategyLabel and JustLevelFilter.RouteStrategyLabel(info.routeStrategy))
-                or info.routeStrategy
-        ),
-        "Score far: " .. plain(info.scoreFar),
-        "Context tax yards: " .. plain(info.contextSwitchYards),
-        "Pathing: " .. plain(info.pathing),
     }
+    local speedLine = JustLevelFilter.DebugSpeedLine(info.speed)
+    if speedLine then
+        lines[#lines + 1] = speedLine
+    end
+    lines[#lines + 1] = "Player map: " .. plain(info.map)
+    lines[#lines + 1] = "Continent: " .. plain(info.continent)
+    lines[#lines + 1] = "World: " .. plain(info.world)
+    lines[#lines + 1] = "Route: " .. plain(info.route)
+    lines[#lines + 1] = "Route strategy: " .. plain(
+        info.routeStrategyLabel
+            or (JustLevelFilter.RouteStrategyLabel and JustLevelFilter.RouteStrategyLabel(info.routeStrategy))
+            or info.routeStrategy
+    )
+    lines[#lines + 1] = "Score far: " .. plain(info.scoreFar)
+    lines[#lines + 1] = "Context tax yards: " .. plain(info.contextSwitchYards)
+    lines[#lines + 1] = "Pathing: " .. plain(info.pathing)
     local filters = JustLevelFilter.RouteDebugFilterLines(info)
     for i = 1, #filters do
         lines[#lines + 1] = filters[i]

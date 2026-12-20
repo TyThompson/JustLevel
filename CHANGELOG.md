@@ -7,6 +7,18 @@ JustLevel uses dotted TOC versions (`major.regular.minor`) and ships CurseForge 
 
 ## [Unreleased]
 
+## [1.1.77] - 2026-12-20
+
+headline: Debug dumps show max walk speed
+
+### Added
+
+- Recalculation, route, and Trace debug dumps list the player's maximum reachable ground speed as a paper-doll percent and the modifier that produces it. A level 60 character with Riding 150 reads `Speed: 200% Mount`. A level 39 druid with Travel Form reads `Speed: 140% Travel Form`. Each dump still starts with the TOC version.
+
+### Changed
+
+- Walk prices include Cat Form with Feral Swiftness through level 39. Rank 1 prices 8.05 yards per second and rank 2 prices 9.1, and only when Cat Form is trained. Travel Form stays the faster druid price once it is trained. A level 40 druid with a form but no riding stays at run speed.
+
 ## [1.1.76] - 2026-12-20
 
 headline: Quest drop chances show without Questie

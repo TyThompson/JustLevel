@@ -11,6 +11,22 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "Debug dumps list the player's maximum reachable speed as a percent and the modifier that produces it, such as Mount or Travel Form. Each dump still includes the TOC version.",
+                ["type"] = "added",
+            },
+            {
+                ["text"] = "Walk prices include Cat Form with Feral Swiftness through level 39, at 15 percent for rank 1 and 30 percent for rank 2. Travel Form stays the faster druid price once it is trained.",
+                ["type"] = "changed",
+            },
+        },
+        ["date"] = "2026-12-20",
+        ["headline"] = "Debug dumps show max walk speed",
+        ["id"] = 1001077,
+        ["version"] = "1.1.77",
+    },
+    {
+        ["changes"] = {
+            {
                 ["text"] = "Without Questie, mob and item tooltips show quest drop chances from QuestieDB. A known rate uses Questie's grey percent. A loaded Questie keeps its own lines.",
                 ["type"] = "added",
             },
