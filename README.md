@@ -87,6 +87,13 @@ Holds toys, quest chains for bags of 14 slots or more, and the Eluvi'tor Dawn Wa
 - Molten Core is Attunement to the Core.
 - `/jl onyxia` and `/jl mc` open them.
 
+### Reputations
+
+- Reputation chains: Guardians of Hyjal, Brotherhood of the Horse, Timbermaw Hold, Shen'dralar, Magram Clan, Gelkis Clan, and Nightclaw Druids.
+- Each guide picks up and finishes the open quests, then lists the turn-ins. Repeatable hand-ins wait until the unique quests that are open now are done.
+- Brotherhood of the Horse is Alliance only. Magram and Gelkis spend the other clan's standing.
+- `/jl timbermaw` and `/jl nightclaw` open those chains.
+
 ### Professions
 
 - Lists each profession this character has, by name, with the current skill under it.
@@ -103,7 +110,7 @@ Holds toys, quest chains for bags of 14 slots or more, and the Eluvi'tor Dawn Wa
 ### Completed
 
 - Lists a chain once its quests are turned in, and a profession once its skill cap is 300.
-- That guide leaves Extra, its class, Keys, Attunements, or Professions.
+- That guide leaves Extra, its class, Keys, Attunements, Reputations, or Professions.
 - Every guide card names its section on the right, so a finished guide still shows where it came from.
 
 ## Options and filters

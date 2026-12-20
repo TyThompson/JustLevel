@@ -7,6 +7,14 @@ JustLevel uses dotted TOC versions (`major.regular.minor`) and ships CurseForge 
 
 ## [Unreleased]
 
+## [1.1.87] - 2026-12-20
+
+headline: Reputation guides for seven Forever factions
+
+### Added
+
+- The guide list has a Reputations folder after Attunements. It holds Guardians of Hyjal, Brotherhood of the Horse, Timbermaw Hold, Shen'dralar, Magram Clan, Gelkis Clan, and Nightclaw Druids. Each card walks the quests that earn that standing: open quests are picked up and finished before the turn-ins, and a repeatable hand-in waits until the unique quests that are open now are done.
+
 ## [1.1.86] - 2026-12-20
 
 headline: Targets Items rows use the quest item
