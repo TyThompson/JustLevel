@@ -15,7 +15,7 @@
 ## Category-zhCN: 任务
 ## Category-zhTW: 任務
 ## Author: Ty
-## Version: 1.1.92
+## Version: 1.1.93
 # Last commit time (POSIX seconds). The packager fills this in; settings shows the date.
 ## X-JustLevel-Updated: @project-timestamp@
 ## IconTexture: Interface\AddOns\JustLevel\JustLevel
@@ -81,6 +81,7 @@ Attunements/Onyxia.lua
 Attunements/MoltenCore.lua
 Attunements/Naxxramas.lua
 Extra/Eluvitor.lua
+Extra/Lockpicking.lua
 JustLevelKeys.lua
 Keys/WorkshopKey.lua
 Keys/Celebras.lua

@@ -1658,6 +1658,11 @@ function JustLevelGuides.Player()
     if JustLevelProfessions and JustLevelProfessions.Scan and JustLevelProfessions.Index then
         if GetNumSkillLines or GetProfessions then
             player.professions = JustLevelProfessions.Index(JustLevelProfessions.Scan())
+            local lock = player.professions and player.professions.Lockpicking
+            if type(lock) == "table" then
+                player.lockpicking = tonumber(lock.rank) or 0
+                player.lockpickingMax = tonumber(lock.maxRank) or 0
+            end
         end
     end
     return player
@@ -1837,8 +1842,36 @@ end
 
 -- A reputation quest this character can still walk. Other classes, the other
 -- faction, and a profession the character does not have stay off the list.
+local function raceListed(races, race)
+    if race == "Undead" then
+        race = "Scourge"
+    end
+    for i = 1, #races do
+        if races[i] == race or (races[i] == "Scourge" and race == "Undead") then
+            return true
+        end
+    end
+    return false
+end
+
 local function questOpen(quest, player)
     if quest.faction and player.faction and quest.faction ~= player.faction then
+        return false
+    end
+    if quest.races and player.race and not raceListed(quest.races, player.race) then
+        return false
+    end
+    -- Lockpicking bands. An unknown skill leaves every band listed.
+    local skill = player.lockpicking
+    if type(skill) == "number" then
+        if quest.needSkill and skill < quest.needSkill then
+            return false
+        end
+        if quest.skillBelow and skill >= quest.skillBelow then
+            return false
+        end
+    end
+    if quest.needLearned and type(player.lockpickingMax) == "number" and player.lockpickingMax > 0 then
         return false
     end
     local class = player.class
@@ -1989,8 +2022,17 @@ function JustLevelGuides.ClassChain(id, player, done, logged, ready)
     for q = 1, #guide.quests do
         local quest = guide.quests[q]
         local ids = chainIds(quest)
-        if questOpen(quest, player) and not flagged(done, ids) and not JustLevelGuides.QuestItemDone(quest)
-            and (not guide.reputation or afterReady(guide, quest, done, logged)) then
+        local closed = false
+        if type(quest.closedBy) == "table" then
+            for c = 1, #quest.closedBy do
+                if done[quest.closedBy[c]] then
+                    closed = true
+                    break
+                end
+            end
+        end
+        if not closed and questOpen(quest, player) and not flagged(done, ids) and not JustLevelGuides.QuestItemDone(quest)
+            and ((not guide.reputation and not guide.lockpick) or afterReady(guide, quest, done, logged)) then
             open[#open + 1] = quest
             -- Standing-gated and drop-started quests stay listed, but they do
             -- not hold the repeatable turn-ins the player can do now.
@@ -2120,7 +2162,7 @@ function JustLevelGuides.NextClass(player, done)
     local best
     for i = 1, #rows do
         local guide = rows[i].guide
-        if guide and guide.class and guide.quests and not JustLevelGuides.IsFinished(guide, player, done) then
+        if guide and guide.class and guide.quests and not guide.lockpick and not JustLevelGuides.IsFinished(guide, player, done) then
             if not best or guide.level < best.level then
                 best = guide
             end
@@ -2288,6 +2330,12 @@ function JustLevelGuides.IsFinished(guide, player, done)
         if JustLevelGuides.SpellFinished(guide) then
             return true
         end
+        if guide.lockpick then
+            local skill = type(player) == "table" and tonumber(player.lockpicking)
+            if not skill or skill < 300 then
+                return false
+            end
+        end
         local ids = {}
         for q = 1, #guide.quests do
             local group = chainIds(guide.quests[q])
@@ -2306,6 +2354,10 @@ function JustLevelGuides.IsFinished(guide, player, done)
             local quest = guide.quests[q]
             if quest.faction and player and player.faction and quest.faction ~= player.faction then
                 -- Other faction's step does not block finish.
+            elseif quest.races and player and player.race and not raceListed(quest.races, player.race) then
+                -- Another race's breadcrumb does not block finish.
+            elseif quest.needSkill or quest.skillBelow or quest.needLearned then
+                -- A lockpicking band stays open until the skill reaches 300.
             elseif quest.repeatable then
                 -- A repeatable turn-in stays available after the unique quests.
             elseif guide.reputation and player and not questOpen(quest, player) then

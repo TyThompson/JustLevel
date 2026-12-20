@@ -7,6 +7,14 @@ JustLevel uses dotted TOC versions (`major.regular.minor`) and ships CurseForge 
 
 ## [Unreleased]
 
+## [1.1.93] - 2026-12-20
+
+headline: Rogues get a Lockpicking guide
+
+### Added
+
+- Rogues have a Lockpicking guide. No Forever quest teaches Pick Lock; the guide starts at the class trainer, then walks the level 16 lockpicking class quest for that faction, then the practice locks for each skill band through 300.
+
 ## [1.1.92] - 2026-12-20
 
 headline: Uldaman starts with Badlands Reagent Run
