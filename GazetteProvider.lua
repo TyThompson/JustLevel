@@ -11,6 +11,18 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "A finished ride drops off the guide after landing. Remaining rides list in order. A Horde player in Undercity heading to Stonetalon sees Zeppelin to Orgrimmar, then Fly to Sun Rock Retreat.",
+                ["type"] = "fixed",
+            },
+        },
+        ["date"] = "2026-12-19",
+        ["headline"] = "Guide rides drop after landing and list every remaining hop",
+        ["id"] = 1001066,
+        ["version"] = "1.1.66",
+    },
+    {
+        ["changes"] = {
+            {
                 ["text"] = "Boat and zeppelin guide cards paint teal, the same way the fly hop card paints gold on navy. Fly card colors stay as they were.",
                 ["type"] = "changed",
             },

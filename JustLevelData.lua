@@ -334,7 +334,15 @@ local function worldPoint(map, x, y)
 end
 
 local function playerOrigin()
-    return JustLevelFilter.PlayerSpot()
+    local spot = JustLevelFilter.PlayerSpot()
+    -- The stable pin waits for a few matching reads. After a taxi the live
+    -- map is already the landing zone while that pin can still be the roost
+    -- the player left. Score the ride from the live map in that case.
+    local live = JustLevelFilter.LivePlayerSpot and JustLevelFilter.LivePlayerSpot()
+    if type(live) == "table" and live.map and type(spot) == "table" and spot.map and live.map ~= spot.map then
+        return live
+    end
+    return spot
 end
 
 -- Same map, in the yards a zone is about across. Used when world coordinates
@@ -5423,6 +5431,9 @@ function JustLevelData.WithTravelRide(steps, origin, ctx)
             hold = false,
             ride = true,
             workSeconds = 20,
+            arriveMap = ride.arrive and ride.arrive.map or nil,
+            arriveX = ride.arrive and ride.arrive.x or nil,
+            arriveY = ride.arrive and ride.arrive.y or nil,
         }
         if type(depart.who) == "string" and depart.who ~= "" then
             step.targets = { { name = depart.who } }
@@ -5434,10 +5445,21 @@ function JustLevelData.WithTravelRide(steps, origin, ctx)
     if type(steps) ~= "table" or not steps[1] then
         return steps
     end
+    -- A cached list can still start with a ride the player already finished.
+    -- Drop those leading ride rows and score the trip again from here.
     if steps[1].ride then
-        return steps
+        local rest = {}
+        for i = 1, #steps do
+            if not (type(steps[i]) == "table" and steps[i].ride) then
+                rest[#rest + 1] = steps[i]
+            end
+        end
+        steps = rest
+        if not steps[1] then
+            return steps
+        end
     end
-    if not (JustLevelTravel and JustLevelTravel.SuggestRide) then
+    if not (JustLevelTravel and (JustLevelTravel.SuggestRides or JustLevelTravel.SuggestRide)) then
         return steps
     end
     origin = origin or playerOrigin()
@@ -5465,12 +5487,26 @@ function JustLevelData.WithTravelRide(steps, origin, ctx)
     if ctx.known == nil and JustLevelFlights and JustLevelFlights.Saved then
         ctx.known = JustLevelFlights.Saved()
     end
-    local ride = JustLevelTravel.SuggestRide(origin, dest, ctx)
-    local hop = rideStepFrom(ride)
-    if not hop then
+    local rides
+    if JustLevelTravel.SuggestRides then
+        rides = JustLevelTravel.SuggestRides(origin, dest, ctx)
+    else
+        local one = JustLevelTravel.SuggestRide(origin, dest, ctx)
+        rides = one and { one } or nil
+    end
+    if type(rides) ~= "table" or not rides[1] then
         return steps
     end
-    local out = { hop }
+    local out = {}
+    for i = 1, #rides do
+        local hop = rideStepFrom(rides[i])
+        if hop then
+            out[#out + 1] = hop
+        end
+    end
+    if not out[1] then
+        return steps
+    end
     for i = 1, #steps do
         out[#out + 1] = steps[i]
     end

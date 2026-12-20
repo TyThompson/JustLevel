@@ -7,6 +7,16 @@ JustLevel uses dotted TOC versions (`major.regular.minor`) and ships CurseForge 
 
 ## [Unreleased]
 
+## [1.1.66] - 2026-12-19
+
+headline: Guide rides drop after landing and list every remaining hop
+
+### Fixed
+
+- A finished ride no longer stays on the guide after landing. Arriving in Undercity drops Fly to Undercity.
+- A trip that needs more than one ride lists each remaining flight, boat, or zeppelin in order, named by where that ride lands.
+- A Horde player in Undercity heading to Stonetalon sees Zeppelin to Orgrimmar, then Fly to Sun Rock Retreat.
+
 ## [1.1.64] - 2026-12-19
 
 headline: Boat and zeppelin cards use their own color
@@ -128,7 +138,8 @@ headline: Patch notes in Addon Gazette
 
 - Silithid Mound Egg Hunt rows no longer leave the Targets pane empty when Digging Claw is the only usable item.
 
-[unreleased]: https://github.com/TyThompson/JustLevel/compare/1-1-64-release...HEAD
+[unreleased]: https://github.com/TyThompson/JustLevel/compare/1-1-66-release...HEAD
+[1.1.66]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-66-release
 [1.1.64]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-64-release
 [1.1.63]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-63-release
 [1.1.62]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-62-release
