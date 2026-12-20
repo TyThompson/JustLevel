@@ -527,6 +527,44 @@ do
     }))
 end
 
+do
+    local whitemane = {
+        questId = 1053,
+        kind = "kill",
+        detail = "0/1 High Inquisitor Whitemane slain",
+        insideDungeon = true,
+        targets = { { npcId = 3977, name = "High Inquisitor Whitemane" } },
+        workSeconds = 60,
+    }
+    local mograine = {
+        questId = 1053,
+        kind = "kill",
+        detail = "0/1 Scarlet Commander Mograine slain",
+        insideDungeon = true,
+        targets = { { npcId = 3976, name = "Scarlet Commander Mograine" } },
+        workSeconds = 60,
+    }
+    local herod = {
+        questId = 1053,
+        kind = "kill",
+        detail = "0/1 Herod slain",
+        insideDungeon = true,
+        targets = { { npcId = 3975, name = "Herod" } },
+    }
+    local merged = JustLevelFilter.MergeNearbyKills({ whitemane, mograine, herod })
+    local names = {}
+    for i = 1, #(merged[1] and merged[1].targets or {}) do
+        names[merged[1].targets[i].name] = true
+    end
+    check("pinless cathedral bosses still share one kill stop", #merged == 2 and merged[1] == whitemane and merged[2] == herod)
+    check("the pinless shared stop still targets Mograine", names["High Inquisitor Whitemane"] and names["Scarlet Commander Mograine"])
+    check("a pinless wing boss stays its own stop", merged[2].targets[1].npcId == 3975)
+    check("the pinless shared stop stays open while Mograine lives", JustLevelFilter.ClusterStillOpen(whitemane, {
+        { text = "1/1 High Inquisitor Whitemane slain", numFulfilled = 1, numRequired = 1, finished = true },
+        { text = "0/1 Scarlet Commander Mograine slain", numFulfilled = 0, numRequired = 1, finished = false },
+    }))
+end
+
 local tied = {
     logged(1, 10, 0, false),
     logged(2, 10, 0, false),
