@@ -1829,7 +1829,7 @@ function JustLevelUI.OptionsSpeedLine()
     if type(line) == "string" and line ~= "" then
         return line
     end
-    return "Speed: 100%"
+    return "Max run speed: 100%"
 end
 
 -- Calendar date from a packager timestamp, or from an already-written YYYY-MM-DD.

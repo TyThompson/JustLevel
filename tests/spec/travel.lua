@@ -151,7 +151,7 @@ function checkTravel()
         return 39
     end
     check("a level 39 druid dump reads Travel Form",
-        JustLevelTravel.SpeedLine() == "Speed: 140% Travel Form")
+        JustLevelTravel.SpeedLine() == "Max run speed: 140% Travel Form")
     UnitLevel = function()
         return 25
     end
@@ -198,7 +198,7 @@ function checkTravel()
         return 60
     end
     check("a level 60 epic mount dump reads Mount",
-        JustLevelTravel.SpeedLine() == "Speed: 200% Mount")
+        JustLevelTravel.SpeedLine() == "Max run speed: 200% Mount")
     UnitLevel = function()
         return 40
     end
@@ -347,7 +347,7 @@ function checkTravel()
     check("Cat Form with Feral Swiftness rank 1 prices the 15 percent pace",
         JustLevelTravel.RunSpeed() == JustLevelTravel.CAT_FORM_RANK1_YARDS_PER_SECOND)
     check("a Cat Form dump names Feral Swiftness",
-        JustLevelTravel.SpeedLine() == "Speed: 115% Cat Form, Feral Swiftness")
+        JustLevelTravel.SpeedLine() == "Max run speed: 115% Cat Form, Feral Swiftness")
     feralRank = 2
     check("Cat Form with Feral Swiftness rank 2 prices the 30 percent pace",
         JustLevelTravel.RunSpeed() == JustLevelTravel.CAT_FORM_RANK2_YARDS_PER_SECOND)

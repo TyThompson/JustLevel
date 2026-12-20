@@ -772,8 +772,8 @@ function JustLevelTravel.RunSpeed()
 end
 
 -- Paper-doll percent of the 7 yard run, plus the modifier that reaches it.
--- A level 60 epic mount reads "Speed: 200% Mount". A level 39 druid with
--- Travel Form reads "Speed: 140% Travel Form".
+-- A level 60 epic mount reads "Max run speed: 200% Mount". A level 39 druid
+-- with Travel Form reads "Max run speed: 140% Travel Form".
 function JustLevelTravel.SpeedLine()
     local yards, modifier = JustLevelTravel.ReachableSpeed()
     local base = tonumber(JustLevelTravel.RUN_YARDS_PER_SECOND) or 7
@@ -783,9 +783,9 @@ function JustLevelTravel.SpeedLine()
     yards = tonumber(yards) or base
     local percent = math.floor((yards / base) * 100 + 0.5)
     if type(modifier) == "string" and modifier ~= "" then
-        return "Speed: " .. tostring(percent) .. "% " .. modifier
+        return "Max run speed: " .. tostring(percent) .. "% " .. modifier
     end
-    return "Speed: " .. tostring(percent) .. "%"
+    return "Max run speed: " .. tostring(percent) .. "%"
 end
 
 local function usableNodes(faction, class, known)

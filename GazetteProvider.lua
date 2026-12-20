@@ -1,4 +1,4 @@
--- Addon Gazette generated provider v1.1 / SHA256 cc4c62a7ed7d627c1f4409e2b56dc2159cc645d1c025429942eaf5af3a167e3d
+-- Addon Gazette generated provider v1.1 / SHA256 159ba2ee95d09741d277b555851352e2be120c7dc50080dd2d0e6f896777377b
 local profile = {
     ["title"] = "JustLevel",
     ["category"] = "quests",
@@ -11,12 +11,24 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "Options Debug and the debug dumps list the player's maximum reachable ground speed as max run speed, such as Mount, Travel Form, or Cat Form with Feral Swiftness.",
+                ["type"] = "changed",
+            },
+        },
+        ["date"] = "2026-12-20",
+        ["headline"] = "Settings and dumps say max run speed",
+        ["id"] = 1001080,
+        ["version"] = "1.1.80",
+    },
+    {
+        ["changes"] = {
+            {
                 ["text"] = "Options Debug shows the player's maximum reachable speed even when Recalculation timing is off. The line matches the debug dumps, such as Mount, Travel Form, or Cat Form with Feral Swiftness.",
                 ["type"] = "added",
             },
         },
         ["date"] = "2026-12-20",
-        ["headline"] = "Settings Debug shows max walk speed",
+        ["headline"] = "Settings Debug shows max run speed",
         ["id"] = 1001079,
         ["version"] = "1.1.79",
     },
@@ -44,7 +56,7 @@ local releases = {
             },
         },
         ["date"] = "2026-12-20",
-        ["headline"] = "Debug dumps show max walk speed",
+        ["headline"] = "Debug dumps show max run speed",
         ["id"] = 1001077,
         ["version"] = "1.1.77",
     },
