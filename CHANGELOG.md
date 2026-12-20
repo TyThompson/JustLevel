@@ -9,21 +9,13 @@ JustLevel uses dotted TOC versions (`major.regular.minor`) and ships CurseForge 
 
 ## [1.1.66] - 2026-12-19
 
-headline: Undercity to Stonetalon takes the Orgrimmar zeppelin
-
-### Fixed
-
-- A Horde player in Undercity heading to Stonetalon sees Zeppelin to Orgrimmar, then Fly to Sun Rock Retreat. The guide no longer sends that trip south to Grom'gol.
-- The Undercity zeppelin is a builtin ride, so the same hop is used when a flight to that tower is the shorter way onto Kalimdor.
-
-## [1.1.65] - 2026-12-19
-
 headline: Guide rides drop after landing and list every remaining hop
 
 ### Fixed
 
-- A finished flight no longer stays on the guide after the taxi lands. Arriving in Undercity drops Fly to Undercity.
-- A trip that needs more than one ride lists each remaining flight, boat, or zeppelin in order, named by where that ride lands. Undercity to Stonetalon shows Fly to Grom'gol, then Zeppelin to Orgrimmar, then Fly to Sun Rock Retreat.
+- A finished ride no longer stays on the guide after landing. Arriving in Undercity drops Fly to Undercity.
+- A trip that needs more than one ride lists each remaining flight, boat, or zeppelin in order, named by where that ride lands.
+- A Horde player in Undercity heading to Stonetalon sees Zeppelin to Orgrimmar, then Fly to Sun Rock Retreat.
 
 ## [1.1.64] - 2026-12-19
 
@@ -148,7 +140,6 @@ headline: Patch notes in Addon Gazette
 
 [unreleased]: https://github.com/TyThompson/JustLevel/compare/1-1-66-release...HEAD
 [1.1.66]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-66-release
-[1.1.65]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-65-release
 [1.1.64]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-64-release
 [1.1.63]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-63-release
 [1.1.62]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-62-release
