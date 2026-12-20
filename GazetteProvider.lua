@@ -1,4 +1,4 @@
--- Addon Gazette generated provider v1.1 / SHA256 5da0ed43b63b81793e05d956e531592299fb52c8b3f53da961e45d134b923dc7
+-- Addon Gazette generated provider v1.1 / SHA256 cc4c62a7ed7d627c1f4409e2b56dc2159cc645d1c025429942eaf5af3a167e3d
 local profile = {
     ["title"] = "JustLevel",
     ["category"] = "quests",
@@ -8,6 +8,18 @@ local profile = {
     ["locale"] = "enUS",
 }
 local releases = {
+    {
+        ["changes"] = {
+            {
+                ["text"] = "Shift-click a Talk to or Turn in card while chat is open inserts a quest link built from the quest id. The card's name and level go on that link. A closed chat box leaves the usual click.",
+                ["type"] = "fixed",
+            },
+        },
+        ["date"] = "2026-12-20",
+        ["headline"] = "Shift-click links quests you have not accepted",
+        ["id"] = 1001075,
+        ["version"] = "1.1.75",
+    },
     {
         ["changes"] = {
             {

@@ -1909,7 +1909,7 @@ function JustLevelUI.AddonVersionLabel()
     if type(getMetadata) == "function" then
         updated = getMetadata("JustLevel", "X-JustLevel-Updated")
     end
-    return JustLevelUI.VersionHeader(JustLevelUI.AddonVersion(), updated, date, "2026-12-19") -- justlevel-source-updated
+    return JustLevelUI.VersionHeader(JustLevelUI.AddonVersion(), updated, date, "2026-12-20") -- justlevel-source-updated
 end
 
 -- The checkbox frame sits a few pixels left of its section header so the
@@ -6112,7 +6112,7 @@ local function ensureRows(count)
                 return
             end
             if button == "LeftButton" or not button then
-                if JustLevelUI.ShiftChatInsert(JustLevelUI.QuestChatLink(step.questId)) then
+                if JustLevelUI.ShiftChatInsert(JustLevelUI.QuestChatLink(step.questId, step.title, step.questLevel)) then
                     return
                 end
                 card.openQuestInLog(step.questId)
@@ -8015,7 +8015,11 @@ function JustLevelUI.ShiftChatInsert(text)
     return JustLevelUI.InsertChatText(text)
 end
 
-function JustLevelUI.QuestChatLink(questId)
+-- Held quests use GetQuestLink. Talk to, turn-in, and other cards the player
+-- does not hold have no log link, so the fallback builds Forever's native
+-- |cff40c040|Hquest:id:level|h[name]|h|r from the known quest id. The card
+-- name and level fill that link when they are already on the step.
+function JustLevelUI.QuestChatLink(questId, title, questLevel)
     questId = tonumber(questId)
     if not questId or questId <= 0 then
         return nil
@@ -8026,7 +8030,29 @@ function JustLevelUI.QuestChatLink(questId)
             return link
         end
     end
-    return nil
+    if type(title) ~= "string" or title == "" then
+        if C_QuestLog and type(C_QuestLog.GetTitleForQuestID) == "function" then
+            local ok, value = pcall(C_QuestLog.GetTitleForQuestID, questId)
+            if ok and type(value) == "string" and value ~= "" then
+                title = value
+            end
+        end
+    end
+    if type(title) ~= "string" or title == "" then
+        title = "Quest"
+    else
+        title = string.gsub(title, "|", "")
+    end
+    local level = tonumber(questLevel)
+    if level then
+        if level < 0 then
+            level = -level
+        end
+        level = math.floor(level)
+    else
+        level = 0
+    end
+    return "|cff40c040|Hquest:" .. tostring(questId) .. ":" .. tostring(level) .. "|h[" .. title .. "]|h|r"
 end
 
 function JustLevelUI.ItemChatLink(itemId, name)

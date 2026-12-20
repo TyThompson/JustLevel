@@ -476,7 +476,7 @@ do
         and ui:find("mark = card.menuMarkRight", 1, true) ~= nil)
     check("left-click opens the quest log on a held quest", ui:find("card.openQuestInLog(step.questId)", 1, true) ~= nil)
     check("shift-click links a quest only while chat is open",
-        ui:find("JustLevelUI.ShiftChatInsert(JustLevelUI.QuestChatLink(step.questId))", 1, true) ~= nil
+        ui:find("JustLevelUI.ShiftChatInsert(JustLevelUI.QuestChatLink(step.questId, step.title, step.questLevel))", 1, true) ~= nil
         and ui:find("function JustLevelUI.ChatEditBox()", 1, true) ~= nil
         and ui:find("ChatFrameUtil.InsertLink", 1, true) ~= nil
         and ui:find("ChatEdit_InsertLink", 1, true) ~= nil)
@@ -516,17 +516,39 @@ do
     }
     GetItemInfo = nil
     check("an open chat box takes a shift-click quest link",
-        JustLevelUI.ShiftChatInsert(JustLevelUI.QuestChatLink(42))
+        JustLevelUI.ShiftChatInsert(JustLevelUI.QuestChatLink(42, "Boars", 5))
         and inserted[1] == "|Hquest:42|h[Boars]|h")
+    GetQuestLink = function()
+        return nil
+    end
+    check("an unheld quest builds a link from the quest id",
+        JustLevelUI.QuestChatLink(91858, "Diplomatic Incident", 22)
+        == "|cff40c040|Hquest:91858:22|h[Diplomatic Incident]|h|r")
+    check("an unheld elite quest uses the absolute card level",
+        JustLevelUI.QuestChatLink(91858, "Diplomatic Incident", -22)
+        == "|cff40c040|Hquest:91858:22|h[Diplomatic Incident]|h|r")
+    check("an unheld quest without a card level links at 0",
+        JustLevelUI.QuestChatLink(91858, "Diplomatic Incident")
+        == "|cff40c040|Hquest:91858:0|h[Diplomatic Incident]|h|r")
+    check("an open chat box takes a shift-click link for an unheld quest",
+        JustLevelUI.ShiftChatInsert(JustLevelUI.QuestChatLink(91858, "Diplomatic Incident", 22))
+        and inserted[2] == "|cff40c040|Hquest:91858:22|h[Diplomatic Incident]|h|r")
+    GetQuestLink = function(questId)
+        if questId == 42 then
+            return "|Hquest:42|h[Boars]|h"
+        end
+    end
+    check("a held quest keeps the GetQuestLink result",
+        JustLevelUI.QuestChatLink(42, "Wrong Name", 99) == "|Hquest:42|h[Boars]|h")
     check("an open chat box takes a shift-click item link",
         JustLevelUI.ShiftChatInsert(JustLevelUI.ItemChatLink(769, "Chunk of Boar Meat"))
-        and inserted[2] == "|Hitem:769|h[Chunk of Boar Meat]|h")
+        and inserted[3] == "|Hitem:769|h[Chunk of Boar Meat]|h")
     check("an open chat box takes a shift-click mob name",
         JustLevelUI.ShiftChatInsert(JustLevelUI.TargetChatName({
             mode = "kill",
             killName = "Young Boar",
         }))
-        and inserted[3] == "Young Boar")
+        and inserted[4] == "Young Boar")
     check("an NPC row types the painted name",
         JustLevelUI.TargetChatName({
             nameText = { GetText = function() return "Deputy Rainer" end },
@@ -536,7 +558,8 @@ do
     end
     check("a closed chat box does not insert a shift-click link",
         JustLevelUI.ShiftChatInsert("|Hquest:42|h[Boars]|h") == false
-        and #inserted == 3)
+        and JustLevelUI.ShiftChatInsert(JustLevelUI.QuestChatLink(91858, "Diplomatic Incident", 22)) == false
+        and #inserted == 4)
     ChatEdit_GetActiveWindow = function()
         return { Insert = function() end }
     end
@@ -545,7 +568,7 @@ do
     end
     check("a click without shift does not insert a chat link",
         JustLevelUI.ShiftChatInsert("|Hquest:42|h[Boars]|h") == false
-        and #inserted == 3)
+        and #inserted == 4)
     ChatEdit_InsertLink = nil
     ChatFrameUtil = {
         GetActiveWindow = function()
@@ -562,7 +585,7 @@ do
     end
     check("Forever ChatFrameUtil inserts when ChatEdit_InsertLink is missing",
         JustLevelUI.ShiftChatInsert("Plain name")
-        and inserted[4] == "Plain name")
+        and inserted[5] == "Plain name")
     IsShiftKeyDown = savedShift
     ChatEdit_GetActiveWindow = savedGet
     ChatEdit_InsertLink = savedInsert
