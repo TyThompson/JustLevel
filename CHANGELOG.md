@@ -7,6 +7,14 @@ JustLevel uses dotted TOC versions (`major.regular.minor`) and ships CurseForge 
 
 ## [Unreleased]
 
+## [1.1.96] - 2026-12-20
+
+headline: Skill banners use the professions window bar
+
+### Changed
+
+- The profession and Lockpicking skill banners use the professions window rank bar art. The fill grows with current skill against the max, and the bar still reads current / max.
+
 ## [1.1.95] - 2026-12-20
 
 headline: Profession and Lockpicking guides show current skill
