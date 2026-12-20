@@ -1,4 +1,4 @@
--- Addon Gazette generated provider v1.1 / SHA256 fad64042866b4e0d475beeff44642c1bfa5f2ad10f088e95d727587b19e3a24e
+-- Addon Gazette generated provider v1.1 / SHA256 f66fc490aab1d5980de32f28f604b0899076fe79b491c0ab58c477e93682c63e
 local profile = {
     ["title"] = "JustLevel",
     ["category"] = "quests",
@@ -8,6 +8,18 @@ local profile = {
     ["locale"] = "enUS",
 }
 local releases = {
+    {
+        ["changes"] = {
+            {
+                ["text"] = "Route walks are priced at the player's maximum ground speed, including while standing still. Riding skill, class running skills, and a paladin's Pursuit of Justice ranks set that speed.",
+                ["type"] = "changed",
+            },
+        },
+        ["date"] = "2026-12-19",
+        ["headline"] = "Walk prices use the fastest speed the character can reach",
+        ["id"] = 1001072,
+        ["version"] = "1.1.72",
+    },
     {
         ["changes"] = {
             {

@@ -44,38 +44,280 @@ function checkTravel()
     check("a walk is world yards over run speed", walked and math.abs(walked - (JustLevelFlights.FlightSeconds(stormwind, westfall) * 32 / 7)) < 0.05)
     local previousSpeed = GetUnitSpeed
     local previousAccess = canaccessvalue
-    GetUnitSpeed = function()
-        return 14
-    end
-    canaccessvalue = function()
-        return false
-    end
-    local secretWalk = JustLevelTravel.Seconds(stormwind, westfall, { faction = "Alliance" })
-    check("a secret run speed stays the standing rate", JustLevelTravel.RunSpeed() == 7)
-    check("a secret run speed still scores the walk", secretWalk and walked and math.abs(secretWalk - walked) < 0.05)
-    canaccessvalue = function()
-        error("unreadable")
-    end
-    check("a speed check that throws stays the standing rate", JustLevelTravel.RunSpeed() == 7)
-    canaccessvalue = function()
-        return true
-    end
-    check("a readable mount speed replaces the standing rate", JustLevelTravel.RunSpeed() == 14)
+    local previousLevel = UnitLevel
+    local previousClass = UnitClass
+    local previousSpell = C_Spell
+    local previousBook = C_SpellBook
+    local previousPlayerSpell = IsPlayerSpell
+    local previousSkill = C_SkillInfo
+    local previousTraits = C_Traits
+    local previousClassTalents = C_ClassTalents
+    local previousSpec = C_SpecializationInfo
     GetUnitSpeed = function()
         return 0
     end
-    check("standing still keeps the run rate", JustLevelTravel.RunSpeed() == 7)
-    canaccessvalue = nil
-    GetUnitSpeed = function()
-        error("tainted")
+    canaccessvalue = function()
+        return true
     end
-    check("a failed speed read stays the standing rate", JustLevelTravel.RunSpeed() == 7)
+    UnitLevel = function()
+        return 20
+    end
+    UnitClass = function()
+        return "Warrior", "WARRIOR"
+    end
+    C_Spell = nil
+    C_SpellBook = nil
+    IsPlayerSpell = nil
+    C_SkillInfo = nil
+    check("a standing warrior keeps the run rate", JustLevelTravel.RunSpeed() == 7)
+    local standingWalk = JustLevelTravel.Seconds(stormwind, westfall, { faction = "Alliance" })
+    check("a standing character is priced at the maximum speed they can reach",
+        standingWalk and walked and math.abs(standingWalk - walked) < 0.05)
     GetUnitSpeed = function()
         return 14
     end
-    check("a plain speed is used when the client has no secret check", JustLevelTravel.RunSpeed() == 14)
+    check("live mount speed does not replace the standing maximum", JustLevelTravel.RunSpeed() == 7)
+    GetUnitSpeed = function()
+        error("tainted")
+    end
+    check("a failed live speed read does not change the maximum", JustLevelTravel.RunSpeed() == 7)
+    canaccessvalue = function()
+        return false
+    end
+    UnitLevel = function()
+        return 40
+    end
+    C_SkillInfo = {
+        GetSkillLineInfoByID = function()
+            return { rank = 150 }
+        end,
+    }
+    check("a secret riding rank stays the run rate", JustLevelTravel.RunSpeed() == 7)
+    canaccessvalue = function()
+        return true
+    end
+    GetUnitSpeed = function()
+        return 0
+    end
+    local knownSpells = {}
+    C_Spell = {
+        GetSpellIDForSpellIdentifier = function(name)
+            local ids = {
+                ["Aspect of the Cheetah"] = 5118,
+                ["Travel Form"] = 783,
+                ["Ghost Wolf"] = 2645,
+                ["Apprentice Riding"] = 33388,
+                ["Journeyman Riding"] = 33391,
+            }
+            return ids[name]
+        end,
+        GetSpellInfo = function(name)
+            local id = C_Spell.GetSpellIDForSpellIdentifier(name)
+            if id then
+                return { name = name, spellID = id }
+            end
+        end,
+    }
+    C_SpellBook = {
+        IsSpellKnown = function(spellId)
+            return knownSpells[spellId] == true
+        end,
+        FindSpellBookSlotForSpell = function(name)
+            local id = C_Spell.GetSpellIDForSpellIdentifier(name)
+            if id and knownSpells[id] then
+                return 1
+            end
+        end,
+    }
+    UnitLevel = function()
+        return 25
+    end
+    UnitClass = function()
+        return "Hunter", "HUNTER"
+    end
+    knownSpells[5118] = true
+    check("a standing hunter with Aspect of the Cheetah uses that speed",
+        JustLevelTravel.RunSpeed() == JustLevelTravel.CHEETAH_YARDS_PER_SECOND)
+    knownSpells[5118] = nil
+    check("a hunter without Aspect of the Cheetah keeps the run rate", JustLevelTravel.RunSpeed() == 7)
+    UnitClass = function()
+        return "Druid", "DRUID"
+    end
+    knownSpells[783] = true
+    check("a standing druid with Travel Form uses that speed",
+        JustLevelTravel.RunSpeed() == JustLevelTravel.FORM_YARDS_PER_SECOND)
+    knownSpells[783] = nil
+    check("a druid without Travel Form keeps the run rate", JustLevelTravel.RunSpeed() == 7)
+    UnitClass = function()
+        return "Shaman", "SHAMAN"
+    end
+    knownSpells[2645] = true
+    check("a standing shaman with Ghost Wolf uses that speed",
+        JustLevelTravel.RunSpeed() == JustLevelTravel.FORM_YARDS_PER_SECOND)
+    knownSpells[2645] = nil
+    UnitClass = function()
+        return "Hunter", "HUNTER"
+    end
+    knownSpells[5118] = true
+    UnitLevel = function()
+        return 40
+    end
+    C_SkillInfo = {
+        GetSkillLineInfoByID = function(id)
+            if id == JustLevelTravel.RIDING_SKILL_ID then
+                return { name = "Riding", rank = 0 }
+            end
+        end,
+    }
+    check("a level 40 hunter without riding stays on foot even with Cheetah",
+        JustLevelTravel.RunSpeed() == 7)
+    C_SkillInfo.GetSkillLineInfoByID = function(id)
+        if id == JustLevelTravel.RIDING_SKILL_ID then
+            return { name = "Riding", rank = 75 }
+        end
+    end
+    check("riding 75 prices a level 40 mount",
+        JustLevelTravel.RunSpeed() == JustLevelTravel.MOUNT_YARDS_PER_SECOND)
+    C_SkillInfo.GetSkillLineInfoByID = function(id)
+        if id == JustLevelTravel.RIDING_SKILL_ID then
+            return { name = "Riding", rank = 150 }
+        end
+    end
+    check("riding 150 prices a level 60 mount",
+        JustLevelTravel.RunSpeed() == JustLevelTravel.EPIC_MOUNT_YARDS_PER_SECOND)
+    local mountedWalk = JustLevelTravel.Seconds(stormwind, westfall, { faction = "Alliance" })
+    check("a standing mounted character is priced at the mount speed",
+        mountedWalk and walked and mountedWalk < walked - 1)
+    C_SkillInfo = nil
+    knownSpells[33391] = true
+    check("Journeyman Riding still prices the level 60 mount when the skill list is missing",
+        JustLevelTravel.RunSpeed() == JustLevelTravel.EPIC_MOUNT_YARDS_PER_SECOND)
+    knownSpells[33391] = nil
+    knownSpells[33388] = true
+    check("Apprentice Riding still prices the level 40 mount when the skill list is missing",
+        JustLevelTravel.RunSpeed() == JustLevelTravel.MOUNT_YARDS_PER_SECOND)
+    knownSpells[33388] = nil
+    UnitClass = function()
+        return "Paladin", "PALADIN", 2
+    end
+    UnitLevel = function()
+        return 30
+    end
+    C_SkillInfo = nil
+    local pursuitRank = 0
+    C_SpecializationInfo = {
+        GetSpecializationInfo = function(specIndex)
+            if specIndex == 3 then
+                return 70
+            end
+        end,
+        GetNumSpecializationsForClassID = function()
+            return 3
+        end,
+        GetActiveSpecGroup = function()
+            return 1
+        end,
+        GetTalentInfo = function()
+            return nil
+        end,
+    }
+    C_ClassTalents = {
+        GetTraitTreeForSpec = function(specId)
+            if specId == 70 then
+                return 790
+            end
+        end,
+    }
+    C_Traits = {
+        GetConfigIDByTreeID = function(treeId)
+            if treeId == 790 then
+                return 12
+            end
+        end,
+        GetTreeNodes = function(treeId)
+            if treeId == 790 then
+                return { 501 }
+            end
+            return {}
+        end,
+        GetNodeInfo = function(_, nodeId)
+            if nodeId == 501 then
+                return {
+                    currentRank = pursuitRank,
+                    ranksPurchased = pursuitRank,
+                    entryIDs = { 9001 },
+                    activeEntry = { entryID = 9001, rank = pursuitRank },
+                }
+            end
+        end,
+        GetEntryInfo = function(_, entryId)
+            if entryId == 9001 then
+                return { definitionID = 8001 }
+            end
+        end,
+        GetDefinitionInfo = function(definitionId)
+            if definitionId == 8001 then
+                return { spellID = 26023 }
+            end
+        end,
+    }
+    C_Spell.GetSpellInfo = function(idOrName)
+        if idOrName == 26023 or idOrName == "Pursuit of Justice" then
+            return { name = "Pursuit of Justice", spellID = 26023 }
+        end
+        local id = C_Spell.GetSpellIDForSpellIdentifier(idOrName)
+        if id then
+            return { name = idOrName, spellID = id }
+        end
+    end
+    check("a paladin without Pursuit of Justice keeps the run rate", JustLevelTravel.RunSpeed() == 7)
+    pursuitRank = 1
+    check("Pursuit of Justice rank 1 prices the 8 percent pace",
+        JustLevelTravel.RunSpeed() == JustLevelTravel.PURSUIT_RANK1_YARDS_PER_SECOND)
+    pursuitRank = 2
+    check("a standing paladin with Pursuit of Justice rank 2 uses that speed",
+        JustLevelTravel.RunSpeed() == JustLevelTravel.PURSUIT_RANK2_YARDS_PER_SECOND)
+    UnitLevel = function()
+        return 40
+    end
+    C_SkillInfo = {
+        GetSkillLineInfoByID = function(id)
+            if id == JustLevelTravel.RIDING_SKILL_ID then
+                return { name = "Riding", rank = 75 }
+            end
+        end,
+    }
+    check("a mounted paladin keeps the mount speed because Pursuit of Justice does not stack",
+        JustLevelTravel.RunSpeed() == JustLevelTravel.MOUNT_YARDS_PER_SECOND)
+    C_SkillInfo = {
+        GetSkillLineInfoByID = function(id)
+            if id == JustLevelTravel.RIDING_SKILL_ID then
+                return { name = "Riding", rank = 0 }
+            end
+        end,
+    }
+    check("a level 40 paladin without riding still uses Pursuit of Justice",
+        JustLevelTravel.RunSpeed() == JustLevelTravel.PURSUIT_RANK2_YARDS_PER_SECOND)
+    C_Traits = nil
+    C_ClassTalents = nil
+    C_SpecializationInfo.GetTalentInfo = function(query)
+        if query and query.specializationIndex == 3 and query.talentIndex == 12 then
+            return { name = "Pursuit of Justice", rank = 1 }
+        end
+    end
+    check("Pursuit of Justice rank still reads from GetTalentInfo when the trait tree is missing",
+        JustLevelTravel.RunSpeed() == JustLevelTravel.PURSUIT_RANK1_YARDS_PER_SECOND)
     GetUnitSpeed = previousSpeed
     canaccessvalue = previousAccess
+    UnitLevel = previousLevel
+    UnitClass = previousClass
+    C_Spell = previousSpell
+    C_SpellBook = previousBook
+    IsPlayerSpell = previousPlayerSpell
+    C_SkillInfo = previousSkill
+    C_Traits = previousTraits
+    C_ClassTalents = previousClassTalents
+    C_SpecializationInfo = previousSpec
     local townBoat = {
         kind = "boat",
         faction = "Alliance",
@@ -635,6 +877,20 @@ local function checkPublishYield()
         and filterText:find("JustLevelTravel.BeginHopSlice", 1, true) ~= nil
         and dataText:find("Matrix shares the same slice clock", 1, true) ~= nil
         and dataText:find("continueBest(job, shareStarted)", 1, true) ~= nil)
+    check("walk prices use maximum speed instead of live GetUnitSpeed",
+        travelText:find("Live GetUnitSpeed is the current pace", 1, true) ~= nil
+        and travelText:find("GetUnitSpeed", 1, true) ~= nil
+        and travelText:find("function JustLevelTravel.RunSpeed()", 1, true) ~= nil
+        and not travelText:find("pcall(GetUnitSpeed, \"player\")", 1, true)
+        and travelText:find("C_SkillInfo.GetSkillLineInfoByID", 1, true) ~= nil
+        and travelText:find("Aspect of the Cheetah", 1, true) ~= nil
+        and travelText:find("Travel Form", 1, true) ~= nil
+        and travelText:find("Ghost Wolf", 1, true) ~= nil
+        and travelText:find("Pursuit of Justice", 1, true) ~= nil
+        and travelText:find("C_Traits.GetNodeInfo", 1, true) ~= nil
+        and travelText:find("ranksPurchased", 1, true) ~= nil
+        and travelText:find("C_ClassTalents.GetActiveConfigID", 1, true) ~= nil
+        and dataText:find("JustLevelTravel.RunSpeed", 1, true) ~= nil)
     check("travel matrix boat yards are amortized per pin",
         travelText:find("Boat edges and per-pin dock yards are reused across the travel matrix", 1, true) ~= nil
         and travelText:find("local function boatCached(from, to, rival)", 1, true) ~= nil
