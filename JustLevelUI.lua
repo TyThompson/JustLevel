@@ -20,6 +20,12 @@ local card = {
     boatFill = { 0.05, 0.16, 0.20, 0.96 },
     boatBorder = { 0.22, 0.68, 0.74 },
     boatText = { 0.45, 0.88, 0.92 },
+    -- Zone headers. Warm bronze so they read apart from fly gold and boat teal.
+    zoneFill = { 0.16, 0.12, 0.08, 0.96 },
+    zoneBorder = { 0.72, 0.62, 0.38 },
+    zoneText = { 0.98, 0.94, 0.78 },
+    listed = {},
+    rowForStep = {},
     path = "Interface\\AddOns\\JustLevel\\JustLevelIcons",
     size = 20,
     center = 16,
@@ -4787,6 +4793,147 @@ local function placeRange(row, yards)
     end
 end
 
+-- Ride steps announce the landing zone. Other steps use the pin map.
+function JustLevelUI.StepDestMap(step)
+    if type(step) ~= "table" then
+        return nil
+    end
+    if step.ride and tonumber(step.arriveMap) then
+        return tonumber(step.arriveMap)
+    end
+    return tonumber(step.map)
+end
+
+function JustLevelUI.ZoneName(mapId)
+    local zoneMap = JustLevelFilter.ZoneMap and JustLevelFilter.ZoneMap(mapId) or tonumber(mapId)
+    if not zoneMap then
+        return nil
+    end
+    local info = JustLevelFilter.MapInfo and JustLevelFilter.MapInfo(zoneMap)
+    if type(info) == "table" and type(info.name) == "string" and info.name ~= "" then
+        return info.name, zoneMap
+    end
+    return nil, zoneMap
+end
+
+-- Display rows for the quest list. Zone headers sit in front of the first
+-- step that leaves the zone the player is in, and again when a later step
+-- crosses into another zone. Headers are not quest steps.
+function JustLevelUI.ListedGuideRows(steps, playerMap, hide)
+    local listed = {}
+    hide = type(hide) == "table" and hide or nil
+    local lastMap = playerMap and (JustLevelFilter.ZoneMap(playerMap) or tonumber(playerMap)) or nil
+    local lastKnown = lastMap ~= nil
+    for i = 1, #(steps or {}) do
+        local step = steps[i]
+        if type(step) == "table" and not (hide and hide[step]) then
+            local destRaw = JustLevelUI.StepDestMap(step)
+            local dest = destRaw and (JustLevelFilter.ZoneMap(destRaw) or destRaw) or nil
+            if dest and lastKnown and not JustLevelFilter.SameZone(dest, lastMap) then
+                local name, zoneMap = JustLevelUI.ZoneName(dest)
+                if name then
+                    listed[#listed + 1] = {
+                        zone = true,
+                        kind = "zone",
+                        map = zoneMap or dest,
+                        title = name,
+                    }
+                end
+                lastMap = dest
+            elseif dest then
+                lastMap = dest
+                lastKnown = true
+            end
+            listed[#listed + 1] = { stepIndex = i, step = step }
+        end
+    end
+    return listed
+end
+
+function card.stepOnRow(index)
+    local entry = card.listed and card.listed[index]
+    if not entry or entry.zone then
+        return nil
+    end
+    return entry.step
+end
+
+-- True when the player is standing in the zone a header announced.
+function JustLevelUI.PlayerEnteredZone(announcedMap, playerMap)
+    announcedMap = tonumber(announcedMap)
+    playerMap = tonumber(playerMap)
+    if not announcedMap or not playerMap then
+        return false
+    end
+    local announced = JustLevelFilter.ZoneMap(announcedMap) or announcedMap
+    local here = JustLevelFilter.ZoneMap(playerMap) or playerMap
+    return JustLevelFilter.SameZone(announced, here)
+end
+
+function card.noteAnnouncedZone()
+    card.announcedZone = nil
+    local listed = card.listed
+    if type(listed) ~= "table" then
+        return
+    end
+    for i = 1, #listed do
+        local entry = listed[i]
+        if entry and entry.zone and not entry.arrive then
+            card.announcedZone = { map = entry.map, title = entry.title }
+            return
+        end
+    end
+end
+
+-- Keep the announced zone card on the list long enough to flash and fade
+-- after the player walks or lands in that zone.
+function card.holdArrivedZone(playerMap)
+    local announced = card.announcedZone
+    if announced and JustLevelUI.PlayerEnteredZone(announced.map, playerMap) and not card.zoneArrive then
+        card.zoneArrive = { map = announced.map, title = announced.title }
+        card.zoneArriveFresh = true
+        local serial = (card.zoneArriveSerial or 0) + 1
+        card.zoneArriveSerial = serial
+        local hold = JustLevelUI.CompleteSequenceDuration and JustLevelUI.CompleteSequenceDuration()
+        if C_Timer and C_Timer.After and type(hold) == "number" and hold > 0 then
+            C_Timer.After(hold, function()
+                if card.zoneArriveSerial ~= serial then
+                    return
+                end
+                card.zoneArrive = nil
+                card.zoneArriveFresh = nil
+                if JustLevelUI.Show and shown then
+                    JustLevelUI.Show(shown, shownMeta)
+                end
+            end)
+        end
+    elseif card.zoneArrive and playerMap and not JustLevelUI.PlayerEnteredZone(card.zoneArrive.map, playerMap) then
+        card.zoneArrive = nil
+        card.zoneArriveFresh = nil
+        card.zoneArriveSerial = (card.zoneArriveSerial or 0) + 1
+    end
+    if not card.zoneArrive then
+        return
+    end
+    local first = card.listed[1]
+    if first and first.zone and first.arrive and first.map == card.zoneArrive.map then
+        return
+    end
+    local held = {
+        {
+            zone = true,
+            arrive = true,
+            kind = "zone",
+            map = card.zoneArrive.map,
+            title = card.zoneArrive.title,
+        },
+    }
+    for i = 1, #card.listed do
+        held[#held + 1] = card.listed[i]
+    end
+    card.listed = held
+end
+
 function JustLevelUI.RefreshRanges()
     if not pane or not db or not db.enabled or not pane:IsShown() then
         return
@@ -4796,7 +4943,7 @@ function JustLevelUI.RefreshRanges()
     end
     for i = 1, #shown do
         local step = shown[i]
-        local row = rows[i]
+        local row = card.rowForStep[i] or rows[i]
         if step and row and row:IsShown() and not step.skipped then
             local yards = rangeLabel(step)
             local want = yards or ""
@@ -5681,6 +5828,9 @@ end
 function card.paintDone(row)
     row.justLevelBorder = { card.border[1], card.border[2], card.border[3] }
     paint(row, card.fill[1], card.fill[2], card.fill[3], card.fill[4])
+    if row.zoneCard and row.title and row.title.SetTextColor then
+        row.title:SetTextColor(0.55, 0.93, 0.75)
+    end
     if row.detail then
         row.detail:SetTextColor(0.55, 0.93, 0.75)
     end
@@ -5694,6 +5844,49 @@ function card.paintDone(row)
     end
     if row.kind then
         row.kind:SetTextColor(card.emerald[1], card.emerald[2], card.emerald[3])
+    end
+end
+
+-- Zone headers show the destination name in large letters so a zone change
+-- is visible on the list without opening the map.
+function JustLevelUI.PaintZoneCard(row, name)
+    if not row then
+        return
+    end
+    row.zoneCard = true
+    row.justLevelBorder = { card.zoneBorder[1], card.zoneBorder[2], card.zoneBorder[3] }
+    paint(row, card.zoneFill[1], card.zoneFill[2], card.zoneFill[3], card.zoneFill[4])
+    row:SetHeight(40)
+    if row.icon then
+        row.icon:Hide()
+    end
+    if row.title then
+        if row.title.SetFontObject then
+            row.title:SetFontObject("GameFontNormalLarge")
+        end
+        row.title:ClearAllPoints()
+        row.title:SetPoint("LEFT", 10, 0)
+        row.title:SetPoint("RIGHT", -10, 0)
+        row.title:SetJustifyH("CENTER")
+        row.title:SetText(name or "")
+        row.title:SetTextColor(card.zoneText[1], card.zoneText[2], card.zoneText[3])
+        row.title:Show()
+    end
+    if row.detail then
+        row.detail:SetText("")
+        row.detail:Hide()
+    end
+    if row.kind then
+        row.kind:SetText("")
+        row.kind:Hide()
+    end
+    if row.xp then
+        row.xp:SetText("")
+        row.xp:Hide()
+    end
+    if row.range then
+        row.range:SetText("")
+        row.range:Hide()
     end
 end
 
@@ -5753,7 +5946,7 @@ function JustLevelUI.RefreshProgress(changedIndexes, completedIndexes)
     local done = type(completedIndexes) == "table" and completedIndexes or nil
     for i = 1, #shown do
         local step = shown[i]
-        local row = rows[i]
+        local row = card.rowForStep[i] or rows[i]
         if step and row and row:IsShown() and not step.skipped then
             local lines = JustLevelUI.StepObjectiveLines(step, row.showAllObjectives)
             local detail = table.concat(lines, "\n")
@@ -5792,7 +5985,7 @@ function JustLevelUI.RefreshProgress(changedIndexes, completedIndexes)
                         if stepNow and stepNow.kind == "boat" then
                             JustLevelUI.PaintBoatCard(row)
                         else
-                            local r, g, b, a = rowBasePaint(i)
+                            local r, g, b, a = rowBasePaint(row.guideNumber or i)
                             paint(row, r, g, b, a)
                         end
                     end)
@@ -5899,7 +6092,7 @@ local function ensureRows(count)
             scrollQuestList(delta)
         end)
         row:SetScript("OnClick", function(_, button)
-            local step = shown[index]
+            local step = card.stepOnRow(index)
             if not step or skip.hide[step] then
                 return
             end
@@ -5913,7 +6106,7 @@ local function ensureRows(count)
         end)
         -- Gamepad Select. Mouse left-click uses OnClick to open the quest log.
         function row:OnSmartNavClick()
-            local step = shown[index]
+            local step = card.stepOnRow(index)
             if step and not skip.hide[step] then
                 openQuestMenu(step, self)
             end
@@ -6034,7 +6227,7 @@ end
 function JustLevelUI.RefreshDetailWraps()
     for i = 1, #rows do
         local row = rows[i]
-        local step = shown[i]
+        local step = card.stepOnRow(i)
         if row and row.IsShown and row:IsShown() and step and not step.skipped and not skip.hide[step] then
             placeRowText(row, false, rangeLabel(step), true)
         end
@@ -8840,7 +9033,7 @@ function JustLevelUI.Show(steps, meta, paintFrom, stop)
             startAt = 1
         end
         for i = 1, startAt - 1 do
-            local step = shown[i]
+            local step = card.stepOnRow(i)
             if step and not skip.hide[step] then
                 number = number + 1
                 JustLevelUI.ShowsAllObjectives(step, seenObjectives)
@@ -8852,6 +9045,12 @@ function JustLevelUI.Show(steps, meta, paintFrom, stop)
         local panel, hidden = JustLevelFilter.SplitSkipped(shown, skip.playerMap(), skip.mapParent, skip.mapKind)
         skip.list = panel or {}
         skip.hide = hidden or {}
+        card.listed = JustLevelUI.ListedGuideRows(shown, skip.playerMap(), skip.hide)
+        card.holdArrivedZone(skip.playerMap())
+        card.noteAnnouncedZone()
+        for stepIndex = 1, #card.rowForStep do
+            card.rowForStep[stepIndex] = nil
+        end
         applyPaneVisibility()
         refreshTabs()
         if picker and picker:IsShown() then
@@ -8865,15 +9064,10 @@ function JustLevelUI.Show(steps, meta, paintFrom, stop)
         -- Guide description subtitle retired; rate / route notes stay out of the header.
         JustLevelUI.ClearGuideSubtitle()
 
-        local visible = 0
-        for i = 1, #shown do
-            if not skip.hide[shown[i]] then
-                visible = visible + 1
-            end
-        end
+        local visible = #card.listed
         local placeholder = visible == 0 and #skip.list == 0
         local hadRows = #rows
-        ensureRows(math.max(#shown, 1))
+        ensureRows(math.max(#card.listed, 1))
         for i = hadRows + 1, #rows do
             rows[i]:Hide()
         end
@@ -8928,9 +9122,29 @@ function JustLevelUI.Show(steps, meta, paintFrom, stop)
                 endPass()
                 return i
             end
-            local step = shown[i]
+            local entry = card.listed[i]
             local row = rows[i]
-            if not step or skip.hide[step] then
+            local step = entry and entry.step
+            if entry and entry.zone then
+                row:Show()
+                row.guideNumber = nil
+                row.showAllObjectives = nil
+                row.objectiveLines = 1
+                if entry.arrive then
+                    if not row.completing and not row.sliding then
+                        card.stop(row)
+                        JustLevelUI.PaintZoneCard(row, entry.title)
+                        card.paintDone(row)
+                        card.begin(row)
+                    end
+                    card.zoneArriveFresh = nil
+                else
+                    card.stop(row)
+                    JustLevelUI.PaintZoneCard(row, entry.title)
+                end
+                row.tipTitle = entry.title
+                row.tip = nil
+            elseif not step or skip.hide[step] then
                 card.stop(row)
                 row:Hide()
             else
@@ -8938,6 +9152,15 @@ function JustLevelUI.Show(steps, meta, paintFrom, stop)
                 row:Show()
                 card.stop(row)
                 row.justLevelBorder = nil
+                row.zoneCard = nil
+                row.guideNumber = number
+                card.rowForStep[entry.stepIndex] = row
+                if row.title and row.title.SetFontObject then
+                    row.title:SetFontObject("GameFontHighlight")
+                end
+                if row.title and row.title.SetJustifyH then
+                    row.title:SetJustifyH("LEFT")
+                end
                 local full = JustLevelUI.ShowsAllObjectives(step, seenObjectives)
                 local objectiveLines = JustLevelUI.StepObjectiveLines(step, full)
                 local detail = table.concat(objectiveLines, "\n")
@@ -8998,6 +9221,10 @@ function JustLevelUI.Show(steps, meta, paintFrom, stop)
         if stop and stop() then
             endPass()
             return #rows + 1
+        end
+        for i = #card.listed + 1, #rows do
+            card.stop(rows[i])
+            rows[i]:Hide()
         end
     end
     skip.fill()

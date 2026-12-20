@@ -677,6 +677,31 @@ function JustLevelFilter.MapLine(mapId, into)
     return into
 end
 
+-- The zone or dungeon map that owns this pin. A cave reports its parent zone.
+-- A map with no kind stays itself so a name can still be read.
+function JustLevelFilter.ZoneMap(mapId)
+    mapId = tonumber(mapId)
+    if not mapId or mapId <= 0 then
+        return nil
+    end
+    local id = mapId
+    for _ = 1, 8 do
+        local kind = JustLevelFilter.MapKind(id)
+        if kind == "zone" or kind == "dungeon" then
+            return id
+        end
+        if kind == "continent" then
+            return mapId
+        end
+        local parent = tonumber(JustLevelFilter.MapParent(id))
+        if not parent or parent <= 0 or parent == id then
+            return mapId
+        end
+        id = parent
+    end
+    return mapId
+end
+
 function JustLevelFilter.MapKind(mapId)
     local info = JustLevelFilter.MapInfo(mapId)
     if not info then

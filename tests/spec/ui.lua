@@ -593,3 +593,142 @@ check("guide rows paint boat cards with PaintBoatCard", (function()
     return text:find("if step.kind == \"boat\" then", 1, true) ~= nil
         and text:find("JustLevelUI.PaintBoatCard(row)", 1, true) ~= nil
 end)())
+
+check("a zone card paints the zone name in large letters", (function()
+    local titleText, titleFont, titleColor, fill, border, height
+    local row = {
+        title = {
+            SetFontObject = function(_, font) titleFont = font end,
+            ClearAllPoints = function() end,
+            SetPoint = function() end,
+            SetJustifyH = function() end,
+            SetText = function(_, text) titleText = text end,
+            SetTextColor = function(_, r, g, b) titleColor = { r, g, b } end,
+            Show = function() end,
+        },
+        kind = { SetText = function() end, Hide = function() end },
+        detail = { SetText = function() end, Hide = function() end },
+        xp = { SetText = function() end, Hide = function() end },
+        range = { SetText = function() end, Hide = function() end },
+        icon = { Hide = function() end },
+        SetHeight = function(_, value) height = value end,
+        SetBackdrop = function() end,
+        SetBackdropColor = function(_, r, g, b, a) fill = { r, g, b, a } end,
+        SetBackdropBorderColor = function(_, r, g, b) border = { r, g, b } end,
+        GetParent = function() return nil end,
+    }
+    JustLevelUI.PaintZoneCard(row, "Stonetalon Mountains")
+    return titleText == "Stonetalon Mountains"
+        and titleFont == "GameFontNormalLarge"
+        and titleColor and titleColor[1] == 0.98 and titleColor[2] == 0.94 and titleColor[3] == 0.78
+        and fill and fill[1] == 0.16 and fill[2] == 0.12 and fill[3] == 0.08
+        and border and border[1] == 0.72 and border[2] == 0.62 and border[3] == 0.38
+        and height == 40
+end)())
+check("guide rows paint zone cards with PaintZoneCard", (function()
+    local ui = io.open("JustLevelUI.lua", "r")
+    local text = ui:read("*a")
+    ui:close()
+    return text:find("JustLevelUI.ListedGuideRows(shown, skip.playerMap(), skip.hide)", 1, true) ~= nil
+        and text:find("JustLevelUI.PaintZoneCard(row, entry.title)", 1, true) ~= nil
+end)())
+
+do
+    local previousMap = C_Map
+    local previousMemo = JustLevelFilter.mapInfoMemo
+    local names = {
+        [1421] = "Silverpine Forest",
+        [1424] = "Hillsbrad Foothills",
+        [1434] = "Stranglethorn Vale",
+        [1436] = "Westfall",
+        [1442] = "Stonetalon Mountains",
+        [1454] = "Orgrimmar",
+        [1458] = "Undercity",
+    }
+    C_Map = {
+        GetMapInfo = function(id)
+            local name = names[id]
+            if not name then
+                return { mapType = 3 }
+            end
+            return { name = name, mapType = 3 }
+        end,
+    }
+    JustLevelFilter.mapInfoMemo = nil
+    local sameZone = {
+        { map = 1424, kind = "kill", title = "Hillsbrad wolves" },
+        { map = 1424, kind = "turnin", title = "Hillsbrad turn-in" },
+    }
+    local sameListed = JustLevelUI.ListedGuideRows(sameZone, 1424)
+    check("a same-zone list shows no zone card",
+        #sameListed == 2 and not sameListed[1].zone and sameListed[1].step == sameZone[1]
+        and not sameListed[2].zone and sameListed[2].step == sameZone[2])
+    local leaving = {
+        {
+            ride = true, kind = "flight", map = 1424, arriveMap = 1434,
+            title = "Fly to Grom'gol",
+        },
+        { map = 1436, kind = "turnin", title = "... and that note you found", questId = 79007 },
+    }
+    local hillsbradListed = JustLevelUI.ListedGuideRows(leaving, 1424)
+    check("Hillsbrad to Westfall names Stranglethorn, then Westfall",
+        hillsbradListed[1] and hillsbradListed[1].zone and hillsbradListed[1].title == "Stranglethorn Vale"
+        and hillsbradListed[2] and hillsbradListed[2].step and hillsbradListed[2].step.title == "Fly to Grom'gol"
+        and hillsbradListed[3] and hillsbradListed[3].zone and hillsbradListed[3].title == "Westfall"
+        and hillsbradListed[4] and hillsbradListed[4].step and hillsbradListed[4].step.questId == 79007)
+    local undercityTrip = {
+        {
+            ride = true, kind = "boat", map = 1458, arriveMap = 1454,
+            title = "Zeppelin to Orgrimmar",
+        },
+        {
+            ride = true, kind = "flight", map = 1454, arriveMap = 1442,
+            title = "Fly to Sun Rock Retreat",
+        },
+        { map = 1442, kind = "turnin", title = "Stepping Stones", questId = 79192 },
+        { map = 1442, kind = "turnin", title = "Scramble", questId = 79980 },
+    }
+    local undercityListed = JustLevelUI.ListedGuideRows(undercityTrip, 1458)
+    check("Undercity to Stonetalon names Orgrimmar, then Stonetalon once",
+        undercityListed[1] and undercityListed[1].zone and undercityListed[1].title == "Orgrimmar"
+        and undercityListed[2] and undercityListed[2].step and undercityListed[2].step.title == "Zeppelin to Orgrimmar"
+        and undercityListed[3] and undercityListed[3].zone and undercityListed[3].title == "Stonetalon Mountains"
+        and undercityListed[4] and undercityListed[4].step and undercityListed[4].step.title == "Fly to Sun Rock Retreat"
+        and undercityListed[5] and undercityListed[5].step and undercityListed[5].step.questId == 79192
+        and undercityListed[6] and undercityListed[6].step and undercityListed[6].step.questId == 79980
+        and not undercityListed[7])
+    local sepulcherTrip = {
+        {
+            ride = true, kind = "flight", map = 1421, arriveMap = 1458,
+            title = "Fly to Undercity",
+        },
+        undercityTrip[1],
+        undercityTrip[2],
+        undercityTrip[3],
+    }
+    local sepulcherListed = JustLevelUI.ListedGuideRows(sepulcherTrip, 1421)
+    check("Silverpine to Stonetalon names Undercity, Orgrimmar, then Stonetalon",
+        sepulcherListed[1] and sepulcherListed[1].title == "Undercity"
+        and sepulcherListed[2] and sepulcherListed[2].step and sepulcherListed[2].step.title == "Fly to Undercity"
+        and sepulcherListed[3] and sepulcherListed[3].title == "Orgrimmar"
+        and sepulcherListed[5] and sepulcherListed[5].title == "Stonetalon Mountains"
+        and sepulcherListed[6] and sepulcherListed[6].step and sepulcherListed[6].step.title == "Fly to Sun Rock Retreat")
+    check("landing in Undercity counts as entering the announced zone",
+        JustLevelUI.PlayerEnteredZone(1458, 1458))
+    check("standing in Silverpine has not entered Undercity",
+        not JustLevelUI.PlayerEnteredZone(1458, 1421))
+    local landedListed = JustLevelUI.ListedGuideRows(undercityTrip, 1458)
+    check("after arrival the Undercity list starts with the Orgrimmar card",
+        landedListed[1] and landedListed[1].zone and landedListed[1].title == "Orgrimmar")
+    C_Map = previousMap
+    JustLevelFilter.mapInfoMemo = previousMemo
+end
+check("an arrived zone card uses the quest complete flash and fade", (function()
+    local ui = io.open("JustLevelUI.lua", "r")
+    local text = ui:read("*a")
+    ui:close()
+    return text:find("card.holdArrivedZone(skip.playerMap())", 1, true) ~= nil
+        and text:find("card.paintDone(row)", 1, true) ~= nil
+        and text:find("card.begin(row)", 1, true) ~= nil
+        and text:find("if entry.arrive then", 1, true) ~= nil
+end)())

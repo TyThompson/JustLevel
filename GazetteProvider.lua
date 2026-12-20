@@ -11,6 +11,18 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "The quest and guide list shows a zone card with the zone name in large letters when the next step takes you to a new zone. Entering that zone flashes the card and fades it away like a finished quest.",
+                ["type"] = "added",
+            },
+        },
+        ["date"] = "2026-12-19",
+        ["headline"] = "Guide lists show the zone name when the next step leaves",
+        ["id"] = 1001067,
+        ["version"] = "1.1.67",
+    },
+    {
+        ["changes"] = {
+            {
                 ["text"] = "A finished ride drops off the guide after landing. Remaining rides list in order. A Horde player in Undercity heading to Stonetalon sees Zeppelin to Orgrimmar, then Fly to Sun Rock Retreat.",
                 ["type"] = "fixed",
             },

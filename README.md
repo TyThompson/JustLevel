@@ -23,6 +23,7 @@ The leveling pane opens on a **dynamic** path: every quest in your log, ordered 
   - A dungeon quest, including the chain that leads to the door, is one of those only when that dungeon is checked and its giver is already nearby. The level window does not hide that pickup.
   - Opening that dungeon's guide is what walks you out to collect the chain.
 - The distance to each one sits on the right of its row.
+- When the next step is in another zone, the list shows that zone name on its own card in large letters. Later steps in the same zone do not repeat the card. Entering that zone flashes the card and fades it away like a finished quest.
 
 ## Guides and tabs
 
@@ -51,7 +52,7 @@ The leveling pane opens on a **dynamic** path: every quest in your log, ordered 
 
 ### Extra
 
-Holds toys, quest chains for bags of 14 slots or more, and the Eluvi'tor Dawn Waker sword chain. A far turn-in on these guides still starts with the flight or boat that makes the trip.
+Holds toys, quest chains for bags of 14 slots or more, and the Eluvi'tor Dawn Waker sword chain. A far turn-in on these guides still starts with the flight or boat that makes the trip. A zone card names the destination when that trip leaves the zone you are in.
 
 | Guide | Slots | Chain |
 | --- | --- | --- |
