@@ -7,6 +7,14 @@ JustLevel uses dotted TOC versions (`major.regular.minor`) and ships CurseForge 
 
 ## [Unreleased]
 
+## [1.1.88] - 2026-12-20
+
+headline: Hydraxian Waterlords reputation guide
+
+### Added
+
+- The Reputations folder has a Hydraxian Waterlords card. It picks up Poisoned Water and Stormers and Rumblers together, finishes the Silithus kills and the Plaguelands bracers, then turns those in. The early turn-ins pay no Waterlords standing, and the Silithus kills stop one point short of Honored, so the card keeps those kills ahead of the trip back. Eye of the Emberseer, The Molten Core, Agent of Hydraxis, Hands of the Enemy, and A Hero's Reward follow. A Hero's Reward is the turn-in that pays 200 Waterlords standing.
+
 ## [1.1.87] - 2026-12-20
 
 headline: Reputation guides for seven Forever factions

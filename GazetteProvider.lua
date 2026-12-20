@@ -11,6 +11,18 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "The Reputations folder has a Hydraxian Waterlords card. It finishes the Silithus kills and the Plaguelands bracers before those turn-ins, then walks Eye of the Emberseer, The Molten Core, Agent of Hydraxis, Hands of the Enemy, and A Hero's Reward.",
+                ["type"] = "added",
+            },
+        },
+        ["date"] = "2026-12-20",
+        ["headline"] = "Hydraxian Waterlords reputation guide",
+        ["id"] = 1001088,
+        ["version"] = "1.1.88",
+    },
+    {
+        ["changes"] = {
+            {
                 ["text"] = "The guide list has a Reputations folder with Guardians of Hyjal, Brotherhood of the Horse, Timbermaw Hold, Shen'dralar, Magram Clan, Gelkis Clan, and Nightclaw Druids. Open quests are picked up and finished before the turn-ins, and a repeatable hand-in waits until those unique quests are done.",
                 ["type"] = "added",
             },
