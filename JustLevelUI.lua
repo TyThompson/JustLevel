@@ -3380,6 +3380,7 @@ local function hideTargetItemRows()
         local row = itemRows[i]
         if row then
             row.itemId = nil
+            row.itemName = nil
             row:Hide()
         end
     end
@@ -3441,11 +3442,13 @@ local function syncTargetItems(board)
                 row.nameText:SetPoint("RIGHT", -8, 0)
             end
             row.itemId = id
+            row.itemName = info.name
             local rr, rg, rb = JustLevelUI.ThemeRowWash(themeKey(), false)
             paint(row, rr, rg, rb, 1)
             row:Show()
         elseif row then
             row.itemId = nil
+            row.itemName = nil
             row:Hide()
         end
     end
@@ -3453,6 +3456,7 @@ local function syncTargetItems(board)
         local row = itemRows[i]
         if row then
             row.itemId = nil
+            row.itemName = nil
             row:Hide()
         end
     end
@@ -6108,6 +6112,9 @@ local function ensureRows(count)
                 return
             end
             if button == "LeftButton" or not button then
+                if JustLevelUI.ShiftChatInsert(JustLevelUI.QuestChatLink(step.questId)) then
+                    return
+                end
                 card.openQuestInLog(step.questId)
             end
         end)
@@ -7593,7 +7600,22 @@ local function buildTargets()
         button.countText:SetPoint("RIGHT", -8, 0)
         button.countText:Hide()
         wireSecureClick(button)
-        button:SetScript("PreClick", function(self)
+        button:SetScript("PreClick", function(self, mouseButton)
+            -- Shift-click with chat open types the mob or NPC name. Out of
+            -- combat the secure macro is cleared for this press so targeting
+            -- does not also run. In combat attributes stay locked.
+            if (not mouseButton or mouseButton == "LeftButton") and JustLevelUI.ShiftChatWanted() then
+                local chatName = JustLevelUI.TargetChatName(self)
+                if chatName and JustLevelUI.InsertChatText(chatName) then
+                    if not combatLocked() then
+                        self.justLevelChatType = self:GetAttribute("type")
+                        self.justLevelChatMacro = self:GetAttribute("macrotext")
+                        self:SetAttribute("type", nil)
+                        self.justLevelChatHold = true
+                    end
+                    return
+                end
+            end
             if self.mode ~= "kill" or combatLocked() then
                 return
             end
@@ -7610,6 +7632,17 @@ local function buildTargets()
             self:SetAttribute("macrotext", macro)
         end)
         button:SetScript("PostClick", function(self)
+            if self.justLevelChatHold then
+                self.justLevelChatHold = nil
+                if combatLocked() then
+                    secureDirty = true
+                else
+                    self:SetAttribute("type", self.justLevelChatType)
+                    self:SetAttribute("macrotext", self.justLevelChatMacro)
+                end
+                self.justLevelChatType = nil
+                self.justLevelChatMacro = nil
+            end
             if self.mode ~= "kill" then
                 return
             end
@@ -7708,6 +7741,13 @@ local function buildTargets()
             if GameTooltip then
                 GameTooltip:Hide()
             end
+        end)
+        row:RegisterForClicks("LeftButtonUp")
+        row:SetScript("OnClick", function(self, button)
+            if button and button ~= "LeftButton" then
+                return
+            end
+            JustLevelUI.ShiftChatInsert(JustLevelUI.ItemChatLink(self.itemId, self.itemName or (self.nameText and self.nameText:GetText())))
         end)
         row:EnableMouse(true)
         row:Hide()
@@ -7904,6 +7944,132 @@ local function selectQuest(questId)
         JustLevelUI.SecureCall(SelectQuestLogEntry, inLog)
     end
     return classic or inLog
+end
+
+-- Left-click opens Blizzard quest chrome for a held quest.
+-- Never open Forever's map-side quest details from addon code: that writes
+-- the details frame's quest id (and related tracker fields) tainted, and the
+-- next TOGGLEWORLDMAP QuestDataProvider AcquirePin then blocks
+-- Button:SetPassThroughButtons with JustLevel blamed (Forever client-limits;
+-- Adventure Guide Forever #534). Popup ShowQuest, classic ShowUIPanel, and
+-- SetSelectedQuest also MarkDirty the objective tracker under addon taint;
+-- Forever then blocks GetAuraDataByIndex in ShouldShowMawBuffs on the next
+-- DirtiableMixin RunNextFrame. Run those helpers through SecureCall. When
+-- only Forever's map-side log exists, select the quest and open the map
+-- through C_Map.OpenWorldMap via SecureCall so pin setup stays untainted.
+
+-- Shift-click chat insert. Forever's live helper is ChatFrameUtil.InsertLink;
+-- ChatEdit_InsertLink is the deprecated alias. Only an open chat edit box
+-- counts: InsertLink can also write a focused macro or auction search.
+function JustLevelUI.ChatEditBox()
+    local get = ChatEdit_GetActiveWindow
+    if type(get) ~= "function" and type(ChatFrameUtil) == "table" then
+        get = ChatFrameUtil.GetActiveWindow
+    end
+    if type(get) == "function" then
+        local ok, box = pcall(get)
+        if ok and box then
+            return box
+        end
+    end
+    if ACTIVE_CHAT_EDIT_BOX then
+        return ACTIVE_CHAT_EDIT_BOX
+    end
+    return nil
+end
+
+function JustLevelUI.ShiftChatWanted()
+    if type(IsShiftKeyDown) ~= "function" or not IsShiftKeyDown() then
+        return false
+    end
+    return JustLevelUI.ChatEditBox() ~= nil
+end
+
+function JustLevelUI.InsertChatText(text)
+    if type(text) ~= "string" or text == "" then
+        return false
+    end
+    local box = JustLevelUI.ChatEditBox()
+    if not box then
+        return false
+    end
+    local insert = ChatEdit_InsertLink
+    if type(insert) ~= "function" and type(ChatFrameUtil) == "table" then
+        insert = ChatFrameUtil.InsertLink
+    end
+    if type(insert) == "function" then
+        local ok, inserted = pcall(insert, text)
+        return ok and inserted ~= false
+    end
+    if type(box.Insert) == "function" then
+        box:Insert(text)
+        return true
+    end
+    return false
+end
+
+function JustLevelUI.ShiftChatInsert(text)
+    if not JustLevelUI.ShiftChatWanted() then
+        return false
+    end
+    return JustLevelUI.InsertChatText(text)
+end
+
+function JustLevelUI.QuestChatLink(questId)
+    questId = tonumber(questId)
+    if not questId or questId <= 0 then
+        return nil
+    end
+    if type(GetQuestLink) == "function" then
+        local ok, link = pcall(GetQuestLink, questId)
+        if ok and type(link) == "string" and link ~= "" then
+            return link
+        end
+    end
+    return nil
+end
+
+function JustLevelUI.ItemChatLink(itemId, name)
+    itemId = tonumber(itemId)
+    if not itemId or itemId <= 0 then
+        return nil
+    end
+    if C_Item and type(C_Item.GetItemInfo) == "function" then
+        local ok, itemName, link = pcall(C_Item.GetItemInfo, itemId)
+        if ok and type(link) == "string" and link ~= "" then
+            return link
+        end
+        if ok and (type(name) ~= "string" or name == "") and type(itemName) == "string" then
+            name = itemName
+        end
+    end
+    if type(GetItemInfo) == "function" then
+        local ok, itemName, link = pcall(GetItemInfo, itemId)
+        if ok and type(link) == "string" and link ~= "" then
+            return link
+        end
+        if ok and (type(name) ~= "string" or name == "") and type(itemName) == "string" then
+            name = itemName
+        end
+    end
+    if type(name) == "string" and name ~= "" then
+        return "|Hitem:" .. itemId .. "|h[" .. name .. "]|h"
+    end
+    return nil
+end
+
+function JustLevelUI.TargetChatName(button)
+    if type(button) ~= "table" then
+        return nil
+    end
+    if button.mode == "kill" and type(button.killName) == "string" and button.killName ~= "" then
+        return button.killName
+    end
+    local text = button.nameText and button.nameText.GetText and button.nameText:GetText()
+    if type(text) == "string" and text ~= "" then
+        return text
+    end
+    return nil
 end
 
 -- Left-click opens Blizzard quest chrome for a held quest.

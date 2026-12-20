@@ -475,6 +475,107 @@ do
     check("closing the quest menu clears the right mark", ui:find("card.menuMarkRight", 1, true) ~= nil
         and ui:find("mark = card.menuMarkRight", 1, true) ~= nil)
     check("left-click opens the quest log on a held quest", ui:find("card.openQuestInLog(step.questId)", 1, true) ~= nil)
+    check("shift-click links a quest only while chat is open",
+        ui:find("JustLevelUI.ShiftChatInsert(JustLevelUI.QuestChatLink(step.questId))", 1, true) ~= nil
+        and ui:find("function JustLevelUI.ChatEditBox()", 1, true) ~= nil
+        and ui:find("ChatFrameUtil.InsertLink", 1, true) ~= nil
+        and ui:find("ChatEdit_InsertLink", 1, true) ~= nil)
+    check("shift-click links a Targets item",
+        ui:find("JustLevelUI.ShiftChatInsert(JustLevelUI.ItemChatLink(self.itemId, self.itemName", 1, true) ~= nil)
+    check("shift-click types a Targets mob or NPC name",
+        ui:find("JustLevelUI.TargetChatName(self)", 1, true) ~= nil
+        and ui:find("self.justLevelChatHold = true", 1, true) ~= nil)
+end
+
+do
+    local inserted = {}
+    local savedShift, savedGet, savedInsert, savedUtil = IsShiftKeyDown, ChatEdit_GetActiveWindow, ChatEdit_InsertLink, ChatFrameUtil
+    local savedQuest, savedItem, savedCItem = GetQuestLink, GetItemInfo, C_Item
+    IsShiftKeyDown = function()
+        return true
+    end
+    ChatEdit_GetActiveWindow = function()
+        return { Insert = function() end }
+    end
+    ChatEdit_InsertLink = function(text)
+        inserted[#inserted + 1] = text
+        return true
+    end
+    ChatFrameUtil = nil
+    GetQuestLink = function(questId)
+        if questId == 42 then
+            return "|Hquest:42|h[Boars]|h"
+        end
+    end
+    C_Item = {
+        GetItemInfo = function(id)
+            if id == 769 then
+                return "Chunk of Boar Meat", "|Hitem:769|h[Chunk of Boar Meat]|h"
+            end
+        end,
+    }
+    GetItemInfo = nil
+    check("an open chat box takes a shift-click quest link",
+        JustLevelUI.ShiftChatInsert(JustLevelUI.QuestChatLink(42))
+        and inserted[1] == "|Hquest:42|h[Boars]|h")
+    check("an open chat box takes a shift-click item link",
+        JustLevelUI.ShiftChatInsert(JustLevelUI.ItemChatLink(769, "Chunk of Boar Meat"))
+        and inserted[2] == "|Hitem:769|h[Chunk of Boar Meat]|h")
+    check("an open chat box takes a shift-click mob name",
+        JustLevelUI.ShiftChatInsert(JustLevelUI.TargetChatName({
+            mode = "kill",
+            killName = "Young Boar",
+        }))
+        and inserted[3] == "Young Boar")
+    check("an NPC row types the painted name",
+        JustLevelUI.TargetChatName({
+            nameText = { GetText = function() return "Deputy Rainer" end },
+        }) == "Deputy Rainer")
+    ChatEdit_GetActiveWindow = function()
+        return nil
+    end
+    check("a closed chat box does not insert a shift-click link",
+        JustLevelUI.ShiftChatInsert("|Hquest:42|h[Boars]|h") == false
+        and #inserted == 3)
+    ChatEdit_GetActiveWindow = function()
+        return { Insert = function() end }
+    end
+    IsShiftKeyDown = function()
+        return false
+    end
+    check("a click without shift does not insert a chat link",
+        JustLevelUI.ShiftChatInsert("|Hquest:42|h[Boars]|h") == false
+        and #inserted == 3)
+    ChatEdit_InsertLink = nil
+    ChatFrameUtil = {
+        GetActiveWindow = function()
+            return { Insert = function() end }
+        end,
+        InsertLink = function(text)
+            inserted[#inserted + 1] = text
+            return true
+        end,
+    }
+    ChatEdit_GetActiveWindow = nil
+    IsShiftKeyDown = function()
+        return true
+    end
+    check("Forever ChatFrameUtil inserts when ChatEdit_InsertLink is missing",
+        JustLevelUI.ShiftChatInsert("Plain name")
+        and inserted[4] == "Plain name")
+    IsShiftKeyDown = savedShift
+    ChatEdit_GetActiveWindow = savedGet
+    ChatEdit_InsertLink = savedInsert
+    ChatFrameUtil = savedUtil
+    GetQuestLink = savedQuest
+    GetItemInfo = savedItem
+    C_Item = savedCItem
+end
+
+do
+    local uiFile = io.open("JustLevelUI.lua", "r")
+    local ui = uiFile:read("*a")
+    uiFile:close()
     check("quest rows are buttons so pane drag does not eat left-click",
         ui:find('CreateFrame("Button", nil, questContent or pane, "BackdropTemplate")', 1, true) ~= nil
         and ui:find('row:RegisterForClicks("LeftButtonUp", "RightButtonUp")', 1, true) ~= nil)

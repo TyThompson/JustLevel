@@ -7,6 +7,14 @@ JustLevel uses dotted TOC versions (`major.regular.minor`) and ships CurseForge 
 
 ## [Unreleased]
 
+## [1.1.74] - 2026-12-19
+
+headline: Shift-click links quests and items in chat
+
+### Added
+
+- Shift-click a quest on the quest pane while chat is open inserts that quest's link. Shift-click an item on the Targets pane inserts the item link. Shift-click a mob or NPC types the name, because those cannot be linked. A closed chat box leaves the usual click in place.
+
 ## [1.1.73] - 2026-12-19
 
 headline: JustLevel lists under Quests
@@ -198,7 +206,8 @@ headline: Patch notes in Addon Gazette
 
 - Silithid Mound Egg Hunt rows no longer leave the Targets pane empty when Digging Claw is the only usable item.
 
-[unreleased]: https://github.com/TyThompson/JustLevel/compare/1-1-73-release...HEAD
+[unreleased]: https://github.com/TyThompson/JustLevel/compare/1-1-74-release...HEAD
+[1.1.74]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-74-release
 [1.1.73]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-73-release
 [1.1.72]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-72-release
 [1.1.71]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-71-release

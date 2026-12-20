@@ -11,6 +11,18 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "Shift-click a quest or Targets item while chat is open inserts the link. Shift-click a mob or NPC types the name. A closed chat box leaves the usual click.",
+                ["type"] = "added",
+            },
+        },
+        ["date"] = "2026-12-19",
+        ["headline"] = "Shift-click links quests and items in chat",
+        ["id"] = 1001074,
+        ["version"] = "1.1.74",
+    },
+    {
+        ["changes"] = {
+            {
                 ["text"] = "The addon list groups JustLevel under Quests. Locale headers match Questie's Quests translations, so a French client shows Quêtes with the same group.",
                 ["type"] = "changed",
             },
