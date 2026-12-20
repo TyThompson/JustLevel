@@ -1,5 +1,8 @@
--- Drop-chance tooltip lines when Questie is not loaded.
+-- Drop-chance tooltips when Questie is not loaded.
 -- Questie already writes these lines. A second copy would repeat the percent.
+-- On a mob tooltip the percent is appended to Blizzard's existing quest-item
+-- FontString so the check, complete color, and grey fade stay. A separate
+-- line is used only when that FontString cannot be edited.
 -- Rates come from QuestieDB's Classic drop tables, in the same order Questie
 -- uses: a correction, then cmangos, then Wowhead. A missing rate stays blank.
 
@@ -196,6 +199,115 @@ local function rateSuffix(itemId, npcId)
         return ""
     end
     return " " .. RATE_COLOR .. "[" .. text .. "%]|r"
+end
+
+local function stripMarkup(text)
+    if type(text) ~= "string" then
+        return nil
+    end
+    text = text:gsub("|c%x%x%x%x%x%x%x%x", "")
+    text = text:gsub("|r", "")
+    text = text:gsub("|T.-|t", "")
+    return text
+end
+
+local function lineHasChance(text)
+    local plain = stripMarkup(text)
+    if not plain then
+        return false
+    end
+    return plain:find("%[%d[%d%.]*%%]") ~= nil or plain:find("%(%d[%d%.]*%%%)") ~= nil
+end
+
+local function lineMentionsItem(text, itemName, objective)
+    local plain = stripMarkup(text)
+    if not plain then
+        return false
+    end
+    if type(itemName) == "string" and itemName ~= "" and plain:find(itemName, 1, true) then
+        return true
+    end
+    local objectivePlain = stripMarkup(objective)
+    if type(objectivePlain) == "string" and objectivePlain ~= "" and plain:find(objectivePlain, 1, true) then
+        return true
+    end
+    return false
+end
+
+local function tooltipLineCount(tooltip)
+    if type(tooltip.NumLines) ~= "function" then
+        return 0
+    end
+    local ok, count = pcall(tooltip.NumLines, tooltip)
+    if ok and type(count) == "number" and count > 0 then
+        return count
+    end
+    return 0
+end
+
+local function tooltipSideLine(tooltip, index, side)
+    local getter = side == "Right" and tooltip.GetRightLine or tooltip.GetLeftLine
+    if type(getter) == "function" then
+        local ok, line = pcall(getter, tooltip, index)
+        if ok and line then
+            return line
+        end
+    end
+    local name
+    if type(tooltip.GetName) == "function" then
+        local ok, tooltipName = pcall(tooltip.GetName, tooltip)
+        if ok then
+            name = tooltipName
+        end
+    end
+    if type(name) == "string" then
+        return _G[name .. "Text" .. side .. index]
+    end
+    return tooltip["Text" .. side .. index]
+end
+
+local function readLineText(line)
+    if not line or type(line.GetText) ~= "function" then
+        return nil
+    end
+    local ok, text = pcall(line.GetText, line)
+    if not ok or secret(text) or type(text) ~= "string" then
+        return nil
+    end
+    return text
+end
+
+local function hideTooltipLine(tooltip, index)
+    local left = tooltipSideLine(tooltip, index, "Left")
+    local right = tooltipSideLine(tooltip, index, "Right")
+    if left then
+        if type(left.SetText) == "function" then
+            pcall(left.SetText, left, "")
+        end
+        if type(left.Hide) == "function" then
+            pcall(left.Hide, left)
+        end
+    end
+    if right then
+        if type(right.SetText) == "function" then
+            pcall(right.SetText, right, "")
+        end
+        if type(right.Hide) == "function" then
+            pcall(right.Hide, right)
+        end
+    end
+end
+
+local function appendChance(line, suffix)
+    local text = readLineText(line)
+    if not text or suffix == "" or lineHasChance(text) then
+        return text ~= nil
+    end
+    if type(line.SetText) ~= "function" then
+        return false
+    end
+    local ok = pcall(line.SetText, line, text .. suffix)
+    return ok and true or false
 end
 
 local function collectIds(raw)
@@ -417,8 +529,7 @@ function JustLevelTooltips.ForgetDropTables()
     JustLevelTooltips.Invalidate()
 end
 
--- Mob tooltip: the quest item this creature drops, with Questie's grey [N%].
-function JustLevelTooltips.UnitLines(npcId)
+local function unitDropRows(npcId)
     npcId = tonumber(npcId)
     if not npcId or npcId <= 0 or questieLoaded() then
         return {}
@@ -426,6 +537,19 @@ function JustLevelTooltips.UnitLines(npcId)
     local built = rebuildIndex()
     local rows = built.npc[npcId]
     if type(rows) ~= "table" then
+        return {}
+    end
+    return rows
+end
+
+-- Mob tooltip: the quest item this creature drops, with Questie's grey [N%].
+function JustLevelTooltips.UnitLines(npcId)
+    npcId = tonumber(npcId)
+    if not npcId or npcId <= 0 or questieLoaded() then
+        return {}
+    end
+    local rows = unitDropRows(npcId)
+    if #rows == 0 then
         return {}
     end
     local lines, seenQuest = {}, {}
@@ -511,6 +635,88 @@ local function npcIdFromGuid(guid)
     return tonumber(npcId)
 end
 
+-- Put the drop chance on Blizzard's existing quest-item line. That keeps the
+-- check texture, complete color, and grey fade. A second AddLine is only used
+-- when that FontString cannot be edited; then the matching Blizzard line is
+-- hidden so the objective appears once.
+function JustLevelTooltips.ApplyUnitDropChances(tooltip, npcId)
+    if questieLoaded() or not tooltip then
+        return false
+    end
+    local rows = unitDropRows(npcId)
+    if #rows == 0 then
+        return false
+    end
+    local count = tooltipLineCount(tooltip)
+    local changed = false
+    local seenItem = {}
+    local pending = {}
+    for i = 1, #rows do
+        local row = rows[i]
+        if not seenItem[row.itemId] then
+            seenItem[row.itemId] = true
+            local objective = objectiveText(row.questId, row.itemId, row.itemName, row.needed)
+            local suffix = rateSuffix(row.itemId, npcId)
+            local matches = {}
+            for lineIndex = 1, count do
+                local left = tooltipSideLine(tooltip, lineIndex, "Left")
+                local text = readLineText(left)
+                if lineMentionsItem(text, row.itemName, objective) then
+                    matches[#matches + 1] = { index = lineIndex, line = left, text = text }
+                end
+            end
+            if #matches > 0 then
+                local appended = true
+                for m = 1, #matches do
+                    if suffix ~= "" and not appendChance(matches[m].line, suffix) then
+                        appended = false
+                    end
+                end
+                if appended then
+                    if suffix ~= "" then
+                        changed = true
+                    end
+                else
+                    for m = 1, #matches do
+                        hideTooltipLine(tooltip, matches[m].index)
+                    end
+                    pending[#pending + 1] = {
+                        text = " " .. objective .. suffix,
+                        title = false,
+                    }
+                    changed = true
+                end
+            else
+                local titleSeen = false
+                if type(row.title) == "string" and row.title ~= "" then
+                    for lineIndex = 1, count do
+                        local text = readLineText(tooltipSideLine(tooltip, lineIndex, "Left"))
+                        local plain = stripMarkup(text)
+                        if plain and plain:find(row.title, 1, true) then
+                            titleSeen = true
+                            break
+                        end
+                    end
+                    if not titleSeen then
+                        pending[#pending + 1] = { text = row.title, title = true }
+                    end
+                end
+                pending[#pending + 1] = {
+                    text = " " .. objective .. suffix,
+                    title = false,
+                }
+                changed = true
+            end
+        end
+    end
+    if #pending > 0 then
+        addLines(tooltip, pending)
+    elseif changed and type(tooltip.Show) == "function" then
+        tooltip:Show()
+    end
+    return changed
+end
+
 local function onUnitTooltip(tooltip)
     if questieLoaded() or not tooltip then
         return
@@ -546,11 +752,9 @@ local function onUnitTooltip(tooltip)
     if alreadyShown(tooltip, key) then
         return
     end
-    local lines = JustLevelTooltips.UnitLines(npcId)
-    if #lines == 0 then
+    if not JustLevelTooltips.ApplyUnitDropChances(tooltip, npcId) then
         return
     end
-    addLines(tooltip, lines)
     markShown(tooltip, key)
 end
 
