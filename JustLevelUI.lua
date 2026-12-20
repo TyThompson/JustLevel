@@ -1811,7 +1811,25 @@ end
 -- How tall the AddOns options page is. The Settings canvas is shorter than this
 -- page, so BuildOptions puts the controls in a scroll child of this height.
 function JustLevelUI.OptionsContentHeight()
-    return 1480
+    return 1500
+end
+
+-- Same Speed line the debug dumps use. Settings shows it even when
+-- Recalculation timing is off.
+function JustLevelUI.OptionsSpeedLine()
+    local line
+    if JustLevelFilter and type(JustLevelFilter.DebugSpeedLine) == "function" then
+        line = JustLevelFilter.DebugSpeedLine()
+    elseif JustLevelTravel and type(JustLevelTravel.SpeedLine) == "function" then
+        local ok, text = pcall(JustLevelTravel.SpeedLine)
+        if ok then
+            line = text
+        end
+    end
+    if type(line) == "string" and line ~= "" then
+        return line
+    end
+    return "Speed: 100%"
 end
 
 -- Calendar date from a packager timestamp, or from an already-written YYYY-MM-DD.
@@ -10684,9 +10702,18 @@ do
     end
 
     function Section.debug(kit, fadeHint)
-        local hintUnder, sectionUnder, CHECK_NUDGE, placeCheck = kit.hintUnder, kit.sectionUnder, kit.CHECK_NUDGE, kit.placeCheck
+        local page, hintUnder, sectionUnder, CHECK_NUDGE, placeCheck = kit.page, kit.hintUnder, kit.sectionUnder, kit.CHECK_NUDGE, kit.placeCheck
         local debugLabel = sectionUnder(fadeHint, "Debug")
-        local timing = placeCheck(debugLabel, "Recalculation timing", "debug", -4, CHECK_NUDGE, true)
+        -- Visible with Recalculation timing off. Opening Options refreshes it.
+        local speedText = page:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+        speedText:SetPoint("TOPLEFT", debugLabel, "BOTTOMLEFT", 0, -6)
+        speedText:SetWidth(480)
+        speedText:SetJustifyH("LEFT")
+        JustLevelUI.syncSpeed = function()
+            speedText:SetText(JustLevelUI.OptionsSpeedLine())
+        end
+        JustLevelUI.syncSpeed()
+        local timing = placeCheck(speedText, "Recalculation timing", "debug", -8, CHECK_NUDGE, true)
         local timingHint = hintUnder(timing, "Each score prints its name and the worst time for each section (checking pickups, routing, and so on). Click [copy] for the route and the timing. /jl debug copy opens the latest report after that line scrolls away. With this on, right-click a route suggestion and choose Debug for a quest-log and route dump. Off until you turn it on here. /jl debug toggles the same switch.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
         local tracing = placeCheck(timingHint, "Trace session", "trace", -8, CHECK_NUDGE, true)
         hintUnder(tracing, "Quiet performance Trace while you play: frame overruns, phases, and hot helper counters. No chat spam. /jl trace copy opens the dump; with the optional JustLevel Trace companion, /reload writes JustLevelTrace.lua for the local watcher (not your settings file) — safe to delete anytime. /jl trace clear empties it. /jl trace toggles the same switch.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
@@ -10791,6 +10818,9 @@ function JustLevelUI.SyncOptions()
     end
     if taxRefresh then
         taxRefresh()
+    end
+    if JustLevelUI.syncSpeed then
+        JustLevelUI.syncSpeed()
     end
 end
 
