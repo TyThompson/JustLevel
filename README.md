@@ -92,6 +92,7 @@ Holds toys, quest chains for bags of 14 slots or more, and the Eluvi'tor Dawn Wa
 
 - Reputation chains: Guardians of Hyjal, Brotherhood of the Horse, Timbermaw Hold, Shen'dralar, Magram Clan, Gelkis Clan, Nightclaw Druids, Hydraxian Waterlords, and Argent Dawn.
 - Each guide picks up and finishes the open quests, then lists the turn-ins. Repeatable hand-ins wait until the unique quests that are open now are done.
+- Opening a reputation guide sets Show as Experience Bar to that faction. You can still change the bar afterward. Other guides leave the bar as it is. A faction this character cannot show stays off the bar.
 - Brotherhood of the Horse is Alliance only. Magram and Gelkis spend the other clan's standing.
 - Hydraxian Waterlords finishes the Silithus kills and the Plaguelands bracers before those turn-ins. The early turn-ins pay no Waterlords standing, and the Silithus kills stop one point short of Honored.
 - `/jl timbermaw`, `/jl nightclaw`, `/jl hydraxian`, and `/jl argent` open those chains.

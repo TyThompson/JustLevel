@@ -7,6 +7,14 @@ JustLevel uses dotted TOC versions (`major.regular.minor`) and ships CurseForge 
 
 ## [Unreleased]
 
+## [1.1.90] - 2026-12-20
+
+headline: Reputation guides set Show as Experience Bar
+
+### Added
+
+- Opening a reputation guide sets Show as Experience Bar to that guide's faction, the same watch the Reputation window uses. Switching from one reputation guide to another updates the bar. Other guides leave the bar as it is. A faction this character cannot show stays off the bar.
+
 ## [1.1.89] - 2026-12-20
 
 headline: Argent Dawn reputation and Naxxramas attunement

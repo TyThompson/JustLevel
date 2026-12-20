@@ -3475,6 +3475,9 @@ local function setGuide(id, force, quiet)
         JustLevelUI.RefreshChrome()
     end
     JustLevel.Refresh(true)
+    if JustLevelReps and JustLevelReps.ShowGuideBar then
+        JustLevelReps.ShowGuideBar(JustLevelGuides.ById(id))
+    end
 end
 
 -- Each slash word maps to its handler, called as handler(rest, command).
