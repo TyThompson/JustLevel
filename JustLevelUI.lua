@@ -5780,6 +5780,9 @@ function card.trackSlide(self, delta)
         self.sliding = nil
         self:SetScript("OnUpdate", nil)
         card.release(self)
+        -- Hide the row's leftover objective lines with the finished card so a
+        -- later Show cannot paint them onto the next pooled frame.
+        clearObjectiveItemIcons(self)
         self:Hide()
         if layout then
             layout()
@@ -5888,6 +5891,10 @@ function JustLevelUI.PaintZoneCard(row, name)
         row.range:SetText("")
         row.range:Hide()
     end
+    -- Pooled rows keep per-line objective FontStrings and item icons from the
+    -- previous quest card. Those children sit above the zone name unless they
+    -- are cleared with the rest of the finished card.
+    clearObjectiveItemIcons(row)
 end
 
 -- Boat and zeppelin rows share kind "boat". Paint the whole card teal so it

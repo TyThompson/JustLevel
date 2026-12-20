@@ -7,6 +7,14 @@ JustLevel uses dotted TOC versions (`major.regular.minor`) and ships CurseForge 
 
 ## [Unreleased]
 
+## [1.1.68] - 2026-12-19
+
+headline: Finished quest objectives leave with the card
+
+### Fixed
+
+- Completing a multi-objective quest such as Rekindle drops that card and its objective lines. Finished lines such as 1/1 Simple Wood and 1/1 Flint and Tinder no longer stay on the next zone card.
+
 ## [1.1.67] - 2026-12-19
 
 headline: Guide lists show the zone name when the next step leaves
@@ -147,7 +155,8 @@ headline: Patch notes in Addon Gazette
 
 - Silithid Mound Egg Hunt rows no longer leave the Targets pane empty when Digging Claw is the only usable item.
 
-[unreleased]: https://github.com/TyThompson/JustLevel/compare/1-1-67-release...HEAD
+[unreleased]: https://github.com/TyThompson/JustLevel/compare/1-1-68-release...HEAD
+[1.1.68]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-68-release
 [1.1.67]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-67-release
 [1.1.66]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-66-release
 [1.1.64]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-64-release

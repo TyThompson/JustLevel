@@ -732,3 +732,122 @@ check("an arrived zone card uses the quest complete flash and fade", (function()
         and text:find("card.begin(row)", 1, true) ~= nil
         and text:find("if entry.arrive then", 1, true) ~= nil
 end)())
+check("completed Rekindle objectives do not remain on the following zone card", (function()
+    local function line(text)
+        local fs = { text = text, shown = true }
+        function fs:SetText(value)
+            self.text = value or ""
+        end
+        function fs:GetText()
+            return self.text
+        end
+        function fs:Hide()
+            self.shown = false
+        end
+        function fs:Show()
+            self.shown = true
+        end
+        function fs:IsShown()
+            return self.shown
+        end
+        function fs:SetAlpha()
+        end
+        return fs
+    end
+    local function icon()
+        local hit = { shown = true, mouse = true }
+        function hit:Hide()
+            self.shown = false
+        end
+        function hit:Show()
+            self.shown = true
+        end
+        function hit:IsShown()
+            return self.shown
+        end
+        function hit:EnableMouse(on)
+            self.mouse = on and true or false
+        end
+        return hit
+    end
+    local wood = line("1/1 Simple Wood")
+    local flint = line("1/1 Flint and Tinder")
+    local woodIcon = icon()
+    local flintIcon = icon()
+    local titleText, height
+    local row = {
+        title = {
+            SetFontObject = function() end,
+            ClearAllPoints = function() end,
+            SetPoint = function() end,
+            SetJustifyH = function() end,
+            SetText = function(_, text) titleText = text end,
+            SetTextColor = function() end,
+            Show = function() end,
+        },
+        kind = { SetText = function() end, Hide = function() end },
+        detail = { SetText = function() end, Hide = function() end },
+        xp = { SetText = function() end, Hide = function() end },
+        range = { SetText = function() end, Hide = function() end },
+        icon = { Hide = function() end },
+        objTexts = { wood, flint },
+        objIcons = { woodIcon, flintIcon },
+        objIconInset = 14,
+        SetHeight = function(_, value) height = value end,
+        SetBackdrop = function() end,
+        SetBackdropColor = function() end,
+        SetBackdropBorderColor = function() end,
+        GetParent = function() return nil end,
+    }
+    JustLevelUI.PaintZoneCard(row, "Loch Modan")
+    return titleText == "Loch Modan"
+        and height == 40
+        and not wood:IsShown() and wood:GetText() == ""
+        and not flint:IsShown() and flint:GetText() == ""
+        and not woodIcon:IsShown() and not flintIcon:IsShown()
+        and row.objIconInset == 0
+end)())
+check("a following turn-in card drops leftover completed objective lines", (function()
+    local function line(text)
+        local fs = { text = text, shown = true }
+        function fs:SetText(value)
+            self.text = value or ""
+        end
+        function fs:GetText()
+            return self.text
+        end
+        function fs:Hide()
+            self.shown = false
+        end
+        function fs:Show()
+            self.shown = true
+        end
+        function fs:IsShown()
+            return self.shown
+        end
+        function fs:SetAlpha()
+        end
+        return fs
+    end
+    local wood = line("1/1 Simple Wood")
+    local flint = line("1/1 Flint and Tinder")
+    local row = {
+        showAllObjectives = false,
+        detail = { Hide = function() end, Show = function() end },
+        objTexts = { wood, flint },
+        objIcons = {},
+        objIconInset = 14,
+    }
+    JustLevelUI.SyncObjectiveItemIcons(row, {
+        kind = "turnin",
+        questId = 79974,
+        title = "Wet Job",
+        questObjectives = {
+            { detail = "1/1 Simple Wood", itemId = 4470 },
+            { detail = "1/1 Flint and Tinder", itemId = 4471 },
+        },
+    })
+    return not wood:IsShown() and wood:GetText() == ""
+        and not flint:IsShown() and flint:GetText() == ""
+        and row.objIconInset == 0
+end)())
