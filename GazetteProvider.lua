@@ -11,6 +11,18 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "From Undercity, a Horde trip to Stonetalon takes the zeppelin to Orgrimmar and then flies to Sun Rock Retreat, instead of flying south to Grom'gol.",
+                ["type"] = "fixed",
+            },
+        },
+        ["date"] = "2026-12-19",
+        ["headline"] = "Undercity to Stonetalon takes the Orgrimmar zeppelin",
+        ["id"] = 1001066,
+        ["version"] = "1.1.66",
+    },
+    {
+        ["changes"] = {
+            {
                 ["text"] = "A finished flight drops off the guide after landing. A trip that needs a flight and a boat lists both rides in order, named by where each ride lands.",
                 ["type"] = "fixed",
             },

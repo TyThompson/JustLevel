@@ -754,6 +754,13 @@ local MENETHIL_DOCK = dock(1437, 0.0952, 0.5966, -3792.3, -783.3, 0, "Menethil H
 local AUBERDINE_DOCK = dock(1439, 0.3640, 0.4562, 6341.4, 557.7, 1, "Auberdine")
 local GROMMGOL_DOCK = dock(1434, 0.3251, 0.2928, -12414.2, 146.3, 0, "Grom'gol")
 local ORG_DOCK = dock(1454, 0.4528, 0.6375, 1677.6, -4315.7, 1, "Orgrimmar")
+-- Undercity tower is Tirisfal 60.7, 58.9 (Zapetta). Orgrimmar tower for that
+-- zeppelin is Durotar 50.8, 13.5 (Frezza). World yards sit on the nearby
+-- flight-master catalog pins, same as the other builtin docks.
+-- Community data, thott.bot, updated 2026-12-15. Game files name the route
+-- Orgrimmar Zepplins (topic:travel, build 1.60.1.71542).
+local UC_ZEPPELIN_DOCK = dock(1420, 0.607, 0.589, 1568.6, 268.0, 0, "Undercity")
+local ORG_UC_ZEPPELIN_DOCK = dock(1411, 0.508, 0.135, 1677.6, -4315.7, 1, "Orgrimmar")
 local FEATHER_DOCK = dock(1444, 0.3026, 0.4332, -4373.8, 3338.6, 1, "Feathermoon")
 local FERALAS_DOCK = dock(1444, 0.8946, 0.4587, -4491.9, -775.9, 1, "Feralas")
 local RUTTHERAN_DOCK = dock(1438, 0.5840, 0.9393, 8643.6, 841.0, 1, "Rut'theran Village")
@@ -765,6 +772,8 @@ local BUILTIN_RIDES = {
     { kind = "boat", faction = "Alliance", sec = 70, wait = 20, from = AUBERDINE_DOCK, to = MENETHIL_DOCK },
     { kind = "zeppelin", faction = "Horde", sec = 70, wait = 20, from = GROMMGOL_DOCK, to = ORG_DOCK },
     { kind = "zeppelin", faction = "Horde", sec = 70, wait = 20, from = ORG_DOCK, to = GROMMGOL_DOCK },
+    { kind = "zeppelin", faction = "Horde", sec = 70, wait = 20, from = UC_ZEPPELIN_DOCK, to = ORG_UC_ZEPPELIN_DOCK },
+    { kind = "zeppelin", faction = "Horde", sec = 70, wait = 20, from = ORG_UC_ZEPPELIN_DOCK, to = UC_ZEPPELIN_DOCK },
     { kind = "ferry", faction = "Alliance", sec = 40, wait = 15, from = FEATHER_DOCK, to = FERALAS_DOCK },
     { kind = "ferry", faction = "Alliance", sec = 40, wait = 15, from = FERALAS_DOCK, to = FEATHER_DOCK },
     { kind = "ferry", faction = "Alliance", sec = 40, wait = 15, from = RUTTHERAN_DOCK, to = AUBERDINE_DOCK },
@@ -777,10 +786,19 @@ end
 
 local function rideEdges()
     local live = boatEdges()
-    if live then
-        return live
+    if not live then
+        return BUILTIN_RIDES
     end
-    return BUILTIN_RIDES
+    -- EasyFind can be loaded without the Undercity zeppelin. Keep the builtin
+    -- docks so a Horde hop from Tirisfal still names that tower.
+    local merged = {}
+    for i = 1, #live do
+        merged[#merged + 1] = live[i]
+    end
+    for i = 1, #BUILTIN_RIDES do
+        merged[#merged + 1] = BUILTIN_RIDES[i]
+    end
+    return merged
 end
 
 local function rideSpeed(ctx)
@@ -979,6 +997,17 @@ local function rideFinished(origin, leg, walkYards)
     if leg.kind ~= "flight" and type(landYards) == "number" and type(departYards) == "number"
         and landYards + 50 < departYards then
         return true
+    end
+    -- A zeppelin landing is the far continent, even when the tower map is not
+    -- the city map the player is standing on.
+    if leg.kind ~= "flight" then
+        local originInstance = instanceOf(origin.map, origin.continent)
+        local departInstance = leg.depart and instanceOf(leg.depart.map, leg.depart.continent)
+        local arriveInstance = instanceOf(leg.arrive.map, leg.arrive.continent)
+        if originInstance ~= nil and departInstance ~= nil and arriveInstance ~= nil
+            and originInstance == arriveInstance and originInstance ~= departInstance then
+            return true
+        end
     end
     if leg.kind ~= "flight" and type(landYards) == "number" and type(walkYards) == "number"
         and landYards + 50 >= walkYards then

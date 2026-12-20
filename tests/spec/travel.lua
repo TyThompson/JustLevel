@@ -1273,14 +1273,9 @@ local function checkGuideRides()
         known = hordeKnown,
         speed = 7,
     })
-    check("Horde Hillsbrad to the Barrens takes a zeppelin or a flight to that dock",
-        continentRide and (
-            (continentRide.kind == "zeppelin" and continentRide.arrive and continentRide.arrive.name == "Orgrimmar")
-            or (continentRide.kind == "flight" and continentRide.arrive and (
-                continentRide.arrive.id == 20 or continentRide.arrive.id == 18
-            ))
-            or (continentRide.kind == "boat")
-        ))
+    check("Horde Hillsbrad to the Barrens flies toward the Undercity zeppelin",
+        continentRide and continentRide.kind == "flight" and continentRide.arrive
+        and (continentRide.arrive.id == 11 or continentRide.arrive.id == 20 or continentRide.arrive.id == 18))
     local bag = JustLevelGuides.SleepingBag("Horde", {}, { [79007] = true })
     check("the Horde sleeping bag turn-in is Westfall", bag[1] and bag[1].map == 1436)
     local listed = JustLevelData.WithTravelRide({
@@ -1322,19 +1317,19 @@ local function checkGuideRides()
     local camp = { map = 1442, x = 0.406, y = 0.524, wx = 700, wy = 1400, continent = 1, title = "Stepping Stones", questId = 79192 }
     local rideCtx = { faction = "Horde", class = "WARRIOR", known = stonetalonKnown, speed = 7 }
     local fromSepulcher = JustLevelTravel.SuggestRides(sepulcher, camp, rideCtx)
-    check("Sepulcher to Stonetalon lists the flight, the zeppelin, then the Sun Rock flight",
+    check("Sepulcher to Stonetalon flies to Undercity, then takes the zeppelin",
         fromSepulcher and fromSepulcher[1] and fromSepulcher[1].kind == "flight"
-        and fromSepulcher[1].arrive and fromSepulcher[1].arrive.id == 20
+        and fromSepulcher[1].arrive and fromSepulcher[1].arrive.id == 11
         and fromSepulcher[2] and fromSepulcher[2].kind == "zeppelin"
         and fromSepulcher[2].arrive and fromSepulcher[2].arrive.name == "Orgrimmar"
         and fromSepulcher[3] and fromSepulcher[3].kind == "flight"
         and fromSepulcher[3].arrive and fromSepulcher[3].arrive.id == 29)
     local fromUndercity = JustLevelTravel.SuggestRides(undercityTown, camp, rideCtx)
-    check("Undercity to Stonetalon does not keep a flight into Undercity",
-        fromUndercity and fromUndercity[1] and fromUndercity[1].kind == "flight"
-        and fromUndercity[1].arrive and fromUndercity[1].arrive.id == 20
-        and fromUndercity[1].depart and fromUndercity[1].depart.id == 11
-        and fromUndercity[2] and fromUndercity[2].kind == "zeppelin")
+    check("Undercity to Stonetalon takes the Orgrimmar zeppelin, then flies to Sun Rock",
+        fromUndercity and fromUndercity[1] and fromUndercity[1].kind == "zeppelin"
+        and fromUndercity[1].arrive and fromUndercity[1].arrive.name == "Orgrimmar"
+        and fromUndercity[2] and fromUndercity[2].kind == "flight"
+        and fromUndercity[2].arrive and fromUndercity[2].arrive.id == 29)
     local landed = JustLevelData.WithTravelRide({
         {
             ride = true, kind = "flight", map = 1421, x = 0.4556, y = 0.4242,
@@ -1343,20 +1338,27 @@ local function checkGuideRides()
         camp,
     }, undercityTown, rideCtx)
     check("landing in Undercity replaces Fly to Undercity with the Stonetalon rides",
-        landed[1] and landed[1].ride and landed[1].title == "Fly to Grom'gol"
-        and landed[1].detail == "Fly from Undercity to Grom'gol"
-        and landed[2] and landed[2].kind == "boat" and landed[2].title == "Zeppelin to Orgrimmar"
-        and landed[3] and landed[3].ride and landed[3].title == "Fly to Sun Rock Retreat"
-        and landed[4] and landed[4].questId == 79192)
+        landed[1] and landed[1].ride and landed[1].kind == "boat"
+        and landed[1].title == "Zeppelin to Orgrimmar"
+        and landed[1].detail == "Take the zeppelin from Undercity to Orgrimmar"
+        and landed[2] and landed[2].ride and landed[2].title == "Fly to Sun Rock Retreat"
+        and landed[3] and landed[3].questId == 79192
+        and landed[1].title ~= "Fly to Grom'gol")
     local listedCamp = JustLevelData.WithTravelRide({ camp }, sepulcher, rideCtx)
     check("the Stonetalon list names each remaining ride in order",
-        listedCamp[1] and listedCamp[1].title == "Fly to Grom'gol"
+        listedCamp[1] and listedCamp[1].title == "Fly to Undercity"
         and listedCamp[2] and listedCamp[2].title == "Zeppelin to Orgrimmar"
         and listedCamp[3] and listedCamp[3].title == "Fly to Sun Rock Retreat"
         and listedCamp[4] and listedCamp[4].questId == 79192)
     local arrived = JustLevelTravel.SuggestRides(undercity, camp, rideCtx)
-    check("standing in Undercity does not suggest flying to Undercity",
-        arrived and arrived[1] and arrived[1].arrive and arrived[1].arrive.id ~= 11)
+    check("standing in Undercity does not suggest flying to Grom'gol",
+        arrived and arrived[1] and arrived[1].kind == "zeppelin"
+        and arrived[1].titleDest == "Orgrimmar")
+    local gromgol = { map = 1434, x = 0.3251, y = 0.2928, wx = -12414.2, wy = 146.3, continent = 0 }
+    local fromGromgol = JustLevelTravel.SuggestRides(gromgol, camp, rideCtx)
+    check("a player already in Grom'gol still takes that zeppelin to Orgrimmar",
+        fromGromgol and fromGromgol[1] and fromGromgol[1].kind == "zeppelin"
+        and fromGromgol[1].depart and fromGromgol[1].depart.name == "Grom'gol")
     EasyFind = previousFind
     JustLevelTravel.Reset()
 end
