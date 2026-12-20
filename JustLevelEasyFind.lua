@@ -288,6 +288,9 @@ local function toggleRows(out, pause)
         boolToggle("debug", "Debug", "Recalculation timing",
             "Print each score's name and timing in chat.",
             { "debug", "timing", "toggle" }),
+        boolToggle("showPaneVersion", "Debug", "Show version on Quest Pane",
+            "Draw the TOC version in the bottom left of the Quest Pane.",
+            { "debug", "version", "screenshot", "toggle" }),
     }
     for i = 1, #rows do
         if pause then

@@ -7,6 +7,14 @@ JustLevel uses dotted TOC versions (`major.regular.minor`) and ships CurseForge 
 
 ## [Unreleased]
 
+## [1.1.83] - 2026-12-20
+
+headline: Debug can show the Quest Pane version
+
+### Added
+
+- Options → Debug has **Show version on Quest Pane**. It starts off. When it is on, the TOC version, such as `1.1.83`, is drawn in the bottom left of the Quest Pane so a screenshot can include it. When it is off, that corner stays empty. The choice is saved.
+
 ## [1.1.82] - 2026-12-20
 
 headline: Scarlet Monastery still lists Mograine with Whitemane

@@ -28,6 +28,10 @@ check("header date is month-day-year", JustLevelUI.MonthDayYear("2026-11-30") ==
 check("an impossible month is ignored", JustLevelUI.UpdatedDate("2026-13-01") == nil)
 check("the packager token is not a date", JustLevelUI.UpdatedDate("@project-timestamp@") == nil)
 check("missing metadata reads as dev", JustLevelUI.AddonVersion() == "dev")
+check("the pane version stays hidden when the option is off", JustLevelUI.PaneVersionText(false, "1.1.83") == nil)
+check("the pane version shows the TOC version when the option is on", JustLevelUI.PaneVersionText(true, "1.1.83") == "1.1.83")
+check("a blank pane version stays dev", JustLevelUI.PaneVersionText(true, "  ") == "dev")
+check("a packager pane version stays dev", JustLevelUI.PaneVersionText(true, "@project-version@") == "dev")
 check("debug dump version uses a colon", JustLevelFilter.DebugVersionLine("1.0.7") == "Version: 1.0.7")
 check("blank dump version stays dev", JustLevelFilter.DebugVersionLine("  ") == "Version: dev")
 check("packager dump version stays dev", JustLevelFilter.DebugVersionLine("@project-version@") == "Version: dev")
@@ -56,6 +60,15 @@ do
         check("stamped source date matches the latest commit in Eastern time", stamped == headDate)
     end
     check("options header creates the version line", ui:find('versionText:SetText(JustLevelUI.AddonVersionLabel())', 1, true) ~= nil)
+    check("the quest pane draws the version in the bottom left",
+        ui:find('pane.versionText:SetPoint("BOTTOMLEFT", pane, "BOTTOMLEFT", 8, 4)', 1, true) ~= nil
+        and ui:find('placeCheck(tracingHint, "Show version on Quest Pane", "showPaneVersion"', 1, true) ~= nil)
+    check("the pane version option starts off", (function()
+        local mainFile = io.open("JustLevel.lua", "r")
+        local main = mainFile:read("*a")
+        mainFile:close()
+        return main:find("showPaneVersion = false", 1, true) ~= nil
+    end)())
     check("options title leaves room for the version line", ui:find('title:SetPoint("RIGHT", versionText, "LEFT", -12, 0)', 1, true) ~= nil)
     local tocFile = io.open("JustLevel.toc", "r")
     local toc = tocFile:read("*a")

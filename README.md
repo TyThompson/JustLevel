@@ -185,6 +185,7 @@ Options live under Options → AddOns → JustLevel, or `/jl options`. Scroll th
 
 - The window opens at a third of the screen.
 - Drag the triangle in the bottom right to resize it, and scroll the list when it is longer than the window. The guide window uses that same scrollbar and corner grip.
+- **Show version on Quest Pane** in Options → Debug starts off. When it is on, the TOC version sits in the bottom left of the Quest Pane so a screenshot can include it.
 - The first row is the current step. The distance to the objective or the item sits on the right of the row.
 - A quest item you have to use shows beside the leveling pane.
 

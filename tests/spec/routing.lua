@@ -1637,6 +1637,8 @@ do
         and mainText:find("JustLevelFilter.traceLive", 1, true) ~= nil)
     check("options offer a Trace session checkbox",
         optionsText:find('placeCheck(timingHint, "Trace session", "trace"', 1, true) ~= nil)
+    check("options Debug offers a Quest Pane version checkbox",
+        optionsText:find('placeCheck(tracingHint, "Show version on Quest Pane", "showPaneVersion"', 1, true) ~= nil)
     check("options Debug shows the speed line with timing off",
         optionsText:find('sectionUnder(fadeHint, "Debug")', 1, true) ~= nil
         and optionsText:find("JustLevelUI.OptionsSpeedLine()", 1, true) ~= nil
