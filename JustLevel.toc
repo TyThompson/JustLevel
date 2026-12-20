@@ -15,7 +15,7 @@
 ## Category-zhCN: 任务
 ## Category-zhTW: 任務
 ## Author: Ty
-## Version: 1.1.87
+## Version: 1.1.88
 # Last commit time (POSIX seconds). The packager fills this in; settings shows the date.
 ## X-JustLevel-Updated: @project-timestamp@
 ## IconTexture: Interface\AddOns\JustLevel\JustLevel
@@ -96,6 +96,7 @@ Reputations/Shendralar.lua
 Reputations/MagramClan.lua
 Reputations/GelkisClan.lua
 Reputations/NightclawDruids.lua
+Reputations/HydraxianWaterlords.lua
 JustLevelPath.lua
 JustLevelArrow.lua
 JustLevelFlights.lua

@@ -9,13 +9,14 @@ do
         MagramClan = "magram-clan",
         GelkisClan = "gelkis-clan",
         NightclawDruids = "nightclaw-druids",
+        HydraxianWaterlords = "hydraxian-waterlords",
     }
     local names = {}
     for name in toc:gmatch("Reputations/([%w_]+%.lua)") do
         names[#names + 1] = name
     end
     local apiAt = toc:find("JustLevelReps.lua", 1, true)
-    local repsOk = #names == 7 and apiAt ~= nil
+    local repsOk = #names == 8 and apiAt ~= nil
     for i = 1, #names do
         local base = names[i]:match("^([%w_]+)%.lua$")
         local id = repByFile[base]
@@ -34,11 +35,11 @@ local hordePlayer = { faction = "Horde", class = "WARRIOR" }
 local mage = { faction = "Alliance", class = "MAGE" }
 
 local bothReps = guideIds(nil, "reputation")
-check("reputation search lists the seven chains before a character is known",
+check("reputation search lists the eight chains before a character is known",
     hasId(bothReps, "guardians-of-hyjal") and hasId(bothReps, "brotherhood-of-the-horse")
     and hasId(bothReps, "timbermaw-hold") and hasId(bothReps, "shendralar")
     and hasId(bothReps, "magram-clan") and hasId(bothReps, "gelkis-clan")
-    and hasId(bothReps, "nightclaw-druids"))
+    and hasId(bothReps, "nightclaw-druids") and hasId(bothReps, "hydraxian-waterlords"))
 
 local allianceReps = guideIds(alliancePlayer, "reputations")
 local hordeReps = guideIds(hordePlayer, "reputations")
@@ -159,7 +160,43 @@ check("hyjal starts at The Dying God",
 check("hyjal holds Paying Back the Pact until the staff",
     findStep(hyjal, 92169, "pickup") == nil)
 
+local hydrax = JustLevelGuides.ClassChain("hydraxian-waterlords", alliancePlayer, {}, {}, {})
+check("hydraxian starts by picking up both opening quests",
+    findStep(hydrax, 6805, "pickup") ~= nil and findStep(hydrax, 6804, "pickup") ~= nil)
+check("hydraxian holds Eye of the Emberseer until both opening quests are turned in",
+    findStep(hydrax, 6821, "pickup") == nil)
+local hydraxPickup, hydraxWork, hydraxTurnin = false, false, false
+local hydraxSawWork, hydraxSawTurnin = false, false
+local hydraxOrder = #hydrax > 0
+for i = 1, #hydrax do
+    local kind = hydrax[i].kind
+    if kind == "pickup" or kind == "talk" then
+        hydraxPickup = true
+        if hydraxSawWork or hydraxSawTurnin then
+            hydraxOrder = false
+        end
+    elseif kind == "turnin" then
+        hydraxTurnin = true
+        hydraxSawTurnin = true
+    else
+        hydraxWork = true
+        hydraxSawWork = true
+        if hydraxSawTurnin then
+            hydraxOrder = false
+        end
+    end
+end
+check("hydraxian lists pickups, then objectives, then turn-ins",
+    hydraxOrder and hydraxPickup and hydraxWork and hydraxTurnin)
+local hydraxOpen = { [6804] = true, [6805] = true }
+local hydraxEye = JustLevelGuides.ClassChain("hydraxian-waterlords", alliancePlayer, hydraxOpen, {}, {})
+check("hydraxian offers Eye of the Emberseer after both opening turn-ins",
+    findStep(hydraxEye, 6821, "pickup") ~= nil)
+check("hydraxian holds A Hero's Reward until Hands of the Enemy",
+    findStep(hydraxEye, 7486, "pickup") == nil)
+
 check("slash finds timbermaw", JustLevelGuides.Find("timbermaw").id == "timbermaw-hold")
 check("slash finds nightclaw", JustLevelGuides.Find("nightclaw").id == "nightclaw-druids")
+check("slash finds hydraxian", JustLevelGuides.Find("hydraxian").id == "hydraxian-waterlords")
 check("a reputation card names Reputations",
     JustLevelUI.GuideSection(JustLevelGuides.ById("timbermaw-hold")) == "Reputations")
