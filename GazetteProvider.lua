@@ -11,6 +11,18 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "Without Questie, mob and item tooltips show quest drop chances from QuestieDB. A known rate uses Questie's grey percent. A loaded Questie keeps its own lines.",
+                ["type"] = "added",
+            },
+        },
+        ["date"] = "2026-12-20",
+        ["headline"] = "Quest drop chances show without Questie",
+        ["id"] = 1001076,
+        ["version"] = "1.1.76",
+    },
+    {
+        ["changes"] = {
+            {
                 ["text"] = "Shift-click a Talk to or Turn in card while chat is open inserts a quest link built from the quest id. The card's name and level go on that link. A closed chat box leaves the usual click.",
                 ["type"] = "fixed",
             },
