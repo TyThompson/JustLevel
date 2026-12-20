@@ -7,7 +7,6 @@ local SCRAMBLE = 79980
 local WET = 79974
 local FIST = 79975
 local PLACE = 79976
-local REKINDLE = 80001
 
 local XP = {
     [NOTE_ALLIANCE] = 1750,
@@ -17,7 +16,6 @@ local XP = {
     [WET] = 2550,
     [FIST] = 2550,
     [PLACE] = 1950,
-    [REKINDLE] = 0,
 }
 
 local LEVEL = {
@@ -28,7 +26,6 @@ local LEVEL = {
     [WET] = 32,
     [FIST] = 32,
     [PLACE] = 32,
-    [REKINDLE] = 40,
 }
 
 local WESTFALL = { map = 1436, x = 0.371, y = 0.501, where = "Burned-Out Remains" }
@@ -61,11 +58,9 @@ end
 -- Remaining visits for the Cozy Sleeping Bag chain.
 -- done[questId] is turned in. logged[questId] is in the quest log.
 -- faction is "Horde" or anything else (treated as Alliance).
--- This Must Be the Place awards the toy. Rekindle is optional, so a
--- turned-in satchel finishes the chain even if the fire was left cold.
--- A later quest in the log means the earlier hand-ins already happened.
--- Optional Rekindle waits until Wet Job is underway so the current trip
--- stays the Loch Modan turn-in, not a ride back to Stonetalon.
+-- This Must Be the Place awards the toy. A turned-in satchel finishes
+-- the chain. A later quest in the log means the earlier hand-ins already
+-- happened. Rekindle stays off this list, including when it is in the log.
 function JustLevelGuides.SleepingBag(faction, done, logged)
     faction = (faction == "Horde") and "Horde" or "Alliance"
     local noted, held = {}, {}
@@ -121,20 +116,11 @@ function JustLevelGuides.SleepingBag(faction, done, logged)
     end
 
     local campNeeded = (not done[STONES]) or (not done[SCRAMBLE] and not logged[SCRAMBLE])
-    local rekindleNeeded = (not done[REKINDLE]) and (done[STONES] or logged[STONES])
-    local wetUnderway = done[WET] or logged[WET] or done[FIST] or logged[FIST] or done[PLACE] or logged[PLACE]
-    local deferRekindle = rekindleNeeded and wetUnderway
     if campNeeded then
         local detail = (not done[STONES]) and "Turn in Stepping Stones and accept Scramble"
             or "Accept Scramble from the Pocket Litter"
-        if rekindleNeeded then
-            detail = detail .. ", then rekindle the fire"
-        end
         add(make("bag-camp", (not done[STONES]) and STONES or SCRAMBLE, "Stepping Stones",
             detail, (not done[STONES]) and "turnin" or "pickup", CAMP))
-    elseif rekindleNeeded and not deferRekindle then
-        add(make("bag-rekindle", REKINDLE, "Rekindle",
-            "Rekindle the campfire", "object", CAMP))
     end
 
     if not done[SCRAMBLE] then
@@ -160,11 +146,6 @@ function JustLevelGuides.SleepingBag(faction, done, logged)
             detail, "turnin", BAG))
     end
 
-    if deferRekindle then
-        add(make("bag-rekindle", REKINDLE, "Rekindle",
-            "Rekindle the campfire", "object", CAMP))
-    end
-
     return steps
 end
 
@@ -177,5 +158,5 @@ JustLevelGuides.DefineExtra({
     anchor = { 79008, 79007 },
     doneNote = "Sleeping Bag chain is finished.",
     early = JustLevelGuides.LevelNote(14),
-    quests = { 79008, 79007, 79192, 79980, 79974, 79975, 79976, 80001 },
+    quests = { 79008, 79007, 79192, 79980, 79974, 79975, 79976 },
 })

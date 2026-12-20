@@ -1486,10 +1486,18 @@ local function checkHillsbradWetJob()
     local ctx = { faction = "Horde", class = "WARRIOR", known = known, speed = 7 }
     local bag = JustLevelGuides.SleepingBag("Horde", {
         [79007] = true, [79192] = true, [79980] = true,
-    }, { [79974] = true })
+    }, { [79974] = true, [80001] = true })
     check("Horde Wet Job turn-in stays in Loch Modan",
         bag[1] and bag[1].questId == 79974 and bag[1].map == 1432
-        and bag[2] and bag[2].map == 1417)
+        and bag[2] and bag[2].map == 1417
+        and bag[1].questId ~= 80001 and bag[1].map ~= 1442)
+    local rekindleOnList = false
+    for i = 1, #bag do
+        if bag[i].questId == 80001 or bag[i].key == "bag-rekindle" or bag[i].map == 1442 then
+            rekindleOnList = true
+        end
+    end
+    check("Rekindle in the log does not put a Stonetalon pin on Wet Job", not rekindleOnList)
     local listed = JustLevelData.WithTravelRide(bag, hillsbrad, ctx)
     local lead = listed[1]
     local stonetalonLead = lead and lead.ride and (
