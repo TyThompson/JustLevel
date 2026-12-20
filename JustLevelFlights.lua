@@ -764,6 +764,35 @@ local function walkToRoost(origin, node)
     }, node)
 end
 
+-- The next place the open taxi should fly toward. A Fly-to ride is pinned at
+-- the roost the player leaves from, so that row aims the hop at the landing.
+-- Boat and zeppelin rides stay on the dock they depart from.
+local function suggestDest(steps, here)
+    for i = 1, #(steps or {}) do
+        local candidate = steps[i]
+        if type(candidate) == "table" and not candidate.skipped then
+            if candidate.ride and candidate.kind == "flight" then
+                if type(candidate.arriveMap) == "number"
+                    and type(candidate.arriveX) == "number"
+                    and type(candidate.arriveY) == "number" then
+                    return {
+                        map = candidate.arriveMap,
+                        x = candidate.arriveX,
+                        y = candidate.arriveY,
+                        continent = JustLevelFlights.ContinentOf(candidate.arriveMap, candidate.continent),
+                        title = candidate.title,
+                        detail = candidate.detail,
+                    }
+                end
+            elseif (candidate.map or candidate.flightNode)
+                and not (here and candidate.kind == "flight" and tonumber(candidate.flightNode) == here.id) then
+                return candidate
+            end
+        end
+    end
+    return nil
+end
+
 -- The reachable hop that leaves the shortest walk to the next step.
 -- Nil when this flight master is already as close, the hop is still unknown,
 -- or the savings stay under SAVINGS_YARDS. Learning the path you are standing
@@ -786,17 +815,7 @@ function JustLevelFlights.Suggest(observations, steps)
         end
     end
     local here = catalogNode(current)
-    local step
-    for i = 1, #(steps or {}) do
-        local candidate = steps[i]
-        if type(candidate) == "table" and not candidate.skipped
-            and (candidate.map or candidate.flightNode) then
-            if not (here and candidate.kind == "flight" and tonumber(candidate.flightNode) == here.id) then
-                step = candidate
-                break
-            end
-        end
-    end
+    local step = suggestDest(steps, here)
     if not step or not here then
         return nil
     end

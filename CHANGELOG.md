@@ -7,6 +7,14 @@ JustLevel uses dotted TOC versions (`major.regular.minor`) and ships CurseForge 
 
 ## [Unreleased]
 
+## [1.1.84] - 2026-12-20
+
+headline: Dungeon guides mark the next flight on the taxi map
+
+### Fixed
+
+- A dungeon guide that lists a flight now draws the where-to-fly-next circle on the flight screen. The Fly-to row is pinned at the roost you leave from, so the map used to treat that roost as the destination and skip the hop. The circle now marks the landing, the same way an outdoor quest pin already does.
+
 ## [1.1.83] - 2026-12-20
 
 headline: Debug can show the Quest Pane version
