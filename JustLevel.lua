@@ -4839,6 +4839,9 @@ frame:SetScript("OnEvent", function(_, event, arg1)
             or arg1 == "WaypointUI" then
             if arg1 == "Questie" then
                 JustLevel.PreferOwnQuestAutomation()
+                if JustLevelTooltips and JustLevelTooltips.Invalidate then
+                    JustLevelTooltips.Invalidate()
+                end
             end
             hookQuestie()
             if JustLevelEasyFind and JustLevelEasyFind.Register then
@@ -4886,6 +4889,9 @@ frame:SetScript("OnEvent", function(_, event, arg1)
             end)
         end
         hookQuestie()
+        if JustLevelTooltips and JustLevelTooltips.Install then
+            JustLevelTooltips.Install()
+        end
         questAuto.hookDialogueUi(function()
             considerAutomation("QUEST_DETAIL")
         end)
@@ -5001,6 +5007,9 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         -- reads the log can fire it again. The same quests do not start
         -- another score.
         noteInstancePause()
+        if JustLevelTooltips and JustLevelTooltips.Invalidate then
+            JustLevelTooltips.Invalidate()
+        end
         JustLevel.SyncQuestProgress()
         -- Forever can fire criteria / unit quest-log ticks a frame before
         -- GetQuestObjectives publishes the new counts. A follow-up Sync is

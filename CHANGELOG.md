@@ -7,6 +7,14 @@ JustLevel uses dotted TOC versions (`major.regular.minor`) and ships CurseForge 
 
 ## [Unreleased]
 
+## [1.1.76] - 2026-12-20
+
+headline: Quest drop chances show without Questie
+
+### Added
+
+- When Questie is not loaded, a mob tooltip lists the logged quest items that mob drops, and an item tooltip lists the mobs that drop that quest item. A known rate appears as Questie's grey `[N%]`. An unknown rate leaves the name without a percent. QuestieDB supplies the drop lists and the correction, cmangos, and Wowhead rates. A loaded Questie keeps its own lines.
+
 ## [1.1.75] - 2026-12-20
 
 headline: Shift-click links quests you have not accepted

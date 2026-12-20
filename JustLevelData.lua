@@ -304,6 +304,12 @@ function JustLevelData.Ready()
     return type(quest) == "table" and (type(quest.questLevel) == "function" or type(quest.name) == "function")
 end
 
+-- Same QuestieDB handle JustLevelData already opened. Tooltip drop rates read
+-- the support tables from this library when Questie itself is not loaded.
+function JustLevelData.QuestieLib()
+    return ns.LibQuestieDB
+end
+
 local worldPointCache = {}
 
 local function worldPoint(map, x, y)

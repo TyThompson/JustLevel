@@ -6,6 +6,7 @@ Minimalist WoW Forever leveling addon. QuestieDB supplies the quests. Built-in a
 
 - Requires **QuestieDB**.
 - Optional: **Questie**, **EasyFind**, **EasyFind_GPS** (EasyFind's GPS extension), **Shortest Path Forever**, **PathLab**, **ZugZugGo**, and **WaypointUI**. See `JustLevel.toc`.
+- Without Questie, mob tooltips list logged quest items that mob drops, and item tooltips list the mobs that drop that quest item. A known drop chance uses Questie's grey `[N%]`. A loaded Questie keeps its own tooltip lines.
 - Pick the route under Options or with `/jl path` (Built-in, EasyFind, Shortest Path Forever, PathLab, or ZugZugGo).
 - The pane still lists steps if the one you picked is missing; it just does not draw the route. Built-in keeps JustLevel's arrow on the current step.
 - `/jl` shows or hides the pane. `/jl options` opens Options.

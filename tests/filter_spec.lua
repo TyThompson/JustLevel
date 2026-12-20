@@ -24,6 +24,7 @@ local specs = {
     "path",
     "easyfind",
     "data",
+    "tooltips",
     "flights",
     "quest_pane",
     "travel",
