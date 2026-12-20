@@ -1706,6 +1706,210 @@ function checkScarletChain()
 end
 checkScarletChain()
 
+function checkScarletCathedralKill()
+    local previousLib = ns.LibQuestieDB
+    local previousLog = C_QuestLog
+    local previousMap = C_Map
+    local previousBoards = GetNumQuestLeaderBoards
+    local previousBoard = GetQuestLogLeaderBoard
+    local previousInside = IsInInstance
+    local previousInfo = GetInstanceInfo
+    local previousLevel = UnitLevel
+    local boards = {
+        { "High Inquisitor Whitemane slain: 0/1", "monster", false },
+        { "Scarlet Commander Mograine slain: 0/1", "monster", false },
+        { "Herod slain: 1/1", "monster", true },
+        { "Houndmaster Loksey slain: 1/1", "monster", true },
+    }
+    ns.LibQuestieDB = {
+        Support = {
+            Get = function(name)
+                if name ~= "ZoneDB" then
+                    return nil
+                end
+                return {
+                    private = {
+                        areaIdToUiMapId = "return { [796] = 796, [6109] = 6109, [6386] = 6386 }",
+                        areaIdToUiMapIdOverride = "return {}",
+                        subZoneToParentZone = "return {}",
+                        subZoneToParentZoneOverride = "return {}",
+                    },
+                }
+            end,
+        },
+        Quest = {
+            name = function(id)
+                if id == 1053 then
+                    return "In the Name of the Light"
+                end
+            end,
+            questLevel = function(id)
+                if id == 1053 then
+                    return 40
+                end
+            end,
+            requiredLevel = function()
+                return 34
+            end,
+            zoneOrSort = function(id)
+                if id == 1053 then
+                    return 796
+                end
+                return 0
+            end,
+            objectives = function(id)
+                if id ~= 1053 then
+                    return nil
+                end
+                return {
+                    { { 3977 }, { 3976 }, { 3975 }, { 3974 } },
+                }
+            end,
+        },
+        Npc = {
+            name = function(id)
+                local names = {
+                    [3977] = "High Inquisitor Whitemane",
+                    [3976] = "Scarlet Commander Mograine",
+                    [3975] = "Herod",
+                    [3974] = "Houndmaster Loksey",
+                }
+                return names[id]
+            end,
+            IdsByName = function(name)
+                local ids = {
+                    ["High Inquisitor Whitemane"] = { 3977 },
+                    ["Scarlet Commander Mograine"] = { 3976 },
+                    ["Herod"] = { 3975 },
+                    ["Houndmaster Loksey"] = { 3974 },
+                }
+                return ids[name]
+            end,
+            spawns = function(id)
+                if id == 3977 then
+                    return { [796] = { { 50.0, 50.0 } } }
+                end
+                if id == 3976 then
+                    return { [796] = { { 52.0, 51.0 } } }
+                end
+                if id == 3975 then
+                    return { [6386] = { { 20.0, 20.0 } } }
+                end
+                if id == 3974 then
+                    return { [6109] = { { 30.0, 30.0 } } }
+                end
+            end,
+        },
+    }
+    Questie = nil
+    QuestieLoader = nil
+    C_QuestLog = {
+        GetNumQuestLogEntries = function()
+            return 1
+        end,
+        GetInfo = function()
+            return { questID = 1053, isHeader = false, title = "In the Name of the Light", isComplete = 0 }
+        end,
+        GetQuestObjectives = function(id)
+            if id ~= 1053 then
+                return nil
+            end
+            local list = {}
+            for i = 1, #boards do
+                local row = boards[i]
+                local cur, max = row[1]:match("(%d+)%s*/%s*(%d+)")
+                list[i] = {
+                    text = row[1],
+                    type = row[2],
+                    finished = row[3] and true or false,
+                    numFulfilled = tonumber(cur) or 0,
+                    numRequired = tonumber(max) or 1,
+                }
+            end
+            return list
+        end,
+        IsQuestFlaggedCompleted = function()
+            return false
+        end,
+    }
+    GetNumQuestLeaderBoards = function()
+        return #boards
+    end
+    GetQuestLogLeaderBoard = function(i)
+        local row = boards[i]
+        if not row then
+            return nil
+        end
+        return row[1], row[2], row[3]
+    end
+    IsInInstance = function()
+        return true
+    end
+    GetInstanceInfo = function()
+        return "Scarlet Monastery"
+    end
+    C_Map = {
+        GetBestMapForUnit = function()
+            return 796
+        end,
+        GetMapInfo = function(mapId)
+            return { mapID = mapId, mapType = 4, name = "Scarlet Monastery" }
+        end,
+    }
+    UnitLevel = function()
+        return 40
+    end
+    JustLevelGuides.ForgetQuestCache()
+    JustLevelData.Invalidate()
+    JustLevelData.uiMapMemo = nil
+    local steps = JustLevelData.Build({ guide = "sm", levelsBelow = 10, levelsAbove = 10 })
+    local kills = {}
+    local mograineOnly = false
+    for i = 1, #steps do
+        local step = steps[i]
+        if step.questId == 1053 and step.kind == "kill" then
+            kills[#kills + 1] = step
+            local detail = step.detail or ""
+            if detail:find("Mograine", 1, true) and not detail:find("Whitemane", 1, true) then
+                mograineOnly = true
+            end
+        end
+    end
+    local cathedral = kills[1]
+    local targets = {}
+    for i = 1, #(cathedral and cathedral.targets or {}) do
+        targets[cathedral.targets[i].npcId] = true
+    end
+    local lines = cathedral and cathedral.questObjectives
+    local listed = {}
+    for i = 1, #(lines or {}) do
+        listed[i] = lines[i].detail or lines[i].text
+    end
+    check("scarlet monastery keeps one cathedral kill after the armory and library", #kills == 1 and cathedral ~= nil)
+    check("the cathedral kill still targets Mograine", targets[3976] and targets[3977])
+    check("no later step is only Scarlet Commander Mograine", not mograineOnly)
+    check("the cathedral card still lists Mograine", listed[1] and listed[1]:find("Whitemane", 1, true)
+        and listed[2] and listed[2]:find("Mograine", 1, true)
+        and listed[3] and listed[3]:find("Herod", 1, true)
+        and listed[4] and listed[4]:find("Loksey", 1, true))
+
+    boards[1] = { "High Inquisitor Whitemane slain: 1/1", "monster", true }
+    JustLevelData.SyncProgress(steps)
+    check("killing Whitemane leaves the shared stop while Mograine is up", cathedral and not cathedral.objectiveDone)
+
+    ns.LibQuestieDB = previousLib
+    C_QuestLog = previousLog
+    C_Map = previousMap
+    GetNumQuestLeaderBoards = previousBoards
+    GetQuestLogLeaderBoard = previousBoard
+    IsInInstance = previousInside
+    GetInstanceInfo = previousInfo
+    UnitLevel = previousLevel
+    JustLevelGuides.ForgetQuestCache()
+    JustLevelData.Invalidate()
+end
+checkScarletCathedralKill()
+
 function checkDungeonPathPickups()
     local function listed(ids, want)
         for i = 1, #(ids or {}) do

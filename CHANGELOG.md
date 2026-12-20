@@ -7,6 +7,14 @@ JustLevel uses dotted TOC versions (`major.regular.minor`) and ships CurseForge 
 
 ## [Unreleased]
 
+## [1.1.81] - 2026-12-20
+
+headline: Scarlet Monastery lists Mograine with Whitemane
+
+### Fixed
+
+- The Scarlet Monastery guide keeps Scarlet Commander Mograine on the same kill step as High Inquisitor Whitemane. The extra Mograine-only step is gone. In the Name of the Light still lists Mograine, and the shared step stays until both cathedral bosses are dead.
+
 ## [1.1.80] - 2026-12-20
 
 headline: Settings and dumps say max run speed

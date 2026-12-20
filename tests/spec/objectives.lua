@@ -141,6 +141,7 @@ function checkStableLog()
 end
 checkStableLog()
 check("slain line names the mob", JustLevelFilter.KillTargetName("Kurzen Commando slain: 2/10") == "Kurzen Commando")
+check("a count-first slain line names the mob", JustLevelFilter.KillTargetName("0/1 Scarlet Commander Mograine slain") == "Scarlet Commander Mograine")
 check("kill count line names the mob", JustLevelFilter.KillTargetName("Kill 8 Riverpaw Gnolls") == "Riverpaw Gnolls")
 check("slay count line names the mob", JustLevelFilter.KillTargetName("Slay 8 Riverpaw Gnolls") == "Riverpaw Gnolls")
 check("defeat count line names the mob", JustLevelFilter.KillTargetName("Defeat 5 Defias Pillagers") == "Defias Pillagers")
