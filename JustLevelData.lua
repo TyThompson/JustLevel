@@ -6215,6 +6215,8 @@ function JustLevelData.Build(settings, sliceAt)
         else
             meta.blurb = "Not learned"
         end
+        -- The open guide shows this rank at the top. Steps stay on the same skill.
+        meta.skillBanner = JustLevelGuides.SkillRankText(skill and skill.rank, skill and skill.maxRank)
         if #kept == 0 and JustLevelProfessions.WaitingHeader then
             meta.emptyTitle = JustLevelProfessions.WaitingHeader(selected.profession, skill, playerLevel)
         end
@@ -6243,7 +6245,12 @@ function JustLevelData.Build(settings, sliceAt)
         player.faction = faction
     end
     if questGuide then
-        return finishGuide(cacheKey, classGuideSteps(questGuide, player, playerLevel, settings.skip))
+        local steps, meta = classGuideSteps(questGuide, player, playerLevel, settings.skip)
+        if questGuide.lockpick then
+            -- Same Lockpicking read the practice bands use, including skill-pane bonuses.
+            meta.skillBanner = JustLevelGuides.SkillRankText(player.lockpicking, player.lockpickingMax)
+        end
+        return finishGuide(cacheKey, steps, meta)
     end
 
     local origin = playerOrigin()

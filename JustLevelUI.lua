@@ -1351,6 +1351,54 @@ function JustLevelUI.FestiveQuestTop()
     return card.festive.questTopPlain or -32
 end
 
+-- Skill banner on an open profession or Lockpicking guide. Other guides have none.
+function JustLevelUI.SkillBannerText(meta)
+    if type(meta) == "table" and type(meta.skillBanner) == "string" and meta.skillBanner ~= "" then
+        return meta.skillBanner
+    end
+    return nil
+end
+
+card.skillBannerHeight = 22
+card.skillBannerGap = 4
+
+-- Quest list top. A skill banner sits where the list used to start.
+function JustLevelUI.GuideListTop(meta)
+    local top = (JustLevelUI.FestiveQuestTop and JustLevelUI.FestiveQuestTop()) or -32
+    if JustLevelUI.SkillBannerText(meta) then
+        return top - (card.skillBannerHeight + card.skillBannerGap)
+    end
+    return top
+end
+
+function card.paintSkillBanner()
+    local banner = card.skillBanner
+    if not banner then
+        return
+    end
+    local text = JustLevelUI.SkillBannerText(shownMeta)
+    if not text or not pane then
+        banner:Hide()
+        return
+    end
+    local top = (JustLevelUI.FestiveQuestTop and JustLevelUI.FestiveQuestTop()) or -32
+    banner:ClearAllPoints()
+    banner:SetPoint("TOPLEFT", pane, "TOPLEFT", 8, top)
+    banner:SetPoint("TOPRIGHT", pane, "TOPRIGHT", -26, top)
+    banner:SetHeight(card.skillBannerHeight)
+    if banner.text then
+        banner.text:SetText(text)
+    end
+    if questScroll and banner.SetFrameLevel and questScroll.GetFrameLevel then
+        banner:SetFrameLevel((questScroll:GetFrameLevel() or 0) + 1)
+    end
+    do
+        local rr, rg, rb = JustLevelUI.ThemeRowWash(themeKey(), true)
+        paint(banner, rr, rg, rb, 1)
+    end
+    banner:Show()
+end
+
 -- Scalloped wire Y offset matching the mockup Q-curve (high at posts, low mid-bay).
 function JustLevelUI.FestiveGarlandHang(frac)
     return 1 + 6 * (0.5 - 0.5 * math.cos(frac * math.pi * 8))
@@ -3884,7 +3932,10 @@ local function layout()
     if not pane then
         return
     end
-    local anchorY = JustLevelUI.FestiveQuestTop and JustLevelUI.FestiveQuestTop() or -32
+    if card.paintSkillBanner then
+        card.paintSkillBanner()
+    end
+    local anchorY = JustLevelUI.GuideListTop and JustLevelUI.GuideListTop(shownMeta) or -32
     local skipH = skip.layout()
     local bottom = 20
     if skipH > 0 then
@@ -3996,7 +4047,10 @@ function JustLevelUI.CheapPaneReflow()
     if not pane or not questScroll then
         return
     end
-    local anchorY = JustLevelUI.FestiveQuestTop and JustLevelUI.FestiveQuestTop() or -32
+    if card.paintSkillBanner then
+        card.paintSkillBanner()
+    end
+    local anchorY = JustLevelUI.GuideListTop and JustLevelUI.GuideListTop(shownMeta) or -32
     local bottom = 20
     if skip.pane and skip.pane.IsShown and skip.pane:IsShown() then
         local skipH = skip.pane:GetHeight() or 0
@@ -9142,6 +9196,14 @@ function JustLevelUI.Init(saved, callbacks)
     pane.sub:SetJustifyH("LEFT")
     pane.sub:SetWordWrap(false)
     JustLevelUI.ClearGuideSubtitle()
+
+    -- Current / Max on profession and Lockpicking guides. Hidden on every other guide.
+    card.skillBanner = CreateFrame("Frame", nil, pane, "BackdropTemplate")
+    card.skillBanner:SetHeight(card.skillBannerHeight)
+    card.skillBanner.text = card.skillBanner:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    card.skillBanner.text:SetPoint("CENTER", card.skillBanner, "CENTER", 0, 0)
+    card.skillBanner.text:SetJustifyH("CENTER")
+    card.skillBanner:Hide()
 
     -- Bottom-left TOC version for screenshots. Hidden until Options Debug turns it on.
     pane.versionText = pane:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")

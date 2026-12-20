@@ -7,6 +7,14 @@ JustLevel uses dotted TOC versions (`major.regular.minor`) and ships CurseForge 
 
 ## [Unreleased]
 
+## [1.1.95] - 2026-12-20
+
+headline: Profession and Lockpicking guides show current skill
+
+### Added
+
+- Every profession guide and the Lockpicking guide show a banner at the top with the current skill and max, such as 96 / 150. A skill that is not learned says Not learned.
+
 ## [1.1.94] - 2026-12-20
 
 headline: Lockpicking guide follows the rogue's skill

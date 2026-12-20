@@ -11,6 +11,18 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "Every profession guide and the Lockpicking guide show a banner at the top with the current skill and max, such as 96 / 150. A skill that is not learned says Not learned.",
+                ["type"] = "added",
+            },
+        },
+        ["date"] = "2026-12-20",
+        ["headline"] = "Profession and Lockpicking guides show current skill",
+        ["id"] = 1001095,
+        ["version"] = "1.1.95",
+    },
+    {
+        ["changes"] = {
+            {
                 ["text"] = "The Lockpicking guide reads this rogue's Lockpicking skill. A skill of 96 suggests the Waterlogged Footlockers for that band, and the trainer step leaves once Pick Lock is learned.",
                 ["type"] = "fixed",
             },

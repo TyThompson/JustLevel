@@ -3235,3 +3235,97 @@ function checkRescueKeyDrops()
     JustLevelData.Invalidate()
 end
 checkRescueKeyDrops()
+
+do
+    local previousScan = JustLevelProfessions.Scan
+    local previousLib = ns.LibQuestieDB
+    local previousClass = UnitClass
+    local previousRace = UnitRace
+    local previousFaction = UnitFactionGroup
+    local previousLevel = UnitLevel
+    local previousSkill = C_SkillInfo
+    ns.LibQuestieDB = {
+        Quest = {
+            questLevel = function()
+                return 1
+            end,
+        },
+    }
+    UnitClass = function()
+        return "Rogue", "ROGUE"
+    end
+    UnitRace = function()
+        return "Human", "Human"
+    end
+    UnitFactionGroup = function()
+        return "Alliance"
+    end
+    UnitLevel = function()
+        return 20
+    end
+
+    JustLevelProfessions.Scan = function()
+        return {
+            { name = "Alchemy", rank = 96, maxRank = 150, active = true },
+            { name = "Cooking", rank = 40, maxRank = 75, active = true },
+        }
+    end
+    JustLevelData.Invalidate()
+    local _, alchemy = JustLevelData.Build({ guide = "prof-alchemy", levelsBelow = 4, levelsAbove = 2 })
+    check("alchemy guide banner shows the profession skill", alchemy.skillBanner == "96 / 150")
+    local _, cooking = JustLevelData.Build({ guide = "prof-cooking", levelsBelow = 4, levelsAbove = 2 })
+    check("cooking guide banner shows that profession's skill", cooking.skillBanner == "40 / 75")
+    local missing = true
+    for i = 1, #JustLevelGuides.LIST do
+        local guide = JustLevelGuides.LIST[i]
+        if guide.profession and guide.profession ~= "Alchemy" and guide.profession ~= "Cooking" then
+            local _, meta = JustLevelData.Build({ guide = guide.id, levelsBelow = 4, levelsAbove = 2 })
+            if meta.skillBanner ~= "Not learned" then
+                missing = false
+            end
+        end
+    end
+    check("an unlearned profession banner says not learned", missing)
+    JustLevelProfessions.Scan = function()
+        return {}
+    end
+    JustLevelData.Invalidate()
+    local _, unlearned = JustLevelData.Build({ guide = "prof-alchemy", levelsBelow = 4, levelsAbove = 2 })
+    check("alchemy with no skill says not learned", unlearned.skillBanner == "Not learned")
+
+    JustLevelProfessions.Scan = previousScan
+    C_SkillInfo = {
+        GetSkillLineInfoByID = function(id)
+            if id == JustLevelGuides.LOCKPICKING_SKILL_ID then
+                return { skillID = id, name = "Lockpicking", rank = 91, maxRank = 150, modifier = 5, tempPoints = 0 }
+            end
+        end,
+    }
+    JustLevelProfessions.Invalidate()
+    JustLevelData.Invalidate()
+    local lockSteps, lockMeta = JustLevelData.Build({ guide = "lockpicking", levelsBelow = 4, levelsAbove = 2 })
+    check("lockpicking banner includes skill-pane bonuses", lockMeta.skillBanner == "96 / 150")
+    check("lockpicking guide still lists practice steps", type(lockSteps) == "table" and #lockSteps > 0)
+
+    C_SkillInfo = {
+        GetSkillLineInfoByID = function()
+            return nil
+        end,
+    }
+    JustLevelData.Invalidate()
+    local _, unknownLock = JustLevelData.Build({ guide = "lockpicking", levelsBelow = 4, levelsAbove = 2 })
+    check("unlearned lockpicking says not learned", unknownLock.skillBanner == "Not learned")
+
+    local _, dungeon = JustLevelData.Build({ guide = "deadmines", levelsBelow = 10, levelsAbove = 10 })
+    check("a dungeon guide has no skill banner", dungeon.skillBanner == nil)
+
+    JustLevelProfessions.Scan = previousScan
+    ns.LibQuestieDB = previousLib
+    UnitClass = previousClass
+    UnitRace = previousRace
+    UnitFactionGroup = previousFaction
+    UnitLevel = previousLevel
+    C_SkillInfo = previousSkill
+    JustLevelProfessions.Invalidate()
+    JustLevelData.Invalidate()
+end

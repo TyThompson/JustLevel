@@ -1009,6 +1009,20 @@ check("the guide subtitle stays cleared for every theme", (function()
         and not ui:find("pane.sub:SetText(sub)", 1, true)
 end)())
 check("plain quest top sits under the tabs", JustLevelUI.FestiveQuestTop() == -32)
+check("a skill banner sits above the profession list",
+    JustLevelUI.SkillBannerText({ skillBanner = "96 / 150" }) == "96 / 150"
+    and JustLevelUI.SkillBannerText({ skillBanner = "Not learned" }) == "Not learned"
+    and JustLevelUI.SkillBannerText({ guide = "deadmines" }) == nil
+    and JustLevelUI.GuideListTop({ skillBanner = "96 / 150" }) == -58
+    and JustLevelUI.GuideListTop({ guide = "deadmines" }) == -32)
+check("the skill banner frame is painted above the quest list", (function()
+    local uiFile = io.open("JustLevelUI.lua", "r")
+    local ui = uiFile:read("*a")
+    uiFile:close()
+    return ui:find("card.skillBanner = CreateFrame", 1, true) ~= nil
+        and ui:find("card.paintSkillBanner()", 1, true) ~= nil
+        and ui:find("JustLevelUI.GuideListTop(shownMeta)", 1, true) ~= nil
+end)())
 check("decor quest top leaves room for Santa above the lights", (function()
     local uiFile = io.open("JustLevelUI.lua", "r")
     local ui = uiFile:read("*a")
