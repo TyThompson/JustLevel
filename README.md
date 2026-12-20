@@ -85,15 +85,16 @@ Holds toys, quest chains for bags of 14 slots or more, and the Eluvi'tor Dawn Wa
 - Raid attunement chains.
 - Onyxia runs through the Drakefire Amulet for your faction.
 - Molten Core is Attunement to the Core.
-- `/jl onyxia` and `/jl mc` open them.
+- Naxxramas is The Dread Citadel - Naxxramas. Honored is the first standing that can finish it, and the Argent Dawn guide walks that standing.
+- `/jl onyxia`, `/jl mc`, and `/jl naxx` open them.
 
 ### Reputations
 
-- Reputation chains: Guardians of Hyjal, Brotherhood of the Horse, Timbermaw Hold, Shen'dralar, Magram Clan, Gelkis Clan, Nightclaw Druids, and Hydraxian Waterlords.
+- Reputation chains: Guardians of Hyjal, Brotherhood of the Horse, Timbermaw Hold, Shen'dralar, Magram Clan, Gelkis Clan, Nightclaw Druids, Hydraxian Waterlords, and Argent Dawn.
 - Each guide picks up and finishes the open quests, then lists the turn-ins. Repeatable hand-ins wait until the unique quests that are open now are done.
 - Brotherhood of the Horse is Alliance only. Magram and Gelkis spend the other clan's standing.
 - Hydraxian Waterlords finishes the Silithus kills and the Plaguelands bracers before those turn-ins. The early turn-ins pay no Waterlords standing, and the Silithus kills stop one point short of Honored.
-- `/jl timbermaw`, `/jl nightclaw`, and `/jl hydraxian` open those chains.
+- `/jl timbermaw`, `/jl nightclaw`, `/jl hydraxian`, and `/jl argent` open those chains.
 
 ### Professions
 
@@ -224,7 +225,7 @@ Options live under Options → AddOns → JustLevel, or `/jl options`. Scroll th
 | --- | --- |
 | `/jl` | Shows or hides the pane. |
 | `/jl options` | Opens Options. |
-| `/jl dynamic`, `/jl prof`, `/jl alchemy`, `/jl class`, `/jl onyxia`, `/jl mc`, `/jl rfc`, `/jl deadmines` | Open that guide or list. The other dungeon and profession names work too. |
+| `/jl dynamic`, `/jl prof`, `/jl alchemy`, `/jl class`, `/jl onyxia`, `/jl mc`, `/jl naxx`, `/jl rfc`, `/jl deadmines` | Open that guide or list. The other dungeon and profession names work too. |
 | `/jl below N`, `/jl above N` | Set the level window (0–10). |
 | `/jl path` | Cycles Built-in, EasyFind, Shortest Path Forever, PathLab, and ZugZugGo. |
 | `/jl path builtin`, `/jl path easyfind`, `/jl path shortest`, `/jl path pathlab`, `/jl path zugzuggo` | Set one. |

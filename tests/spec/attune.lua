@@ -4,6 +4,7 @@ do
     local attuneByFile = {
         Onyxia = { "onyxia-alliance", "onyxia-horde" },
         MoltenCore = { "moltencore" },
+        Naxxramas = { "naxxramas" },
     }
     local names = {}
     for name in toc:gmatch("Attunements/([%w_]+%.lua)") do
@@ -12,10 +13,11 @@ do
     local apiAt = toc:find("JustLevelAttune.lua", 1, true)
     local onyxiaAt = toc:find("Attunements/Onyxia.lua", 1, true)
     local coreAt = toc:find("Attunements/MoltenCore.lua", 1, true)
+    local naxxAt = toc:find("Attunements/Naxxramas.lua", 1, true)
     local eluvitorAt = toc:find("Extra/Eluvitor.lua", 1, true)
-    local attuneFilesOk = #names == 2 and apiAt and onyxiaAt and coreAt
-        and apiAt < onyxiaAt and onyxiaAt < coreAt
-        and eluvitorAt and coreAt < eluvitorAt
+    local attuneFilesOk = #names == 3 and apiAt and onyxiaAt and coreAt and naxxAt
+        and apiAt < onyxiaAt and onyxiaAt < coreAt and coreAt < naxxAt
+        and eluvitorAt and naxxAt < eluvitorAt
     for i = 1, #names do
         local base = names[i]:match("^([%w_]+)%.lua$")
         local ids = attuneByFile[base]
@@ -30,7 +32,7 @@ do
             end
         end
     end
-    check("toc loads Onyxia and Molten Core under Attunements", attuneFilesOk)
+    check("toc loads Onyxia, Molten Core, and Naxxramas under Attunements", attuneFilesOk)
 end
 
 local both = guideIds(nil, "onyxia")
@@ -40,8 +42,8 @@ local alliancePlayer = { faction = "Alliance" }
 local hordePlayer = { faction = "Horde" }
 local allianceIds = guideIds(alliancePlayer, "attune")
 local hordeIds = guideIds(hordePlayer, "attune")
-check("alliance attune is Onyxia and Molten Core", hasId(allianceIds, "onyxia-alliance") and hasId(allianceIds, "moltencore") and not hasId(allianceIds, "onyxia-horde"))
-check("horde attune is Onyxia and Molten Core", hasId(hordeIds, "onyxia-horde") and hasId(hordeIds, "moltencore") and not hasId(hordeIds, "onyxia-alliance"))
+check("alliance attune is Onyxia, Molten Core, and Naxxramas", hasId(allianceIds, "onyxia-alliance") and hasId(allianceIds, "moltencore") and hasId(allianceIds, "naxxramas") and not hasId(allianceIds, "onyxia-horde"))
+check("horde attune is Onyxia, Molten Core, and Naxxramas", hasId(hordeIds, "onyxia-horde") and hasId(hordeIds, "moltencore") and hasId(hordeIds, "naxxramas") and not hasId(hordeIds, "onyxia-alliance"))
 
 local allianceChain = JustLevelGuides.ClassChain("onyxia-alliance", alliancePlayer, {}, {}, {})
 check("alliance onyxia starts with Helendis", allianceChain[1].map == 1428 and allianceChain[1].kind == "pickup" and allianceChain[1].questId == 4182)
@@ -76,6 +78,10 @@ check("molten core starts at Lothos", coreChain[1].kind == "pickup" and coreChai
 check("the core fragment is a click inside the mountain", coreChain[2].kind == "object" and coreChain[2].map == 1428)
 check("questie's duplicate id finishes the core", #JustLevelGuides.ClassChain("moltencore", hordePlayer, { [7487] = true }, {}, {}) == 0)
 check("slash finds molten core", JustLevelGuides.Find("mc").id == "moltencore" and JustLevelGuides.Find("molten core").id == "moltencore")
+local naxxChain = JustLevelGuides.ClassChain("naxxramas", alliancePlayer, {}, {}, {})
+check("naxxramas starts at Angela", naxxChain[1] and naxxChain[1].questId == 9121 and naxxChain[1].npcId == 16116)
+check("the revered attunement finishes Naxxramas", #JustLevelGuides.ClassChain("naxxramas", alliancePlayer, { [9122] = true }, {}, {}) == 0)
+check("slash finds naxxramas", JustLevelGuides.Find("naxx").id == "naxxramas" and JustLevelGuides.Find("naxxramas").id == "naxxramas")
 
 do
     local amuletIcon = "Interface\\Icons\\INV_Jewelry_Talisman_11"

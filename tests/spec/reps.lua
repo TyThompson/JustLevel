@@ -10,13 +10,14 @@ do
         GelkisClan = "gelkis-clan",
         NightclawDruids = "nightclaw-druids",
         HydraxianWaterlords = "hydraxian-waterlords",
+        ArgentDawn = "argent-dawn",
     }
     local names = {}
     for name in toc:gmatch("Reputations/([%w_]+%.lua)") do
         names[#names + 1] = name
     end
     local apiAt = toc:find("JustLevelReps.lua", 1, true)
-    local repsOk = #names == 8 and apiAt ~= nil
+    local repsOk = #names == 9 and apiAt ~= nil
     for i = 1, #names do
         local base = names[i]:match("^([%w_]+)%.lua$")
         local id = repByFile[base]
@@ -35,11 +36,12 @@ local hordePlayer = { faction = "Horde", class = "WARRIOR" }
 local mage = { faction = "Alliance", class = "MAGE" }
 
 local bothReps = guideIds(nil, "reputation")
-check("reputation search lists the eight chains before a character is known",
+check("reputation search lists the nine chains before a character is known",
     hasId(bothReps, "guardians-of-hyjal") and hasId(bothReps, "brotherhood-of-the-horse")
     and hasId(bothReps, "timbermaw-hold") and hasId(bothReps, "shendralar")
     and hasId(bothReps, "magram-clan") and hasId(bothReps, "gelkis-clan")
-    and hasId(bothReps, "nightclaw-druids") and hasId(bothReps, "hydraxian-waterlords"))
+    and hasId(bothReps, "nightclaw-druids") and hasId(bothReps, "hydraxian-waterlords")
+    and hasId(bothReps, "argent-dawn"))
 
 local allianceReps = guideIds(alliancePlayer, "reputations")
 local hordeReps = guideIds(hordePlayer, "reputations")
@@ -195,8 +197,36 @@ check("hydraxian offers Eye of the Emberseer after both opening turn-ins",
 check("hydraxian holds A Hero's Reward until Hands of the Enemy",
     findStep(hydraxEye, 7486, "pickup") == nil)
 
+local argent = JustLevelGuides.ClassChain("argent-dawn", alliancePlayer, {}, {}, {})
+check("argent dawn starts with the Commission",
+    argent[1] and argent[1].questId == 5401 and (argent[1].kind == "talk" or argent[1].kind == "pickup"))
+check("argent dawn holds scourgestone turn-ins while unique quests are open",
+    findStep(argent, 5510, "pickup") == nil and findStep(argent, 5402, "pickup") == nil)
+local argentUnique = {}
+local argentGuide = JustLevelGuides.ById("argent-dawn")
+for i = 1, #argentGuide.quests do
+    local quest = argentGuide.quests[i]
+    if not quest.repeatable and not quest.optional then
+        argentUnique[quest.id] = true
+        if quest.ids then
+            for n = 1, #quest.ids do
+                argentUnique[quest.ids[n]] = true
+            end
+        end
+    end
+end
+local argentFarm = JustLevelGuides.ClassChain("argent-dawn", alliancePlayer, argentUnique, {}, {})
+check("argent dawn offers scourgestone turn-ins after the unique quests",
+    findStep(argentFarm, 5402, "pickup") ~= nil or findStep(argentFarm, 5402, "item") ~= nil)
+local hordeArgent = JustLevelGuides.ClassChain("argent-dawn", hordePlayer, {}, {}, {})
+check("horde argent dawn opens Scarlet Diversions and hides Clear the Way",
+    findStep(hordeArgent, 5096, "pickup") ~= nil and findStep(hordeArgent, 5092, "pickup") == nil)
+check("the lights hope Commission finishes the Commission card",
+    findStep(JustLevelGuides.ClassChain("argent-dawn", alliancePlayer, { [5503] = true }, {}, {}), 5401, "pickup") == nil)
+
 check("slash finds timbermaw", JustLevelGuides.Find("timbermaw").id == "timbermaw-hold")
 check("slash finds nightclaw", JustLevelGuides.Find("nightclaw").id == "nightclaw-druids")
 check("slash finds hydraxian", JustLevelGuides.Find("hydraxian").id == "hydraxian-waterlords")
+check("slash finds argent dawn", JustLevelGuides.Find("argent dawn").id == "argent-dawn")
 check("a reputation card names Reputations",
     JustLevelUI.GuideSection(JustLevelGuides.ById("timbermaw-hold")) == "Reputations")
