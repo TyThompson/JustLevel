@@ -1359,12 +1359,20 @@ function JustLevelUI.SkillBannerText(meta)
     return nil
 end
 
--- Same height as the professions window rank bar.
-card.skillBannerHeight = 18
+-- Crafting page rank bar. The frame art is taller than the 18px bar.
+card.skillBannerHeight = 29
 card.skillBannerGap = 4
-card.skillBarBackground = "Profession-ProgressBar-BG"
-card.skillBarBorder = "Profession-ProgressBar-frame"
+card.skillBarHeight = 18
+card.skillBarBackground = "Professions-skillbar-bg"
+card.skillBarBorder = "Professions-skillbar-frame"
+card.skillBarMask = "Professions-skillbar-mask"
 card.skillBarFill = "Skillbar_Fill_Flipbook_DefaultBlue"
+card.skillBarFillLeft = 5
+card.skillBarFillRight = 7
+card.skillBarFillTop = -3
+card.skillBarBorderHeight = 29
+card.skillBarBorderInset = 2
+card.skillBarFlipHeight = 34
 
 -- How full the professions bar is. A missing skill stays empty.
 function JustLevelUI.SkillBarRatio(rank, maxRank)
@@ -1382,24 +1390,74 @@ function JustLevelUI.SkillBarRatio(rank, maxRank)
     return rank / maxRank
 end
 
--- The fill atlas is a flipbook. Show the first frame, the same art the professions bar uses at rest.
-function card.showSkillFill(tex)
+function card.skillAtlasInfo(name)
+    if not (C_Texture and C_Texture.GetAtlasInfo and type(name) == "string" and name ~= "") then
+        return nil
+    end
+    local ok, info = pcall(C_Texture.GetAtlasInfo, name)
+    if ok and type(info) == "table" then
+        return info
+    end
+    return nil
+end
+
+-- Profession kit names match the crafting bar, including FirstAid.
+function JustLevelUI.SkillBarKit(name)
+    if type(name) ~= "string" or name == "" then
+        return nil
+    end
+    return (name:gsub("%s+", ""))
+end
+
+-- Crafting bar fill for this profession. Missing kits use the default blue fill.
+function JustLevelUI.SkillBarFillAtlas(kit)
+    local key = JustLevelUI.SkillBarKit(kit)
+    if key then
+        local atlas = "Skillbar_Fill_Flipbook_" .. key
+        if card.skillAtlasInfo(atlas) then
+            return atlas
+        end
+    end
+    return card.skillBarFill
+end
+
+function JustLevelUI.SkillBarFlareAtlas(kit)
+    local key = JustLevelUI.SkillBarKit(kit)
+    if not key then
+        return nil
+    end
+    local atlas = "Skillbar_Flare_" .. key
+    if card.skillAtlasInfo(atlas) then
+        return atlas
+    end
+    return nil
+end
+
+-- The crafting bar reveals the fill by widening its mask to this width.
+function JustLevelUI.SkillBarMaskWidth(width, rank, maxRank)
+    width = tonumber(width) or 0
+    if width < 0 then
+        width = 0
+    end
+    return width * JustLevelUI.SkillBarRatio(rank, maxRank)
+end
+
+-- The fill atlas is a flipbook. Show the first frame until the bar animation runs.
+function card.showSkillFill(tex, atlas)
     if not tex then
-        return
+        return 1
     end
+    atlas = atlas or card.skillBarFill
     if tex.SetAtlas then
-        tex:SetAtlas(card.skillBarFill, false)
+        tex:SetAtlas(atlas, false)
     end
-    if not (C_Texture and C_Texture.GetAtlasInfo and tex.SetTexCoord) then
-        return
-    end
-    local ok, info = pcall(C_Texture.GetAtlasInfo, card.skillBarFill)
-    if not ok or type(info) ~= "table" or type(info.leftTexCoord) ~= "number" then
-        return
+    local info = card.skillAtlasInfo(atlas)
+    if not info or type(info.leftTexCoord) ~= "number" or not tex.SetTexCoord then
+        return 1
     end
     local cols, rows = 2, 1
-    if type(info.height) == "number" and info.height >= 34 then
-        rows = math.floor((info.height / 34) + 0.5)
+    if type(info.height) == "number" and info.height >= card.skillBarFlipHeight then
+        rows = math.floor((info.height / card.skillBarFlipHeight) + 0.5)
         if rows < 1 then
             rows = 1
         end
@@ -1407,6 +1465,61 @@ function card.showSkillFill(tex)
     local left, right = info.leftTexCoord, info.rightTexCoord
     local top, bottom = info.topTexCoord, info.bottomTexCoord
     tex:SetTexCoord(left, left + (right - left) / cols, top, top + (bottom - top) / rows)
+    return rows
+end
+
+function card.playSkillFill(banner, rows)
+    if not banner or not banner.fill or not banner.CreateAnimationGroup then
+        return
+    end
+    if not banner.barAnimation then
+        local group = banner:CreateAnimationGroup()
+        if not group or not group.CreateAnimation then
+            return
+        end
+        local flip = group:CreateAnimation("FlipBook")
+        if not flip then
+            return
+        end
+        if flip.SetTarget then
+            flip:SetTarget(banner.fill)
+        end
+        if flip.SetDuration then
+            flip:SetDuration(2)
+        end
+        if flip.SetOrder then
+            flip:SetOrder(1)
+        end
+        if flip.SetFlipBookColumns then
+            flip:SetFlipBookColumns(2)
+        end
+        if flip.SetFlipBookFrameWidth then
+            flip:SetFlipBookFrameWidth(0)
+        end
+        if flip.SetFlipBookFrameHeight then
+            flip:SetFlipBookFrameHeight(0)
+        end
+        if group.SetLooping then
+            group:SetLooping("NONE")
+        end
+        banner.barAnimation = group
+        banner.barFlip = flip
+    end
+    rows = tonumber(rows) or 1
+    if rows < 1 then
+        rows = 1
+    end
+    if banner.barFlip and banner.barFlip.SetFlipBookRows then
+        banner.barFlip:SetFlipBookRows(rows)
+    end
+    if banner.barFlip and banner.barFlip.SetFlipBookFrames then
+        banner.barFlip:SetFlipBookFrames(rows * 2)
+    end
+    if banner.barAnimation.Restart then
+        banner.barAnimation:Restart()
+    elseif banner.barAnimation.Play then
+        banner.barAnimation:Play()
+    end
 end
 
 -- Quest list top. A skill banner sits where the list used to start.
@@ -1433,31 +1546,84 @@ function card.paintSkillBanner()
     banner:SetPoint("TOPLEFT", pane, "TOPLEFT", 8, top)
     banner:SetPoint("TOPRIGHT", pane, "TOPRIGHT", -26, top)
     banner:SetHeight(card.skillBannerHeight)
-    if banner.background and banner.background.SetAtlas then
-        banner.background:SetAtlas(card.skillBarBackground, false)
-    end
-    if banner.border and banner.border.SetAtlas then
-        banner.border:SetAtlas(card.skillBarBorder, false)
-    end
-    if card.showSkillFill then
-        card.showSkillFill(banner.fill)
-    end
-    local ratio = JustLevelUI.SkillBarRatio(shownMeta.skillRank, shownMeta.skillMax)
     local width = banner:GetWidth() or 0
     if width < 8 then
         width = 8
     end
-    -- Inset matches the professions window fill, which starts just inside the frame.
-    local inner = width - 4
-    if inner < 1 then
-        inner = 1
+    if banner.background then
+        banner.background:SetWidth(width)
+        banner.background:SetHeight(card.skillBarHeight)
+        if banner.background.SetAtlas then
+            banner.background:SetAtlas(card.skillBarBackground, false)
+        end
     end
+    if banner.border then
+        local borderWidth = width - card.skillBarBorderInset
+        if borderWidth < 1 then
+            borderWidth = 1
+        end
+        banner.border:SetWidth(borderWidth)
+        banner.border:SetHeight(card.skillBarBorderHeight)
+        if banner.border.SetAtlas then
+            banner.border:SetAtlas(card.skillBarBorder, false)
+        end
+    end
+    local fillAtlas = JustLevelUI.SkillBarFillAtlas(shownMeta.skillKit)
+    local rows = 1
+    if card.showSkillFill then
+        rows = card.showSkillFill(banner.fill, fillAtlas) or 1
+    end
+    local fillWidth = width - card.skillBarFillLeft - card.skillBarFillRight
+    if fillWidth < 1 then
+        fillWidth = 1
+    end
+    local ratio = JustLevelUI.SkillBarRatio(shownMeta.skillRank, shownMeta.skillMax)
+    local maskWidth = JustLevelUI.SkillBarMaskWidth(width, shownMeta.skillRank, shownMeta.skillMax)
     if banner.fill then
+        banner.fill:ClearAllPoints()
+        banner.fill:SetPoint("TOPLEFT", banner, "TOPLEFT", card.skillBarFillLeft, card.skillBarFillTop)
+        banner.fill:SetSize(fillWidth, card.skillBarHeight)
         if ratio <= 0 then
             banner.fill:Hide()
         else
-            banner.fill:SetWidth(inner * ratio)
             banner.fill:Show()
+        end
+    end
+    if banner.mask then
+        if banner.mask.SetAtlas then
+            banner.mask:SetAtlas(card.skillBarMask, true)
+        end
+        -- A zero-width mask can drop the texture. Keep a sliver and hide the fill instead.
+        if maskWidth < 1 then
+            banner.mask:SetWidth(1)
+        else
+            banner.mask:SetWidth(maskWidth)
+        end
+        banner.mask:Show()
+    elseif banner.fill and ratio > 0 then
+        -- No mask on this client. Crop the fill the same way a plain bar would.
+        banner.fill:SetWidth(fillWidth * ratio)
+    end
+    local flareAtlas = JustLevelUI.SkillBarFlareAtlas(shownMeta.skillKit)
+    if banner.flare then
+        if flareAtlas and banner.mask and ratio > 0 and ratio < 1 then
+            if banner.flare.SetAtlas then
+                banner.flare:SetAtlas(flareAtlas, false)
+            end
+            banner.flare:SetSize(53, 16)
+            banner.flare:ClearAllPoints()
+            banner.flare:SetPoint("RIGHT", banner.mask, "RIGHT", 0, 0)
+            banner.flare:SetAlpha(1)
+            banner.flare:Show()
+        else
+            banner.flare:Hide()
+        end
+    end
+    if banner.skillFillAtlas ~= fillAtlas or banner.skillRatio ~= ratio then
+        banner.skillFillAtlas = fillAtlas
+        banner.skillRatio = ratio
+        if ratio > 0 and card.playSkillFill then
+            card.playSkillFill(banner, rows)
         end
     end
     if banner.text then
@@ -9268,19 +9434,44 @@ function JustLevelUI.Init(saved, callbacks)
     JustLevelUI.ClearGuideSubtitle()
 
     -- Current / Max on profession and Lockpicking guides. Hidden on every other guide.
-    -- Art matches the professions window rank bar: Profession-ProgressBar-BG,
-    -- Skillbar_Fill_Flipbook_DefaultBlue, and Profession-ProgressBar-frame.
+    -- Art matches ProfessionsFrame.CraftingPage.RankBar: Professions-skillbar-bg,
+    -- Skillbar_Fill_Flipbook, Professions-skillbar-mask, and Professions-skillbar-frame.
     card.skillBanner = CreateFrame("Frame", nil, pane)
     card.skillBanner:SetHeight(card.skillBannerHeight)
-    card.skillBanner.background = card.skillBanner:CreateTexture(nil, "BACKGROUND")
-    card.skillBanner.background:SetAllPoints(card.skillBanner)
-    card.skillBanner.fill = card.skillBanner:CreateTexture(nil, "ARTWORK")
-    card.skillBanner.fill:SetPoint("TOPLEFT", card.skillBanner, "TOPLEFT", 2, -1)
-    card.skillBanner.fill:SetPoint("BOTTOMLEFT", card.skillBanner, "BOTTOMLEFT", 2, 1)
-    card.skillBanner.border = card.skillBanner:CreateTexture(nil, "OVERLAY")
-    card.skillBanner.border:SetAllPoints(card.skillBanner)
-    card.skillBanner.text = card.skillBanner:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    card.skillBanner.text:SetPoint("CENTER", card.skillBanner, "CENTER", 0, 0)
+    card.skillBanner.background = card.skillBanner:CreateTexture(nil, "ARTWORK", nil, 1)
+    card.skillBanner.background:SetPoint("TOPLEFT", card.skillBanner, "TOPLEFT", 0, 0)
+    card.skillBanner.background:SetHeight(card.skillBarHeight)
+    card.skillBanner.fill = card.skillBanner:CreateTexture(nil, "ARTWORK", nil, 2)
+    card.skillBanner.fill:SetPoint("TOPLEFT", card.skillBanner, "TOPLEFT", card.skillBarFillLeft, card.skillBarFillTop)
+    card.skillBanner.fill:SetHeight(card.skillBarHeight)
+    card.skillBanner.flare = card.skillBanner:CreateTexture(nil, "ARTWORK", nil, 2)
+    if card.skillBanner.flare.SetBlendMode then
+        card.skillBanner.flare:SetBlendMode("ADD")
+    end
+    card.skillBanner.flare:SetSize(53, 16)
+    card.skillBanner.flare:Hide()
+    if card.skillBanner.CreateMaskTexture then
+        card.skillBanner.mask = card.skillBanner:CreateMaskTexture(nil, "ARTWORK", nil, 2)
+        if card.skillBanner.mask.SetAtlas then
+            card.skillBanner.mask:SetAtlas(card.skillBarMask, true)
+        end
+        card.skillBanner.mask:SetPoint("LEFT", card.skillBanner.fill, "LEFT", 1, 0)
+        if card.skillBanner.fill.AddMaskTexture then
+            card.skillBanner.fill:AddMaskTexture(card.skillBanner.mask)
+        end
+        if card.skillBanner.flare.AddMaskTexture then
+            card.skillBanner.flare:AddMaskTexture(card.skillBanner.mask)
+        end
+    end
+    card.skillBanner.border = card.skillBanner:CreateTexture(nil, "ARTWORK", nil, 3)
+    card.skillBanner.border:SetPoint("TOPLEFT", card.skillBanner, "TOPLEFT", 0, 0)
+    card.skillBanner.border:SetHeight(card.skillBarBorderHeight)
+    local rankFont = "GameFontHighlightSmall"
+    if Number12FontOutline then
+        rankFont = "Number12FontOutline"
+    end
+    card.skillBanner.text = card.skillBanner:CreateFontString(nil, "OVERLAY", rankFont)
+    card.skillBanner.text:SetPoint("CENTER", card.skillBanner.background, "CENTER", 0, card.skillBarFillTop)
     card.skillBanner.text:SetJustifyH("CENTER")
     card.skillBanner:Hide()
 

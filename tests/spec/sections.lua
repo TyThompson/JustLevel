@@ -1013,25 +1013,52 @@ check("a skill banner sits above the profession list",
     JustLevelUI.SkillBannerText({ skillBanner = "96 / 150" }) == "96 / 150"
     and JustLevelUI.SkillBannerText({ skillBanner = "Not learned" }) == "Not learned"
     and JustLevelUI.SkillBannerText({ guide = "deadmines" }) == nil
-    and JustLevelUI.GuideListTop({ skillBanner = "96 / 150" }) == -54
+    and JustLevelUI.GuideListTop({ skillBanner = "96 / 150" }) == -65
     and JustLevelUI.GuideListTop({ guide = "deadmines" }) == -32)
 check("the skill bar fills by current skill against the max",
     JustLevelUI.SkillBarRatio(96, 150) == 96 / 150
     and JustLevelUI.SkillBarRatio(150, 150) == 1
     and JustLevelUI.SkillBarRatio(0, 75) == 0
     and JustLevelUI.SkillBarRatio(nil, nil) == 0
-    and JustLevelUI.SkillBarRatio(200, 150) == 1)
-check("the skill banner uses the professions window bar art", (function()
+    and JustLevelUI.SkillBarRatio(200, 150) == 1
+    and JustLevelUI.SkillBarMaskWidth(300, 96, 150) == 300 * (96 / 150)
+    and JustLevelUI.SkillBarMaskWidth(300, 0, 0) == 0
+    and JustLevelUI.SkillBarKit("First Aid") == "FirstAid"
+    and JustLevelUI.SkillBarKit("Alchemy") == "Alchemy"
+    and JustLevelUI.SkillBarFillAtlas("Alchemy") == "Skillbar_Fill_Flipbook_DefaultBlue"
+    and JustLevelUI.SkillBarFlareAtlas("Alchemy") == nil
+    and (function()
+        local previous = C_Texture
+        C_Texture = {
+            GetAtlasInfo = function(name)
+                if name == "Skillbar_Fill_Flipbook_Alchemy" or name == "Skillbar_Flare_Alchemy" then
+                    return { width = 64, height = 34 }
+                end
+            end,
+        }
+        local fill = JustLevelUI.SkillBarFillAtlas("Alchemy")
+        local flare = JustLevelUI.SkillBarFlareAtlas("Alchemy")
+        local fallback = JustLevelUI.SkillBarFillAtlas("Lockpicking")
+        C_Texture = previous
+        return fill == "Skillbar_Fill_Flipbook_Alchemy"
+            and flare == "Skillbar_Flare_Alchemy"
+            and fallback == "Skillbar_Fill_Flipbook_DefaultBlue"
+    end)())
+check("the skill banner uses the crafting page rank bar art", (function()
     local uiFile = io.open("JustLevelUI.lua", "r")
     local ui = uiFile:read("*a")
     uiFile:close()
     return ui:find("card.skillBanner = CreateFrame", 1, true) ~= nil
         and ui:find("card.paintSkillBanner()", 1, true) ~= nil
         and ui:find("JustLevelUI.GuideListTop(shownMeta)", 1, true) ~= nil
-        and ui:find("Profession-ProgressBar-BG", 1, true) ~= nil
-        and ui:find("Profession-ProgressBar-frame", 1, true) ~= nil
+        and ui:find("Professions-skillbar-bg", 1, true) ~= nil
+        and ui:find("Professions-skillbar-frame", 1, true) ~= nil
+        and ui:find("Professions-skillbar-mask", 1, true) ~= nil
         and ui:find("Skillbar_Fill_Flipbook_DefaultBlue", 1, true) ~= nil
-        and ui:find("JustLevelUI.SkillBarRatio(shownMeta.skillRank, shownMeta.skillMax)", 1, true) ~= nil
+        and ui:find("CreateMaskTexture", 1, true) ~= nil
+        and ui:find("JustLevelUI.SkillBarMaskWidth(width, shownMeta.skillRank, shownMeta.skillMax)", 1, true) ~= nil
+        and ui:find("Profession-ProgressBar-BG", 1, true) == nil
+        and ui:find("Profession-ProgressBar-frame", 1, true) == nil
 end)())
 check("decor quest top leaves room for Santa above the lights", (function()
     local uiFile = io.open("JustLevelUI.lua", "r")

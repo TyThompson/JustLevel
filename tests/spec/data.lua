@@ -3272,9 +3272,9 @@ do
     end
     JustLevelData.Invalidate()
     local _, alchemy = JustLevelData.Build({ guide = "prof-alchemy", levelsBelow = 4, levelsAbove = 2 })
-    check("alchemy guide banner shows the profession skill", alchemy.skillBanner == "96 / 150" and alchemy.skillRank == 96 and alchemy.skillMax == 150)
+    check("alchemy guide banner shows the profession skill", alchemy.skillBanner == "96 / 150" and alchemy.skillRank == 96 and alchemy.skillMax == 150 and alchemy.skillKit == "Alchemy")
     local _, cooking = JustLevelData.Build({ guide = "prof-cooking", levelsBelow = 4, levelsAbove = 2 })
-    check("cooking guide banner shows that profession's skill", cooking.skillBanner == "40 / 75")
+    check("cooking guide banner shows that profession's skill", cooking.skillBanner == "40 / 75" and cooking.skillKit == "Cooking")
     local missing = true
     for i = 1, #JustLevelGuides.LIST do
         local guide = JustLevelGuides.LIST[i]
@@ -3304,7 +3304,7 @@ do
     JustLevelProfessions.Invalidate()
     JustLevelData.Invalidate()
     local lockSteps, lockMeta = JustLevelData.Build({ guide = "lockpicking", levelsBelow = 4, levelsAbove = 2 })
-    check("lockpicking banner includes skill-pane bonuses", lockMeta.skillBanner == "96 / 150" and lockMeta.skillRank == 96 and lockMeta.skillMax == 150)
+    check("lockpicking banner includes skill-pane bonuses", lockMeta.skillBanner == "96 / 150" and lockMeta.skillRank == 96 and lockMeta.skillMax == 150 and lockMeta.skillKit == nil)
     check("lockpicking guide still lists practice steps", type(lockSteps) == "table" and #lockSteps > 0)
 
     C_SkillInfo = {

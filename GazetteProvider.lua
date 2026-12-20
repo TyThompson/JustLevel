@@ -11,6 +11,18 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "The profession and Lockpicking skill banners use the crafting page rank bar: the skill bar background, profession fill, mask, and frame. The fill grows with current skill against the max.",
+                ["type"] = "changed",
+            },
+        },
+        ["date"] = "2026-12-20",
+        ["headline"] = "Skill banners use the crafting rank bar",
+        ["id"] = 1001097,
+        ["version"] = "1.1.97",
+    },
+    {
+        ["changes"] = {
+            {
                 ["text"] = "The profession and Lockpicking skill banners use the professions window rank bar art. The fill grows with current skill against the max, and the bar still reads current / max.",
                 ["type"] = "changed",
             },
