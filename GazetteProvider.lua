@@ -1,4 +1,4 @@
--- Addon Gazette generated provider v1.1 / SHA256 2f09057fbbd276be27a2341fa4b44dfbafef5ffd9c12692408b53201e8849c7d
+-- Addon Gazette generated provider v1.1 / SHA256 fad64042866b4e0d475beeff44642c1bfa5f2ad10f088e95d727587b19e3a24e
 local profile = {
     ["title"] = "JustLevel",
     ["category"] = "quests",
@@ -8,6 +8,18 @@ local profile = {
     ["locale"] = "enUS",
 }
 local releases = {
+    {
+        ["changes"] = {
+            {
+                ["text"] = "Loading JustLevel turns off Questie's Auto Accept Quests and Auto Complete Quests so JustLevel's Grab and Complete settings decide accepts and turn-ins. Other Questie settings stay as they were.",
+                ["type"] = "changed",
+            },
+        },
+        ["date"] = "2026-12-19",
+        ["headline"] = "JustLevel quest automation stays in charge of Questie",
+        ["id"] = 1001071,
+        ["version"] = "1.1.71",
+    },
     {
         ["changes"] = {
             {

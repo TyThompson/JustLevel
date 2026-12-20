@@ -17,6 +17,7 @@ local specs = {
     "objectives",
     "sections",
     "routing",
+    "questie_auto",
     "toc",
     "version",
     "gamepad",
