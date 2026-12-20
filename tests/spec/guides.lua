@@ -573,6 +573,12 @@ do
     }
     local boosted = JustLevelGuides.Player()
     check("Lockpicking bonuses count toward the skill the locks use", boosted.lockpicking == 96)
+    check("a learned skill banner is current over max", JustLevelGuides.SkillRankText(96, 150) == "96 / 150")
+    check("a missing skill banner says not learned", JustLevelGuides.SkillRankText(nil, nil) == "Not learned"
+        and JustLevelGuides.SkillRankText(0, 0) == "Not learned")
+    check("a learned skill of zero still shows the max", JustLevelGuides.SkillRankText(0, 75) == "0 / 75")
+    check("the lockpicking banner uses the bonus skill",
+        JustLevelGuides.SkillRankText(boosted.lockpicking, boosted.lockpickingMax) == "96 / 100")
     C_SkillInfo = previousSkill
     UnitClass = previousClass
     UnitRace = previousRace

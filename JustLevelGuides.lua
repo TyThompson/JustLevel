@@ -1645,6 +1645,16 @@ local CLASS_HOME = {
 -- Profession scans skip it, because Lockpicking is a rogue skill, not a profession.
 JustLevelGuides.LOCKPICKING_SKILL_ID = 633
 
+-- Banner text for a profession or Lockpicking guide. A missing skill says so
+-- instead of inventing 0 / 0.
+function JustLevelGuides.SkillRankText(rank, maxRank)
+    maxRank = tonumber(maxRank) or 0
+    if maxRank <= 0 then
+        return "Not learned"
+    end
+    return tostring(tonumber(rank) or 0) .. " / " .. tostring(maxRank)
+end
+
 local function lockNumber(value)
     if type(canaccessvalue) == "function" then
         local allowed, readable = pcall(canaccessvalue, value)
