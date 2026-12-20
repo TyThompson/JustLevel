@@ -1,4 +1,4 @@
--- Addon Gazette generated provider v1.1 / SHA256 71b0a4db6202435bc74e19869f4546681357b9abcbfb4383f3ab8ba84f19534d
+-- Addon Gazette generated provider v1.1 / SHA256 9f05fd896ce20f73430030b28f15f4d5fd13043c85f9cf81bdd64bd926b0a6ee
 local profile = {
     ["title"] = "JustLevel",
     ["category"] = "quests",
@@ -8,6 +8,18 @@ local profile = {
     ["locale"] = "enUS",
 }
 local releases = {
+    {
+        ["changes"] = {
+            {
+                ["text"] = "A dungeon guide that lists a flight now draws the where-to-fly-next circle on the flight screen. The circle marks the landing, the same way an outdoor quest pin already does.",
+                ["type"] = "fixed",
+            },
+        },
+        ["date"] = "2026-12-20",
+        ["headline"] = "Dungeon guides mark the next flight on the taxi map",
+        ["id"] = 1001084,
+        ["version"] = "1.1.84",
+    },
     {
         ["changes"] = {
             {

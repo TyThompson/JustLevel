@@ -440,6 +440,90 @@ local noHere = JustLevelFlights.Suggest({
     { id = 4, name = "Sentinel Hill, Westfall", kind = "REACHABLE", slot = 2 },
 }, { westfallStep })
 check("a map with no current pin does not guess a flight", noHere == nil)
+-- A dungeon guide prepends Fly to … when the door is a long trip. That ride
+-- is pinned at the roost you leave from. The taxi circle has to aim at the
+-- landing, the same way an outdoor quest pin already does.
+local deadminesDoor = {
+    map = 1436, continent = 0, wx = -11050, wy = 1680, title = "The Deadmines", kind = "enter",
+}
+local doorPick = JustLevelFlights.Suggest(stormwindOpen, {
+    deadminesDoor,
+    { insideDungeon = true, kind = "kill", title = "Edwin VanCleef" },
+})
+check("a dungeon door still suggests the nearer flight",
+    doorPick and doorPick.id == 4 and doorPick.slot == 2 and doorPick.title == "The Deadmines")
+local flyRide = {
+    ride = true,
+    kind = "flight",
+    title = "Fly to Sentinel Hill",
+    detail = "Fly from Stormwind to Sentinel Hill",
+    map = 1453,
+    x = 0.6630,
+    y = 0.6267,
+    continent = 0,
+    arriveMap = 1436,
+    arriveX = 0.5657,
+    arriveY = 0.5267,
+}
+do
+    local previousMap = C_Map
+    local previousVector = CreateVector2D
+    local previousTravel = JustLevelTravel and JustLevelTravel.Reset
+    CreateVector2D = function(x, y)
+        return { x = x, y = y }
+    end
+    C_Map = {
+        GetWorldPosFromMapPos = function(map)
+            if map == 1436 then
+                return 0, { x = -10628.9, y = 1036.7 }
+            end
+            if map == 1453 then
+                return 0, { x = -8840.6, y = 489.7 }
+            end
+            return nil
+        end,
+    }
+    if previousTravel then
+        JustLevelTravel.Reset()
+    end
+    local dungeonRidePick = JustLevelFlights.Suggest(stormwindOpen, { flyRide, deadminesDoor })
+    check("a dungeon guide still marks the landing when the route includes a flight",
+        dungeonRidePick and dungeonRidePick.id == 4 and dungeonRidePick.slot == 2
+        and dungeonRidePick.title == "Fly to Sentinel Hill")
+    local outdoorRidePick = JustLevelFlights.Suggest(stormwindOpen, { flyRide, westfallStep })
+    check("an outdoor guide still marks the landing when the route includes a flight",
+        outdoorRidePick and outdoorRidePick.id == 4 and outdoorRidePick.slot == 2)
+    local rideHop = JustLevelFlights.Hop(
+        { map = 1453, continent = 0, wx = -8840.6, wy = 489.7 },
+        { flyRide, deadminesDoor },
+        { ids = { [2] = true, [4] = true, [5] = true }, names = {} },
+        "Alliance",
+        "WARRIOR"
+    )
+    check("a dungeon flight ride still offers Ready fly to the landing",
+        rideHop and rideHop.title == "Fly to Sentinel Hill" and rideHop.destId == 4)
+    C_Map = previousMap
+    CreateVector2D = previousVector
+    if previousTravel then
+        JustLevelTravel.Reset()
+    end
+end
+local boatRide = {
+    ride = true,
+    kind = "boat",
+    title = "Boat to Auberdine",
+    map = 1453,
+    x = 0.22,
+    y = 0.56,
+    continent = 0,
+    wx = -8840.6,
+    wy = 489.7,
+    arriveMap = 1439,
+    arriveX = 0.364,
+    arriveY = 0.456,
+}
+local boatPick = JustLevelFlights.Suggest(stormwindOpen, { boatRide, lakeshireStep })
+check("a boat ride still aims the taxi at the dock it leaves from", boatPick == nil)
 
 GetTaxiMapID = function()
     return 1436
