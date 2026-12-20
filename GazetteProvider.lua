@@ -1,4 +1,4 @@
--- Addon Gazette generated provider v1.1 / SHA256 9f05fd896ce20f73430030b28f15f4d5fd13043c85f9cf81bdd64bd926b0a6ee
+-- Addon Gazette generated provider v1.1 / SHA256 0e576246c3ac80c271d7ebf742edc931e37fb037d92ad46556864ecd6d9a11bf
 local profile = {
     ["title"] = "JustLevel",
     ["category"] = "quests",
@@ -8,6 +8,18 @@ local profile = {
     ["locale"] = "enUS",
 }
 local releases = {
+    {
+        ["changes"] = {
+            {
+                ["text"] = "A click on an Items row in the Targets window uses that quest item the same way as the item button beside the leveling pane. The item button stays. Shift-click still inserts the item link while chat is open.",
+                ["type"] = "fixed",
+            },
+        },
+        ["date"] = "2026-12-20",
+        ["headline"] = "Targets Items rows use the quest item",
+        ["id"] = 1001086,
+        ["version"] = "1.1.86",
+    },
     {
         ["changes"] = {
             {

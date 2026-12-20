@@ -357,6 +357,14 @@ do
         and ui:find("syncTargetItems", 1, true) ~= nil
         and ui:find("hideTargetItemRows", 1, true) ~= nil
         and ui:find("ITEM_ROWS = 6", 1, true) ~= nil)
+    check("Items rows use the quest item the same way as the item button",
+        ui:find('CreateFrame("Button", "JustLevelTargetItem" .. i, targetPane, "SecureActionButtonTemplate,BackdropTemplate")', 1, true) ~= nil
+        and ui:find("card.armTargetItem(row, useName)", 1, true) ~= nil
+        and ui:find('row:SetAttribute("type", "item")', 1, true) ~= nil
+        and ui:find('row:SetAttribute("item", name)', 1, true) ~= nil
+        and ui:find('itemButton:SetAttribute("type", "item")', 1, true) ~= nil
+        and ui:find('itemButton:SetAttribute("item", step.item.name)', 1, true) ~= nil
+        and ui:find("JustLevelItemButton", 1, true) ~= nil)
     check("empty Items list hides the Items header",
         ui:find("hideTargetItemRows()", 1, true) ~= nil
         and ui:find("itemsTitle:Hide()", 1, true) ~= nil)

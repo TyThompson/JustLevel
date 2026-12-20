@@ -3415,6 +3415,36 @@ local function targetButtonCanTarget(button)
     })
 end
 
+function card.clearTargetItem(row)
+    if not row then
+        return
+    end
+    row.itemId = nil
+    row.itemName = nil
+    if canMove(row) then
+        if row.SetAttribute then
+            row:SetAttribute("type", nil)
+            row:SetAttribute("item", nil)
+        end
+        row:Hide()
+    else
+        secureDirty = true
+    end
+end
+
+function card.armTargetItem(row, name)
+    if not row then
+        return false
+    end
+    if not canMove(row) then
+        secureDirty = true
+        return false
+    end
+    row:SetAttribute("type", "item")
+    row:SetAttribute("item", name)
+    return true
+end
+
 local function hideTargetItemRows()
     local itemsTitle = targetButtons.itemsTitle
     if itemsTitle then
@@ -3425,17 +3455,14 @@ local function hideTargetItemRows()
         return
     end
     for i = 1, #itemRows do
-        local row = itemRows[i]
-        if row then
-            row.itemId = nil
-            row.itemName = nil
-            row:Hide()
-        end
+        card.clearTargetItem(itemRows[i])
     end
 end
 
 -- Paint quest-item rows under Targets. Empty list hides the Items header the
 -- same way a pane with no usable target rows stays down.
+-- Item rows are SecureActionButtonTemplate. Show, hide, and item attributes
+-- wait for combat to end the same way Targets macros do.
 local function syncTargetItems(board)
     if not targetPane then
         return
@@ -3491,22 +3518,23 @@ local function syncTargetItems(board)
             end
             row.itemId = id
             row.itemName = info.name
+            -- Same secure item click as the floating Quest Pane use button.
+            local useName = info.name
+            if type(useName) ~= "string" or useName == "" then
+                useName = "item:" .. tostring(id)
+            end
+            card.armTargetItem(row, useName)
             local rr, rg, rb = JustLevelUI.ThemeRowWash(themeKey(), false)
             paint(row, rr, rg, rb, 1)
-            row:Show()
+            if canMove(row) then
+                row:Show()
+            end
         elseif row then
-            row.itemId = nil
-            row.itemName = nil
-            row:Hide()
+            card.clearTargetItem(row)
         end
     end
     for i = limit + 1, #itemRows do
-        local row = itemRows[i]
-        if row then
-            row.itemId = nil
-            row.itemName = nil
-            row:Hide()
-        end
+        card.clearTargetItem(itemRows[i])
     end
     itemsTitle:SetTextColor(chromeColor())
     itemsTitle:Show()
@@ -3561,9 +3589,11 @@ local function layoutTargets()
         for i = 1, #itemRows do
             local row = itemRows[i]
             if row and row:IsShown() then
-                row:ClearAllPoints()
-                row:SetPoint("TOPLEFT", targetPane, "TOPLEFT", LAYOUT.TARGET_PANE_PAD, anchorY)
-                row:SetPoint("TOPRIGHT", targetPane, "TOPRIGHT", -LAYOUT.TARGET_PANE_PAD, anchorY)
+                if canMove(row) then
+                    row:ClearAllPoints()
+                    row:SetPoint("TOPLEFT", targetPane, "TOPLEFT", LAYOUT.TARGET_PANE_PAD, anchorY)
+                    row:SetPoint("TOPRIGHT", targetPane, "TOPRIGHT", -LAYOUT.TARGET_PANE_PAD, anchorY)
+                end
                 anchorY = anchorY - (row:GetHeight() or 32) - 4
             end
         end
@@ -7753,7 +7783,7 @@ local function buildTargets()
     local itemRows = {}
     targetButtons.items = itemRows
     for i = 1, LAYOUT.ITEM_ROWS do
-        local row = CreateFrame("Button", "JustLevelTargetItem" .. i, targetPane, "BackdropTemplate")
+        local row = CreateFrame("Button", "JustLevelTargetItem" .. i, targetPane, "SecureActionButtonTemplate,BackdropTemplate")
         row:SetHeight(32)
         do
             local rr, rg, rb = JustLevelUI.ThemeRowWash(themeKey(), false)
@@ -7771,6 +7801,39 @@ local function buildTargets()
         row.countText = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         row.countText:SetPoint("RIGHT", -8, 0)
         row.countText:Hide()
+        wireSecureClick(row)
+        row:SetScript("PreClick", function(self, mouseButton, down)
+            -- Shift-click with chat open inserts the item link. Out of combat
+            -- the secure item action is cleared for this press so the item is
+            -- not also used. In combat attributes stay locked.
+            if down then
+                return
+            end
+            if (not mouseButton or mouseButton == "LeftButton") and JustLevelUI.ShiftChatWanted() then
+                if JustLevelUI.ShiftChatInsert(JustLevelUI.ItemChatLink(self.itemId, self.itemName or (self.nameText and self.nameText:GetText()))) then
+                    if not combatLocked() then
+                        self.justLevelChatType = self:GetAttribute("type")
+                        self.justLevelChatItem = self:GetAttribute("item")
+                        self:SetAttribute("type", nil)
+                        self.justLevelChatHold = true
+                    end
+                end
+            end
+        end)
+        row:SetScript("PostClick", function(self)
+            if not self.justLevelChatHold then
+                return
+            end
+            self.justLevelChatHold = nil
+            if combatLocked() then
+                secureDirty = true
+            else
+                self:SetAttribute("type", self.justLevelChatType)
+                self:SetAttribute("item", self.justLevelChatItem)
+            end
+            self.justLevelChatType = nil
+            self.justLevelChatItem = nil
+        end)
         row:SetScript("OnEnter", function(self)
             local id = tonumber(self.itemId)
             if not id or id <= 0 or not GameTooltip then
@@ -7779,9 +7842,11 @@ local function buildTargets()
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             local shownTip = pcall(GameTooltip.SetHyperlink, GameTooltip, "item:" .. id)
             if shownTip then
+                GameTooltip:AddLine("Use this quest item", 0.8, 0.8, 0.8)
                 GameTooltip:Show()
             else
                 GameTooltip:SetText(self.nameText and self.nameText:GetText() or "Quest item", chromeColor())
+                GameTooltip:AddLine("Use this quest item", 0.8, 0.8, 0.8)
                 GameTooltip:Show()
             end
         end)
@@ -7789,13 +7854,6 @@ local function buildTargets()
             if GameTooltip then
                 GameTooltip:Hide()
             end
-        end)
-        row:RegisterForClicks("LeftButtonUp")
-        row:SetScript("OnClick", function(self, button)
-            if button and button ~= "LeftButton" then
-                return
-            end
-            JustLevelUI.ShiftChatInsert(JustLevelUI.ItemChatLink(self.itemId, self.itemName or (self.nameText and self.nameText:GetText())))
         end)
         row:EnableMouse(true)
         row:Hide()

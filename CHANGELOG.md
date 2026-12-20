@@ -7,6 +7,14 @@ JustLevel uses dotted TOC versions (`major.regular.minor`) and ships CurseForge 
 
 ## [Unreleased]
 
+## [1.1.86] - 2026-12-20
+
+headline: Targets Items rows use the quest item
+
+### Fixed
+
+- A click on an Items row in the Targets window uses that quest item the same way as the item button beside the leveling pane. The item button stays. Shift-click still inserts the item link while chat is open.
+
 ## [1.1.85] - 2026-12-20
 
 headline: Boat and zeppelin guides board at the Forever docks
