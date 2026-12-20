@@ -7,6 +7,14 @@ JustLevel uses dotted TOC versions (`major.regular.minor`) and ships CurseForge 
 
 ## [Unreleased]
 
+## [1.1.71] - 2026-12-19
+
+headline: JustLevel quest automation stays in charge of Questie
+
+### Changed
+
+- Loading JustLevel turns off Questie's Auto Accept Quests and Auto Complete Quests so JustLevel's Grab and Complete settings and extra logic decide accepts and turn-ins. Other Questie settings stay as they were. EasyFind, EasyFind_GPS, Shortest Path Forever, PathLab, ZugZugGo, and WaypointUI have no matching quest automation to turn off.
+
 ## [1.1.70] - 2026-12-19
 
 headline: Cozy Sleeping Bag skips optional Rekindle
@@ -173,7 +181,8 @@ headline: Patch notes in Addon Gazette
 
 - Silithid Mound Egg Hunt rows no longer leave the Targets pane empty when Digging Claw is the only usable item.
 
-[unreleased]: https://github.com/TyThompson/JustLevel/compare/1-1-70-release...HEAD
+[unreleased]: https://github.com/TyThompson/JustLevel/compare/1-1-71-release...HEAD
+[1.1.71]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-71-release
 [1.1.70]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-70-release
 [1.1.69]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-69-release
 [1.1.68]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-68-release

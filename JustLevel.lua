@@ -2012,6 +2012,26 @@ local function logQuiet()
     return false
 end
 
+-- Questie Auto Accept / Auto Complete would take quests and rewards outside
+-- JustLevel's grab window and extra logic. Turn those two off when JustLevel
+-- loads. Leave every other Questie setting alone, including Protect breadcrumb
+-- and missable quests. Do not copy Questie's toggles into JustLevel autoGrab
+-- or autoComplete, and do not turn Questie's toggles back on later.
+function JustLevel.PreferOwnQuestAutomation()
+    local questie = Questie
+    local db = type(questie) == "table" and questie.db
+    local profile = type(db) == "table" and db.profile
+    if type(profile) ~= "table" then
+        return false
+    end
+    local autoAccept = profile.autoAccept
+    if type(autoAccept) == "table" then
+        autoAccept.enabled = false
+    end
+    profile.autocomplete = false
+    return true
+end
+
 local function hookQuestie()
     if questieHooked or not (Questie and Questie.API and Questie.API.RegisterOnReady) then
         return
@@ -4764,6 +4784,7 @@ frame:SetScript("OnEvent", function(_, event, arg1)
     if event == "ADDON_LOADED" then
         if arg1 == ADDON then
             copyDefaults()
+            JustLevel.PreferOwnQuestAutomation()
             -- JustLevelTrace loads after JustLevel (optional companion) and
             -- owns JustLevelTraceDB. Do not create that global here.
             if JustLevelDB and JustLevelDB.trace then
@@ -4816,6 +4837,9 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         elseif arg1 == "Questie" or arg1 == "QuestieDB" or arg1 == "EasyFind" or arg1 == "EasyFind_GPS"
             or arg1 == "PathLab" or arg1 == "ShortestPathForever" or arg1 == "ZugZugGo"
             or arg1 == "WaypointUI" then
+            if arg1 == "Questie" then
+                JustLevel.PreferOwnQuestAutomation()
+            end
             hookQuestie()
             if JustLevelEasyFind and JustLevelEasyFind.Register then
                 JustLevelEasyFind.Register()
@@ -4847,6 +4871,7 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         copyDefaults()
         appliedGuide = JustLevelDB and JustLevelDB.guide or nil
         if event == "PLAYER_LOGIN" then
+            JustLevel.PreferOwnQuestAutomation()
             -- Character bind can land after ADDON_LOADED; restore again then.
             -- Prune from the taxi-open character cache before warm load / first
             -- Build so a known flight path is not painted as "get the flight path".
