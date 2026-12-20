@@ -1,4 +1,4 @@
--- Addon Gazette generated provider v1.1 / SHA256 04592e4642b932288433161839ee76ab9f3f699e74070304f1e918d62135b93b
+-- Addon Gazette generated provider v1.1 / SHA256 451bdbddab0baff6d0f6bf24daa28dd2401dfd65a4860e00539a20a3d7a5a217
 local profile = {
     ["title"] = "JustLevel",
     ["category"] = "quests",
@@ -8,6 +8,18 @@ local profile = {
     ["locale"] = "enUS",
 }
 local releases = {
+    {
+        ["changes"] = {
+            {
+                ["text"] = "Opening a reputation guide sets Show as Experience Bar to that faction. Switching reputation guides updates the bar. Other guides leave the bar as it is.",
+                ["type"] = "added",
+            },
+        },
+        ["date"] = "2026-12-20",
+        ["headline"] = "Reputation guides set Show as Experience Bar",
+        ["id"] = 1001090,
+        ["version"] = "1.1.90",
+    },
     {
         ["changes"] = {
             {

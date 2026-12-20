@@ -50,3 +50,58 @@ function JustLevelReps.Define(guide)
     guide.reputation = true
     JustLevelGuides.LIST[#JustLevelGuides.LIST + 1] = guide
 end
+
+-- Same watch the Reputation window sets with Show as Experience Bar.
+-- A faction the client does not list for this character stays off the bar.
+local function factionListed(factionId)
+    if type(factionId) ~= "number" or factionId <= 0 then
+        return false
+    end
+    if not (C_Reputation and C_Reputation.GetFactionDataByID) then
+        return false
+    end
+    local ok, data = pcall(C_Reputation.GetFactionDataByID, factionId)
+    if not ok or type(data) ~= "table" then
+        return false
+    end
+    if type(data.factionID) == "number" and data.factionID ~= factionId then
+        return false
+    end
+    return true
+end
+
+function JustLevelReps.ShowAsExperienceBar(factionId)
+    if not factionListed(factionId) then
+        return false
+    end
+    if not (C_Reputation and C_Reputation.SetWatchedFactionByID) then
+        return false
+    end
+    local ok = pcall(C_Reputation.SetWatchedFactionByID, factionId)
+    if not ok then
+        return false
+    end
+    local bars = StatusTrackingBarManager
+    if bars and bars.UpdateBarsShown then
+        pcall(bars.UpdateBarsShown, bars)
+    end
+    return true
+end
+
+-- Opening a reputation guide picks that faction on the experience bar.
+-- Other guides leave the bar alone. A missing or other-faction list entry
+-- leaves the bar alone and does not error.
+function JustLevelReps.ShowGuideBar(guide, player)
+    if type(guide) ~= "table" or not guide.reputation then
+        return false
+    end
+    if type(guide.faction) == "string" and guide.faction ~= "" then
+        if player == nil and JustLevelGuides.Player then
+            player = JustLevelGuides.Player()
+        end
+        if type(player) == "table" and type(player.faction) == "string" and player.faction ~= guide.faction then
+            return false
+        end
+    end
+    return JustLevelReps.ShowAsExperienceBar(guide.factionId)
+end

@@ -230,3 +230,180 @@ check("slash finds hydraxian", JustLevelGuides.Find("hydraxian").id == "hydraxia
 check("slash finds argent dawn", JustLevelGuides.Find("argent dawn").id == "argent-dawn")
 check("a reputation card names Reputations",
     JustLevelUI.GuideSection(JustLevelGuides.ById("timbermaw-hold")) == "Reputations")
+
+-- Show as Experience Bar follows a reputation guide open.
+do
+    local previousRep = C_Reputation
+    local previousBars = StatusTrackingBarManager
+    local watched = 111
+    local listed = {
+        [576] = { factionID = 576, name = "Timbermaw Hold" },
+        [529] = { factionID = 529, name = "Argent Dawn" },
+        [2826] = { factionID = 2826, name = "Brotherhood of the Horse" },
+    }
+    local setCalls = 0
+    C_Reputation = {
+        GetFactionDataByID = function(factionId)
+            return listed[factionId]
+        end,
+        SetWatchedFactionByID = function(factionId)
+            setCalls = setCalls + 1
+            watched = factionId
+        end,
+    }
+    local barUpdates = 0
+    StatusTrackingBarManager = {
+        UpdateBarsShown = function()
+            barUpdates = barUpdates + 1
+        end,
+    }
+
+    check("a listed faction can take the experience bar",
+        JustLevelReps.ShowAsExperienceBar(576) and watched == 576 and setCalls == 1 and barUpdates == 1)
+    check("opening timbermaw shows Timbermaw Hold on the bar",
+        JustLevelReps.ShowGuideBar(JustLevelGuides.ById("timbermaw-hold"), alliancePlayer) and watched == 576)
+    check("switching to argent dawn shows Argent Dawn on the bar",
+        JustLevelReps.ShowGuideBar(JustLevelGuides.ById("argent-dawn"), alliancePlayer) and watched == 529)
+    local beforeLeave = watched
+    local callsBeforeLeave = setCalls
+    check("a dungeon guide leaves the experience bar alone",
+        not JustLevelReps.ShowGuideBar(JustLevelGuides.ById("rfc"), alliancePlayer)
+        and watched == beforeLeave and setCalls == callsBeforeLeave)
+    check("the leveling guide leaves the experience bar alone",
+        not JustLevelReps.ShowGuideBar(JustLevelGuides.ById("dynamic"), alliancePlayer)
+        and watched == beforeLeave and setCalls == callsBeforeLeave)
+
+    listed[576] = nil
+    local beforeMissing = watched
+    local callsBeforeMissing = setCalls
+    local missingOk, missingErr = pcall(JustLevelReps.ShowGuideBar, JustLevelGuides.ById("timbermaw-hold"), alliancePlayer)
+    check("a missing faction leaves the bar unchanged and does not error",
+        missingOk and missingErr == false and watched == beforeMissing and setCalls == callsBeforeMissing)
+    listed[576] = { factionID = 576, name = "Timbermaw Hold" }
+
+    C_Reputation.GetFactionDataByID = function()
+        error("faction list unavailable")
+    end
+    local boomOk, boomResult = pcall(JustLevelReps.ShowGuideBar, JustLevelGuides.ById("argent-dawn"), alliancePlayer)
+    check("a faction lookup error leaves the bar unchanged",
+        boomOk and boomResult == false and watched == beforeMissing)
+    C_Reputation.GetFactionDataByID = function(factionId)
+        return listed[factionId]
+    end
+
+    local beforeHorde = watched
+    local callsBeforeHorde = setCalls
+    check("brotherhood stays off the bar for Horde",
+        not JustLevelReps.ShowGuideBar(JustLevelGuides.ById("brotherhood-of-the-horse"), hordePlayer)
+        and watched == beforeHorde and setCalls == callsBeforeHorde)
+    check("brotherhood can take the bar for Alliance",
+        JustLevelReps.ShowGuideBar(JustLevelGuides.ById("brotherhood-of-the-horse"), alliancePlayer) and watched == 2826)
+
+    JustLevelReps.ShowGuideBar(JustLevelGuides.ById("timbermaw-hold"), alliancePlayer)
+    watched = 749
+    check("the player can still change the bar after a reputation guide",
+        watched == 749 and setCalls > 0)
+
+    C_Reputation = previousRep
+    StatusTrackingBarManager = previousBars
+end
+
+do
+    local mainFile = io.open("JustLevel.lua", "r")
+    local mainText = mainFile:read("*a")
+    mainFile:close()
+    local setGuideBody = mainText:match("local function setGuide%(id, force, quiet%)(.-)\nend\n\n%-%- Each slash word")
+    local earlyAt = setGuideBody and setGuideBody:find(
+        "if not force and appliedGuide == id and JustLevelDB and JustLevelDB.guide == id then",
+        1,
+        true
+    )
+    local barAt = setGuideBody and setGuideBody:find("JustLevelReps.ShowGuideBar(JustLevelGuides.ById(id))", 1, true)
+    local refreshAt = setGuideBody and setGuideBody:find("JustLevel.Refresh(true)", 1, true)
+    check("guide open sets the reputation experience bar after the route refresh",
+        earlyAt and barAt and refreshAt and earlyAt < refreshAt and refreshAt < barAt)
+    check("reselecting the open guide returns before the bar changes",
+        earlyAt and barAt and earlyAt < barAt)
+end
+
+-- Slash open goes through setGuide, including a switch and leaving the guide.
+do
+    local previousFrame = CreateFrame
+    local previousSlash = SlashCmdList
+    local previousTimer = C_Timer
+    local previousDb = JustLevelDB
+    local previousRep = C_Reputation
+    local previousFaction = UnitFactionGroup
+    local previousClass = UnitClass
+    local previousChat = DEFAULT_CHAT_FRAME
+    SlashCmdList = SlashCmdList or {}
+    CreateFrame = CreateFrame or function()
+        return {
+            RegisterEvent = function() end,
+            SetScript = function() end,
+        }
+    end
+    JustLevelPath = JustLevelPath or {}
+    JustLevelPath.OnCleared = JustLevelPath.OnCleared or function() end
+    C_Timer = { After = function() end }
+    DEFAULT_CHAT_FRAME = { AddMessage = function() end }
+    if not JustLevel or not JustLevel.Slash then
+        dofile("JustLevel.lua")
+    end
+    JustLevelDB = { guide = "dynamic", tabs = { "dynamic" }, enabled = true }
+    UnitFactionGroup = function()
+        return "Alliance"
+    end
+    UnitClass = function()
+        return "Warrior", "WARRIOR"
+    end
+    local watched = 111
+    local listed = {
+        [576] = { factionID = 576, name = "Timbermaw Hold" },
+        [529] = { factionID = 529, name = "Argent Dawn" },
+    }
+    local setCalls = 0
+    C_Reputation = {
+        GetFactionDataByID = function(factionId)
+            return listed[factionId]
+        end,
+        SetWatchedFactionByID = function(factionId)
+            setCalls = setCalls + 1
+            watched = factionId
+        end,
+    }
+
+    JustLevel.Slash("timbermaw")
+    check("slash timbermaw opens the guide and shows Timbermaw Hold",
+        JustLevelDB.guide == "timbermaw-hold" and watched == 576)
+    JustLevel.Slash("argent")
+    check("slash argent dawn switches the bar to Argent Dawn",
+        JustLevelDB.guide == "argent-dawn" and watched == 529)
+    watched = 749
+    JustLevel.Slash("deadmines")
+    check("opening a dungeon after a reputation guide leaves the bar",
+        JustLevelDB.guide == "deadmines" and watched == 749)
+    JustLevel.Slash("timbermaw")
+    check("opening timbermaw again shows Timbermaw Hold",
+        JustLevelDB.guide == "timbermaw-hold" and watched == 576)
+    watched = 749
+    local callsAfterChange = setCalls
+    JustLevel.Slash("timbermaw")
+    check("reselecting the open timbermaw guide keeps the player's bar",
+        watched == 749 and setCalls == callsAfterChange)
+
+    listed[576] = nil
+    JustLevelDB.guide = "dynamic"
+    JustLevel.Slash("timbermaw")
+    check("opening timbermaw with a missing faction leaves the bar",
+        JustLevelDB.guide == "timbermaw-hold" and watched == 749)
+
+    C_Reputation = previousRep
+    C_Timer = previousTimer
+    JustLevelDB = previousDb
+    UnitFactionGroup = previousFaction
+    UnitClass = previousClass
+    DEFAULT_CHAT_FRAME = previousChat
+    CreateFrame = previousFrame
+    SlashCmdList = previousSlash
+end
