@@ -209,7 +209,14 @@ for i = 1, #allRows do
         guideRows = guideRows + 1
     end
 end
-check("empty search lists every guide", guideRows == #JustLevelGuides.LIST and allRows[1].kind == "header")
+local listedGuides = 0
+for i = 1, #JustLevelGuides.LIST do
+    local guide = JustLevelGuides.LIST[i]
+    if not guide.class or JustLevelGuides.Matches(guide, nil) then
+        listedGuides = listedGuides + 1
+    end
+end
+check("empty search lists every guide", guideRows == listedGuides and allRows[1].kind == "header")
 
 local bagRows = JustLevelGuides.Query("bag")
 local foundSleeping = false
@@ -382,6 +389,7 @@ do
         redbag = { icon = "Interface\\Icons\\INV_Misc_Bag_22", item = 226697 },
         post = { icon = "Interface\\Icons\\INV_Misc_Bag_18", item = 260307 },
         eluvitor = { icon = "Interface\\Icons\\trade_archaeology_engravedscimitarpommel", item = 284042 },
+        lockpicking = { icon = "Interface\\Icons\\Spell_Nature_MoonKey" },
     }
     local ok = true
     local count = 0
@@ -395,7 +403,7 @@ do
             end
         end
     end
-    check("every Extra guide carries its reward item icon", ok and count == 7)
+    check("every Extra guide carries its reward item icon", ok and count == 8)
     check("Extra icons are the reward item textures",
         JustLevelGuides.ById("sleepingbag").icon == expected.sleepingbag.icon
         and JustLevelGuides.ById("knapsack").icon == expected.knapsack.icon
@@ -442,3 +450,87 @@ for i = 1, #warriorGuides do
 end
 check("a human warrior gets warrior chains", #warriorGuides > 0 and not foreign)
 check("a mage does not get warrior chains", #classGuides({ class = "MAGE", race = "Human", faction = "Alliance" }, "bartleby") == 0)
+
+do
+    local function listed(player, id)
+        local rows = JustLevelGuides.Query("", player)
+        for i = 1, #rows do
+            if rows[i].kind == "guide" and rows[i].guide and rows[i].guide.id == id then
+                return true
+            end
+        end
+        return false
+    end
+    local function hasQuest(steps, questId)
+        for i = 1, #steps do
+            if steps[i].questId == questId then
+                return steps[i]
+            end
+        end
+    end
+    local rogueA = { class = "ROGUE", race = "Human", faction = "Alliance" }
+    local rogueH = { class = "ROGUE", race = "Orc", faction = "Horde" }
+    local mage = { class = "MAGE", race = "Human", faction = "Alliance" }
+    local guide = JustLevelGuides.ById("lockpicking")
+    check("lockpicking is a rogue Extra guide",
+        guide and guide.id == "lockpicking" and guide.group == "Extra" and guide.class == "ROGUE" and guide.lockpick)
+    check("a rogue sees Lockpicking", listed(rogueA, "lockpicking") and listed(rogueH, "lockpicking"))
+    check("a mage does not see Lockpicking", not listed(mage, "lockpicking"))
+    check("Lockpicking stays hidden until a character is known", not listed(nil, "lockpicking"))
+
+    local alliance = JustLevelGuides.ClassChain("lockpicking", rogueA, {}, {}, {})
+    check("alliance lockpicking starts at the trainer, then SI:7",
+        alliance[1] and alliance[1].questId == -63301 and alliance[1].map == 1453)
+    check("human lockpicking takes SI:7 from Keryn Sylvius to Renzik",
+        hasQuest(alliance, 2300) and hasQuest(alliance, 2300).map == 1429
+        and not hasQuest(alliance, 2299) and not hasQuest(alliance, 2259))
+    local allianceMill = JustLevelGuides.ClassChain("lockpicking", rogueA, {
+        [2300] = true, [2281] = true,
+    }, { [2282] = true }, {})
+    local mill = hasQuest(allianceMill, 2282)
+    check("Alther's Mill is Lucius in Lakeshire and the lockbox at the mill",
+        mill and mill.map == 1433 and hasQuest(allianceMill, -63310))
+    local trained = { class = "ROGUE", race = "Human", faction = "Alliance", lockpicking = 40, lockpickingMax = 300 }
+    local mid = JustLevelGuides.ClassChain("lockpicking", trained, {
+        [-63301] = true, [2300] = true, [2281] = true, [2282] = true,
+    }, {}, {})
+    check("skill 40 stays on the starter practice locks",
+        mid[1] and mid[1].questId == -63310 and mid[1].map == 1433
+        and not hasQuest(mid, -63311) and not hasQuest(mid, -63313))
+    local water = { class = "ROGUE", race = "Human", faction = "Alliance", lockpicking = 80, lockpickingMax = 300 }
+    local wet = JustLevelGuides.ClassChain("lockpicking", water, {
+        [2300] = true, [2281] = true, [2282] = true,
+    }, {}, {})
+    check("skill 80 goes to Lake Everstill footlockers",
+        wet[1] and wet[1].questId == -63311 and wet[1].map == 1433)
+    local angor = { class = "ROGUE", race = "Human", faction = "Alliance", lockpicking = 160, lockpickingMax = 300 }
+    local high = JustLevelGuides.ClassChain("lockpicking", angor, {
+        [2300] = true, [2281] = true, [2282] = true,
+    }, {}, {})
+    check("skill 160 goes to Angor Fortress",
+        high[1] and high[1].questId == -63313 and high[1].map == 1418)
+    local cap = { class = "ROGUE", race = "Human", faction = "Alliance", lockpicking = 230, lockpickingMax = 300 }
+    local late = JustLevelGuides.ClassChain("lockpicking", cap, {
+        [2300] = true, [2281] = true, [2282] = true,
+    }, {}, {})
+    check("skill 230 goes to Searing Gorge or Tanaris",
+        late[1] and late[1].questId == -63316 and (late[1].map == 1427 or late[1].map == 1446))
+
+    local horde = JustLevelGuides.ClassChain("lockpicking", rogueH, {}, {}, {})
+    check("horde lockpicking starts at Shenthul, then To Orgrimmar",
+        horde[1] and horde[1].questId == -63302 and hasQuest(horde, 2380) and not hasQuest(horde, 2378))
+    local plunder = JustLevelGuides.ClassChain("lockpicking", rogueH, {
+        [2380] = true, [2379] = true, [2382] = true,
+    }, { [2381] = true }, {})
+    check("Plundering the Plunderers opens the Jewel of the Southsea",
+        hasQuest(plunder, 2381) and hasQuest(plunder, -63320))
+    local undead = { class = "ROGUE", race = "Scourge", faction = "Horde" }
+    local undeadSteps = JustLevelGuides.ClassChain("lockpicking", undead, {}, {}, {})
+    check("undead lockpicking uses Find the Shattered Hand and Tools of the Trade",
+        hasQuest(undeadSteps, 2378) and hasQuest(undeadSteps, 1998) and not hasQuest(undeadSteps, 2380))
+    check("a finished lockpicking skill leaves the guide",
+        JustLevelGuides.IsFinished(guide, {
+            class = "ROGUE", race = "Human", faction = "Alliance", lockpicking = 300,
+        }, { [2300] = true, [2281] = true, [2282] = true }))
+    check("slash finds lockpicking", JustLevelGuides.Find("lockpicking").id == "lockpicking")
+end

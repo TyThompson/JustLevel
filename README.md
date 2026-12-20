@@ -64,6 +64,7 @@ Holds toys, quest chains for bags of 14 slots or more, and the Eluvi'tor Dawn Wa
 | **Red Bag** | 16 | Beach Bot through Red Bag Blues. |
 | **Hyjal Postal Satchel** | 18 | Top of the Post. |
 | **Eluvi'tor** | sword | Dawn Waker for Warrior, Paladin, Rogue, Hunter. |
+| **Lockpicking** | rogue | Class trainer, the level 16 lock quest, then practice locks by skill. |
 
 ### Class
 
