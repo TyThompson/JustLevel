@@ -1,7 +1,7 @@
 -- Reputation chains. Same quest shape as Keys and Attunements: ClassChain walks
--- every unfinished quest. On these cards it picks up and finishes the open
--- quests before the turn-ins, and it holds a repeatable turn-in until the
--- unique quests that are open now are done.
+-- every unfinished quest. On these cards a step you can do now comes before a
+-- step that still waits, and the nearer current step comes first. A repeatable
+-- turn-in waits until the unique quests that are open now are done.
 -- Each chain is a file in Reputations/.
 
 JustLevelReps = JustLevelReps or {}

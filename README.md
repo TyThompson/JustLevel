@@ -42,7 +42,7 @@ The leveling pane opens on a **dynamic** path: every quest in your log, ordered 
 ### Dungeons
 
 - Holds a guide for each instance, in the bracket for the level you can enter: 1-19, 20-29, 30-39, 40-49, and 50-60.
-- A dungeon guide gathers the chain that leads into that instance, then that instance's quests, nearest first, and walks you to the entrance so you can go in and finish them.
+- A dungeon guide gathers the chain that leads into that instance and that instance's quests, nearest first among the steps you can do now, and walks you to the entrance so you can go in and finish them.
 - A donation of cloth is not a dungeon quest.
 - A quest finished in the instance is gathered even when its starter drops somewhere else.
   - If that item is still in the world, the guide loots it before the door when it drops outside, and inside the instance when it only drops there.
@@ -91,10 +91,10 @@ Holds toys, quest chains for bags of 14 slots or more, and the Eluvi'tor Dawn Wa
 ### Reputations
 
 - Reputation chains: Guardians of Hyjal, Brotherhood of the Horse, Timbermaw Hold, Shen'dralar, Magram Clan, Gelkis Clan, Nightclaw Druids, Hydraxian Waterlords, and Argent Dawn.
-- Each guide picks up and finishes the open quests, then lists the turn-ins. Repeatable hand-ins wait until the unique quests that are open now are done.
+- Each guide lists the steps you can do now, nearest first: a pickup, the objective of a quest already in the log, or a ready turn-in. A step that still waits on an earlier one follows. Repeatable hand-ins wait until the unique quests that are open now are done. The Argent Dawn Commission stays first so Scourgestones can drop.
 - Opening a reputation guide sets Show as Experience Bar to that faction. You can still change the bar afterward. Other guides leave the bar as it is. A faction this character cannot show stays off the bar.
 - Brotherhood of the Horse is Alliance only. Magram and Gelkis spend the other clan's standing.
-- Hydraxian Waterlords finishes the Silithus kills and the Plaguelands bracers before those turn-ins. The early turn-ins pay no Waterlords standing, and the Silithus kills stop one point short of Honored.
+- Hydraxian Waterlords keeps the Silithus kills going until they stop paying standing. A turn-in waits until that quest is ready, then it is ordered with the other steps you can do now. The early turn-ins pay no Waterlords standing, and the Silithus kills stop one point short of Honored.
 - `/jl timbermaw`, `/jl nightclaw`, `/jl hydraxian`, and `/jl argent` open those chains.
 
 ### Professions

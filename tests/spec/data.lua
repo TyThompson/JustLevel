@@ -1539,7 +1539,8 @@ function checkDungeonDrops()
         and indexOf(handed, 96391) < handDoor)
     check("a finished quest from elsewhere stays off the hall guide", at(handed, 4000) == nil)
     check("other hall quests still lead inside", handDoor and indexOf(handed, 222) < handDoor and indexOf(handed, 7000) > handDoor)
-    check("the turn-in leads the other outdoor steps", indexOf(handed, 96391) < indexOf(handed, 222))
+    check("the hall turn-in stays with the other outdoor steps before the door",
+        handDoor and indexOf(handed, 96391) < handDoor and indexOf(handed, 222) < handDoor)
     JustLevelData.Invalidate()
     local handedMines = JustLevelData.Build({ guide = "deadmines", levelsBelow = 10, levelsAbove = 10 })
     check("a finished hall quest is not a deadmines turn-in", at(handedMines, 96391) == nil)
@@ -1554,8 +1555,8 @@ function checkDungeonDrops()
     local handedOnly = JustLevelData.Build(settings)
     local handedNote = select(2, JustLevelData.Build(settings)).note
     local handedStops = JustLevelFilter.RouteStops(handedOnly, 8)
-    check("the hall guide leads to the turn-in once the dungeon quests are done",
-        handedOnly[1] and handedOnly[1].questId == 96391 and handedOnly[1].kind == "turnin"
+    check("the hall guide leads to a turn-in once the dungeon quests are done",
+        handedOnly[1] and handedOnly[1].kind == "turnin" and at(handedOnly, 96391)
         and kindAt(handedOnly, "enter") == nil and kindAt(handedOnly, "item") == nil
         and kindAt(handedOnly, "pickup") == nil)
     check("the route leaves the dungeon for the turn-in",

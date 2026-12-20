@@ -5133,12 +5133,11 @@ function JustLevelData.dungeonGuide.note(dungeon, steps, cleared, inside)
 end
 
 -- A quest item you already hold is used first, so the quest is accepted
--- before you go in. An outside quest such as the Underground Map is finished
--- next, objectives and turn-in, before the door. Other outdoor pickups follow.
--- Then the closest entrance. A quest item that only drops inside is listed
--- after the door. A quest from this dungeon that is already complete is a
--- turn-in. Once every quest is turned in, the guide is finished and the door
--- stays off.
+-- before you go in. Outdoor steps you can do now, including the chain that
+-- leads in and this dungeon's own quests, follow nearest first. Then the
+-- closest entrance. A quest item that only drops inside is listed after the
+-- door. A quest from this dungeon that is already complete is a turn-in.
+-- Once every quest is turned in, the guide is finished and the door stays off.
 local metaFor
 local function buildDungeonGuide(dungeon, settings, origin, travel, playerLevel, onStep)
     local picks, picked, discovered, preludes = JustLevelData.dungeonGuide.pickups(

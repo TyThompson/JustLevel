@@ -339,15 +339,31 @@ route = JustLevelGuides.DungeonRoute(rfc, {
     { key = "near", map = 1454, x = 0.2, y = 0.5, kind = "pickup" },
     { key = "hand", map = 1454, x = 0.9, y = 0.5, kind = "turnin" },
 }, origin, hop, nil)
-check("a finished quest turns in before a closer pickup",
-    route[1].key == "hand" and route[2].key == "near" and route[3].kind == "enter")
+check("a closer pickup comes before a farther turn-in",
+    route[1].key == "near" and route[2].key == "hand" and route[3].kind == "enter")
 
 route = JustLevelGuides.DungeonRoute(rfc, {
     { key = "near", map = 1454, x = 0.2, y = 0.5, kind = "turnin" },
     { key = "chain", map = 1454, x = 0.9, y = 0.5, kind = "turnin", beforeDungeon = true },
 }, origin, hop, nil)
-check("a dungeon chain turn-in leads a closer unrelated turn-in",
-    route[1].key == "chain" and route[2].key == "near" and route[3].kind == "enter")
+check("a closer turn-in comes before a farther dungeon chain turn-in",
+    route[1].key == "near" and route[2].key == "chain" and route[3].kind == "enter")
+
+local uldaman = JustLevelGuides.DungeonById("uldaman")
+route = JustLevelGuides.DungeonRoute(uldaman, {
+    { key = "739:turnin", questId = 739, map = 1432, x = 0.659, y = 0.656, kind = "turnin", beforeDungeon = true },
+    { key = "709:item", questId = 709, map = 1418, x = 0.393, y = 0.190, kind = "item" },
+}, { map = 1418, x = 0.393, y = 0.188 }, function(from, to)
+    if not from or not to or not from.map or not to.map then
+        return 5000
+    end
+    if from.map ~= to.map then
+        return 1500
+    end
+    return hop(from, to)
+end, nil)
+check("uldaman grabs the nearby Solution to Doom collect before the far Murdaloc turn-in",
+    route[1].key == "709:item" and route[2].key == "739:turnin" and route[3].kind == "enter")
 
 already = JustLevelGuides.DungeonRoute(rfc, {
     { key = "loot", map = 2437, x = 0.4, y = 0.4, kind = "item", insideDungeon = true },
