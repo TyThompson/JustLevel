@@ -11,6 +11,18 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "The Scarlet Monastery guide keeps Scarlet Commander Mograine on the same kill step as High Inquisitor Whitemane. The extra Mograine-only step is gone, and Mograine stays on the quest.",
+                ["type"] = "fixed",
+            },
+        },
+        ["date"] = "2026-12-20",
+        ["headline"] = "Scarlet Monastery lists Mograine with Whitemane",
+        ["id"] = 1001081,
+        ["version"] = "1.1.81",
+    },
+    {
+        ["changes"] = {
+            {
                 ["text"] = "Options Debug and the debug dumps list the player's maximum reachable ground speed as max run speed, such as Mount, Travel Form, or Cat Form with Feral Swiftness.",
                 ["type"] = "changed",
             },

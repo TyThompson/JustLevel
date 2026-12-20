@@ -69,6 +69,10 @@ function JustLevelFilter.KillTargetName(text)
     end
     local name = text:match("^(.-)%s+slain%s*:")
     if not name then
+        -- Forever can lead with the count: "0/1 Scarlet Commander Mograine slain".
+        name = text:match("^%d+%s*/%s*%d+%s+(.-)%s+[Ss]lain%s*$")
+    end
+    if not name then
         name = text:match("^[Kk]ill%s+%d+%s+(.-)%s*$")
     end
     if not name then
@@ -5532,6 +5536,185 @@ function JustLevelFilter.ClusterObjectives(steps, travel, limitSeconds)
         end
     end
     return kept
+end
+
+-- Pins for a kill stop. Outside a dungeon the guide clears map/x/y and leaves
+-- the spawn list on `places`, so the room check still has somewhere to measure.
+local function killPlaces(step)
+    local list = {}
+    if type(step) ~= "table" then
+        return list
+    end
+    if type(step.places) == "table" then
+        for i = 1, #step.places do
+            local place = step.places[i]
+            if type(place) == "table" and place.map and type(place.x) == "number" then
+                list[#list + 1] = place
+            end
+        end
+    end
+    if #list == 0 and step.map and type(step.x) == "number" then
+        list[1] = step
+    end
+    return list
+end
+
+-- World yards when the client can place both pins. A dungeon floor with no
+-- world position uses the same-map travel scale, so two bosses in one room
+-- still read as close. Other maps keep the zone-sized fallback.
+local function placeYards(a, b, dungeonFloor)
+    if JustLevelTravel and JustLevelTravel.Yards then
+        local yards = JustLevelTravel.Yards(a, b)
+        if type(yards) == "number" then
+            return yards
+        end
+    end
+    if type(a) ~= "table" or type(b) ~= "table" then
+        return nil
+    end
+    if not a.map or a.map ~= b.map or type(a.x) ~= "number" or type(b.x) ~= "number" then
+        return nil
+    end
+    local dx = a.x - b.x
+    local dy = (a.y or 0) - (b.y or 0)
+    local dist = math.sqrt(dx * dx + dy * dy)
+    local kind = JustLevelFilter.MapKind and JustLevelFilter.MapKind(a.map)
+    if dungeonFloor or kind == "dungeon" then
+        local scale = (JustLevelTravel and JustLevelTravel.SAME_MAP_SCALE) or 600
+        return dist * scale
+    end
+    return dist * 10000
+end
+
+local function killsShareStop(a, b)
+    local left, right = killPlaces(a), killPlaces(b)
+    if #left == 0 or #right == 0 then
+        return false
+    end
+    local limit = JustLevelFilter.CLUSTER_YARDS
+    local dungeonFloor = (a and a.insideDungeon) or (b and b.insideDungeon)
+    for i = 1, #left do
+        for j = 1, #right do
+            local yards = placeYards(left[i], right[j], dungeonFloor)
+            if type(yards) == "number" and yards <= limit then
+                return true
+            end
+        end
+    end
+    return false
+end
+
+local function killName(step)
+    return JustLevelFilter.KillTargetName(step and step.detail)
+        or JustLevelFilter.ObjectiveLabel(step and step.detail)
+end
+
+local function rememberClusterName(step, name)
+    if type(name) ~= "string" or name == "" then
+        return
+    end
+    step.clusterNames = step.clusterNames or {}
+    for i = 1, #step.clusterNames do
+        if step.clusterNames[i] == name then
+            return
+        end
+    end
+    step.clusterNames[#step.clusterNames + 1] = name
+end
+
+local function absorbKill(anchor, step)
+    rememberClusterName(anchor, killName(anchor))
+    rememberClusterName(anchor, killName(step))
+    anchor.targets = anchor.targets or {}
+    local seen = {}
+    for i = 1, #anchor.targets do
+        local target = anchor.targets[i]
+        local key = target and (target.npcId or target.name)
+        if key then
+            seen[key] = true
+        end
+    end
+    for i = 1, #(step.targets or {}) do
+        local target = step.targets[i]
+        local key = target and (target.npcId or target.name)
+        if key and not seen[key] then
+            seen[key] = true
+            anchor.targets[#anchor.targets + 1] = target
+        end
+    end
+    if type(step.workSeconds) == "number" then
+        anchor.workSeconds = (tonumber(anchor.workSeconds) or 60) + step.workSeconds
+    end
+end
+
+-- Dungeon guides list one kill per unfinished boss. Bosses that stand in the
+-- same room, such as Mograine beside Whitemane, share the first stop. The
+-- later card is dropped; the kept stop still names both targets.
+-- `skip` leaves a skipped stop alone so it can be restored.
+function JustLevelFilter.MergeNearbyKills(steps, skip)
+    if type(steps) ~= "table" then
+        return steps
+    end
+    local drop = {}
+    for i = 1, #steps do
+        local step = steps[i]
+        if type(step) == "table" and not drop[step] and step.kind == "kill"
+            and type(step.questId) == "number"
+            and not JustLevelFilter.IsSkipped(step, skip) then
+            for j = i + 1, #steps do
+                local other = steps[j]
+                if type(other) == "table" and not drop[other] and other.kind == "kill"
+                    and other.questId == step.questId
+                    and not JustLevelFilter.IsSkipped(other, skip)
+                    and killsShareStop(step, other) then
+                    absorbKill(step, other)
+                    drop[other] = true
+                end
+            end
+        end
+    end
+    local kept = {}
+    for i = 1, #steps do
+        if not drop[steps[i]] then
+            kept[#kept + 1] = steps[i]
+        end
+    end
+    return kept
+end
+
+-- A merged kill stays open while any boss folded into it is still short.
+-- Missing log lines count as open so the stop is not dropped early.
+function JustLevelFilter.ClusterStillOpen(step, objectives)
+    local names = step and step.clusterNames
+    if type(names) ~= "table" or #names < 2 or type(objectives) ~= "table" then
+        return false
+    end
+    for n = 1, #names do
+        local want = names[n]
+        local found = false
+        for i = 1, #objectives do
+            local obj = objectives[i]
+            if type(obj) == "table" then
+                local have = JustLevelFilter.KillTargetName(obj.text)
+                    or JustLevelFilter.ObjectiveLabel(obj.text)
+                if have and have == want then
+                    found = true
+                    if not obj.finished then
+                        local cur = tonumber(obj.numFulfilled)
+                        local max = tonumber(obj.numRequired)
+                        if not cur or not max or max <= 0 or cur < max then
+                            return true
+                        end
+                    end
+                    break
+                end
+            end
+        end
+        if not found then
+            return true
+        end
+    end
+    return false
 end
 
 -- The dynamic list is always the best path. World yards supply travel time,

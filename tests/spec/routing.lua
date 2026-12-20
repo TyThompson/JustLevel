@@ -476,6 +476,57 @@ check("nearby objectives collapse into one stop", #clustered == 3)
 check("a turn-in is never clustered away", clustered[3].kind == "turnin" and clustered[3].questId == 4)
 check("the kept kill remembers the clustered quest", clustered[1].clustered and clustered[1].clustered[1] == 2)
 
+do
+    local whitemane = {
+        questId = 1053,
+        kind = "kill",
+        detail = "High Inquisitor Whitemane slain: 0/1",
+        insideDungeon = true,
+        map = 796,
+        x = 0.50,
+        y = 0.50,
+        targets = { { npcId = 3977, name = "High Inquisitor Whitemane" } },
+        places = { { map = 796, x = 0.50, y = 0.50 } },
+        workSeconds = 60,
+    }
+    local mograine = {
+        questId = 1053,
+        kind = "kill",
+        detail = "Scarlet Commander Mograine slain: 0/1",
+        insideDungeon = true,
+        targets = { { npcId = 3976, name = "Scarlet Commander Mograine" } },
+        places = { { map = 796, x = 0.52, y = 0.51 } },
+        workSeconds = 60,
+    }
+    local herod = {
+        questId = 1053,
+        kind = "kill",
+        detail = "Herod slain: 0/1",
+        insideDungeon = true,
+        map = 796,
+        x = 0.10,
+        y = 0.10,
+        targets = { { npcId = 3975, name = "Herod" } },
+        places = { { map = 796, x = 0.10, y = 0.10 } },
+    }
+    local merged = JustLevelFilter.MergeNearbyKills({ whitemane, mograine, herod })
+    local names = {}
+    for i = 1, #(merged[1] and merged[1].targets or {}) do
+        names[merged[1].targets[i].name] = true
+    end
+    check("cathedral bosses share one kill stop", #merged == 2 and merged[1] == whitemane and merged[2] == herod)
+    check("the shared stop still targets Mograine", names["High Inquisitor Whitemane"] and names["Scarlet Commander Mograine"])
+    check("a far wing boss stays its own stop", merged[2].targets[1].npcId == 3975)
+    check("the shared stop stays open while Mograine lives", JustLevelFilter.ClusterStillOpen(whitemane, {
+        { text = "High Inquisitor Whitemane slain: 1/1", numFulfilled = 1, numRequired = 1, finished = true },
+        { text = "Scarlet Commander Mograine slain: 0/1", numFulfilled = 0, numRequired = 1, finished = false },
+    }))
+    check("the shared stop closes when both cathedral bosses are dead", not JustLevelFilter.ClusterStillOpen(whitemane, {
+        { text = "High Inquisitor Whitemane slain: 1/1", numFulfilled = 1, numRequired = 1, finished = true },
+        { text = "Scarlet Commander Mograine slain: 1/1", numFulfilled = 1, numRequired = 1, finished = true },
+    }))
+end
+
 local tied = {
     logged(1, 10, 0, false),
     logged(2, 10, 0, false),

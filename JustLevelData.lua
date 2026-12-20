@@ -2418,6 +2418,11 @@ function JustLevelData.SyncProgress(steps, opts)
                         if not wasSatisfied and (ready or allDone or obj.finished or stepSatisfied(step)) then
                             if ready or allDone then
                                 noteFinished(step, index, true)
+                            elseif JustLevelFilter.ClusterStillOpen(step, objectives) then
+                                -- Cathedral pair: one boss down, the other still
+                                -- up. Keep the shared stop and both targets.
+                                reuse.syncChanged[index] = true
+                                syncAny = true
                             elseif #list == 1 and #objectives >= 2 then
                                 -- Multi-objective card: one line done, siblings
                                 -- still open. Blink only; keep the card working.
@@ -4795,12 +4800,13 @@ local function leaderboardOpen(questId, name, level, origin, logIndex)
                 local stepKind = (slain or kind == "monster") and "kill" or "explore"
                 local step = newStep(questId, name, level, stepKind, detail)
                 if slain or kind == "monster" then
-                    local ids = slain and npcIdsByName(slain) or {}
+                    local who = slain or JustLevelFilter.ObjectiveLabel(detail)
+                    local ids = who and npcIdsByName(who) or {}
                     local places = npcPlaces(ids)
                     local place, inside = choosePlace(places, origin)
                     applyPlace(step, place, inside)
                     keepPlaces(step, places)
-                    step.targets = (#ids > 0) and targetsFrom(ids) or (slain and { { name = slain } } or {})
+                    step.targets = (#ids > 0) and targetsFrom(ids) or (who and { { name = who } } or {})
                 end
                 step.key = questId .. ":" .. stepKind .. ":" .. i
                 steps[#steps + 1] = finishStep(step, 1)
@@ -5019,6 +5025,7 @@ end
 
 -- The route to the door, plus the steps you skipped.
 function JustLevelData.dungeonGuide.routeSteps(dungeon, picks, origin, travel, settings, inside)
+    picks = JustLevelFilter.MergeNearbyKills(picks, settings and settings.skip)
     local steps = JustLevelGuides.DungeonRoute(dungeon, picks, origin, travel, settings.skip, inside)
     if settings.skip then
         for i = 1, #picks do
