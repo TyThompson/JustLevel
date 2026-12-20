@@ -1251,41 +1251,43 @@ end
 -- build 1.60.1.71542). Scoring still prefers EasyFind edges when that addon
 -- is loaded. Guide ride steps use these when EasyFind has no boat table, so
 -- a continent hop still names the dock.
--- Dock pins sit on the nearby flight-master catalog coords.
+-- Boarding pins are the Forever docks (Wowhead Forever travel guide,
+-- 2026-11-30, patch 1.60.1). World yards are those map pins on the zone
+-- rectangles. Guides read this table through SuggestRides.
 local function dock(map, x, y, wx, wy, continent, name)
     return { m = map, map = map, x = x, y = y, wx = wx, wy = wy, ci = continent, name = name }
 end
 
-local RATCHET_DOCK = dock(1413, 0.6312, 0.3711, -894.6, -3773.0, 1, "Ratchet")
-local BOOTY_DOCK = dock(1434, 0.2682, 0.7700, -14444.3, 509.6, 0, "Booty Bay")
-local MENETHIL_DOCK = dock(1437, 0.0952, 0.5966, -3792.3, -783.3, 0, "Menethil Harbor")
-local AUBERDINE_DOCK = dock(1439, 0.3640, 0.4562, 6341.4, 557.7, 1, "Auberdine")
-local GROMMGOL_DOCK = dock(1434, 0.3251, 0.2928, -12414.2, 146.3, 0, "Grom'gol")
-local ORG_DOCK = dock(1454, 0.4528, 0.6375, 1677.6, -4315.7, 1, "Orgrimmar")
--- Undercity tower is Tirisfal 60.7, 58.9 (Zapetta). Orgrimmar tower for that
--- zeppelin is Durotar 50.8, 13.5 (Frezza). World yards sit on the nearby
--- flight-master catalog pins, same as the other builtin docks.
--- Community data, thott.bot, updated 2026-12-15. Game files name the route
--- Orgrimmar Zepplins (topic:travel, build 1.60.1.71542).
-local UC_ZEPPELIN_DOCK = dock(1420, 0.607, 0.589, 1568.6, 268.0, 0, "Undercity")
-local ORG_UC_ZEPPELIN_DOCK = dock(1411, 0.508, 0.135, 1677.6, -4315.7, 1, "Orgrimmar")
-local FEATHER_DOCK = dock(1444, 0.3026, 0.4332, -4373.8, 3338.6, 1, "Feathermoon")
-local FERALAS_DOCK = dock(1444, 0.8946, 0.4587, -4491.9, -775.9, 1, "Feralas")
-local RUTTHERAN_DOCK = dock(1438, 0.5840, 0.9393, 8643.6, 841.0, 1, "Rut'theran Village")
+local DOCKS = {
+    ratchet = dock(1413, 0.638, 0.388, -1008.9, -3842.1, 1, "Ratchet"),
+    booty = dock(1434, 0.257, 0.731, -14278.5, 580.9, 0, "Booty Bay"),
+    -- Auberdine to Menethil boards the south pier. Forever's ship then runs
+    -- Menethil, Southshore, and back to Auberdine. Menethil boards the north pier.
+    menethil = dock(1437, 0.045, 0.567, -3710.7, -575.7, 0, "Menethil Harbor"),
+    auberdineMenethil = dock(1439, 0.323, 0.441, 6407.6, 826.0, 1, "Auberdine"),
+    auberdineRuttheran = dock(1439, 0.333, 0.398, 6595.4, 760.5, 1, "Auberdine"),
+    ruttheran = dock(1438, 0.548, 0.972, 8532.5, 1024.4, 1, "Rut'theran Village"),
+    gromgol = dock(1434, 0.312, 0.304, -12462.0, 229.9, 0, "Grom'gol"),
+    orgGromgol = dock(1411, 0.505, 0.127, 1360.7, -4632.7, 1, "Orgrimmar"),
+    undercity = dock(1420, 0.606, 0.589, 2063.1, 295.0, 0, "Undercity"),
+    orgUndercity = dock(1411, 0.510, 0.139, 1318.4, -4659.1, 1, "Orgrimmar"),
+    feathermoon = dock(1444, 0.310, 0.395, -4196.8, 3287.2, 1, "Feathermoon"),
+    feralas = dock(1444, 0.435, 0.426, -4340.5, 2418.4, 1, "Feralas"),
+}
 
 local BUILTIN_RIDES = {
-    { kind = "boat", faction = "Both", sec = 60, wait = 20, from = RATCHET_DOCK, to = BOOTY_DOCK },
-    { kind = "boat", faction = "Both", sec = 60, wait = 20, from = BOOTY_DOCK, to = RATCHET_DOCK },
-    { kind = "boat", faction = "Alliance", sec = 70, wait = 20, from = MENETHIL_DOCK, to = AUBERDINE_DOCK },
-    { kind = "boat", faction = "Alliance", sec = 70, wait = 20, from = AUBERDINE_DOCK, to = MENETHIL_DOCK },
-    { kind = "zeppelin", faction = "Horde", sec = 70, wait = 20, from = GROMMGOL_DOCK, to = ORG_DOCK },
-    { kind = "zeppelin", faction = "Horde", sec = 70, wait = 20, from = ORG_DOCK, to = GROMMGOL_DOCK },
-    { kind = "zeppelin", faction = "Horde", sec = 70, wait = 20, from = UC_ZEPPELIN_DOCK, to = ORG_UC_ZEPPELIN_DOCK },
-    { kind = "zeppelin", faction = "Horde", sec = 70, wait = 20, from = ORG_UC_ZEPPELIN_DOCK, to = UC_ZEPPELIN_DOCK },
-    { kind = "ferry", faction = "Alliance", sec = 40, wait = 15, from = FEATHER_DOCK, to = FERALAS_DOCK },
-    { kind = "ferry", faction = "Alliance", sec = 40, wait = 15, from = FERALAS_DOCK, to = FEATHER_DOCK },
-    { kind = "ferry", faction = "Alliance", sec = 40, wait = 15, from = RUTTHERAN_DOCK, to = AUBERDINE_DOCK },
-    { kind = "ferry", faction = "Alliance", sec = 40, wait = 15, from = AUBERDINE_DOCK, to = RUTTHERAN_DOCK },
+    { kind = "boat", faction = "Both", sec = 60, wait = 20, from = DOCKS.ratchet, to = DOCKS.booty },
+    { kind = "boat", faction = "Both", sec = 60, wait = 20, from = DOCKS.booty, to = DOCKS.ratchet },
+    { kind = "boat", faction = "Alliance", sec = 70, wait = 20, from = DOCKS.menethil, to = DOCKS.auberdineMenethil },
+    { kind = "boat", faction = "Alliance", sec = 70, wait = 20, from = DOCKS.auberdineMenethil, to = DOCKS.menethil },
+    { kind = "zeppelin", faction = "Horde", sec = 70, wait = 20, from = DOCKS.gromgol, to = DOCKS.orgGromgol },
+    { kind = "zeppelin", faction = "Horde", sec = 70, wait = 20, from = DOCKS.orgGromgol, to = DOCKS.gromgol },
+    { kind = "zeppelin", faction = "Horde", sec = 70, wait = 20, from = DOCKS.undercity, to = DOCKS.orgUndercity },
+    { kind = "zeppelin", faction = "Horde", sec = 70, wait = 20, from = DOCKS.orgUndercity, to = DOCKS.undercity },
+    { kind = "ferry", faction = "Alliance", sec = 40, wait = 15, from = DOCKS.feathermoon, to = DOCKS.feralas },
+    { kind = "ferry", faction = "Alliance", sec = 40, wait = 15, from = DOCKS.feralas, to = DOCKS.feathermoon },
+    { kind = "ferry", faction = "Alliance", sec = 40, wait = 15, from = DOCKS.ruttheran, to = DOCKS.auberdineRuttheran },
+    { kind = "ferry", faction = "Alliance", sec = 40, wait = 15, from = DOCKS.auberdineRuttheran, to = DOCKS.ruttheran },
 }
 
 function JustLevelTravel.BuiltinRides()

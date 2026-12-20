@@ -1627,6 +1627,76 @@ local function checkGuideRides()
     check("a boat step labels Boat", JustLevelFilter.KindLabel("boat") == "Boat")
     check("builtin rides cover the Forever boat and zeppelin docks",
         #JustLevelTravel.BuiltinRides() >= 6)
+    local function builtinDock(fromName, toName)
+        local rides = JustLevelTravel.BuiltinRides()
+        for i = 1, #rides do
+            local ride = rides[i]
+            if ride.from and ride.to and ride.from.name == fromName and ride.to.name == toName then
+                return ride.from, ride.to
+            end
+        end
+    end
+    local auberdineMenethil, menethilDock = builtinDock("Auberdine", "Menethil Harbor")
+    check("the Auberdine boat to Menethil Harbor boards the south pier",
+        auberdineMenethil and auberdineMenethil.map == 1439
+        and auberdineMenethil.x == 0.323 and auberdineMenethil.y == 0.441
+        and menethilDock and menethilDock.map == 1437
+        and menethilDock.x == 0.045 and menethilDock.y == 0.567)
+    local menethilFrom, auberdineArrive = builtinDock("Menethil Harbor", "Auberdine")
+    check("the Menethil boat to Auberdine boards the north pier",
+        menethilFrom and menethilFrom.x == 0.045 and menethilFrom.y == 0.567
+        and auberdineArrive and auberdineArrive.x == 0.323 and auberdineArrive.y == 0.441)
+    local auberdineRut, rutDock = builtinDock("Auberdine", "Rut'theran Village")
+    check("the Auberdine boat to Rut'theran Village boards the north pier",
+        auberdineRut and auberdineRut.x == 0.333 and auberdineRut.y == 0.398
+        and rutDock and rutDock.x == 0.548 and rutDock.y == 0.972)
+    local ratchetDock, bootyDock = builtinDock("Ratchet", "Booty Bay")
+    check("Ratchet and Booty Bay board the ship docks",
+        ratchetDock and ratchetDock.x == 0.638 and ratchetDock.y == 0.388
+        and bootyDock and bootyDock.x == 0.257 and bootyDock.y == 0.731)
+    local gromDock, orgGromDock = builtinDock("Grom'gol", "Orgrimmar")
+    check("the Grom'gol zeppelin boards the Stranglethorn tower and lands on the Durotar tower",
+        gromDock and gromDock.x == 0.312 and gromDock.y == 0.304
+        and orgGromDock and orgGromDock.map == 1411
+        and orgGromDock.x == 0.505 and orgGromDock.y == 0.127)
+    local ucDock, orgUcDock = builtinDock("Undercity", "Orgrimmar")
+    check("the Undercity zeppelin boards the Tirisfal tower and the Durotar tower",
+        ucDock and ucDock.x == 0.606 and ucDock.y == 0.589
+        and orgUcDock and orgUcDock.x == 0.510 and orgUcDock.y == 0.139)
+    local featherDock, feralasDock = builtinDock("Feathermoon", "Feralas")
+    check("the Feathermoon ferry boards the island dock and the mainland dock",
+        featherDock and featherDock.x == 0.310 and featherDock.y == 0.395
+        and feralasDock and feralasDock.x == 0.435 and feralasDock.y == 0.426)
+    local travelDockFile = io.open("JustLevelTravel.lua", "r")
+    local travelDockText = travelDockFile:read("*a")
+    travelDockFile:close()
+    check("builtin docks are not the nearby flight-master pins",
+        travelDockText:find("0.3640, 0.4562", 1, true) == nil
+        and travelDockText:find("0.0952, 0.5966", 1, true) == nil
+        and travelDockText:find("Dock pins sit on the nearby flight-master catalog coords.", 1, true) == nil)
+    local smGuide = io.open("Dungeons/30-39/ScarletMonastery.lua", "r")
+    local smGuideText = smGuide:read("*a")
+    smGuide:close()
+    check("the Scarlet Monastery guide reads the shared dock table",
+        smGuideText:find("0.323", 1, true) == nil
+        and smGuideText:find("0.3640", 1, true) == nil
+        and smGuideText:find("Menethil", 1, true) == nil)
+    local auberdineTown = { map = 1439, x = 0.370, y = 0.420, wx = 6499.3, wy = 518.2, continent = 1 }
+    local scarletDoor = { map = 1420, x = 0.826, y = 0.338, wx = 2819.3, wy = -699.2, continent = 0 }
+    local smRides = JustLevelTravel.SuggestRides(auberdineTown, scarletDoor, {
+        faction = "Alliance", class = "WARRIOR", known = { ids = {}, names = {} }, speed = 7,
+    })
+    check("an Alliance trip from Auberdine to Scarlet Monastery boards the Menethil boat",
+        smRides and smRides[1] and smRides[1].kind == "boat"
+        and smRides[1].titleDest == "Menethil Harbor"
+        and smRides[1].depart and smRides[1].depart.map == 1439
+        and smRides[1].depart.x == 0.323 and smRides[1].depart.y == 0.441)
+    local smListed = JustLevelData.WithTravelRide({
+        { map = 1420, x = 0.826, y = 0.338, wx = 2819.3, wy = -699.2, continent = 0, kind = "goto", title = "Scarlet Monastery" },
+    }, auberdineTown, { faction = "Alliance", class = "WARRIOR", known = { ids = {}, names = {} }, speed = 7 })
+    check("the Scarlet Monastery list from Auberdine starts with Boat to Menethil Harbor",
+        smListed[1] and smListed[1].ride and smListed[1].title == "Boat to Menethil Harbor"
+        and smListed[1].x == 0.323 and smListed[1].y == 0.441)
     local dataRide = io.open("JustLevelData.lua", "r")
     local dataRideText = dataRide:read("*a")
     dataRide:close()

@@ -11,6 +11,18 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "Guide boat and zeppelin steps now point at the Forever boarding docks. The Auberdine boat to Menethil Harbor boards at Darkshore 32.3, 44.1, and every guide reads that shared dock table.",
+                ["type"] = "fixed",
+            },
+        },
+        ["date"] = "2026-12-20",
+        ["headline"] = "Boat and zeppelin guides board at the Forever docks",
+        ["id"] = 1001085,
+        ["version"] = "1.1.85",
+    },
+    {
+        ["changes"] = {
+            {
                 ["text"] = "A dungeon guide that lists a flight now draws the where-to-fly-next circle on the flight screen. The circle marks the landing, the same way an outdoor quest pin already does.",
                 ["type"] = "fixed",
             },
