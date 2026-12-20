@@ -11,6 +11,18 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "The Uldaman guide picks up Badlands Reagent Run while that quest is still open, including after it has fallen out of the level window. Uldaman Reagent Run waits until Badlands Reagent Run is turned in, unless it is already in the log.",
+                ["type"] = "fixed",
+            },
+        },
+        ["date"] = "2026-12-20",
+        ["headline"] = "Uldaman starts with Badlands Reagent Run",
+        ["id"] = 1001092,
+        ["version"] = "1.1.92",
+    },
+    {
+        ["changes"] = {
+            {
                 ["text"] = "A dungeon guide lists outdoor steps you can do now by travel distance. A nearby dungeon quest is taken before a farther lead-in turn-in, so the Uldaman card collects Solution to Doom while you are beside the chest instead of sending you to hand in Murdaloc first. A held quest item is still used first, and the entrance still follows the outdoor steps.",
                 ["type"] = "fixed",
             },
