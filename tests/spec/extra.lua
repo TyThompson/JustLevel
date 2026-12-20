@@ -43,18 +43,76 @@ local function hasQuest(list, id)
     end
     return false
 end
-check("rekindle stays on the route until the bag is taken", hasQuest(cold, 80001) and hasQuest(cold, 79976))
+local function listsRekindle(list)
+    for i = 1, #list do
+        local step = list[i]
+        if step.questId == 80001 or step.key == "bag-rekindle" then
+            return true
+        end
+        if type(step.title) == "string" and step.title:find("Rekindle", 1, true) then
+            return true
+        end
+        if type(step.detail) == "string" and step.detail:find("rekindle", 1, true) then
+            return true
+        end
+    end
+    return false
+end
+check("the satchel stays the last Cozy stop without a Rekindle step",
+    hasQuest(cold, 79976) and not listsRekindle(cold))
 
 local wetOpen = JustLevelGuides.SleepingBag("Horde", {
     [79007] = true, [79192] = true, [79980] = true,
 }, { [79974] = true })
-check("Wet Job leads the Horde bag while optional Rekindle is still open",
+check("Wet Job leads the Horde bag",
     wetOpen[1] and wetOpen[1].questId == 79974 and wetOpen[1].map == 1432
     and wetOpen[2] and wetOpen[2].map == 1417
-    and hasQuest(wetOpen, 80001))
+    and not listsRekindle(wetOpen))
 local wetLag = JustLevelGuides.SleepingBag("Horde", { [79007] = true }, { [79974] = true })
 check("Wet Job in the log does not send the chain back to Stonetalon first",
     wetLag[1] and wetLag[1].questId == 79974 and wetLag[1].map == 1432)
+
+check("a fresh Cozy Sleeping Bag list does not include Rekindle",
+    not listsRekindle(fresh) and not listsRekindle(horde))
+local campOpen = JustLevelGuides.SleepingBag("Alliance", { [79008] = true, [79192] = true }, {})
+check("the camp stop does not mention Rekindle",
+    campOpen[1] and campOpen[1].map == 1442 and not listsRekindle(campOpen))
+
+local rekindleLogged = JustLevelGuides.SleepingBag("Horde", {
+    [79007] = true, [79192] = true,
+}, { [79980] = true, [80001] = true })
+check("Rekindle in the log does not add a Cozy Sleeping Bag step",
+    rekindleLogged[1] and rekindleLogged[1].questId == 79980
+    and hasQuest(rekindleLogged, 79974)
+    and rekindleLogged[#rekindleLogged] and rekindleLogged[#rekindleLogged].map == 1417
+    and not listsRekindle(rekindleLogged))
+local wetRekindle = JustLevelGuides.SleepingBag("Horde", {
+    [79007] = true, [79192] = true, [79980] = true,
+}, { [79974] = true, [80001] = true })
+check("Rekindle in the log does not pull Wet Job back to Stonetalon",
+    wetRekindle[1] and wetRekindle[1].questId == 79974 and wetRekindle[1].map == 1432
+    and wetRekindle[2] and wetRekindle[2].map == 1417
+    and not listsRekindle(wetRekindle)
+    and not hasQuest(wetRekindle, 79192) and not hasQuest(wetRekindle, 79980))
+local stonesRekindle = JustLevelGuides.Steps("sleepingbag", "Alliance", {
+    [79008] = true,
+}, { [79192] = true, [80001] = true })
+check("the Cozy Sleeping Bag guide list omits Rekindle when it is in the quest log",
+    stonesRekindle[1] and stonesRekindle[1].map == 1442
+    and hasQuest(stonesRekindle, 79974)
+    and not listsRekindle(stonesRekindle))
+check("the Cozy Sleeping Bag chain lists only the required quests", (function()
+    local ids = JustLevelGuides.QUESTS.sleepingbag
+    if type(ids) ~= "table" then
+        return false
+    end
+    for i = 1, #ids do
+        if ids[i] == 80001 then
+            return false
+        end
+    end
+    return true
+end)())
 
 local function guideById(id)
     for i = 1, #JustLevelGuides.LIST do

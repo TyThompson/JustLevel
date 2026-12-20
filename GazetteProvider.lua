@@ -1,4 +1,4 @@
--- Addon Gazette generated provider v1.1 / SHA256 cc21103588bc698222d85354d4a277b44b57e393fde98fd939f83ad53b268824
+-- Addon Gazette generated provider v1.1 / SHA256 2f09057fbbd276be27a2341fa4b44dfbafef5ffd9c12692408b53201e8849c7d
 local profile = {
     ["title"] = "JustLevel",
     ["category"] = "quests",
@@ -8,6 +8,18 @@ local profile = {
     ["locale"] = "enUS",
 }
 local releases = {
+    {
+        ["changes"] = {
+            {
+                ["text"] = "The Cozy Sleeping Bag guide lists the note, Stepping Stones, Scramble, Wet Job, Eagle's Fist, and This Must Be the Place. Optional Rekindle is not a guide step, even when it is in the quest log.",
+                ["type"] = "changed",
+            },
+        },
+        ["date"] = "2026-12-19",
+        ["headline"] = "Cozy Sleeping Bag skips optional Rekindle",
+        ["id"] = 1001070,
+        ["version"] = "1.1.70",
+    },
     {
         ["changes"] = {
             {
