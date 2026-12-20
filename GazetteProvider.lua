@@ -11,6 +11,18 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "Without Questie, a mob tooltip puts the drop chance on Blizzard's existing quest item line and keeps the check mark, complete color, and grey fade. The quest title and item progress are not repeated.",
+                ["type"] = "fixed",
+            },
+        },
+        ["date"] = "2026-12-20",
+        ["headline"] = "Mob tooltips put the drop chance on Blizzard's line",
+        ["id"] = 1001078,
+        ["version"] = "1.1.78",
+    },
+    {
+        ["changes"] = {
+            {
                 ["text"] = "Debug dumps list the player's maximum reachable speed as a percent and the modifier that produces it, such as Mount or Travel Form. Each dump still includes the TOC version.",
                 ["type"] = "added",
             },

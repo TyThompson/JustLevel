@@ -7,6 +7,14 @@ JustLevel uses dotted TOC versions (`major.regular.minor`) and ships CurseForge 
 
 ## [Unreleased]
 
+## [1.1.78] - 2026-12-20
+
+headline: Mob tooltips put the drop chance on Blizzard's line
+
+### Fixed
+
+- When Questie is not loaded, a mob tooltip adds the drop chance to the end of Blizzard's existing quest item line. The check mark, complete color, and grey fade stay on that line. The quest title and item progress are not repeated. If the chance cannot be written onto Blizzard's line, that matching line is hidden and the objective is shown once.
+
 ## [1.1.77] - 2026-12-20
 
 headline: Debug dumps show max walk speed
