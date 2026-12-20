@@ -6219,6 +6219,8 @@ function JustLevelData.Build(settings, sliceAt)
         meta.skillBanner = JustLevelGuides.SkillRankText(skill and skill.rank, skill and skill.maxRank)
         meta.skillRank = skill and tonumber(skill.rank) or 0
         meta.skillMax = skill and tonumber(skill.maxRank) or 0
+        -- Crafting rank bar picks this profession's fill and flare.
+        meta.skillKit = selected.profession
         if #kept == 0 and JustLevelProfessions.WaitingHeader then
             meta.emptyTitle = JustLevelProfessions.WaitingHeader(selected.profession, skill, playerLevel)
         end
