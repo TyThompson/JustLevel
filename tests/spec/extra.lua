@@ -45,6 +45,17 @@ local function hasQuest(list, id)
 end
 check("rekindle stays on the route until the bag is taken", hasQuest(cold, 80001) and hasQuest(cold, 79976))
 
+local wetOpen = JustLevelGuides.SleepingBag("Horde", {
+    [79007] = true, [79192] = true, [79980] = true,
+}, { [79974] = true })
+check("Wet Job leads the Horde bag while optional Rekindle is still open",
+    wetOpen[1] and wetOpen[1].questId == 79974 and wetOpen[1].map == 1432
+    and wetOpen[2] and wetOpen[2].map == 1417
+    and hasQuest(wetOpen, 80001))
+local wetLag = JustLevelGuides.SleepingBag("Horde", { [79007] = true }, { [79974] = true })
+check("Wet Job in the log does not send the chain back to Stonetalon first",
+    wetLag[1] and wetLag[1].questId == 79974 and wetLag[1].map == 1432)
+
 local function guideById(id)
     for i = 1, #JustLevelGuides.LIST do
         if JustLevelGuides.LIST[i].id == id then

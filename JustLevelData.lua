@@ -5975,6 +5975,12 @@ function JustLevelData.PruneFinishedQuests(steps)
     if not changed then
         return steps, false, nil
     end
+    -- Dropping the finished pin can leave rides that belonged to that pin.
+    -- Score the remaining trip now so the hub pause does not keep a ride
+    -- back to the quest the player already left.
+    if JustLevelData.WithTravelRide then
+        current = JustLevelData.WithTravelRide(current)
+    end
     return current, true, droppedIds
 end
 
