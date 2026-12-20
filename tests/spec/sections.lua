@@ -464,6 +464,8 @@ do
             local zoneLine = JustLevelFilter.MapLine(1429)
             return zoneLine and zoneLine[1429] and not zoneLine[1415] and not zoneLine[50]
         end)())
+    check("a cave zone map is the parent zone", JustLevelFilter.ZoneMap(50) == 1429)
+    check("a zone map stays that zone", JustLevelFilter.ZoneMap(1429) == 1429)
     JustLevelFilter.MapInfo = previousInfo
 end
 

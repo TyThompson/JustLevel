@@ -1359,6 +1359,65 @@ local function checkGuideRides()
     check("a player already in Grom'gol still takes that zeppelin to Orgrimmar",
         fromGromgol and fromGromgol[1] and fromGromgol[1].kind == "zeppelin"
         and fromGromgol[1].depart and fromGromgol[1].depart.name == "Grom'gol")
+    local previousMap = C_Map
+    local previousMemo = JustLevelFilter.mapInfoMemo
+    C_Map = {
+        GetMapInfo = function(id)
+            local names = {
+                [1411] = "Durotar",
+                [1420] = "Tirisfal Glades",
+                [1421] = "Silverpine Forest",
+                [1424] = "Hillsbrad Foothills",
+                [1434] = "Stranglethorn Vale",
+                [1436] = "Westfall",
+                [1442] = "Stonetalon Mountains",
+                [1454] = "Orgrimmar",
+                [1458] = "Undercity",
+            }
+            local name = names[id]
+            if not name then
+                return { mapType = 3 }
+            end
+            return { name = name, mapType = 3 }
+        end,
+    }
+    JustLevelFilter.mapInfoMemo = nil
+    if not (JustLevelUI and JustLevelUI.ListedGuideRows) then
+        dofile("JustLevelUI.lua")
+    end
+    local nearbyListed = JustLevelUI.ListedGuideRows({
+        { map = 1424, kind = "kill", title = "Hillsbrad wolves" },
+        { map = 1424, kind = "pickup", title = "Hillsbrad pickup" },
+    }, hillsbrad.map)
+    check("a same-zone Hillsbrad list shows no zone card",
+        nearbyListed[1] and not nearbyListed[1].zone and nearbyListed[2] and not nearbyListed[2].zone)
+    local bagCards = JustLevelUI.ListedGuideRows(listed, hillsbrad.map)
+    check("the Cozy Sleeping Bag list from Hillsbrad names Stranglethorn before the flight",
+        bagCards[1] and bagCards[1].zone and bagCards[1].title == "Stranglethorn Vale"
+        and bagCards[2] and bagCards[2].step and bagCards[2].step.title == "Fly to Grom'gol"
+        and bagCards[3] and bagCards[3].zone and bagCards[3].title == "Westfall"
+        and bagCards[4] and bagCards[4].step and bagCards[4].step.questId == 79007
+        and listed[1] and listed[1].title == "Fly to Grom'gol")
+    local undercityCards = JustLevelUI.ListedGuideRows(
+        JustLevelData.WithTravelRide({ camp }, undercityTown, rideCtx),
+        undercityTown.map)
+    check("Undercity to Stonetalon shows Durotar, then Stonetalon, without dropping rides",
+        undercityCards[1] and undercityCards[1].zone and undercityCards[1].title == "Durotar"
+        and undercityCards[2] and undercityCards[2].step and undercityCards[2].step.title == "Zeppelin to Orgrimmar"
+        and undercityCards[3] and undercityCards[3].zone and undercityCards[3].title == "Stonetalon Mountains"
+        and undercityCards[4] and undercityCards[4].step and undercityCards[4].step.title == "Fly to Sun Rock Retreat"
+        and undercityCards[5] and undercityCards[5].step and undercityCards[5].step.questId == 79192)
+    local sepulcherCards = JustLevelUI.ListedGuideRows(listedCamp, sepulcher.map)
+    check("Sepulcher to Stonetalon names Undercity, Durotar, and Stonetalon",
+        sepulcherCards[1] and sepulcherCards[1].zone and sepulcherCards[1].title == "Undercity"
+        and sepulcherCards[2] and sepulcherCards[2].step and sepulcherCards[2].step.title == "Fly to Undercity"
+        and sepulcherCards[3] and sepulcherCards[3].zone and sepulcherCards[3].title == "Durotar"
+        and sepulcherCards[4] and sepulcherCards[4].step and sepulcherCards[4].step.title == "Zeppelin to Orgrimmar"
+        and sepulcherCards[5] and sepulcherCards[5].zone and sepulcherCards[5].title == "Stonetalon Mountains"
+        and sepulcherCards[6] and sepulcherCards[6].step and sepulcherCards[6].step.title == "Fly to Sun Rock Retreat"
+        and sepulcherCards[7] and sepulcherCards[7].step and sepulcherCards[7].step.questId == 79192)
+    C_Map = previousMap
+    JustLevelFilter.mapInfoMemo = previousMemo
     EasyFind = previousFind
     JustLevelTravel.Reset()
 end

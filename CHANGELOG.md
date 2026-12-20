@@ -7,6 +7,15 @@ JustLevel uses dotted TOC versions (`major.regular.minor`) and ships CurseForge 
 
 ## [Unreleased]
 
+## [1.1.67] - 2026-12-19
+
+headline: Guide lists show the zone name when the next step leaves
+
+### Added
+
+- The quest and guide list puts a zone card in front of the first step that takes you to another zone, with the zone name in large letters. Later steps that stay in that zone do not repeat the card. A Horde Cozy Sleeping Bag trip through Hillsbrad, Undercity, and Stonetalon names each new zone as the rides land.
+- Entering that zone flashes the zone card and fades it away with the same animation a finished quest uses.
+
 ## [1.1.66] - 2026-12-19
 
 headline: Guide rides drop after landing and list every remaining hop
@@ -138,7 +147,8 @@ headline: Patch notes in Addon Gazette
 
 - Silithid Mound Egg Hunt rows no longer leave the Targets pane empty when Digging Claw is the only usable item.
 
-[unreleased]: https://github.com/TyThompson/JustLevel/compare/1-1-66-release...HEAD
+[unreleased]: https://github.com/TyThompson/JustLevel/compare/1-1-67-release...HEAD
+[1.1.67]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-67-release
 [1.1.66]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-66-release
 [1.1.64]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-64-release
 [1.1.63]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-63-release
