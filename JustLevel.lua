@@ -1007,7 +1007,26 @@ local function resumeAfterFlight()
     elseif invalidateGuideData then
         invalidateGuideData()
     end
-    JustLevel.Refresh()
+    -- Forced: a landing must republish even when the post-recalc cooldown
+    -- would otherwise keep the ride card from the roost the player left.
+    JustLevel.Refresh(true)
+    if C_Timer and C_Timer.After then
+        C_Timer.After(0.5, function()
+            if JustLevel.InFlight and JustLevel.InFlight() then
+                return
+            end
+            if JustLevelFilter and JustLevelFilter.ResetPlayerSpot then
+                JustLevelFilter.ResetPlayerSpot()
+            end
+            lastRouteOrigin = nil
+            lastRecalcAt = 0
+            routeKey = nil
+            if JustLevelData and JustLevelData.DropBuiltGuides then
+                JustLevelData.DropBuiltGuides()
+            end
+            JustLevel.Refresh(true)
+        end)
+    end
     return true
 end
 
@@ -2630,12 +2649,22 @@ function JustLevel.CheckRelocation()
     if not spot then
         return false
     end
-    if not lastRouteOrigin then
-        lastRouteOrigin = spot
-        return false
-    end
-    if not movedFromRecalc(spot) then
-        return false
+    -- A finished taxi can leave the old "Fly to Undercity" row up after the
+    -- player is already on the arrival map. Yards update from the live pin,
+    -- but the ride text stays until the list is scored again.
+    local live = JustLevelFilter and JustLevelFilter.LivePlayerSpot and JustLevelFilter.LivePlayerSpot()
+    local first = JustLevel.steps and JustLevel.steps[1]
+    local landedRide = type(first) == "table" and first.ride and first.arriveMap
+        and first.map ~= first.arriveMap
+        and type(live) == "table" and live.map == first.arriveMap
+    if not landedRide then
+        if not lastRouteOrigin then
+            lastRouteOrigin = spot
+            return false
+        end
+        if not movedFromRecalc(spot) and not (live and live.map and spot.map and live.map ~= spot.map) then
+            return false
+        end
     end
     -- The score already running started from this walk. Its saved spot is
     -- still the place the player left, so standing in town looks like another

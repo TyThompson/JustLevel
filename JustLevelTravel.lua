@@ -915,10 +915,82 @@ local function savingsSeconds()
     return yards / speed
 end
 
--- First flight or boat of the cheapest trip from origin to dest.
--- Nil when walking is already the real way, the hop is short, or no known
--- ride beats the walk. Guide lists put this step in front of the next pin.
-function JustLevelTravel.SuggestRide(origin, dest, ctx)
+local function nameDock(pin, edgePin)
+    if type(pin) == "table" and type(edgePin) == "table" and type(edgePin.name) == "string" then
+        pin.name = edgePin.name
+    end
+    return pin
+end
+
+local function boatLeg(edge, depart, arrive, walkYards)
+    local kind = edge.kind
+    if kind == "ferry" or kind == "skyship" or kind == "tram" then
+        kind = "boat"
+    end
+    local wait = tonumber(edge.wait) or 0
+    if wait < 0 then
+        wait = 0
+    end
+    local load = 0
+    local departInstance = instanceOf(depart.map, depart.continent)
+    local arriveInstance = instanceOf(arrive.map, arrive.continent)
+    if departInstance ~= nil and arriveInstance ~= nil and departInstance ~= arriveInstance then
+        load = JustLevelTravel.LOAD_SECONDS
+    end
+    return {
+        kind = kind,
+        depart = depart,
+        arrive = arrive,
+        seconds = edge.sec + wait + load,
+        walkYards = walkYards,
+    }, wait, load
+end
+
+local function stampRide(leg, best, walk)
+    if type(leg) ~= "table" then
+        return nil
+    end
+    leg.secondsTotal = best
+    leg.walkSeconds = walk
+    leg.titleDest = placeTitleShort(leg.arrive and (leg.arrive.name or leg.arrive.who))
+    leg.titleFrom = placeTitleShort(leg.depart and leg.depart.name)
+    return leg
+end
+
+-- A ride is finished when the player is already at its landing, or closer to
+-- that landing than to the place they would board. A stale Undercity arrival
+-- must not keep "Fly to Undercity" after the taxi lands.
+local function rideFinished(origin, leg, walkYards)
+    if type(leg) ~= "table" or type(leg.arrive) ~= "table" then
+        return false
+    end
+    local landYards = JustLevelTravel.Yards(origin, leg.arrive)
+    local departYards = leg.depart and JustLevelTravel.Yards(origin, leg.depart)
+    local near = JustLevelFlights and JustLevelFlights.DEPART_YARDS or 400
+    if type(landYards) == "number" and landYards <= near then
+        return true
+    end
+    -- Undercity is its own map. Standing in the city after the taxi is the
+    -- arrival, even when the flight master is more than a short walk away.
+    if origin.map and leg.arrive.map and origin.map == leg.arrive.map
+        and (not leg.depart or origin.map ~= leg.depart.map) then
+        return true
+    end
+    if leg.kind ~= "flight" and type(landYards) == "number" and type(departYards) == "number"
+        and landYards + 50 < departYards then
+        return true
+    end
+    if leg.kind ~= "flight" and type(landYards) == "number" and type(walkYards) == "number"
+        and landYards + 50 >= walkYards then
+        return true
+    end
+    return false
+end
+
+-- Ordered rides of the cheapest trip from origin to dest.
+-- A continent hop can be a flight to the dock, then the boat or zeppelin,
+-- then a flight on the far side. Finished rides are omitted.
+function JustLevelTravel.SuggestRides(origin, dest, ctx)
     ctx = type(ctx) == "table" and ctx or {}
     if type(origin) ~= "table" or type(dest) ~= "table" then
         return nil
@@ -930,7 +1002,11 @@ function JustLevelTravel.SuggestRide(origin, dest, ctx)
     local faction = ctx.faction
     local nodes = knownRideNodes(ctx)
     local land, landLeg, walk, walkYards = landPlan(origin, dest, nodes, speed, faction)
-    local best, bestLeg = land, landLeg
+    local best = land
+    local legs = {}
+    if landLeg then
+        legs[1] = landLeg
+    end
     local edges = rideEdges()
     local ox, oy, oi = JustLevelTravel.World(origin)
     local dx, dy, di = JustLevelTravel.World(dest)
@@ -939,45 +1015,23 @@ function JustLevelTravel.SuggestRide(origin, dest, ctx)
             local edge = edges[i]
             if type(edge) == "table" and BOAT_KINDS[edge.kind] and type(edge.sec) == "number" and edge.sec >= 0
                 and factionOk(edge, faction) and raceOk(edge, ctx.race) then
-                local depart = dockPlace(edge.from)
-                local arrive = dockPlace(edge.to)
+                local depart = nameDock(dockPlace(edge.from), edge.from)
+                local arrive = nameDock(dockPlace(edge.to), edge.to)
                 if depart and arrive then
-                    if type(edge.from) == "table" and type(edge.from.name) == "string" then
-                        depart.name = edge.from.name
-                    end
-                    if type(edge.to) == "table" and type(edge.to.name) == "string" then
-                        arrive.name = edge.to.name
-                    end
                     local toDock, toLeg = landPlan(origin, depart, nodes, speed, faction)
-                    local fromDock = landPlan(arrive, dest, nodes, speed, faction)
+                    local fromDock, fromLeg = landPlan(arrive, dest, nodes, speed, faction)
                     if type(toDock) == "number" and type(fromDock) == "number" then
-                        local wait = tonumber(edge.wait) or 0
-                        if wait < 0 then
-                            wait = 0
-                        end
-                        local load = 0
-                        local departInstance = instanceOf(depart.map, depart.continent)
-                        local arriveInstance = instanceOf(arrive.map, arrive.continent)
-                        if departInstance ~= nil and arriveInstance ~= nil and departInstance ~= arriveInstance then
-                            load = JustLevelTravel.LOAD_SECONDS
-                        end
+                        local ride, wait, load = boatLeg(edge, depart, arrive, walkYards)
                         local total = toDock + edge.sec + wait + load + fromDock
                         if not best or total < best then
                             best = total
+                            legs = {}
                             if toLeg then
-                                bestLeg = toLeg
-                            else
-                                local kind = edge.kind
-                                if kind == "ferry" or kind == "skyship" or kind == "tram" then
-                                    kind = "boat"
-                                end
-                                bestLeg = {
-                                    kind = kind,
-                                    depart = depart,
-                                    arrive = arrive,
-                                    seconds = edge.sec + wait + load,
-                                    walkYards = walkYards,
-                                }
+                                legs[#legs + 1] = toLeg
+                            end
+                            legs[#legs + 1] = ride
+                            if fromLeg then
+                                legs[#legs + 1] = fromLeg
                             end
                         end
                     end
@@ -985,7 +1039,7 @@ function JustLevelTravel.SuggestRide(origin, dest, ctx)
             end
         end
     end
-    if not bestLeg then
+    if not legs[1] then
         return nil
     end
     local save = savingsSeconds()
@@ -996,22 +1050,21 @@ function JustLevelTravel.SuggestRide(origin, dest, ctx)
         and oi ~= nil and di ~= nil and oi == di then
         return nil
     end
-    -- Already standing at the landing roost: the next pin is a walk.
-    if bestLeg.kind == "flight" and bestLeg.arrive then
-        local landYards = JustLevelTravel.Yards(origin, bestLeg.arrive)
-        if type(landYards) == "number" and landYards <= (JustLevelFlights and JustLevelFlights.DEPART_YARDS or 400) then
-            return nil
+    local kept = {}
+    for i = 1, #legs do
+        local leg = legs[i]
+        if not rideFinished(origin, leg, walkYards) then
+            kept[#kept + 1] = stampRide(leg, best, walk)
         end
     end
-    if bestLeg.kind ~= "flight" and bestLeg.arrive then
-        local dockYards = JustLevelTravel.Yards(origin, bestLeg.arrive)
-        if type(dockYards) == "number" and type(walkYards) == "number" and dockYards + 50 >= walkYards then
-            return nil
-        end
+    if not kept[1] then
+        return nil
     end
-    bestLeg.secondsTotal = best
-    bestLeg.walkSeconds = walk
-    bestLeg.titleDest = placeTitleShort(bestLeg.arrive and (bestLeg.arrive.name or bestLeg.arrive.who))
-    bestLeg.titleFrom = placeTitleShort(bestLeg.depart and bestLeg.depart.name)
-    return bestLeg
+    return kept
+end
+
+-- First remaining ride of that trip. Nil when walking is already the way.
+function JustLevelTravel.SuggestRide(origin, dest, ctx)
+    local rides = JustLevelTravel.SuggestRides(origin, dest, ctx)
+    return rides and rides[1] or nil
 end

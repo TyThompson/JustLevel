@@ -11,6 +11,18 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "A finished flight drops off the guide after landing. A trip that needs a flight and a boat lists both rides in order, named by where each ride lands.",
+                ["type"] = "fixed",
+            },
+        },
+        ["date"] = "2026-12-19",
+        ["headline"] = "Guide rides drop after landing and list every remaining hop",
+        ["id"] = 1001065,
+        ["version"] = "1.1.65",
+    },
+    {
+        ["changes"] = {
+            {
                 ["text"] = "Boat and zeppelin guide cards paint teal, the same way the fly hop card paints gold on navy. Fly card colors stay as they were.",
                 ["type"] = "changed",
             },

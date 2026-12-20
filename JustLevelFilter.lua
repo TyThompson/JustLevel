@@ -2978,6 +2978,11 @@ function JustLevelFilter.PlayerSpot()
     return JustLevelFilter.NotePlayerSpot(readPlayerSpot())
 end
 
+-- The pin from this frame, without waiting for the stable spot to catch up.
+function JustLevelFilter.LivePlayerSpot()
+    return copySpot(readPlayerSpot())
+end
+
 -- While the beam is still searching, the list already on screen stays put.
 -- A partial route changes every slice, so painting it makes the log bounce
 -- even when the player is standing still.
