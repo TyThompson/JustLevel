@@ -11,6 +11,18 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "The Scarlet Monastery guide keeps Scarlet Commander Mograine on the Whitemane kill even when the quest log says \"0/1 Scarlet Commander Mograine slain\" and Questie has no pin for those bosses.",
+                ["type"] = "fixed",
+            },
+        },
+        ["date"] = "2026-12-20",
+        ["headline"] = "Scarlet Monastery still lists Mograine with Whitemane",
+        ["id"] = 1001082,
+        ["version"] = "1.1.82",
+    },
+    {
+        ["changes"] = {
+            {
                 ["text"] = "The Scarlet Monastery guide keeps Scarlet Commander Mograine on the same kill step as High Inquisitor Whitemane. The extra Mograine-only step is gone, and Mograine stays on the quest.",
                 ["type"] = "fixed",
             },

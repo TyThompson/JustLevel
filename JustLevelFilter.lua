@@ -5604,6 +5604,43 @@ local function killsShareStop(a, b)
     return false
 end
 
+-- Questie marks instance creatures with spawn -1,-1, which JustLevel drops.
+-- Cathedral bosses still share a room even when neither kill has a pin.
+local SHARED_KILL_ROOM = {
+    [3976] = "sm-cathedral",
+    [3977] = "sm-cathedral",
+    ["Scarlet Commander Mograine"] = "sm-cathedral",
+    ["High Inquisitor Whitemane"] = "sm-cathedral",
+}
+
+local function killRoom(step)
+    if type(step) ~= "table" then
+        return nil
+    end
+    local room
+    for i = 1, #(step.targets or {}) do
+        local target = step.targets[i]
+        local found = target and (SHARED_KILL_ROOM[target.npcId] or SHARED_KILL_ROOM[target.name])
+        if found then
+            if room and room ~= found then
+                return nil
+            end
+            room = found
+        end
+    end
+    if room then
+        return room
+    end
+    local name = JustLevelFilter.KillTargetName(step.detail)
+        or JustLevelFilter.ObjectiveLabel(step.detail)
+    return name and SHARED_KILL_ROOM[name] or nil
+end
+
+local function killsShareRoom(a, b)
+    local left, right = killRoom(a), killRoom(b)
+    return left ~= nil and left == right
+end
+
 local function killName(step)
     return JustLevelFilter.KillTargetName(step and step.detail)
         or JustLevelFilter.ObjectiveLabel(step and step.detail)
@@ -5650,6 +5687,8 @@ end
 -- Dungeon guides list one kill per unfinished boss. Bosses that stand in the
 -- same room, such as Mograine beside Whitemane, share the first stop. The
 -- later card is dropped; the kept stop still names both targets.
+-- Live Questie rows for those bosses are -1,-1, so the room list covers the
+-- pair when the distance check has no pins.
 -- `skip` leaves a skipped stop alone so it can be restored.
 function JustLevelFilter.MergeNearbyKills(steps, skip)
     if type(steps) ~= "table" then
@@ -5666,7 +5705,7 @@ function JustLevelFilter.MergeNearbyKills(steps, skip)
                 if type(other) == "table" and not drop[other] and other.kind == "kill"
                     and other.questId == step.questId
                     and not JustLevelFilter.IsSkipped(other, skip)
-                    and killsShareStop(step, other) then
+                    and (killsShareStop(step, other) or killsShareRoom(step, other)) then
                     absorbKill(step, other)
                     drop[other] = true
                 end

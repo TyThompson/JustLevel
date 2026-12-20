@@ -7,6 +7,14 @@ JustLevel uses dotted TOC versions (`major.regular.minor`) and ships CurseForge 
 
 ## [Unreleased]
 
+## [1.1.82] - 2026-12-20
+
+headline: Scarlet Monastery still lists Mograine with Whitemane
+
+### Fixed
+
+- The Scarlet Monastery guide still listed Scarlet Commander Mograine as his own kill after In the Name of the Light used Forever's count-first slain lines. Questie stores those cathedral bosses with no map pin, so the nearby-kill merge never saw them as one room. Mograine stays on the Whitemane card, and that shared step stays until both cathedral bosses are dead.
+
 ## [1.1.81] - 2026-12-20
 
 headline: Scarlet Monastery lists Mograine with Whitemane

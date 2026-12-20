@@ -1716,10 +1716,10 @@ function checkScarletCathedralKill()
     local previousInfo = GetInstanceInfo
     local previousLevel = UnitLevel
     local boards = {
-        { "High Inquisitor Whitemane slain: 0/1", "monster", false },
-        { "Scarlet Commander Mograine slain: 0/1", "monster", false },
-        { "Herod slain: 1/1", "monster", true },
-        { "Houndmaster Loksey slain: 1/1", "monster", true },
+        { "0/1 High Inquisitor Whitemane slain", "monster", false },
+        { "0/1 Scarlet Commander Mograine slain", "monster", false },
+        { "1/1 Herod slain", "monster", true },
+        { "1/1 Houndmaster Loksey slain", "monster", true },
     }
     ns.LibQuestieDB = {
         Support = {
@@ -1786,17 +1786,9 @@ function checkScarletCathedralKill()
                 return ids[name]
             end,
             spawns = function(id)
-                if id == 3977 then
-                    return { [796] = { { 50.0, 50.0 } } }
-                end
-                if id == 3976 then
-                    return { [796] = { { 52.0, 51.0 } } }
-                end
-                if id == 3975 then
-                    return { [6386] = { { 20.0, 20.0 } } }
-                end
-                if id == 3974 then
-                    return { [6109] = { { 30.0, 30.0 } } }
+                -- Forever QuestieDB stores Scarlet Monastery bosses as -1,-1.
+                if id == 3977 or id == 3976 or id == 3975 or id == 3974 then
+                    return { [796] = { { -1, -1 } } }
                 end
             end,
         },
@@ -1843,14 +1835,14 @@ function checkScarletCathedralKill()
         return row[1], row[2], row[3]
     end
     IsInInstance = function()
-        return true
+        return false
     end
     GetInstanceInfo = function()
-        return "Scarlet Monastery"
+        return "Tirisfal Glades"
     end
     C_Map = {
         GetBestMapForUnit = function()
-            return 796
+            return 1420
         end,
         GetMapInfo = function(mapId)
             return { mapID = mapId, mapType = 4, name = "Scarlet Monastery" }
@@ -1893,7 +1885,7 @@ function checkScarletCathedralKill()
         and listed[3] and listed[3]:find("Herod", 1, true)
         and listed[4] and listed[4]:find("Loksey", 1, true))
 
-    boards[1] = { "High Inquisitor Whitemane slain: 1/1", "monster", true }
+    boards[1] = { "1/1 High Inquisitor Whitemane slain", "monster", true }
     JustLevelData.SyncProgress(steps)
     check("killing Whitemane leaves the shared stop while Mograine is up", cathedral and not cathedral.objectiveDone)
 
