@@ -7,6 +7,15 @@ JustLevel uses dotted TOC versions (`major.regular.minor`) and ships CurseForge 
 
 ## [Unreleased]
 
+## [1.1.72] - 2026-12-19
+
+headline: Walk prices use the fastest speed the character can reach
+
+### Changed
+
+- Route walks are priced at the player's maximum ground speed, including while standing still. Live `GetUnitSpeed` is not used, so a stopped character is no longer scored at 7 yards per second when they can move faster.
+- From level 40, Riding skill 75 prices a level 40 mount at 11.2 yards per second, and Riding skill 150 prices a level 60 mount at 14. At level 39 and below, a trained Aspect of the Cheetah prices 9.1, and a trained Travel Form or Ghost Wolf prices 9.8. A paladin with Pursuit of Justice prices 7.56 at rank 1 and 8.05 at rank 2, unless a mount is already the faster speed, because that talent does not stack with other movement speed effects. Otherwise the walk stays at the 7 yard run.
+
 ## [1.1.71] - 2026-12-19
 
 headline: JustLevel quest automation stays in charge of Questie
@@ -181,7 +190,8 @@ headline: Patch notes in Addon Gazette
 
 - Silithid Mound Egg Hunt rows no longer leave the Targets pane empty when Digging Claw is the only usable item.
 
-[unreleased]: https://github.com/TyThompson/JustLevel/compare/1-1-71-release...HEAD
+[unreleased]: https://github.com/TyThompson/JustLevel/compare/1-1-72-release...HEAD
+[1.1.72]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-72-release
 [1.1.71]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-71-release
 [1.1.70]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-70-release
 [1.1.69]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-69-release

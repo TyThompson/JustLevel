@@ -6,8 +6,29 @@
 
 JustLevelTravel = JustLevelTravel or {}
 
--- Run speed when the character is standing still. A moving mount replaces it.
+-- Forever paper doll base run: 7.0 yd/s. Walk prices use the fastest ground
+-- speed this character can reach, including while standing still.
 JustLevelTravel.RUN_YARDS_PER_SECOND = 7
+-- Aspect of the Cheetah is +30% in Forever's hunter ability text.
+JustLevelTravel.CHEETAH_YARDS_PER_SECOND = 9.1
+-- Travel Form and Ghost Wolf are +40% in Forever's ability text.
+JustLevelTravel.FORM_YARDS_PER_SECOND = 9.8
+-- Standard ground mounts are +60%. Classic Era's warhorse tooltip said so,
+-- and Forever still labels those mounts Standard Ground Mount speed.
+JustLevelTravel.MOUNT_YARDS_PER_SECOND = 11.2
+-- Epic ground mounts are +100%. Classic Era's charger tooltip said so,
+-- and Forever still labels those mounts Epic Ground Mount speed.
+JustLevelTravel.EPIC_MOUNT_YARDS_PER_SECOND = 14
+-- Forever skill-spell:762 is Riding. Rank 75 rides a level 40 mount.
+-- Rank 150 rides a level 60 mount.
+JustLevelTravel.RIDING_SKILL_ID = 762
+JustLevelTravel.RIDING_MOUNT_40 = 75
+JustLevelTravel.RIDING_MOUNT_60 = 150
+-- Pursuit of Justice rank 1 is +8% and rank 2 is +15%. Forever's talent text
+-- says the bonus does not stack with other movement speed effects, so a mount
+-- stays the faster price when riding skill allows one.
+JustLevelTravel.PURSUIT_RANK1_YARDS_PER_SECOND = 7.56
+JustLevelTravel.PURSUIT_RANK2_YARDS_PER_SECOND = 8.05
 -- Same-map hops at most this long are a walk. A flight or a boat cannot beat
 -- them, and searching every ride was the town weave that never finished.
 JustLevelTravel.SHORT_HOP_SECONDS = 45
@@ -248,34 +269,439 @@ function JustLevelTravel.RankYards(origin, step)
     return 1e9
 end
 
-local function speedIsFast(speed)
-    return type(speed) == "number" and speed > 1
+local function readableNumber(value)
+    if type(canaccessvalue) == "function" then
+        local allowed, readable = pcall(canaccessvalue, value)
+        if not allowed or not readable then
+            return nil
+        end
+    end
+    local ok, number = pcall(tonumber, value)
+    if ok and type(number) == "number" then
+        return number
+    end
+    return nil
 end
 
-function JustLevelTravel.RunSpeed()
+local function runFallback()
     local fallback = JustLevelTravel.RUN_YARDS_PER_SECOND
     if JustLevelFilter and type(JustLevelFilter.RUN_YARDS_PER_SECOND) == "number" then
         fallback = JustLevelFilter.RUN_YARDS_PER_SECOND
     end
-    if type(GetUnitSpeed) ~= "function" then
-        return fallback
+    return fallback
+end
+
+local function playerLevel()
+    if type(UnitLevel) ~= "function" then
+        return nil
     end
-    local ok, speed = pcall(GetUnitSpeed, "player")
+    local ok, level = pcall(UnitLevel, "player")
     if not ok then
-        return fallback
+        return nil
     end
-    -- GetUnitSpeed can return a secret number while this addon tainted the
-    -- call. Comparing that number throws, and the throw kills the route score.
-    -- A speed that cannot be read stays the standing run rate.
-    if type(canaccessvalue) == "function" then
-        local allowed, readable = pcall(canaccessvalue, speed)
-        if not allowed or not readable then
-            return fallback
+    level = readableNumber(level)
+    if type(level) == "number" and level > 0 then
+        return level
+    end
+    return nil
+end
+
+local function playerClassFile()
+    if type(UnitClass) ~= "function" then
+        return nil
+    end
+    local ok, _, class = pcall(UnitClass, "player")
+    if ok and type(class) == "string" and class ~= "" then
+        return class:upper()
+    end
+    return nil
+end
+
+-- Forever C_Spell.GetSpellInfo and GetSpellIDForSpellIdentifier accept a name.
+-- The fallback ids are the Forever spell records thott.bot still serves for
+-- spell:5118, spell:783, spell:2645, spell:33388, and spell:33391.
+local function spellIdNamed(name, fallbackId)
+    if type(name) == "string" and C_Spell then
+        if type(C_Spell.GetSpellIDForSpellIdentifier) == "function" then
+            local ok, id = pcall(C_Spell.GetSpellIDForSpellIdentifier, name)
+            id = ok and readableNumber(id) or nil
+            if id and id > 0 then
+                return id
+            end
+        end
+        if type(C_Spell.GetSpellInfo) == "function" then
+            local ok, info = pcall(C_Spell.GetSpellInfo, name)
+            if ok and type(info) == "table" then
+                local id = readableNumber(info.spellID)
+                if id and id > 0 then
+                    return id
+                end
+            end
         end
     end
-    local compared, fast = pcall(speedIsFast, speed)
-    if compared and fast then
-        return speed
+    return fallbackId
+end
+
+local function spellKnown(name, fallbackId)
+    local spellId = spellIdNamed(name, fallbackId)
+    if type(spellId) == "number" then
+        if C_SpellBook and type(C_SpellBook.IsSpellKnown) == "function" then
+            local ok, known = pcall(C_SpellBook.IsSpellKnown, spellId)
+            if ok then
+                return known and true or false
+            end
+        end
+        if type(IsPlayerSpell) == "function" then
+            local ok, known = pcall(IsPlayerSpell, spellId)
+            if ok then
+                return known and true or false
+            end
+        end
+    end
+    -- A learned spell sits in the Forever spellbook. Future spells stay hidden
+    -- unless includeFutureSpells is true, so a found slot means it is trained.
+    if type(name) == "string" and C_SpellBook and type(C_SpellBook.FindSpellBookSlotForSpell) == "function" then
+        local ok, slot = pcall(C_SpellBook.FindSpellBookSlotForSpell, name)
+        if ok and type(slot) == "number" then
+            return true
+        end
+    end
+    return false
+end
+
+local function skillRankFromInfo(info)
+    if type(info) ~= "table" then
+        return nil
+    end
+    return readableNumber(info.rank)
+end
+
+local function ridingRankFromList()
+    local countFn = (C_SkillInfo and C_SkillInfo.GetNumSkillLines) or GetNumSkillLines
+    if type(countFn) ~= "function" then
+        return nil
+    end
+    local okCount, count = pcall(countFn)
+    count = okCount and readableNumber(count) or nil
+    if not count or count < 1 then
+        return nil
+    end
+    for i = 1, count do
+        local name, rank
+        if C_SkillInfo and type(C_SkillInfo.GetSkillLineInfo) == "function" then
+            local ok, info = pcall(C_SkillInfo.GetSkillLineInfo, i)
+            if ok and type(info) == "table" and not info.isHeader then
+                name = info.name
+                rank = skillRankFromInfo(info)
+            end
+        elseif type(GetSkillLineInfo) == "function" then
+            local ok, skillName, isHeader, _, skillRank = pcall(GetSkillLineInfo, i)
+            if ok and not isHeader then
+                name = skillName
+                rank = readableNumber(skillRank)
+            end
+        end
+        if name == "Riding" and type(rank) == "number" then
+            return rank
+        end
+    end
+    return nil
+end
+
+local function ridingRank()
+    if C_SkillInfo and type(C_SkillInfo.GetSkillLineInfoByID) == "function" then
+        local ok, info = pcall(C_SkillInfo.GetSkillLineInfoByID, JustLevelTravel.RIDING_SKILL_ID)
+        local rank = ok and skillRankFromInfo(info) or nil
+        if type(rank) == "number" then
+            return rank
+        end
+    end
+    local listed = ridingRankFromList()
+    if type(listed) == "number" then
+        return listed
+    end
+    if spellKnown("Journeyman Riding", 33391) then
+        return JustLevelTravel.RIDING_MOUNT_60
+    end
+    if spellKnown("Apprentice Riding", 33388) then
+        return JustLevelTravel.RIDING_MOUNT_40
+    end
+    return 0
+end
+
+local function mountSpeed(rank)
+    if type(rank) ~= "number" then
+        return nil
+    end
+    if rank >= (JustLevelTravel.RIDING_MOUNT_60 or 150) then
+        return JustLevelTravel.EPIC_MOUNT_YARDS_PER_SECOND
+    end
+    if rank >= (JustLevelTravel.RIDING_MOUNT_40 or 75) then
+        return JustLevelTravel.MOUNT_YARDS_PER_SECOND
+    end
+    return nil
+end
+
+local function classRunSpeed(className)
+    if className == "HUNTER" and spellKnown("Aspect of the Cheetah", 5118) then
+        return JustLevelTravel.CHEETAH_YARDS_PER_SECOND
+    end
+    if className == "DRUID" and spellKnown("Travel Form", 783) then
+        return JustLevelTravel.FORM_YARDS_PER_SECOND
+    end
+    if className == "SHAMAN" and spellKnown("Ghost Wolf", 2645) then
+        return JustLevelTravel.FORM_YARDS_PER_SECOND
+    end
+    return nil
+end
+
+local function playerClassId()
+    if type(UnitClass) ~= "function" then
+        return nil
+    end
+    local ok, _, _, classId = pcall(UnitClass, "player")
+    classId = ok and readableNumber(classId) or nil
+    if classId and classId > 0 then
+        return classId
+    end
+    return nil
+end
+
+local function spellNameOf(spellId)
+    spellId = readableNumber(spellId)
+    if not spellId or spellId <= 0 or not (C_Spell and type(C_Spell.GetSpellInfo) == "function") then
+        return nil
+    end
+    local ok, info = pcall(C_Spell.GetSpellInfo, spellId)
+    if ok and type(info) == "table" and type(info.name) == "string" then
+        return info.name
+    end
+    return nil
+end
+
+-- Forever's class talent frame treats a talent as learned when
+-- nodeInfo.ranksPurchased is above 0. Rank 1 is 8% and rank 2 is 15%.
+local function nodeRank(node)
+    if type(node) ~= "table" then
+        return 0
+    end
+    local rank = readableNumber(node.ranksPurchased) or readableNumber(node.currentRank) or readableNumber(node.activeRank)
+    if type(rank) == "number" and rank > 0 then
+        return rank
+    end
+    return 0
+end
+
+-- Forever's class talents are trait nodes. The talent frame reads
+-- C_Traits.GetNodeInfo, then the entry definition's spell name.
+local function nodeTalentName(configId, node)
+    if type(node) ~= "table" or not (C_Traits and C_Traits.GetEntryInfo and C_Traits.GetDefinitionInfo) then
+        return nil
+    end
+    local entryId
+    if type(node.activeEntry) == "table" then
+        entryId = readableNumber(node.activeEntry.entryID)
+    end
+    if not entryId and type(node.entryIDs) == "table" then
+        entryId = readableNumber(node.entryIDs[1])
+    end
+    if not entryId then
+        return nil
+    end
+    local okEntry, entry = pcall(C_Traits.GetEntryInfo, configId, entryId)
+    local definitionId = okEntry and type(entry) == "table" and readableNumber(entry.definitionID) or nil
+    if not definitionId then
+        return nil
+    end
+    local okDef, definition = pcall(C_Traits.GetDefinitionInfo, definitionId)
+    if not okDef or type(definition) ~= "table" then
+        return nil
+    end
+    if type(definition.overrideName) == "string" and definition.overrideName ~= "" then
+        return definition.overrideName
+    end
+    return spellNameOf(definition.spellID)
+end
+
+local function pursuitRankOnTree(treeId, configId)
+    treeId = readableNumber(treeId)
+    if not treeId or not (C_Traits and C_Traits.GetTreeNodes and C_Traits.GetNodeInfo) then
+        return 0
+    end
+    configId = readableNumber(configId)
+    if not configId and C_Traits.GetConfigIDByTreeID then
+        local okConfig, found = pcall(C_Traits.GetConfigIDByTreeID, treeId)
+        configId = okConfig and readableNumber(found) or nil
+    end
+    if not configId then
+        return 0
+    end
+    local okNodes, nodes = pcall(C_Traits.GetTreeNodes, treeId)
+    if not okNodes or type(nodes) ~= "table" then
+        return 0
+    end
+    local best = 0
+    for i = 1, #nodes do
+        local nodeId = readableNumber(nodes[i])
+        if nodeId then
+            local okNode, node = pcall(C_Traits.GetNodeInfo, configId, nodeId)
+            if okNode and nodeTalentName(configId, node) == "Pursuit of Justice" then
+                local rank = nodeRank(node)
+                if rank > best then
+                    best = rank
+                end
+            end
+        end
+    end
+    return best
+end
+
+local function pursuitRankFromTalents()
+    if not (C_SpecializationInfo and type(C_SpecializationInfo.GetTalentInfo) == "function") then
+        return 0
+    end
+    local group
+    if type(C_SpecializationInfo.GetActiveSpecGroup) == "function" then
+        local okGroup, groupIndex = pcall(C_SpecializationInfo.GetActiveSpecGroup)
+        group = okGroup and readableNumber(groupIndex) or nil
+    end
+    local best = 0
+    for specIndex = 1, 3 do
+        for talentIndex = 1, 40 do
+            local query = {
+                specializationIndex = specIndex,
+                talentIndex = talentIndex,
+                groupIndex = group,
+            }
+            local ok, info = pcall(C_SpecializationInfo.GetTalentInfo, query)
+            if ok and type(info) == "table" and info.name == "Pursuit of Justice" then
+                local rank = readableNumber(info.rank) or 0
+                if rank > best then
+                    best = rank
+                end
+            end
+        end
+        -- Retail-shaped talent frames query tier and column. Forever still
+        -- loads that frame, and classic trees fit in 7 tiers.
+        for tier = 1, 7 do
+            for column = 1, 4 do
+                local query = {
+                    specializationIndex = specIndex,
+                    tier = tier,
+                    column = column,
+                    groupIndex = group,
+                }
+                local ok, info = pcall(C_SpecializationInfo.GetTalentInfo, query)
+                if ok and type(info) == "table" and info.name == "Pursuit of Justice" then
+                    local rank = readableNumber(info.rank) or 0
+                    if rank > best then
+                        best = rank
+                    end
+                end
+            end
+        end
+    end
+    return best
+end
+
+-- The active class talent config lists the trees the player is using.
+-- TraitConfigType.CamelotCombat is Forever's class talent config.
+local function pursuitRankFromActiveConfig()
+    if not (C_ClassTalents and type(C_ClassTalents.GetActiveConfigID) == "function"
+        and C_Traits and type(C_Traits.GetConfigInfo) == "function") then
+        return 0
+    end
+    local okConfig, configId = pcall(C_ClassTalents.GetActiveConfigID)
+    configId = okConfig and readableNumber(configId) or nil
+    if not configId then
+        return 0
+    end
+    local okInfo, info = pcall(C_Traits.GetConfigInfo, configId)
+    if not okInfo or type(info) ~= "table" or type(info.treeIDs) ~= "table" then
+        return 0
+    end
+    local best = 0
+    for i = 1, #info.treeIDs do
+        local rank = pursuitRankOnTree(info.treeIDs[i], configId)
+        if rank > best then
+            best = rank
+        end
+    end
+    return best
+end
+
+local function pursuitRank()
+    local best = pursuitRankFromActiveConfig()
+    if best > 0 then
+        return best
+    end
+    if C_ClassTalents and type(C_ClassTalents.GetTraitTreeForSpec) == "function"
+        and C_SpecializationInfo and type(C_SpecializationInfo.GetSpecializationInfo) == "function" then
+        local classId = playerClassId()
+        local specCount = 3
+        if classId and type(C_SpecializationInfo.GetNumSpecializationsForClassID) == "function" then
+            local okCount, count = pcall(C_SpecializationInfo.GetNumSpecializationsForClassID, classId)
+            count = okCount and readableNumber(count) or nil
+            if count and count > 0 then
+                specCount = count
+            end
+        end
+        for specIndex = 1, specCount do
+            local okSpec, specId = pcall(C_SpecializationInfo.GetSpecializationInfo, specIndex)
+            specId = okSpec and readableNumber(specId) or nil
+            if specId and specId > 0 then
+                local okTree, treeId = pcall(C_ClassTalents.GetTraitTreeForSpec, specId)
+                local rank = okTree and pursuitRankOnTree(treeId) or 0
+                if rank > best then
+                    best = rank
+                end
+            end
+        end
+    end
+    if best > 0 then
+        return best
+    end
+    return pursuitRankFromTalents()
+end
+
+local function pursuitSpeed(className)
+    if className ~= "PALADIN" then
+        return nil
+    end
+    local rank = pursuitRank()
+    if rank >= 2 then
+        return JustLevelTravel.PURSUIT_RANK2_YARDS_PER_SECOND
+    end
+    if rank >= 1 then
+        return JustLevelTravel.PURSUIT_RANK1_YARDS_PER_SECOND
+    end
+    return nil
+end
+
+-- Maximum ground speed. Live GetUnitSpeed is the current pace, which is 0
+-- while the character stands still, so the score does not read it.
+function JustLevelTravel.RunSpeed()
+    local fallback = runFallback()
+    local level = playerLevel()
+    local className = playerClassFile()
+    if type(level) ~= "number" or level >= 40 then
+        local mounted = mountSpeed(ridingRank())
+        if mounted then
+            return mounted
+        end
+    end
+    -- Pursuit of Justice is a talent, so a paladin can have it past level 39.
+    -- It does not stack with a mount, and a mount is already the faster price.
+    local pursuit = pursuitSpeed(className)
+    if pursuit then
+        return pursuit
+    end
+    if type(level) == "number" and level >= 40 then
+        return fallback
+    end
+    local faster = classRunSpeed(className)
+    if faster then
+        return faster
     end
     return fallback
 end
