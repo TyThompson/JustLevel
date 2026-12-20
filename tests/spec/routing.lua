@@ -674,7 +674,7 @@ local report = JustLevelFilter.DebugReport({
     nodes = 6,
     beamCount = 8,
     playerLevel = 5,
-    speed = "Speed: 100%",
+    speed = "Max run speed: 100%",
     steps = 3,
     holds = "hub pause",
 })
@@ -699,7 +699,7 @@ check("a debug report names the slice and the route", report == table.concat({
     "Stops: 6",
     "Beam count: 8",
     "Level: 5",
-    "Speed: 100%",
+    "Max run speed: 100%",
     "Steps: 3",
     "Holds: hub pause",
 }, "\n"))
@@ -781,7 +781,7 @@ local routeDump = JustLevelFilter.RouteDebugReport({
     faction = "Horde",
     class = "WARRIOR",
     race = "Orc",
-    speed = "Speed: 100%",
+    speed = "Max run speed: 100%",
     map = "Tirisfal Glades (map 1420 at 60.0%, 50.0%)",
     continent = 0,
     world = "1700.0, 500.0",
@@ -821,7 +821,7 @@ check("a route debug dump names the player and quest log",
     string.find(routeDump, "JustLevel route debug", 1, true) == 1
     and string.find(routeDump, "Version: 1.0.65", 1, true) ~= nil
     and string.find(routeDump, "Faction: Horde", 1, true) ~= nil
-    and string.find(routeDump, "Speed: 100%", 1, true) ~= nil
+    and string.find(routeDump, "Max run speed: 100%", 1, true) ~= nil
     and string.find(routeDump, "Quest log:", 1, true) ~= nil
     and string.find(routeDump, "443 | Rot Hide Ichor | level 14", 1, true) ~= nil
     and string.find(routeDump, "Fly to Grom'gol | from Undercity | 13:20", 1, true) ~= nil

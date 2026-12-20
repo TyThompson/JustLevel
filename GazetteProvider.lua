@@ -1,4 +1,4 @@
--- Addon Gazette generated provider v1.1 / SHA256 51d78535103e92930b41b64264e43d375a2b5f3ddc7aee8fdf4d89d13c3656c3
+-- Addon Gazette generated provider v1.1 / SHA256 159ba2ee95d09741d277b555851352e2be120c7dc50080dd2d0e6f896777377b
 local profile = {
     ["title"] = "JustLevel",
     ["category"] = "quests",
@@ -11,12 +11,12 @@ local releases = {
     {
         ["changes"] = {
             {
-                ["text"] = "The player's maximum reachable ground speed is called max run speed. Options Debug and the debug dumps list it as a paper-doll percent.",
+                ["text"] = "Options Debug and the debug dumps list the player's maximum reachable ground speed as max run speed, such as Mount, Travel Form, or Cat Form with Feral Swiftness.",
                 ["type"] = "changed",
             },
         },
         ["date"] = "2026-12-20",
-        ["headline"] = "The pace is called max run speed",
+        ["headline"] = "Settings and dumps say max run speed",
         ["id"] = 1001080,
         ["version"] = "1.1.80",
     },

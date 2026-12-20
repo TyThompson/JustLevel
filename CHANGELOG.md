@@ -9,11 +9,11 @@ JustLevel uses dotted TOC versions (`major.regular.minor`) and ships CurseForge 
 
 ## [1.1.80] - 2026-12-20
 
-headline: The pace is called max run speed
+headline: Settings and dumps say max run speed
 
 ### Changed
 
-- The player's maximum reachable ground speed is called max run speed. Options Debug and the debug dumps list it as a paper-doll percent, such as `Speed: 200% Mount`.
+- Options Debug and the debug dumps list the player's maximum reachable ground speed as max run speed, such as `Max run speed: 200% Mount`, `Max run speed: 140% Travel Form`, or `Max run speed: 130% Cat Form, Feral Swiftness`.
 
 ## [1.1.79] - 2026-12-20
 
