@@ -7,6 +7,14 @@ JustLevel uses dotted TOC versions (`major.regular.minor`) and ships CurseForge 
 
 ## [Unreleased]
 
+## [1.1.85] - 2026-12-20
+
+headline: Boat and zeppelin guides board at the Forever docks
+
+### Fixed
+
+- Guide boat and zeppelin steps now point at the Forever boarding docks. The Auberdine boat to Menethil Harbor boards at Darkshore 32.3, 44.1, and the Menethil boat boards at Wetlands 4.5, 56.7. Every guide reads that shared dock table, including the other boat, ferry, and zeppelin docks that had been sitting on the nearby flight masters.
+
 ## [1.1.84] - 2026-12-20
 
 headline: Dungeon guides mark the next flight on the taxi map
