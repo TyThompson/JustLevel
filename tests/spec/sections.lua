@@ -1013,15 +1013,25 @@ check("a skill banner sits above the profession list",
     JustLevelUI.SkillBannerText({ skillBanner = "96 / 150" }) == "96 / 150"
     and JustLevelUI.SkillBannerText({ skillBanner = "Not learned" }) == "Not learned"
     and JustLevelUI.SkillBannerText({ guide = "deadmines" }) == nil
-    and JustLevelUI.GuideListTop({ skillBanner = "96 / 150" }) == -58
+    and JustLevelUI.GuideListTop({ skillBanner = "96 / 150" }) == -54
     and JustLevelUI.GuideListTop({ guide = "deadmines" }) == -32)
-check("the skill banner frame is painted above the quest list", (function()
+check("the skill bar fills by current skill against the max",
+    JustLevelUI.SkillBarRatio(96, 150) == 96 / 150
+    and JustLevelUI.SkillBarRatio(150, 150) == 1
+    and JustLevelUI.SkillBarRatio(0, 75) == 0
+    and JustLevelUI.SkillBarRatio(nil, nil) == 0
+    and JustLevelUI.SkillBarRatio(200, 150) == 1)
+check("the skill banner uses the professions window bar art", (function()
     local uiFile = io.open("JustLevelUI.lua", "r")
     local ui = uiFile:read("*a")
     uiFile:close()
     return ui:find("card.skillBanner = CreateFrame", 1, true) ~= nil
         and ui:find("card.paintSkillBanner()", 1, true) ~= nil
         and ui:find("JustLevelUI.GuideListTop(shownMeta)", 1, true) ~= nil
+        and ui:find("Profession-ProgressBar-BG", 1, true) ~= nil
+        and ui:find("Profession-ProgressBar-frame", 1, true) ~= nil
+        and ui:find("Skillbar_Fill_Flipbook_DefaultBlue", 1, true) ~= nil
+        and ui:find("JustLevelUI.SkillBarRatio(shownMeta.skillRank, shownMeta.skillMax)", 1, true) ~= nil
 end)())
 check("decor quest top leaves room for Santa above the lights", (function()
     local uiFile = io.open("JustLevelUI.lua", "r")

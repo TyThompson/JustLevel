@@ -11,6 +11,18 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "The profession and Lockpicking skill banners use the professions window rank bar art. The fill grows with current skill against the max, and the bar still reads current / max.",
+                ["type"] = "changed",
+            },
+        },
+        ["date"] = "2026-12-20",
+        ["headline"] = "Skill banners use the professions window bar",
+        ["id"] = 1001096,
+        ["version"] = "1.1.96",
+    },
+    {
+        ["changes"] = {
+            {
                 ["text"] = "Every profession guide and the Lockpicking guide show a banner at the top with the current skill and max, such as 96 / 150. A skill that is not learned says Not learned.",
                 ["type"] = "added",
             },
