@@ -1582,33 +1582,24 @@ local function appendSteps(path, list)
     end
 end
 
--- A quest item already in the bags is used first, wherever you are. A chain
--- that leads into the dungeon comes next, even when another turn-in is closer.
--- Other turn-ins follow, nearest first, then the other outdoor pickups. The
--- closest entrance follows. Quests you finish inside are that entrance: they
--- are listed after it and are not separate places to path to.
+-- A quest item already in the bags is used first, wherever you are: using it
+-- accepts that quest. Outdoor steps you can do now, including the chain that
+-- leads in, turn-ins, and dungeon quests, are nearest first. The closest
+-- entrance follows. Quests you finish inside are that entrance: they are
+-- listed after it and are not separate places to path to.
 -- skip[key] drops a step until reload, the same as the other guides.
 -- omitEntrance is set once the player is already inside.
 function JustLevelGuides.DungeonRoute(dungeon, pickups, origin, travel, skip, omitEntrance)
-    local outside, inside, activate, turnins = {}, {}, {}, {}
-    local chainHands, chainWork = {}, {}
+    local outdoor, inside, activate = {}, {}, {}
     for i = 1, #pickups do
         local step = pickups[i]
         if not JustLevelFilter.IsSkipped(step, skip) then
             if step.activateItem then
                 activate[#activate + 1] = step
-            elseif step.beforeDungeon and not step.insideDungeon then
-                if step.kind == "turnin" then
-                    chainHands[#chainHands + 1] = step
-                else
-                    chainWork[#chainWork + 1] = step
-                end
-            elseif step.kind == "turnin" and not step.insideDungeon then
-                turnins[#turnins + 1] = step
             elseif step.insideDungeon then
                 inside[#inside + 1] = step
             else
-                outside[#outside + 1] = step
+                outdoor[#outdoor + 1] = step
             end
         end
     end
@@ -1622,16 +1613,10 @@ function JustLevelGuides.DungeonRoute(dungeon, pickups, origin, travel, skip, om
     -- Outside, inside work is the entrance. Once you are in, the pins are the work.
     if omitEntrance then
         local from = appendNearest(inside, origin)
-        from = appendNearest(chainHands, from)
-        from = appendNearest(chainWork, from)
-        from = appendNearest(turnins, from)
-        appendNearest(outside, from)
+        appendNearest(outdoor, from)
         return path
     end
-    local from = appendNearest(chainHands, origin)
-    from = appendNearest(chainWork, from)
-    from = appendNearest(turnins, from)
-    from = appendNearest(outside, from)
+    local from = appendNearest(outdoor, origin)
     local entrance = JustLevelGuides.ClosestEntrance(dungeon, from, travel)
     if entrance then
         local step = JustLevelGuides.EntranceStep(dungeon, entrance)
@@ -1983,9 +1968,12 @@ end
 -- Remaining steps for one class chain.
 -- done[questId] is turned in. logged[questId] is in the log.
 -- ready[questId] is in the log and complete.
--- Reputation guides pick up and finish every open quest before the turn-ins,
--- and they hold repeatable turn-ins until the unique quests that are open now
--- are done.
+-- Reputation guides hold repeatable turn-ins until the unique quests that are
+-- open now are done. A step you can do now — a pickup, the objective of a
+-- quest already in the log, or a ready turn-in — comes before a step that
+-- still waits on an earlier one. When the player spot is known, those current
+-- steps are nearest first. Without a spot, the card keeps pickups, then
+-- objectives, then turn-ins.
 function JustLevelGuides.ClassChain(id, player, done, logged, ready)
     id = JustLevelGuides.Canonical(id)
     local guide = JustLevelGuides.ById(id)
@@ -2018,21 +2006,107 @@ function JustLevelGuides.ClassChain(id, player, done, logged, ready)
         end
         return steps
     end
+    local origin = placeOrigin(player)
+    local function guideYards(from, to)
+        if JustLevelTravel and type(JustLevelTravel.RankYards) == "function" then
+            return JustLevelTravel.RankYards(from, to)
+        end
+        if not from or not to or not from.map or not to.map or not from.x or not to.x then
+            return 2400
+        end
+        if from.map ~= to.map then
+            return 100000
+        end
+        local dx = from.x - to.x
+        local dy = (from.y or 0) - (to.y or 0)
+        return math.sqrt(dx * dx + dy * dy) * 10000
+    end
+    local function nearest(list, from)
+        if origin and #list > 1 then
+            return JustLevelFilter.NearestPath(list, from or origin, guideYards, #list)
+        end
+        return list
+    end
+    -- The Commission has to be worn before Scourgestones drop, so it stays
+    -- ahead of the other Argent Dawn steps you can do now.
+    local function takeCommission(list)
+        local lead, rest = {}, {}
+        if guide.id ~= "argent-dawn" then
+            return lead, list
+        end
+        for s = 1, #list do
+            local questId = list[s].questId
+            if questId == 5401 or questId == 5405 or questId == 5503 then
+                lead[#lead + 1] = list[s]
+            else
+                rest[#rest + 1] = list[s]
+            end
+        end
+        return lead, rest
+    end
     local buckets = { pickup = {}, work = {}, turnin = {} }
+    local now, later = {}, { pickup = {}, work = {}, turnin = {} }
     for i = 1, #open do
         local quest = open[i]
         if not (quest.repeatable and uniqueOpen) then
             local chunk = {}
             appendQuestSteps(chunk, guide, quest, player, logged, ready)
+            local ids = chainIds(quest)
+            local inLog = flagged(logged, ids)
+            local isReady = flagged(ready, ids)
+            local hasWork = false
             for s = 1, #chunk do
-                local phase = stepPhase(chunk[s].kind)
-                local bucket = buckets[phase]
-                bucket[#bucket + 1] = chunk[s]
+                if stepPhase(chunk[s].kind) == "work" then
+                    hasWork = true
+                end
+            end
+            for s = 1, #chunk do
+                local step = chunk[s]
+                local phase = stepPhase(step.kind)
+                buckets[phase][#buckets[phase] + 1] = step
+                local current = false
+                if not inLog then
+                    current = phase == "pickup"
+                elseif isReady or not hasWork then
+                    current = phase == "turnin"
+                else
+                    current = phase == "work"
+                end
+                if current then
+                    now[#now + 1] = step
+                else
+                    later[phase][#later[phase] + 1] = step
+                end
             end
         end
     end
+    if origin then
+        local lead, rest = takeCommission(now)
+        rest = nearest(rest, origin)
+        for s = 1, #lead do
+            steps[#steps + 1] = lead[s]
+        end
+        for s = 1, #rest do
+            steps[#steps + 1] = rest[s]
+        end
+        local from = steps[#steps] or origin
+        for _, phase in ipairs({ "pickup", "work", "turnin" }) do
+            local bucket = nearest(later[phase], from)
+            for s = 1, #bucket do
+                steps[#steps + 1] = bucket[s]
+            end
+            from = steps[#steps] or from
+        end
+        return steps
+    end
     for _, phase in ipairs({ "pickup", "work", "turnin" }) do
-        local bucket = buckets[phase]
+        local lead, bucket = takeCommission(buckets[phase])
+        if phase ~= "pickup" then
+            lead, bucket = {}, buckets[phase]
+        end
+        for s = 1, #lead do
+            steps[#steps + 1] = lead[s]
+        end
         for s = 1, #bucket do
             steps[#steps + 1] = bucket[s]
         end

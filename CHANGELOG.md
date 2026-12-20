@@ -7,6 +7,15 @@ JustLevel uses dotted TOC versions (`major.regular.minor`) and ships CurseForge 
 
 ## [Unreleased]
 
+## [1.1.91] - 2026-12-20
+
+headline: Dungeon guides take the nearest outdoor step
+
+### Fixed
+
+- A dungeon guide lists outdoor steps you can do now by travel distance. A nearby dungeon quest is taken before a farther lead-in turn-in, so the Uldaman card collects Solution to Doom while you are beside the chest instead of sending you to hand in Murdaloc first. A held quest item is still used first, and the entrance still follows the outdoor steps.
+- Reputation guides list the steps you can do now by travel distance. A ready turn-in beside you comes before a farther pickup, and a nearby pickup comes before a farther one. A step that still waits on an earlier one follows. The Argent Dawn Commission stays first.
+
 ## [1.1.90] - 2026-12-20
 
 headline: Reputation guides set Show as Experience Bar

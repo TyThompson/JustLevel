@@ -1,7 +1,7 @@
--- Hydraxian Waterlords. Pick up both opening quests, finish the Silithus kills
--- and the Eastern Plaguelands bracers, then turn those in. The early turn-ins
--- pay no Waterlords standing. Dust Stormers and Desert Rumblers stop paying
--- one point short of Honored, so keep those kills going before the trip back.
+-- Hydraxian Waterlords. Steps you can do now are nearest first. A turn-in waits
+-- until that quest is ready. The early turn-ins pay no Waterlords standing.
+-- Dust Stormers and Desert Rumblers stop paying one point short of Honored,
+-- so keep those kills going before the trip back.
 -- Agent of Hydraxis waits on Honored. A Hero's Reward is the turn-in that
 -- pays Waterlords standing.
 

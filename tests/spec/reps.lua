@@ -72,6 +72,16 @@ check("Reputations follows Attunements and comes before class sections",
 local timber = JustLevelGuides.ClassChain("timbermaw-hold", alliancePlayer, {}, {}, {})
 check("timbermaw starts by picking up Timbermaw Ally",
     timber[1] and timber[1].kind == "pickup" and timber[1].questId == 8460)
+local timberNear = JustLevelGuides.ClassChain("timbermaw-hold", {
+    faction = "Alliance", map = 1448, x = 0.620, y = 0.080,
+}, {}, {}, {})
+check("timbermaw picks up the nearer ritual totem before the farther ally",
+    timberNear[1] and timberNear[1].questId == 8470 and timberNear[1].kind == "pickup")
+local horseHere = JustLevelGuides.ClassChain("brotherhood-of-the-horse", {
+    faction = "Alliance", class = "WARRIOR", map = 2548, x = 0.549, y = 0.730,
+}, {}, { [94613] = true }, { [94613] = true })
+check("brotherhood turns in the ready quest beside you before a farther pickup",
+    horseHere[1] and horseHere[1].questId == 94613 and horseHere[1].kind == "turnin")
 check("timbermaw holds feather turn-ins while unique quests are open",
     findStep(timber, 8466, "pickup") == nil and findStep(timber, 8466, "item") == nil)
 

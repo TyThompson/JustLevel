@@ -1,4 +1,4 @@
--- The chain that leads in is finished outside. Then pick up this dungeon's quests and go to the entrance.
+-- Outdoor steps, including the chain that leads in, are nearest first. Then go to the entrance.
 JustLevelGuides.DefineDungeon({
     id = "brs",
     name = "Blackrock Spire",

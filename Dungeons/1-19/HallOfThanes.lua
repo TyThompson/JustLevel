@@ -1,4 +1,4 @@
--- The chain that leads in, including the Underground Map, is finished outside. The entrance comes after that.
+-- Outdoor steps, including the Underground Map, are nearest first. The entrance comes after that.
 JustLevelGuides.DefineDungeon({
     id = "hall-of-thanes",
     name = "The Hall of Thanes",

@@ -1,6 +1,5 @@
--- Brotherhood of the Horse. Alliance only. Pick up the open Farholde quests,
--- finish them, then turn them in. Twilight's Shroud and Krol'dok come after
--- the keep chains that unlock them.
+-- Brotherhood of the Horse. Alliance only. Steps you can do now are nearest
+-- first. Twilight's Shroud and Krol'dok come after the keep chains that unlock them.
 
 local pin = JustLevelReps.Pin
 local step = JustLevelReps.Step

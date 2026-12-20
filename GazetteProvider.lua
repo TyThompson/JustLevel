@@ -1,4 +1,4 @@
--- Addon Gazette generated provider v1.1 / SHA256 451bdbddab0baff6d0f6bf24daa28dd2401dfd65a4860e00539a20a3d7a5a217
+-- Addon Gazette generated provider v1.1 / SHA256 21d46c359113a6772d4c2ed9f60addf975e945fa990c820a3724a962c66ced0d
 local profile = {
     ["title"] = "JustLevel",
     ["category"] = "quests",
@@ -8,6 +8,22 @@ local profile = {
     ["locale"] = "enUS",
 }
 local releases = {
+    {
+        ["changes"] = {
+            {
+                ["text"] = "A dungeon guide lists outdoor steps you can do now by travel distance. A nearby dungeon quest is taken before a farther lead-in turn-in, so the Uldaman card collects Solution to Doom while you are beside the chest instead of sending you to hand in Murdaloc first. A held quest item is still used first, and the entrance still follows the outdoor steps.",
+                ["type"] = "fixed",
+            },
+            {
+                ["text"] = "Reputation guides list the steps you can do now by travel distance. A ready turn-in beside you comes before a farther pickup, and a nearby pickup comes before a farther one. A step that still waits on an earlier one follows. The Argent Dawn Commission stays first.",
+                ["type"] = "fixed",
+            },
+        },
+        ["date"] = "2026-12-20",
+        ["headline"] = "Dungeon guides take the nearest outdoor step",
+        ["id"] = 1001091,
+        ["version"] = "1.1.91",
+    },
     {
         ["changes"] = {
             {
