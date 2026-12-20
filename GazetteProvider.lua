@@ -1,4 +1,4 @@
--- Addon Gazette generated provider v1.1 / SHA256 f66fc490aab1d5980de32f28f604b0899076fe79b491c0ab58c477e93682c63e
+-- Addon Gazette generated provider v1.1 / SHA256 5da0ed43b63b81793e05d956e531592299fb52c8b3f53da961e45d134b923dc7
 local profile = {
     ["title"] = "JustLevel",
     ["category"] = "quests",
@@ -8,6 +8,18 @@ local profile = {
     ["locale"] = "enUS",
 }
 local releases = {
+    {
+        ["changes"] = {
+            {
+                ["text"] = "The addon list groups JustLevel under Quests. Locale headers match Questie's Quests translations, so a French client shows Quêtes with the same group.",
+                ["type"] = "changed",
+            },
+        },
+        ["date"] = "2026-12-19",
+        ["headline"] = "JustLevel lists under Quests",
+        ["id"] = 1001073,
+        ["version"] = "1.1.73",
+    },
     {
         ["changes"] = {
             {

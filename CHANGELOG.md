@@ -7,6 +7,14 @@ JustLevel uses dotted TOC versions (`major.regular.minor`) and ships CurseForge 
 
 ## [Unreleased]
 
+## [1.1.73] - 2026-12-19
+
+headline: JustLevel lists under Quests
+
+### Changed
+
+- The addon list groups JustLevel under Quests. Locale headers match Questie's Quests translations, so a French client shows Quêtes with the same group.
+
 ## [1.1.72] - 2026-12-19
 
 headline: Walk prices use the fastest speed the character can reach
@@ -190,7 +198,8 @@ headline: Patch notes in Addon Gazette
 
 - Silithid Mound Egg Hunt rows no longer leave the Targets pane empty when Digging Claw is the only usable item.
 
-[unreleased]: https://github.com/TyThompson/JustLevel/compare/1-1-72-release...HEAD
+[unreleased]: https://github.com/TyThompson/JustLevel/compare/1-1-73-release...HEAD
+[1.1.73]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-73-release
 [1.1.72]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-72-release
 [1.1.71]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-71-release
 [1.1.70]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-70-release

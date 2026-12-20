@@ -3,8 +3,19 @@
 # uploads every Interface value as a supported CurseForge / Wago game version.
 ## Title: JustLevel
 ## Notes: Leveling path for WoW Forever. Dynamic XP per hour, a guide per dungeon, class quests, toys and 14-slot bag chains, instance keys, attunement keys, and a guide per profession.
+## Category: Quests
+## Category-deDE: Quests
+## Category-esES: Misiones
+## Category-esMX: Misiones
+## Category-frFR: Quêtes
+## Category-itIT: Missioni
+## Category-koKR: 퀘스트
+## Category-ptBR: Missões
+## Category-ruRU: Задания
+## Category-zhCN: 任务
+## Category-zhTW: 任務
 ## Author: Ty
-## Version: 1.1.72
+## Version: 1.1.73
 # Last commit time (POSIX seconds). The packager fills this in; settings shows the date.
 ## X-JustLevel-Updated: @project-timestamp@
 ## IconTexture: Interface\AddOns\JustLevel\JustLevel
