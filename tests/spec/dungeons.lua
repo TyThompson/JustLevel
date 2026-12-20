@@ -51,7 +51,8 @@ check("a normal dungeon quest is not attune", not JustLevelGuides.IsAttuneQuest(
 check("onyxia quests share the onyxia attune id", JustLevelGuides.AttuneIdForQuest(4182) == "onyxia")
 check("molten core quests use the moltencore id", JustLevelGuides.AttuneIdForQuest(7848) == "moltencore")
 local attuneChoices = JustLevelGuides.AttuneChoices()
-check("attune choices are Onyxia and Molten Core", #attuneChoices == 2 and attuneChoices[1].id == "onyxia" and attuneChoices[2].id == "moltencore")
+check("naxxramas quests use the naxxramas id", JustLevelGuides.AttuneIdForQuest(9121) == "naxxramas" and JustLevelGuides.AttuneIdForQuest(9123) == "naxxramas")
+check("attune choices are Onyxia, Molten Core, and Naxxramas", #attuneChoices == 3 and attuneChoices[1].id == "onyxia" and attuneChoices[2].id == "moltencore" and attuneChoices[3].id == "naxxramas")
 end
 
 check("a dungeon enters its decade", JustLevelGuides.LevelBracket(1) == "1-19" and JustLevelGuides.LevelBracket(19) == "1-19" and JustLevelGuides.LevelBracket(20) == "20-29")

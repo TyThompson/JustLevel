@@ -7,6 +7,15 @@ JustLevel uses dotted TOC versions (`major.regular.minor`) and ships CurseForge 
 
 ## [Unreleased]
 
+## [1.1.89] - 2026-12-20
+
+headline: Argent Dawn reputation and Naxxramas attunement
+
+### Added
+
+- Reputations now includes Argent Dawn. Take the Commission, finish the unique Plaguelands quests, then hand in Scourgestones, cauldron samples, and Healthy Dragon Scales. Those repeatable turn-ins wait until the unique quests that are open now are done.
+- Attunements now includes Naxxramas. The Dread Citadel - Naxxramas attunes at Honored, Revered, or Exalted with the Argent Dawn. Forever's Honored text asks for 5 Arcane Crystals, 2 Nexus Crystals, 1 Righteous Orb, and 60 gold.
+
 ## [1.1.88] - 2026-12-20
 
 headline: Hydraxian Waterlords reputation guide

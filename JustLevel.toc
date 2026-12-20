@@ -15,7 +15,7 @@
 ## Category-zhCN: 任务
 ## Category-zhTW: 任務
 ## Author: Ty
-## Version: 1.1.88
+## Version: 1.1.89
 # Last commit time (POSIX seconds). The packager fills this in; settings shows the date.
 ## X-JustLevel-Updated: @project-timestamp@
 ## IconTexture: Interface\AddOns\JustLevel\JustLevel
@@ -79,6 +79,7 @@ Dungeons/50-60/Stratholme.lua
 JustLevelAttune.lua
 Attunements/Onyxia.lua
 Attunements/MoltenCore.lua
+Attunements/Naxxramas.lua
 Extra/Eluvitor.lua
 JustLevelKeys.lua
 Keys/WorkshopKey.lua
@@ -97,6 +98,7 @@ Reputations/MagramClan.lua
 Reputations/GelkisClan.lua
 Reputations/NightclawDruids.lua
 Reputations/HydraxianWaterlords.lua
+Reputations/ArgentDawn.lua
 JustLevelPath.lua
 JustLevelArrow.lua
 JustLevelFlights.lua

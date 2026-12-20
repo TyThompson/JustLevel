@@ -154,7 +154,7 @@ local COMMANDS = {
         name = "/jl attune",
         rest = "attune",
         tip = "Select every attunement chain on the dynamic route, or clear them.",
-        keywords = { "attunement", "onyxia", "molten" },
+        keywords = { "attunement", "onyxia", "molten", "naxxramas" },
     },
     {
         name = "/jl path",

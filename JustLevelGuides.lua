@@ -1171,6 +1171,7 @@ end
 local ATTUNE_CHOICES = {
     { id = "onyxia", name = "Onyxia" },
     { id = "moltencore", name = "Molten Core" },
+    { id = "naxxramas", name = "Naxxramas" },
 }
 
 function JustLevelGuides.AttuneChoices()
@@ -1199,13 +1200,16 @@ local function attuneChainKey(guideId)
     if guideId == "moltencore" then
         return "moltencore"
     end
+    if guideId == "naxxramas" then
+        return "naxxramas"
+    end
     return nil
 end
 
 local attuneQuestCache
 local attuneQuestCount = -1
 
--- questId -> attune chain id (onyxia, moltencore).
+-- questId -> attune chain id (onyxia, moltencore, naxxramas).
 local function attuneQuestMap()
     local guides = JustLevelGuides.LIST or {}
     if attuneQuestCache and attuneQuestCount == #guides then

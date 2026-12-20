@@ -1,4 +1,4 @@
--- Addon Gazette generated provider v1.1 / SHA256 0e576246c3ac80c271d7ebf742edc931e37fb037d92ad46556864ecd6d9a11bf
+-- Addon Gazette generated provider v1.1 / SHA256 04592e4642b932288433161839ee76ab9f3f699e74070304f1e918d62135b93b
 local profile = {
     ["title"] = "JustLevel",
     ["category"] = "quests",
@@ -8,6 +8,22 @@ local profile = {
     ["locale"] = "enUS",
 }
 local releases = {
+    {
+        ["changes"] = {
+            {
+                ["text"] = "Reputations now includes Argent Dawn. Take the Commission, finish the unique Plaguelands quests, then hand in Scourgestones, cauldron samples, and Healthy Dragon Scales. Those repeatable turn-ins wait until the unique quests that are open now are done.",
+                ["type"] = "added",
+            },
+            {
+                ["text"] = "Attunements now includes Naxxramas. The Dread Citadel - Naxxramas attunes at Honored, Revered, or Exalted with the Argent Dawn. Forever's Honored text asks for 5 Arcane Crystals, 2 Nexus Crystals, 1 Righteous Orb, and 60 gold.",
+                ["type"] = "added",
+            },
+        },
+        ["date"] = "2026-12-20",
+        ["headline"] = "Argent Dawn reputation and Naxxramas attunement",
+        ["id"] = 1001089,
+        ["version"] = "1.1.89",
+    },
     {
         ["changes"] = {
             {
