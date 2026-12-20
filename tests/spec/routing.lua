@@ -1548,4 +1548,13 @@ do
         and mainText:find("JustLevelFilter.traceLive", 1, true) ~= nil)
     check("options offer a Trace session checkbox",
         optionsText:find('placeCheck(timingHint, "Trace session", "trace"', 1, true) ~= nil)
+    check("options Debug shows the speed line with timing off",
+        optionsText:find('sectionUnder(fadeHint, "Debug")', 1, true) ~= nil
+        and optionsText:find("JustLevelUI.OptionsSpeedLine()", 1, true) ~= nil
+        and optionsText:find('placeCheck(speedText, "Recalculation timing", "debug"', 1, true) ~= nil
+        and optionsText:find("JustLevelUI.syncSpeed()", 1, true) ~= nil
+        and not optionsText:find("db.debug and JustLevelUI.OptionsSpeedLine", 1, true))
+    check("settings Debug speed matches the dump speed line",
+        JustLevelUI.OptionsSpeedLine() == JustLevelFilter.DebugSpeedLine()
+        and JustLevelUI.OptionsSpeedLine() == JustLevelTravel.SpeedLine())
 end

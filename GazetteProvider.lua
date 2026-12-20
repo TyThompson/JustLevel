@@ -11,6 +11,18 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "Options Debug shows the player's maximum reachable speed even when Recalculation timing is off. The line matches the debug dumps, such as Mount, Travel Form, or Cat Form with Feral Swiftness.",
+                ["type"] = "added",
+            },
+        },
+        ["date"] = "2026-12-20",
+        ["headline"] = "Settings Debug shows max walk speed",
+        ["id"] = 1001079,
+        ["version"] = "1.1.79",
+    },
+    {
+        ["changes"] = {
+            {
                 ["text"] = "Without Questie, a mob tooltip puts the drop chance on Blizzard's existing quest item line and keeps the check mark, complete color, and grey fade. The quest title and item progress are not repeated.",
                 ["type"] = "fixed",
             },

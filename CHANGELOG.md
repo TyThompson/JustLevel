@@ -7,6 +7,14 @@ JustLevel uses dotted TOC versions (`major.regular.minor`) and ships CurseForge 
 
 ## [Unreleased]
 
+## [1.1.79] - 2026-12-20
+
+headline: Settings Debug shows max walk speed
+
+### Added
+
+- Options → Debug lists the player's maximum reachable ground speed even when Recalculation timing is off. The line is the same one the debug dumps use, such as `Speed: 200% Mount`, `Speed: 140% Travel Form`, or `Speed: 130% Cat Form, Feral Swiftness`.
+
 ## [1.1.78] - 2026-12-20
 
 headline: Mob tooltips put the drop chance on Blizzard's line
