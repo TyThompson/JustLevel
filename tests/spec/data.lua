@@ -1707,6 +1707,227 @@ function checkScarletChain()
 end
 checkScarletChain()
 
+function checkUldamanReagentChain()
+    local previousLib = ns.LibQuestieDB
+    local previousQuestie = Questie
+    local previousLoader = QuestieLoader
+    local previousLog = C_QuestLog
+    local previousLevel = UnitLevel
+    local previousFaction = UnitFactionGroup
+    local previousRace = UnitRace
+    local previousEntries = GetNumQuestLogEntries
+    local previousTitle = GetQuestLogTitle
+    local rows = {
+        [2500] = {
+            name = "Badlands Reagent Run",
+            level = 39,
+            requiredLevel = 36,
+            zone = 38,
+            races = 77,
+            startedBy = { { 1470 } },
+            finishedBy = { { 1470 } },
+        },
+        [17] = {
+            name = "Uldaman Reagent Run",
+            level = 42,
+            requiredLevel = 38,
+            zone = 1517,
+            races = 77,
+            preQuestSingle = { 2500 },
+            startedBy = { { 1470 } },
+            finishedBy = { { 1470 } },
+        },
+        [2258] = {
+            name = "Badlands Reagent Run",
+            level = 39,
+            requiredLevel = 36,
+            zone = 3,
+            races = 178,
+            nextQuestInChain = 2202,
+            startedBy = { { 6868 } },
+            finishedBy = { { 6868 } },
+        },
+        [2202] = {
+            name = "Uldaman Reagent Run",
+            level = 42,
+            requiredLevel = 36,
+            zone = 1517,
+            races = 178,
+            preQuestSingle = { 2258 },
+            startedBy = { { 6868 } },
+            finishedBy = { { 6868 } },
+        },
+    }
+    local function field(id, key)
+        local row = rows[id]
+        return row and row[key]
+    end
+    ns.LibQuestieDB = {
+        Support = {
+            Get = function(name)
+                if name ~= "ZoneDB" then
+                    return nil
+                end
+                return {
+                    private = {
+                        areaIdToUiMapId = "return { [38] = 1432, [3] = 1418, [1517] = 1418, [1337] = 1418 }",
+                        areaIdToUiMapIdOverride = "return {}",
+                        subZoneToParentZone = "return {}",
+                        subZoneToParentZoneOverride = "return {}",
+                    },
+                }
+            end,
+        },
+        Quest = {
+            GetAllIds = function()
+                return { 2500, 17, 2258, 2202 }
+            end,
+            name = function(id) return field(id, "name") end,
+            questLevel = function(id) return field(id, "level") end,
+            requiredLevel = function(id) return field(id, "requiredLevel") end,
+            zoneOrSort = function(id) return field(id, "zone") or 0 end,
+            requiredRaces = function(id) return field(id, "races") end,
+            nextQuestInChain = function(id) return field(id, "nextQuestInChain") end,
+            preQuestSingle = function(id) return field(id, "preQuestSingle") end,
+            startedBy = function(id) return field(id, "startedBy") end,
+            finishedBy = function(id) return field(id, "finishedBy") end,
+        },
+        Npc = {
+            name = function(id)
+                if id == 1470 then
+                    return "Ghak Healtouch"
+                end
+                if id == 6868 then
+                    return "Jarkal Mossmeld"
+                end
+                return "Someone"
+            end,
+            spawns = function(id)
+                if id == 1470 then
+                    return { [38] = { { 37.1, 49.4 } } }
+                end
+                if id == 6868 then
+                    return { [3] = { { 2.4, 46.1 } } }
+                end
+                return nil
+            end,
+        },
+    }
+    QuestieLoader = {
+        ImportModule = function(_, name)
+            if name ~= "ZoneDB" then
+                return nil
+            end
+            return {
+                IsDungeonZone = function(areaId)
+                    return areaId == 1517 or areaId == 1337
+                end,
+                GetUiMapIdByAreaId = function(_, id)
+                    local maps = { [1517] = 1418, [1337] = 1418, [38] = 1432, [3] = 1418 }
+                    return maps[id]
+                end,
+            }
+        end,
+    }
+    Questie = nil
+    JustLevelData.uiMapMemo = nil
+    JustLevelData.spawnPlaceMemo = nil
+    JustLevelData.spawnLocalMemo = nil
+    local done = {}
+    local logged = {}
+    C_QuestLog = {
+        GetNumQuestLogEntries = function()
+            local n = 0
+            for _ in pairs(logged) do
+                n = n + 1
+            end
+            return n
+        end,
+        GetInfo = function(index)
+            local seen = 0
+            for questId in pairs(logged) do
+                seen = seen + 1
+                if seen == index then
+                    return {
+                        questID = questId,
+                        title = field(questId, "name"),
+                        level = field(questId, "level"),
+                        isHeader = false,
+                    }
+                end
+            end
+        end,
+        IsQuestFlaggedCompleted = function(id)
+            return done[id] and true or false
+        end,
+    }
+    local function build(level, faction)
+        UnitLevel = function()
+            return level
+        end
+        UnitFactionGroup = function()
+            return faction or "Alliance"
+        end
+        UnitRace = function()
+            if faction == "Horde" then
+                return "Orc", "Orc"
+            end
+            return "Dwarf", "Dwarf"
+        end
+        JustLevelGuides.ForgetQuestCache()
+        JustLevelData.Invalidate()
+        local steps
+        for _ = 1, 8 do
+            local built, meta = JustLevelData.Build({
+                guide = "uldaman",
+                levelsBelow = 4,
+                levelsAbove = 2,
+            })
+            steps = built
+            if not (meta and meta.routing) then
+                break
+            end
+        end
+        return steps or {}
+    end
+    local open = build(45, "Alliance")
+    check("uldaman offers Badlands Reagent Run before its follow-up",
+        findStep(open, 2500, "pickup") ~= nil)
+    check("uldaman does not offer Uldaman Reagent Run before Badlands Reagent Run is turned in",
+        findStep(open, 17) == nil)
+    local horde = build(45, "Horde")
+    check("uldaman offers the Horde Badlands Reagent Run on the same chain",
+        findStep(horde, 2258, "pickup") ~= nil)
+    check("uldaman does not offer the Horde Uldaman Reagent Run first",
+        findStep(horde, 2202) == nil)
+    done[2500] = true
+    local follow = build(45, "Alliance")
+    check("uldaman offers Uldaman Reagent Run once Badlands Reagent Run is turned in",
+        findStep(follow, 17, "pickup") ~= nil)
+    check("a finished Badlands Reagent Run leaves the uldaman guide",
+        findStep(follow, 2500) == nil)
+    done[2500] = nil
+    logged[17] = true
+    local held = build(45, "Alliance")
+    check("uldaman keeps Uldaman Reagent Run when it is already in the log",
+        findStep(held, 17) ~= nil)
+    ns.LibQuestieDB = previousLib
+    Questie = previousQuestie
+    QuestieLoader = previousLoader
+    C_QuestLog = previousLog
+    UnitLevel = previousLevel
+    UnitFactionGroup = previousFaction
+    UnitRace = previousRace
+    GetNumQuestLogEntries = previousEntries
+    GetQuestLogTitle = previousTitle
+    JustLevelGuides.ForgetQuestCache()
+    JustLevelData.uiMapMemo = nil
+    JustLevelData.spawnPlaceMemo = nil
+    JustLevelData.spawnLocalMemo = nil
+    JustLevelData.Invalidate()
+end
+checkUldamanReagentChain()
+
 function checkScarletCathedralKill()
     local previousLib = ns.LibQuestieDB
     local previousLog = C_QuestLog

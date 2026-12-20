@@ -7,6 +7,14 @@ JustLevel uses dotted TOC versions (`major.regular.minor`) and ships CurseForge 
 
 ## [Unreleased]
 
+## [1.1.92] - 2026-12-20
+
+headline: Uldaman starts with Badlands Reagent Run
+
+### Fixed
+
+- The Uldaman guide picks up Badlands Reagent Run while that quest is still open, including after it has fallen out of the level window. Uldaman Reagent Run waits until Badlands Reagent Run is turned in, unless it is already in the log. Outdoor steps you can do now stay nearest first.
+
 ## [1.1.91] - 2026-12-20
 
 headline: Dungeon guides take the nearest outdoor step

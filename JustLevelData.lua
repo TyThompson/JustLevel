@@ -4915,13 +4915,31 @@ function JustLevelData.dungeonGuide.pickups(dungeon, settings, origin, playerLev
     end
     -- Chain steps finished in the world belong to this guide even when their
     -- zone is not the instance. A quest the database does not know stays out.
+    -- Lead-in quests can sit below the instance band: Badlands Reagent Run is
+    -- level 39, and Uldaman opens at 41. Once that quest leaves the level
+    -- window, the dungeon band would drop it and the later reagent run would
+    -- stay locked. Keep the chain while the required level is met and the
+    -- quest is not above this dungeon's band.
     local preludes = dungeon.outsideQuests or {}
     for i = 1, #preludes do
         local questId = preludes[i]
         local name = call(dbQuest().name, questId)
+        local preludeLevel = questLevelOf(questId)
+        local preludeOk = passesLevel(questId, preludeLevel, playerLevel, settings, true, dungeon)
+        if not preludeOk then
+            local req = call(dbQuest().requiredLevel, questId) or 0
+            local cap = call(dbQuest().requiredMaxLevel, questId) or 0
+            local bandMax = tonumber(dungeon.maxLevel) or 60
+            if preludeLevel <= 0 then
+                preludeLevel = tonumber(req) or 0
+            end
+            preludeOk = (type(req) ~= "number" or req <= 0 or req <= playerLevel)
+                and not (type(cap) == "number" and cap > 0 and playerLevel > cap)
+                and preludeLevel > 0 and preludeLevel <= bandMax
+        end
         if type(name) == "string" and name ~= "" and not JustLevelFilter.IsClothDonation(name)
             and not inLog[questId] and not isCompleted(questId)
-            and passesLevel(questId, questLevelOf(questId), playerLevel, settings, true, dungeon)
+            and preludeOk
             and JustLevelFilter.QuestAcceptable(acceptFacts(questId), ctx) then
             addPick(questId)
         end
