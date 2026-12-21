@@ -11,6 +11,22 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "While the Lockpicking guide is open, lockboxes show as minimap dots colored by this rogue's skill: red when the lock is too high, orange for a 100% skill-up, then yellow, green, and grey as the lock falls behind. Pins come from QuestieDB, so the dots show with QuestieDB alone. Closing the guide clears the dots.",
+                ["type"] = "added",
+            },
+            {
+                ["text"] = "Lockpicking no longer asks Questie to track those lockboxes. The old yellow map icons needed Questie; the minimap dots replace that tracking.",
+                ["type"] = "changed",
+            },
+        },
+        ["date"] = "2026-12-20",
+        ["headline"] = "Lockpicking draws skill-colored minimap dots",
+        ["id"] = 1001104,
+        ["version"] = "1.1.104",
+    },
+    {
+        ["changes"] = {
+            {
                 ["text"] = "The Zoram Strand Lockpicking step now reads: Waterlogged Footlockers on the strand. Shore chests open at 70–80, deeper ones at 110. Mobs here average 18–22. Stay until 150.",
                 ["type"] = "changed",
             },
