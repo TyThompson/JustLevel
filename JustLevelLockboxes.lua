@@ -223,18 +223,24 @@ end
 local function playerKey()
     if UnitGUID then
         local ok, guid = pcall(UnitGUID, "player")
-        if ok and type(guid) == "string" and guid ~= "" then
+        guid = ok and plainString(guid) or nil
+        if guid then
             return guid
         end
     end
     if not UnitName then
         return nil
     end
-    local name = UnitName("player")
-    if type(name) ~= "string" or name == "" then
+    local okName, rawName = pcall(UnitName, "player")
+    local name = okName and plainString(rawName) or nil
+    if not name then
         return nil
     end
-    local realm = (GetRealmName and GetRealmName()) or ""
+    local realm = ""
+    if GetRealmName then
+        local okRealm, rawRealm = pcall(GetRealmName)
+        realm = okRealm and plainString(rawRealm) or ""
+    end
     return name .. "-" .. realm
 end
 
@@ -1489,10 +1495,12 @@ function JustLevel.NoteLockboxLoot(info)
         required = required or plainNumber(lastLockRequired)
     end
     if not name or not id or not required then
-        local tipName, tipId, tipRequired = tooltipLock()
-        name = name or tipName
-        id = id or tipId
-        required = required or tipRequired
+        local tipOk, tipName, tipId, tipRequired = pcall(tooltipLock)
+        if tipOk then
+            name = name or tipName
+            id = id or tipId
+            required = required or tipRequired
+        end
     end
     if not id then
         id = idForRequired(required, name)

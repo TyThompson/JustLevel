@@ -9,21 +9,25 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [1.1.110] - 2026-12-20
+
+headline: Lockbox markers use each chest's lock and hide after loot
+
+### Fixed
+
+- Lockbox markers use this rogue's current Lockpicking skill and that chest's lock. A shore Waterlogged Footlocker opens at 70. The deeper chest opens at 110. The skill cap does not color the marker. When the tooltip reports the lock, the marker uses that lock.
+- Interacting with or looting a lockbox whose location is not already a known spawn saves that location on this character. A tooltip name that cannot be read does not block the save.
+- After this rogue loots a lockbox, that marker hides on the minimap and the world map. A Waterlogged Footlocker pays a little copper; that copper, or the loot window closing, is the chest being emptied. Copper from something else does not hide a marker.
+- Lockbox markers show on the open Forever world map while the Lockpicking guide is open, including a parent map such as the continent.
+- A secret lockbox tooltip name stays unreadable. Lockbox tracking does not index or compare that name, so the Lockpicking guide can finish drawing.
+
 ## [1.1.109] - 2026-12-20
 
 headline: Lockpicking lists the next steps and zone banners
 
 ### Fixed
 
-<<<<<<< HEAD
 - The Lockpicking guide lists the next steps and the zone banners, the same way the other guides do. A secret lockbox tooltip or a lockpicking band id no longer stops that list from painting.
-=======
-- Lockbox markers use this rogue's current Lockpicking skill and that chest's lock. A shore Waterlogged Footlocker opens at 70. The deeper chest opens at 110. The skill cap does not color the marker. When the tooltip reports the lock, the marker uses that lock.
-- Interacting with or looting a lockbox whose location is not already a known spawn saves that location on this character. A tooltip name that cannot be read does not block the save.
-- After this rogue loots a lockbox, that marker hides on the minimap and the world map. A Waterlogged Footlocker pays a little copper; that copper, or the loot window closing, is the chest being emptied. Copper from something else does not hide a marker.
-- Lockbox markers show on the open Forever world map while the Lockpicking guide is open, including a parent map such as the continent.
-- Hovering the minimap no longer errors when the tooltip name is a secret value. Lockbox tracking ignores a name it cannot read.
->>>>>>> 29cc609 (Save new lockbox finds and color each chest from its own lock)
 
 ## [1.1.108] - 2026-12-20
 
