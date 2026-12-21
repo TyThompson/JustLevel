@@ -124,6 +124,7 @@ local lastWant
 local collectWait
 local ensureDriver
 local noteObservedLock
+local freshLock
 local idByName = {}
 for name, ids in pairs(idsByName) do
     for i = 1, #ids do
@@ -326,11 +327,14 @@ local function pinHidden(pin, now)
 end
 
 local function hidePin(pin, now)
-    if type(pin) ~= "table" or type(pin.id) ~= "number" then
+    if type(pin) ~= "table" then
+        return
+    end
+    if pin.id ~= nil and type(pin.id) ~= "number" then
         return
     end
     now = now or wallNow()
-    local respawn = respawnSeconds[pin.id] or 300
+    local respawn = (pin.id and respawnSeconds[pin.id]) or 300
     local showAt = now + math.max(0, respawn - leadSeconds(respawn))
     local list = hiddenList()
     for i = 1, #list do
@@ -534,7 +538,14 @@ local function addPin(id, map, x, y, required, skill)
     pin.y = y
     pin.required = required
     required = lockForPin(pin) or lockSkill[id] or required
-    local band, r, g, b = JustLevel.LockSkillBand(skill, required)
+    -- A find whose lock is still unknown stays visible. Lock 1 would paint
+    -- that marker green once skill is 50 or more, which is not this chest.
+    local band, r, g, b
+    if required then
+        band, r, g, b = JustLevel.LockSkillBand(skill, required)
+    else
+        r, g, b = RIM[1], RIM[2], RIM[3]
+    end
     pin.id = id
     pin.map = map
     pin.x = x
@@ -576,11 +587,16 @@ local function collect(want)
     local finds = findList()
     for i = 1, #finds do
         local find = finds[i]
-        if type(find) == "table" and find.id and want[find.id] and type(find.map) == "number" and type(find.x) == "number" and type(find.y) == "number" then
-            local wx, wy = worldOf(find.map, find.x, find.y)
-            local probe = { id = find.id, map = find.map, x = find.x, y = find.y, wx = wx, wy = wy }
-            if not alreadyPinned(probe) then
-                addPin(find.id, find.map, find.x, find.y, find.required or want[find.id], skill)
+        if type(find) == "table" and type(find.map) == "number" and type(find.x) == "number" and type(find.y) == "number" then
+            local id = find.id
+            -- A find saved before the chest id or lock could be read still
+            -- draws. A known id draws only while this guide wants that chest.
+            if (not id) or want[id] then
+                local wx, wy = worldOf(find.map, find.x, find.y)
+                local probe = { id = id, map = find.map, x = find.x, y = find.y, wx = wx, wy = wy }
+                if not alreadyPinned(probe) then
+                    addPin(id, find.map, find.x, find.y, find.required or (id and want[id]), skill)
+                end
             end
         end
     end
@@ -884,7 +900,12 @@ local function paintWorld()
             local dot = ensureMapDot(shown, canvas)
             if dot then
                 local required = lockForPin(pin)
-                local band, r, g, b = JustLevel.LockSkillBand(skill, required)
+                local band, r, g, b
+                if required then
+                    band, r, g, b = JustLevel.LockSkillBand(skill, required)
+                else
+                    r, g, b = RIM[1], RIM[2], RIM[3]
+                end
                 pin.required = required
                 pin.band, pin.r, pin.g, pin.b = band, r, g, b
                 if dot.ClearAllPoints then
@@ -956,7 +977,12 @@ local function paintMinimap()
                     local dot = ensureDot(shown)
                     if dot then
                         local required = lockForPin(pin)
-                        local band, r, g, b = JustLevel.LockSkillBand(skill, required)
+                        local band, r, g, b
+                        if required then
+                            band, r, g, b = JustLevel.LockSkillBand(skill, required)
+                        else
+                            r, g, b = RIM[1], RIM[2], RIM[3]
+                        end
                         pin.required = required
                         pin.band, pin.r, pin.g, pin.b = band, r, g, b
                         local diffX = screenX / radius
@@ -1345,10 +1371,11 @@ noteObservedLock = function(name, id, required)
     end
 end
 
--- A known spawn of this same chest. A different chest, or a chest whose
--- identity cannot be read, counts as known only when the player is standing
--- on that pin. The old 40 yard any-pin match treated a new location as the
--- nearby shore chest and never saved it.
+-- A known spawn of this same chest. A readable name counts as that pin only
+-- when the player is standing on it, so a new chest beside a known pin is
+-- still saved. With no id, no name, and no recent hover, loot still hides
+-- the nearest pin inside the loot ring: the Questie coordinate can sit more
+-- than 12 yards from the chest the rogue opened.
 local function knownSpawnHere(id, name, px, py, continent)
     id = plainNumber(id)
     name = knownLockName(name)
@@ -1358,7 +1385,7 @@ local function knownSpawnHere(id, name, px, py, continent)
     if name then
         return nearestKnown(nil, name, px, py, continent, MATCH_YARDS)
     end
-    return nearestKnown(nil, nil, px, py, continent, MATCH_YARDS)
+    return nearestKnown(nil, nil, px, py, continent, LOOT_YARDS)
 end
 
 local function guessId(name, id, spot, px, py, continent)
@@ -1367,9 +1394,11 @@ local function guessId(name, id, spot, px, py, continent)
     if id and lockSkill[id] then
         return id
     end
-    local byLock = idForRequired(lastLockRequired, name)
-    if byLock then
-        return byLock
+    if freshLock() then
+        local byLock = idForRequired(lastLockRequired, name)
+        if byLock then
+            return byLock
+        end
     end
     local ids = name and idsByName[name]
     if type(ids) ~= "table" then
@@ -1467,7 +1496,7 @@ local function beginWorldLoot()
     end
 end
 
-local function freshLock()
+freshLock = function()
     return lastLockAt > 0 and (clock() - lastLockAt) <= TOOLTIP_FRESH
 end
 
@@ -1528,7 +1557,7 @@ function JustLevel.NoteLockboxLoot(info)
     if spot then
         local wx, wy = worldOf(spot.map, unit(spot.x), unit(spot.y))
         hidePin({
-            id = id or 0,
+            id = id,
             map = spot.map,
             x = unit(spot.x),
             y = unit(spot.y),

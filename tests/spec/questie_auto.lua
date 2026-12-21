@@ -487,6 +487,78 @@ do
     canaccessvalue = nil
     C_TooltipInfo = nil
 
+    JustLevelDB = {}
+    liveSpot = { map = 1440, x = 0.54, y = 0.54, wx = -40, wy = -40, continent = 1 }
+    local unreadName = "Waterlogged Footlocker"
+    canaccessvalue = function(value)
+        return value ~= unreadName
+    end
+    C_TooltipInfo = {
+        GetWorldCursor = function()
+            return { lines = { { leftText = unreadName } } }
+        end,
+    }
+    now = 24000
+    local previousGetTime = GetTime
+    local staleAt = ((type(GetTime) == "function" and GetTime()) or 0) + 30
+    GetTime = function()
+        return staleAt
+    end
+    JustLevel.SyncLockboxTracking(steps, { guide = "lockpicking" })
+    local unreadDriver
+    for i = 1, #frames do
+        if frames[i].OnEvent then
+            unreadDriver = frames[i]
+        end
+    end
+    if unreadDriver then
+        unreadDriver.OnEvent(unreadDriver, "LOOT_OPENED", false, false)
+    end
+    finds = JustLevelDB.characters.LockboxTester and JustLevelDB.characters.LockboxTester.lockboxFinds
+    check("a find with no id and no lock is still saved",
+        unreadDriver ~= nil and type(finds) == "table" and #finds == 1
+        and finds[1].id == nil and finds[1].required == nil
+        and math.abs((finds[1].x or 0) - 0.54) < 0.001)
+    now = 24000 + 285
+    liveSpot = { map = 1440, x = 0.54, y = 0.54, wx = -40, wy = -40, continent = 1 }
+    JustLevel.SyncLockboxTracking(steps, { guide = "lockpicking" })
+    local unreadDrawn, unreadGreen = false, false
+    for i = 1, #JustLevel.LockboxDots() do
+        local pin = JustLevel.LockboxDots()[i]
+        if pin.id == nil and math.abs((pin.x or 0) - 0.54) < 0.001 then
+            unreadDrawn = pin.required == nil and pin.band ~= "green" and pin.band ~= "yellow"
+        end
+    end
+    local unreadShown = false
+    for i = 1, #frames do
+        local frame = frames[i]
+        if frame.shown and frame.surface == "minimap" and frame.objectId == nil and frame.band == nil then
+            unreadShown = true
+            unreadGreen = frame.texture and frame.texture.g == 0.75
+        end
+    end
+    check("a find saved with no id and no lock is drawn after the chest is opened",
+        unreadDrawn and unreadShown and not unreadGreen)
+    canaccessvalue = nil
+    C_TooltipInfo = nil
+
+    JustLevelDB = {}
+    -- 20 yards from the shore pin, with no hover and no readable tooltip.
+    liveSpot = { map = 1440, x = 0.5, y = 0.47, wx = 30, wy = 0, continent = 1 }
+    now = 25000
+    JustLevel.SyncLockboxTracking(steps, { guide = "lockpicking" })
+    local farLoot = JustLevel.NoteLockboxLoot({ now = now })
+    local shoreHidden = true
+    for i = 1, #frames do
+        if frames[i].shown and frames[i].objectId == 179487 then
+            shoreHidden = false
+        end
+    end
+    finds = JustLevelDB.characters.LockboxTester and JustLevelDB.characters.LockboxTester.lockboxFinds
+    check("looting more than 12 yards from the pin hides that marker without a hover",
+        farLoot == true and shoreHidden and (finds == nil or #finds == 0))
+    GetTime = previousGetTime
+
     time = previousTime
     UnitGUID = previousGuid
     JustLevelDB = {}
