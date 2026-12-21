@@ -2,7 +2,9 @@
 -- Pins come from QuestieDB object spawns. Questie itself is optional and is
 -- not used. Markers appear only while that guide is open and clear when it
 -- closes. They stay on the ground: the minimap uses the live player pin, and
--- the world map places each spawn on the open map.
+-- the world map places each spawn on the open map. After this player loots a
+-- box, that dot hides until shortly before the box should respawn. A lockbox
+-- this player loots away from a known pin is saved on that character.
 --
 -- Difficulty colors follow the gathering / lock skill bands:
 -- red below the lock, orange (100% skill-up) until 25 above it, yellow until
@@ -41,6 +43,42 @@ local lockSkill = {
     [179496] = 225,
 }
 
+-- Respawn seconds. QuestieDB object rows have no timer. thott.bot Forever
+-- pages list locations and lock skill, not respawn. Warcraft Hub Forever
+-- object pages (checked 2026-12-20) list 10s for Practice Lockbox and
+-- Buccaneer's Strongbox, and 5m for these footlockers. Classic Era Keldurn
+-- lists the same 10s / 5 minutes. A Classic snapshot on WoW Forever Friends
+-- lists Practice Lockbox at 5s and is marked unverified for Forever.
+local respawnSeconds = {
+    [178244] = 10,
+    [123330] = 10,
+    [179487] = 300,
+    [179489] = 300,
+    [179486] = 300,
+    [179488] = 300,
+    [179490] = 300,
+    [179492] = 300,
+    [179494] = 300,
+    [179496] = 300,
+}
+-- Lead before the listed respawn. Not a sourced game value: 2s on a 10s
+-- box, 15s on a 5 minute box, so the dot returns shortly before the chest.
+local function leadSeconds(respawn)
+    if type(respawn) ~= "number" then
+        return 15
+    end
+    if respawn <= 10 then
+        return 2
+    end
+    return 15
+end
+
+-- Standing at a chest is about 5 yards. 12 yards still matches that pin when
+-- the Questie coordinate is a little off the live chest.
+local MATCH_YARDS = 12
+local TOOLTIP_FRESH = 4
+local unit
+
 local BAND = {
     red = { 1, 0.1, 0.1 },
     orange = { 1, 0.5, 0.25 },
@@ -65,6 +103,166 @@ local active = false
 local accum = 0
 local POLL = 0.05
 local mapHooked = false
+local tipHooked = false
+local lastLockName
+local lastLockId
+local lastLockAt = 0
+local lastWant
+local collectWait
+local ensureDriver
+local idByName = {}
+for name, ids in pairs(idsByName) do
+    for i = 1, #ids do
+        idByName[ids[i]] = name
+    end
+end
+
+local function clock()
+    if type(GetTime) == "function" then
+        local ok, now = pcall(GetTime)
+        if ok and type(now) == "number" then
+            return now
+        end
+    end
+    return 0
+end
+
+local function wallNow()
+    if type(time) == "function" then
+        local ok, now = pcall(time)
+        if ok and type(now) == "number" then
+            return now
+        end
+    end
+    return clock()
+end
+
+local function playerKey()
+    if UnitGUID then
+        local ok, guid = pcall(UnitGUID, "player")
+        if ok and type(guid) == "string" and guid ~= "" then
+            return guid
+        end
+    end
+    if not UnitName then
+        return nil
+    end
+    local name = UnitName("player")
+    if type(name) ~= "string" or name == "" then
+        return nil
+    end
+    local realm = (GetRealmName and GetRealmName()) or ""
+    return name .. "-" .. realm
+end
+
+-- Finds and hide timers live on this character's JustLevelDB record.
+-- A missing character key falls back to the account table so a test or a
+-- login that has not bound yet still keeps the spot.
+local function playerStore()
+    if type(JustLevelDB) ~= "table" then
+        JustLevelDB = {}
+    end
+    local key = playerKey()
+    if type(key) ~= "string" or key == "" then
+        return JustLevelDB
+    end
+    if type(JustLevelDB.characters) ~= "table" then
+        JustLevelDB.characters = {}
+    end
+    local record = JustLevelDB.characters[key]
+    if type(record) ~= "table" then
+        record = {}
+        JustLevelDB.characters[key] = record
+    end
+    return record
+end
+
+local function findList()
+    local store = playerStore()
+    if type(store.lockboxFinds) ~= "table" then
+        store.lockboxFinds = {}
+    end
+    return store.lockboxFinds
+end
+
+local function hiddenList()
+    local store = playerStore()
+    if type(store.lockboxHidden) ~= "table" then
+        store.lockboxHidden = {}
+    end
+    return store.lockboxHidden
+end
+
+local function samePin(a, b)
+    if type(a) ~= "table" or type(b) ~= "table" then
+        return false
+    end
+    if a.id ~= b.id or a.map ~= b.map then
+        return false
+    end
+    if a.wx and a.wy and b.wx and b.wy then
+        local dx = a.wx - b.wx
+        local dy = a.wy - b.wy
+        return (dx * dx + dy * dy) <= (MATCH_YARDS * MATCH_YARDS)
+    end
+    local ax, ay = unit(a.x), unit(a.y)
+    local bx, by = unit(b.x), unit(b.y)
+    if not (ax and ay and bx and by) then
+        return false
+    end
+    local dx = ax - bx
+    local dy = ay - by
+    return (dx * dx + dy * dy) <= (0.002 * 0.002)
+end
+
+local function pinHidden(pin, now)
+    local list = hiddenList()
+    now = now or wallNow()
+    local kept = 0
+    local hidden = false
+    for i = 1, #list do
+        local row = list[i]
+        if type(row) == "table" and type(row.showAt) == "number" and row.showAt > now then
+            kept = kept + 1
+            list[kept] = row
+            if samePin(pin, row) then
+                hidden = true
+            end
+        end
+    end
+    for i = kept + 1, #list do
+        list[i] = nil
+    end
+    return hidden
+end
+
+local function hidePin(pin, now)
+    if type(pin) ~= "table" or type(pin.id) ~= "number" then
+        return
+    end
+    now = now or wallNow()
+    local respawn = respawnSeconds[pin.id] or 300
+    local showAt = now + math.max(0, respawn - leadSeconds(respawn))
+    local list = hiddenList()
+    for i = 1, #list do
+        local row = list[i]
+        if samePin(pin, row) then
+            row.showAt = showAt
+            row.wx = pin.wx
+            row.wy = pin.wy
+            return
+        end
+    end
+    list[#list + 1] = {
+        id = pin.id,
+        map = pin.map,
+        x = pin.x,
+        y = pin.y,
+        wx = pin.wx,
+        wy = pin.wy,
+        showAt = showAt,
+    }
+end
 
 local function skillNow()
     if JustLevelGuides and JustLevelGuides.Player then
@@ -205,35 +403,60 @@ local function spawnsFor(id)
     return JustLevelData.SpawnsFor("object", id)
 end
 
+local function addPin(id, map, x, y, required, skill)
+    local wx, wy, continent = worldOf(map, x, y)
+    local pin = pins[#pins + 1]
+    if not pin then
+        pin = {}
+        pins[#pins + 1] = pin
+    end
+    local band, r, g, b = JustLevel.LockSkillBand(skill, required)
+    pin.id = id
+    pin.map = map
+    pin.x = x
+    pin.y = y
+    pin.wx = wx
+    pin.wy = wy
+    pin.continent = continent
+    pin.band = band
+    pin.r = r
+    pin.g = g
+    pin.b = b
+    pin.required = required
+    return pin
+end
+
+local function alreadyPinned(probe)
+    for i = 1, #pins do
+        if samePin(pins[i], probe) then
+            return true
+        end
+    end
+    return false
+end
+
 local function collect(want)
     wipe(pins)
     local skill = skillNow()
     for id, required in pairs(want) do
         local places = spawnsFor(id)
         if type(places) == "table" then
-            local band, r, g, b = JustLevel.LockSkillBand(skill, required)
             for i = 1, #places do
                 local place = places[i]
                 if type(place) == "table" and type(place.map) == "number" and type(place.x) == "number" and type(place.y) == "number" then
-                    local wx, wy, continent = worldOf(place.map, place.x, place.y)
-                    local pin = pins[#pins + 1]
-                    if not pin then
-                        pin = {}
-                        pins[#pins + 1] = pin
-                    end
-                    pin.id = id
-                    pin.map = place.map
-                    pin.x = place.x
-                    pin.y = place.y
-                    pin.wx = wx
-                    pin.wy = wy
-                    pin.continent = continent
-                    pin.band = band
-                    pin.r = r
-                    pin.g = g
-                    pin.b = b
-                    pin.required = required
+                    addPin(id, place.map, place.x, place.y, required, skill)
                 end
+            end
+        end
+    end
+    local finds = findList()
+    for i = 1, #finds do
+        local find = finds[i]
+        if type(find) == "table" and want[find.id] and type(find.map) == "number" and type(find.x) == "number" and type(find.y) == "number" then
+            local wx, wy = worldOf(find.map, find.x, find.y)
+            local probe = { id = find.id, map = find.map, x = find.x, y = find.y, wx = wx, wy = wy }
+            if not alreadyPinned(probe) then
+                addPin(find.id, find.map, find.x, find.y, want[find.id], skill)
             end
         end
     end
@@ -355,7 +578,7 @@ local function hideDots()
     hideList(mapDots)
 end
 
-local function unit(n)
+unit = function(n)
     if type(n) ~= "number" then
         return nil
     end
@@ -478,10 +701,11 @@ local function paintWorld()
     end
     local shown = 0
     local skill = skillNow()
+    local now = wallNow()
     for i = 1, #pins do
         local pin = pins[i]
         local x, y = mapPoint(pin, mapId)
-        if x and y and x >= 0 and x <= 1 and y >= 0 and y <= 1 then
+        if not pinHidden(pin, now) and x and y and x >= 0 and x <= 1 and y >= 0 and y <= 1 then
             shown = shown + 1
             local dot = ensureMapDot(shown, canvas)
             if dot then
@@ -537,9 +761,10 @@ local function paintMinimap()
         cosF = math.cos(facing)
     end
     local shown = 0
+    local now = wallNow()
     for i = 1, #pins do
         local pin = pins[i]
-        if not (pin.continent and continent and pin.continent ~= continent) then
+        if not pinHidden(pin, now) and not (pin.continent and continent and pin.continent ~= continent) then
             if pin.wx and pin.wy then
                 -- C_Map world: +x north, +y west. Minimap: +x right (east), +y up (north).
                 local north = pin.wx - px
@@ -606,7 +831,332 @@ local function paint()
     end
 end
 
-local function ensureDriver()
+local function rememberLock(name, id)
+    if type(name) == "string" and idsByName[name] then
+        lastLockName = name
+        lastLockAt = clock()
+    end
+    if type(id) == "number" and lockSkill[id] then
+        lastLockId = id
+        lastLockName = lastLockName or idByName[id]
+        lastLockAt = clock()
+    end
+end
+
+local function idFromGuid(guid)
+    if type(guid) ~= "string" then
+        return nil
+    end
+    local entry = tonumber(guid:match("^GameObject%-%d+%-%d+%-%d+%-%d+%-(%d+)%-"))
+    if entry and lockSkill[entry] then
+        return entry
+    end
+    return nil
+end
+
+local function tooltipLock()
+    local name, id
+    if C_TooltipInfo and C_TooltipInfo.GetWorldCursor then
+        local ok, data = pcall(C_TooltipInfo.GetWorldCursor)
+        if ok and type(data) == "table" then
+            id = idFromGuid(data.guid)
+            local lines = data.lines
+            local first = type(lines) == "table" and lines[1]
+            if type(first) == "table" then
+                name = first.leftText or first.left or first.text
+            end
+        end
+    end
+    if not name then
+        local line = _G and _G.GameTooltipTextLeft1
+        if line and line.GetText then
+            local ok, text = pcall(line.GetText, line)
+            if ok then
+                name = text
+            end
+        end
+    end
+    if type(name) == "string" and not idsByName[name] then
+        name = nil
+    end
+    if name or id then
+        rememberLock(name, id)
+    end
+    return name, id
+end
+
+local function hookTooltip()
+    if tipHooked or not GameTooltip then
+        return
+    end
+    tipHooked = true
+    local function onTip()
+        tooltipLock()
+    end
+    if GameTooltip.HookScript then
+        GameTooltip:HookScript("OnShow", onTip)
+        if GameTooltip.HasScript and GameTooltip:HasScript("OnTooltipSetDefaultAnchor") then
+            GameTooltip:HookScript("OnTooltipSetDefaultAnchor", onTip)
+        end
+    end
+end
+
+local function liveSpot()
+    if JustLevelFilter and JustLevelFilter.LivePlayerSpot then
+        local spot = JustLevelFilter.LivePlayerSpot()
+        if type(spot) == "table" then
+            return spot
+        end
+    end
+    if JustLevelFilter and JustLevelFilter.PlayerSpot then
+        local spot = JustLevelFilter.PlayerSpot()
+        if type(spot) == "table" then
+            return spot
+        end
+    end
+    return nil
+end
+
+local function considerPin(best, bestDist, pin, px, py, continent)
+    if type(pin) ~= "table" or not (pin.wx and pin.wy and px and py) then
+        return best, bestDist
+    end
+    if pin.continent and continent and pin.continent ~= continent then
+        return best, bestDist
+    end
+    local dx = pin.wx - px
+    local dy = pin.wy - py
+    local dist = math.sqrt(dx * dx + dy * dy)
+    if dist <= MATCH_YARDS and (not bestDist or dist < bestDist) then
+        return pin, dist
+    end
+    return best, bestDist
+end
+
+local function nearestKnown(id, name, px, py, continent)
+    local best, bestDist
+    for i = 1, #pins do
+        local pin = pins[i]
+        if (id and pin.id == id) or (not id and name and idByName[pin.id] == name) or (not id and not name) then
+            best, bestDist = considerPin(best, bestDist, pin, px, py, continent)
+        end
+    end
+    if best then
+        return best
+    end
+    local ids
+    if id then
+        ids = { id }
+    elseif name then
+        ids = idsByName[name]
+    end
+    if type(ids) ~= "table" then
+        for known in pairs(lockSkill) do
+            local places = spawnsFor(known)
+            if type(places) == "table" then
+                for i = 1, #places do
+                    local place = places[i]
+                    if type(place) == "table" then
+                        local wx, wy, placeContinent = worldOf(place.map, place.x, place.y)
+                        best, bestDist = considerPin(best, bestDist, {
+                            id = known,
+                            map = place.map,
+                            x = place.x,
+                            y = place.y,
+                            wx = wx,
+                            wy = wy,
+                            continent = placeContinent,
+                        }, px, py, continent)
+                    end
+                end
+            end
+        end
+    else
+        for n = 1, #ids do
+            local known = ids[n]
+            local places = spawnsFor(known)
+            if type(places) == "table" then
+                for i = 1, #places do
+                    local place = places[i]
+                    if type(place) == "table" then
+                        local wx, wy, placeContinent = worldOf(place.map, place.x, place.y)
+                        best, bestDist = considerPin(best, bestDist, {
+                            id = known,
+                            map = place.map,
+                            x = place.x,
+                            y = place.y,
+                            wx = wx,
+                            wy = wy,
+                            continent = placeContinent,
+                        }, px, py, continent)
+                    end
+                end
+            end
+        end
+    end
+    local finds = findList()
+    for i = 1, #finds do
+        local find = finds[i]
+        if type(find) == "table" and ((id and find.id == id) or (not id and name and idByName[find.id] == name) or (not id and not name)) then
+            local wx, wy, findContinent = worldOf(find.map, find.x, find.y)
+            best, bestDist = considerPin(best, bestDist, {
+                id = find.id,
+                map = find.map,
+                x = find.x,
+                y = find.y,
+                wx = wx,
+                wy = wy,
+                continent = findContinent,
+            }, px, py, continent)
+        end
+    end
+    return best
+end
+
+local function guessId(name, id, spot, px, py, continent)
+    if id and lockSkill[id] then
+        return id
+    end
+    local ids = name and idsByName[name]
+    if type(ids) ~= "table" then
+        return nil
+    end
+    if #ids == 1 then
+        return ids[1]
+    end
+    local map = spot and spot.map
+    local bestId, bestDist
+    for n = 1, #ids do
+        local places = spawnsFor(ids[n])
+        if type(places) == "table" then
+            for i = 1, #places do
+                local place = places[i]
+                if type(place) == "table" and (not map or place.map == map) then
+                    local wx, wy = worldOf(place.map, place.x, place.y)
+                    if wx and px then
+                        local dx, dy = wx - px, wy - py
+                        local dist = dx * dx + dy * dy
+                        if not bestDist or dist < bestDist then
+                            bestId, bestDist = ids[n], dist
+                        end
+                    elseif not bestId then
+                        bestId = ids[n]
+                    end
+                end
+            end
+        end
+    end
+    return bestId or ids[1]
+end
+
+local function saveFind(id, spot)
+    if type(id) ~= "number" or type(spot) ~= "table" then
+        return false
+    end
+    local map, x, y = spot.map, unit(spot.x), unit(spot.y)
+    if type(map) ~= "number" or not x or not y then
+        return false
+    end
+    local wx, wy = worldOf(map, x, y)
+    local probe = { id = id, map = map, x = x, y = y, wx = wx or spot.wx, wy = wy or spot.wy }
+    local finds = findList()
+    for i = 1, #finds do
+        if samePin(finds[i], probe) then
+            return false
+        end
+    end
+    finds[#finds + 1] = { id = id, map = map, x = x, y = y }
+    return true
+end
+
+-- Record a loot of a world lockbox. Tests call this with a name or id.
+-- fromItem is bag loot, which is not a ground spawn.
+function JustLevel.NoteLockboxLoot(info)
+    info = type(info) == "table" and info or {}
+    if info.fromItem then
+        return false
+    end
+    ensureDriver()
+    hookTooltip()
+    local now = tonumber(info.now) or wallNow()
+    local name, id = info.name, tonumber(info.id)
+    if not name or not idsByName[name] then
+        name = nil
+    end
+    if not (id and lockSkill[id]) then
+        id = nil
+    end
+    if (not name or not id) and lastLockAt > 0 and (clock() - lastLockAt) <= TOOLTIP_FRESH then
+        name = name or lastLockName
+        id = id or lastLockId
+    end
+    if not name or not id then
+        local tipName, tipId = tooltipLock()
+        name = name or tipName
+        id = id or tipId
+    end
+    local spot = liveSpot()
+    local px, py, continent = playerWorld()
+    local pin = nearestKnown(id, name, px, py, continent)
+    if pin then
+        hidePin(pin, now)
+        if active then
+            paint()
+        end
+        return true, false
+    end
+    if not (name or id) then
+        return false
+    end
+    id = guessId(name, id, spot, px, py, continent)
+    if not id or not saveFind(id, spot) then
+        if id and spot then
+            local wx, wy = worldOf(spot.map, unit(spot.x), unit(spot.y))
+            hidePin({
+                id = id,
+                map = spot.map,
+                x = unit(spot.x),
+                y = unit(spot.y),
+                wx = wx or spot.wx,
+                wy = wy or spot.wy,
+            }, now)
+            if active then
+                collectWait(id)
+            end
+        end
+        return false
+    end
+    local wx, wy = worldOf(spot.map, unit(spot.x), unit(spot.y))
+    hidePin({
+        id = id,
+        map = spot.map,
+        x = unit(spot.x),
+        y = unit(spot.y),
+        wx = wx or spot.wx,
+        wy = wy or spot.wy,
+    }, now)
+    if active then
+        collectWait(id)
+    end
+    return true, true
+end
+
+-- After a new find, rebuild pins if the Lockpicking guide is already open.
+collectWait = function(id)
+    if not active or type(lastWant) ~= "table" then
+        if active then
+            paint()
+        end
+        return
+    end
+    if id and lastWant[id] then
+        collect(lastWant)
+    end
+    paint()
+end
+
+ensureDriver = function()
+    hookTooltip()
     if driver or not CreateFrame then
         return
     end
@@ -626,11 +1176,17 @@ local function ensureDriver()
         driver:RegisterEvent("MINIMAP_UPDATE_ZOOM")
         driver:RegisterEvent("PLAYER_ENTERING_WORLD")
         driver:RegisterEvent("ADDON_LOADED")
-        driver:SetScript("OnEvent", function(_, event, name)
-            if event == "ADDON_LOADED" and name ~= "Blizzard_WorldMap" then
+        driver:RegisterEvent("LOOT_OPENED")
+        driver:SetScript("OnEvent", function(_, event, arg1, arg2)
+            if event == "LOOT_OPENED" then
+                JustLevel.NoteLockboxLoot({ fromItem = arg2 and true or false })
+                return
+            end
+            if event == "ADDON_LOADED" and arg1 ~= "Blizzard_WorldMap" then
                 return
             end
             hookWorldMap()
+            hookTooltip()
             if active then
                 paint()
             end
@@ -648,13 +1204,17 @@ function JustLevel.SyncLockboxTracking(steps, meta)
     local any = next(want) ~= nil
     if not any then
         active = false
+        lastWant = nil
         wipe(pins)
         hideDots()
         return false
     end
+    lastWant = want
     collect(want)
     active = true
     ensureDriver()
     paint()
     return true
 end
+
+ensureDriver()

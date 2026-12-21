@@ -97,6 +97,8 @@ check("JustLevel automation still reads its own grab and complete prefs",
 
 do
     dofile("JustLevelLockboxes.lua")
+    local previousLockDb = JustLevelDB
+    JustLevelDB = {}
     check("a lock below the rogue's skill is red", JustLevel.LockSkillBand(69, 70) == "red")
     check("a lock at the rogue's skill is orange", JustLevel.LockSkillBand(70, 70) == "orange")
     check("a lock stays orange until 25 above it", JustLevel.LockSkillBand(94, 70) == "orange")
@@ -300,6 +302,108 @@ do
         end
     end
     check("a lockbox stays on the ground when the player walks", moved)
+
+    local previousTime = time
+    local previousGuid = UnitGUID
+    local now = 10000
+    time = function()
+        return now
+    end
+    UnitGUID = function(unit)
+        if unit == "player" then
+            return "LockboxTester"
+        end
+    end
+    JustLevelDB = {}
+    -- Stand on the shore footlocker. Test yards put y 0.49 at 10 yards north.
+    liveSpot = { map = 1440, x = 0.5, y = 0.49, wx = 10, wy = 0, continent = 1 }
+    JustLevel.SyncLockboxTracking(steps, { guide = "lockpicking" })
+    local hid = JustLevel.NoteLockboxLoot({ id = 179487, name = "Waterlogged Footlocker", now = now })
+    local shoreShown, deepShown, shoreWorld, deepWorld = false, false, false, false
+    local shoreOrange = false
+    for i = 1, #frames do
+        local frame = frames[i]
+        if frame.shown and frame.surface == "minimap" and frame.objectId == 179487 then
+            shoreShown = true
+            shoreOrange = frame.band == "orange" and frame.texture and frame.texture.r == 1 and frame.texture.g == 0.5
+        end
+        if frame.shown and frame.surface == "minimap" and frame.objectId == 179489 then
+            deepShown = true
+        end
+        if frame.shown and frame.surface == "world" and frame.objectId == 179487 then
+            shoreWorld = true
+        end
+        if frame.shown and frame.surface == "world" and frame.objectId == 179489 then
+            deepWorld = true
+        end
+    end
+    check("looting a lockbox hides that dot on the minimap and the world map",
+        hid == true and not shoreShown and not shoreWorld and deepShown and deepWorld)
+    now = 10000 + 284
+    JustLevel.SyncLockboxTracking(steps, { guide = "lockpicking" })
+    shoreShown = false
+    for i = 1, #frames do
+        if frames[i].shown and frames[i].objectId == 179487 then
+            shoreShown = true
+        end
+    end
+    check("a looted footlocker stays hidden until shortly before the 5 minute respawn", not shoreShown)
+    now = 10000 + 285
+    JustLevel.SyncLockboxTracking(steps, { guide = "lockpicking" })
+    shoreShown, shoreWorld, shoreOrange = false, false, false
+    local roundAgain = true
+    for i = 1, #frames do
+        local frame = frames[i]
+        if frame.shown and frame.objectId == 179487 then
+            if frame.surface == "minimap" then
+                shoreShown = true
+                shoreOrange = frame.band == "orange" and frame.texture and frame.texture.r == 1 and frame.texture.g == 0.5
+            end
+            if frame.surface == "world" then
+                shoreWorld = true
+            end
+            if not (frame.round and frame.outline and frame.rim) then
+                roundAgain = false
+            end
+        end
+    end
+    check("the footlocker dot returns 15 seconds before the 5 minute respawn",
+        shoreShown and shoreWorld and shoreOrange and roundAgain)
+
+    liveSpot = { map = 1440, x = 0.54, y = 0.54, wx = -40, wy = -40, continent = 1 }
+    now = 20000
+    local found, saved = JustLevel.NoteLockboxLoot({ id = 179487, name = "Waterlogged Footlocker", now = now })
+    local record = JustLevelDB.characters and JustLevelDB.characters.LockboxTester
+    local finds = record and record.lockboxFinds
+    check("a lockbox away from a known pin is saved on that character",
+        found == true and saved == true and type(finds) == "table" and #finds == 1
+        and finds[1].id == 179487 and finds[1].map == 1440
+        and math.abs((finds[1].x or 0) - 0.54) < 0.001)
+    JustLevel.SyncLockboxTracking(steps, { guide = "lockpicking" })
+    check("the saved find joins the QuestieDB pins", #JustLevel.LockboxDots() == 3)
+    UnitGUID = function(unit)
+        if unit == "player" then
+            return "OtherLockbox"
+        end
+    end
+    JustLevel.SyncLockboxTracking(steps, { guide = "lockpicking" })
+    check("another character does not inherit that lockbox find", #JustLevel.LockboxDots() == 2)
+    UnitGUID = function(unit)
+        if unit == "player" then
+            return "LockboxTester"
+        end
+    end
+    liveSpot = { map = 1440, x = 0.5, y = 0.49, wx = 10, wy = 0, continent = 1 }
+    now = 21000
+    JustLevel.NoteLockboxLoot({ id = 179487, name = "Waterlogged Footlocker", now = now })
+    finds = JustLevelDB.characters.LockboxTester.lockboxFinds
+    check("looting a known pin does not save a second copy", type(finds) == "table" and #finds == 1)
+
+    time = previousTime
+    UnitGUID = previousGuid
+    JustLevelDB = {}
+    liveSpot = { map = 1440, x = 0.5, y = 0.495, wx = 5, wy = 0, continent = 1 }
+
     local cleared = JustLevel.SyncLockboxTracking(steps, { guide = "dynamic" })
     local stillShown = false
     for i = 1, #frames do
@@ -312,6 +416,7 @@ do
     check("another guide does not draw lockbox dots",
         JustLevel.SyncLockboxTracking(steps, { guide = "deadmines" }) == false)
 
+    JustLevelDB = previousLockDb
     JustLevelFilter.PlayerSpot = previousSpot
     JustLevelFilter.LivePlayerSpot = previousLive
     WorldMapFrame = previousWorldMap
