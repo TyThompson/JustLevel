@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [1.1.114] - 2026-12-21
+
+headline: Chat says when a new lockpicking node is saved
+
+### Added
+
+- When this rogue finds and saves a new lockpicking node, chat says that a new lockpicking node was added. Updating or re-seeing a node that is already saved does not print that line.
+
 ## [1.1.113] - 2026-12-20
 
 headline: Lockpicking colors, smaller world map icons, and skill bar fade

@@ -369,6 +369,23 @@ do
 
     local previousTime = time
     local previousGuid = UnitGUID
+    local previousChat = DEFAULT_CHAT_FRAME
+    local chat = {}
+    DEFAULT_CHAT_FRAME = {
+        AddMessage = function(_, text)
+            chat[#chat + 1] = text
+        end,
+    }
+    local newFindChat = "|cffd4b44aJustLevel|r  A new lockpicking node was added."
+    local function newFindChatCount()
+        local n = 0
+        for i = 1, #chat do
+            if chat[i] == newFindChat then
+                n = n + 1
+            end
+        end
+        return n
+    end
     local now = 10000
     time = function()
         return now
@@ -382,7 +399,10 @@ do
     -- Stand on the shore footlocker. Test yards put y 0.49 at 10 yards north.
     liveSpot = { map = 1440, x = 0.5, y = 0.49, wx = 10, wy = 0, continent = 1 }
     JustLevel.SyncLockboxTracking(steps, { guide = "lockpicking" })
+    local chatBeforeHide = newFindChatCount()
     local hid = JustLevel.NoteLockboxLoot({ id = 179487, name = "Waterlogged Footlocker", now = now })
+    check("looting a known lockbox pin does not print a new-node chat line",
+        hid == true and newFindChatCount() == chatBeforeHide)
     local shoreShown, deepShown, shoreWorld, deepWorld = false, false, false, false
     local shoreOrange = false
     for i = 1, #frames do
@@ -443,6 +463,8 @@ do
         found == true and saved == true and type(finds) == "table" and #finds == 1
         and finds[1].id == 179487 and finds[1].map == 1440
         and math.abs((finds[1].x or 0) - 0.54) < 0.001)
+    check("saving a new lockpicking node prints that it was added",
+        newFindChatCount() == 1 and chat[#chat] == newFindChat)
     JustLevel.SyncLockboxTracking(steps, { guide = "lockpicking" })
     check("the saved find joins the QuestieDB pins", #JustLevel.LockboxDots() == 3)
     UnitGUID = function(unit)
@@ -462,15 +484,20 @@ do
     JustLevel.NoteLockboxLoot({ id = 179487, name = "Waterlogged Footlocker", now = now })
     finds = JustLevelDB.characters.LockboxTester.lockboxFinds
     check("looting a known pin does not save a second copy", type(finds) == "table" and #finds == 1)
+    check("re-seeing a saved lockpicking node does not print another new-node line",
+        newFindChatCount() == 1)
 
     JustLevelDB = {}
     -- 20 yards from the shore pin. The old loot match treated this as that pin.
     liveSpot = { map = 1440, x = 0.5, y = 0.47, wx = 30, wy = 0, continent = 1 }
+    local chatBeforeNear = newFindChatCount()
     local nearFound, nearSaved = JustLevel.NoteLockboxLoot({ name = "Waterlogged Footlocker", now = 22000 })
     finds = JustLevelDB.characters.LockboxTester.lockboxFinds
     check("a new lockbox beside a known pin is still saved",
         nearFound == true and nearSaved == true and type(finds) == "table" and #finds == 1
         and math.abs((finds[1].y or 0) - 0.47) < 0.001)
+    check("a new lockbox beside a known pin prints that a node was added",
+        newFindChatCount() == chatBeforeNear + 1 and chat[#chat] == newFindChat)
 
     JustLevelDB = {}
     liveSpot = { map = 1440, x = 0.54, y = 0.54, wx = -40, wy = -40, continent = 1 }
@@ -488,11 +515,14 @@ do
             }
         end,
     }
+    local chatBeforeSecret = newFindChatCount()
     local secretSaved = JustLevel.NoteLockboxLoot({ now = 23000 })
     finds = JustLevelDB.characters.LockboxTester and JustLevelDB.characters.LockboxTester.lockboxFinds
     check("a secret tooltip name still saves the new lockbox location",
         secretSaved == true and type(finds) == "table" and #finds == 1
         and finds[1].id == 179489 and finds[1].required == 110)
+    check("a secret tooltip name still prints when that new node is saved",
+        newFindChatCount() == chatBeforeSecret + 1 and chat[#chat] == newFindChat)
     JustLevel.SyncLockboxTracking(steps, { guide = "lockpicking" })
     local deepFind = false
     for i = 1, #JustLevel.LockboxDots() do
@@ -529,6 +559,7 @@ do
             unreadDriver = frames[i]
         end
     end
+    local chatBeforeUnread = newFindChatCount()
     if unreadDriver then
         unreadDriver.OnEvent(unreadDriver, "LOOT_OPENED", false, false)
     end
@@ -537,6 +568,14 @@ do
         unreadDriver ~= nil and type(finds) == "table" and #finds == 1
         and finds[1].id == nil and finds[1].required == nil
         and math.abs((finds[1].x or 0) - 0.54) < 0.001)
+    check("a secret name with no readable lock still prints when that new node is saved",
+        newFindChatCount() == chatBeforeUnread + 1 and chat[#chat] == newFindChat)
+    local chatAfterUnread = newFindChatCount()
+    liveSpot = { map = 1440, x = 0.54, y = 0.54, wx = -40, wy = -40, continent = 1 }
+    JustLevel.NoteLockboxLoot({ now = now })
+    finds = JustLevelDB.characters.LockboxTester and JustLevelDB.characters.LockboxTester.lockboxFinds
+    check("re-seeing a saved find with no id does not print another new-node line",
+        type(finds) == "table" and #finds == 1 and newFindChatCount() == chatAfterUnread)
     now = 24000 + 285
     liveSpot = { map = 1440, x = 0.54, y = 0.54, wx = -40, wy = -40, continent = 1 }
     JustLevel.SyncLockboxTracking(steps, { guide = "lockpicking" })
@@ -559,12 +598,25 @@ do
         unreadDrawn and unreadShown and not unreadGreen)
     canaccessvalue = nil
     C_TooltipInfo = nil
+    liveSpot = { map = 1440, x = 0.54, y = 0.54, wx = -40, wy = -40, continent = 1 }
+    JustLevel.NoteLockboxLoot({
+        id = 179487,
+        name = "Waterlogged Footlocker",
+        required = 70,
+        now = now,
+    })
+    finds = JustLevelDB.characters.LockboxTester and JustLevelDB.characters.LockboxTester.lockboxFinds
+    check("filling in a saved find's id does not add a second node",
+        type(finds) == "table" and #finds == 1 and finds[1].id == 179487)
+    check("updating a saved lockpicking node does not print another new-node line",
+        newFindChatCount() == chatAfterUnread)
 
     JustLevelDB = {}
     -- 20 yards from the shore pin, with no hover and no readable tooltip.
     liveSpot = { map = 1440, x = 0.5, y = 0.47, wx = 30, wy = 0, continent = 1 }
     now = 25000
     JustLevel.SyncLockboxTracking(steps, { guide = "lockpicking" })
+    local chatBeforeFar = newFindChatCount()
     local farLoot = JustLevel.NoteLockboxLoot({ now = now })
     local shoreHidden = true
     for i = 1, #frames do
@@ -575,10 +627,17 @@ do
     finds = JustLevelDB.characters.LockboxTester and JustLevelDB.characters.LockboxTester.lockboxFinds
     check("looting more than 12 yards from the pin hides that marker without a hover",
         farLoot == true and shoreHidden and (finds == nil or #finds == 0))
+    check("hiding a known pin without saving does not print a new-node line",
+        newFindChatCount() == chatBeforeFar)
+    local chatBeforeSkip = newFindChatCount()
+    local skipped = JustLevel.NoteLockboxLoot({ fromItem = true, now = now })
+    check("a skipped lockbox save does not print a new-node line",
+        skipped == false and newFindChatCount() == chatBeforeSkip)
     GetTime = previousGetTime
 
     time = previousTime
     UnitGUID = previousGuid
+    DEFAULT_CHAT_FRAME = previousChat
     JustLevelDB = {}
     liveSpot = { map = 1440, x = 0.5, y = 0.495, wx = 5, wy = 0, continent = 1 }
 

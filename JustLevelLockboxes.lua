@@ -1481,6 +1481,16 @@ local function guessId(name, id, spot, px, py, continent)
     return bestId or ids[1]
 end
 
+-- New finds print this line. Re-seen finds and skipped saves stay quiet.
+-- The chest name is left out so a secret tooltip name is never printed.
+local NEW_FIND_CHAT = "|cffd4b44aJustLevel|r  A new lockpicking node was added."
+
+local function sayNewFind()
+    if DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.AddMessage then
+        DEFAULT_CHAT_FRAME:AddMessage(NEW_FIND_CHAT)
+    end
+end
+
 local function saveFind(id, spot, required)
     if type(spot) ~= "table" then
         return false
@@ -1495,33 +1505,54 @@ local function saveFind(id, spot, required)
         return false
     end
     local wx, wy = worldOf(map, x, y)
-    local probe = { id = id, map = map, x = x, y = y, wx = wx or spot.wx, wy = wy or spot.wy }
+    local probeWx, probeWy = wx, wy
+    if not probeWx then
+        probeWx = plainNumber(spot.wx)
+    end
+    if not probeWy then
+        probeWy = plainNumber(spot.wy)
+    end
+    local probe = { id = id, map = map, x = x, y = y, wx = probeWx, wy = probeWy }
     local finds = findList()
     for i = 1, #finds do
         local find = finds[i]
-        if type(find) == "table" and find.map == map then
-            local same = false
-            if id and find.id == id then
-                same = samePin(find, probe)
-            elseif not id or not find.id then
-                local fx, fy = unit(find.x), unit(find.y)
-                if fx and fy then
-                    local dx, dy = fx - x, fy - y
-                    same = (dx * dx + dy * dy) <= (0.002 * 0.002)
+        -- Secret ids, maps, and coordinates cannot be compared or indexed.
+        if accessibleTable(find) then
+            local findMap = plainNumber(find.map)
+            if findMap == map then
+                local findId = plainNumber(find.id)
+                local same = false
+                if id and findId == id then
+                    local findWx, findWy = plainNumber(find.wx), plainNumber(find.wy)
+                    same = samePin({
+                        id = findId,
+                        map = findMap,
+                        x = find.x,
+                        y = find.y,
+                        wx = findWx,
+                        wy = findWy,
+                    }, probe)
+                elseif not id or not findId then
+                    local fx, fy = unit(find.x), unit(find.y)
+                    if fx and fy then
+                        local dx, dy = fx - x, fy - y
+                        same = (dx * dx + dy * dy) <= (0.002 * 0.002)
+                    end
                 end
-            end
-            if same then
-                if id and not find.id then
-                    find.id = id
+                if same then
+                    if id and not findId then
+                        find.id = id
+                    end
+                    if required then
+                        find.required = required
+                    end
+                    return false
                 end
-                if required then
-                    find.required = required
-                end
-                return false
             end
         end
     end
     finds[#finds + 1] = { id = id, map = map, x = x, y = y, required = required }
+    sayNewFind()
     return true
 end
 
