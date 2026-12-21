@@ -11,27 +11,107 @@ local releases = {
     {
         ["changes"] = {
             {
-                ["text"] = "Rogues have a Lockpicking guide, listed with the Rogue class guides. No Forever quest teaches Pick Lock; the guide starts at the class trainer, then walks the level 16 lockpicking class quest for that faction, then the practice locks for each skill band through 300. It reads this rogue's Lockpicking skill, and the trainer step leaves once Pick Lock is learned. Starter lockboxes run until 80-100, then the Waterlogged Footlockers on Zoram Strand through 150. The Zoram Strand step reads: Waterlogged Footlockers on the strand. Shore chests open at 70–80, deeper ones at 110. Mobs here average 18–22. Stay until 150. A rogue already on the strand stays there instead of traveling to the starter locks.",
+                ["text"] = "Rogues have a Lockpicking guide, listed with the Rogue class guides. No Forever quest teaches Pick Lock.",
                 ["type"] = "added",
             },
             {
-                ["text"] = "While the Lockpicking guide is open, lockboxes show as outlined circles on the minimap and the world map, including a parent map such as the continent. Colors follow this rogue's current Lockpicking skill, not the skill cap: red when the lock is too high, orange for a 100% skill-up, then yellow, green, and grey as the lock falls behind. A shore Waterlogged Footlocker opens at 70, and the deeper chest opens at 110. Battered Footlockers in the Wetlands, Hillsbrad Foothills, and Stonetalon Mountains open at 110. Each marker uses that chest's lock and this rogue's current skill. A tooltip that says Lockpicking 1 does not recolor a chest whose lock is higher. Pins come from QuestieDB and stay on the ground as the rogue walks. After this rogue loots a lockbox, that marker hides on the minimap and the world map, including when the pin is more than 12 yards from the chest and the chest was not hovered. A Waterlogged Footlocker pays a little copper, and that copper, or the loot window closing, is the chest being emptied. Copper from something else does not hide a marker. Practice Lockbox and Buccaneer's Strongbox use a 10 second respawn. The Waterlogged, Battered, and Dented Footlockers use 5 minutes. The marker returns 2 seconds before a 10 second chest and 15 seconds before a 5 minute chest. A lockbox this rogue finds away from a known pin is saved on that character and drawn with the same markers, even when the tooltip name cannot be read and even when the chest id and lock cannot be read. A secret tooltip name is left unread, so the Lockpicking guide can finish drawing. Closing the guide clears the markers.",
+                ["text"] = "The guide starts at the class trainer, then walks the level 16 lockpicking class quest for that faction. After that it walks the practice locks for each skill band through 300.",
                 ["type"] = "added",
             },
             {
-                ["text"] = "Every profession guide and the Lockpicking guide show a banner at the top with the current skill and max, such as 96 / 150. A skill that is not learned says Not learned. The banner uses the crafting page rank bar. The fill grows with current skill and stays empty after the marker. The Lockpicking bar uses the same yellow as the rogue energy bar. Profession bars keep the crafting fill texture.",
+                ["text"] = "The guide reads this rogue's Lockpicking skill. The trainer step leaves once Pick Lock is learned.",
                 ["type"] = "added",
             },
             {
-                ["text"] = "A dungeon guide lists outdoor steps you can do now by travel distance. A nearby dungeon quest is taken before a farther lead-in turn-in, so the Uldaman card collects Solution to Doom while you are beside the chest instead of sending you to hand in Murdaloc first. A held quest item is still used first, and the entrance still follows the outdoor steps. The Uldaman guide picks up Badlands Reagent Run while that quest is still open, including after it has fallen out of the level window. Uldaman Reagent Run waits until Badlands Reagent Run is turned in, unless it is already in the log.",
+                ["text"] = "Starter lockboxes run until 80-100, then the Waterlogged Footlockers on Zoram Strand through 150. A rogue already on the strand stays there instead of traveling to the starter locks.",
+                ["type"] = "added",
+            },
+            {
+                ["text"] = "The Zoram Strand step names Waterlogged Footlockers on the strand and says to stay until 150. It also says shore chests open at 70–80, deeper ones at 110, and mobs here average 18–22.",
+                ["type"] = "added",
+            },
+            {
+                ["text"] = "While the Lockpicking guide is open, lockboxes show as outlined circles on the minimap and the world map. That includes a parent map such as the continent.",
+                ["type"] = "added",
+            },
+            {
+                ["text"] = "Colors follow this rogue's current Lockpicking skill, not the skill cap. Red means the lock is too high, orange is a 100% skill-up, then yellow, green, and grey as the lock falls behind.",
+                ["type"] = "added",
+            },
+            {
+                ["text"] = "A shore Waterlogged Footlocker opens at 70, and the deeper chest opens at 110. Battered Footlockers in the Wetlands, Hillsbrad Foothills, and Stonetalon Mountains open at 110.",
+                ["type"] = "added",
+            },
+            {
+                ["text"] = "Each marker uses that chest's lock and this rogue's current skill. A tooltip that says Lockpicking 1 does not recolor a chest whose lock is higher.",
+                ["type"] = "added",
+            },
+            {
+                ["text"] = "Pins come from QuestieDB and stay on the ground as the rogue walks. Closing the guide clears the markers.",
+                ["type"] = "added",
+            },
+            {
+                ["text"] = "After this rogue loots a lockbox, that marker hides on the minimap and the world map. The hide still happens when the pin is more than 12 yards from the chest and the chest was not hovered.",
+                ["type"] = "added",
+            },
+            {
+                ["text"] = "A Waterlogged Footlocker pays a little copper, and that copper or the loot window closing counts as the chest being emptied. Copper from something else does not hide a marker.",
+                ["type"] = "added",
+            },
+            {
+                ["text"] = "Practice Lockbox and Buccaneer's Strongbox use a 10 second respawn. The Waterlogged, Battered, and Dented Footlockers use 5 minutes.",
+                ["type"] = "added",
+            },
+            {
+                ["text"] = "The marker returns 2 seconds before a 10 second chest. It returns 15 seconds before a 5 minute chest.",
+                ["type"] = "added",
+            },
+            {
+                ["text"] = "A lockbox this rogue finds away from a known pin is saved on that character and drawn with the same markers. The save and draw still work when the tooltip name cannot be read, and when the chest id and lock cannot be read.",
+                ["type"] = "added",
+            },
+            {
+                ["text"] = "A secret tooltip name is left unread, so the Lockpicking guide can finish drawing.",
+                ["type"] = "added",
+            },
+            {
+                ["text"] = "Every profession guide and the Lockpicking guide show a banner at the top with the current skill and max, such as 96 / 150. A skill that is not learned says Not learned.",
+                ["type"] = "added",
+            },
+            {
+                ["text"] = "The banner uses the crafting page rank bar. The fill grows with current skill and stays empty after the marker.",
+                ["type"] = "added",
+            },
+            {
+                ["text"] = "The Lockpicking bar uses the same yellow as the rogue energy bar. Profession bars keep the crafting fill texture.",
+                ["type"] = "added",
+            },
+            {
+                ["text"] = "A dungeon guide lists outdoor steps you can do now by travel distance. A nearby dungeon quest is taken before a farther lead-in turn-in, so the Uldaman card collects Solution to Doom while you are beside the chest instead of sending you to hand in Murdaloc first.",
                 ["type"] = "fixed",
             },
             {
-                ["text"] = "Reputation guides list the steps you can do now by travel distance. A ready turn-in beside you comes before a farther pickup, and a nearby pickup comes before a farther one. A step that still waits on an earlier one follows. The Argent Dawn Commission stays first.",
+                ["text"] = "A held quest item is still used first, and the entrance still follows the outdoor steps. The Uldaman guide picks up Badlands Reagent Run while that quest is still open, including after it has fallen out of the level window.",
                 ["type"] = "fixed",
             },
             {
-                ["text"] = "Skipping a quest on a dungeon, class, profession, Lockpicking, key, attunement, reputation, or Extra guide puts that quest in the same Skipped quests list at the bottom of the pane as Leveling. Click the row to unskip. Leveling still lists only the skips from the zone you are in.",
+                ["text"] = "Uldaman Reagent Run waits until Badlands Reagent Run is turned in, unless it is already in the log.",
+                ["type"] = "fixed",
+            },
+            {
+                ["text"] = "Reputation guides list the steps you can do now by travel distance. A ready turn-in beside you comes before a farther pickup, and a nearby pickup comes before a farther one.",
+                ["type"] = "fixed",
+            },
+            {
+                ["text"] = "A step that still waits on an earlier one follows. The Argent Dawn Commission stays first.",
+                ["type"] = "fixed",
+            },
+            {
+                ["text"] = "Skipping a quest on a dungeon, class, profession, Lockpicking, key, attunement, reputation, or Extra guide puts that quest in the same Skipped quests list at the bottom of the pane as Leveling. Click the row to unskip.",
+                ["type"] = "fixed",
+            },
+            {
+                ["text"] = "Leveling still lists only the skips from the zone you are in.",
                 ["type"] = "fixed",
             },
             {
@@ -41,8 +121,8 @@ local releases = {
         },
         ["date"] = "2026-12-20",
         ["headline"] = "Lockpicking markers, skill banners, and closer guide steps",
-        ["id"] = 1001111,
-        ["version"] = "1.1.111",
+        ["id"] = 1001112,
+        ["version"] = "1.1.112",
     },
     {
         ["changes"] = {

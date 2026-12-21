@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [1.1.112] - 2026-12-20
+
+headline: Shorter Gazette notes since 1.1.90
+
+### Changed
+
+- The pending Addon Gazette story still describes the final behavior since 1.1.90. Each line is at most two sentences.
+
 ## [1.1.111] - 2026-12-20
 
 headline: Lockbox markers keep each chest's lock
