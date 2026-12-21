@@ -527,6 +527,19 @@ do
     check("skill 100 goes to Zoram Strand",
         strand[1] and strand[1].questId == -63321 and strand[1].map == 1440
         and strand[1].detail == "Waterlogged Footlockers on the strand. Shore chests open at 70–80, deeper ones at 110. Mobs here average 18–22. Stay until 150.")
+    local almost = { class = "ROGUE", race = "Human", faction = "Alliance", lockpicking = 149, lockpickingMax = 150 }
+    local shore = JustLevelGuides.ClassChain("lockpicking", almost, {
+        [2300] = true, [2281] = true, [2282] = true, [-63301] = true,
+    }, {}, {})
+    check("skill 149 stays on Zoram Strand",
+        shore[1] and shore[1].questId == -63321 and shore[1].map == 1440)
+    local capped = { class = "ROGUE", race = "Human", faction = "Alliance", lockpicking = 150, lockpickingMax = 150 }
+    local afterCap = JustLevelGuides.ClassChain("lockpicking", capped, {
+        [2300] = true, [2281] = true, [2282] = true, [-63301] = true,
+    }, {}, {})
+    check("skill 150 leaves Zoram Strand for Angor Fortress",
+        afterCap[1] and afterCap[1].questId == -63313 and afterCap[1].map == 1418
+        and not hasQuest(afterCap, -63321))
     local onStrand = {
         class = "ROGUE", race = "Human", faction = "Alliance",
         lockpicking = 40, lockpickingMax = 300, zoramStrand = true,

@@ -138,11 +138,23 @@ local releases = {
                 ["text"] = "When this rogue finds and saves a new lockpicking node, chat says that a new lockpicking node was added. Updating or re-seeing a saved node does not print that line.",
                 ["type"] = "added",
             },
+            {
+                ["text"] = "The Lockpicking skill bar and the Lockpicking guide refresh when Lockpicking goes up, including at 150.",
+                ["type"] = "fixed",
+            },
+            {
+                ["text"] = "A shore Waterlogged Footlocker marker turns grey at Lockpicking 150. Other lockboxes turn grey once skill reaches that chest's grey skill.",
+                ["type"] = "fixed",
+            },
+            {
+                ["text"] = "Lockbox markers stay on the map while the Lockpicking guide is open, including after the guide moves past the lockpicking steps.",
+                ["type"] = "fixed",
+            },
         },
         ["date"] = "2026-12-21",
         ["headline"] = "Lockpicking markers, skill banners, and closer guide steps",
-        ["id"] = 1001115,
-        ["version"] = "1.1.115",
+        ["id"] = 1001116,
+        ["version"] = "1.1.116",
     },
     {
         ["changes"] = {

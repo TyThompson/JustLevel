@@ -3306,6 +3306,41 @@ do
     local lockSteps, lockMeta = JustLevelData.Build({ guide = "lockpicking", levelsBelow = 4, levelsAbove = 2 })
     check("lockpicking banner includes skill-pane bonuses", lockMeta.skillBanner == "96 / 150" and lockMeta.skillRank == 96 and lockMeta.skillMax == 150 and lockMeta.skillKit == nil)
     check("lockpicking guide still lists practice steps", type(lockSteps) == "table" and #lockSteps > 0)
+    C_SkillInfo = {
+        GetSkillLineInfoByID = function(id)
+            if id == JustLevelGuides.LOCKPICKING_SKILL_ID then
+                return { skillID = id, name = "Lockpicking", rank = 149, maxRank = 150, modifier = 0, tempPoints = 0 }
+            end
+        end,
+    }
+    local nearSteps, nearMeta = JustLevelData.Build({ guide = "lockpicking", levelsBelow = 4, levelsAbove = 2 })
+    local nearZoram = false
+    for i = 1, #(nearSteps or {}) do
+        if nearSteps[i].questId == -63321 then
+            nearZoram = true
+        end
+    end
+    check("lockpicking banner and guide stay on 149 until the skill goes up",
+        nearMeta.skillBanner == "149 / 150" and nearMeta.skillRank == 149 and nearZoram)
+    C_SkillInfo = {
+        GetSkillLineInfoByID = function(id)
+            if id == JustLevelGuides.LOCKPICKING_SKILL_ID then
+                return { skillID = id, name = "Lockpicking", rank = 150, maxRank = 150, modifier = 0, tempPoints = 0 }
+            end
+        end,
+    }
+    local capSteps, capMeta = JustLevelData.Build({ guide = "lockpicking", levelsBelow = 4, levelsAbove = 2 })
+    local capZoram, capAngor = false, false
+    for i = 1, #(capSteps or {}) do
+        if capSteps[i].questId == -63321 then
+            capZoram = true
+        elseif capSteps[i].questId == -63313 then
+            capAngor = true
+        end
+    end
+    check("a lockpicking rebuild at 150 shows the capped bar and the next guide step",
+        capMeta.skillBanner == "150 / 150" and capMeta.skillRank == 150 and capMeta.skillMax == 150
+        and not capZoram and capAngor)
     local previousMap = C_Map
     local previousMemo = JustLevelFilter.mapInfoMemo
     C_Map = {

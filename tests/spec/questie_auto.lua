@@ -94,6 +94,21 @@ check("JustLevel automation still reads its own grab and complete prefs",
     mainText:find("local grabOn = JustLevelDB.autoGrab and true or false", 1, true) ~= nil
     and mainText:find("local completeOn = JustLevelDB.autoComplete and true or false", 1, true) ~= nil
     and mainText:find("if not grabOn and not completeOn then", 1, true) ~= nil)
+do
+    local skillAt = mainText:find('if event == "SKILL_LINES_CHANGED" then', 1, true)
+    local skillBody = skillAt and mainText:sub(skillAt, skillAt + 1400)
+    local refreshAt = skillBody and skillBody:find("JustLevel.Refresh(true)", 1, true)
+    local returnAt = skillBody and skillBody:find("\n        return\n", 1, true)
+    local blockedAt = skillBody and skillBody:find("JustLevel.RecalcBlocked()", 1, true)
+    check("a lockpicking skill-up refreshes the bar and guide while standing still",
+        skillBody ~= nil
+        and refreshAt ~= nil
+        and returnAt ~= nil
+        and refreshAt < returnAt
+        and (blockedAt == nil or returnAt < blockedAt)
+        and skillBody:find("DropBuiltGuides", 1, true) ~= nil
+        and skillBody:find("JustLevel.PaintLockboxes()", 1, true) ~= nil)
+end
 
 do
     dofile("JustLevelLockboxes.lua")
@@ -106,7 +121,14 @@ do
     check("a lock turns green at 50 above it", JustLevel.LockSkillBand(120, 70) == "green")
     check("a shore footlocker stays green through 149", JustLevel.LockSkillBand(149, 70) == "green")
     check("a shore footlocker turns grey at 150", JustLevel.LockSkillBand(150, 70) == "grey")
-    check("a lock 110 chest turns grey at 190", JustLevel.LockSkillBand(190, 110) == "grey")
+    check("a lock 110 chest stays green at 189 and turns grey at 190",
+        JustLevel.LockSkillBand(189, 110) == "green" and JustLevel.LockSkillBand(190, 110) == "grey")
+    check("a lock 150 chest turns grey at 230",
+        JustLevel.LockSkillBand(229, 150) == "green" and JustLevel.LockSkillBand(230, 150) == "grey")
+    check("a dented footlocker uses its published grey",
+        JustLevel.LockSkillBand(250, 175, 179492) == "green" and JustLevel.LockSkillBand(251, 175, 179492) == "grey"
+        and JustLevel.LockSkillBand(299, 200, 179494) == "green" and JustLevel.LockSkillBand(300, 200, 179494) == "grey"
+        and JustLevel.LockSkillBand(300, 225, 179496) == "green" and JustLevel.LockSkillBand(301, 225, 179496) == "grey")
     check("a Practice Lockbox uses its published bands", JustLevel.LockSkillBand(29, 1, 178244) == "orange" and JustLevel.LockSkillBand(30, 1, 178244) == "yellow" and JustLevel.LockSkillBand(55, 1, 178244) == "green" and JustLevel.LockSkillBand(100, 1, 178244) == "grey")
     check("a Buccaneer's Strongbox uses its published grey", JustLevel.LockSkillBand(104, 1, 123330) == "green" and JustLevel.LockSkillBand(105, 1, 123330) == "grey")
 
@@ -285,6 +307,43 @@ do
     end
     check("marker color uses the current skill, not the skill cap",
         shoreYellow and not shoreGreen)
+    C_SkillInfo = {
+        GetSkillLineInfoByID = function(id)
+            if id == 633 then
+                return { skillID = 633, name = "Lockpicking", rank = 149, maxRank = 150, modifier = 0, tempPoints = 0 }
+            end
+        end,
+    }
+    JustLevel.SyncLockboxTracking(steps, { guide = "lockpicking" })
+    local shoreWasGreen = false
+    for i = 1, #frames do
+        local frame = frames[i]
+        if frame.shown and frame.surface == "minimap" and frame.objectId == 179487 then
+            shoreWasGreen = frame.band == "green"
+        end
+    end
+    C_SkillInfo = {
+        GetSkillLineInfoByID = function(id)
+            if id == 633 then
+                return { skillID = 633, name = "Lockpicking", rank = 150, maxRank = 150, modifier = 0, tempPoints = 0 }
+            end
+        end,
+    }
+    local painted = JustLevel.PaintLockboxes()
+    local shoreGrey, deeperYellow = false, false
+    for i = 1, #frames do
+        local frame = frames[i]
+        if frame.shown and frame.surface == "minimap" and frame.objectId == 179487 then
+            shoreGrey = frame.band == "grey" and frame.texture and frame.texture.r == 0.5 and frame.texture.g == 0.5 and frame.texture.b == 0.5
+        end
+        if frame.shown and frame.surface == "minimap" and frame.objectId == 179489 then
+            deeperYellow = frame.band == "yellow"
+        end
+    end
+    check("a shore footlocker stays green at 149", shoreWasGreen)
+    check("skill 150 paints a shore footlocker grey without waiting on the guide",
+        painted == true and shoreGrey)
+    check("the deeper Zoram footlocker stays yellow at skill 150", deeperYellow)
     C_SkillInfo = previousSkillInfo
     JustLevelGuides.Player = previousSkillPlayer
     JustLevel.SyncLockboxTracking(steps, { guide = "lockpicking" })
@@ -663,6 +722,22 @@ do
         cleared == false and not stillShown and #JustLevel.LockboxDots() == 0)
     check("another guide does not draw lockbox dots",
         JustLevel.SyncLockboxTracking(steps, { guide = "deadmines" }) == false)
+
+    local laterSteps = {
+        { where = "Battered Footlocker", detail = "Pick Battered Footlockers at Angor Fortress, Badlands. They need Lockpicking 150." },
+    }
+    local kept = JustLevel.SyncLockboxTracking(laterSteps, { guide = "lockpicking" })
+    local keptShore = false
+    for i = 1, #JustLevel.LockboxDots() do
+        if JustLevel.LockboxDots()[i].id == 179487 then
+            keptShore = true
+        end
+    end
+    check("lockbox nodes stay up after the Lockpicking guide moves past those chests",
+        kept == true and keptShore and #JustLevel.LockboxDots() > 0)
+    check("an open Lockpicking guide still draws lockboxes when the step list is empty",
+        JustLevel.SyncLockboxTracking({}, { guide = "lockpicking" }) == true
+        and #JustLevel.LockboxDots() > 0)
 
     JustLevel.SyncLockboxTracking(steps, { guide = "lockpicking" })
     liveSpot = { map = 1440, x = 0.5, y = 0.49, wx = 10, wy = 0, continent = 1 }

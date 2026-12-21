@@ -1670,6 +1670,12 @@ function JustLevelGuides.SkillRankText(rank, maxRank)
 end
 
 local function lockNumber(value)
+    if type(issecretvalue) == "function" then
+        local ok, secret = pcall(issecretvalue, value)
+        if not ok or secret then
+            return nil
+        end
+    end
     if type(canaccessvalue) == "function" then
         local allowed, readable = pcall(canaccessvalue, value)
         if not allowed or not readable then
@@ -1786,6 +1792,12 @@ local function readLockpicking()
         end
     end
     return nil
+end
+
+-- Current Lockpicking rank, including skill-pane bonuses. Marker colors and
+-- the skill bar both use this read.
+function JustLevelGuides.LockpickingSkill()
+    return readLockpicking()
 end
 
 function JustLevelGuides.Player()
