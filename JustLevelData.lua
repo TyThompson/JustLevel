@@ -6192,6 +6192,9 @@ function JustLevelData.Build(settings, sliceAt)
         if type(who) == "table" and type(who.lockpicking) == "number" then
             skillStamp = tostring(who.lockpicking) .. "/" .. tostring(who.lockpickingMax or 0)
         end
+        if type(who) == "table" and who.zoramStrand then
+            skillStamp = (skillStamp ~= "" and skillStamp or "skill") .. "|zoram"
+        end
     end
     local cacheKey, identity = guideCacheKey(settings, guide, spot, faction, skillStamp)
     local heldStamp = "|i:" .. (settings.heldStamp or JustLevelData.HeldStarterStamp())

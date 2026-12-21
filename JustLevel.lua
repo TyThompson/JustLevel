@@ -1716,6 +1716,9 @@ runPublish = function()
         if considerHeldStarter then
             considerHeldStarter()
         end
+        if JustLevel.SyncLockboxTracking then
+            JustLevel.SyncLockboxTracking(steps, meta)
+        end
         local pending = job.pendingRoute
         local expand = job.expandJourney
         local expandSteps = steps
@@ -1778,6 +1781,9 @@ function JustLevel.Rebuild()
             missingPath = false,
         }
         JustLevelUI.Show({}, JustLevel.meta)
+        if JustLevel.SyncLockboxTracking then
+            JustLevel.SyncLockboxTracking({}, JustLevel.meta)
+        end
         if JustLevelArrow and JustLevelArrow.Refresh then
             JustLevelArrow.Refresh()
         end
@@ -2033,6 +2039,167 @@ function JustLevel.PreferOwnQuestAutomation()
     profile.autocomplete = false
     return true
 end
+
+-- Questie's normal manual notes use scale 0.7. Lockboxes are small on the
+-- world map and minimap, so the Lockpicking guide draws them larger.
+-- Kept inside one function so JustLevel.lua stays under Lua 5.1's local limit.
+JustLevel.SyncLockboxTracking = (function()
+    local iconScale = 1.6
+    local idsByName = {
+        ["Practice Lockbox"] = { 178244 },
+        ["Buccaneer's Strongbox"] = { 123330 },
+        ["Waterlogged Footlocker"] = { 179487, 179489 },
+        ["Battered Footlocker"] = { 179486, 179488, 179490 },
+        ["Dented Footlocker"] = { 179492, 179494, 179496 },
+    }
+    local shownIds = {}
+
+    local function color()
+        if JustLevelUI and JustLevelUI.SkillBarFlatFillColor then
+            return JustLevelUI.SkillBarFlatFillColor()
+        end
+        local energy = PowerBarColor and PowerBarColor.ENERGY
+        if type(energy) == "table" and type(energy.r) == "number" then
+            return energy.r, energy.g, energy.b
+        end
+        return 1, 1, 0
+    end
+
+    local function mapModule()
+        if not (Questie and Questie.API and Questie.API.isReady) then
+            return nil
+        end
+        if not (QuestieLoader and QuestieLoader.ImportModule) then
+            return nil
+        end
+        local ok, mod = pcall(QuestieLoader.ImportModule, QuestieLoader, "QuestieMap")
+        if ok and type(mod) == "table" then
+            return mod
+        end
+        return nil
+    end
+
+    local function stepNames(step, name)
+        if type(step) ~= "table" or type(name) ~= "string" then
+            return false
+        end
+        if step.where == name or step.title == name then
+            return true
+        end
+        local detail = step.detail
+        return type(detail) == "string" and detail:find(name, 1, true) ~= nil
+    end
+
+    local function wanted(steps, guide)
+        local want = {}
+        if guide ~= "lockpicking" or type(steps) ~= "table" then
+            return want
+        end
+        for name, ids in pairs(idsByName) do
+            local hit = false
+            for i = 1, #steps do
+                if stepNames(steps[i], name) then
+                    hit = true
+                    break
+                end
+            end
+            if hit then
+                for n = 1, #ids do
+                    local id = ids[n]
+                    local known = true
+                    if JustLevelData and JustLevelData.ObjectName then
+                        local label = JustLevelData.ObjectName(id)
+                        if type(label) == "string" and label ~= "" and label ~= name and label ~= ("Object " .. tostring(id)) then
+                            known = false
+                        end
+                    end
+                    if known then
+                        want[id] = name
+                    end
+                end
+            end
+        end
+        return want
+    end
+
+    local function style(map, id)
+        if not (map and map.GetManualFrames) then
+            return
+        end
+        local ok, frames = pcall(map.GetManualFrames, map, -id)
+        if not ok or type(frames) ~= "table" then
+            return
+        end
+        local r, g, b = color()
+        for i = 1, #frames do
+            local frame = frames[i]
+            if type(frame) == "table" then
+                if frame.data then
+                    frame.data.IconColor = { r, g, b }
+                end
+                local texture = frame.texture
+                if texture and texture.SetVertexColor then
+                    texture:SetVertexColor(r, g, b, 1)
+                end
+            end
+        end
+    end
+
+    local function hide(map, id)
+        if map and map.UnloadManualFrames and shownIds[id] then
+            pcall(map.UnloadManualFrames, map, -id)
+        end
+        shownIds[id] = nil
+    end
+
+    -- Show the lockboxes named by the open Lockpicking guide. Leaving that
+    -- guide removes only the notes JustLevel added.
+    return function(steps, meta)
+        local map = mapModule()
+        local guide = type(meta) == "table" and meta.guide or (JustLevelDB and JustLevelDB.guide)
+        local want = wanted(steps, guide)
+        if not map then
+            if guide ~= "lockpicking" then
+                for id in pairs(shownIds) do
+                    shownIds[id] = nil
+                end
+            end
+            return false
+        end
+        for id in pairs(shownIds) do
+            if not want[id] then
+                hide(map, id)
+            end
+        end
+        local icon = Questie.icons and Questie.icons.object
+        local any = false
+        for id, name in pairs(want) do
+            if not shownIds[id] then
+                local already = map.manualFrames and map.manualFrames.any and map.manualFrames.any[-id]
+                if not already and map.ShowObject then
+                    pcall(map.ShowObject, map, id, icon, iconScale, name)
+                    shownIds[id] = true
+                end
+            end
+            if shownIds[id] then
+                style(map, id)
+                any = true
+            end
+        end
+        if any and C_Timer and C_Timer.After then
+            C_Timer.After(0, function()
+                local live = mapModule()
+                if not live then
+                    return
+                end
+                for id in pairs(shownIds) do
+                    style(live, id)
+                end
+            end)
+        end
+        return any
+    end
+end)()
 
 local function hookQuestie()
     if questieHooked or not (Questie and Questie.API and Questie.API.RegisterOnReady) then
@@ -4677,6 +4844,7 @@ frame:RegisterEvent("QUEST_WATCH_UPDATE")
 frame:RegisterEvent("UNIT_QUEST_LOG_CHANGED")
 frame:RegisterEvent("QUEST_LOG_CRITERIA_UPDATE")
 frame:RegisterEvent("ZONE_CHANGED_NEW_AREA")
+frame:RegisterEvent("ZONE_CHANGED")
 frame:RegisterEvent("SKILL_LINES_CHANGED")
 frame:RegisterEvent("NAME_PLATE_UNIT_ADDED")
 frame:RegisterEvent("NAME_PLATE_UNIT_REMOVED")
@@ -5089,6 +5257,19 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         if not resumeAfterFlight() and airborne and C_Timer and C_Timer.After then
             C_Timer.After(0, resumeAfterFlight)
             C_Timer.After(0.5, resumeAfterFlight)
+        end
+        return
+    end
+    if event == "ZONE_CHANGED" then
+        -- Zoram Strand is a subzone of Ashenvale. Walking onto the strand
+        -- changes the Lockpicking route without a new area load.
+        if JustLevelDB and JustLevelDB.guide == "lockpicking" then
+            if JustLevelData and JustLevelData.DropBuiltGuides then
+                JustLevelData.DropBuiltGuides()
+            else
+                invalidateGuideData()
+            end
+            JustLevel.Refresh()
         end
         return
     end

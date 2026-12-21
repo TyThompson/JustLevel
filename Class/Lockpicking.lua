@@ -46,8 +46,8 @@ publish({
     group = "Rogue",
     name = "Lockpicking",
     blurb = "Level 16 · Rogue · Pick Lock and skill bands",
-    search = "Lockpicking Pick Lock Thieves' Tools Practice Lockbox Lucius Alther's Mill Buccaneer's Strongbox",
-    aliases = { "lockpicking", "pick lock", "thieves tools", "practice lock" },
+    search = "Lockpicking Pick Lock Thieves' Tools Practice Lockbox Lucius Alther's Mill Buccaneer's Strongbox Zoram Strand Waterlogged Footlocker",
+    aliases = { "lockpicking", "pick lock", "thieves tools", "practice lock", "zoram strand", "waterlogged footlocker" },
     icon = "Interface\\Icons\\Spell_Nature_MoonKey",
     class = "ROGUE",
     lockpick = true,
@@ -162,36 +162,40 @@ publish({
             after = { 1998 },
             note = "Find the Dalaran Status Report and return it to Mennet Carkad.",
         }),
-        quest(-63310, "Lockpicking 1-70", 16, nil, nil, {
+        quest(-63310, "Lockpicking 1-100", 16, nil, nil, {
             step("object", 1433, 0.470, 0.447, "Practice Lockbox",
-                "Pick the Practice Lockboxes in Alther's Mill, Redridge, until Lockpicking 70. Lucius's Lockbox needs 25."),
+                "Pick the Practice Lockboxes in Alther's Mill, Redridge, until Lockpicking 80-100. Lucius's Lockbox needs 25. Most players finish these starter locks before Zoram Strand."),
         }, {
             faction = "Alliance",
-            skillBelow = 70,
-            note = "Lockpicking has no rank trainer. Practice locks that respawn raise the skill.",
+            starterPractice = true,
+            skillBelow = 100,
+            note = "Lockpicking trains at level 16. Max skill is 5 times character level, so level 16 allows 80 and level 20 allows 100.",
         }),
-        quest(-63320, "Lockpicking 1-70", 16, nil, nil, {
+        quest(-63320, "Lockpicking 1-100", 16, nil, nil, {
             step("object", 1413, 0.650, 0.454, "Buccaneer's Strongbox",
-                "Pick the Buccaneer's Strongboxes on the Tide Razor south of Ratchet until Lockpicking 70."),
+                "Pick the Buccaneer's Strongboxes on the Tide Razor south of Ratchet until Lockpicking 80-100. Most players finish these starter locks before Zoram Strand."),
         }, {
             faction = "Horde",
-            skillBelow = 70,
-            note = "Lockpicking has no rank trainer. Practice locks that respawn raise the skill.",
+            starterPractice = true,
+            skillBelow = 100,
+            note = "Lockpicking trains at level 16. Max skill is 5 times character level, so level 16 allows 80 and level 20 allows 100.",
+        }),
+        quest(-63321, "Lockpicking on Zoram Strand", 16, nil, nil, {
+            step("object", 1440, 0.136, 0.161, "Waterlogged Footlocker",
+                "Pick Waterlogged Footlockers on Zoram Strand, Ashenvale. Shore footlockers open at Lockpicking 70 to 80, depending on the chest. Deeper underwater chests along the coast need Lockpicking 110. Lockpicking trains at level 16, and max skill is 5 times character level, so level 16 allows 80 and level 20 allows 100. Enemies on the strand are around level 18-22. Farm the strand up to Lockpicking 125-150."),
+        }, {
+            zoramRoute = true,
+            needSkill = 100,
+            skillBelow = 150,
+            note = "After the starter lockboxes, Zoram Strand carries Lockpicking from about 100 through 150. A rogue already on the strand stays there instead of traveling to the starter locks.",
         }),
         quest(-63311, "Lockpicking 70-110", 21, nil, nil, {
             step("object", 1433, 0.374, 0.580, "Waterlogged Footlocker",
-                "Pick Waterlogged Footlockers in Lake Everstill, Redridge. They need Lockpicking 70."),
+                "Lake Everstill in Redridge also has Waterlogged Footlockers. They need Lockpicking 70."),
         }, {
             faction = "Alliance",
-            needSkill = 70,
-            skillBelow = 110,
-        }),
-        quest(-63321, "Lockpicking 70-110", 21, nil, nil, {
-            step("object", 1440, 0.136, 0.161, "Waterlogged Footlocker",
-                "Pick Waterlogged Footlockers on the Zoram Strand shore, Ashenvale. They need Lockpicking 70."),
-        }, {
-            faction = "Horde",
-            needSkill = 70,
+            awayPractice = true,
+            needSkill = 100,
             skillBelow = 110,
         }),
         quest(-63312, "Lockpicking 110-150", 24, nil, nil, {
@@ -201,6 +205,7 @@ publish({
                 "Battered Footlockers in Hillsbrad Foothills also need Lockpicking 110."),
         }, {
             faction = "Alliance",
+            awayPractice = true,
             needSkill = 110,
             skillBelow = 150,
         }),
@@ -211,6 +216,7 @@ publish({
                 "Battered Footlockers in Hillsbrad Foothills also need Lockpicking 110."),
         }, {
             faction = "Horde",
+            awayPractice = true,
             needSkill = 110,
             skillBelow = 150,
         }),
