@@ -145,12 +145,15 @@ do
         return { lockpicking = 70, lockpickingMax = 150 }
     end
     local frames = {}
-    CreateFrame = function()
+    CreateFrame = function(_, _, parent)
         local frame = {
             shown = false,
             texture = nil,
+            parent = parent,
             SetSize = function() end,
             SetFrameStrata = function() end,
+            SetFrameLevel = function() end,
+            SetParent = function(self, nextParent) self.parent = nextParent end,
             EnableMouse = function() end,
             SetScript = function() end,
             RegisterEvent = function() end,
@@ -163,13 +166,21 @@ do
             CreateTexture = function(self)
                 local texture = {
                     SetAllPoints = function() end,
-                    SetTexture = function() end,
+                    SetTexture = function(tex, path) tex.path = path end,
+                    SetColorTexture = function() end,
                     SetVertexColor = function(tex, r, g, b)
                         tex.r, tex.g, tex.b = r, g, b
                     end,
+                    AddMaskTexture = function(tex, mask) tex.mask = mask end,
                 }
                 self.texture = texture
                 return texture
+            end,
+            CreateMaskTexture = function()
+                return {
+                    SetTexture = function(mask, path) mask.path = path end,
+                    SetAllPoints = function() end,
+                }
             end,
         }
         frames[#frames + 1] = frame
@@ -181,9 +192,28 @@ do
         GetZoom = function() return 0 end,
     }
     local previousSpot = JustLevelFilter.PlayerSpot
+    local previousLive = JustLevelFilter.LivePlayerSpot
+    local liveSpot = { map = 1440, x = 0.5, y = 0.5, wx = 0, wy = 0, continent = 1 }
+    -- The settled route pin stays put while the live pin is the one that walks.
     JustLevelFilter.PlayerSpot = function()
         return { map = 1440, x = 0.5, y = 0.5, wx = 0, wy = 0, continent = 1 }
     end
+    JustLevelFilter.LivePlayerSpot = function()
+        return liveSpot
+    end
+    local previousWorldMap = WorldMapFrame
+    local canvas = {
+        GetWidth = function() return 1000 end,
+        GetHeight = function() return 800 end,
+        GetFrameLevel = function() return 4 end,
+    }
+    WorldMapFrame = {
+        IsShown = function() return true end,
+        GetMapID = function() return 1440 end,
+        GetCanvas = function() return canvas end,
+        ScrollContainer = { Child = canvas },
+        HookScript = function() end,
+    }
 
     local steps = {
         { where = "Waterlogged Footlocker", detail = "Waterlogged Footlockers on the strand. Shore chests open at 70–80, deeper ones at 110. Mobs here average 18–22. Stay until 150." },
@@ -195,11 +225,14 @@ do
         byId[pins[i].id] = pins[i]
     end
     local shown = 0
-    local orange, red = false, false
+    local orange, red, round = false, false, true
     for i = 1, #frames do
         local frame = frames[i]
-        if frame.shown and frame.texture then
+        if frame.shown and frame.texture and frame.surface == "minimap" then
             shown = shown + 1
+            if not (frame.round and frame.texture.mask and frame.mask and frame.mask.path == "Interface\\CharacterFrame\\TempPortraitAlphaMask") then
+                round = false
+            end
             if frame.objectId == 179487 and frame.band == "orange" then
                 orange = frame.texture.r == 1 and frame.texture.g == 0.5
             end
@@ -210,16 +243,44 @@ do
     end
     check("the Lockpicking guide draws lockbox dots from QuestieDB without Questie",
         tracked == true and byId[179487] and byId[179489] and shown == 2)
+    check("lockbox minimap markers are circles", round and shown == 2)
     check("a shore footlocker at skill 70 is orange and a deeper one is red",
         orange and red)
-    local north = false
+    local north, northY = false, nil
     for i = 1, #frames do
-        if frames[i].shown and frames[i].objectId == 179487 then
+        if frames[i].shown and frames[i].surface == "minimap" and frames[i].objectId == 179487 then
             -- y 0.49 is north of 0.50 in the test world, so the dot sits above center.
             north = frames[i].y and frames[i].y > 0 and math.abs(frames[i].x or 0) < 0.01
+            northY = frames[i].y
         end
     end
     check("a lockbox north of the player sits above the minimap center", north)
+    local worldShown, worldPlaced, worldRound = 0, false, true
+    for i = 1, #frames do
+        local frame = frames[i]
+        if frame.shown and frame.surface == "world" then
+            worldShown = worldShown + 1
+            if not (frame.round and frame.mask) then
+                worldRound = false
+            end
+            if frame.objectId == 179487 then
+                worldPlaced = math.abs((frame.x or 0) - 500) < 0.01 and math.abs((frame.y or 0) + 392) < 0.01
+            end
+        end
+    end
+    check("the open world map shows the same QuestieDB lockboxes",
+        worldShown == 2 and worldPlaced and worldRound)
+    -- Walk 5 yards north. The settled route pin stays at the origin, so a
+    -- marker that followed that pin would keep the old offset.
+    liveSpot = { map = 1440, x = 0.5, y = 0.495, wx = 5, wy = 0, continent = 1 }
+    JustLevel.SyncLockboxTracking(steps, { guide = "lockpicking" })
+    local moved = false
+    for i = 1, #frames do
+        if frames[i].shown and frames[i].surface == "minimap" and frames[i].objectId == 179487 then
+            moved = northY and frames[i].y and frames[i].y < northY - 1
+        end
+    end
+    check("a lockbox stays on the ground when the player walks", moved)
     local cleared = JustLevel.SyncLockboxTracking(steps, { guide = "dynamic" })
     local stillShown = false
     for i = 1, #frames do
@@ -233,6 +294,8 @@ do
         JustLevel.SyncLockboxTracking(steps, { guide = "deadmines" }) == false)
 
     JustLevelFilter.PlayerSpot = previousSpot
+    JustLevelFilter.LivePlayerSpot = previousLive
+    WorldMapFrame = previousWorldMap
     JustLevelGuides.Player = previousPlayer
     JustLevelData = previousData
     C_Map = previousMap

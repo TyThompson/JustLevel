@@ -11,6 +11,18 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "Lockbox markers are circles, stay on the ground as the rogue walks, and show on the world map as well as the minimap. They still come from QuestieDB and still appear only while the Lockpicking guide is open.",
+                ["type"] = "fixed",
+            },
+        },
+        ["date"] = "2026-12-20",
+        ["headline"] = "Lockpicking markers stay on the ground",
+        ["id"] = 1001105,
+        ["version"] = "1.1.105",
+    },
+    {
+        ["changes"] = {
+            {
                 ["text"] = "While the Lockpicking guide is open, lockboxes show as minimap dots colored by this rogue's skill: red when the lock is too high, orange for a 100% skill-up, then yellow, green, and grey as the lock falls behind. Pins come from QuestieDB, so the dots show with QuestieDB alone. Closing the guide clears the dots.",
                 ["type"] = "added",
             },

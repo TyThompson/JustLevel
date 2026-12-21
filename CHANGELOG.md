@@ -7,6 +7,14 @@ JustLevel uses dotted TOC versions (`major.regular.minor`) and ships CurseForge 
 
 ## [Unreleased]
 
+## [1.1.105] - 2026-12-20
+
+headline: Lockpicking markers stay on the ground
+
+### Fixed
+
+- Lockbox markers are circles, stay on the ground as the rogue walks, and show on the world map as well as the minimap. They still come from QuestieDB and still appear only while the Lockpicking guide is open.
+
 ## [1.1.104] - 2026-12-20
 
 headline: Lockpicking draws skill-colored minimap dots
