@@ -70,7 +70,7 @@ Holds toys, quest chains for bags of 14 slots or more, and the Eluvi'tor Dawn Wa
 - Class chains are the quests restricted to your class.
 - A warrior sees the warrior chains, a warlock the demon and mount chains, and the other classes stay out of the list.
 - Each chain is one guide, from the breadcrumb through the turn-in.
-- A rogue also sees **Lockpicking**: class trainer, the level 16 lock quest, then practice locks by skill. Starter lockboxes run to 80-100, then Zoram Strand through 150. A rogue already on the strand stays there. While that guide is open and Questie is loaded, the lockboxes show on the map as larger yellow icons. The skill banner and lock quests stay on that guide.
+- A rogue also sees **Lockpicking**: class trainer, the level 16 lock quest, then practice locks by skill. Starter lockboxes run to 80-100, then Zoram Strand through 150. A rogue already on the strand stays there. While that guide is open, lockboxes show as minimap dots colored by skill: red when the lock is too high, orange for a 100% skill-up, then yellow, green, and grey. The pins come from QuestieDB. Closing the guide clears the dots. The skill banner and lock quests stay on that guide.
 - Mage Frostfire quests sit in a **Tier 0.5** folder inside Mage.
 - `/jl class` opens the lowest-level chain you have not finished.
 

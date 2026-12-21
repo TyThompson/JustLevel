@@ -7,6 +7,18 @@ JustLevel uses dotted TOC versions (`major.regular.minor`) and ships CurseForge 
 
 ## [Unreleased]
 
+## [1.1.104] - 2026-12-20
+
+headline: Lockpicking draws skill-colored minimap dots
+
+### Added
+
+- While the Lockpicking guide is open, lockboxes show as minimap dots colored by this rogue's skill: red when the lock is too high, orange for a 100% skill-up, then yellow, green, and grey as the lock falls behind. Pins come from QuestieDB, so the dots show with QuestieDB alone. Closing the guide clears the dots.
+
+### Changed
+
+- Lockpicking no longer asks Questie to track those lockboxes. The old yellow map icons needed Questie; the minimap dots replace that tracking.
+
 ## [1.1.103] - 2026-12-20
 
 headline: Zoram Strand lockpicking step is shorter
