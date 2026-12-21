@@ -423,7 +423,7 @@ do
     end
     check("looting a lockbox hides that dot on the minimap and the world map",
         hid == true and not shoreShown and not shoreWorld and deepShown and deepWorld)
-    now = 10000 + 284
+    now = 10000 + 464
     JustLevel.SyncLockboxTracking(steps, { guide = "lockpicking" })
     shoreShown = false
     for i = 1, #frames do
@@ -431,8 +431,8 @@ do
             shoreShown = true
         end
     end
-    check("a looted footlocker stays hidden until shortly before the 5 minute respawn", not shoreShown)
-    now = 10000 + 285
+    check("a looted footlocker stays hidden until shortly before the 8 minute respawn", not shoreShown)
+    now = 10000 + 465
     JustLevel.SyncLockboxTracking(steps, { guide = "lockpicking" })
     shoreShown, shoreWorld, shoreOrange = false, false, false
     local roundAgain = true
@@ -451,7 +451,7 @@ do
             end
         end
     end
-    check("the footlocker dot returns 15 seconds before the 5 minute respawn",
+    check("the footlocker dot returns 15 seconds before the 8 minute respawn",
         shoreShown and shoreWorld and shoreOrange and roundAgain)
 
     liveSpot = { map = 1440, x = 0.54, y = 0.54, wx = -40, wy = -40, continent = 1 }
@@ -576,7 +576,18 @@ do
     finds = JustLevelDB.characters.LockboxTester and JustLevelDB.characters.LockboxTester.lockboxFinds
     check("re-seeing a saved find with no id does not print another new-node line",
         type(finds) == "table" and #finds == 1 and newFindChatCount() == chatAfterUnread)
-    now = 24000 + 285
+    now = 24000 + 464
+    liveSpot = { map = 1440, x = 0.54, y = 0.54, wx = -40, wy = -40, continent = 1 }
+    JustLevel.SyncLockboxTracking(steps, { guide = "lockpicking" })
+    local unreadHidden = true
+    for i = 1, #frames do
+        local frame = frames[i]
+        if frame.shown and frame.surface == "minimap" and frame.objectId == nil and frame.band == nil then
+            unreadHidden = false
+        end
+    end
+    check("a find saved with no id stays hidden until shortly before the 8 minute respawn", unreadHidden)
+    now = 24000 + 465
     liveSpot = { map = 1440, x = 0.54, y = 0.54, wx = -40, wy = -40, continent = 1 }
     JustLevel.SyncLockboxTracking(steps, { guide = "lockpicking" })
     local unreadDrawn, unreadGreen = false, false

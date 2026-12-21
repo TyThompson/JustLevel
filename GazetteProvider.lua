@@ -71,11 +71,11 @@ local releases = {
                 ["type"] = "added",
             },
             {
-                ["text"] = "Practice Lockbox and Buccaneer's Strongbox use a 10 second respawn. The Waterlogged, Battered, and Dented Footlockers use 5 minutes.",
+                ["text"] = "Practice Lockbox and Buccaneer's Strongbox use a 10 second respawn. The Waterlogged, Battered, and Dented Footlockers use 8 minutes as a try.",
                 ["type"] = "added",
             },
             {
-                ["text"] = "The marker returns 2 seconds before a 10 second chest. It returns 15 seconds before a 5 minute chest.",
+                ["text"] = "The marker returns 2 seconds before a 10 second chest. It returns 15 seconds before an 8 minute chest.",
                 ["type"] = "added",
             },
             {
@@ -141,8 +141,8 @@ local releases = {
         },
         ["date"] = "2026-12-21",
         ["headline"] = "Lockpicking markers, skill banners, and closer guide steps",
-        ["id"] = 1001114,
-        ["version"] = "1.1.114",
+        ["id"] = 1001115,
+        ["version"] = "1.1.115",
     },
     {
         ["changes"] = {

@@ -54,22 +54,23 @@ local lockSkill = {
 -- pages list locations and lock skill, not respawn. Warcraft Hub Forever
 -- object pages (checked 2026-12-20) list 10s for Practice Lockbox and
 -- Buccaneer's Strongbox, and 5m for these footlockers. Classic Era Keldurn
--- lists the same 10s / 5 minutes. A Classic snapshot on WoW Forever Friends
+-- lists the same 10s / 5 minutes. This addon is trying 8 minutes (480s)
+-- on those footlockers. A Classic snapshot on WoW Forever Friends
 -- lists Practice Lockbox at 5s and is marked unverified for Forever.
 local respawnSeconds = {
     [178244] = 10,
     [123330] = 10,
-    [179487] = 300,
-    [179489] = 300,
-    [179486] = 300,
-    [179488] = 300,
-    [179490] = 300,
-    [179492] = 300,
-    [179494] = 300,
-    [179496] = 300,
+    [179487] = 480,
+    [179489] = 480,
+    [179486] = 480,
+    [179488] = 480,
+    [179490] = 480,
+    [179492] = 480,
+    [179494] = 480,
+    [179496] = 480,
 }
 -- Lead before the listed respawn. Not a sourced game value: 2s on a 10s
--- box, 15s on a 5 minute box, so the dot returns shortly before the chest.
+-- box, 15s on an 8 minute box, so the dot returns shortly before the chest.
 local function leadSeconds(respawn)
     if type(respawn) ~= "number" then
         return 15
@@ -345,7 +346,7 @@ local function hidePin(pin, now)
         return
     end
     now = now or wallNow()
-    local respawn = (pin.id and respawnSeconds[pin.id]) or 300
+    local respawn = (pin.id and respawnSeconds[pin.id]) or 480
     local showAt = now + math.max(0, respawn - leadSeconds(respawn))
     local list = hiddenList()
     for i = 1, #list do
