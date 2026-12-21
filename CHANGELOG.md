@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [1.1.115] - 2026-12-21
+
+headline: Footlocker respawn try at 8 minutes
+
+### Changed
+
+- Waterlogged, Battered, and Dented Footlockers hide for 8 minutes after loot, as a try. Practice Lockbox and Buccaneer's Strongbox stay at 10 seconds. The marker still returns 15 seconds before a footlocker respawn.
+
 ## [1.1.114] - 2026-12-21
 
 headline: Chat says when a new lockpicking node is saved
