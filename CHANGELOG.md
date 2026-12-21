@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [1.1.120] - 2026-12-21
+
+headline: Lockpicking guide levels follow area mobs
+
+### Changed
+
+- Lockpicking practice-band titles show a suggested character level from the mobs around those boxes, not the skill-cap level for that band. Angor Fortress shows about 38 for the Shadowforge dwarves there.
+
 ## [1.1.119] - 2026-12-21
 
 headline: Flight and item tooltips stay while hovered

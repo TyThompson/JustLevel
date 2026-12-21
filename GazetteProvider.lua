@@ -162,11 +162,19 @@ local releases = {
                 ["text"] = "Hovering a flight-master location or an item keeps that tooltip up while the cursor stays there.",
                 ["type"] = "fixed",
             },
+            {
+                ["text"] = "Lockpicking practice-band titles show a suggested character level from the mobs around those boxes, not the skill-cap level for that band.",
+                ["type"] = "changed",
+            },
+            {
+                ["text"] = "Angor Fortress shows about 38 for the Shadowforge dwarves there. Other bands use the Forever mob levels at that practice spot.",
+                ["type"] = "changed",
+            },
         },
         ["date"] = "2026-12-21",
         ["headline"] = "Lockpicking markers, skill banners, and closer guide steps",
-        ["id"] = 1001119,
-        ["version"] = "1.1.119",
+        ["id"] = 1001120,
+        ["version"] = "1.1.120",
     },
     {
         ["changes"] = {
