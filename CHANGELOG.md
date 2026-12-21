@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [1.1.119] - 2026-12-21
+
+headline: Flight and item tooltips stay while hovered
+
+### Fixed
+
+- Hovering a flight-master location or an item keeps that tooltip up while the cursor stays there. The Lockpicking world-map refresh no longer hides GameTooltip unless a lockbox pin owns it.
+
 ## [1.1.118] - 2026-12-21
 
 headline: Built-in Zoram shore lockbox finds

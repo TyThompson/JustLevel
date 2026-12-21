@@ -813,8 +813,39 @@ local function hideList(list)
     end
 end
 
+-- The lockbox name owns GameTooltip only while that pin is the owner.
+-- Paint and map-hide must not clear a flight location or item tooltip.
+local hoverOwner
+
+local function tooltipOwnedByLockbox()
+    if not GameTooltip then
+        return false
+    end
+    if type(GameTooltip.GetOwner) == "function" then
+        local ok, owner = pcall(GameTooltip.GetOwner, GameTooltip)
+        if not ok or not owner then
+            return false
+        end
+        if hoverOwner and owner == hoverOwner then
+            return true
+        end
+        for i = 1, #mapDots do
+            if mapDots[i] == owner then
+                return true
+            end
+        end
+        return false
+    end
+    return hoverOwner ~= nil
+end
+
 local function hideLockboxHover()
-    if GameTooltip and GameTooltip.Hide then
+    if not tooltipOwnedByLockbox() then
+        hoverOwner = nil
+        return
+    end
+    hoverOwner = nil
+    if GameTooltip.Hide then
         pcall(GameTooltip.Hide, GameTooltip)
     end
 end
@@ -846,6 +877,7 @@ local function showLockboxHover(self)
         return
     end
     local label = pinHoverName(self)
+    hoverOwner = self
     local ok = pcall(function()
         if GameTooltip.SetOwner then
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
