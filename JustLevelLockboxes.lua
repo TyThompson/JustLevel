@@ -112,12 +112,18 @@ local mapHooked = false
 local tipHooked = false
 local lastLockName
 local lastLockId
+local lastLockRequired
 local lastLockAt = 0
+-- Lock the game tooltip reported for a chest, keyed by that pin. QuestieDB
+-- has no lock field, and both Zoram Waterlogged Footlockers share a name.
+-- Shore 179487 opens at 70. The deeper chest 179489 opens at 110.
+local observedLocks = {}
 local lootPending = false
 local lootMoney
 local lastWant
 local collectWait
 local ensureDriver
+local noteObservedLock
 local idByName = {}
 for name, ids in pairs(idsByName) do
     for i = 1, #ids do
@@ -342,8 +348,7 @@ local function hidePin(pin, now)
 end
 
 -- Current Lockpicking, including skill-pane bonuses. The skill cap is not
--- the rank: a 96 / 150 rogue is yellow on a lock 70 shore chest, and green
--- only after the current skill is 50 above that lock.
+-- the rank used for the marker color.
 local function skillNow()
     if JustLevelGuides and type(JustLevelGuides.Player) == "function" then
         local ok, player = pcall(JustLevelGuides.Player)
@@ -411,8 +416,6 @@ local function wantedIds(steps, guide)
                         known = false
                     end
                 end
-                -- Shore Waterlogged Footlocker 179487 opens at 70. A missing
-                -- lock must not fall back to 1, or that chest paints green.
                 if known and lockSkill[id] then
                     want[id] = lockSkill[id]
                 end
@@ -488,6 +491,30 @@ local function spawnsFor(id)
     return JustLevelData.SpawnsFor("object", id)
 end
 
+local function pinKey(pin)
+    if type(pin) ~= "table" then
+        return nil
+    end
+    local x = unit(pin.x) or 0
+    local y = unit(pin.y) or 0
+    return tostring(pin.id) .. ":" .. tostring(pin.map) .. ":" .. string.format("%.4f", x) .. ":" .. string.format("%.4f", y)
+end
+
+local function lockForPin(pin)
+    if type(pin) ~= "table" then
+        return nil
+    end
+    local key = pinKey(pin)
+    local observed = key and observedLocks[key]
+    if type(observed) == "number" then
+        return observed
+    end
+    if type(pin.required) == "number" then
+        return pin.required
+    end
+    return lockSkill[pin.id]
+end
+
 local function addPin(id, map, x, y, required, skill)
     local wx, wy, continent = worldOf(map, x, y)
     local pin = pins[#pins + 1]
@@ -495,7 +522,12 @@ local function addPin(id, map, x, y, required, skill)
         pin = {}
         pins[#pins + 1] = pin
     end
-    required = lockSkill[id] or required
+    pin.id = id
+    pin.map = map
+    pin.x = x
+    pin.y = y
+    pin.required = required
+    required = lockForPin(pin) or lockSkill[id] or required
     local band, r, g, b = JustLevel.LockSkillBand(skill, required)
     pin.id = id
     pin.map = map
@@ -538,11 +570,11 @@ local function collect(want)
     local finds = findList()
     for i = 1, #finds do
         local find = finds[i]
-        if type(find) == "table" and want[find.id] and type(find.map) == "number" and type(find.x) == "number" and type(find.y) == "number" then
+        if type(find) == "table" and find.id and want[find.id] and type(find.map) == "number" and type(find.x) == "number" and type(find.y) == "number" then
             local wx, wy = worldOf(find.map, find.x, find.y)
             local probe = { id = find.id, map = find.map, x = find.x, y = find.y, wx = wx, wy = wy }
             if not alreadyPinned(probe) then
-                addPin(find.id, find.map, find.x, find.y, want[find.id], skill)
+                addPin(find.id, find.map, find.x, find.y, find.required or want[find.id], skill)
             end
         end
     end
@@ -845,7 +877,7 @@ local function paintWorld()
             shown = shown + 1
             local dot = ensureMapDot(shown, canvas)
             if dot then
-                local required = lockSkill[pin.id] or pin.required
+                local required = lockForPin(pin)
                 local band, r, g, b = JustLevel.LockSkillBand(skill, required)
                 pin.required = required
                 pin.band, pin.r, pin.g, pin.b = band, r, g, b
@@ -917,7 +949,7 @@ local function paintMinimap()
                     shown = shown + 1
                     local dot = ensureDot(shown)
                     if dot then
-                        local required = lockSkill[pin.id] or pin.required
+                        local required = lockForPin(pin)
                         local band, r, g, b = JustLevel.LockSkillBand(skill, required)
                         pin.required = required
                         pin.band, pin.r, pin.g, pin.b = band, r, g, b
@@ -969,9 +1001,10 @@ local function paint()
     end
 end
 
-local function rememberLock(name, id)
+local function rememberLock(name, id, required)
     name = knownLockName(name)
     id = plainNumber(id)
+    required = plainNumber(required)
     if name then
         lastLockName = name
         lastLockAt = clock()
@@ -981,6 +1014,92 @@ local function rememberLock(name, id)
         lastLockName = lastLockName or idByName[id]
         lastLockAt = clock()
     end
+    if required and required > 0 then
+        lastLockRequired = required
+        lastLockAt = clock()
+    end
+end
+
+-- "Requires Lockpicking (110)" and the shorter Lockpicking 110 line.
+local function lockFromText(text)
+    text = plainString(text)
+    if not text then
+        return nil
+    end
+    local n = text:match("[Ll]ockpicking%s*%(?(%d+)%)?")
+    n = tonumber(n)
+    if n and n > 0 then
+        return n
+    end
+    return nil
+end
+
+local function lineLock(line)
+    if not accessibleTable(line) then
+        return nil
+    end
+    return lockFromText(line.leftText) or lockFromText(line.left) or lockFromText(line.rightText) or lockFromText(line.right) or lockFromText(line.text)
+end
+
+local function lineName(line)
+    if not accessibleTable(line) then
+        return nil
+    end
+    return knownLockName(line.leftText) or knownLockName(line.left) or knownLockName(line.text)
+end
+
+local function scanLines(lines)
+    local name, required
+    if not accessibleTable(lines) then
+        return nil, nil
+    end
+    name = lineName(lines[1])
+    for i = 1, #lines do
+        required = required or lineLock(lines[i])
+        if not name then
+            name = lineName(lines[i])
+        end
+    end
+    return name, required
+end
+
+local function idForRequired(required, name)
+    required = plainNumber(required)
+    if not required then
+        return nil
+    end
+    name = knownLockName(name)
+    local ids = name and idsByName[name]
+    if type(ids) == "table" then
+        local hit
+        for i = 1, #ids do
+            if lockSkill[ids[i]] == required then
+                if hit then
+                    return hit
+                end
+                hit = ids[i]
+            end
+        end
+        if hit then
+            return hit
+        end
+    end
+    if type(lastWant) == "table" then
+        local hit
+        for id in pairs(lastWant) do
+            if lockSkill[id] == required then
+                if hit then
+                    hit = nil
+                    break
+                end
+                hit = id
+            end
+        end
+        if hit then
+            return hit
+        end
+    end
+    return nil
 end
 
 local function idFromGuid(guid)
@@ -997,48 +1116,51 @@ local function idFromGuid(guid)
     return nil
 end
 
-local function lineName(line)
-    if not accessibleTable(line) then
-        return nil
-    end
-    return knownLockName(line.leftText) or knownLockName(line.left) or knownLockName(line.text)
-end
-
 local function tooltipLock()
-    local name, id
+    local name, id, required
     if C_TooltipInfo and C_TooltipInfo.GetWorldCursor then
         local ok, data = pcall(C_TooltipInfo.GetWorldCursor)
         if ok and accessibleTable(data) then
             id = idFromGuid(data.guid)
-            local lines = data.lines
-            if accessibleTable(lines) then
-                name = lineName(lines[1])
-            end
+            local lineName_, lineLock_ = scanLines(data.lines)
+            name = lineName_
+            required = lineLock_
         end
     end
-    if not name and GameTooltip and GameTooltip.GetTooltipData then
+    if (not name or not required) and GameTooltip and GameTooltip.GetTooltipData then
         local ok, data = pcall(GameTooltip.GetTooltipData, GameTooltip)
         if ok and accessibleTable(data) then
             id = id or idFromGuid(data.guid)
-            local lines = data.lines
-            if accessibleTable(lines) then
-                name = lineName(lines[1])
-            end
+            local lineName_, lineLock_ = scanLines(data.lines)
+            name = name or lineName_
+            required = required or lineLock_
         end
     end
-    if not name then
+    if not name or not required then
         local line = _G and _G.GameTooltipTextLeft1
         if line and line.GetText then
             local ok, text = pcall(line.GetText, line)
             if ok then
-                name = knownLockName(text)
+                name = name or knownLockName(text)
+            end
+        end
+        for i = 2, 8 do
+            local row = _G and _G["GameTooltipTextLeft" .. i]
+            if row and row.GetText then
+                local ok, text = pcall(row.GetText, row)
+                if ok then
+                    required = required or lockFromText(text)
+                end
             end
         end
     end
-    if name or id then
-        rememberLock(name, id)
+    if not id then
+        id = idForRequired(required, name)
     end
-    return name, id
+    if name or id or required then
+        rememberLock(name, id, required)
+    end
+    return name, id, required
 end
 
 local function hookTooltip()
@@ -1049,7 +1171,10 @@ local function hookTooltip()
     local function onTip()
         -- A minimap mouseover can put a secret name on the tooltip. The hook
         -- must not throw back into GameTooltip:Show.
-        pcall(tooltipLock)
+        local ok, name, id, required = pcall(tooltipLock)
+        if ok then
+            noteObservedLock(name, id, required)
+        end
     end
     if GameTooltip.HookScript then
         GameTooltip:HookScript("OnShow", onTip)
@@ -1177,11 +1302,68 @@ local function nearestKnown(id, name, px, py, continent, yards)
     return best
 end
 
+noteObservedLock = function(name, id, required)
+    required = plainNumber(required)
+    if not required then
+        return
+    end
+    local px, py, continent = playerWorld()
+    local pin = nearestKnown(id, name, px, py, continent, MATCH_YARDS)
+    if pin then
+        local key = pinKey(pin)
+        if key then
+            observedLocks[key] = required
+        end
+        pin.required = required
+    end
+    local finds = findList()
+    for i = 1, #finds do
+        local find = finds[i]
+        if type(find) == "table" then
+            local wx, wy = worldOf(find.map, unit(find.x), unit(find.y))
+            if wx and px then
+                local dx, dy = wx - px, wy - py
+                if (dx * dx + dy * dy) <= (MATCH_YARDS * MATCH_YARDS) then
+                    find.required = required
+                    if id and lockSkill[id] then
+                        find.id = id
+                    elseif not find.id then
+                        find.id = idForRequired(required, name)
+                    end
+                end
+            end
+        end
+    end
+    if active then
+        collectWait()
+    end
+end
+
+-- A known spawn of this same chest. A different chest, or a chest whose
+-- identity cannot be read, counts as known only when the player is standing
+-- on that pin. The old 40 yard any-pin match treated a new location as the
+-- nearby shore chest and never saved it.
+local function knownSpawnHere(id, name, px, py, continent)
+    id = plainNumber(id)
+    name = knownLockName(name)
+    if id and lockSkill[id] then
+        return nearestKnown(id, nil, px, py, continent, LOOT_YARDS)
+    end
+    if name then
+        return nearestKnown(nil, name, px, py, continent, MATCH_YARDS)
+    end
+    return nearestKnown(nil, nil, px, py, continent, MATCH_YARDS)
+end
+
 local function guessId(name, id, spot, px, py, continent)
     id = plainNumber(id)
     name = knownLockName(name)
     if id and lockSkill[id] then
         return id
+    end
+    local byLock = idForRequired(lastLockRequired, name)
+    if byLock then
+        return byLock
     end
     local ids = name and idsByName[name]
     if type(ids) ~= "table" then
@@ -1215,11 +1397,16 @@ local function guessId(name, id, spot, px, py, continent)
     return bestId or ids[1]
 end
 
-local function saveFind(id, spot)
-    if type(id) ~= "number" or type(spot) ~= "table" then
+local function saveFind(id, spot, required)
+    if type(spot) ~= "table" then
         return false
     end
-    local map, x, y = spot.map, unit(spot.x), unit(spot.y)
+    id = plainNumber(id)
+    required = plainNumber(required)
+    if id and not lockSkill[id] then
+        id = nil
+    end
+    local map, x, y = plainNumber(spot.map), unit(spot.x), unit(spot.y)
     if type(map) ~= "number" or not x or not y then
         return false
     end
@@ -1227,11 +1414,30 @@ local function saveFind(id, spot)
     local probe = { id = id, map = map, x = x, y = y, wx = wx or spot.wx, wy = wy or spot.wy }
     local finds = findList()
     for i = 1, #finds do
-        if samePin(finds[i], probe) then
-            return false
+        local find = finds[i]
+        if type(find) == "table" and find.map == map then
+            local same = false
+            if id and find.id == id then
+                same = samePin(find, probe)
+            elseif not id or not find.id then
+                local fx, fy = unit(find.x), unit(find.y)
+                if fx and fy then
+                    local dx, dy = fx - x, fy - y
+                    same = (dx * dx + dy * dy) <= (0.002 * 0.002)
+                end
+            end
+            if same then
+                if id and not find.id then
+                    find.id = id
+                end
+                if required then
+                    find.required = required
+                end
+                return false
+            end
         end
     end
-    finds[#finds + 1] = { id = id, map = map, x = x, y = y }
+    finds[#finds + 1] = { id = id, map = map, x = x, y = y, required = required }
     return true
 end
 
@@ -1249,7 +1455,10 @@ end
 local function beginWorldLoot()
     lootPending = true
     lootMoney = moneyNow()
-    pcall(tooltipLock)
+    local ok, name, id, required = pcall(tooltipLock)
+    if ok then
+        noteObservedLock(name, id, required)
+    end
 end
 
 local function freshLock()
@@ -1270,26 +1479,28 @@ function JustLevel.NoteLockboxLoot(info)
     hookTooltip()
     local now = plainNumber(info.now) or wallNow()
     local name, id = knownLockName(info.name), plainNumber(info.id)
+    local required = plainNumber(info.required)
     if not (id and lockSkill[id]) then
         id = nil
     end
-    if (not name or not id) and freshLock() then
+    if (not name or not id or not required) and freshLock() then
         name = name or knownLockName(lastLockName)
         id = id or plainNumber(lastLockId)
+        required = required or plainNumber(lastLockRequired)
     end
-    if not name or not id then
-        local tipName, tipId = tooltipLock()
+    if not name or not id or not required then
+        local tipName, tipId, tipRequired = tooltipLock()
         name = name or tipName
         id = id or tipId
+        required = required or tipRequired
     end
+    if not id then
+        id = idForRequired(required, name)
+    end
+    noteObservedLock(name, id, required)
     local spot = liveSpot()
     local px, py, continent = playerWorld()
-    local pin = nearestKnown(id, name, px, py, continent, LOOT_YARDS)
-    -- Standing on the chest with no readable name still hides that pin.
-    -- A kill farther away does not.
-    if not pin and (lootPending or freshLock()) then
-        pin = nearestKnown(nil, nil, px, py, continent, LOOT_YARDS)
-    end
+    local pin = knownSpawnHere(id, name, px, py, continent)
     if pin then
         hidePin(pin, now)
         lootPending = false
@@ -1299,42 +1510,31 @@ function JustLevel.NoteLockboxLoot(info)
         end
         return true, false
     end
-    if not (name or id) then
+    -- A new location is saved even when the tooltip name is secret. The
+    -- lock line or a later readable hover fills in the chest id.
+    if not (name or id or required or lootPending or freshLock()) then
         return false
     end
-    id = guessId(name, id, spot, px, py, continent)
-    if not id or not saveFind(id, spot) then
-        if id and spot then
-            local wx, wy = worldOf(spot.map, unit(spot.x), unit(spot.y))
-            hidePin({
-                id = id,
-                map = spot.map,
-                x = unit(spot.x),
-                y = unit(spot.y),
-                wx = wx or spot.wx,
-                wy = wy or spot.wy,
-            }, now)
-            lootPending = false
-            lootMoney = nil
-            if active then
-                collectWait(id)
-            end
-        end
-        return false
+    id = id or idForRequired(required, name) or guessId(name, id, spot, px, py, continent)
+    local saved = saveFind(id, spot, required or (id and lockSkill[id]))
+    if spot then
+        local wx, wy = worldOf(spot.map, unit(spot.x), unit(spot.y))
+        hidePin({
+            id = id or 0,
+            map = spot.map,
+            x = unit(spot.x),
+            y = unit(spot.y),
+            wx = wx or spot.wx,
+            wy = wy or spot.wy,
+        }, now)
     end
-    local wx, wy = worldOf(spot.map, unit(spot.x), unit(spot.y))
-    hidePin({
-        id = id,
-        map = spot.map,
-        x = unit(spot.x),
-        y = unit(spot.y),
-        wx = wx or spot.wx,
-        wy = wy or spot.wy,
-    }, now)
     lootPending = false
     lootMoney = nil
     if active then
         collectWait(id)
+    end
+    if not saved then
+        return false
     end
     return true, true
 end
@@ -1354,7 +1554,7 @@ collectWait = function(id)
         end
         return
     end
-    if id and lastWant[id] then
+    if type(lastWant) == "table" then
         collect(lastWant)
     end
     paint()
@@ -1418,7 +1618,10 @@ ensureDriver = function()
                 return
             end
             if event == "WORLD_CURSOR_TOOLTIP_UPDATE" then
-                pcall(tooltipLock)
+                local ok, name, id, required = pcall(tooltipLock)
+                if ok then
+                    noteObservedLock(name, id, required)
+                end
                 return
             end
             if event == "UNIT_SPELLCAST_SUCCEEDED" then
@@ -1426,12 +1629,9 @@ ensureDriver = function()
                 local spellId = plainNumber(arg3)
                 if unitToken == "player" and spellId == PICK_LOCK then
                     beginWorldLoot()
-                    local px, py, continent = playerWorld()
-                    local pin = nearestKnown(lastLockId, lastLockName, px, py, continent, LOOT_YARDS)
-                        or nearestKnown(nil, nil, px, py, continent, LOOT_YARDS)
-                    if pin then
-                        rememberLock(idByName[pin.id], pin.id)
-                    end
+                    -- Interacting with a chest that is not a known spawn
+                    -- saves that location, even if the tooltip name is secret.
+                    JustLevel.NoteLockboxLoot({ fromItem = false })
                 end
                 return
             end

@@ -264,7 +264,7 @@ do
     C_SkillInfo = {
         GetSkillLineInfoByID = function(id)
             if id == 633 then
-                return { skillID = 633, name = "Lockpicking", rank = 96, maxRank = 150, modifier = 0, tempPoints = 0 }
+                return { skillID = 633, name = "Lockpicking", rank = 100, maxRank = 150, modifier = 0, tempPoints = 0 }
             end
         end,
     }
@@ -274,10 +274,10 @@ do
         local frame = frames[i]
         if frame.shown and frame.surface == "minimap" and frame.objectId == 179487 then
             shoreYellow = frame.band == "yellow" and frame.texture and frame.texture.r == 1 and frame.texture.g == 1 and frame.texture.b == 0
-            shoreGreen = frame.band == "green"
+            shoreGreen = frame.band == "green" or frame.band == "grey"
         end
     end
-    check("a shore footlocker at Lockpicking 96 is yellow, not green",
+    check("marker color uses the current skill, not the skill cap",
         shoreYellow and not shoreGreen)
     C_SkillInfo = previousSkillInfo
     JustLevelGuides.Player = previousSkillPlayer
@@ -444,6 +444,48 @@ do
     JustLevel.NoteLockboxLoot({ id = 179487, name = "Waterlogged Footlocker", now = now })
     finds = JustLevelDB.characters.LockboxTester.lockboxFinds
     check("looting a known pin does not save a second copy", type(finds) == "table" and #finds == 1)
+
+    JustLevelDB = {}
+    -- 20 yards from the shore pin. The old loot match treated this as that pin.
+    liveSpot = { map = 1440, x = 0.5, y = 0.47, wx = 30, wy = 0, continent = 1 }
+    local nearFound, nearSaved = JustLevel.NoteLockboxLoot({ name = "Waterlogged Footlocker", now = 22000 })
+    finds = JustLevelDB.characters.LockboxTester.lockboxFinds
+    check("a new lockbox beside a known pin is still saved",
+        nearFound == true and nearSaved == true and type(finds) == "table" and #finds == 1
+        and math.abs((finds[1].y or 0) - 0.47) < 0.001)
+
+    JustLevelDB = {}
+    liveSpot = { map = 1440, x = 0.54, y = 0.54, wx = -40, wy = -40, continent = 1 }
+    local secretFind = "Waterlogged Footlocker"
+    canaccessvalue = function(value)
+        return value ~= secretFind
+    end
+    C_TooltipInfo = {
+        GetWorldCursor = function()
+            return {
+                lines = {
+                    { leftText = secretFind },
+                    { leftText = "Requires Lockpicking (110)" },
+                },
+            }
+        end,
+    }
+    local secretSaved = JustLevel.NoteLockboxLoot({ now = 23000 })
+    finds = JustLevelDB.characters.LockboxTester and JustLevelDB.characters.LockboxTester.lockboxFinds
+    check("a secret tooltip name still saves the new lockbox location",
+        secretSaved == true and type(finds) == "table" and #finds == 1
+        and finds[1].id == 179489 and finds[1].required == 110)
+    JustLevel.SyncLockboxTracking(steps, { guide = "lockpicking" })
+    local deepFind = false
+    for i = 1, #JustLevel.LockboxDots() do
+        local pin = JustLevel.LockboxDots()[i]
+        if pin.id == 179489 and math.abs((pin.x or 0) - 0.54) < 0.001 then
+            deepFind = pin.required == 110
+        end
+    end
+    check("the saved underwater find is colored from lock 110", deepFind)
+    canaccessvalue = nil
+    C_TooltipInfo = nil
 
     time = previousTime
     UnitGUID = previousGuid
