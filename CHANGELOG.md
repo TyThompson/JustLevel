@@ -7,6 +7,15 @@ JustLevel uses dotted TOC versions (`major.regular.minor`) and ships CurseForge 
 
 ## [Unreleased]
 
+## [1.1.102] - 2026-12-20
+
+headline: Lockpicking tracks Zoram Strand footlockers
+
+### Changed
+
+- The Lockpicking guide trains on the faction starter lockboxes until 80-100, then sends rogues to the Waterlogged Footlockers on Zoram Strand through 150. Shore footlockers open at 70 to 80, deeper underwater chests need 110, and a rogue already on the strand stays there instead of traveling to the starter locks.
+- While the Lockpicking guide is open, Questie tracks those lockboxes with larger icons in the rogue energy yellow.
+
 ## [1.1.101] - 2026-12-20
 
 headline: Lockpicking bar matches the energy yellow

@@ -1770,6 +1770,12 @@ function JustLevelGuides.Player()
             player.lockpickingMax = lockNumber(lock.maxRank) or 0
         end
     end
+    if GetSubZoneText then
+        local ok, sub = pcall(GetSubZoneText)
+        if ok and type(sub) == "string" and (sub == "The Zoram Strand" or sub == "Zoram Strand") then
+            player.zoramStrand = true
+        end
+    end
     return player
 end
 
@@ -1968,8 +1974,19 @@ local function questOpen(quest, player)
     end
     -- Lockpicking bands. An unknown skill leaves every band listed.
     local skill = player.lockpicking
+    -- A rogue already on Zoram Strand stays on that route. The starter
+    -- lockboxes and the other 70-150 practice spots wait until they leave.
+    if player.zoramStrand and (quest.starterPractice or quest.awayPractice) then
+        return false
+    end
     if type(skill) == "number" then
-        if quest.needSkill and skill < quest.needSkill then
+        local need = quest.needSkill
+        -- Shore footlockers open from 70. On the strand, do not send the
+        -- rogue back to the starter locks just to reach 100 first.
+        if quest.zoramRoute and player.zoramStrand then
+            need = nil
+        end
+        if need and skill < need then
             return false
         end
         if quest.skillBelow and skill >= quest.skillBelow then

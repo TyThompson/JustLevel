@@ -512,13 +512,44 @@ do
     }, {}, {})
     check("skill 40 stays on the starter practice locks",
         mid[1] and mid[1].questId == -63310 and mid[1].map == 1433
-        and not hasQuest(mid, -63311) and not hasQuest(mid, -63313))
+        and not hasQuest(mid, -63321) and not hasQuest(mid, -63311) and not hasQuest(mid, -63313))
     local water = { class = "ROGUE", race = "Human", faction = "Alliance", lockpicking = 80, lockpickingMax = 300 }
     local wet = JustLevelGuides.ClassChain("lockpicking", water, {
         [2300] = true, [2281] = true, [2282] = true,
     }, {}, {})
-    check("skill 80 goes to Lake Everstill footlockers",
-        wet[1] and wet[1].questId == -63311 and wet[1].map == 1433)
+    check("skill 80 stays on the starter practice locks until 100",
+        wet[1] and wet[1].questId == -63310 and wet[1].map == 1433
+        and not hasQuest(wet, -63321) and not hasQuest(wet, -63311))
+    local ready = { class = "ROGUE", race = "Human", faction = "Alliance", lockpicking = 100, lockpickingMax = 300 }
+    local strand = JustLevelGuides.ClassChain("lockpicking", ready, {
+        [2300] = true, [2281] = true, [2282] = true, [-63301] = true,
+    }, {}, {})
+    check("skill 100 goes to Zoram Strand",
+        strand[1] and strand[1].questId == -63321 and strand[1].map == 1440
+        and strand[1].detail and strand[1].detail:find("70 to 80", 1, true)
+        and strand[1].detail:find("Lockpicking 110", 1, true)
+        and strand[1].detail:find("level 16 allows 80", 1, true)
+        and strand[1].detail:find("level 18-22", 1, true))
+    local onStrand = {
+        class = "ROGUE", race = "Human", faction = "Alliance",
+        lockpicking = 40, lockpickingMax = 300, zoramStrand = true,
+    }
+    local stay = JustLevelGuides.ClassChain("lockpicking", onStrand, {
+        [-63301] = true, [2300] = true, [2281] = true, [2282] = true,
+    }, {}, {})
+    check("a rogue already on Zoram Strand stays there instead of the starter locks",
+        stay[1] and stay[1].questId == -63321 and stay[1].map == 1440
+        and not hasQuest(stay, -63310) and not hasQuest(stay, -63311))
+    local hordeStrand = {
+        class = "ROGUE", race = "Orc", faction = "Horde",
+        lockpicking = 40, lockpickingMax = 300, zoramStrand = true,
+    }
+    local hordeStay = JustLevelGuides.ClassChain("lockpicking", hordeStrand, {
+        [-63302] = true, [2380] = true, [2379] = true, [2382] = true, [2381] = true,
+    }, {}, {})
+    check("a Horde rogue already on Zoram Strand skips the Ratchet strongboxes",
+        hordeStay[1] and hordeStay[1].questId == -63321 and hordeStay[1].map == 1440
+        and not hasQuest(hordeStay, -63320))
     local angor = { class = "ROGUE", race = "Human", faction = "Alliance", lockpicking = 160, lockpickingMax = 300 }
     local high = JustLevelGuides.ClassChain("lockpicking", angor, {
         [2300] = true, [2281] = true, [2282] = true,
@@ -576,10 +607,17 @@ do
     local liveSteps = JustLevelGuides.ClassChain("lockpicking", live, {
         [-63301] = true, [2300] = true, [2281] = true, [2282] = true,
     }, {}, {})
-    check("skill 96 goes to Lake Everstill and leaves the trainer and starter locks",
-        liveSteps[1] and liveSteps[1].questId == -63311 and liveSteps[1].map == 1433
-        and not hasQuest(liveSteps, -63301) and not hasQuest(liveSteps, -63310)
+    check("skill 96 stays on the starter locks and leaves the trainer",
+        liveSteps[1] and liveSteps[1].questId == -63310 and liveSteps[1].map == 1433
+        and not hasQuest(liveSteps, -63301) and not hasQuest(liveSteps, -63321)
         and not hasQuest(liveSteps, -63312))
+    local previousSub = GetSubZoneText
+    GetSubZoneText = function()
+        return "The Zoram Strand"
+    end
+    local ashore = JustLevelGuides.Player()
+    check("the Zoram Strand subzone is read for the lockpicking route", ashore.zoramStrand == true)
+    GetSubZoneText = previousSub
     C_SkillInfo = {
         GetSkillLineInfoByID = function(id)
             if id == JustLevelGuides.LOCKPICKING_SKILL_ID then

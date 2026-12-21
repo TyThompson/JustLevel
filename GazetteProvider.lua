@@ -11,6 +11,22 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "The Lockpicking guide trains on the faction starter lockboxes until 80-100, then sends rogues to the Waterlogged Footlockers on Zoram Strand through 150. Shore footlockers open at 70 to 80, deeper underwater chests need 110, and a rogue already on the strand stays there instead of traveling to the starter locks.",
+                ["type"] = "changed",
+            },
+            {
+                ["text"] = "While the Lockpicking guide is open, Questie tracks those lockboxes with larger icons in the rogue energy yellow.",
+                ["type"] = "changed",
+            },
+        },
+        ["date"] = "2026-12-20",
+        ["headline"] = "Lockpicking tracks Zoram Strand footlockers",
+        ["id"] = 1001102,
+        ["version"] = "1.1.102",
+    },
+    {
+        ["changes"] = {
+            {
                 ["text"] = "The Lockpicking skill bar uses the same yellow as the rogue energy bar under the player health. Profession bars keep the crafting fill texture.",
                 ["type"] = "fixed",
             },
