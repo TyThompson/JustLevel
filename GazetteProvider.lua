@@ -11,6 +11,18 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "Skipping a quest on a dungeon, class, profession, Lockpicking, key, attunement, reputation, or Extra guide puts that quest in the same Skipped quests list at the bottom of the pane as Leveling. Click the row to unskip. Leveling still lists only the skips from the zone you are in.",
+                ["type"] = "fixed",
+            },
+        },
+        ["date"] = "2026-12-20",
+        ["headline"] = "Other guides keep Unskip after a skip",
+        ["id"] = 1001099,
+        ["version"] = "1.1.99",
+    },
+    {
+        ["changes"] = {
+            {
                 ["text"] = "The Lockpicking guide is listed with the Rogue class guides. It stays rogue-only and keeps its steps, skill banner, and lock quests.",
                 ["type"] = "changed",
             },

@@ -3329,3 +3329,69 @@ do
     JustLevelProfessions.Invalidate()
     JustLevelData.Invalidate()
 end
+
+do
+    local previousFaction = UnitFactionGroup
+    local previousLevel = UnitLevel
+    local previousClass = UnitClass
+    local previousRace = UnitRace
+    local previousLib = ns.LibQuestieDB
+    UnitFactionGroup = function()
+        return "Alliance"
+    end
+    UnitLevel = function()
+        return 20
+    end
+    UnitClass = function()
+        return "Warrior", "WARRIOR"
+    end
+    UnitRace = function()
+        return "Human", "Human"
+    end
+    ns.LibQuestieDB = {
+        Quest = {
+            questLevel = function()
+                return 1
+            end,
+            name = function()
+                return "Quest"
+            end,
+        },
+    }
+    JustLevelData.Invalidate()
+    local bag = JustLevelData.Build({ guide = "sleepingbag", levelsBelow = 10, levelsAbove = 10 })
+    local first = bag[1]
+    local skip = {}
+    if first then
+        JustLevelFilter.SetQuestSkipped(skip, first.questId, first.key, true)
+    end
+    JustLevelData.Invalidate()
+    local skippedBag = JustLevelData.Build({
+        guide = "sleepingbag",
+        levelsBelow = 10,
+        levelsAbove = 10,
+        skip = skip,
+    })
+    local panel = JustLevelFilter.SplitSkipped(
+        skippedBag,
+        1429,
+        JustLevelFilter.MapParent,
+        JustLevelFilter.MapKind,
+        JustLevelFilter.SkipPanelAnyZone("sleepingbag")
+    )
+    check("a skipped sleeping bag quest stays on the guide so it can be unskipped",
+        first ~= nil and skippedBag[#skippedBag] and skippedBag[#skippedBag].skipped
+        and skippedBag[#skippedBag].questId == first.questId)
+    check("a skipped non-leveling guide quest has an unskip row while the player is elsewhere",
+        #panel == 1 and panel[1].questId == (first and first.questId))
+    check("that same skip stays off the leveling zone panel",
+        first ~= nil and first.map ~= 1429
+        and #JustLevelFilter.SplitSkipped(skippedBag, 1429, JustLevelFilter.MapParent, JustLevelFilter.MapKind) == 0)
+
+    UnitFactionGroup = previousFaction
+    UnitLevel = previousLevel
+    UnitClass = previousClass
+    UnitRace = previousRace
+    ns.LibQuestieDB = previousLib
+    JustLevelData.Invalidate()
+end

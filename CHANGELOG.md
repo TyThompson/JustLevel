@@ -7,6 +7,14 @@ JustLevel uses dotted TOC versions (`major.regular.minor`) and ships CurseForge 
 
 ## [Unreleased]
 
+## [1.1.99] - 2026-12-20
+
+headline: Other guides keep Unskip after a skip
+
+### Fixed
+
+- Skipping a quest on a dungeon, class, profession, Lockpicking, key, attunement, reputation, or Extra guide puts that quest in the same Skipped quests list at the bottom of the pane as Leveling. Click the row to unskip. Leveling still lists only the skips from the zone you are in.
+
 ## [1.1.98] - 2026-12-20
 
 headline: Lockpicking sits with the Rogue class guides

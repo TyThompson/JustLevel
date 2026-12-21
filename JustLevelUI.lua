@@ -9690,7 +9690,13 @@ function JustLevelUI.Show(steps, meta, paintFrom, stop)
     else
         shown = steps
         shownMeta = meta or {}
-        local panel, hidden = JustLevelFilter.SplitSkipped(shown, skip.playerMap(), skip.mapParent, skip.mapKind)
+        local panel, hidden = JustLevelFilter.SplitSkipped(
+            shown,
+            skip.playerMap(),
+            skip.mapParent,
+            skip.mapKind,
+            JustLevelFilter.SkipPanelAnyZone(shownMeta.guide)
+        )
         skip.list = panel or {}
         skip.hide = hidden or {}
         card.listed = JustLevelUI.ListedGuideRows(shown, skip.playerMap(), skip.hide)
