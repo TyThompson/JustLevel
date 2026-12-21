@@ -5,7 +5,25 @@ All notable changes to JustLevel are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 JustLevel uses dotted TOC versions (`major.regular.minor`) and ships CurseForge tags as `N-N-N-release`.
 
+Addon Gazette shows one combined note per CurseForge release. Per-version sections below are the development history.
+
 ## [Unreleased]
+
+## [1.1.108] - 2026-12-20
+
+headline: Lockpicking, skill banners, and closer guide steps
+
+### Added
+
+- Rogues have a Lockpicking guide, listed with the Rogue class guides. No Forever quest teaches Pick Lock; the guide starts at the class trainer, then walks the level 16 lockpicking class quest for that faction, then the practice locks for each skill band through 300. It reads this rogue's Lockpicking skill, and the trainer step leaves once Pick Lock is learned. Starter lockboxes run until 80-100, then the Waterlogged Footlockers on Zoram Strand through 150. The Zoram Strand step reads: Waterlogged Footlockers on the strand. Shore chests open at 70–80, deeper ones at 110. Mobs here average 18–22. Stay until 150. A rogue already on the strand stays there instead of traveling to the starter locks.
+- While the Lockpicking guide is open, lockboxes show as outlined circles on the minimap and the world map, including a parent map such as the continent. Colors follow this rogue's skill: red when the lock is too high, orange for a 100% skill-up, then yellow, green, and grey as the lock falls behind. Pins come from QuestieDB and stay on the ground as the rogue walks. After this rogue loots a lockbox, that marker hides. Practice Lockbox and Buccaneer's Strongbox use a 10 second respawn. The Waterlogged, Battered, and Dented Footlockers use 5 minutes. The marker returns 2 seconds before a 10 second chest and 15 seconds before a 5 minute chest. A lockbox this rogue loots away from a known pin is saved on that character and drawn with the same markers. Closing the guide clears the markers.
+- Every profession guide and the Lockpicking guide show a banner at the top with the current skill and max, such as 96 / 150. A skill that is not learned says Not learned. The banner uses the crafting page rank bar. The fill grows with current skill and stays empty after the marker. The Lockpicking bar uses the same yellow as the rogue energy bar. Profession bars keep the crafting fill texture.
+
+### Fixed
+
+- A dungeon guide lists outdoor steps you can do now by travel distance. A nearby dungeon quest is taken before a farther lead-in turn-in, so the Uldaman card collects Solution to Doom while you are beside the chest instead of sending you to hand in Murdaloc first. A held quest item is still used first, and the entrance still follows the outdoor steps. The Uldaman guide picks up Badlands Reagent Run while that quest is still open, including after it has fallen out of the level window. Uldaman Reagent Run waits until Badlands Reagent Run is turned in, unless it is already in the log.
+- Reputation guides list the steps you can do now by travel distance. A ready turn-in beside you comes before a farther pickup, and a nearby pickup comes before a farther one. A step that still waits on an earlier one follows. The Argent Dawn Commission stays first.
+- Skipping a quest on a dungeon, class, profession, Lockpicking, key, attunement, reputation, or Extra guide puts that quest in the same Skipped quests list at the bottom of the pane as Leveling. Click the row to unskip. Leveling still lists only the skips from the zone you are in.
 
 ## [1.1.107] - 2026-12-20
 
@@ -483,7 +501,8 @@ headline: Patch notes in Addon Gazette
 
 - Silithid Mound Egg Hunt rows no longer leave the Targets pane empty when Digging Claw is the only usable item.
 
-[unreleased]: https://github.com/TyThompson/JustLevel/compare/1-1-75-release...HEAD
+[unreleased]: https://github.com/TyThompson/JustLevel/compare/1-1-90-release...HEAD
+[1.1.90]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-90-release
 [1.1.75]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-75-release
 [1.1.74]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-74-release
 [1.1.73]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-73-release
