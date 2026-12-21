@@ -158,11 +158,15 @@ local releases = {
                 ["text"] = "Hovering a lockbox pin on the world map shows that chest's name. If the name cannot be read, the pin shows Lockbox.",
                 ["type"] = "added",
             },
+            {
+                ["text"] = "Hovering a flight-master location or an item keeps that tooltip up while the cursor stays there.",
+                ["type"] = "fixed",
+            },
         },
         ["date"] = "2026-12-21",
         ["headline"] = "Lockpicking markers, skill banners, and closer guide steps",
-        ["id"] = 1001118,
-        ["version"] = "1.1.118",
+        ["id"] = 1001119,
+        ["version"] = "1.1.119",
     },
     {
         ["changes"] = {

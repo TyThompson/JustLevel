@@ -430,12 +430,16 @@ do
     check("the open world map shows the same QuestieDB lockboxes",
         worldShown == #JustLevel.LockboxDots() and worldPlaced and worldRound and worldLevel)
     local previousHoverTip = GameTooltip
-    local hoverText, hoverShown = nil, false
+    local hoverText, hoverShown, hoverOwner = nil, false, nil
     GameTooltip = {
-        SetOwner = function() end,
+        SetOwner = function(_, owner) hoverOwner = owner end,
+        GetOwner = function() return hoverOwner end,
         SetText = function(_, text) hoverText = text end,
         Show = function() hoverShown = true end,
-        Hide = function() hoverShown = false end,
+        Hide = function()
+            hoverShown = false
+            hoverOwner = nil
+        end,
         HookScript = function() end,
         HasScript = function() return false end,
     }
@@ -478,6 +482,29 @@ do
         shoreWorld.OnLeave(shoreWorld)
     end
     check("leaving a world map lockbox pin hides the name", hoverShown == false)
+    local previousMapShown = WorldMapFrame.IsShown
+    WorldMapFrame.IsShown = function() return false end
+    local flightPin = { name = "flight location" }
+    GameTooltip:SetOwner(flightPin, "ANCHOR_RIGHT")
+    GameTooltip:SetText("Sentinel Hill", 1, 1, 1)
+    GameTooltip:Show()
+    JustLevel.PaintLockboxes()
+    check("a flight location tooltip stays while the cursor is over that location",
+        hoverShown == true and hoverOwner == flightPin)
+    local itemButton = { name = "bag item" }
+    GameTooltip:SetOwner(itemButton, "ANCHOR_RIGHT")
+    GameTooltip:SetText("Hearthstone", 1, 1, 1)
+    GameTooltip:Show()
+    JustLevel.PaintLockboxes()
+    check("an item tooltip stays while the cursor is over the item",
+        hoverShown == true and hoverOwner == itemButton)
+    if shoreWorld and shoreWorld.OnEnter then
+        shoreWorld.OnEnter(shoreWorld)
+    end
+    JustLevel.PaintLockboxes()
+    check("a lockbox name still hides when the world map closes under that pin",
+        hoverShown == false)
+    WorldMapFrame.IsShown = previousMapShown
     GameTooltip = previousHoverTip
     local minimapSize, worldSize = true, true
     for i = 1, #frames do
