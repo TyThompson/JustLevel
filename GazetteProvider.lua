@@ -11,6 +11,22 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "After this rogue loots a lockbox, that marker hides on the minimap and the world map. Practice Lockbox and Buccaneer's Strongbox use a 10 second respawn. The Waterlogged, Battered, and Dented Footlockers use 5 minutes. Those times are the Warcraft Hub Forever listings, which match Classic Era Keldurn; QuestieDB and thott.bot do not list a respawn. The dot returns 2 seconds before a 10 second chest and 15 seconds before a 5 minute chest. Those lead times are JustLevel's, not a sourced game value. Skill colors and outlined circles stay. The markers still appear only while the Lockpicking guide is open.",
+                ["type"] = "changed",
+            },
+            {
+                ["text"] = "A lockbox this rogue loots away from a known pin is saved on that character and drawn with the same markers.",
+                ["type"] = "changed",
+            },
+        },
+        ["date"] = "2026-12-20",
+        ["headline"] = "Lockbox markers follow the chest respawn",
+        ["id"] = 1001107,
+        ["version"] = "1.1.107",
+    },
+    {
+        ["changes"] = {
+            {
                 ["text"] = "Lockbox markers show on the open world map, including a parent map such as the continent. Each marker is an outlined circle. They still come from QuestieDB and still appear only while the Lockpicking guide is open.",
                 ["type"] = "fixed",
             },

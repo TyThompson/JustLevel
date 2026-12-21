@@ -7,6 +7,15 @@ JustLevel uses dotted TOC versions (`major.regular.minor`) and ships CurseForge 
 
 ## [Unreleased]
 
+## [1.1.107] - 2026-12-20
+
+headline: Lockbox markers follow the chest respawn
+
+### Changed
+
+- After this rogue loots a lockbox, that marker hides on the minimap and the world map. Practice Lockbox and Buccaneer's Strongbox use a 10 second respawn. The Waterlogged, Battered, and Dented Footlockers use 5 minutes. Those times are the Warcraft Hub Forever listings, which match Classic Era Keldurn; QuestieDB and thott.bot do not list a respawn. The dot returns 2 seconds before a 10 second chest and 15 seconds before a 5 minute chest. Those lead times are JustLevel's, not a sourced game value. Skill colors and outlined circles stay. The markers still appear only while the Lockpicking guide is open.
+- A lockbox this rogue loots away from a known pin is saved on that character and drawn with the same markers.
+
 ## [1.1.106] - 2026-12-20
 
 headline: Lockpicking markers show on the world map
