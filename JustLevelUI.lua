@@ -1374,8 +1374,8 @@ card.skillBarFillTop = -3
 card.skillBarBorderHeight = 29
 card.skillBarBorderInset = 2
 card.skillBarFlipHeight = 34
--- Fallback when RAID_CLASS_COLORS is missing. Forever fills this from C_ClassColor.
-card.skillBarRogueFill = { 1, 0.96, 0.41 }
+-- Fallback when PowerBarColor is missing. Forever energy is PowerBarColor ENERGY.
+card.skillBarRogueFill = { 1, 1, 0 }
 
 -- How full the professions bar is. A missing skill stays empty.
 function JustLevelUI.SkillBarRatio(rank, maxRank)
@@ -1445,15 +1445,15 @@ function JustLevelUI.SkillBarMaskWidth(width, rank, maxRank)
     return width * JustLevelUI.SkillBarRatio(rank, maxRank)
 end
 
--- Lockpicking has no profession fill atlas. That guide uses a flat rogue yellow.
+-- Lockpicking has no profession fill atlas. That guide uses the energy bar yellow.
 function JustLevelUI.SkillBarUsesFlatFill(meta)
     return type(meta) == "table" and meta.guide == "lockpicking"
 end
 
 function JustLevelUI.SkillBarFlatFillColor()
-    local color = RAID_CLASS_COLORS and RAID_CLASS_COLORS.ROGUE
-    if type(color) ~= "table" and C_ClassColor and C_ClassColor.GetClassColor then
-        local ok, fetched = pcall(C_ClassColor.GetClassColor, "ROGUE")
+    local color = PowerBarColor and PowerBarColor.ENERGY
+    if type(color) ~= "table" and GetPowerBarColor then
+        local ok, fetched = pcall(GetPowerBarColor, "ENERGY")
         if ok then
             color = fetched
         end

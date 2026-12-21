@@ -7,6 +7,14 @@ JustLevel uses dotted TOC versions (`major.regular.minor`) and ships CurseForge 
 
 ## [Unreleased]
 
+## [1.1.101] - 2026-12-20
+
+headline: Lockpicking bar matches the energy yellow
+
+### Fixed
+
+- The Lockpicking skill bar uses the same yellow as the rogue energy bar under the player health. Profession bars keep the crafting fill texture.
+
 ## [1.1.100] - 2026-12-20
 
 headline: Skill bars empty past the current rank
