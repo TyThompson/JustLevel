@@ -416,6 +416,48 @@ do
     check("another guide does not draw lockbox dots",
         JustLevel.SyncLockboxTracking(steps, { guide = "deadmines" }) == false)
 
+    local previousTip = GameTooltip
+    local previousCursor = C_TooltipInfo
+    local previousAccess = canaccessvalue
+    local previousSecret = issecretvalue
+    local secretName = "Secret Footlocker"
+    local shownHook
+    canaccessvalue = function(value)
+        return value ~= secretName
+    end
+    issecretvalue = function(value)
+        return value == secretName
+    end
+    C_TooltipInfo = {
+        GetWorldCursor = function()
+            return { lines = { { leftText = secretName } } }
+        end,
+    }
+    GameTooltip = {
+        HookScript = function(_, script, fn)
+            if script == "OnShow" then
+                shownHook = fn
+            end
+        end,
+        HasScript = function()
+            return false
+        end,
+    }
+    JustLevel.SyncLockboxTracking(steps, { guide = "lockpicking" })
+    local tipOk = pcall(function()
+        if shownHook then
+            shownHook()
+        end
+        JustLevel.NoteLockboxLoot({})
+    end)
+    check("a secret lockbox tooltip name does not stop the guide",
+        tipOk and shownHook ~= nil)
+    canaccessvalue = previousAccess
+    issecretvalue = previousSecret
+    C_TooltipInfo = previousCursor
+    GameTooltip = previousTip
+    JustLevel.SyncLockboxTracking(steps, { guide = "dynamic" })
+
     JustLevelDB = previousLockDb
     JustLevelFilter.PlayerSpot = previousSpot
     JustLevelFilter.LivePlayerSpot = previousLive

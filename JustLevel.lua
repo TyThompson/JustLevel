@@ -1717,7 +1717,8 @@ runPublish = function()
             considerHeldStarter()
         end
         if JustLevel.SyncLockboxTracking then
-            JustLevel.SyncLockboxTracking(steps, meta)
+            -- A lockbox tooltip or pin error must not drop the guide list.
+            pcall(JustLevel.SyncLockboxTracking, steps, meta)
         end
         local pending = job.pendingRoute
         local expand = job.expandJourney
@@ -1782,7 +1783,7 @@ function JustLevel.Rebuild()
         }
         JustLevelUI.Show({}, JustLevel.meta)
         if JustLevel.SyncLockboxTracking then
-            JustLevel.SyncLockboxTracking({}, JustLevel.meta)
+            pcall(JustLevel.SyncLockboxTracking, {}, JustLevel.meta)
         end
         if JustLevelArrow and JustLevelArrow.Refresh then
             JustLevelArrow.Refresh()

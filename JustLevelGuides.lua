@@ -827,12 +827,26 @@ local function askCompleted(fn, questId)
     if not ok then
         return nil
     end
-    return result and true or false
+    if type(canaccessvalue) == "function" then
+        local allowed, readable = pcall(canaccessvalue, result)
+        if not allowed or not readable then
+            return nil
+        end
+    end
+    local truthy, done = pcall(function()
+        return result and true or false
+    end)
+    if not truthy then
+        return nil
+    end
+    return done
 end
 
 -- True when the quest log has this quest turned in.
 function JustLevelGuides.QuestCompleted(questId)
-    if type(questId) ~= "number" then
+    if type(questId) ~= "number" or questId <= 0 then
+        -- Lockpicking bands and similar guide rows use negative ids. Those are
+        -- not real quests, and a completed flag on them would hide the list.
         return false
     end
     if notedCompleted and notedCompleted[questId] then
@@ -1671,7 +1685,13 @@ end
 
 -- Rank plus the bonuses the skill pane shows. A missing line stays unknown.
 local function lockSkillFromInfo(info)
-    if type(info) ~= "table" or info.isHeader then
+    if type(info) ~= "table" then
+        return nil
+    end
+    local okHeader, isHeader = pcall(function()
+        return info.isHeader
+    end)
+    if not okHeader or isHeader then
         return nil
     end
     local rank = lockNumber(info.rank) or 0
@@ -1705,9 +1725,23 @@ local function readLockpicking()
         if count and count > 0 then
             for i = 1, count do
                 local ok, info = pcall(infoFn, i)
-                if ok and type(info) == "table" and not info.isHeader then
+                local header = true
+                if ok and type(info) == "table" then
+                    local okHeader, isHeader = pcall(function()
+                        return info.isHeader
+                    end)
+                    header = not okHeader or isHeader
+                end
+                if ok and type(info) == "table" and not header then
                     local skillId = lockNumber(info.skillID)
-                    if skillId == id or info.name == "Lockpicking" then
+                    local named = false
+                    if skillId ~= id then
+                        local okName, match = pcall(function()
+                            return info.name == "Lockpicking"
+                        end)
+                        named = okName and match == true
+                    end
+                    if skillId == id or named then
                         local rank, maxRank = lockSkillFromInfo(info)
                         if rank then
                             return rank, maxRank
@@ -1723,7 +1757,21 @@ local function readLockpicking()
         if count and count > 0 then
             for i = 1, count do
                 local ok, name, isHeader, _, rank, tempPoints, modifier, maxRank = pcall(GetSkillLineInfo, i)
-                if ok and not isHeader and name == "Lockpicking" then
+                local named = false
+                local header = true
+                if ok then
+                    local okHeader, flagged = pcall(function()
+                        return isHeader
+                    end)
+                    header = not okHeader or flagged
+                end
+                if ok and not header then
+                    local okName, match = pcall(function()
+                        return name == "Lockpicking"
+                    end)
+                    named = okName and match == true
+                end
+                if named then
                     local skill, cap = lockSkillFromInfo({
                         rank = rank,
                         tempPoints = tempPoints,
@@ -1772,8 +1820,13 @@ function JustLevelGuides.Player()
     end
     if GetSubZoneText then
         local ok, sub = pcall(GetSubZoneText)
-        if ok and type(sub) == "string" and (sub == "The Zoram Strand" or sub == "Zoram Strand") then
-            player.zoramStrand = true
+        if ok and type(sub) == "string" then
+            local okName, onStrand = pcall(function()
+                return sub == "The Zoram Strand" or sub == "Zoram Strand"
+            end)
+            if okName and onStrand then
+                player.zoramStrand = true
+            end
         end
     end
     return player
