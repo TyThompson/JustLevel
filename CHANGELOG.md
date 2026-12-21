@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [1.1.111] - 2026-12-20
+
+headline: Lockbox markers keep each chest's lock
+
+### Fixed
+
+- Lockbox markers keep each chest's lock. A shore Waterlogged Footlocker opens at 70, and the deeper chest opens at 110. Battered Footlockers in the Wetlands, Hillsbrad, and Stonetalon open at 110. A tooltip that says Lockpicking 1 does not recolor a chest whose lock is higher. At skill 100, a lock 70 footlocker stays yellow.
+
 ## [1.1.110] - 2026-12-20
 
 headline: Lockbox markers use each chest's lock and hide after loot
