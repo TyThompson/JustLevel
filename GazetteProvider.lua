@@ -11,6 +11,18 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "The Lockpicking guide is listed with the Rogue class guides. It stays rogue-only and keeps its steps, skill banner, and lock quests.",
+                ["type"] = "changed",
+            },
+        },
+        ["date"] = "2026-12-20",
+        ["headline"] = "Lockpicking sits with the Rogue class guides",
+        ["id"] = 1001098,
+        ["version"] = "1.1.98",
+    },
+    {
+        ["changes"] = {
+            {
                 ["text"] = "The profession and Lockpicking skill banners use the crafting page rank bar: the skill bar background, profession fill, mask, and frame. The fill grows with current skill against the max.",
                 ["type"] = "changed",
             },

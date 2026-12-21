@@ -7,6 +7,14 @@ JustLevel uses dotted TOC versions (`major.regular.minor`) and ships CurseForge 
 
 ## [Unreleased]
 
+## [1.1.98] - 2026-12-20
+
+headline: Lockpicking sits with the Rogue class guides
+
+### Changed
+
+- The Lockpicking guide is listed with the Rogue class guides. It stays rogue-only and keeps its steps, skill banner, and lock quests.
+
 ## [1.1.97] - 2026-12-20
 
 headline: Skill banners use the crafting rank bar

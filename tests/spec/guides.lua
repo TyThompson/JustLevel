@@ -360,7 +360,7 @@ local function checkProfessionFolders()
                 iconCount = iconCount + 1
                 seenIcon[icon] = true
             end
-        elseif guide.group ~= "Extra" and guide.group ~= "Attunements" and guide.group ~= "Keys" and guide.icon then
+        elseif guide.group ~= "Extra" and guide.group ~= "Attunements" and guide.group ~= "Keys" and guide.id ~= "lockpicking" and guide.icon then
             iconsOk = false
         end
     end
@@ -389,7 +389,6 @@ do
         redbag = { icon = "Interface\\Icons\\INV_Misc_Bag_22", item = 226697 },
         post = { icon = "Interface\\Icons\\INV_Misc_Bag_18", item = 260307 },
         eluvitor = { icon = "Interface\\Icons\\trade_archaeology_engravedscimitarpommel", item = 284042 },
-        lockpicking = { icon = "Interface\\Icons\\Spell_Nature_MoonKey" },
     }
     local ok = true
     local count = 0
@@ -403,7 +402,7 @@ do
             end
         end
     end
-    check("every Extra guide carries its reward item icon", ok and count == 8)
+    check("every Extra guide carries its reward item icon", ok and count == 7)
     check("Extra icons are the reward item textures",
         JustLevelGuides.ById("sleepingbag").icon == expected.sleepingbag.icon
         and JustLevelGuides.ById("knapsack").icon == expected.knapsack.icon
@@ -472,11 +471,28 @@ do
     local rogueH = { class = "ROGUE", race = "Orc", faction = "Horde" }
     local mage = { class = "MAGE", race = "Human", faction = "Alliance" }
     local guide = JustLevelGuides.ById("lockpicking")
-    check("lockpicking is a rogue Extra guide",
-        guide and guide.id == "lockpicking" and guide.group == "Extra" and guide.class == "ROGUE" and guide.lockpick)
+    local function listedSection(player, id)
+        local rows = JustLevelGuides.Query("", player)
+        local section
+        for i = 1, #rows do
+            local row = rows[i]
+            if row.kind == "header" and (row.depth or 0) == 0 then
+                section = row.text
+            elseif row.kind == "guide" and row.guide and row.guide.id == id then
+                return section
+            end
+        end
+    end
+    check("lockpicking is a rogue class guide",
+        guide and guide.id == "lockpicking" and guide.group == "Rogue" and guide.class == "ROGUE" and guide.lockpick)
     check("a rogue sees Lockpicking", listed(rogueA, "lockpicking") and listed(rogueH, "lockpicking"))
     check("a mage does not see Lockpicking", not listed(mage, "lockpicking"))
     check("Lockpicking stays hidden until a character is known", not listed(nil, "lockpicking"))
+    check("Lockpicking is listed with Rogue guides",
+        listedSection(rogueA, "lockpicking") == "Rogue" and listedSection(rogueH, "lockpicking") == "Rogue"
+        and JustLevelUI.GuideSection(guide) == "Rogue")
+    check("Lockpicking is not listed under Extra",
+        listedSection(rogueA, "lockpicking") ~= "Extra" and listedSection(rogueH, "lockpicking") ~= "Extra")
 
     local alliance = JustLevelGuides.ClassChain("lockpicking", rogueA, {}, {}, {})
     check("alliance lockpicking starts at the trainer, then SI:7",
