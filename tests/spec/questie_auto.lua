@@ -189,7 +189,15 @@ do
             SetFrameStrata = function() end,
             SetFrameLevel = function(self, level) self.level = level end,
             SetParent = function(self, nextParent) self.parent = nextParent end,
-            EnableMouse = function() end,
+            EnableMouse = function(self, enabled)
+                self.mouse = enabled and true or false
+            end,
+            EnableMouseMotion = function(self, enabled)
+                self.mouseMotion = enabled and true or false
+            end,
+            SetMouseClickEnabled = function(self, enabled)
+                self.mouseClick = enabled and true or false
+            end,
             SetScript = function(self, script, handler) self[script] = handler end,
             RegisterEvent = function(self, event)
                 self.events = self.events or {}
@@ -378,6 +386,56 @@ do
     end
     check("the open world map shows the same QuestieDB lockboxes",
         worldShown == 2 and worldPlaced and worldRound and worldLevel)
+    local previousHoverTip = GameTooltip
+    local hoverText, hoverShown = nil, false
+    GameTooltip = {
+        SetOwner = function() end,
+        SetText = function(_, text) hoverText = text end,
+        Show = function() hoverShown = true end,
+        Hide = function() hoverShown = false end,
+        HookScript = function() end,
+        HasScript = function() return false end,
+    }
+    local shoreWorld, minimapHover = nil, false
+    for i = 1, #frames do
+        local frame = frames[i]
+        if frame.shown and frame.surface == "world" and frame.objectId == 179487 then
+            shoreWorld = frame
+        end
+        if frame.shown and frame.surface == "minimap" and frame.OnEnter then
+            minimapHover = true
+        end
+    end
+    if shoreWorld and shoreWorld.OnEnter then
+        shoreWorld.OnEnter(shoreWorld)
+    end
+    check("hovering a world map lockbox pin shows Waterlogged Footlocker",
+        shoreWorld ~= nil and hoverText == "Waterlogged Footlocker" and hoverShown == true)
+    check("minimap lockbox pins stay without a hover name", not minimapHover)
+    local previousHoverAccess = canaccessvalue
+    local previousHoverSecret = issecretvalue
+    local unreadName = "Waterlogged Footlocker"
+    canaccessvalue = function(value)
+        return value ~= unreadName
+    end
+    issecretvalue = function(value)
+        return value == unreadName
+    end
+    hoverText = nil
+    local unreadOk = pcall(function()
+        if shoreWorld and shoreWorld.OnEnter then
+            shoreWorld.OnEnter(shoreWorld)
+        end
+    end)
+    check("an unreadable lockbox name shows Lockbox on world map hover",
+        unreadOk == true and hoverText == "Lockbox")
+    canaccessvalue = previousHoverAccess
+    issecretvalue = previousHoverSecret
+    if shoreWorld and shoreWorld.OnLeave then
+        shoreWorld.OnLeave(shoreWorld)
+    end
+    check("leaving a world map lockbox pin hides the name", hoverShown == false)
+    GameTooltip = previousHoverTip
     local minimapSize, worldSize = true, true
     for i = 1, #frames do
         local frame = frames[i]

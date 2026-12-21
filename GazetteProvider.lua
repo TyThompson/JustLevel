@@ -150,11 +150,15 @@ local releases = {
                 ["text"] = "Lockbox markers stay on the map while the Lockpicking guide is open, including after the guide moves past the lockpicking steps.",
                 ["type"] = "fixed",
             },
+            {
+                ["text"] = "Hovering a lockbox pin on the world map shows that chest's name. If the name cannot be read, the pin shows Lockbox.",
+                ["type"] = "added",
+            },
         },
         ["date"] = "2026-12-21",
         ["headline"] = "Lockpicking markers, skill banners, and closer guide steps",
-        ["id"] = 1001116,
-        ["version"] = "1.1.116",
+        ["id"] = 1001117,
+        ["version"] = "1.1.117",
     },
     {
         ["changes"] = {
