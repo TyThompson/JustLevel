@@ -1,6 +1,8 @@
--- Minimap dots for the lockboxes named by the open Lockpicking guide.
+-- Lockbox markers for the open Lockpicking guide.
 -- Pins come from QuestieDB object spawns. Questie itself is optional and is
--- not used. Dots appear only while that guide is open and clear when it closes.
+-- not used. Markers appear only while that guide is open and clear when it
+-- closes. They stay on the ground: the minimap uses the live player pin, and
+-- the world map places each spawn on the open map.
 --
 -- Difficulty colors follow the gathering / lock skill bands:
 -- red below the lock, orange (100% skill-up) until 25 above it, yellow until
@@ -49,13 +51,16 @@ local BAND = {
 
 local OUTDOOR_RADIUS = { [0] = 233.333, [1] = 200, [2] = 166.667, [3] = 133.333, [4] = 100, [5] = 66.667 }
 local INDOOR_RADIUS = { [0] = 150, [1] = 120, [2] = 90, [3] = 60, [4] = 40, [5] = 25 }
+local ROUND_MASK = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
 
 local pins = {}
 local dots = {}
+local mapDots = {}
 local driver
 local active = false
 local accum = 0
 local POLL = 0.05
+local mapHooked = false
 
 local function skillNow()
     if JustLevelGuides and JustLevelGuides.Player then
@@ -131,6 +136,23 @@ local function wantedIds(steps, guide)
     return want
 end
 
+local function xyOf(vec)
+    if vec == nil then
+        return nil
+    end
+    if vec.GetXY then
+        local ok, x, y = pcall(vec.GetXY, vec)
+        if ok and type(x) == "number" and type(y) == "number" then
+            return x, y
+        end
+    end
+    local x, y = vec.x or vec[1], vec.y or vec[2]
+    if type(x) == "number" and type(y) == "number" then
+        return x, y
+    end
+    return nil
+end
+
 local function worldOf(map, x, y)
     if not (C_Map and C_Map.GetWorldPosFromMapPos) then
         return nil
@@ -140,18 +162,26 @@ local function worldOf(map, x, y)
     end
     local vec = CreateVector2D and CreateVector2D(x, y) or { x = x, y = y }
     local ok, continent, world = pcall(C_Map.GetWorldPosFromMapPos, map, vec)
-    if not ok or type(world) ~= "table" then
+    if not ok then
         return nil
     end
-    local wx, wy = world.x or world[1], world.y or world[2]
-    if type(wx) ~= "number" or type(wy) ~= "number" then
+    local wx, wy = xyOf(world)
+    if not wx then
         return nil
     end
     return wx, wy, continent
 end
 
+-- The route keeps a settled pin and ignores a walk until several reads match.
+-- Markers have to follow the live position or they slide with the character.
 local function playerWorld()
-    local spot = JustLevelFilter and JustLevelFilter.PlayerSpot and JustLevelFilter.PlayerSpot()
+    local spot
+    if JustLevelFilter and JustLevelFilter.LivePlayerSpot then
+        spot = JustLevelFilter.LivePlayerSpot()
+    end
+    if type(spot) ~= "table" and JustLevelFilter and JustLevelFilter.PlayerSpot then
+        spot = JustLevelFilter.PlayerSpot()
+    end
     if type(spot) == "table" and type(spot.wx) == "number" and type(spot.wy) == "number" then
         return spot.wx, spot.wy, spot.continent
     end
@@ -189,6 +219,9 @@ local function collect(want)
                             pins[#pins + 1] = pin
                         end
                         pin.id = id
+                        pin.map = place.map
+                        pin.x = place.x
+                        pin.y = place.y
                         pin.wx = wx
                         pin.wy = wy
                         pin.continent = continent
@@ -238,47 +271,201 @@ local function rotateMinimap()
     return value == "1"
 end
 
+local function paintRound(frame, r, g, b)
+    local texture = frame.texture
+    if not texture then
+        return
+    end
+    if texture.SetVertexColor then
+        texture:SetVertexColor(r, g, b, 1)
+    elseif texture.SetColorTexture then
+        texture:SetColorTexture(r, g, b, 1)
+    end
+end
+
+local function makeRound(parent, size, strata)
+    if not (CreateFrame and parent) then
+        return nil
+    end
+    local frame = CreateFrame("Frame", nil, parent)
+    frame:SetSize(size, size)
+    -- World map pins keep the canvas strata. Forcing MEDIUM would hide them
+    -- under the map.
+    if strata and frame.SetFrameStrata then
+        frame:SetFrameStrata(strata)
+    end
+    local texture = frame.CreateTexture and frame:CreateTexture(nil, "OVERLAY")
+    if texture then
+        if texture.SetAllPoints then
+            texture:SetAllPoints(frame)
+        end
+        if texture.SetColorTexture then
+            texture:SetColorTexture(1, 1, 1, 1)
+        elseif texture.SetTexture then
+            texture:SetTexture("Interface\\Buttons\\WHITE8X8")
+        end
+        -- WHITE8X8 is a square. The portrait mask cuts it to a circle.
+        if frame.CreateMaskTexture and texture.AddMaskTexture then
+            local mask = frame:CreateMaskTexture()
+            if mask then
+                if mask.SetTexture then
+                    mask:SetTexture(ROUND_MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+                end
+                if mask.SetAllPoints then
+                    mask:SetAllPoints(texture)
+                end
+                texture:AddMaskTexture(mask)
+                frame.mask = mask
+            end
+        end
+        frame.texture = texture
+        frame.round = frame.mask ~= nil
+    end
+    if frame.EnableMouse then
+        frame:EnableMouse(false)
+    end
+    return frame
+end
+
 local function ensureDot(index)
     local dot = dots[index]
     if dot then
         return dot
     end
-    if not (CreateFrame and Minimap) then
+    if not Minimap then
         return nil
     end
-    dot = CreateFrame("Frame", nil, Minimap)
-    dot:SetSize(8, 8)
-    if dot.SetFrameStrata then
-        dot:SetFrameStrata("MEDIUM")
+    dot = makeRound(Minimap, 10, "MEDIUM")
+    if not dot then
+        return nil
     end
-    local texture = dot.CreateTexture and dot:CreateTexture(nil, "OVERLAY")
-    if texture then
-        if texture.SetAllPoints then
-            texture:SetAllPoints(dot)
-        end
-        if texture.SetTexture then
-            texture:SetTexture("Interface\\Buttons\\WHITE8X8")
-        end
-        dot.texture = texture
-    end
-    if dot.EnableMouse then
-        dot:EnableMouse(false)
-    end
+    dot.surface = "minimap"
     dots[index] = dot
     return dot
 end
 
-local function hideDots()
-    for i = 1, #dots do
-        if dots[i] and dots[i].Hide then
-            dots[i]:Hide()
+local function hideList(list)
+    for i = 1, #list do
+        if list[i] and list[i].Hide then
+            list[i]:Hide()
         end
     end
 end
 
-local function paint()
+local function hideDots()
+    hideList(dots)
+    hideList(mapDots)
+end
+
+local function mapCanvas()
+    if not WorldMapFrame then
+        return nil
+    end
+    if WorldMapFrame.IsShown and not WorldMapFrame:IsShown() then
+        return nil
+    end
+    local canvas
+    if WorldMapFrame.GetCanvas then
+        canvas = WorldMapFrame:GetCanvas()
+    end
+    if not canvas and WorldMapFrame.ScrollContainer then
+        canvas = WorldMapFrame.ScrollContainer.Child
+    end
+    local mapId = WorldMapFrame.GetMapID and WorldMapFrame:GetMapID()
+    if not (canvas and canvas.GetWidth and type(mapId) == "number") then
+        return nil
+    end
+    return canvas, mapId
+end
+
+local function mapPoint(pin, mapId)
+    if pin.map == mapId and type(pin.x) == "number" and type(pin.y) == "number" then
+        return pin.x, pin.y
+    end
+    if not (C_Map and C_Map.GetMapPosFromWorldPos and pin.continent and pin.wx and pin.wy) then
+        return nil
+    end
+    local vec = CreateVector2D and CreateVector2D(pin.wx, pin.wy) or { x = pin.wx, y = pin.wy }
+    local ok, uiMap, pos = pcall(C_Map.GetMapPosFromWorldPos, pin.continent, vec, mapId)
+    if not ok then
+        return nil
+    end
+    if type(uiMap) == "number" and uiMap ~= mapId then
+        return nil
+    end
+    return xyOf(pos)
+end
+
+local function ensureMapDot(index, canvas)
+    local dot = mapDots[index]
+    if dot then
+        if dot.SetParent and canvas then
+            dot:SetParent(canvas)
+        end
+        return dot
+    end
+    dot = makeRound(canvas, 12)
+    if not dot then
+        return nil
+    end
+    dot.surface = "world"
+    if dot.SetFrameLevel and canvas.GetFrameLevel then
+        dot:SetFrameLevel((canvas:GetFrameLevel() or 1) + 10)
+    end
+    mapDots[index] = dot
+    return dot
+end
+
+local function paintWorld()
     if not active then
-        hideDots()
+        hideList(mapDots)
+        return
+    end
+    local canvas, mapId = mapCanvas()
+    if not canvas then
+        hideList(mapDots)
+        return
+    end
+    local width = canvas:GetWidth() or 0
+    local height = (canvas.GetHeight and canvas:GetHeight()) or width
+    if width <= 0 or height <= 0 then
+        hideList(mapDots)
+        return
+    end
+    local shown = 0
+    local skill = skillNow()
+    for i = 1, #pins do
+        local pin = pins[i]
+        local x, y = mapPoint(pin, mapId)
+        if x and y and x >= 0 and x <= 1 and y >= 0 and y <= 1 then
+            shown = shown + 1
+            local dot = ensureMapDot(shown, canvas)
+            if dot then
+                local band, r, g, b = JustLevel.LockSkillBand(skill, pin.required)
+                pin.band, pin.r, pin.g, pin.b = band, r, g, b
+                if dot.ClearAllPoints then
+                    dot:ClearAllPoints()
+                end
+                dot:SetPoint("CENTER", canvas, "TOPLEFT", x * width, -y * height)
+                paintRound(dot, r, g, b)
+                dot.band = band
+                dot.objectId = pin.id
+                dot.mapX = x
+                dot.mapY = y
+                dot:Show()
+            end
+        end
+    end
+    for i = shown + 1, #mapDots do
+        if mapDots[i] and mapDots[i].Hide then
+            mapDots[i]:Hide()
+        end
+    end
+end
+
+local function paintMinimap()
+    if not active then
+        hideList(dots)
         return
     end
     if not (Minimap and Minimap.GetWidth) then
@@ -286,7 +473,7 @@ local function paint()
     end
     local px, py, continent = playerWorld()
     if not px then
-        hideDots()
+        hideList(dots)
         return
     end
     local radius = viewRadius()
@@ -296,6 +483,9 @@ local function paint()
     local facing = 0
     if rotate and GetPlayerFacing then
         facing = GetPlayerFacing() or 0
+        if canaccessvalue and not canaccessvalue(facing) then
+            facing = 0
+        end
     end
     local sinF, cosF = 0, 1
     if rotate then
@@ -329,9 +519,7 @@ local function paint()
                         dot:ClearAllPoints()
                     end
                     dot:SetPoint("CENTER", Minimap, "CENTER", diffX * (width / 2), diffY * (height / 2))
-                    if dot.texture and dot.texture.SetVertexColor then
-                        dot.texture:SetVertexColor(r, g, b, 1)
-                    end
+                    paintRound(dot, r, g, b)
                     dot.band = band
                     dot.objectId = pin.id
                     dot.offsetX = diffX * (width / 2)
@@ -346,6 +534,27 @@ local function paint()
             dots[i]:Hide()
         end
     end
+end
+
+local function hookWorldMap()
+    if mapHooked or not (WorldMapFrame and WorldMapFrame.HookScript) then
+        return
+    end
+    mapHooked = true
+    WorldMapFrame:HookScript("OnShow", function()
+        if active then
+            paintWorld()
+        end
+    end)
+    WorldMapFrame:HookScript("OnHide", function()
+        hideList(mapDots)
+    end)
+end
+
+local function paint()
+    hookWorldMap()
+    paintMinimap()
+    paintWorld()
 end
 
 local function ensureDriver()
@@ -367,7 +576,12 @@ local function ensureDriver()
     if driver.RegisterEvent then
         driver:RegisterEvent("MINIMAP_UPDATE_ZOOM")
         driver:RegisterEvent("PLAYER_ENTERING_WORLD")
-        driver:SetScript("OnEvent", function()
+        driver:RegisterEvent("ADDON_LOADED")
+        driver:SetScript("OnEvent", function(_, event, name)
+            if event == "ADDON_LOADED" and name ~= "Blizzard_WorldMap" then
+                return
+            end
+            hookWorldMap()
             if active then
                 paint()
             end
