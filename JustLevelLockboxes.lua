@@ -6,9 +6,12 @@
 -- box, that dot hides until shortly before the box should respawn. A lockbox
 -- this player loots away from a known pin is saved on that character.
 --
--- Difficulty colors follow the gathering / lock skill bands:
--- red below the lock, orange (100% skill-up) until 25 above it, yellow until
--- 50 above, green until 100 above, then grey.
+-- Difficulty colors follow the Zoram Strand Waterlogged Footlocker bands
+-- (Wowpedia Footlocker; Ty, 2026-12-20): red below the lock, orange from the
+-- lock through 24 above, yellow from 25 above, green from 50 above, grey from
+-- 80 above. A shore chest that opens at 70 is orange 70-94, yellow 95-119,
+-- green 120-149, and grey at 150. A chest with its own published bands uses
+-- those instead.
 
 JustLevel = JustLevel or {}
 
@@ -87,6 +90,9 @@ local PICK_LOCK = 1804
 -- MapCanvas pins start at frame level 2000. A world-map dot below that can
 -- sit under the map art.
 local WORLD_DOT_LEVEL = 2500
+-- Minimap dots stay 12. World map dots are about 30% smaller than the old 16.
+local MINIMAP_DOT = 12
+local WORLD_DOT = 11.2
 local unit
 
 local BAND = {
@@ -377,18 +383,36 @@ local function skillNow()
     return 0
 end
 
+-- Wowpedia Footlocker color rows that do not match the Zoram widths.
+-- Practice Lockbox and Buccaneer's Strongbox stay on their published
+-- 1 / 30 / 55 bands. Dented Footlockers keep published yellow, green, and
+-- grey. Waterlogged and Battered chests use the Zoram widths.
+local publishedBands = {
+    [178244] = { yellow = 30, green = 55, grey = 100 },
+    [123330] = { yellow = 30, green = 55, grey = 105 },
+    [179492] = { yellow = 200, green = 225, grey = 251 },
+    [179494] = { yellow = 225, green = 250, grey = 300 },
+    [179496] = { yellow = 250, green = 275, grey = 301 },
+}
+
 -- band, r, g, b for a lock against the rogue's Lockpicking skill.
-function JustLevel.LockSkillBand(skill, required)
+-- objectId selects a published band row when that chest has one.
+function JustLevel.LockSkillBand(skill, required, objectId)
     skill = plainNumber(skill) or 0
     required = plainNumber(required) or 1
+    objectId = plainNumber(objectId)
+    local published = objectId and publishedBands[objectId]
+    local yellow = published and published.yellow or (required + 25)
+    local green = published and published.green or (required + 50)
+    local grey = published and published.grey or (required + 80)
     local band
     if skill < required then
         band = "red"
-    elseif skill < required + 25 then
+    elseif skill < yellow then
         band = "orange"
-    elseif skill < required + 50 then
+    elseif skill < green then
         band = "yellow"
-    elseif skill < required + 100 then
+    elseif skill < grey then
         band = "green"
     else
         band = "grey"
@@ -566,7 +590,7 @@ local function addPin(id, map, x, y, required, skill)
     -- that marker green once skill is 50 or more, which is not this chest.
     local band, r, g, b
     if required then
-        band, r, g, b = JustLevel.LockSkillBand(skill, required)
+        band, r, g, b = JustLevel.LockSkillBand(skill, required, id)
     else
         r, g, b = RIM[1], RIM[2], RIM[3]
     end
@@ -720,7 +744,7 @@ local function ensureDot(index)
     if not Minimap then
         return nil
     end
-    dot = makeRound(Minimap, 12, "MEDIUM")
+    dot = makeRound(Minimap, MINIMAP_DOT, "MEDIUM")
     if not dot then
         return nil
     end
@@ -878,7 +902,7 @@ local function ensureMapDot(index, canvas)
         raiseMapDot(dot, canvas)
         return dot
     end
-    dot = makeRound(canvas, 16)
+    dot = makeRound(canvas, WORLD_DOT)
     if not dot then
         return nil
     end
@@ -926,7 +950,7 @@ local function paintWorld()
                 local required = lockForPin(pin)
                 local band, r, g, b
                 if required then
-                    band, r, g, b = JustLevel.LockSkillBand(skill, required)
+                    band, r, g, b = JustLevel.LockSkillBand(skill, required, pin.id)
                 else
                     r, g, b = RIM[1], RIM[2], RIM[3]
                 end
@@ -1003,7 +1027,7 @@ local function paintMinimap()
                         local required = lockForPin(pin)
                         local band, r, g, b
                         if required then
-                            band, r, g, b = JustLevel.LockSkillBand(skill, required)
+                            band, r, g, b = JustLevel.LockSkillBand(skill, required, pin.id)
                         else
                             r, g, b = RIM[1], RIM[2], RIM[3]
                         end
