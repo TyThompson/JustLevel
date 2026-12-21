@@ -1048,7 +1048,23 @@ check("the skill bar fills by current skill against the max",
     and JustLevelUI.SkillBarRatio(nil, nil) == 0
     and JustLevelUI.SkillBarRatio(200, 150) == 1
     and JustLevelUI.SkillBarMaskWidth(300, 96, 150) == 300 * (96 / 150)
+    and JustLevelUI.SkillBarRatio(175, 225) == 175 / 225
+    and JustLevelUI.SkillBarMaskWidth(300, 175, 225) == 300 * (175 / 225)
     and JustLevelUI.SkillBarMaskWidth(300, 0, 0) == 0
+    and JustLevelUI.SkillBarUsesFlatFill({ guide = "lockpicking" })
+    and not JustLevelUI.SkillBarUsesFlatFill({ guide = "prof-alchemy", skillKit = "Alchemy" })
+    and not JustLevelUI.SkillBarUsesFlatFill({ guide = "deadmines" })
+    and (function()
+        local r, g, b = JustLevelUI.SkillBarFlatFillColor()
+        return r == 1 and g == 0.96 and b == 0.41
+    end)()
+    and (function()
+        local previous = RAID_CLASS_COLORS
+        RAID_CLASS_COLORS = { ROGUE = { r = 1, g = 0.96, b = 0.41 } }
+        local r, g, b = JustLevelUI.SkillBarFlatFillColor()
+        RAID_CLASS_COLORS = previous
+        return r == 1 and g == 0.96 and b == 0.41
+    end)()
     and JustLevelUI.SkillBarKit("First Aid") == "FirstAid"
     and JustLevelUI.SkillBarKit("Alchemy") == "Alchemy"
     and JustLevelUI.SkillBarFillAtlas("Alchemy") == "Skillbar_Fill_Flipbook_DefaultBlue"
@@ -1083,6 +1099,9 @@ check("the skill banner uses the crafting page rank bar art", (function()
         and ui:find("Skillbar_Fill_Flipbook_DefaultBlue", 1, true) ~= nil
         and ui:find("CreateMaskTexture", 1, true) ~= nil
         and ui:find("JustLevelUI.SkillBarMaskWidth(width, shownMeta.skillRank, shownMeta.skillMax)", 1, true) ~= nil
+        and ui:find("CLAMPTOBLACKADDITIVE", 1, true) ~= nil
+        and ui:find("JustLevelUI.SkillBarUsesFlatFill(shownMeta)", 1, true) ~= nil
+        and ui:find("JustLevelUI.SkillBarFlatFillColor()", 1, true) ~= nil
         and ui:find("Profession-ProgressBar-BG", 1, true) == nil
         and ui:find("Profession-ProgressBar-frame", 1, true) == nil
 end)())

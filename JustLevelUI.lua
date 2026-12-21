@@ -1367,12 +1367,15 @@ card.skillBarBackground = "Professions-skillbar-bg"
 card.skillBarBorder = "Professions-skillbar-frame"
 card.skillBarMask = "Professions-skillbar-mask"
 card.skillBarFill = "Skillbar_Fill_Flipbook_DefaultBlue"
+card.skillBarMaskWrap = "CLAMPTOBLACKADDITIVE"
 card.skillBarFillLeft = 5
 card.skillBarFillRight = 7
 card.skillBarFillTop = -3
 card.skillBarBorderHeight = 29
 card.skillBarBorderInset = 2
 card.skillBarFlipHeight = 34
+-- Fallback when RAID_CLASS_COLORS is missing. Forever fills this from C_ClassColor.
+card.skillBarRogueFill = { 1, 0.96, 0.41 }
 
 -- How full the professions bar is. A missing skill stays empty.
 function JustLevelUI.SkillBarRatio(rank, maxRank)
@@ -1440,6 +1443,41 @@ function JustLevelUI.SkillBarMaskWidth(width, rank, maxRank)
         width = 0
     end
     return width * JustLevelUI.SkillBarRatio(rank, maxRank)
+end
+
+-- Lockpicking has no profession fill atlas. That guide uses a flat rogue yellow.
+function JustLevelUI.SkillBarUsesFlatFill(meta)
+    return type(meta) == "table" and meta.guide == "lockpicking"
+end
+
+function JustLevelUI.SkillBarFlatFillColor()
+    local color = RAID_CLASS_COLORS and RAID_CLASS_COLORS.ROGUE
+    if type(color) ~= "table" and C_ClassColor and C_ClassColor.GetClassColor then
+        local ok, fetched = pcall(C_ClassColor.GetClassColor, "ROGUE")
+        if ok then
+            color = fetched
+        end
+    end
+    if type(color) == "table" and type(color.r) == "number" and type(color.g) == "number" and type(color.b) == "number" then
+        return color.r, color.g, color.b
+    end
+    local fallback = card.skillBarRogueFill
+    return fallback[1], fallback[2], fallback[3]
+end
+
+-- Same wrap as ProfessionsRankBar.xml. Clamp would stretch the mask edge and
+-- keep the fill visible after the current-skill marker.
+function card.setSkillBarMask(mask)
+    if not (mask and mask.SetAtlas) then
+        return
+    end
+    mask:SetAtlas(card.skillBarMask, true, nil, true, card.skillBarMaskWrap, card.skillBarMaskWrap)
+    if mask.SetHorizTile then
+        mask:SetHorizTile(false)
+    end
+    if mask.SetVertTile then
+        mask:SetVertTile(false)
+    end
 end
 
 -- The fill atlas is a flipbook. Show the first frame until the bar animation runs.
@@ -1568,9 +1606,12 @@ function card.paintSkillBanner()
             banner.border:SetAtlas(card.skillBarBorder, false)
         end
     end
+    local flatFill = JustLevelUI.SkillBarUsesFlatFill(shownMeta)
     local fillAtlas = JustLevelUI.SkillBarFillAtlas(shownMeta.skillKit)
     local rows = 1
-    if card.showSkillFill then
+    if flatFill then
+        fillAtlas = nil
+    elseif card.showSkillFill then
         rows = card.showSkillFill(banner.fill, fillAtlas) or 1
     end
     local fillWidth = width - card.skillBarFillLeft - card.skillBarFillRight
@@ -1583,6 +1624,12 @@ function card.paintSkillBanner()
         banner.fill:ClearAllPoints()
         banner.fill:SetPoint("TOPLEFT", banner, "TOPLEFT", card.skillBarFillLeft, card.skillBarFillTop)
         banner.fill:SetSize(fillWidth, card.skillBarHeight)
+        if flatFill then
+            local r, g, b = JustLevelUI.SkillBarFlatFillColor()
+            JustLevelUI.FillSwatch(banner.fill, r, g, b, 1)
+        elseif banner.fill.SetVertexColor then
+            banner.fill:SetVertexColor(1, 1, 1, 1)
+        end
         if ratio <= 0 then
             banner.fill:Hide()
         else
@@ -1590,9 +1637,7 @@ function card.paintSkillBanner()
         end
     end
     if banner.mask then
-        if banner.mask.SetAtlas then
-            banner.mask:SetAtlas(card.skillBarMask, true)
-        end
+        card.setSkillBarMask(banner.mask)
         -- A zero-width mask can drop the texture. Keep a sliver and hide the fill instead.
         if maskWidth < 1 then
             banner.mask:SetWidth(1)
@@ -1604,7 +1649,7 @@ function card.paintSkillBanner()
         -- No mask on this client. Crop the fill the same way a plain bar would.
         banner.fill:SetWidth(fillWidth * ratio)
     end
-    local flareAtlas = JustLevelUI.SkillBarFlareAtlas(shownMeta.skillKit)
+    local flareAtlas = (not flatFill) and JustLevelUI.SkillBarFlareAtlas(shownMeta.skillKit) or nil
     if banner.flare then
         if flareAtlas and banner.mask and ratio > 0 and ratio < 1 then
             if banner.flare.SetAtlas then
@@ -1622,7 +1667,7 @@ function card.paintSkillBanner()
     if banner.skillFillAtlas ~= fillAtlas or banner.skillRatio ~= ratio then
         banner.skillFillAtlas = fillAtlas
         banner.skillRatio = ratio
-        if ratio > 0 and card.playSkillFill then
+        if not flatFill and ratio > 0 and card.playSkillFill then
             card.playSkillFill(banner, rows)
         end
     end
@@ -9452,9 +9497,7 @@ function JustLevelUI.Init(saved, callbacks)
     card.skillBanner.flare:Hide()
     if card.skillBanner.CreateMaskTexture then
         card.skillBanner.mask = card.skillBanner:CreateMaskTexture(nil, "ARTWORK", nil, 2)
-        if card.skillBanner.mask.SetAtlas then
-            card.skillBanner.mask:SetAtlas(card.skillBarMask, true)
-        end
+        card.setSkillBarMask(card.skillBanner.mask)
         card.skillBanner.mask:SetPoint("LEFT", card.skillBanner.fill, "LEFT", 1, 0)
         if card.skillBanner.fill.AddMaskTexture then
             card.skillBanner.fill:AddMaskTexture(card.skillBanner.mask)

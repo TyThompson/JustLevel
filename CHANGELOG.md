@@ -7,6 +7,15 @@ JustLevel uses dotted TOC versions (`major.regular.minor`) and ships CurseForge 
 
 ## [Unreleased]
 
+## [1.1.100] - 2026-12-20
+
+headline: Skill bars empty past the current rank
+
+### Fixed
+
+- Profession skill bars fill to the current skill and stay empty after the marker, the same way the crafting page rank bar does.
+- The Lockpicking skill bar uses a flat rogue yellow fill. Profession bars keep the crafting fill texture.
+
 ## [1.1.99] - 2026-12-20
 
 headline: Other guides keep Unskip after a skip

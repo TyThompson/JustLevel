@@ -11,6 +11,22 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "Profession skill bars fill to the current skill and stay empty after the marker, the same way the crafting page rank bar does.",
+                ["type"] = "fixed",
+            },
+            {
+                ["text"] = "The Lockpicking skill bar uses a flat rogue yellow fill. Profession bars keep the crafting fill texture.",
+                ["type"] = "fixed",
+            },
+        },
+        ["date"] = "2026-12-20",
+        ["headline"] = "Skill bars empty past the current rank",
+        ["id"] = 1001100,
+        ["version"] = "1.1.100",
+    },
+    {
+        ["changes"] = {
+            {
                 ["text"] = "Skipping a quest on a dungeon, class, profession, Lockpicking, key, attunement, reputation, or Extra guide puts that quest in the same Skipped quests list at the bottom of the pane as Leveling. Click the row to unskip. Leveling still lists only the skips from the zone you are in.",
                 ["type"] = "fixed",
             },
