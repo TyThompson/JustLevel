@@ -20,6 +20,7 @@ local specs = {
     "routing",
     "questie_auto",
     "toc",
+    "gazette",
     "version",
     "gamepad",
     "path",
