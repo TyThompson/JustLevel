@@ -144,7 +144,7 @@ do
         end,
     }
     local steps = {
-        { where = "Waterlogged Footlocker", detail = "Pick Waterlogged Footlockers on Zoram Strand" },
+        { where = "Waterlogged Footlocker", detail = "Waterlogged Footlockers on the strand. Shore chests open at 70–80, deeper ones at 110. Mobs here average 18–22. Stay until 150." },
     }
     local tracked = JustLevel.SyncLockboxTracking(steps, { guide = "lockpicking" })
     local shownById = {}

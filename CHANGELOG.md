@@ -7,6 +7,14 @@ JustLevel uses dotted TOC versions (`major.regular.minor`) and ships CurseForge 
 
 ## [Unreleased]
 
+## [1.1.103] - 2026-12-20
+
+headline: Zoram Strand lockpicking step is shorter
+
+### Changed
+
+- The Zoram Strand Lockpicking step now reads: Waterlogged Footlockers on the strand. Shore chests open at 70–80, deeper ones at 110. Mobs here average 18–22. Stay until 150.
+
 ## [1.1.102] - 2026-12-20
 
 headline: Lockpicking tracks Zoram Strand footlockers

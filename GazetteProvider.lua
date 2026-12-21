@@ -11,6 +11,18 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "The Zoram Strand Lockpicking step now reads: Waterlogged Footlockers on the strand. Shore chests open at 70–80, deeper ones at 110. Mobs here average 18–22. Stay until 150.",
+                ["type"] = "changed",
+            },
+        },
+        ["date"] = "2026-12-20",
+        ["headline"] = "Zoram Strand lockpicking step is shorter",
+        ["id"] = 1001103,
+        ["version"] = "1.1.103",
+    },
+    {
+        ["changes"] = {
+            {
                 ["text"] = "The Lockpicking guide trains on the faction starter lockboxes until 80-100, then sends rogues to the Waterlogged Footlockers on Zoram Strand through 150. Shore footlockers open at 70 to 80, deeper underwater chests need 110, and a rogue already on the strand stays there instead of traveling to the starter locks.",
                 ["type"] = "changed",
             },

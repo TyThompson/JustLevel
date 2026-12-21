@@ -526,10 +526,7 @@ do
     }, {}, {})
     check("skill 100 goes to Zoram Strand",
         strand[1] and strand[1].questId == -63321 and strand[1].map == 1440
-        and strand[1].detail and strand[1].detail:find("70 to 80", 1, true)
-        and strand[1].detail:find("Lockpicking 110", 1, true)
-        and strand[1].detail:find("level 16 allows 80", 1, true)
-        and strand[1].detail:find("level 18-22", 1, true))
+        and strand[1].detail == "Waterlogged Footlockers on the strand. Shore chests open at 70–80, deeper ones at 110. Mobs here average 18–22. Stay until 150.")
     local onStrand = {
         class = "ROGUE", race = "Human", faction = "Alliance",
         lockpicking = 40, lockpickingMax = 300, zoramStrand = true,
