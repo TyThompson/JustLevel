@@ -94,6 +94,20 @@ check("JustLevel automation still reads its own grab and complete prefs",
     mainText:find("local grabOn = JustLevelDB.autoGrab and true or false", 1, true) ~= nil
     and mainText:find("local completeOn = JustLevelDB.autoComplete and true or false", 1, true) ~= nil
     and mainText:find("if not grabOn and not completeOn then", 1, true) ~= nil)
+do
+    local skillAt = mainText:find('if event == "SKILL_LINES_CHANGED" then', 1, true)
+    local skillBody = skillAt and mainText:sub(skillAt, skillAt + 900)
+    local refreshAt = skillBody and skillBody:find("JustLevel.Refresh(true)", 1, true)
+    local returnAt = skillBody and skillBody:find("\n        return\n", 1, true)
+    local blockedAt = skillBody and skillBody:find("JustLevel.RecalcBlocked()", 1, true)
+    check("a lockpicking skill-up refreshes the bar and guide while standing still",
+        skillBody ~= nil
+        and refreshAt ~= nil
+        and returnAt ~= nil
+        and refreshAt < returnAt
+        and (blockedAt == nil or returnAt < blockedAt)
+        and skillBody:find("DropBuiltGuides", 1, true) ~= nil)
+end
 
 do
     dofile("JustLevelLockboxes.lua")

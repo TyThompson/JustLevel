@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [1.1.116] - 2026-12-21
+
+headline: Lockpicking bar and guide follow a skill-up
+
+### Fixed
+
+- The Lockpicking skill bar and the Lockpicking guide refresh when Lockpicking goes up, including when it reaches 150. Standing still at a lock no longer leaves the bar and the guide on the previous skill.
+
 ## [1.1.115] - 2026-12-21
 
 headline: Footlocker respawn try at 8 minutes

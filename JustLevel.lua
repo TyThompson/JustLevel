@@ -5163,12 +5163,27 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         return
     end
     if event == "SKILL_LINES_CHANGED" then
+        -- Expanding skill headers fires this while a profession scan is reading.
         if JustLevelProfessions.Scanning and JustLevelProfessions.Scanning() then
             return
         end
         if JustLevelProfessions.Invalidate then
             JustLevelProfessions.Invalidate()
         end
+        -- Picking a lock or crafting while standing still does not move far
+        -- enough to rescore. The relocate gate must not leave the skill bar
+        -- and the open Lockpicking or profession guide on the old rank.
+        if noteInstancePause() then
+            return
+        end
+        if JustLevelData and JustLevelData.DropBuiltGuides then
+            JustLevelData.DropBuiltGuides()
+        else
+            invalidateGuideData()
+        end
+        routeKey = nil
+        JustLevel.Refresh(true)
+        return
     end
     if noteInstancePause() then
         return
