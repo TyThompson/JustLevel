@@ -95,6 +95,8 @@ local WORLD_DOT_LEVEL = 2500
 -- Minimap dots stay 12. World map dots are about 30% smaller than the old 16.
 local MINIMAP_DOT = 12
 local WORLD_DOT = 11.2
+-- Shown when a world-map pin's chest name is secret or otherwise unreadable.
+local HOVER_FALLBACK = "Lockbox"
 local unit
 
 local BAND = {
@@ -752,9 +754,75 @@ local function hideList(list)
     end
 end
 
+local function hideLockboxHover()
+    if GameTooltip and GameTooltip.Hide then
+        pcall(GameTooltip.Hide, GameTooltip)
+    end
+end
+
 local function hideDots()
     hideList(dots)
     hideList(mapDots)
+    hideLockboxHover()
+end
+
+-- World-map hover name. A known chest uses the lockbox table. A live
+-- ObjectName is used only when that table has no readable name. Secret or
+-- unreadable names show Lockbox and are never printed raw.
+local function pinHoverName(dot)
+    local id = plainNumber(dot and dot.objectId)
+    local name = id and plainString(idByName[id]) or nil
+    if not name and id and JustLevelData and type(JustLevelData.ObjectName) == "function" then
+        local ok, raw = pcall(JustLevelData.ObjectName, id)
+        name = ok and plainString(raw) or nil
+        if name and name == ("Object " .. tostring(id)) then
+            name = nil
+        end
+    end
+    return name or HOVER_FALLBACK
+end
+
+local function showLockboxHover(self)
+    if not (GameTooltip and self) then
+        return
+    end
+    local label = pinHoverName(self)
+    local ok = pcall(function()
+        if GameTooltip.SetOwner then
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        end
+        if GameTooltip.SetText then
+            GameTooltip:SetText(label, 1, 1, 1)
+        end
+        if GameTooltip.Show then
+            GameTooltip:Show()
+        end
+    end)
+    if not ok then
+        hideLockboxHover()
+    end
+end
+
+-- World map pins take mouse motion for the name. Clicks stay off so the map
+-- underneath still receives them. Minimap pins stay mouse-disabled.
+local function armWorldHover(dot)
+    if not dot or dot.hoverArmed then
+        return
+    end
+    dot.hoverArmed = true
+    if dot.EnableMouseMotion then
+        pcall(dot.EnableMouseMotion, dot, true)
+        if dot.SetMouseClickEnabled then
+            pcall(dot.SetMouseClickEnabled, dot, false)
+        end
+    elseif dot.EnableMouse then
+        pcall(dot.EnableMouse, dot, true)
+    end
+    if dot.SetScript then
+        dot:SetScript("OnEnter", showLockboxHover)
+        dot:SetScript("OnLeave", hideLockboxHover)
+        dot:SetScript("OnHide", hideLockboxHover)
+    end
 end
 
 unit = function(n)
@@ -899,6 +967,7 @@ local function ensureMapDot(index, canvas)
     end
     dot.surface = "world"
     raiseMapDot(dot, canvas)
+    armWorldHover(dot)
     if dot.SetFrameStrata and canvas.GetFrameStrata then
         local ok, strata = pcall(canvas.GetFrameStrata, canvas)
         if ok and strata then
@@ -912,17 +981,20 @@ end
 local function paintWorld()
     if not active then
         hideList(mapDots)
+        hideLockboxHover()
         return
     end
     local canvas, mapId = mapCanvas()
     if not canvas then
         hideList(mapDots)
+        hideLockboxHover()
         return
     end
     local width = plainNumber(canvas:GetWidth()) or 0
     local height = (canvas.GetHeight and plainNumber(canvas:GetHeight())) or width
     if width <= 0 or height <= 0 then
         hideList(mapDots)
+        hideLockboxHover()
         return
     end
     local shown = 0
@@ -938,6 +1010,7 @@ local function paintWorld()
             shown = shown + 1
             local dot = ensureMapDot(shown, canvas)
             if dot then
+                armWorldHover(dot)
                 local required = lockForPin(pin)
                 local band, r, g, b
                 if required then
@@ -1060,6 +1133,7 @@ local function hookWorldMap()
     end)
     WorldMapFrame:HookScript("OnHide", function()
         hideList(mapDots)
+        hideLockboxHover()
     end)
 end
 

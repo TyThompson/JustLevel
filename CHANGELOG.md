@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [1.1.117] - 2026-12-21
+
+headline: World map lockbox hover names
+
+### Added
+
+- Hovering a lockbox pin on the world map shows that chest's name. If the name cannot be read, the pin shows Lockbox.
+
 ## [1.1.116] - 2026-12-21
 
 headline: Lockpicking bar, guide, and markers follow a skill-up
