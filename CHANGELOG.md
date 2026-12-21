@@ -11,11 +11,13 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [1.1.116] - 2026-12-21
 
-headline: Lockpicking bar and guide follow a skill-up
+headline: Lockpicking bar, guide, and markers follow a skill-up
 
 ### Fixed
 
 - The Lockpicking skill bar and the Lockpicking guide refresh when Lockpicking goes up, including when it reaches 150. Standing still at a lock no longer leaves the bar and the guide on the previous skill.
+- Shore Waterlogged Footlocker markers turn grey at Lockpicking 150. A lockbox at or above its grey skill paints grey.
+- Lockbox markers stay on the map while the Lockpicking guide is open, including after the guide moves past the lockpicking steps.
 
 ## [1.1.115] - 2026-12-21
 

@@ -1,7 +1,8 @@
 -- Lockbox markers for the open Lockpicking guide.
 -- Pins come from QuestieDB object spawns. Questie itself is optional and is
--- not used. Markers appear only while that guide is open and clear when it
--- closes. They stay on the ground: the minimap uses the live player pin, and
+-- not used. Markers stay up for the whole time that guide is open, including
+-- after the listed steps move past those chests, and clear when it closes.
+-- They stay on the ground: the minimap uses the live player pin, and
 -- the world map places each spawn on the open map. After this player loots a
 -- box, that dot hides until shortly before the box should respawn. A lockbox
 -- this player loots away from a known pin is saved on that character.
@@ -372,6 +373,13 @@ end
 -- Current Lockpicking, including skill-pane bonuses. The skill cap is not
 -- the rank used for the marker color.
 local function skillNow()
+    if JustLevelGuides and type(JustLevelGuides.LockpickingSkill) == "function" then
+        local ok, skill = pcall(JustLevelGuides.LockpickingSkill)
+        skill = ok and plainNumber(skill) or nil
+        if skill then
+            return skill
+        end
+    end
     if JustLevelGuides and type(JustLevelGuides.Player) == "function" then
         local ok, player = pcall(JustLevelGuides.Player)
         if ok and type(player) == "table" then
@@ -422,43 +430,25 @@ function JustLevel.LockSkillBand(skill, required, objectId)
     return band, color[1], color[2], color[3]
 end
 
-local function stepNames(step, name)
-    if type(step) ~= "table" or type(name) ~= "string" then
-        return false
-    end
-    if step.where == name or step.title == name then
-        return true
-    end
-    local detail = step.detail
-    return type(detail) == "string" and detail:find(name, 1, true) ~= nil
-end
-
-local function wantedIds(steps, guide)
+-- While the Lockpicking guide is open, keep every known lockbox. The listed
+-- steps can move on, and those chests still belong on the map.
+local function wantedIds(_, guide)
     local want = {}
-    if guide ~= "lockpicking" or type(steps) ~= "table" then
+    if guide ~= "lockpicking" then
         return want
     end
     for name, ids in pairs(idsByName) do
-        local hit = false
-        for i = 1, #steps do
-            if stepNames(steps[i], name) then
-                hit = true
-                break
+        for n = 1, #ids do
+            local id = ids[n]
+            local known = true
+            if JustLevelData and JustLevelData.ObjectName then
+                local label = JustLevelData.ObjectName(id)
+                if type(label) == "string" and label ~= "" and label ~= name and label ~= ("Object " .. tostring(id)) then
+                    known = false
+                end
             end
-        end
-        if hit then
-            for n = 1, #ids do
-                local id = ids[n]
-                local known = true
-                if JustLevelData and JustLevelData.ObjectName then
-                    local label = JustLevelData.ObjectName(id)
-                    if type(label) == "string" and label ~= "" and label ~= name and label ~= ("Object " .. tostring(id)) then
-                        known = false
-                    end
-                end
-                if known and lockSkill[id] then
-                    want[id] = lockSkill[id]
-                end
+            if known and lockSkill[id] then
+                want[id] = lockSkill[id]
             end
         end
     end
@@ -1168,17 +1158,47 @@ local function idForRequired(required, name)
     end
     if type(lastWant) == "table" then
         local hit
+        local tied = false
         for id in pairs(lastWant) do
             if lockSkill[id] == required then
                 if hit then
-                    hit = nil
+                    tied = true
                     break
                 end
                 hit = id
             end
         end
-        if hit then
+        if hit and not tied then
             return hit
+        end
+        -- Several tracked chests can share a lock. A secret name still
+        -- belongs to the nearest of those spawns.
+        if tied then
+            local px, py = playerWorld()
+            local bestId, bestDist
+            if px then
+                for id in pairs(lastWant) do
+                    if lockSkill[id] == required then
+                        local places = spawnsFor(id)
+                        if type(places) == "table" then
+                            for i = 1, #places do
+                                local place = places[i]
+                                if type(place) == "table" then
+                                    local wx, wy = worldOf(place.map, place.x, place.y)
+                                    if wx then
+                                        local dx, dy = wx - px, wy - py
+                                        local dist = dx * dx + dy * dy
+                                        if not bestDist or dist < bestDist then
+                                            bestId, bestDist = id, dist
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+            return bestId
         end
     end
     return nil
@@ -1788,6 +1808,17 @@ function JustLevel.SyncLockboxTracking(steps, meta)
     collect(want)
     active = true
     ensureDriver()
+    paint()
+    return true
+end
+
+function JustLevel.PaintLockboxes()
+    if not active then
+        return false
+    end
+    if type(lastWant) == "table" then
+        collect(lastWant)
+    end
     paint()
     return true
 end

@@ -5183,6 +5183,9 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         end
         routeKey = nil
         JustLevel.Refresh(true)
+        if JustLevel.PaintLockboxes then
+            JustLevel.PaintLockboxes()
+        end
         return
     end
     if noteInstancePause() then
