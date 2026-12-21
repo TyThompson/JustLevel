@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [1.1.118] - 2026-12-21
+
+headline: Built-in Zoram shore lockbox finds
+
+### Added
+
+- Ten shore Waterlogged Footlockers found on Zoram Strand are built-in lockbox pins. Every rogue sees them while the Lockpicking guide is open.
+
 ## [1.1.117] - 2026-12-21
 
 headline: World map lockbox hover names
