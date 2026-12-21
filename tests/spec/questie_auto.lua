@@ -700,6 +700,79 @@ do
     issecretvalue = previousSecret
     C_TooltipInfo = previousCursor
     GameTooltip = previousGuideTip
+
+    JustLevelGuides.Player = function()
+        return { lockpicking = 100, lockpickingMax = 150 }
+    end
+    local lockTime = time
+    -- The last loot hid this shore chest. Move past that hide so the marker is drawn.
+    time = function()
+        return 40000
+    end
+    liveSpot = { map = 1440, x = 0.5, y = 0.49, wx = 10, wy = 0, continent = 1 }
+    JustLevel.SyncLockboxTracking(steps, { guide = "lockpicking" })
+    local shoreDriver
+    for i = 1, #frames do
+        if frames[i].OnEvent then
+            shoreDriver = frames[i]
+        end
+    end
+    C_TooltipInfo = {
+        GetWorldCursor = function()
+            return {
+                guid = "GameObject-0-0-0-0-179487-0000000000",
+                lines = {
+                    { leftText = "Waterlogged Footlocker" },
+                    { leftText = "Lockpicking 1" },
+                },
+            }
+        end,
+    }
+    if shoreDriver then
+        shoreDriver.OnEvent(shoreDriver, "WORLD_CURSOR_TOOLTIP_UPDATE")
+    end
+    JustLevel.SyncLockboxTracking(steps, { guide = "lockpicking" })
+    local shoreStaysYellow = false
+    for i = 1, #frames do
+        local frame = frames[i]
+        if frame.shown and frame.surface == "minimap" and frame.objectId == 179487 then
+            shoreStaysYellow = frame.band == "yellow"
+        end
+    end
+    check("a Lockpicking 1 tooltip does not turn a yellow shore footlocker green",
+        shoreDriver ~= nil and shoreStaysYellow)
+    C_TooltipInfo = nil
+    time = lockTime
+
+    local waterName = JustLevelData.ObjectName
+    local waterSpawns = JustLevelData.SpawnsFor
+    JustLevelData.ObjectName = function(id)
+        if id == 179486 or id == 179488 or id == 179490 then
+            return "Battered Footlocker"
+        end
+        return waterName(id)
+    end
+    JustLevelData.SpawnsFor = function(kind, id)
+        if id == 179486 then
+            return { { map = 1440, x = 0.52, y = 0.5 } }
+        end
+        return waterSpawns(kind, id)
+    end
+    JustLevel.SyncLockboxTracking({
+        { where = "Battered Footlocker", detail = "Pick Battered Footlockers." },
+    }, { guide = "lockpicking" })
+    local batteredYellow = false
+    for i = 1, #frames do
+        local frame = frames[i]
+        if frame.shown and frame.surface == "minimap" and frame.objectId == 179486 then
+            batteredYellow = frame.band == "yellow"
+        end
+    end
+    check("a skill 70 Battered Footlocker is yellow at skill 100", batteredYellow)
+    JustLevelData.ObjectName = waterName
+    JustLevelData.SpawnsFor = waterSpawns
+    JustLevelGuides.Player = previousSkillPlayer
+
     JustLevel.SyncLockboxTracking(steps, { guide = "dynamic" })
 
     JustLevelDB = previousLockDb

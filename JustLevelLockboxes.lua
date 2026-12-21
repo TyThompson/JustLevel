@@ -27,15 +27,18 @@ local idsByName = {
     ["Dented Footlocker"] = { 179492, 179494, 179496 },
 }
 
--- Forever community lock skills (thott.bot, 2026-12-16 to 2026-12-20).
--- Starter practice boxes open at 1. 179489 has no listed lock; the Zoram
--- Strand step says the deeper chests need 110.
+-- Lock skills for the chests this guide draws.
+-- Shore Waterlogged 179487 opens at 70. Underwater 179489 opens at 110.
+-- Desolace Waterlogged 179491 opens at 150 and is not on this guide's steps.
+-- Battered 179486 opens at 70. 179488 opens at 110. 179490 opens at 150.
+-- Starter practice boxes open at 1. Forever footlocker tooltips can still
+-- say Lockpicking 1; that line is not the chest's lock.
 local lockSkill = {
     [178244] = 1,
     [123330] = 1,
     [179487] = 70,
     [179489] = 110,
-    [179486] = 110,
+    [179486] = 70,
     [179488] = 110,
     [179490] = 150,
     [179492] = 175,
@@ -117,6 +120,7 @@ local lastLockAt = 0
 -- Lock the game tooltip reported for a chest, keyed by that pin. QuestieDB
 -- has no lock field, and both Zoram Waterlogged Footlockers share a name.
 -- Shore 179487 opens at 70. The deeper chest 179489 opens at 110.
+-- A known chest keeps that lock even when the tooltip says Lockpicking 1.
 local observedLocks = {}
 local lootPending = false
 local lootMoney
@@ -510,19 +514,38 @@ local function pinKey(pin)
     return tostring(pin.id) .. ":" .. tostring(pin.map) .. ":" .. string.format("%.4f", x) .. ":" .. string.format("%.4f", y)
 end
 
+-- A known chest keeps its own lock. A tooltip Lockpicking 1 does not replace
+-- that lock. Lock 1 is real only for the starter practice boxes.
+local function usableLock(required, id, name)
+    id = plainNumber(id)
+    if id and lockSkill[id] then
+        return lockSkill[id]
+    end
+    required = plainNumber(required)
+    if required and required > 1 then
+        return required
+    end
+    name = knownLockName(name)
+    if required == 1 and (name == "Practice Lockbox" or name == "Buccaneer's Strongbox") then
+        return 1
+    end
+    return nil
+end
+
 local function lockForPin(pin)
     if type(pin) ~= "table" then
         return nil
     end
+    if pin.id and lockSkill[pin.id] then
+        return lockSkill[pin.id]
+    end
     local key = pinKey(pin)
     local observed = key and observedLocks[key]
-    if type(observed) == "number" then
-        return observed
+    local fromObserved = usableLock(observed, pin.id, pin.id and idByName[pin.id])
+    if fromObserved then
+        return fromObserved
     end
-    if type(pin.required) == "number" then
-        return pin.required
-    end
-    return lockSkill[pin.id]
+    return usableLock(pin.required, pin.id, pin.id and idByName[pin.id])
 end
 
 local function addPin(id, map, x, y, required, skill)
@@ -1046,7 +1069,8 @@ local function rememberLock(name, id, required)
         lastLockName = lastLockName or idByName[id]
         lastLockAt = clock()
     end
-    if required and required > 0 then
+    required = usableLock(required, id, name)
+    if required then
         lastLockRequired = required
         lastLockAt = clock()
     end
@@ -1335,7 +1359,7 @@ local function nearestKnown(id, name, px, py, continent, yards)
 end
 
 noteObservedLock = function(name, id, required)
-    required = plainNumber(required)
+    required = usableLock(required, id, name)
     if not required then
         return
     end
@@ -1553,6 +1577,7 @@ function JustLevel.NoteLockboxLoot(info)
         return false
     end
     id = id or idForRequired(required, name) or guessId(name, id, spot, px, py, continent)
+    required = usableLock(required, id, name)
     local saved = saveFind(id, spot, required or (id and lockSkill[id]))
     if spot then
         local wx, wy = worldOf(spot.map, unit(spot.x), unit(spot.y))
