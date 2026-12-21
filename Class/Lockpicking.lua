@@ -43,7 +43,7 @@ local RIGGER = pin(1446, 0.736, 0.467, "Dented Footlocker", nil)
 
 publish({
     id = "lockpicking",
-    group = "Extra",
+    group = "Rogue",
     name = "Lockpicking",
     blurb = "Level 16 · Rogue · Pick Lock and skill bands",
     search = "Lockpicking Pick Lock Thieves' Tools Practice Lockbox Lucius Alther's Mill Buccaneer's Strongbox",

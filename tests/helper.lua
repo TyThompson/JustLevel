@@ -27,6 +27,7 @@ end
 professionFiles = loadTocFolder("Professions")
 extraFiles = loadTocFolder("Extra")
 loadTocFolder("Attunements")
+loadTocFolder("Class")
 loadTocFolder("Keys")
 loadTocFolder("Reputations")
 JustLevelProfessions.Audit()

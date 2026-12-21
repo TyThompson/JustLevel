@@ -64,13 +64,13 @@ Holds toys, quest chains for bags of 14 slots or more, and the Eluvi'tor Dawn Wa
 | **Red Bag** | 16 | Beach Bot through Red Bag Blues. |
 | **Hyjal Postal Satchel** | 18 | Top of the Post. |
 | **Eluvi'tor** | sword | Dawn Waker for Warrior, Paladin, Rogue, Hunter. |
-| **Lockpicking** | rogue | Class trainer, the level 16 lock quest, then practice locks by skill. |
 
 ### Class
 
 - Class chains are the quests restricted to your class.
 - A warrior sees the warrior chains, a warlock the demon and mount chains, and the other classes stay out of the list.
 - Each chain is one guide, from the breadcrumb through the turn-in.
+- A rogue also sees **Lockpicking**: class trainer, the level 16 lock quest, then practice locks by skill. The skill banner and lock quests stay on that guide.
 - Mage Frostfire quests sit in a **Tier 0.5** folder inside Mage.
 - `/jl class` opens the lowest-level chain you have not finished.
 
