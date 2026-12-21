@@ -182,7 +182,7 @@ publish({
         }),
         quest(-63321, "Lockpicking on Zoram Strand", 16, nil, nil, {
             step("object", 1440, 0.136, 0.161, "Waterlogged Footlocker",
-                "Pick Waterlogged Footlockers on Zoram Strand, Ashenvale. Shore footlockers open at Lockpicking 70 to 80, depending on the chest. Deeper underwater chests along the coast need Lockpicking 110. Lockpicking trains at level 16, and max skill is 5 times character level, so level 16 allows 80 and level 20 allows 100. Enemies on the strand are around level 18-22. Farm the strand up to Lockpicking 125-150."),
+                "Waterlogged Footlockers on the strand. Shore chests open at 70–80, deeper ones at 110. Mobs here average 18–22. Stay until 150."),
         }, {
             zoramRoute = true,
             needSkill = 100,
