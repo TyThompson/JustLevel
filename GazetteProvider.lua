@@ -63,6 +63,10 @@ local releases = {
                 ["type"] = "added",
             },
             {
+                ["text"] = "Ten more shore Waterlogged Footlockers on Zoram Strand are built in. Every rogue sees them while the Lockpicking guide is open.",
+                ["type"] = "added",
+            },
+            {
                 ["text"] = "After this rogue loots a lockbox, that marker hides on the minimap and the world map. The hide still happens when the pin is more than 12 yards from the chest and the chest was not hovered.",
                 ["type"] = "added",
             },
@@ -157,8 +161,8 @@ local releases = {
         },
         ["date"] = "2026-12-21",
         ["headline"] = "Lockpicking markers, skill banners, and closer guide steps",
-        ["id"] = 1001117,
-        ["version"] = "1.1.117",
+        ["id"] = 1001118,
+        ["version"] = "1.1.118",
     },
     {
         ["changes"] = {

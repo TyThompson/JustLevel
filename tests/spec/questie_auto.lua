@@ -294,6 +294,49 @@ do
     check("lockbox minimap markers are outlined circles", round and shown == 2)
     check("a shore footlocker at skill 70 is orange and a deeper one is red",
         orange and red)
+    -- Test yards are 1000 per map, so some Zoram finds sit inside the 12 yard
+    -- match. Each uploaded find still has to land on a drawn lock 70 pin.
+    local extraFinds = {
+        { 0.1372054219245911, 0.2468168139457703 },
+        { 0.1238895654678345, 0.2570281028747559 },
+        { 0.117209792137146, 0.2586007118225098 },
+        { 0.1396135687828064, 0.2569336891174316 },
+        { 0.1304914355278015, 0.295568585395813 },
+        { 0.1324605941772461, 0.2873328328132629 },
+        { 0.1091336011886597, 0.300667405128479 },
+        { 0.1190667152404785, 0.3016541004180908 },
+        { 0.131397008895874, 0.2616886496543884 },
+        { 0.1352739334106445, 0.2954001426696777 },
+    }
+    local function testYards(ax, ay, bx, by)
+        local dx = ((0.5 - ay) - (0.5 - by)) * 1000
+        local dy = ((0.5 - ax) - (0.5 - bx)) * 1000
+        return math.sqrt(dx * dx + dy * dy)
+    end
+    local covered, builtinLock, drawnExtra = true, true, 0
+    for i = 1, #pins do
+        local pin = pins[i]
+        if pin.id == 179487 and pin.map == 1440 and (pin.x or 1) < 0.2 then
+            drawnExtra = drawnExtra + 1
+            if pin.required ~= 70 then
+                builtinLock = false
+            end
+        end
+    end
+    for n = 1, #extraFinds do
+        local hit = false
+        for i = 1, #pins do
+            local pin = pins[i]
+            if pin.id == 179487 and pin.map == 1440 and testYards(extraFinds[n][1], extraFinds[n][2], pin.x, pin.y) <= 12 then
+                hit = true
+            end
+        end
+        if not hit then
+            covered = false
+        end
+    end
+    check("built-in Zoram shore finds show without a character save",
+        covered and builtinLock and drawnExtra > 0 and #pins == 2 + drawnExtra)
     local previousSkillPlayer = JustLevelGuides.Player
     local previousSkillInfo = C_SkillInfo
     JustLevelGuides.Player = previousPlayer
@@ -372,7 +415,7 @@ do
             if not (frame.round and frame.outline and frame.rim) then
                 worldRound = false
             end
-            if frame.objectId == 179487 then
+            if frame.objectId == 179487 and math.abs((frame.mapX or 0) - 0.5) < 0.001 and math.abs((frame.mapY or 0) - 0.49) < 0.001 then
                 worldPlaced = math.abs((frame.x or 0) - 500) < 0.01 and math.abs((frame.y or 0) + 392) < 0.01
             end
         end
@@ -385,7 +428,7 @@ do
         end
     end
     check("the open world map shows the same QuestieDB lockboxes",
-        worldShown == 2 and worldPlaced and worldRound and worldLevel)
+        worldShown == #JustLevel.LockboxDots() and worldPlaced and worldRound and worldLevel)
     local previousHoverTip = GameTooltip
     local hoverText, hoverShown = nil, false
     GameTooltip = {
@@ -458,7 +501,7 @@ do
             foreverShown = foreverShown + 1
         end
     end
-    check("the Forever world map canvas still shows lockbox markers", foreverShown == 2)
+    check("the Forever world map canvas still shows lockbox markers", foreverShown == #JustLevel.LockboxDots())
     WorldMapFrame.GetCanvas = foreverCanvas
     WorldMapFrame.GetMapID = function() return 1414 end
     WorldMapFrame.GetCanvas = nil
@@ -469,7 +512,7 @@ do
             continentShown = continentShown + 1
         end
     end
-    check("the continent world map still shows lockboxes from the zone spawns", continentShown == 2)
+    check("the continent world map still shows lockboxes from the zone spawns", continentShown == #JustLevel.LockboxDots())
     WorldMapFrame.GetMapID = function() return 1440 end
     WorldMapFrame.GetCanvas = function() return canvas end
     -- Walk 5 yards north. The settled route pin stays at the origin, so a
@@ -531,7 +574,8 @@ do
         if frame.shown and frame.surface == "minimap" and frame.objectId == 179489 then
             deepShown = true
         end
-        if frame.shown and frame.surface == "world" and frame.objectId == 179487 then
+        if frame.shown and frame.surface == "world" and frame.objectId == 179487
+            and math.abs((frame.mapX or 0) - 0.5) < 0.001 and math.abs((frame.mapY or 0) - 0.49) < 0.001 then
             shoreWorld = true
         end
         if frame.shown and frame.surface == "world" and frame.objectId == 179489 then
@@ -544,7 +588,12 @@ do
     JustLevel.SyncLockboxTracking(steps, { guide = "lockpicking" })
     shoreShown = false
     for i = 1, #frames do
-        if frames[i].shown and frames[i].objectId == 179487 then
+        local frame = frames[i]
+        if frame.shown and frame.objectId == 179487 and frame.surface == "minimap" then
+            shoreShown = true
+        end
+        if frame.shown and frame.surface == "world" and frame.objectId == 179487
+            and math.abs((frame.mapX or 0) - 0.5) < 0.001 and math.abs((frame.mapY or 0) - 0.49) < 0.001 then
             shoreShown = true
         end
     end
@@ -560,7 +609,7 @@ do
                 shoreShown = true
                 shoreOrange = frame.band == "orange" and frame.texture and frame.texture.r == 1 and frame.texture.g == 0.5
             end
-            if frame.surface == "world" then
+            if frame.surface == "world" and math.abs((frame.mapX or 0) - 0.5) < 0.001 and math.abs((frame.mapY or 0) - 0.49) < 0.001 then
                 shoreWorld = true
             end
             if not (frame.round and frame.outline and frame.rim) then
@@ -573,6 +622,7 @@ do
 
     liveSpot = { map = 1440, x = 0.54, y = 0.54, wx = -40, wy = -40, continent = 1 }
     now = 20000
+    local beforeFind = #JustLevel.LockboxDots()
     local found, saved = JustLevel.NoteLockboxLoot({ id = 179487, name = "Waterlogged Footlocker", now = now })
     local record = JustLevelDB.characters and JustLevelDB.characters.LockboxTester
     local finds = record and record.lockboxFinds
@@ -583,14 +633,57 @@ do
     check("saving a new lockpicking node prints that it was added",
         newFindChatCount() == 1 and chat[#chat] == newFindChat)
     JustLevel.SyncLockboxTracking(steps, { guide = "lockpicking" })
-    check("the saved find joins the QuestieDB pins", #JustLevel.LockboxDots() == 3)
+    local afterFind = #JustLevel.LockboxDots()
+    check("the saved find joins the QuestieDB pins", afterFind == beforeFind + 1)
     UnitGUID = function(unit)
         if unit == "player" then
             return "OtherLockbox"
         end
     end
     JustLevel.SyncLockboxTracking(steps, { guide = "lockpicking" })
-    check("another character does not inherit that lockbox find", #JustLevel.LockboxDots() == 2)
+    local otherCovered, otherExtra = true, 0
+    local otherPins = JustLevel.LockboxDots()
+    for i = 1, #otherPins do
+        local pin = otherPins[i]
+        if pin.id == 179487 and pin.map == 1440 and (pin.x or 1) < 0.2 then
+            otherExtra = otherExtra + 1
+        end
+        if pin.id == 179487 and math.abs((pin.x or 0) - 0.54) < 0.001 then
+            otherCovered = false
+        end
+    end
+    for n = 1, #extraFinds do
+        local hit = false
+        for i = 1, #otherPins do
+            local pin = otherPins[i]
+            if pin.id == 179487 and pin.map == 1440 and testYards(extraFinds[n][1], extraFinds[n][2], pin.x, pin.y) <= 12 then
+                hit = true
+            end
+        end
+        if not hit then
+            otherCovered = false
+        end
+    end
+    check("another character does not inherit that lockbox find", #otherPins == afterFind - 1)
+    check("another character still sees the built-in Zoram shore finds", otherCovered and otherExtra > 0)
+    local knownSpawns = JustLevelData.SpawnsFor
+    JustLevelData.SpawnsFor = function(kind, id)
+        if id == 179487 then
+            return { { map = 1440, x = 0.1372054219245911, y = 0.2468168139457703 } }
+        end
+        return knownSpawns(kind, id)
+    end
+    JustLevel.SyncLockboxTracking(steps, { guide = "lockpicking" })
+    local sameFind = 0
+    for i = 1, #JustLevel.LockboxDots() do
+        local pin = JustLevel.LockboxDots()[i]
+        if pin.id == 179487 and math.abs((pin.x or 0) - 0.1372054219245911) < 0.0000001
+            and math.abs((pin.y or 0) - 0.2468168139457703) < 0.0000001 then
+            sameFind = sameFind + 1
+        end
+    end
+    check("a built-in find already on a Questie pin is not drawn twice", sameFind == 1)
+    JustLevelData.SpawnsFor = knownSpawns
     UnitGUID = function(unit)
         if unit == "player" then
             return "LockboxTester"
@@ -748,7 +841,12 @@ do
     local farLoot = JustLevel.NoteLockboxLoot({ now = now })
     local shoreHidden = true
     for i = 1, #frames do
-        if frames[i].shown and frames[i].objectId == 179487 then
+        local frame = frames[i]
+        if frame.shown and frame.surface == "minimap" and frame.objectId == 179487 then
+            shoreHidden = false
+        end
+        if frame.shown and frame.surface == "world" and frame.objectId == 179487
+            and math.abs((frame.mapX or 0) - 0.5) < 0.001 and math.abs((frame.mapY or 0) - 0.49) < 0.001 then
             shoreHidden = false
         end
     end
@@ -856,7 +954,11 @@ do
     local lootedHidden, deepStill = true, false
     for i = 1, #frames do
         local frame = frames[i]
-        if frame.shown and frame.objectId == 179487 then
+        if frame.shown and frame.surface == "minimap" and frame.objectId == 179487 then
+            lootedHidden = false
+        end
+        if frame.shown and frame.surface == "world" and frame.objectId == 179487
+            and math.abs((frame.mapX or 0) - 0.5) < 0.001 and math.abs((frame.mapY or 0) - 0.49) < 0.001 then
             lootedHidden = false
         end
         if frame.shown and frame.surface == "minimap" and frame.objectId == 179489 then
@@ -872,7 +974,12 @@ do
     end
     lootedHidden = true
     for i = 1, #frames do
-        if frames[i].shown and frames[i].objectId == 179487 then
+        local frame = frames[i]
+        if frame.shown and frame.surface == "minimap" and frame.objectId == 179487 then
+            lootedHidden = false
+        end
+        if frame.shown and frame.surface == "world" and frame.objectId == 179487
+            and math.abs((frame.mapX or 0) - 0.5) < 0.001 and math.abs((frame.mapY or 0) - 0.49) < 0.001 then
             lootedHidden = false
         end
     end

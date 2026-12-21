@@ -1,7 +1,8 @@
 -- Lockbox markers for the open Lockpicking guide.
--- Pins come from QuestieDB object spawns. Questie itself is optional and is
--- not used. Markers stay up for the whole time that guide is open, including
--- after the listed steps move past those chests, and clear when it closes.
+-- Pins come from QuestieDB object spawns, plus built-in finds QuestieDB
+-- does not list. Questie itself is optional and is not used. Markers stay
+-- up for the whole time that guide is open, including after the listed
+-- steps move past those chests, and clear when it closes.
 -- They stay on the ground: the minimap uses the live player pin, and
 -- the world map places each spawn on the open map. After this player loots a
 -- box, that dot hides until shortly before the box should respawn. A lockbox
@@ -298,6 +299,24 @@ local function hiddenList()
     return store.lockboxHidden
 end
 
+-- Shore Waterlogged Footlockers found on Zoram Strand that QuestieDB 1.1.15
+-- does not list. Every character sees these while the Lockpicking guide is
+-- open. A pin already within MATCH_YARDS of a Questie spawn is left out.
+local extraSpawns = {
+    [179487] = {
+        { map = 1440, x = 0.1372054219245911, y = 0.2468168139457703 },
+        { map = 1440, x = 0.1238895654678345, y = 0.2570281028747559 },
+        { map = 1440, x = 0.117209792137146, y = 0.2586007118225098 },
+        { map = 1440, x = 0.1396135687828064, y = 0.2569336891174316 },
+        { map = 1440, x = 0.1304914355278015, y = 0.295568585395813 },
+        { map = 1440, x = 0.1324605941772461, y = 0.2873328328132629 },
+        { map = 1440, x = 0.1091336011886597, y = 0.300667405128479 },
+        { map = 1440, x = 0.1190667152404785, y = 0.3016541004180908 },
+        { map = 1440, x = 0.131397008895874, y = 0.2616886496543884 },
+        { map = 1440, x = 0.1352739334106445, y = 0.2954001426696777 },
+    },
+}
+
 local function samePin(a, b)
     if type(a) ~= "table" or type(b) ~= "table" then
         return false
@@ -513,6 +532,28 @@ local function playerWorld()
     return nil
 end
 
+local function listedPin(id, place)
+    if type(place) ~= "table" then
+        return nil
+    end
+    local wx, wy = worldOf(place.map, place.x, place.y)
+    return { id = id, map = place.map, x = place.x, y = place.y, wx = wx, wy = wy }
+end
+
+local function alreadyListed(id, extra, places)
+    local probe = listedPin(id, extra)
+    if not probe then
+        return false
+    end
+    for i = 1, #places do
+        local known = listedPin(id, places[i])
+        if known and samePin(known, probe) then
+            return true
+        end
+    end
+    return false
+end
+
 local function spawnsFor(id)
     if not (JustLevelData and JustLevelData.SpawnsFor) then
         return nil
@@ -520,7 +561,25 @@ local function spawnsFor(id)
     if JustLevelData.RawSpawns then
         JustLevelData.RawSpawns("object", id, nil, true)
     end
-    return JustLevelData.SpawnsFor("object", id)
+    local places = JustLevelData.SpawnsFor("object", id)
+    local extras = extraSpawns[id]
+    if type(extras) ~= "table" or #extras == 0 then
+        return places
+    end
+    -- Copy so a QuestieDB memo table is not edited when a built-in find is added.
+    local merged = {}
+    if type(places) == "table" then
+        for i = 1, #places do
+            merged[i] = places[i]
+        end
+    end
+    for i = 1, #extras do
+        local extra = extras[i]
+        if type(extra) == "table" and not alreadyListed(id, extra, merged) then
+            merged[#merged + 1] = extra
+        end
+    end
+    return merged
 end
 
 local function pinKey(pin)
