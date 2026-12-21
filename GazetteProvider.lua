@@ -11,6 +11,18 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "Lockbox markers show on the open world map, including a parent map such as the continent. Each marker is an outlined circle. They still come from QuestieDB and still appear only while the Lockpicking guide is open.",
+                ["type"] = "fixed",
+            },
+        },
+        ["date"] = "2026-12-20",
+        ["headline"] = "Lockpicking markers show on the world map",
+        ["id"] = 1001106,
+        ["version"] = "1.1.106",
+    },
+    {
+        ["changes"] = {
+            {
                 ["text"] = "Lockbox markers are circles, stay on the ground as the rogue walks, and show on the world map as well as the minimap. They still come from QuestieDB and still appear only while the Lockpicking guide is open.",
                 ["type"] = "fixed",
             },

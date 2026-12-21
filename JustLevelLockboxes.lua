@@ -51,7 +51,11 @@ local BAND = {
 
 local OUTDOOR_RADIUS = { [0] = 233.333, [1] = 200, [2] = 166.667, [3] = 133.333, [4] = 100, [5] = 66.667 }
 local INDOOR_RADIUS = { [0] = 150, [1] = 120, [2] = 90, [3] = 60, [4] = 40, [5] = 25 }
-local ROUND_MASK = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
+-- Alpha circle. Drawn as the texture itself so a scaled world-map canvas
+-- still shows the dot. A mask on that canvas can wipe the fill out.
+local CIRCLE = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
+local OUTLINE = { 0.06, 0.04, 0.03 }
+local RIM = { 0.96, 0.86, 0.52 }
 
 local pins = {}
 local dots = {}
@@ -210,27 +214,25 @@ local function collect(want)
             local band, r, g, b = JustLevel.LockSkillBand(skill, required)
             for i = 1, #places do
                 local place = places[i]
-                if type(place) == "table" then
+                if type(place) == "table" and type(place.map) == "number" and type(place.x) == "number" and type(place.y) == "number" then
                     local wx, wy, continent = worldOf(place.map, place.x, place.y)
-                    if wx then
-                        local pin = pins[#pins + 1]
-                        if not pin then
-                            pin = {}
-                            pins[#pins + 1] = pin
-                        end
-                        pin.id = id
-                        pin.map = place.map
-                        pin.x = place.x
-                        pin.y = place.y
-                        pin.wx = wx
-                        pin.wy = wy
-                        pin.continent = continent
-                        pin.band = band
-                        pin.r = r
-                        pin.g = g
-                        pin.b = b
-                        pin.required = required
+                    local pin = pins[#pins + 1]
+                    if not pin then
+                        pin = {}
+                        pins[#pins + 1] = pin
                     end
+                    pin.id = id
+                    pin.map = place.map
+                    pin.x = place.x
+                    pin.y = place.y
+                    pin.wx = wx
+                    pin.wy = wy
+                    pin.continent = continent
+                    pin.band = band
+                    pin.r = r
+                    pin.g = g
+                    pin.b = b
+                    pin.required = required
                 end
             end
         end
@@ -271,16 +273,35 @@ local function rotateMinimap()
     return value == "1"
 end
 
-local function paintRound(frame, r, g, b)
-    local texture = frame.texture
-    if not texture then
-        return
-    end
-    if texture.SetVertexColor then
+local function tint(texture, r, g, b)
+    if texture and texture.SetVertexColor then
         texture:SetVertexColor(r, g, b, 1)
-    elseif texture.SetColorTexture then
-        texture:SetColorTexture(r, g, b, 1)
     end
+end
+
+local function paintRound(frame, r, g, b)
+    tint(frame.texture, r, g, b)
+end
+
+local function circleLayer(frame, size, subLevel, r, g, b)
+    if not frame.CreateTexture then
+        return nil
+    end
+    local texture = frame:CreateTexture(nil, "OVERLAY", nil, subLevel)
+    if not texture then
+        return nil
+    end
+    if texture.SetTexture then
+        texture:SetTexture(CIRCLE)
+    end
+    if texture.SetSize then
+        texture:SetSize(size, size)
+    end
+    if texture.SetPoint then
+        texture:SetPoint("CENTER", frame, "CENTER")
+    end
+    tint(texture, r, g, b)
+    return texture
 end
 
 local function makeRound(parent, size, strata)
@@ -294,33 +315,10 @@ local function makeRound(parent, size, strata)
     if strata and frame.SetFrameStrata then
         frame:SetFrameStrata(strata)
     end
-    local texture = frame.CreateTexture and frame:CreateTexture(nil, "OVERLAY")
-    if texture then
-        if texture.SetAllPoints then
-            texture:SetAllPoints(frame)
-        end
-        if texture.SetColorTexture then
-            texture:SetColorTexture(1, 1, 1, 1)
-        elseif texture.SetTexture then
-            texture:SetTexture("Interface\\Buttons\\WHITE8X8")
-        end
-        -- WHITE8X8 is a square. The portrait mask cuts it to a circle.
-        if frame.CreateMaskTexture and texture.AddMaskTexture then
-            local mask = frame:CreateMaskTexture()
-            if mask then
-                if mask.SetTexture then
-                    mask:SetTexture(ROUND_MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
-                end
-                if mask.SetAllPoints then
-                    mask:SetAllPoints(texture)
-                end
-                texture:AddMaskTexture(mask)
-                frame.mask = mask
-            end
-        end
-        frame.texture = texture
-        frame.round = frame.mask ~= nil
-    end
+    frame.outline = circleLayer(frame, size, 0, OUTLINE[1], OUTLINE[2], OUTLINE[3])
+    frame.rim = circleLayer(frame, size - 3, 1, RIM[1], RIM[2], RIM[3])
+    frame.texture = circleLayer(frame, size - 6, 2, 1, 1, 1)
+    frame.round = frame.texture ~= nil and frame.outline ~= nil
     if frame.EnableMouse then
         frame:EnableMouse(false)
     end
@@ -335,7 +333,7 @@ local function ensureDot(index)
     if not Minimap then
         return nil
     end
-    dot = makeRound(Minimap, 10, "MEDIUM")
+    dot = makeRound(Minimap, 12, "MEDIUM")
     if not dot then
         return nil
     end
@@ -357,43 +355,83 @@ local function hideDots()
     hideList(mapDots)
 end
 
-local function mapCanvas()
-    if not WorldMapFrame then
+local function unit(n)
+    if type(n) ~= "number" then
         return nil
     end
-    if WorldMapFrame.IsShown and not WorldMapFrame:IsShown() then
+    if n > 1 then
+        n = n / 100
+    end
+    return n
+end
+
+local function mapCanvas()
+    local map = WorldMapFrame
+    if not map then
+        return nil
+    end
+    if map.IsShown and not map:IsShown() then
         return nil
     end
     local canvas
-    if WorldMapFrame.GetCanvas then
-        canvas = WorldMapFrame:GetCanvas()
+    if type(map.GetCanvas) == "function" then
+        local ok, got = pcall(map.GetCanvas, map)
+        if ok then
+            canvas = got
+        end
     end
-    if not canvas and WorldMapFrame.ScrollContainer then
-        canvas = WorldMapFrame.ScrollContainer.Child
+    local scroll = map.ScrollContainer
+    if not canvas and scroll then
+        canvas = scroll.Child
+        if not canvas and scroll.GetScrollChild then
+            local ok, child = pcall(scroll.GetScrollChild, scroll)
+            if ok then
+                canvas = child
+            end
+        end
     end
-    local mapId = WorldMapFrame.GetMapID and WorldMapFrame:GetMapID()
+    local mapId
+    if type(map.GetMapID) == "function" then
+        local ok, id = pcall(map.GetMapID, map)
+        if ok then
+            mapId = id
+        end
+    end
+    mapId = mapId or map.mapID
     if not (canvas and canvas.GetWidth and type(mapId) == "number") then
         return nil
     end
     return canvas, mapId
 end
 
+-- Place a spawn on whatever map is open: the zone itself, or a parent map
+-- such as the continent. World yards are preferred so a Questie area id that
+-- does not match the open map still lands on the right spot.
 local function mapPoint(pin, mapId)
-    if pin.map == mapId and type(pin.x) == "number" and type(pin.y) == "number" then
-        return pin.x, pin.y
+    if C_Map and C_Map.GetMapPosFromWorldPos and pin.continent and pin.wx and pin.wy then
+        local vec = CreateVector2D and CreateVector2D(pin.wx, pin.wy) or { x = pin.wx, y = pin.wy }
+        local ok, uiMap, pos = pcall(C_Map.GetMapPosFromWorldPos, pin.continent, vec, mapId)
+        if ok and (uiMap == nil or uiMap == mapId) then
+            local x, y = xyOf(pos)
+            x, y = unit(x), unit(y)
+            if x and y then
+                return x, y
+            end
+        end
     end
-    if not (C_Map and C_Map.GetMapPosFromWorldPos and pin.continent and pin.wx and pin.wy) then
-        return nil
+    if pin.map == mapId then
+        return unit(pin.x), unit(pin.y)
     end
-    local vec = CreateVector2D and CreateVector2D(pin.wx, pin.wy) or { x = pin.wx, y = pin.wy }
-    local ok, uiMap, pos = pcall(C_Map.GetMapPosFromWorldPos, pin.continent, vec, mapId)
-    if not ok then
-        return nil
+    if C_Map and C_Map.GetMapRectOnMap and pin.map and pin.x and pin.y then
+        local ok, minX, maxX, minY, maxY = pcall(C_Map.GetMapRectOnMap, pin.map, mapId)
+        if ok and type(minX) == "number" and type(maxX) == "number" and type(minY) == "number" and type(maxY) == "number" and maxX > minX and maxY > minY then
+            local px, py = unit(pin.x), unit(pin.y)
+            if px and py then
+                return minX + px * (maxX - minX), minY + py * (maxY - minY)
+            end
+        end
     end
-    if type(uiMap) == "number" and uiMap ~= mapId then
-        return nil
-    end
-    return xyOf(pos)
+    return nil
 end
 
 local function ensureMapDot(index, canvas)
@@ -404,13 +442,19 @@ local function ensureMapDot(index, canvas)
         end
         return dot
     end
-    dot = makeRound(canvas, 12)
+    dot = makeRound(canvas, 16)
     if not dot then
         return nil
     end
     dot.surface = "world"
     if dot.SetFrameLevel and canvas.GetFrameLevel then
-        dot:SetFrameLevel((canvas:GetFrameLevel() or 1) + 10)
+        dot:SetFrameLevel((canvas:GetFrameLevel() or 1) + 50)
+    end
+    if dot.SetFrameStrata and canvas.GetFrameStrata then
+        local ok, strata = pcall(canvas.GetFrameStrata, canvas)
+        if ok and strata then
+            dot:SetFrameStrata(strata)
+        end
     end
     mapDots[index] = dot
     return dot
@@ -496,35 +540,37 @@ local function paintMinimap()
     for i = 1, #pins do
         local pin = pins[i]
         if not (pin.continent and continent and pin.continent ~= continent) then
-            -- C_Map world: +x north, +y west. Minimap: +x right (east), +y up (north).
-            local north = pin.wx - px
-            local west = pin.wy - py
-            local screenX = -west
-            local screenY = north
-            if rotate then
-                local rx = screenX * cosF - screenY * sinF
-                local ry = screenX * sinF + screenY * cosF
-                screenX, screenY = rx, ry
-            end
-            local dist = math.sqrt(north * north + west * west)
-            if dist <= radius then
-                shown = shown + 1
-                local dot = ensureDot(shown)
-                if dot then
-                    local band, r, g, b = JustLevel.LockSkillBand(skillNow(), pin.required)
-                    pin.band, pin.r, pin.g, pin.b = band, r, g, b
-                    local diffX = screenX / radius
-                    local diffY = screenY / radius
-                    if dot.ClearAllPoints then
-                        dot:ClearAllPoints()
+            if pin.wx and pin.wy then
+                -- C_Map world: +x north, +y west. Minimap: +x right (east), +y up (north).
+                local north = pin.wx - px
+                local west = pin.wy - py
+                local screenX = -west
+                local screenY = north
+                if rotate then
+                    local rx = screenX * cosF - screenY * sinF
+                    local ry = screenX * sinF + screenY * cosF
+                    screenX, screenY = rx, ry
+                end
+                local dist = math.sqrt(north * north + west * west)
+                if dist <= radius then
+                    shown = shown + 1
+                    local dot = ensureDot(shown)
+                    if dot then
+                        local band, r, g, b = JustLevel.LockSkillBand(skillNow(), pin.required)
+                        pin.band, pin.r, pin.g, pin.b = band, r, g, b
+                        local diffX = screenX / radius
+                        local diffY = screenY / radius
+                        if dot.ClearAllPoints then
+                            dot:ClearAllPoints()
+                        end
+                        dot:SetPoint("CENTER", Minimap, "CENTER", diffX * (width / 2), diffY * (height / 2))
+                        paintRound(dot, r, g, b)
+                        dot.band = band
+                        dot.objectId = pin.id
+                        dot.offsetX = diffX * (width / 2)
+                        dot.offsetY = diffY * (height / 2)
+                        dot:Show()
                     end
-                    dot:SetPoint("CENTER", Minimap, "CENTER", diffX * (width / 2), diffY * (height / 2))
-                    paintRound(dot, r, g, b)
-                    dot.band = band
-                    dot.objectId = pin.id
-                    dot.offsetX = diffX * (width / 2)
-                    dot.offsetY = diffY * (height / 2)
-                    dot:Show()
                 end
             end
         end
@@ -554,7 +600,10 @@ end
 local function paint()
     hookWorldMap()
     paintMinimap()
-    paintWorld()
+    local ok = pcall(paintWorld)
+    if not ok then
+        hideList(mapDots)
+    end
 end
 
 local function ensureDriver()

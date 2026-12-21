@@ -122,6 +122,11 @@ do
             -- Test yards: map fraction 0.5 is the origin.
             return 1, { x = (0.5 - y) * 1000, y = (0.5 - x) * 1000 }
         end,
+        GetMapPosFromWorldPos = function(_, vec, mapId)
+            local wx = vec.x or vec[1]
+            local wy = vec.y or vec[2]
+            return mapId, { x = 0.5 - wy / 1000, y = 0.5 - wx / 1000 }
+        end,
     }
     JustLevelData = {
         RawSpawns = function() end,
@@ -166,6 +171,8 @@ do
             CreateTexture = function(self)
                 local texture = {
                     SetAllPoints = function() end,
+                    SetSize = function() end,
+                    SetPoint = function() end,
                     SetTexture = function(tex, path) tex.path = path end,
                     SetColorTexture = function() end,
                     SetVertexColor = function(tex, r, g, b)
@@ -230,7 +237,7 @@ do
         local frame = frames[i]
         if frame.shown and frame.texture and frame.surface == "minimap" then
             shown = shown + 1
-            if not (frame.round and frame.texture.mask and frame.mask and frame.mask.path == "Interface\\CharacterFrame\\TempPortraitAlphaMask") then
+            if not (frame.round and frame.outline and frame.rim and frame.texture.path == "Interface\\CharacterFrame\\TempPortraitAlphaMask" and frame.outline.r == 0.06) then
                 round = false
             end
             if frame.objectId == 179487 and frame.band == "orange" then
@@ -243,7 +250,7 @@ do
     end
     check("the Lockpicking guide draws lockbox dots from QuestieDB without Questie",
         tracked == true and byId[179487] and byId[179489] and shown == 2)
-    check("lockbox minimap markers are circles", round and shown == 2)
+    check("lockbox minimap markers are outlined circles", round and shown == 2)
     check("a shore footlocker at skill 70 is orange and a deeper one is red",
         orange and red)
     local north, northY = false, nil
@@ -260,7 +267,7 @@ do
         local frame = frames[i]
         if frame.shown and frame.surface == "world" then
             worldShown = worldShown + 1
-            if not (frame.round and frame.mask) then
+            if not (frame.round and frame.outline and frame.rim) then
                 worldRound = false
             end
             if frame.objectId == 179487 then
@@ -270,6 +277,18 @@ do
     end
     check("the open world map shows the same QuestieDB lockboxes",
         worldShown == 2 and worldPlaced and worldRound)
+    WorldMapFrame.GetMapID = function() return 1414 end
+    WorldMapFrame.GetCanvas = nil
+    JustLevel.SyncLockboxTracking(steps, { guide = "lockpicking" })
+    local continentShown = 0
+    for i = 1, #frames do
+        if frames[i].shown and frames[i].surface == "world" then
+            continentShown = continentShown + 1
+        end
+    end
+    check("the continent world map still shows lockboxes from the zone spawns", continentShown == 2)
+    WorldMapFrame.GetMapID = function() return 1440 end
+    WorldMapFrame.GetCanvas = function() return canvas end
     -- Walk 5 yards north. The settled route pin stays at the origin, so a
     -- marker that followed that pin would keep the old offset.
     liveSpot = { map = 1440, x = 0.5, y = 0.495, wx = 5, wy = 0, continent = 1 }

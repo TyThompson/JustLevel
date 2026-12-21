@@ -7,6 +7,14 @@ JustLevel uses dotted TOC versions (`major.regular.minor`) and ships CurseForge 
 
 ## [Unreleased]
 
+## [1.1.106] - 2026-12-20
+
+headline: Lockpicking markers show on the world map
+
+### Fixed
+
+- Lockbox markers show on the open world map, including a parent map such as the continent. Each marker is an outlined circle. They still come from QuestieDB and still appear only while the Lockpicking guide is open.
+
 ## [1.1.105] - 2026-12-20
 
 headline: Lockpicking markers stay on the ground
