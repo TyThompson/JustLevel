@@ -3306,6 +3306,39 @@ do
     local lockSteps, lockMeta = JustLevelData.Build({ guide = "lockpicking", levelsBelow = 4, levelsAbove = 2 })
     check("lockpicking banner includes skill-pane bonuses", lockMeta.skillBanner == "96 / 150" and lockMeta.skillRank == 96 and lockMeta.skillMax == 150 and lockMeta.skillKit == nil)
     check("lockpicking guide still lists practice steps", type(lockSteps) == "table" and #lockSteps > 0)
+    local previousMap = C_Map
+    local previousMemo = JustLevelFilter.mapInfoMemo
+    C_Map = {
+        GetMapInfo = function(id)
+            local names = {
+                [1429] = "Elwynn Forest",
+                [1433] = "Redridge Mountains",
+                [1453] = "Stormwind City",
+            }
+            local name = names[id]
+            if not name then
+                return { mapType = 3 }
+            end
+            return { name = name, mapType = 3, mapID = id }
+        end,
+    }
+    JustLevelFilter.mapInfoMemo = nil
+    if not (JustLevelUI and JustLevelUI.ListedGuideRows) then
+        dofile("JustLevelUI.lua")
+    end
+    local listed = JustLevelUI.ListedGuideRows(lockSteps, 1453)
+    local zones, steps = 0, 0
+    for i = 1, #listed do
+        if listed[i].zone then
+            zones = zones + 1
+        elseif listed[i].step then
+            steps = steps + 1
+        end
+    end
+    check("the lockpicking guide lists its next steps and zone banners",
+        steps == #lockSteps and steps > 0 and zones > 0)
+    C_Map = previousMap
+    JustLevelFilter.mapInfoMemo = previousMemo
 
     C_SkillInfo = {
         GetSkillLineInfoByID = function()

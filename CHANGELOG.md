@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [1.1.109] - 2026-12-20
+
+headline: Lockpicking lists the next steps and zone banners
+
+### Fixed
+
+- The Lockpicking guide lists the next steps and the zone banners, the same way the other guides do. A secret lockbox tooltip or a lockpicking band id no longer stops that list from painting.
+
 ## [1.1.108] - 2026-12-20
 
 headline: Lockpicking, skill banners, and closer guide steps

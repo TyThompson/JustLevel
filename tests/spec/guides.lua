@@ -630,6 +630,33 @@ do
     check("a learned skill of zero still shows the max", JustLevelGuides.SkillRankText(0, 75) == "0 / 75")
     check("the lockpicking banner uses the bonus skill",
         JustLevelGuides.SkillRankText(boosted.lockpicking, boosted.lockpickingMax) == "96 / 100")
+    local previousFlag = IsQuestFlaggedCompleted
+    local previousQuestLog = C_QuestLog
+    IsQuestFlaggedCompleted = function(id)
+        return id == -63310 or id == -63301
+    end
+    C_QuestLog = {
+        IsQuestFlaggedCompleted = function(id)
+            return id == -63310 or id == -63301
+        end,
+    }
+    if JustLevelGuides.ForgetQuestCache then
+        JustLevelGuides.ForgetQuestCache()
+    end
+    check("a lockpicking band id is not treated as a finished quest",
+        JustLevelGuides.QuestCompleted(-63310) == false and JustLevelGuides.QuestCompleted(-63301) == false)
+    IsQuestFlaggedCompleted = previousFlag
+    C_QuestLog = previousQuestLog
+    if JustLevelGuides.ForgetQuestCache then
+        JustLevelGuides.ForgetQuestCache()
+    end
+    GetSubZoneText = function()
+        error("subzone unavailable")
+    end
+    local okSecret, secretPlayer = pcall(JustLevelGuides.Player)
+    check("a failed subzone read still returns the lockpicking player",
+        okSecret and type(secretPlayer) == "table" and secretPlayer.lockpicking == 96)
+    GetSubZoneText = previousSub
     C_SkillInfo = previousSkill
     UnitClass = previousClass
     UnitRace = previousRace

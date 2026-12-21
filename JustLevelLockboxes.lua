@@ -117,6 +117,40 @@ for name, ids in pairs(idsByName) do
     end
 end
 
+-- Forever secret values cannot be compared, concatenated, or used as table
+-- keys. A minimap or world tooltip can hand this file a secret name.
+local function readable(value)
+    if value == nil then
+        return false
+    end
+    if type(issecretvalue) == "function" then
+        local ok, secret = pcall(issecretvalue, value)
+        if not ok or secret then
+            return false
+        end
+    end
+    if type(canaccessvalue) == "function" then
+        local ok, allowed = pcall(canaccessvalue, value)
+        if not ok or not allowed then
+            return false
+        end
+    end
+    return true
+end
+
+local function plainString(value)
+    if not readable(value) or type(value) ~= "string" then
+        return nil
+    end
+    local ok, empty = pcall(function()
+        return value == ""
+    end)
+    if not ok or empty then
+        return nil
+    end
+    return value
+end
+
 local function clock()
     if type(GetTime) == "function" then
         local ok, now = pcall(GetTime)
@@ -140,18 +174,23 @@ end
 local function playerKey()
     if UnitGUID then
         local ok, guid = pcall(UnitGUID, "player")
-        if ok and type(guid) == "string" and guid ~= "" then
+        guid = ok and plainString(guid) or nil
+        if guid then
             return guid
         end
     end
     if not UnitName then
         return nil
     end
-    local name = UnitName("player")
-    if type(name) ~= "string" or name == "" then
+    local okName, rawName = pcall(UnitName, "player")
+    local name = okName and plainString(rawName) or nil
+    if not name then
         return nil
     end
     local realm = (GetRealmName and GetRealmName()) or ""
+    if type(realm) ~= "string" then
+        realm = ""
+    end
     return name .. "-" .. realm
 end
 
@@ -266,8 +305,8 @@ end
 
 local function skillNow()
     if JustLevelGuides and JustLevelGuides.Player then
-        local player = JustLevelGuides.Player()
-        local skill = type(player) == "table" and tonumber(player.lockpicking)
+        local ok, player = pcall(JustLevelGuides.Player)
+        local skill = ok and type(player) == "table" and tonumber(player.lockpicking)
         if skill then
             return skill
         end
@@ -832,7 +871,8 @@ local function paint()
 end
 
 local function rememberLock(name, id)
-    if type(name) == "string" and idsByName[name] then
+    name = plainString(name)
+    if name and idsByName[name] then
         lastLockName = name
         lastLockAt = clock()
     end
@@ -844,26 +884,41 @@ local function rememberLock(name, id)
 end
 
 local function idFromGuid(guid)
-    if type(guid) ~= "string" then
+    guid = plainString(guid)
+    if not guid then
         return nil
     end
-    local entry = tonumber(guid:match("^GameObject%-%d+%-%d+%-%d+%-%d+%-(%d+)%-"))
-    if entry and lockSkill[entry] then
+    local ok, entry = pcall(function()
+        return tonumber(guid:match("^GameObject%-%d+%-%d+%-%d+%-%d+%-(%d+)%-"))
+    end)
+    if ok and entry and lockSkill[entry] then
         return entry
     end
     return nil
 end
 
-local function tooltipLock()
+local function readTooltipLock()
     local name, id
     if C_TooltipInfo and C_TooltipInfo.GetWorldCursor then
         local ok, data = pcall(C_TooltipInfo.GetWorldCursor)
         if ok and type(data) == "table" then
-            id = idFromGuid(data.guid)
-            local lines = data.lines
-            local first = type(lines) == "table" and lines[1]
+            local guidOk, guid = pcall(function()
+                return data.guid
+            end)
+            if guidOk then
+                id = idFromGuid(guid)
+            end
+            local linesOk, lines = pcall(function()
+                return data.lines
+            end)
+            local first = linesOk and type(lines) == "table" and lines[1]
             if type(first) == "table" then
-                name = first.leftText or first.left or first.text
+                local textOk, leftText, left, text = pcall(function()
+                    return first.leftText, first.left, first.text
+                end)
+                if textOk then
+                    name = plainString(leftText) or plainString(left) or plainString(text)
+                end
             end
         end
     end
@@ -872,15 +927,23 @@ local function tooltipLock()
         if line and line.GetText then
             local ok, text = pcall(line.GetText, line)
             if ok then
-                name = text
+                name = plainString(text)
             end
         end
     end
-    if type(name) == "string" and not idsByName[name] then
+    if name and not idsByName[name] then
         name = nil
     end
     if name or id then
         rememberLock(name, id)
+    end
+    return name, id
+end
+
+local function tooltipLock()
+    local ok, name, id = pcall(readTooltipLock)
+    if not ok then
+        return nil, nil
     end
     return name, id
 end
@@ -891,7 +954,8 @@ local function hookTooltip()
     end
     tipHooked = true
     local function onTip()
-        tooltipLock()
+        -- A secret tooltip name must not abort the quest pane paint.
+        pcall(tooltipLock)
     end
     if GameTooltip.HookScript then
         GameTooltip:HookScript("OnShow", onTip)
@@ -1079,7 +1143,7 @@ function JustLevel.NoteLockboxLoot(info)
     ensureDriver()
     hookTooltip()
     local now = tonumber(info.now) or wallNow()
-    local name, id = info.name, tonumber(info.id)
+    local name, id = plainString(info.name), tonumber(info.id)
     if not name or not idsByName[name] then
         name = nil
     end

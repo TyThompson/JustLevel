@@ -5227,8 +5227,15 @@ function JustLevelUI.ZoneName(mapId)
         return nil
     end
     local info = JustLevelFilter.MapInfo and JustLevelFilter.MapInfo(zoneMap)
-    if type(info) == "table" and type(info.name) == "string" and info.name ~= "" then
-        return info.name, zoneMap
+    if type(info) == "table" and type(info.name) == "string" then
+        local ok, plain = pcall(function()
+            if info.name ~= "" then
+                return info.name
+            end
+        end)
+        if ok and plain then
+            return plain, zoneMap
+        end
     end
     return nil, zoneMap
 end
