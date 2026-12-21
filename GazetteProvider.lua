@@ -134,11 +134,15 @@ local releases = {
                 ["text"] = "The Lockpicking guide lists the next steps and the zone banners, the same way the other guides do.",
                 ["type"] = "fixed",
             },
+            {
+                ["text"] = "When this rogue finds and saves a new lockpicking node, chat says that a new lockpicking node was added. Updating or re-seeing a saved node does not print that line.",
+                ["type"] = "added",
+            },
         },
-        ["date"] = "2026-12-20",
+        ["date"] = "2026-12-21",
         ["headline"] = "Lockpicking markers, skill banners, and closer guide steps",
-        ["id"] = 1001113,
-        ["version"] = "1.1.113",
+        ["id"] = 1001114,
+        ["version"] = "1.1.114",
     },
     {
         ["changes"] = {
