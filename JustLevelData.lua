@@ -5133,10 +5133,23 @@ function JustLevelData.dungeonGuide.note(dungeon, steps, cleared, inside)
     end
     if listed == 0 then
         if cleared then
-            note = dungeon.name .. " is finished."
-            finished = true
-            finishedDungeons[dungeon.id] = true
-            steps = {}
+            local held = {}
+            for i = 1, #steps do
+                if type(steps[i]) == "table" and steps[i].skipped then
+                    held[#held + 1] = steps[i]
+                end
+            end
+            if #held > 0 then
+                -- Skipped quests stay so the bottom Unskip list can restore them.
+                steps = held
+                finishedDungeons[dungeon.id] = nil
+                note = dungeon.name .. " is finished."
+            else
+                note = dungeon.name .. " is finished."
+                finished = true
+                finishedDungeons[dungeon.id] = true
+                steps = {}
+            end
         elseif inside then
             finishedDungeons[dungeon.id] = nil
             note = "You are inside."

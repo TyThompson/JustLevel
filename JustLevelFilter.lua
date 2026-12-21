@@ -819,11 +819,19 @@ function JustLevelFilter.GuidedStopLimit(taxYards, pinned)
     return nil
 end
 
--- One row per manually skipped quest whose work is in this zone, in list
--- order. Those steps, and skipped steps that belong to another zone, leave
--- the main list. A skipped step with no map at all stays on the list so it
--- can still be restored. hidden is keyed by the step table.
-function JustLevelFilter.SplitSkipped(steps, playerMap, parentOf, typeOf)
+-- Leveling keeps skipped quests from other zones off the pane. Every other
+-- guide lists work that is often outside the zone the player is standing in,
+-- so those skips stay on the same bottom Unskip list.
+function JustLevelFilter.SkipPanelAnyZone(guide)
+    return type(guide) == "string" and guide ~= "" and guide ~= "dynamic"
+end
+
+-- One row per manually skipped quest, in list order. Leveling keeps only the
+-- skips whose work is in this zone. Other guides pass anyZone so a skip from
+-- another zone still gets an Unskip row. Those steps leave the main list.
+-- A skipped step with no map at all stays on the list so it can still be
+-- restored. hidden is keyed by the step table.
+function JustLevelFilter.SplitSkipped(steps, playerMap, parentOf, typeOf, anyZone)
     local panel, hidden = {}, {}
     local inZone, hasMap = {}, {}
     local function token(step, index)
@@ -843,7 +851,7 @@ function JustLevelFilter.SplitSkipped(steps, playerMap, parentOf, typeOf)
             local map = tonumber(step.map)
             if map and map > 0 then
                 hasMap[key] = true
-                if not inZone[key] and JustLevelFilter.SameZone(map, playerMap, parentOf, typeOf) then
+                if not inZone[key] and (anyZone or JustLevelFilter.SameZone(map, playerMap, parentOf, typeOf)) then
                     inZone[key] = step
                 end
             end

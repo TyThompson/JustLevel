@@ -526,6 +526,32 @@ check("a skipped quest in another zone leaves both lists", skipHidden[westfall] 
 check("a dungeon skip stays off the zone outside", skipHidden[deadmines] and skipPanel[1] ~= deadmines and skipPanel[2] ~= deadmines)
 check("a skipped quest with no map stays on the route", not skipHidden[mapless])
 check("no skipped quests in this zone leaves the panel empty", #JustLevelFilter.SplitSkipped({ liveStep }, 1429, zoneParent, zoneKind) == 0)
+local bagSkip = { key = "bag-note-start", questId = 79008, title = "Note", map = 1436, skipped = true }
+local bagPanel, bagHidden = JustLevelFilter.SplitSkipped({ bagSkip }, 1429, zoneParent, zoneKind, JustLevelFilter.SkipPanelAnyZone("sleepingbag"))
+check("a skipped non-leveling guide quest keeps an unskip row",
+    #bagPanel == 1 and bagPanel[1] == bagSkip and bagHidden[bagSkip])
+check("leveling still hides a skip from another zone",
+    #JustLevelFilter.SplitSkipped({ bagSkip }, 1429, zoneParent, zoneKind, JustLevelFilter.SkipPanelAnyZone("dynamic")) == 0)
+check("the skip panel treats only Leveling as zone-only",
+    JustLevelFilter.SkipPanelAnyZone("sleepingbag")
+    and JustLevelFilter.SkipPanelAnyZone("class-1667-all")
+    and JustLevelFilter.SkipPanelAnyZone("deadmines")
+    and JustLevelFilter.SkipPanelAnyZone("prof-alchemy")
+    and JustLevelFilter.SkipPanelAnyZone("lockpicking")
+    and JustLevelFilter.SkipPanelAnyZone("workshop-key")
+    and JustLevelFilter.SkipPanelAnyZone("onyxia")
+    and JustLevelFilter.SkipPanelAnyZone("argent-dawn")
+    and not JustLevelFilter.SkipPanelAnyZone("dynamic")
+    and not JustLevelFilter.SkipPanelAnyZone(nil))
+do
+    local uiSkipFile = io.open("JustLevelUI.lua", "r")
+    local uiSkipPanel = uiSkipFile:read("*a")
+    uiSkipFile:close()
+    check("the quest pane asks for the other-guide skip panel",
+        uiSkipPanel:find("JustLevelFilter.SkipPanelAnyZone(shownMeta.guide)", 1, true) ~= nil)
+    check("skipped-list rows still say Unskip",
+        uiSkipPanel:find('row.action:SetText("Unskip")', 1, true) ~= nil)
+end
 local fromCave = JustLevelFilter.SplitSkipped({ elwynnKill, westfall }, 50, zoneParent, zoneKind)
 check("standing in a cave still lists that zone's skips", #fromCave == 1 and fromCave[1] == elwynnKill)
 check("a quest id skip covers every step of that quest",
