@@ -159,11 +159,14 @@ do
             parent = parent,
             SetSize = function() end,
             SetFrameStrata = function() end,
-            SetFrameLevel = function() end,
+            SetFrameLevel = function(self, level) self.level = level end,
             SetParent = function(self, nextParent) self.parent = nextParent end,
             EnableMouse = function() end,
-            SetScript = function() end,
-            RegisterEvent = function() end,
+            SetScript = function(self, script, handler) self[script] = handler end,
+            RegisterEvent = function(self, event)
+                self.events = self.events or {}
+                self.events[event] = true
+            end,
             ClearAllPoints = function() end,
             SetPoint = function(self, _, _, _, x, y)
                 self.x, self.y = x, y
@@ -255,6 +258,30 @@ do
     check("lockbox minimap markers are outlined circles", round and shown == 2)
     check("a shore footlocker at skill 70 is orange and a deeper one is red",
         orange and red)
+    local previousSkillPlayer = JustLevelGuides.Player
+    local previousSkillInfo = C_SkillInfo
+    JustLevelGuides.Player = previousPlayer
+    C_SkillInfo = {
+        GetSkillLineInfoByID = function(id)
+            if id == 633 then
+                return { skillID = 633, name = "Lockpicking", rank = 100, maxRank = 150, modifier = 0, tempPoints = 0 }
+            end
+        end,
+    }
+    JustLevel.SyncLockboxTracking(steps, { guide = "lockpicking" })
+    local shoreYellow, shoreGreen = false, false
+    for i = 1, #frames do
+        local frame = frames[i]
+        if frame.shown and frame.surface == "minimap" and frame.objectId == 179487 then
+            shoreYellow = frame.band == "yellow" and frame.texture and frame.texture.r == 1 and frame.texture.g == 1 and frame.texture.b == 0
+            shoreGreen = frame.band == "green" or frame.band == "grey"
+        end
+    end
+    check("marker color uses the current skill, not the skill cap",
+        shoreYellow and not shoreGreen)
+    C_SkillInfo = previousSkillInfo
+    JustLevelGuides.Player = previousSkillPlayer
+    JustLevel.SyncLockboxTracking(steps, { guide = "lockpicking" })
     local north, northY = false, nil
     for i = 1, #frames do
         if frames[i].shown and frames[i].surface == "minimap" and frames[i].objectId == 179487 then
@@ -277,8 +304,27 @@ do
             end
         end
     end
+    local worldLevel = true
+    for i = 1, #frames do
+        local frame = frames[i]
+        if frame.shown and frame.surface == "world" and (not frame.level or frame.level < 2000) then
+            worldLevel = false
+        end
+    end
     check("the open world map shows the same QuestieDB lockboxes",
-        worldShown == 2 and worldPlaced and worldRound)
+        worldShown == 2 and worldPlaced and worldRound and worldLevel)
+    local foreverCanvas = WorldMapFrame.GetCanvas
+    WorldMapFrame.GetCanvas = nil
+    WorldMapFrame.ScrollContainer = { Child = canvas }
+    JustLevel.SyncLockboxTracking(steps, { guide = "lockpicking" })
+    local foreverShown = 0
+    for i = 1, #frames do
+        if frames[i].shown and frames[i].surface == "world" then
+            foreverShown = foreverShown + 1
+        end
+    end
+    check("the Forever world map canvas still shows lockbox markers", foreverShown == 2)
+    WorldMapFrame.GetCanvas = foreverCanvas
     WorldMapFrame.GetMapID = function() return 1414 end
     WorldMapFrame.GetCanvas = nil
     JustLevel.SyncLockboxTracking(steps, { guide = "lockpicking" })
@@ -399,6 +445,120 @@ do
     finds = JustLevelDB.characters.LockboxTester.lockboxFinds
     check("looting a known pin does not save a second copy", type(finds) == "table" and #finds == 1)
 
+    JustLevelDB = {}
+    -- 20 yards from the shore pin. The old loot match treated this as that pin.
+    liveSpot = { map = 1440, x = 0.5, y = 0.47, wx = 30, wy = 0, continent = 1 }
+    local nearFound, nearSaved = JustLevel.NoteLockboxLoot({ name = "Waterlogged Footlocker", now = 22000 })
+    finds = JustLevelDB.characters.LockboxTester.lockboxFinds
+    check("a new lockbox beside a known pin is still saved",
+        nearFound == true and nearSaved == true and type(finds) == "table" and #finds == 1
+        and math.abs((finds[1].y or 0) - 0.47) < 0.001)
+
+    JustLevelDB = {}
+    liveSpot = { map = 1440, x = 0.54, y = 0.54, wx = -40, wy = -40, continent = 1 }
+    local secretFind = "Waterlogged Footlocker"
+    canaccessvalue = function(value)
+        return value ~= secretFind
+    end
+    C_TooltipInfo = {
+        GetWorldCursor = function()
+            return {
+                lines = {
+                    { leftText = secretFind },
+                    { leftText = "Requires Lockpicking (110)" },
+                },
+            }
+        end,
+    }
+    local secretSaved = JustLevel.NoteLockboxLoot({ now = 23000 })
+    finds = JustLevelDB.characters.LockboxTester and JustLevelDB.characters.LockboxTester.lockboxFinds
+    check("a secret tooltip name still saves the new lockbox location",
+        secretSaved == true and type(finds) == "table" and #finds == 1
+        and finds[1].id == 179489 and finds[1].required == 110)
+    JustLevel.SyncLockboxTracking(steps, { guide = "lockpicking" })
+    local deepFind = false
+    for i = 1, #JustLevel.LockboxDots() do
+        local pin = JustLevel.LockboxDots()[i]
+        if pin.id == 179489 and math.abs((pin.x or 0) - 0.54) < 0.001 then
+            deepFind = pin.required == 110
+        end
+    end
+    check("the saved underwater find is colored from lock 110", deepFind)
+    canaccessvalue = nil
+    C_TooltipInfo = nil
+
+    JustLevelDB = {}
+    liveSpot = { map = 1440, x = 0.54, y = 0.54, wx = -40, wy = -40, continent = 1 }
+    local unreadName = "Waterlogged Footlocker"
+    canaccessvalue = function(value)
+        return value ~= unreadName
+    end
+    C_TooltipInfo = {
+        GetWorldCursor = function()
+            return { lines = { { leftText = unreadName } } }
+        end,
+    }
+    now = 24000
+    local previousGetTime = GetTime
+    local staleAt = ((type(GetTime) == "function" and GetTime()) or 0) + 30
+    GetTime = function()
+        return staleAt
+    end
+    JustLevel.SyncLockboxTracking(steps, { guide = "lockpicking" })
+    local unreadDriver
+    for i = 1, #frames do
+        if frames[i].OnEvent then
+            unreadDriver = frames[i]
+        end
+    end
+    if unreadDriver then
+        unreadDriver.OnEvent(unreadDriver, "LOOT_OPENED", false, false)
+    end
+    finds = JustLevelDB.characters.LockboxTester and JustLevelDB.characters.LockboxTester.lockboxFinds
+    check("a find with no id and no lock is still saved",
+        unreadDriver ~= nil and type(finds) == "table" and #finds == 1
+        and finds[1].id == nil and finds[1].required == nil
+        and math.abs((finds[1].x or 0) - 0.54) < 0.001)
+    now = 24000 + 285
+    liveSpot = { map = 1440, x = 0.54, y = 0.54, wx = -40, wy = -40, continent = 1 }
+    JustLevel.SyncLockboxTracking(steps, { guide = "lockpicking" })
+    local unreadDrawn, unreadGreen = false, false
+    for i = 1, #JustLevel.LockboxDots() do
+        local pin = JustLevel.LockboxDots()[i]
+        if pin.id == nil and math.abs((pin.x or 0) - 0.54) < 0.001 then
+            unreadDrawn = pin.required == nil and pin.band ~= "green" and pin.band ~= "yellow"
+        end
+    end
+    local unreadShown = false
+    for i = 1, #frames do
+        local frame = frames[i]
+        if frame.shown and frame.surface == "minimap" and frame.objectId == nil and frame.band == nil then
+            unreadShown = true
+            unreadGreen = frame.texture and frame.texture.g == 0.75
+        end
+    end
+    check("a find saved with no id and no lock is drawn after the chest is opened",
+        unreadDrawn and unreadShown and not unreadGreen)
+    canaccessvalue = nil
+    C_TooltipInfo = nil
+
+    JustLevelDB = {}
+    -- 20 yards from the shore pin, with no hover and no readable tooltip.
+    liveSpot = { map = 1440, x = 0.5, y = 0.47, wx = 30, wy = 0, continent = 1 }
+    now = 25000
+    JustLevel.SyncLockboxTracking(steps, { guide = "lockpicking" })
+    local farLoot = JustLevel.NoteLockboxLoot({ now = now })
+    local shoreHidden = true
+    for i = 1, #frames do
+        if frames[i].shown and frames[i].objectId == 179487 then
+            shoreHidden = false
+        end
+    end
+    finds = JustLevelDB.characters.LockboxTester and JustLevelDB.characters.LockboxTester.lockboxFinds
+    check("looting more than 12 yards from the pin hides that marker without a hover",
+        farLoot == true and shoreHidden and (finds == nil or #finds == 0))
+    GetTime = previousGetTime
+
     time = previousTime
     UnitGUID = previousGuid
     JustLevelDB = {}
@@ -416,21 +576,105 @@ do
     check("another guide does not draw lockbox dots",
         JustLevel.SyncLockboxTracking(steps, { guide = "deadmines" }) == false)
 
-    local previousTip = GameTooltip
-    local previousCursor = C_TooltipInfo
+    JustLevel.SyncLockboxTracking(steps, { guide = "lockpicking" })
+    liveSpot = { map = 1440, x = 0.5, y = 0.49, wx = 10, wy = 0, continent = 1 }
+    local driver
+    for i = 1, #frames do
+        if frames[i].OnEvent then
+            driver = frames[i]
+        end
+    end
     local previousAccess = canaccessvalue
-    local previousSecret = issecretvalue
-    local secretName = "Secret Footlocker"
-    local shownHook
+    local previousTip = C_TooltipInfo
+    local secretName = "Waterlogged Footlocker"
     canaccessvalue = function(value)
         return value ~= secretName
-    end
-    issecretvalue = function(value)
-        return value == secretName
     end
     C_TooltipInfo = {
         GetWorldCursor = function()
             return { lines = { { leftText = secretName } } }
+        end,
+    }
+    local tipOk = pcall(function()
+        JustLevel.NoteLockboxLoot({})
+    end)
+    check("a secret minimap tooltip name does not break lockbox tracking", tipOk == true)
+    canaccessvalue = previousAccess
+    C_TooltipInfo = previousTip
+
+    JustLevelDB = {}
+    now = 30000
+    time = function()
+        return now
+    end
+    UnitGUID = function(unit)
+        if unit == "player" then
+            return "LockboxTester"
+        end
+    end
+    liveSpot = { map = 1440, x = 0.5, y = 0.49, wx = 10, wy = 0, continent = 1 }
+    JustLevel.SyncLockboxTracking(steps, { guide = "lockpicking" })
+    local money = 50
+    GetMoney = function()
+        return money
+    end
+    money = 64
+    if driver and driver.OnEvent then
+        driver.OnEvent(driver, "PLAYER_MONEY")
+    end
+    local stillUp = false
+    for i = 1, #frames do
+        if frames[i].shown and frames[i].surface == "minimap" and frames[i].objectId == 179487 then
+            stillUp = true
+        end
+    end
+    check("copper alone does not hide a lockbox marker", stillUp)
+    if driver and driver.OnEvent then
+        driver.OnEvent(driver, "LOOT_OPENED", false, false)
+    end
+    local lootedHidden, deepStill = true, false
+    for i = 1, #frames do
+        local frame = frames[i]
+        if frame.shown and frame.objectId == 179487 then
+            lootedHidden = false
+        end
+        if frame.shown and frame.surface == "minimap" and frame.objectId == 179489 then
+            deepStill = true
+        end
+    end
+    check("opening the chest loot hides that marker on the minimap and the world map",
+        driver ~= nil and lootedHidden and deepStill)
+    money = 80
+    if driver and driver.OnEvent then
+        driver.OnEvent(driver, "PLAYER_MONEY")
+        driver.OnEvent(driver, "LOOT_CLOSED")
+    end
+    lootedHidden = true
+    for i = 1, #frames do
+        if frames[i].shown and frames[i].objectId == 179487 then
+            lootedHidden = false
+        end
+    end
+    check("the copper from that chest leaves the marker hidden", lootedHidden)
+    time = previousTime
+    UnitGUID = previousGuid
+    GetMoney = nil
+
+    local previousGuideTip = GameTooltip
+    local previousCursor = C_TooltipInfo
+    local previousGuideAccess = canaccessvalue
+    local previousSecret = issecretvalue
+    local guideSecret = "Secret Footlocker"
+    local shownHook
+    canaccessvalue = function(value)
+        return value ~= guideSecret
+    end
+    issecretvalue = function(value)
+        return value == guideSecret
+    end
+    C_TooltipInfo = {
+        GetWorldCursor = function()
+            return { lines = { { leftText = guideSecret } } }
         end,
     }
     GameTooltip = {
@@ -444,18 +688,18 @@ do
         end,
     }
     JustLevel.SyncLockboxTracking(steps, { guide = "lockpicking" })
-    local tipOk = pcall(function()
+    local guideOk = pcall(function()
         if shownHook then
             shownHook()
         end
         JustLevel.NoteLockboxLoot({})
     end)
     check("a secret lockbox tooltip name does not stop the guide",
-        tipOk and shownHook ~= nil)
-    canaccessvalue = previousAccess
+        guideOk and shownHook ~= nil)
+    canaccessvalue = previousGuideAccess
     issecretvalue = previousSecret
     C_TooltipInfo = previousCursor
-    GameTooltip = previousTip
+    GameTooltip = previousGuideTip
     JustLevel.SyncLockboxTracking(steps, { guide = "dynamic" })
 
     JustLevelDB = previousLockDb

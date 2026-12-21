@@ -9,6 +9,18 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [1.1.110] - 2026-12-20
+
+headline: Lockbox markers use each chest's lock and hide after loot
+
+### Fixed
+
+- Lockbox markers use this rogue's current Lockpicking skill and that chest's lock. A shore Waterlogged Footlocker opens at 70. The deeper chest opens at 110. The skill cap does not color the marker. When the tooltip reports the lock, the marker uses that lock.
+- Interacting with or looting a lockbox whose location is not already a known spawn saves that location on this character. A tooltip name that cannot be read does not block the save. The saved find is drawn even when the chest id and lock cannot be read.
+- After this rogue loots a lockbox, that marker hides on the minimap and the world map, including when the pin is more than 12 yards from the chest and the chest was not hovered. A Waterlogged Footlocker pays a little copper; that copper, or the loot window closing, is the chest being emptied. Copper from something else does not hide a marker.
+- Lockbox markers show on the open Forever world map while the Lockpicking guide is open, including a parent map such as the continent.
+- A secret lockbox tooltip name stays unreadable. Lockbox tracking does not index or compare that name, so the Lockpicking guide can finish drawing.
+
 ## [1.1.109] - 2026-12-20
 
 headline: Lockpicking lists the next steps and zone banners

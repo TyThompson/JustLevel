@@ -15,7 +15,7 @@ local releases = {
                 ["type"] = "added",
             },
             {
-                ["text"] = "While the Lockpicking guide is open, lockboxes show as outlined circles on the minimap and the world map, including a parent map such as the continent. Colors follow this rogue's skill: red when the lock is too high, orange for a 100% skill-up, then yellow, green, and grey as the lock falls behind. Pins come from QuestieDB and stay on the ground as the rogue walks. After this rogue loots a lockbox, that marker hides. Practice Lockbox and Buccaneer's Strongbox use a 10 second respawn. The Waterlogged, Battered, and Dented Footlockers use 5 minutes. The marker returns 2 seconds before a 10 second chest and 15 seconds before a 5 minute chest. A lockbox this rogue loots away from a known pin is saved on that character and drawn with the same markers. Closing the guide clears the markers.",
+                ["text"] = "While the Lockpicking guide is open, lockboxes show as outlined circles on the minimap and the world map, including a parent map such as the continent. Colors follow this rogue's current Lockpicking skill, not the skill cap: red when the lock is too high, orange for a 100% skill-up, then yellow, green, and grey as the lock falls behind. A shore Waterlogged Footlocker opens at 70, and the deeper chest opens at 110. Each marker uses that chest's lock and this rogue's current skill. When the tooltip reports the lock, the marker uses that lock. Pins come from QuestieDB and stay on the ground as the rogue walks. After this rogue loots a lockbox, that marker hides on the minimap and the world map, including when the pin is more than 12 yards from the chest and the chest was not hovered. A Waterlogged Footlocker pays a little copper, and that copper, or the loot window closing, is the chest being emptied. Copper from something else does not hide a marker. Practice Lockbox and Buccaneer's Strongbox use a 10 second respawn. The Waterlogged, Battered, and Dented Footlockers use 5 minutes. The marker returns 2 seconds before a 10 second chest and 15 seconds before a 5 minute chest. A lockbox this rogue finds away from a known pin is saved on that character and drawn with the same markers, even when the tooltip name cannot be read and even when the chest id and lock cannot be read. A secret tooltip name is left unread, so the Lockpicking guide can finish drawing. Closing the guide clears the markers.",
                 ["type"] = "added",
             },
             {
@@ -40,9 +40,9 @@ local releases = {
             },
         },
         ["date"] = "2026-12-20",
-        ["headline"] = "Lockpicking, skill banners, and closer guide steps",
-        ["id"] = 1001109,
-        ["version"] = "1.1.109",
+        ["headline"] = "Lockpicking markers, skill banners, and closer guide steps",
+        ["id"] = 1001110,
+        ["version"] = "1.1.110",
     },
     {
         ["changes"] = {
