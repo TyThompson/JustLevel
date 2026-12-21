@@ -761,14 +761,22 @@ do
     JustLevel.SyncLockboxTracking({
         { where = "Battered Footlocker", detail = "Pick Battered Footlockers." },
     }, { guide = "lockpicking" })
-    local batteredYellow = false
+    local batteredRed = false
     for i = 1, #frames do
         local frame = frames[i]
         if frame.shown and frame.surface == "minimap" and frame.objectId == 179486 then
-            batteredYellow = frame.band == "yellow"
+            batteredRed = frame.band == "red"
         end
     end
-    check("a skill 70 Battered Footlocker is yellow at skill 100", batteredYellow)
+    local batteredLock = nil
+    for i = 1, #JustLevel.LockboxDots() do
+        local pin = JustLevel.LockboxDots()[i]
+        if pin.id == 179486 then
+            batteredLock = pin.required
+        end
+    end
+    check("a Battered Footlocker 179486 needs 110 and is red at skill 100",
+        batteredRed and batteredLock == 110)
     JustLevelData.ObjectName = waterName
     JustLevelData.SpawnsFor = waterSpawns
     JustLevelGuides.Player = previousSkillPlayer

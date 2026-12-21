@@ -30,7 +30,8 @@ local idsByName = {
 -- Lock skills for the chests this guide draws.
 -- Shore Waterlogged 179487 opens at 70. Underwater 179489 opens at 110.
 -- Desolace Waterlogged 179491 opens at 150 and is not on this guide's steps.
--- Battered 179486 opens at 70. 179488 opens at 110. 179490 opens at 150.
+-- Battered 179486 and 179488 open at 110. 179490 opens at 150.
+-- 179486 and 179488 are different chests that share a name.
 -- Starter practice boxes open at 1. Forever footlocker tooltips can still
 -- say Lockpicking 1; that line is not the chest's lock.
 local lockSkill = {
@@ -38,7 +39,7 @@ local lockSkill = {
     [123330] = 1,
     [179487] = 70,
     [179489] = 110,
-    [179486] = 70,
+    [179486] = 110,
     [179488] = 110,
     [179490] = 150,
     [179492] = 175,
