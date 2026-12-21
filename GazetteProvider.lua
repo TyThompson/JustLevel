@@ -11,6 +11,18 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "The Lockpicking skill bar uses the same yellow as the rogue energy bar under the player health. Profession bars keep the crafting fill texture.",
+                ["type"] = "fixed",
+            },
+        },
+        ["date"] = "2026-12-20",
+        ["headline"] = "Lockpicking bar matches the energy yellow",
+        ["id"] = 1001101,
+        ["version"] = "1.1.101",
+    },
+    {
+        ["changes"] = {
+            {
                 ["text"] = "Profession skill bars fill to the current skill and stay empty after the marker, the same way the crafting page rank bar does.",
                 ["type"] = "fixed",
             },

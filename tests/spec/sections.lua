@@ -1056,14 +1056,28 @@ check("the skill bar fills by current skill against the max",
     and not JustLevelUI.SkillBarUsesFlatFill({ guide = "deadmines" })
     and (function()
         local r, g, b = JustLevelUI.SkillBarFlatFillColor()
-        return r == 1 and g == 0.96 and b == 0.41
+        return r == 1 and g == 1 and b == 0
     end)()
     and (function()
-        local previous = RAID_CLASS_COLORS
-        RAID_CLASS_COLORS = { ROGUE = { r = 1, g = 0.96, b = 0.41 } }
+        local previous = PowerBarColor
+        PowerBarColor = { ENERGY = { r = 1, g = 1, b = 0 } }
         local r, g, b = JustLevelUI.SkillBarFlatFillColor()
-        RAID_CLASS_COLORS = previous
-        return r == 1 and g == 0.96 and b == 0.41
+        PowerBarColor = previous
+        return r == 1 and g == 1 and b == 0
+    end)()
+    and (function()
+        local previousColor = PowerBarColor
+        local previousGet = GetPowerBarColor
+        PowerBarColor = nil
+        GetPowerBarColor = function(powerType)
+            if powerType == "ENERGY" then
+                return { r = 1, g = 1, b = 0 }
+            end
+        end
+        local r, g, b = JustLevelUI.SkillBarFlatFillColor()
+        PowerBarColor = previousColor
+        GetPowerBarColor = previousGet
+        return r == 1 and g == 1 and b == 0
     end)()
     and JustLevelUI.SkillBarKit("First Aid") == "FirstAid"
     and JustLevelUI.SkillBarKit("Alchemy") == "Alchemy"
