@@ -9,6 +9,16 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [1.1.113] - 2026-12-20
+
+headline: Lockpicking colors, smaller world map icons, and skill bar fade
+
+### Changed
+
+- Shore Waterlogged Footlocker markers use orange 70–94, yellow 95–119, green 120–149, and grey at 150. Below 70 stays red. Other lockboxes use those same band widths unless that chest has its own published bands.
+- World map lockbox icons are about 30% smaller. Minimap lockbox icons stay the same size.
+- The Lockpicking skill banner fill is solid at the top and fades to transparent at the bottom.
+
 ## [1.1.112] - 2026-12-20
 
 headline: Shorter Gazette notes since 1.1.90

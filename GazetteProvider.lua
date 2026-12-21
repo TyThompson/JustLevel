@@ -35,8 +35,20 @@ local releases = {
                 ["type"] = "added",
             },
             {
-                ["text"] = "Colors follow this rogue's current Lockpicking skill, not the skill cap. Red means the lock is too high, orange is a 100% skill-up, then yellow, green, and grey as the lock falls behind.",
+                ["text"] = "World map lockbox icons are about 30% smaller than before. Minimap lockbox icons stay the same size.",
+                ["type"] = "changed",
+            },
+            {
+                ["text"] = "Colors follow this rogue's current Lockpicking skill, not the skill cap. Red means the lock is too high.",
                 ["type"] = "added",
+            },
+            {
+                ["text"] = "A shore Waterlogged Footlocker is orange from 70 to 94, yellow from 95 to 119, and green from 120 to 149. It turns grey at 150.",
+                ["type"] = "changed",
+            },
+            {
+                ["text"] = "Other lockboxes use those same band widths unless that chest has its own published bands.",
+                ["type"] = "changed",
             },
             {
                 ["text"] = "A shore Waterlogged Footlocker opens at 70, and the deeper chest opens at 110. Battered Footlockers in the Wetlands, Hillsbrad Foothills, and Stonetalon Mountains open at 110.",
@@ -87,6 +99,10 @@ local releases = {
                 ["type"] = "added",
             },
             {
+                ["text"] = "The Lockpicking fill is solid at the top and fades to transparent at the bottom.",
+                ["type"] = "changed",
+            },
+            {
                 ["text"] = "A dungeon guide lists outdoor steps you can do now by travel distance. A nearby dungeon quest is taken before a farther lead-in turn-in, so the Uldaman card collects Solution to Doom while you are beside the chest instead of sending you to hand in Murdaloc first.",
                 ["type"] = "fixed",
             },
@@ -121,8 +137,8 @@ local releases = {
         },
         ["date"] = "2026-12-20",
         ["headline"] = "Lockpicking markers, skill banners, and closer guide steps",
-        ["id"] = 1001112,
-        ["version"] = "1.1.112",
+        ["id"] = 1001113,
+        ["version"] = "1.1.113",
     },
     {
         ["changes"] = {

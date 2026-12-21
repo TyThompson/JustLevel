@@ -1054,6 +1054,7 @@ check("the skill bar fills by current skill against the max",
     and JustLevelUI.SkillBarUsesFlatFill({ guide = "lockpicking" })
     and not JustLevelUI.SkillBarUsesFlatFill({ guide = "prof-alchemy", skillKit = "Alchemy" })
     and not JustLevelUI.SkillBarUsesFlatFill({ guide = "deadmines" })
+    and JustLevelUI.SkillBarFadeTexture() == "Interface\\AddOns\\JustLevel\\JustLevelFadeBottom"
     and (function()
         local r, g, b = JustLevelUI.SkillBarFlatFillColor()
         return r == 1 and g == 1 and b == 0
@@ -1116,6 +1117,8 @@ check("the skill banner uses the crafting page rank bar art", (function()
         and ui:find("CLAMPTOBLACKADDITIVE", 1, true) ~= nil
         and ui:find("JustLevelUI.SkillBarUsesFlatFill(shownMeta)", 1, true) ~= nil
         and ui:find("JustLevelUI.SkillBarFlatFillColor()", 1, true) ~= nil
+        and ui:find("JustLevelUI.SkillBarApplyFadeFill(banner.fill, r, g, b)", 1, true) ~= nil
+        and ui:find("Interface\\\\AddOns\\\\JustLevel\\\\JustLevelFadeBottom", 1, true) ~= nil
         and ui:find("Profession-ProgressBar-BG", 1, true) == nil
         and ui:find("Profession-ProgressBar-frame", 1, true) == nil
 end)())

@@ -104,7 +104,11 @@ do
     check("a lock stays orange until 25 above it", JustLevel.LockSkillBand(94, 70) == "orange")
     check("a lock turns yellow at 25 above it", JustLevel.LockSkillBand(95, 70) == "yellow")
     check("a lock turns green at 50 above it", JustLevel.LockSkillBand(120, 70) == "green")
-    check("a lock turns grey at 100 above it", JustLevel.LockSkillBand(170, 70) == "grey")
+    check("a shore footlocker stays green through 149", JustLevel.LockSkillBand(149, 70) == "green")
+    check("a shore footlocker turns grey at 150", JustLevel.LockSkillBand(150, 70) == "grey")
+    check("a lock 110 chest turns grey at 190", JustLevel.LockSkillBand(190, 110) == "grey")
+    check("a Practice Lockbox uses its published bands", JustLevel.LockSkillBand(29, 1, 178244) == "orange" and JustLevel.LockSkillBand(30, 1, 178244) == "yellow" and JustLevel.LockSkillBand(55, 1, 178244) == "green" and JustLevel.LockSkillBand(100, 1, 178244) == "grey")
+    check("a Buccaneer's Strongbox uses its published grey", JustLevel.LockSkillBand(104, 1, 123330) == "green" and JustLevel.LockSkillBand(105, 1, 123330) == "grey")
 
     local previousQuestie = Questie
     local previousLoader = QuestieLoader
@@ -157,7 +161,9 @@ do
             shown = false,
             texture = nil,
             parent = parent,
-            SetSize = function() end,
+            SetSize = function(self, width, height)
+                self.width, self.height = width, height
+            end,
             SetFrameStrata = function() end,
             SetFrameLevel = function(self, level) self.level = level end,
             SetParent = function(self, nextParent) self.parent = nextParent end,
@@ -313,6 +319,18 @@ do
     end
     check("the open world map shows the same QuestieDB lockboxes",
         worldShown == 2 and worldPlaced and worldRound and worldLevel)
+    local minimapSize, worldSize = true, true
+    for i = 1, #frames do
+        local frame = frames[i]
+        if frame.shown and frame.surface == "minimap" and frame.width ~= 12 then
+            minimapSize = false
+        end
+        if frame.shown and frame.surface == "world" and frame.width ~= 11.2 then
+            worldSize = false
+        end
+    end
+    check("minimap lockbox icons stay 12 while world map icons are about 30% smaller",
+        minimapSize and worldSize)
     local foreverCanvas = WorldMapFrame.GetCanvas
     WorldMapFrame.GetCanvas = nil
     WorldMapFrame.ScrollContainer = { Child = canvas }

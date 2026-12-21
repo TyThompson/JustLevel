@@ -1446,8 +1446,33 @@ function JustLevelUI.SkillBarMaskWidth(width, rank, maxRank)
 end
 
 -- Lockpicking has no profession fill atlas. That guide uses the energy bar yellow.
+-- The fill is a Fade Bottom bar: solid at the top, transparent at the bottom.
+card.skillBarFadeFill = "Interface\\AddOns\\JustLevel\\JustLevelFadeBottom"
+
 function JustLevelUI.SkillBarUsesFlatFill(meta)
     return type(meta) == "table" and meta.guide == "lockpicking"
+end
+
+function JustLevelUI.SkillBarFadeTexture()
+    return card.skillBarFadeFill
+end
+
+-- Tint the Fade Bottom texture with the Lockpicking fill color.
+function JustLevelUI.SkillBarApplyFadeFill(tex, r, g, b)
+    if not tex then
+        return
+    end
+    if tex.SetTexture then
+        tex:SetTexture(card.skillBarFadeFill)
+        if tex.SetTexCoord then
+            tex:SetTexCoord(0, 1, 0, 1)
+        end
+        if tex.SetVertexColor then
+            tex:SetVertexColor(r, g, b, 1)
+        end
+        return
+    end
+    JustLevelUI.FillSwatch(tex, r, g, b, 1)
 end
 
 function JustLevelUI.SkillBarFlatFillColor()
@@ -1626,7 +1651,7 @@ function card.paintSkillBanner()
         banner.fill:SetSize(fillWidth, card.skillBarHeight)
         if flatFill then
             local r, g, b = JustLevelUI.SkillBarFlatFillColor()
-            JustLevelUI.FillSwatch(banner.fill, r, g, b, 1)
+            JustLevelUI.SkillBarApplyFadeFill(banner.fill, r, g, b)
         elseif banner.fill.SetVertexColor then
             banner.fill:SetVertexColor(1, 1, 1, 1)
         end
