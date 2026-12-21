@@ -162,25 +162,27 @@ publish({
             after = { 1998 },
             note = "Find the Dalaran Status Report and return it to Mennet Carkad.",
         }),
-        quest(-63310, "Lockpicking 1-100", 16, nil, nil, {
+        -- Suggested levels are area mob levels around the boxes (Forever
+        -- community data), not the skill-cap character level for that band.
+        quest(-63310, "Lockpicking 1-100", 19, nil, nil, {
             step("object", 1433, 0.470, 0.447, "Practice Lockbox",
                 "Pick the Practice Lockboxes in Alther's Mill, Redridge, until Lockpicking 80-100. Lucius's Lockbox needs 25. Most players finish these starter locks before Zoram Strand."),
         }, {
             faction = "Alliance",
             starterPractice = true,
             skillBelow = 100,
-            note = "Lockpicking trains at level 16. Max skill is 5 times character level, so level 16 allows 80 and level 20 allows 100.",
+            note = "Lockpicking trains at level 16. Max skill is 5 times character level, so level 16 allows 80 and level 20 allows 100. Greater Tarantulas around Alther's Mill are about 18–20.",
         }),
-        quest(-63320, "Lockpicking 1-100", 16, nil, nil, {
+        quest(-63320, "Lockpicking 1-100", 14, nil, nil, {
             step("object", 1413, 0.650, 0.454, "Buccaneer's Strongbox",
                 "Pick the Buccaneer's Strongboxes on the Tide Razor south of Ratchet until Lockpicking 80-100. Most players finish these starter locks before Zoram Strand."),
         }, {
             faction = "Horde",
             starterPractice = true,
             skillBelow = 100,
-            note = "Lockpicking trains at level 16. Max skill is 5 times character level, so level 16 allows 80 and level 20 allows 100.",
+            note = "Lockpicking trains at level 16. Max skill is 5 times character level, so level 16 allows 80 and level 20 allows 100. Southsea Freebooters on the Tide Razor are about 12–14.",
         }),
-        quest(-63321, "Lockpicking on Zoram Strand", 16, nil, nil, {
+        quest(-63321, "Lockpicking on Zoram Strand", 20, nil, nil, {
             step("object", 1440, 0.136, 0.161, "Waterlogged Footlocker",
                 "Waterlogged Footlockers on the strand. Shore chests open at 70–80, deeper ones at 110. Mobs here average 18–22. Stay until 150."),
         }, {
@@ -189,9 +191,9 @@ publish({
             skillBelow = 150,
             note = "After the starter lockboxes, Zoram Strand carries Lockpicking from about 100 through 150. A rogue already on the strand stays there instead of traveling to the starter locks.",
         }),
-        quest(-63311, "Lockpicking 70-110", 21, nil, nil, {
+        quest(-63311, "Lockpicking 70-110", 20, nil, nil, {
             step("object", 1433, 0.374, 0.580, "Waterlogged Footlocker",
-                "Lake Everstill in Redridge also has Waterlogged Footlockers. They need Lockpicking 70."),
+                "Lake Everstill in Redridge also has Waterlogged Footlockers. They need Lockpicking 70. Murlocs around the lake are about 19–20."),
         }, {
             faction = "Alliance",
             awayPractice = true,
@@ -200,52 +202,52 @@ publish({
         }),
         quest(-63312, "Lockpicking 110-150", 24, nil, nil, {
             step("object", 1437, 0.215, 0.337, "Battered Footlocker",
-                "Pick Battered Footlockers in the Wetlands. They need Lockpicking 110."),
+                "Pick Battered Footlockers in the Wetlands. They need Lockpicking 110. Bluegill murlocs there are about 20–25."),
             step("object", 1424, 0.789, 0.455, "Battered Footlocker",
-                "Battered Footlockers in Hillsbrad Foothills also need Lockpicking 110."),
+                "Battered Footlockers in Hillsbrad Foothills also need Lockpicking 110. Syndicate around Durnholde are about 20–22."),
         }, {
             faction = "Alliance",
             awayPractice = true,
             needSkill = 110,
             skillBelow = 150,
         }),
-        quest(-63322, "Lockpicking 110-150", 24, nil, nil, {
+        quest(-63322, "Lockpicking 110-150", 21, nil, nil, {
             step("object", 1442, 0.639, 0.532, "Battered Footlocker",
-                "Pick Battered Footlockers in Stonetalon Mountains. They need Lockpicking 110."),
+                "Pick Battered Footlockers in Stonetalon Mountains. They need Lockpicking 110. Venture Co. around Windshear Crag are about 19–20."),
             step("object", 1424, 0.789, 0.455, "Battered Footlocker",
-                "Battered Footlockers in Hillsbrad Foothills also need Lockpicking 110."),
+                "Battered Footlockers in Hillsbrad Foothills also need Lockpicking 110. Syndicate around Durnholde are about 20–22."),
         }, {
             faction = "Horde",
             awayPractice = true,
             needSkill = 110,
             skillBelow = 150,
         }),
-        quest(-63313, "Lockpicking 150-175", 30, nil, nil, {
+        quest(-63313, "Lockpicking 150-175", 38, nil, nil, {
             step("object", 1418, 0.417, 0.286, "Battered Footlocker",
-                "Pick Battered Footlockers at Angor Fortress, Badlands. They need Lockpicking 150."),
+                "Pick Battered Footlockers at Angor Fortress, Badlands. They need Lockpicking 150. Shadowforge dwarves there are about 37–39."),
         }, {
             needSkill = 150,
             skillBelow = 175,
         }),
-        quest(-63314, "Lockpicking 175-200", 35, nil, nil, {
+        quest(-63314, "Lockpicking 175-200", 38, nil, nil, {
             step("object", 1418, 0.412, 0.281, "Dented Footlocker",
-                "Pick Dented Footlockers at Angor Fortress, Badlands. They need Lockpicking 175."),
+                "Pick Dented Footlockers at Angor Fortress, Badlands. They need Lockpicking 175. Shadowforge dwarves there are about 37–39."),
         }, {
             needSkill = 175,
             skillBelow = 200,
         }),
-        quest(-63315, "Lockpicking 200-225", 40, nil, nil, {
+        quest(-63315, "Lockpicking 200-225", 45, nil, nil, {
             step("object", 1427, 0.425, 0.537, "Dented Footlocker",
-                "Pick Dented Footlockers in Searing Gorge. The lower gorge boxes need Lockpicking 200."),
+                "Pick Dented Footlockers in Searing Gorge. The lower gorge boxes need Lockpicking 200. Dark Iron slavers there are about 45–46."),
         }, {
             needSkill = 200,
             skillBelow = 225,
         }),
         quest(-63316, "Lockpicking 225-300", 46, nil, nil, {
             step("object", 1427, 0.434, 0.310, "Dented Footlocker",
-                "Pick Dented Footlockers at the Slag Pit, Searing Gorge. They need Lockpicking 225."),
+                "Pick Dented Footlockers at the Slag Pit, Searing Gorge. They need Lockpicking 225. Dark Iron there are about 45–48."),
             step("object", 1446, 0.736, 0.467, "Dented Footlocker",
-                "Or pick Dented Footlockers at Lost Rigger Cove, Tanaris. They need Lockpicking 225."),
+                "Or pick Dented Footlockers at Lost Rigger Cove, Tanaris. They need Lockpicking 225. Southsea pirates there are about 44–45."),
         }, {
             needSkill = 225,
             skillBelow = 300,

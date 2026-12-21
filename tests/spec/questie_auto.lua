@@ -907,7 +907,7 @@ do
         JustLevel.SyncLockboxTracking(steps, { guide = "deadmines" }) == false)
 
     local laterSteps = {
-        { where = "Battered Footlocker", detail = "Pick Battered Footlockers at Angor Fortress, Badlands. They need Lockpicking 150." },
+        { where = "Battered Footlocker", detail = "Pick Battered Footlockers at Angor Fortress, Badlands. They need Lockpicking 150. Shadowforge dwarves there are about 37–39." },
     }
     local kept = JustLevel.SyncLockboxTracking(laterSteps, { guide = "lockpicking" })
     local keptShore = false
