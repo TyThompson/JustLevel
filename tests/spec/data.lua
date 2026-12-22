@@ -1928,6 +1928,229 @@ function checkUldamanReagentChain()
 end
 checkUldamanReagentChain()
 
+function checkKroldokChain()
+    local previousLib = ns.LibQuestieDB
+    local previousQuestie = Questie
+    local previousLoader = QuestieLoader
+    local previousLog = C_QuestLog
+    local previousLevel = UnitLevel
+    local previousFaction = UnitFactionGroup
+    local previousRace = UnitRace
+    local previousEntries = GetNumQuestLogEntries
+    local previousTitle = GetQuestLogTitle
+    local rows = {
+        [94879] = {
+            name = "Scraps of Knowledge",
+            level = 40,
+            requiredLevel = 36,
+            zone = 16591,
+            races = 77,
+            startedBy = { { 257591 } },
+            finishedBy = { { 257591 } },
+        },
+        [94890] = {
+            name = "Bring Me His Head",
+            level = 46,
+            requiredLevel = 38,
+            zone = 16591,
+            races = 77,
+            startedBy = { { 258023 } },
+            finishedBy = { { 258023 } },
+        },
+        [94982] = {
+            name = "Eye of Mugg",
+            level = 45,
+            requiredLevel = 40,
+            zone = 16842,
+            races = 77,
+            preQuestSingle = { 94890 },
+            startedBy = { { 257558 } },
+            finishedBy = { { 257558 } },
+        },
+        [93786] = {
+            name = "A Message in Blood",
+            level = 36,
+            requiredLevel = 35,
+            zone = 16591,
+            races = 178,
+            startedBy = { { 256418 } },
+            finishedBy = { { 256418 } },
+        },
+        [94768] = {
+            name = "Bring Me His Head",
+            level = 46,
+            requiredLevel = 38,
+            zone = 16591,
+            races = 178,
+            startedBy = { { 258570 } },
+            finishedBy = { { 258570 } },
+        },
+        [94968] = {
+            name = "Eye of Mugg",
+            level = 45,
+            requiredLevel = 40,
+            zone = 16842,
+            races = 178,
+            preQuestSingle = { 95278 },
+            startedBy = { { 256418 } },
+            finishedBy = { { 256418 } },
+        },
+    }
+    local npcs = {
+        [257591] = { 0.668, 0.811 },
+        [258023] = { 0.307, 0.491 },
+        [257558] = { 0.667, 0.810 },
+        [256418] = { 0.594, 0.456 },
+        [258570] = { 0.335, 0.379 },
+    }
+    local function field(id, key)
+        local row = rows[id]
+        return row and row[key]
+    end
+    ns.LibQuestieDB = {
+        Support = {
+            Get = function(name)
+                if name ~= "ZoneDB" then
+                    return nil
+                end
+                return {
+                    private = {
+                        areaIdToUiMapId = "return { [16591] = 2548, [16842] = 2548, [17780] = 2548 }",
+                        areaIdToUiMapIdOverride = "return {}",
+                        subZoneToParentZone = "return { [16842] = 16591, [17780] = 16591 }",
+                        subZoneToParentZoneOverride = "return {}",
+                    },
+                }
+            end,
+        },
+        Quest = {
+            GetAllIds = function()
+                return { 94879, 94890, 94982, 93786, 94768, 94968 }
+            end,
+            name = function(id) return field(id, "name") end,
+            questLevel = function(id) return field(id, "level") end,
+            requiredLevel = function(id) return field(id, "requiredLevel") end,
+            zoneOrSort = function(id) return field(id, "zone") or 0 end,
+            requiredRaces = function(id) return field(id, "races") end,
+            preQuestSingle = function(id) return field(id, "preQuestSingle") end,
+            startedBy = function(id) return field(id, "startedBy") end,
+            finishedBy = function(id) return field(id, "finishedBy") end,
+        },
+        Npc = {
+            name = function()
+                return "Someone"
+            end,
+            spawns = function(id)
+                local spot = npcs[id]
+                if not spot then
+                    return nil
+                end
+                return { [16591] = { { spot[1] * 100, spot[2] * 100 } } }
+            end,
+        },
+    }
+    QuestieLoader = {
+        ImportModule = function(_, name)
+            if name ~= "ZoneDB" then
+                return nil
+            end
+            return {
+                IsDungeonZone = function(areaId)
+                    return areaId == 16842 or areaId == 17780
+                end,
+                GetUiMapIdByAreaId = function(_, id)
+                    if id == 16591 or id == 16842 or id == 17780 then
+                        return 2548
+                    end
+                end,
+            }
+        end,
+    }
+    Questie = nil
+    JustLevelData.uiMapMemo = nil
+    JustLevelData.spawnPlaceMemo = nil
+    JustLevelData.spawnLocalMemo = nil
+    local done = {}
+    C_QuestLog = {
+        GetNumQuestLogEntries = function()
+            return 0
+        end,
+        IsQuestFlaggedCompleted = function(id)
+            return done[id] and true or false
+        end,
+    }
+    local function build(level, faction)
+        UnitLevel = function()
+            return level
+        end
+        UnitFactionGroup = function()
+            return faction or "Alliance"
+        end
+        UnitRace = function()
+            if faction == "Horde" then
+                return "Orc", "Orc"
+            end
+            return "Human", "Human"
+        end
+        JustLevelGuides.ForgetQuestCache()
+        JustLevelData.Invalidate()
+        local steps
+        for _ = 1, 8 do
+            local built, meta = JustLevelData.Build({
+                guide = "kroldok",
+                levelsBelow = 4,
+                levelsAbove = 2,
+            })
+            steps = built
+            if not (meta and meta.routing) then
+                break
+            end
+        end
+        return steps or {}
+    end
+    local alliance = build(42, "Alliance")
+    check("krol'dok offers Scraps of Knowledge before the dungeon quests unlock",
+        findStep(alliance, 94879, "pickup") ~= nil)
+    check("krol'dok holds Eye of Mugg until Bring Me His Head",
+        findStep(alliance, 94982) == nil)
+    local sawEnter = false
+    for i = 1, #alliance do
+        if alliance[i].kind == "enter" then
+            sawEnter = true
+        end
+    end
+    check("krol'dok still lists the entrance while the alliance chain is open", sawEnter)
+    done[94890] = true
+    local unlocked = build(42, "Alliance")
+    check("krol'dok offers Eye of Mugg once Bring Me His Head is turned in",
+        findStep(unlocked, 94982, "pickup") ~= nil)
+    done[94890] = nil
+    local horde = build(42, "Horde")
+    check("krol'dok offers A Message in Blood on the horde chain",
+        findStep(horde, 93786, "pickup") ~= nil)
+    check("krol'dok holds the horde Eye of Mugg until It Is Time, Brother",
+        findStep(horde, 94968) == nil)
+    done[95278] = true
+    local hordeOpen = build(42, "Horde")
+    check("krol'dok offers the horde Eye of Mugg once It Is Time, Brother is turned in",
+        findStep(hordeOpen, 94968, "pickup") ~= nil)
+    ns.LibQuestieDB = previousLib
+    Questie = previousQuestie
+    QuestieLoader = previousLoader
+    C_QuestLog = previousLog
+    UnitLevel = previousLevel
+    UnitFactionGroup = previousFaction
+    UnitRace = previousRace
+    GetNumQuestLogEntries = previousEntries
+    GetQuestLogTitle = previousTitle
+    JustLevelGuides.ForgetQuestCache()
+    JustLevelData.uiMapMemo = nil
+    JustLevelData.spawnPlaceMemo = nil
+    JustLevelData.spawnLocalMemo = nil
+    JustLevelData.Invalidate()
+end
+checkKroldokChain()
+
 function checkScarletCathedralKill()
     local previousLib = ns.LibQuestieDB
     local previousLog = C_QuestLog

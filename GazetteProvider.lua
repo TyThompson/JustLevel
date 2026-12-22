@@ -170,11 +170,19 @@ local releases = {
                 ["text"] = "Angor Fortress shows about 38 for the Shadowforge dwarves there. Other bands use the Forever mob levels at that practice spot.",
                 ["type"] = "changed",
             },
+            {
+                ["text"] = "The Krol'dok Stronghold guide walks the Riverglades chain that unlocks the dungeon quests, then lists those dungeon pickups for this faction.",
+                ["type"] = "fixed",
+            },
+            {
+                ["text"] = "Alliance starts at Farholde Keep. Horde starts at Krom'rosh in Rog'mar. The guide no longer stops at the entrance while those quests are still locked.",
+                ["type"] = "fixed",
+            },
         },
-        ["date"] = "2026-12-21",
-        ["headline"] = "Lockpicking markers, skill banners, and closer guide steps",
-        ["id"] = 1001120,
-        ["version"] = "1.1.120",
+        ["date"] = "2026-12-22",
+        ["headline"] = "Lockpicking markers, skill banners, and Krol'dok dungeon quests",
+        ["id"] = 1001121,
+        ["version"] = "1.1.121",
     },
     {
         ["changes"] = {
