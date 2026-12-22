@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [1.1.122] - 2026-12-22
+
+headline: Krol'dok lists Curios of Curiosity and Key Ingredients
+
+### Fixed
+
+- The Krol'dok Stronghold guide lists Saving Sunnyglade with the Curios of Curiosity chain, and shows Curios of Curiosity once that chain is done. Key Ingredients stays on the guide after Krol'dok Moulding.
+
 ## [1.1.121] - 2026-12-22
 
 headline: Krol'dok Stronghold lists its dungeon quests

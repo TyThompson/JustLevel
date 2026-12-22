@@ -180,6 +180,13 @@ check("turning in the red crystal unlocks as water cascades",
 
 local apple = JustLevelFilter.WithExtraPrequests(91738, { requiredLevel = 7 })
 check("an apple treat records the applejack still", apple.preSingle and apple.preSingle[1] == 91736)
+local curios = JustLevelFilter.WithExtraPrequests(94998, { preSingle = { 94997 } })
+check("curios of curiosity also requires saving sunnyglade",
+    curios.preGroup and curios.preGroup[1] == 94877 and curios.preSingle and curios.preSingle[1] == 94997)
+check("curios stays locked until saving sunnyglade and lingering essence",
+    not accept(curios, { done = function(id) return id == 94997 end })
+    and not accept(curios, { done = function(id) return id == 94877 end })
+    and accept(curios, { done = function(id) return id == 94877 or id == 94997 end }))
 check("an apple treat stays locked until the still is flagged complete",
     not accept(apple, { done = function() return false end }))
 check("a finished applejack still unlocks an apple treat",

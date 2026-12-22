@@ -178,11 +178,19 @@ local releases = {
                 ["text"] = "Alliance starts at Farholde Keep. Horde starts at Krom'rosh in Rog'mar. The guide no longer stops at the entrance while those quests are still locked.",
                 ["type"] = "fixed",
             },
+            {
+                ["text"] = "Alliance Krol'dok lists Saving Sunnyglade with The Western Front, No Soldier Left Behind, Carving a Path, Bring Me His Head, Twilight Mementos, and Lingering Essence. Curios of Curiosity shows once that chain is done.",
+                ["type"] = "fixed",
+            },
+            {
+                ["text"] = "Key Ingredients stays on the Krol'dok guide after Krol'dok Moulding, including when it is already in the quest log.",
+                ["type"] = "fixed",
+            },
         },
         ["date"] = "2026-12-22",
         ["headline"] = "Lockpicking markers, skill banners, and Krol'dok dungeon quests",
-        ["id"] = 1001121,
-        ["version"] = "1.1.121",
+        ["id"] = 1001122,
+        ["version"] = "1.1.122",
     },
     {
         ["changes"] = {
