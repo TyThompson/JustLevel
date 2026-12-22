@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [1.1.121] - 2026-12-22
+
+headline: Krol'dok Stronghold lists its dungeon quests
+
+### Fixed
+
+- The Krol'dok Stronghold guide lists the Riverglades chain that unlocks the dungeon quests, then the dungeon pickups for that faction. It no longer stops at the entrance when those quests are still locked.
+
 ## [1.1.120] - 2026-12-21
 
 headline: Lockpicking guide levels follow area mobs

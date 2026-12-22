@@ -263,9 +263,20 @@ check("forever dungeon zones match the game files", (function()
     local hold = JustLevelGuides.DungeonById("blackmaw")
     local terrace = JustLevelGuides.DungeonById("shapers-terrace")
     return ruins.areaSet[153] and ruins.areaSet[16612] and not ruins.areaSet[16611]
-        and krol.areaSet[17780] and not krol.areaSet[16842]
+        and krol.areaSet[17780] and krol.areaSet[16842]
         and hold.areaSet[1216] and hold.areaSet[17311] and not hold.areaSet[16554]
         and terrace.areaSet[16985] and terrace.areaSet[16619] and not terrace.areaSet[16667]
+end)())
+check("krol'dok lists the chains that unlock the dungeon quests", (function()
+    local krol = JustLevelGuides.DungeonById("kroldok")
+    return krol.outside[94879] and krol.outside[94881] and krol.outside[94907]
+        and krol.outside[94890] and not krol.outside[94877]
+        and not krol.outside[94982] and not krol.outside[94983] and not krol.outside[94984]
+        and not krol.outside[94980] and not krol.outside[96771]
+        and krol.outside[93786] and krol.outside[94744] and krol.outside[94768]
+        and krol.outside[95278] and not krol.outside[94968] and not krol.outside[94975]
+        and not krol.outside[94972] and not krol.outside[94973]
+        and not krol.outside[95432]
 end)())
 check("onyxia attunement stays off the dungeon chains",
     not JustLevelGuides.DungeonById("brd").outside[4182]
