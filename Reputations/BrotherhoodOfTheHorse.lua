@@ -270,7 +270,13 @@ publish({
         }, { after = { 94983 } }),
         quest(94998, "Curios of Curiosity", 42, ASHE, pin(R, 0.662, 0.834, "Melanie Sable", 259287), {
             step("talk", R, 0.662, 0.834, "Melanie Sable", "Bring the satchel to Melanie Sable.", 259287),
-        }, { after = { 94997 } }),
+        }, { after = { 94997, 94877 } }),
+        quest(94980, "Krol'dok Moulding", 41, KROL, pin(R, 0.645, 0.820, "Alphonse Dumas", 259250), {
+            step("talk", R, 0.645, 0.820, "Alphonse Dumas", "Take the moulding to Alphonse Dumas in Farholde Keep.", 259250),
+        }),
+        quest(94981, "Key Ingredients", 41, pin(R, 0.645, 0.820, "Alphonse Dumas", 259250), pin(R, 0.645, 0.820, "Alphonse Dumas", 259250), {
+            step("item", R, 0.645, 0.820, "Alphonse Dumas", "Bring 4 Thick Leather and 12 Iron Bars to Alphonse Dumas."),
+        }, { after = { 94980 } }),
         quest(94984, "Tome of Twilight", 44, ASHE, ASHE, {
             step("kill", KROL.map, KROL.x, KROL.y, "Nar'gurk", "Kill Nar'gurk inside Krol'dok and recover the tome.", 258964),
         }, { after = { 94907 } }),

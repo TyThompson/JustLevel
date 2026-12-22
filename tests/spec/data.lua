@@ -1939,6 +1939,15 @@ function checkKroldokChain()
     local previousEntries = GetNumQuestLogEntries
     local previousTitle = GetQuestLogTitle
     local rows = {
+        [94877] = {
+            name = "Saving Sunnyglade",
+            level = 40,
+            requiredLevel = 36,
+            zone = 16591,
+            races = 77,
+            startedBy = { { 257558 } },
+            finishedBy = { { 257558 } },
+        },
         [94879] = {
             name = "Scraps of Knowledge",
             level = 40,
@@ -1948,12 +1957,43 @@ function checkKroldokChain()
             startedBy = { { 257591 } },
             finishedBy = { { 257591 } },
         },
+        [94886] = {
+            name = "The Western Front",
+            level = 44,
+            requiredLevel = 38,
+            zone = 16591,
+            races = 77,
+            preQuestSingle = { 94879 },
+            startedBy = { { 257558 } },
+            finishedBy = { { 258023 } },
+        },
+        [94888] = {
+            name = "No Soldier Left Behind",
+            level = 44,
+            requiredLevel = 38,
+            zone = 16591,
+            races = 77,
+            preQuestSingle = { 94886 },
+            startedBy = { { 258023 } },
+            finishedBy = { { 258023 } },
+        },
+        [94889] = {
+            name = "Carving a Path",
+            level = 44,
+            requiredLevel = 38,
+            zone = 16591,
+            races = 77,
+            preQuestSingle = { 94886 },
+            startedBy = { { 258023 } },
+            finishedBy = { { 258023 } },
+        },
         [94890] = {
             name = "Bring Me His Head",
             level = 46,
             requiredLevel = 38,
             zone = 16591,
             races = 77,
+            preQuestGroup = { 94888, 94889 },
             startedBy = { { 258023 } },
             finishedBy = { { 258023 } },
         },
@@ -1966,6 +2006,55 @@ function checkKroldokChain()
             preQuestSingle = { 94890 },
             startedBy = { { 257558 } },
             finishedBy = { { 257558 } },
+        },
+        [94983] = {
+            name = "Twilight Mementos",
+            level = 42,
+            requiredLevel = 38,
+            zone = 16842,
+            races = 77,
+            preQuestSingle = { 94890 },
+            startedBy = { { 258023 } },
+            finishedBy = { { 258023 } },
+        },
+        [94997] = {
+            name = "Lingering Essence",
+            level = 42,
+            requiredLevel = 38,
+            zone = 16842,
+            races = 77,
+            preQuestSingle = { 94983 },
+            startedBy = { { 258023 } },
+            finishedBy = { { 257591 } },
+        },
+        [94998] = {
+            name = "Curios of Curiosity",
+            level = 42,
+            requiredLevel = 38,
+            zone = 16842,
+            races = 77,
+            preQuestSingle = { 94997 },
+            startedBy = { { 257591 } },
+            finishedBy = { { 259287 } },
+        },
+        [94980] = {
+            name = "Krol'dok Moulding",
+            level = 41,
+            requiredLevel = 38,
+            zone = 16842,
+            races = 77,
+            startedBy = { nil, nil, { 267138 } },
+            finishedBy = { { 259250 } },
+        },
+        [94981] = {
+            name = "Key Ingredients",
+            level = 41,
+            requiredLevel = 38,
+            zone = 16842,
+            races = 77,
+            preQuestSingle = { 94980 },
+            startedBy = { { 259250 } },
+            finishedBy = { { 259250 } },
         },
         [93786] = {
             name = "A Message in Blood",
@@ -2002,6 +2091,8 @@ function checkKroldokChain()
         [257558] = { 0.667, 0.810 },
         [256418] = { 0.594, 0.456 },
         [258570] = { 0.335, 0.379 },
+        [259287] = { 0.662, 0.834 },
+        [259250] = { 0.645, 0.820 },
     }
     local function field(id, key)
         local row = rows[id]
@@ -2025,7 +2116,10 @@ function checkKroldokChain()
         },
         Quest = {
             GetAllIds = function()
-                return { 94879, 94890, 94982, 93786, 94768, 94968 }
+                return {
+                    94877, 94879, 94886, 94888, 94889, 94890, 94982, 94983,
+                    94997, 94998, 94980, 94981, 93786, 94768, 94968,
+                }
             end,
             name = function(id) return field(id, "name") end,
             questLevel = function(id) return field(id, "level") end,
@@ -2033,6 +2127,7 @@ function checkKroldokChain()
             zoneOrSort = function(id) return field(id, "zone") or 0 end,
             requiredRaces = function(id) return field(id, "races") end,
             preQuestSingle = function(id) return field(id, "preQuestSingle") end,
+            preQuestGroup = function(id) return field(id, "preQuestGroup") end,
             startedBy = function(id) return field(id, "startedBy") end,
             finishedBy = function(id) return field(id, "finishedBy") end,
         },
@@ -2071,9 +2166,28 @@ function checkKroldokChain()
     JustLevelData.spawnPlaceMemo = nil
     JustLevelData.spawnLocalMemo = nil
     local done = {}
+    local logged = {}
     C_QuestLog = {
         GetNumQuestLogEntries = function()
-            return 0
+            local n = 0
+            for _ in pairs(logged) do
+                n = n + 1
+            end
+            return n
+        end,
+        GetInfo = function(index)
+            local seen = 0
+            for questId in pairs(logged) do
+                seen = seen + 1
+                if seen == index then
+                    return {
+                        questID = questId,
+                        title = field(questId, "name"),
+                        level = field(questId, "level"),
+                        isHeader = false,
+                    }
+                end
+            end
         end,
         IsQuestFlaggedCompleted = function(id)
             return done[id] and true or false
@@ -2109,10 +2223,14 @@ function checkKroldokChain()
         return steps or {}
     end
     local alliance = build(42, "Alliance")
+    check("krol'dok offers Saving Sunnyglade on the alliance chain",
+        findStep(alliance, 94877, "pickup") ~= nil)
     check("krol'dok offers Scraps of Knowledge before the dungeon quests unlock",
         findStep(alliance, 94879, "pickup") ~= nil)
     check("krol'dok holds Eye of Mugg until Bring Me His Head",
         findStep(alliance, 94982) == nil)
+    check("krol'dok holds Curios of Curiosity until its chain is done",
+        findStep(alliance, 94998) == nil)
     local sawEnter = false
     for i = 1, #alliance do
         if alliance[i].kind == "enter" then
@@ -2124,7 +2242,43 @@ function checkKroldokChain()
     local unlocked = build(42, "Alliance")
     check("krol'dok offers Eye of Mugg once Bring Me His Head is turned in",
         findStep(unlocked, 94982, "pickup") ~= nil)
+    check("krol'dok offers Twilight Mementos once Bring Me His Head is turned in",
+        findStep(unlocked, 94983, "pickup") ~= nil)
+    check("krol'dok still holds Curios of Curiosity before Lingering Essence",
+        findStep(unlocked, 94998) == nil)
+    done[94877] = true
+    done[94879] = true
+    done[94886] = true
+    done[94888] = true
+    done[94889] = true
+    done[94983] = true
+    done[94997] = true
+    local curiosReady = build(42, "Alliance")
+    check("krol'dok offers Curios of Curiosity once Saving Sunnyglade and Lingering Essence are done",
+        findStep(curiosReady, 94998, "pickup") ~= nil)
+    done[94877] = nil
+    local curiosBlocked = build(42, "Alliance")
+    check("krol'dok holds Curios of Curiosity while Saving Sunnyglade is unfinished",
+        findStep(curiosBlocked, 94998) == nil)
+    done[94877] = true
+    done[94980] = true
+    local keys = build(42, "Alliance")
+    check("krol'dok offers Key Ingredients after Krol'dok Moulding",
+        findStep(keys, 94981, "pickup") ~= nil)
+    logged[94981] = true
+    local keysLogged = build(42, "Alliance")
+    check("krol'dok keeps Key Ingredients when it is already in the log",
+        findStep(keysLogged, 94981) ~= nil)
+    logged[94981] = nil
+    done[94877] = nil
+    done[94879] = nil
+    done[94886] = nil
+    done[94888] = nil
+    done[94889] = nil
     done[94890] = nil
+    done[94983] = nil
+    done[94997] = nil
+    done[94980] = nil
     local horde = build(42, "Horde")
     check("krol'dok offers A Message in Blood on the horde chain",
         findStep(horde, 93786, "pickup") ~= nil)

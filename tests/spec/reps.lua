@@ -153,6 +153,27 @@ check("brotherhood lists pickups, then objectives, then turn-ins",
     orderOk and horsePickup and horseWork and horseTurnin)
 check("brotherhood holds Krol'dok until Bring Me His Head",
     findStep(horse, 94982, "pickup") == nil)
+check("brotherhood holds Curios of Curiosity until Lingering Essence and Saving Sunnyglade",
+    findStep(horse, 94998, "pickup") == nil)
+local horseCuriosDone = {
+    [94877] = true,
+    [94983] = true,
+    [94997] = true,
+}
+local horseCurios = JustLevelGuides.ClassChain("brotherhood-of-the-horse", alliancePlayer, horseCuriosDone, {}, {})
+check("brotherhood offers Curios of Curiosity after Saving Sunnyglade and Lingering Essence",
+    findStep(horseCurios, 94998, "pickup") ~= nil or findStep(horseCurios, 94998, "talk") ~= nil)
+local horseNoSunny = {
+    [94983] = true,
+    [94997] = true,
+}
+local horseBlocked = JustLevelGuides.ClassChain("brotherhood-of-the-horse", alliancePlayer, horseNoSunny, {}, {})
+check("brotherhood holds Curios of Curiosity while Saving Sunnyglade is unfinished",
+    findStep(horseBlocked, 94998) == nil)
+local horseKeysDone = { [94980] = true }
+local horseKeys = JustLevelGuides.ClassChain("brotherhood-of-the-horse", alliancePlayer, horseKeysDone, {}, {})
+check("brotherhood offers Key Ingredients after Krol'dok Moulding",
+    findStep(horseKeys, 94981, "pickup") ~= nil or findStep(horseKeys, 94981, "item") ~= nil)
 
 local shen = JustLevelGuides.ClassChain("shendralar", alliancePlayer, {}, {}, {})
 check("shendralar starts with Elven Legends",

@@ -1320,35 +1320,62 @@ end
 
 -- Prerequisites the game enforces and QuestieDB does not list.
 -- An Apple Treat is accepted only after Applejack Still is flagged complete.
+-- Curios of Curiosity also waits on Saving Sunnyglade. QuestieDB lists only
+-- Lingering Essence.
 local EXTRA_PREQUESTS = {
     [91738] = { 91736 },
+    [94998] = { group = { 94877 } },
 }
 
-function JustLevelFilter.WithExtraPrequests(questId, facts)
-    local extra = EXTRA_PREQUESTS[tonumber(questId) or 0]
-    if type(facts) ~= "table" or not extra then
-        return facts
-    end
-    local single = {}
-    local seen = {}
+local function mergeIds(existing, additions)
+    local list, seen = {}, {}
     local function add(id)
         id = tonumber(id) or 0
         if id > 0 and not seen[id] then
             seen[id] = true
-            single[#single + 1] = id
+            list[#list + 1] = id
         end
     end
-    local existing = facts.preSingle
     if type(existing) == "table" then
         for i = 1, #existing do
             add(existing[i])
         end
     end
-    local before = #single
-    for i = 1, #extra do
-        add(extra[i])
+    if type(additions) == "table" then
+        for i = 1, #additions do
+            add(additions[i])
+        end
     end
-    if #single == before then
+    return list
+end
+
+local function sameIds(left, right)
+    left = type(left) == "table" and left or {}
+    right = type(right) == "table" and right or {}
+    if #left ~= #right then
+        return false
+    end
+    for i = 1, #left do
+        if left[i] ~= right[i] then
+            return false
+        end
+    end
+    return true
+end
+
+function JustLevelFilter.WithExtraPrequests(questId, facts)
+    local extra = EXTRA_PREQUESTS[tonumber(questId) or 0]
+    if type(facts) ~= "table" or type(extra) ~= "table" then
+        return facts
+    end
+    local extraSingle = extra
+    local extraGroup = extra.group
+    if extra.group then
+        extraSingle = extra.single
+    end
+    local single = mergeIds(facts.preSingle, extraSingle)
+    local group = mergeIds(facts.preGroup, extraGroup)
+    if sameIds(single, facts.preSingle) and sameIds(group, facts.preGroup) then
         return facts
     end
     local copy = {}
@@ -1356,6 +1383,7 @@ function JustLevelFilter.WithExtraPrequests(questId, facts)
         copy[key] = value
     end
     copy.preSingle = single
+    copy.preGroup = group
     return copy
 end
 
