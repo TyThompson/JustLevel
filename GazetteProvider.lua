@@ -11,206 +11,70 @@ local releases = {
     {
         ["changes"] = {
             {
-                ["text"] = "Rogues have a Lockpicking guide, listed with the Rogue class guides. No Forever quest teaches Pick Lock.",
+                ["text"] = "Rogues have a Lockpicking guide with the Rogue class guides. It starts at the trainer, then the faction lockpicking quest, then practice locks through 300.",
                 ["type"] = "added",
             },
             {
-                ["text"] = "The guide starts at the class trainer, then walks the level 16 lockpicking class quest for that faction. After that it walks the practice locks for each skill band through 300.",
+                ["text"] = "Profession and Lockpicking guides show a skill banner. The Lockpicking fill is energy yellow and fades toward the bottom.",
                 ["type"] = "added",
             },
             {
-                ["text"] = "The guide reads this rogue's Lockpicking skill. The trainer step leaves once Pick Lock is learned.",
+                ["text"] = "While the Lockpicking guide is open, lockboxes show as outlined circles on the minimap and world map. World map icons are about 30% smaller, and hovering a pin shows the chest name.",
                 ["type"] = "added",
             },
             {
-                ["text"] = "Starter lockboxes run until 80-100, then the Waterlogged Footlockers on Zoram Strand through 150. A rogue already on the strand stays there instead of traveling to the starter locks.",
-                ["type"] = "added",
-            },
-            {
-                ["text"] = "The Zoram Strand step names Waterlogged Footlockers on the strand and says to stay until 150. It also says shore chests open at 70–80, deeper ones at 110, and mobs here average 18–22.",
-                ["type"] = "added",
-            },
-            {
-                ["text"] = "While the Lockpicking guide is open, lockboxes show as outlined circles on the minimap and the world map. That includes a parent map such as the continent.",
-                ["type"] = "added",
-            },
-            {
-                ["text"] = "World map lockbox icons are about 30% smaller than before. Minimap lockbox icons stay the same size.",
+                ["text"] = "Marker colors follow current Lockpicking skill and that chest's lock. A shore Waterlogged Footlocker opens at 70 and turns grey at 150.",
                 ["type"] = "changed",
             },
             {
-                ["text"] = "Colors follow this rogue's current Lockpicking skill, not the skill cap. Red means the lock is too high.",
-                ["type"] = "added",
-            },
-            {
-                ["text"] = "A shore Waterlogged Footlocker is orange from 70 to 94, yellow from 95 to 119, and green from 120 to 149. It turns grey at 150.",
+                ["text"] = "Deeper chests and Wetlands, Hillsbrad, and Stonetalon Battered Footlockers open at 110.",
                 ["type"] = "changed",
             },
             {
-                ["text"] = "Other lockboxes use those same band widths unless that chest has its own published bands.",
-                ["type"] = "changed",
-            },
-            {
-                ["text"] = "A shore Waterlogged Footlocker opens at 70, and the deeper chest opens at 110. Battered Footlockers in the Wetlands, Hillsbrad Foothills, and Stonetalon Mountains open at 110.",
+                ["text"] = "Ten extra Zoram shore Waterlogged Footlockers are built in. After loot, markers hide and return shortly before respawn.",
                 ["type"] = "added",
             },
             {
-                ["text"] = "Each marker uses that chest's lock and this rogue's current skill. A tooltip that says Lockpicking 1 does not recolor a chest whose lock is higher.",
+                ["text"] = "Practice chests use a 10 second respawn. Footlockers use 8 minutes as a try.",
                 ["type"] = "added",
             },
             {
-                ["text"] = "Pins come from QuestieDB and stay on the ground as the rogue walks. Closing the guide clears the markers.",
+                ["text"] = "A lockbox found away from a known pin is saved on that character, and chat says when a new node is added. Practice-band titles suggest a character level from nearby mobs.",
                 ["type"] = "added",
             },
             {
-                ["text"] = "Ten more shore Waterlogged Footlockers on Zoram Strand are built in. Every rogue sees them while the Lockpicking guide is open.",
-                ["type"] = "added",
-            },
-            {
-                ["text"] = "After this rogue loots a lockbox, that marker hides on the minimap and the world map. The hide still happens when the pin is more than 12 yards from the chest and the chest was not hovered.",
-                ["type"] = "added",
-            },
-            {
-                ["text"] = "A Waterlogged Footlocker pays a little copper, and that copper or the loot window closing counts as the chest being emptied. Copper from something else does not hide a marker.",
-                ["type"] = "added",
-            },
-            {
-                ["text"] = "Practice Lockbox and Buccaneer's Strongbox use a 10 second respawn. The Waterlogged, Battered, and Dented Footlockers use 8 minutes as a try.",
-                ["type"] = "added",
-            },
-            {
-                ["text"] = "The marker returns 2 seconds before a 10 second chest. It returns 15 seconds before an 8 minute chest.",
-                ["type"] = "added",
-            },
-            {
-                ["text"] = "A lockbox this rogue finds away from a known pin is saved on that character and drawn with the same markers. The save and draw still work when the tooltip name cannot be read, and when the chest id and lock cannot be read.",
-                ["type"] = "added",
-            },
-            {
-                ["text"] = "A secret tooltip name is left unread, so the Lockpicking guide can finish drawing.",
-                ["type"] = "added",
-            },
-            {
-                ["text"] = "Every profession guide and the Lockpicking guide show a banner at the top with the current skill and max, such as 96 / 150. A skill that is not learned says Not learned.",
-                ["type"] = "added",
-            },
-            {
-                ["text"] = "The banner uses the crafting page rank bar. The fill grows with current skill and stays empty after the marker.",
-                ["type"] = "added",
-            },
-            {
-                ["text"] = "The Lockpicking bar uses the same yellow as the rogue energy bar. Profession bars keep the crafting fill texture.",
-                ["type"] = "added",
-            },
-            {
-                ["text"] = "The Lockpicking fill is solid at the top and fades to transparent at the bottom.",
-                ["type"] = "changed",
-            },
-            {
-                ["text"] = "A dungeon guide lists outdoor steps you can do now by travel distance. A nearby dungeon quest is taken before a farther lead-in turn-in, so the Uldaman card collects Solution to Doom while you are beside the chest instead of sending you to hand in Murdaloc first.",
+                ["text"] = "Dungeon and reputation guides list the steps you can do now by travel distance. The Uldaman guide keeps Badlands Reagent Run on the chain.",
                 ["type"] = "fixed",
             },
             {
-                ["text"] = "A held quest item is still used first, and the entrance still follows the outdoor steps. The Uldaman guide picks up Badlands Reagent Run while that quest is still open, including after it has fallen out of the level window.",
+                ["text"] = "The Krol'dok Stronghold guide walks the unlock chain, then lists that faction's dungeon quests. Alliance also lists Curios of Curiosity after its lead-in, and Key Ingredients stays after Krol'dok Moulding.",
                 ["type"] = "fixed",
             },
             {
-                ["text"] = "Uldaman Reagent Run waits until Badlands Reagent Run is turned in, unless it is already in the log.",
+                ["text"] = "Skipping a quest on the other guides uses the same Skipped quests list as Leveling. Click the row to unskip.",
                 ["type"] = "fixed",
             },
             {
-                ["text"] = "Reputation guides list the steps you can do now by travel distance. A ready turn-in beside you comes before a farther pickup, and a nearby pickup comes before a farther one.",
+                ["text"] = "Navigate works on a quest that is not in the log, and on Krol'dok Moulding it walks to the dungeon entrance. Right-clicking another Quest Pane quest switches the context menu.",
                 ["type"] = "fixed",
             },
             {
-                ["text"] = "A step that still waits on an earlier one follows. The Argent Dawn Commission stays first.",
+                ["text"] = "Flight-master and item tooltips stay up while the cursor stays there.",
                 ["type"] = "fixed",
             },
             {
-                ["text"] = "Skipping a quest on a dungeon, class, profession, Lockpicking, key, attunement, reputation, or Extra guide puts that quest in the same Skipped quests list at the bottom of the pane as Leveling. Click the row to unskip.",
+                ["text"] = "Grab accepts a pickup the open dungeon guide lists, including Scraps of Knowledge outside the leveling window. Avoid filters still skip auto-accept, and Accept stays available.",
                 ["type"] = "fixed",
             },
             {
-                ["text"] = "Leveling still lists only the skips from the zone you are in.",
-                ["type"] = "fixed",
-            },
-            {
-                ["text"] = "The Lockpicking guide lists the next steps and the zone banners, the same way the other guides do.",
-                ["type"] = "fixed",
-            },
-            {
-                ["text"] = "When this rogue finds and saves a new lockpicking node, chat says that a new lockpicking node was added. Updating or re-seeing a saved node does not print that line.",
-                ["type"] = "added",
-            },
-            {
-                ["text"] = "The Lockpicking skill bar and the Lockpicking guide refresh when Lockpicking goes up, including at 150.",
-                ["type"] = "fixed",
-            },
-            {
-                ["text"] = "A shore Waterlogged Footlocker marker turns grey at Lockpicking 150. Other lockboxes turn grey once skill reaches that chest's grey skill.",
-                ["type"] = "fixed",
-            },
-            {
-                ["text"] = "Lockbox markers stay on the map while the Lockpicking guide is open, including after the guide moves past the lockpicking steps.",
-                ["type"] = "fixed",
-            },
-            {
-                ["text"] = "Hovering a lockbox pin on the world map shows that chest's name. If the name cannot be read, the pin shows Lockbox.",
-                ["type"] = "added",
-            },
-            {
-                ["text"] = "Hovering a flight-master location or an item keeps that tooltip up while the cursor stays there.",
-                ["type"] = "fixed",
-            },
-            {
-                ["text"] = "Lockpicking practice-band titles show a suggested character level from the mobs around those boxes, not the skill-cap level for that band.",
-                ["type"] = "changed",
-            },
-            {
-                ["text"] = "Angor Fortress shows about 38 for the Shadowforge dwarves there. Other bands use the Forever mob levels at that practice spot.",
-                ["type"] = "changed",
-            },
-            {
-                ["text"] = "The Krol'dok Stronghold guide walks the Riverglades chain that unlocks the dungeon quests, then lists those dungeon pickups for this faction.",
-                ["type"] = "fixed",
-            },
-            {
-                ["text"] = "Alliance starts at Farholde Keep. Horde starts at Krom'rosh in Rog'mar. The guide no longer stops at the entrance while those quests are still locked.",
-                ["type"] = "fixed",
-            },
-            {
-                ["text"] = "Alliance Krol'dok lists Saving Sunnyglade with The Western Front, No Soldier Left Behind, Carving a Path, Bring Me His Head, Twilight Mementos, and Lingering Essence. Curios of Curiosity shows once that chain is done.",
-                ["type"] = "fixed",
-            },
-            {
-                ["text"] = "Key Ingredients stays on the Krol'dok guide after Krol'dok Moulding, including when it is already in the quest log.",
-                ["type"] = "fixed",
-            },
-            {
-                ["text"] = "Right-clicking a different quest on the Quest Pane switches the context menu to that quest. A left-click away first is no longer needed.",
-                ["type"] = "fixed",
-            },
-            {
-                ["text"] = "Navigate works on a quest that is not in the quest log. The arrow walks to that quest's pickup location.",
-                ["type"] = "fixed",
-            },
-            {
-                ["text"] = "Navigate on Krol'dok Moulding walks to the Krol'dok Stronghold entrance. The quest starts from a drop inside, and that drop has no map pin.",
-                ["type"] = "fixed",
-            },
-            {
-                ["text"] = "Grab accepts a dungeon guide pickup when you talk to the giver, including Scraps of Knowledge on the Krol'dok guide. That accept still happens when the instance is unchecked, and when the lead-in sits outside the leveling window.",
-                ["type"] = "fixed",
-            },
-            {
-                ["text"] = "Avoid filters still skip that auto-accept, and Accept stays available. Leveling still uses the level window and waits until that instance is checked.",
+                ["text"] = "Leveling still uses the level window and waits until that instance is checked.",
                 ["type"] = "fixed",
             },
         },
         ["date"] = "2026-12-22",
-        ["headline"] = "Lockpicking markers, Krol'dok quests, Navigate, and dungeon Grab",
-        ["id"] = 1001127,
-        ["version"] = "1.1.127",
+        ["headline"] = "Lockpicking, Krol'dok quests, Navigate, and dungeon Grab",
+        ["id"] = 2000000,
+        ["version"] = "2.0.0",
     },
     {
         ["changes"] = {
