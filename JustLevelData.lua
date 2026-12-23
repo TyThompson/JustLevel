@@ -3872,10 +3872,13 @@ end
 -- 14 or 12. Centaur Bracers stays blocked because QuestieDB itself is 14.
 -- Gossip-alone allow when DB is empty still fails closed (nil defer).
 -- Attune still skips the instance checkbox. Checked dungeon pickups may sit
--- outside the window on the route, but auto-grab always applies the level
--- filter so those wait for a manual Accept. Unchecked dungeon stays blocked
--- on the leveling route. Opening that dungeon guide is the opt-in: its
--- pickups auto-grab without the Instances checkbox, still inside the window.
+-- outside the window on the leveling route, and auto-grab still applies that
+-- window so those wait for a manual Accept. Unchecked dungeon stays blocked
+-- on the leveling route. Opening a dungeon guide is the opt-in: its pickups
+-- auto-grab without the Instances checkbox, using the same level rule that
+-- listed them. The leveling ± window is wider than some lead-in quests
+-- (Scraps of Knowledge is level 40 and available at 36) and narrower than
+-- the dungeon band, so that window left listed pickups waiting on Accept.
 -- Returns true / false, or nil to defer when QuestieDB has no quest level yet.
 function JustLevelData.AllowAutoGrab(step, settings)
     if type(step) ~= "table" then
@@ -3918,6 +3921,8 @@ function JustLevelData.AllowAutoGrab(step, settings)
         and true or false
     -- Attune chains skip the instance checkbox — they need finishing
     -- eventually even when Instances is cleared — but not the level window.
+    local openDungeonPickup = false
+    local openDungeon = nil
     if not isAttune then
         local dungeon = step.dungeonPickup and true or false
         if not dungeon then
@@ -3926,7 +3931,7 @@ function JustLevelData.AllowAutoGrab(step, settings)
         if dungeon then
             local zone = call(quest.zoneOrSort, questId)
             local dungeonIds = JustLevelGuides.DungeonsForQuest(questId, zone, parentZone(zone))
-            local openDungeon = type(settings.guide) == "string"
+            openDungeon = type(settings.guide) == "string"
                 and JustLevelGuides.DungeonById
                 and JustLevelGuides.DungeonById(settings.guide)
             if (not dungeonIds or #dungeonIds == 0) and openDungeon then
@@ -3934,16 +3939,15 @@ function JustLevelData.AllowAutoGrab(step, settings)
             end
             -- The open dungeon guide already chose this instance. The
             -- Instances checkbox only gates the leveling route.
-            local onOpenDungeon = false
             if openDungeon and type(dungeonIds) == "table" then
                 for i = 1, #dungeonIds do
                     if dungeonIds[i] == settings.guide then
-                        onOpenDungeon = true
+                        openDungeonPickup = true
                         break
                     end
                 end
             end
-            if not onOpenDungeon then
+            if not openDungeonPickup then
                 local dungeonAllowed = JustLevelFilter.AllowInstancePickup({
                     dungeonIds = dungeonIds,
                     instancePickups = settings.instancePickups,
@@ -3962,6 +3966,22 @@ function JustLevelData.AllowAutoGrab(step, settings)
     local dbLevel = JustLevelFilter.QuestLevel(call(quest.questLevel, questId))
     if not dbLevel then
         return nil
+    end
+    if openDungeonPickup and openDungeon then
+        -- Match dungeonGuide.pickups: the ± window, or the instance band,
+        -- or a lead-in quest kept while it is not above that band.
+        if JustLevelFilter.IncludeQuest(false, dbLevel, playerLevel, settings.levelsBelow, settings.levelsAbove) then
+            return true
+        end
+        local minLevel = tonumber(openDungeon.minLevel) or 1
+        local maxLevel = tonumber(openDungeon.maxLevel) or minLevel
+        if dbLevel >= minLevel and dbLevel <= maxLevel then
+            return true
+        end
+        if openDungeon.outside and openDungeon.outside[questId] and dbLevel <= maxLevel then
+            return true
+        end
+        return false
     end
     if not JustLevelFilter.IncludeQuest(false, dbLevel, playerLevel, settings.levelsBelow, settings.levelsAbove) then
         return false

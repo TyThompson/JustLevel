@@ -2398,8 +2398,27 @@ function checkKroldokChain()
             dungeonPickup = true,
         }, grabSettings))
     grabSettings.guide = "kroldok"
+    grabSettings.instancePickups = { kroldok = true }
     grabSettings.playerLevel = 45
-    check("auto-grab still refuses Scraps of Knowledge on the krol'dok guide outside the level window",
+    -- Level 45 with ±(4, 2) is window 41–47. Scraps is quest level 40, and
+    -- the Krol'dok guide still lists that lead-in. Checking the instance
+    -- does not put it back inside the leveling window.
+    check("auto-grab takes Scraps of Knowledge on the krol'dok guide when the instance is checked and the quest is outside the leveling window",
+        JustLevelData.AllowAutoGrab({
+            questId = 94879,
+            title = "Scraps of Knowledge",
+            questLevel = 40,
+        }, grabSettings) == true)
+    grabSettings.playerLevel = 37
+    check("auto-grab takes Scraps of Knowledge on the krol'dok guide at the level that can accept it",
+        JustLevelData.AllowAutoGrab({
+            questId = 94879,
+            title = "Scraps of Knowledge",
+            questLevel = 40,
+        }, grabSettings) == true)
+    grabSettings.guide = "dynamic"
+    grabSettings.playerLevel = 45
+    check("auto-grab still refuses Scraps of Knowledge on leveling outside the window even when krol'dok is checked",
         not JustLevelData.AllowAutoGrab({
             questId = 94879,
             title = "Scraps of Knowledge",
