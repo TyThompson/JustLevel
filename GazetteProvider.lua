@@ -194,11 +194,15 @@ local releases = {
                 ["text"] = "Navigate works on a quest that is not in the quest log. The arrow walks to that quest's pickup location.",
                 ["type"] = "fixed",
             },
+            {
+                ["text"] = "Navigate on Krol'dok Moulding walks to the Krol'dok Stronghold entrance. The quest starts from a drop inside, and that drop has no map pin.",
+                ["type"] = "fixed",
+            },
         },
         ["date"] = "2026-12-22",
         ["headline"] = "Lockpicking markers, Krol'dok quests, and Navigate to a pickup",
-        ["id"] = 1001124,
-        ["version"] = "1.1.124",
+        ["id"] = 1001125,
+        ["version"] = "1.1.125",
     },
     {
         ["changes"] = {

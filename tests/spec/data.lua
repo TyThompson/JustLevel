@@ -2045,6 +2045,7 @@ function checkKroldokChain()
             races = 77,
             startedBy = { nil, nil, { 267138 } },
             finishedBy = { { 259250 } },
+            sourceItemId = 267138,
         },
         [94981] = {
             name = "Key Ingredients",
@@ -2130,17 +2131,48 @@ function checkKroldokChain()
             preQuestGroup = function(id) return field(id, "preQuestGroup") end,
             startedBy = function(id) return field(id, "startedBy") end,
             finishedBy = function(id) return field(id, "finishedBy") end,
+            sourceItemId = function(id) return field(id, "sourceItemId") end,
         },
         Npc = {
-            name = function()
+            name = function(id)
+                if id == 259256 then
+                    return "Tunk"
+                end
                 return "Someone"
             end,
             spawns = function(id)
+                -- Questie files Tunk inside Krol'dok with no walkable pin.
+                if id == 259256 then
+                    return { [16842] = { { -1, -1 } } }
+                end
                 local spot = npcs[id]
                 if not spot then
                     return nil
                 end
                 return { [16591] = { { spot[1] * 100, spot[2] * 100 } } }
+            end,
+        },
+        Item = {
+            GetAllIds = function()
+                return { 267138 }
+            end,
+            name = function(id)
+                if id == 267138 then
+                    return "Krol'dok Moulding"
+                end
+            end,
+            startQuest = function(id)
+                if id == 267138 then
+                    return 94980
+                end
+            end,
+            npcDrops = function(id)
+                if id == 267138 then
+                    return { 259256 }
+                end
+            end,
+            objectDrops = function()
+                return nil
             end,
         },
     }
@@ -2223,8 +2255,9 @@ function checkKroldokChain()
         return steps or {}
     end
     local alliance = build(42, "Alliance")
+    local sunny = findStep(alliance, 94877, "pickup")
     check("krol'dok offers Saving Sunnyglade on the alliance chain",
-        findStep(alliance, 94877, "pickup") ~= nil)
+        sunny ~= nil and sunny.map == 2548 and math.abs((sunny.x or 0) - 0.667) < 0.001)
     check("krol'dok offers Scraps of Knowledge before the dungeon quests unlock",
         findStep(alliance, 94879, "pickup") ~= nil)
     check("krol'dok holds Eye of Mugg until Bring Me His Head",
@@ -2244,6 +2277,35 @@ function checkKroldokChain()
         findStep(unlocked, 94982, "pickup") ~= nil)
     check("krol'dok offers Twilight Mementos once Bring Me His Head is turned in",
         findStep(unlocked, 94983, "pickup") ~= nil)
+    local moulding = findStep(unlocked, 94980, "pickup")
+    check("krol'dok moulding pins the entrance when Tunk has no map pin",
+        moulding and moulding.detail == "Pick up Krol'dok Moulding"
+        and moulding.map == 2548
+        and math.abs((moulding.x or 0) - 0.3745) < 0.0001
+        and math.abs((moulding.y or 0) - 0.373) < 0.0001
+        and not moulding.insideDungeon)
+    check("navigate on unaccepted moulding walks to the dungeon entrance", (function()
+        if not moulding or not JustLevelArrow or not JustLevelArrow.NavigateStop then
+            return false
+        end
+        local stop = JustLevelArrow.NavigateStop(moulding)
+        return stop and stop.map == 2548
+            and math.abs((stop.x or 0) - 0.3745) < 0.0001
+            and math.abs((stop.y or 0) - 0.373) < 0.0001
+            and stop.questID == nil
+    end)())
+    check("a pinless moulding card still resolves the entrance", (function()
+        local bare = {
+            questId = 94980,
+            kind = "pickup",
+            title = "Krol'dok Moulding",
+            detail = "Pick up Krol'dok Moulding",
+        }
+        local place = JustLevelData.PlaceOf(bare)
+        return place and place.map == 2548
+            and math.abs((place.x or 0) - 0.3745) < 0.0001
+            and math.abs((bare.y or 0) - 0.373) < 0.0001
+    end)())
     check("krol'dok still holds Curios of Curiosity before Lingering Essence",
         findStep(unlocked, 94998) == nil)
     done[94877] = true
@@ -2263,8 +2325,10 @@ function checkKroldokChain()
     done[94877] = true
     done[94980] = true
     local keys = build(42, "Alliance")
+    local ingredients = findStep(keys, 94981, "pickup")
     check("krol'dok offers Key Ingredients after Krol'dok Moulding",
-        findStep(keys, 94981, "pickup") ~= nil)
+        ingredients ~= nil and ingredients.map == 2548
+        and math.abs((ingredients.x or 0) - 0.645) < 0.001)
     logged[94981] = true
     local keysLogged = build(42, "Alliance")
     check("krol'dok keeps Key Ingredients when it is already in the log",
