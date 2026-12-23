@@ -451,6 +451,10 @@ do
     check("a listed gather note still links Deadmines and Shadowfang Keep",
         JustLevelGuides.LinkInstanceNames(listed):find("|Hjlguide:deadmines|hDeadmines|h", 1, true) ~= nil
         and JustLevelGuides.LinkInstanceNames(listed):find("|Hjlguide:sfk|hShadowfang Keep|h", 1, true) ~= nil)
+    local finishedLink = JustLevelGuides.LinkInstanceNames("|cff73edb8· 1/1 Whitestone Oak Lumber (Deadmines, drops from goblins)|r")
+    check("a finished gather line keeps its green after the Deadmines link",
+        finishedLink:find("|Hjlguide:deadmines|hDeadmines|h|r|cff73edb8", 1, true) ~= nil
+        and finishedLink:find("drops from goblins)|r", 1, true) ~= nil)
     check("an instance with no guide stays plain text",
         JustLevelGuides.LinkInstanceNames("Meet them outside Zul'Gurub and Blackwing Lair.")
             == "Meet them outside Zul'Gurub and Blackwing Lair.")

@@ -1391,7 +1391,17 @@ function JustLevelGuides.LinkInstanceNames(text)
             parts[#parts + 1] = string.sub(text, cursor, hit.start - 1)
         end
         local label = string.sub(text, hit.start, hit.stop)
-        parts[#parts + 1] = "|cff71d5ff|Hjlguide:" .. hit.token .. "|h" .. label .. "|h|r"
+        local link = "|cff71d5ff|Hjlguide:" .. hit.token .. "|h" .. label .. "|h|r"
+        -- A finished objective line is already green. The link's own |r would
+        -- drop that color for the rest of the line, so put it back.
+        local open = string.sub(text, 1, hit.start - 1)
+        local color = open:match(".*|cff(%x%x%x%x%x%x)")
+        local reset = open:match(".*|r()")
+        local colorAt = open:match(".*|cff%x%x%x%x%x%x()")
+        if color and (not reset or (colorAt and colorAt > reset)) then
+            link = link .. "|cff" .. color
+        end
+        parts[#parts + 1] = link
         cursor = hit.stop + 1
     end
     if cursor <= #text then
@@ -2391,6 +2401,7 @@ local function applyGatherPlace(step, place, kind)
         step.targets = nil
     end
     step.keepDetail = true
+    step.gatherList = true
     if kind == "pickup" then
         step.hold = false
         step.stopKind = "pickup"
@@ -2426,9 +2437,118 @@ function JustLevelGuides.RetargetGather(steps, logged, ready, done)
             if place and kind and applyGatherPlace(step, place, kind) then
                 changed = true
             end
+            local text = JustLevelGuides.GatherCardText(quest)
+            if type(text) == "string" and text ~= "" and step.detail ~= text then
+                step.detail = text
+                changed = true
+            end
         end
     end
     return changed
+end
+
+-- Quest-log and bag progress for one gather material. A held item counts even
+-- when the log line is still short, the same way other item objectives do.
+function JustLevelGuides.GatherItemProgress(questId, itemId, names)
+    local need = 1
+    local cur = 0
+    local finished = false
+    local have = JustLevelFilter.ItemCount and JustLevelFilter.ItemCount(itemId, true) or 0
+    if have > cur then
+        cur = have
+    end
+    if have >= need then
+        finished = true
+    end
+    local objectives
+    if C_QuestLog and C_QuestLog.GetQuestObjectives and type(questId) == "number" then
+        local ok, list = pcall(C_QuestLog.GetQuestObjectives, questId)
+        if ok then
+            objectives = list
+        end
+    end
+    if type(objectives) == "table" and type(names) == "table" then
+        for i = 1, #objectives do
+            local obj = objectives[i]
+            local text = type(obj) == "table" and obj.text or nil
+            local matched = false
+            if type(text) == "string" then
+                for n = 1, #names do
+                    if text:find(names[n], 1, true) then
+                        matched = true
+                        break
+                    end
+                end
+            end
+            if matched then
+                local progress = JustLevelFilter.ObjectiveProgress(obj.numFulfilled, obj.numRequired, text)
+                if progress then
+                    need = progress.max or need
+                    if progress.cur > cur then
+                        cur = progress.cur
+                    end
+                    if progress.cur >= progress.max then
+                        finished = true
+                    end
+                end
+                if obj.finished then
+                    finished = true
+                end
+                break
+            end
+        end
+    end
+    if cur > need then
+        cur = need
+    end
+    if finished and cur < need then
+        cur = need
+    end
+    return cur, need, finished
+end
+
+-- The class-guide gather list, with each material showing the same count and
+-- finished color as the other objective lines. The stored note stays the
+-- wording; this is only the live card.
+function JustLevelGuides.GatherCardText(quest)
+    local note = quest and quest.note
+    if type(note) ~= "string" or note == "" or not quest.gather then
+        return note
+    end
+    if not note:find("Whitestone Oak Lumber", 1, true) then
+        return note
+    end
+    local materials = {
+        { id = quest.gather.lumber, name = "Whitestone Oak Lumber", names = { "Whitestone Oak Lumber" } },
+        { id = quest.gather.ingot, name = "Enchanted Silver Ingot", names = { "Enchanted Silver Ingot" } },
+        { id = quest.gather.gem, name = "Purified Kor Gem", names = { "Purified Kor Gem" } },
+        { id = quest.gather.notes, name = "Trevan's Weapon Notes", names = { "Trevan's Weapon Notes", "note from Trevan" } },
+    }
+    local lines = {}
+    local startAt = 1
+    while startAt <= #note do
+        local stop = string.find(note, "\n", startAt, true)
+        local line
+        if stop then
+            line = string.sub(note, startAt, stop - 1)
+            startAt = stop + 1
+        else
+            line = string.sub(note, startAt)
+            startAt = #note + 1
+        end
+        local painted = line
+        for i = 1, #materials do
+            local material = materials[i]
+            if material.id and line:find(material.name, 1, true) then
+                local cur, need, finished = JustLevelGuides.GatherItemProgress(quest.id, material.id, material.names)
+                local counted = line:gsub(material.name, tostring(cur) .. "/" .. tostring(need) .. " " .. material.name, 1)
+                painted = JustLevelFilter.ObjectiveLineText({ detail = counted, finished = finished }) or counted
+                break
+            end
+        end
+        lines[#lines + 1] = painted
+    end
+    return table.concat(lines, "\n")
 end
 
 -- Instance guides that can list A Moon-Kissed Blade. Each one gathers one
@@ -2506,7 +2626,7 @@ local function appendQuestSteps(steps, guide, quest, player, logged, ready, done
             local place, kind = JustLevelGuides.GatherTarget(quest, logged, ready, done)
             if place and kind then
                 local step = classStep(guide, quest, questId, quest.id .. ":gather", quest.name,
-                    quest.note or "Gather the materials.", kind, place)
+                    JustLevelGuides.GatherCardText(quest) or quest.note or "Gather the materials.", kind, place)
                 applyGatherPlace(step, place, kind)
                 step.gatherQuest = quest
                 step.gatherEnd = endPlace

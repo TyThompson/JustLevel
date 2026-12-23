@@ -296,8 +296,42 @@ do
     local missing = gatherStep()
     check("moon-kissed blade paths to seeking the kor gem while the gem is missing",
         missing and missing.map == 1440 and missing.kind == "pickup" and missing.npcId == 259649
-        and missing.detail == blade.note and missing.keepDetail
+        and missing.detail:find("Gather these items:", 1, true)
+        and missing.detail:find("· 0/1 Whitestone Oak Lumber (Deadmines, drops from goblins; need Trevan note in bag)", 1, true)
+        and missing.detail:find("|cff73edb8", 1, true) == nil
+        and missing.keepDetail
         and not JustLevelUI.ShowsQuestObjectives(missing))
+    bags[267454] = 1
+    bags[6994] = 1
+    local partial = gatherStep()
+    check("a finished gather line turns the same green as other objectives",
+        partial and partial.detail:find("|cff73edb8· 1/1 Whitestone Oak Lumber (Deadmines, drops from goblins; need Trevan note in bag)|r", 1, true)
+        and partial.detail:find("|cff73edb8· 1/1 Trevan's Weapon Notes (Trevan dialogue)|r", 1, true)
+        and partial.detail:find("· 0/1 Enchanted Silver Ingot (Shadowfang Keep, next to Arugal)", 1, true)
+        and partial.detail:find("· 0/1 Purified Kor Gem (Quest: Seeking the Kor Gem)", 1, true)
+        and partial.detail:find("Gather these items:", 1, true))
+    bags[267454] = nil
+    bags[6994] = nil
+    local savedObjectives = C_QuestLog
+    C_QuestLog = {
+        GetQuestObjectives = function(questId)
+            if questId ~= 95036 then
+                return {}
+            end
+            return {
+                { text = "Collect the note from Trevan: 1/1", numFulfilled = 1, numRequired = 1, finished = true },
+                { text = "Whitestone Oak Lumber: 0/1", numFulfilled = 0, numRequired = 1, finished = false },
+                { text = "Enchanted Silver Ingot: 0/1", numFulfilled = 0, numRequired = 1, finished = false },
+                { text = "Purified Kor Gem: 0/1", numFulfilled = 0, numRequired = 1, finished = false },
+            }
+        end,
+    }
+    local fromLog = gatherStep()
+    check("a finished quest-log gather line turns green before the bag count",
+        fromLog and fromLog.detail:find("|cff73edb8· 1/1 Trevan's Weapon Notes (Trevan dialogue)|r", 1, true)
+        and fromLog.detail:find("· 0/1 Whitestone Oak Lumber (Deadmines, drops from goblins; need Trevan note in bag)", 1, true)
+        and fromLog.detail:find("Gather these items:", 1, true))
+    C_QuestLog = savedObjectives
     logged[95042] = true
     local hunting = gatherStep()
     check("an accepted kor gem quest paths to the naga",
@@ -338,7 +372,9 @@ do
     bags[272448] = 1
     local moved = JustLevelGuides.RetargetGather(live, { [95036] = true }, {}, {})
     check("looting the gem retargets the open blade step",
-        moved and live[1].map == 1436 and live[1].kind == "item")
+        moved and live[1].map == 1436 and live[1].kind == "item"
+        and live[1].detail:find("|cff73edb8· 1/1 Purified Kor Gem (Quest: Seeking the Kor Gem)|r", 1, true)
+        and live[1].detail:find("· 0/1 Whitestone Oak Lumber", 1, true))
     GetItemCount = savedCount
 end
 
