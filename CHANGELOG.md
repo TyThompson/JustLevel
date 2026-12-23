@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [1.1.124] - 2026-12-22
+
+headline: Navigate works for quests you have not accepted
+
+### Fixed
+
+- Navigate on a quest that is not in the quest log walks to that quest's pickup location.
+
 ## [1.1.123] - 2026-12-22
 
 headline: Quest Pane right-click switches to another quest

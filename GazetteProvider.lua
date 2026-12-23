@@ -190,11 +190,15 @@ local releases = {
                 ["text"] = "Right-clicking a different quest on the Quest Pane switches the context menu to that quest. A left-click away first is no longer needed.",
                 ["type"] = "fixed",
             },
+            {
+                ["text"] = "Navigate works on a quest that is not in the quest log. The arrow walks to that quest's pickup location.",
+                ["type"] = "fixed",
+            },
         },
         ["date"] = "2026-12-22",
-        ["headline"] = "Lockpicking markers, Krol'dok quests, and Quest Pane right-click",
-        ["id"] = 1001123,
-        ["version"] = "1.1.123",
+        ["headline"] = "Lockpicking markers, Krol'dok quests, and Navigate to a pickup",
+        ["id"] = 1001124,
+        ["version"] = "1.1.124",
     },
     {
         ["changes"] = {

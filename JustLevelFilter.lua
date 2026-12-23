@@ -3748,6 +3748,63 @@ function JustLevelFilter.RouteStop(step, showLevel, keepSkipped)
     return stop
 end
 
+-- Navigate to a quest you have not accepted walks to the pickup. The walked
+-- route still skips an indoor pin; a manual Navigate may use that pin.
+-- The quest id stays off so pathing follows the coordinates, not a quest
+-- waypoint the log does not have yet.
+function JustLevelFilter.PickupNavigateStop(step, showLevel)
+    if type(step) ~= "table" or step.activateItem then
+        return nil
+    end
+    if step.kind ~= "pickup" and step.kind ~= "talk" then
+        return nil
+    end
+    if not wholeId(step.map) and JustLevelData and JustLevelData.PlaceOf and not step.skipped then
+        JustLevelData.PlaceOf(step)
+    end
+    if not wholeId(step.map) then
+        return nil
+    end
+    local x, y = unitFraction(step.x), unitFraction(step.y)
+    if not x or not y then
+        return nil
+    end
+    local stop = { map = step.map, x = x, y = y, kind = "pickup" }
+    local title, tooltip = JustLevelFilter.PinLabel(step, showLevel)
+    if title then
+        stop.title = title
+    end
+    if tooltip then
+        stop.tooltip = tooltip
+    end
+    if wholeId(step.npcId) then
+        stop.npc = step.npcId
+    end
+    return stop
+end
+
+-- The pickup card for this quest, when the pane still lists one.
+function JustLevelFilter.NavigatePickupStep(step, steps)
+    if type(step) ~= "table" then
+        return nil
+    end
+    if (step.kind == "pickup" or step.kind == "talk") and not step.activateItem then
+        return step
+    end
+    local questId = step.questId
+    if type(questId) ~= "number" or type(steps) ~= "table" then
+        return nil
+    end
+    for i = 1, #steps do
+        local other = steps[i]
+        if type(other) == "table" and other.questId == questId
+            and (other.kind == "pickup" or other.kind == "talk") and not other.activateItem then
+            return other
+        end
+    end
+    return nil
+end
+
 function JustLevelFilter.RouteStops(steps, limit, showLevel)
     local stops = {}
     if type(steps) ~= "table" then
