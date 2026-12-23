@@ -2537,12 +2537,23 @@ function JustLevelGuides.GatherCardText(quest)
             startAt = #note + 1
         end
         local painted = line
+        -- The rest of the addon lists objectives as plain lines, count first.
+        if line:sub(1, #"· ") == "· " then
+            line = line:sub(#"· " + 1)
+            painted = line
+        end
         for i = 1, #materials do
             local material = materials[i]
             if material.id and line:find(material.name, 1, true) then
                 local cur, need, finished = JustLevelGuides.GatherItemProgress(quest.id, material.id, material.names)
                 local counted = line:gsub(material.name, tostring(cur) .. "/" .. tostring(need) .. " " .. material.name, 1)
-                painted = JustLevelFilter.ObjectiveLineText({ detail = counted, finished = finished }) or counted
+                if finished then
+                    painted = JustLevelFilter.ObjectiveLineText({ detail = counted, finished = true }) or counted
+                else
+                    -- A finished line above can leave the card green after an
+                    -- instance link. Reset so an unfinished line stays the note color.
+                    painted = "|r" .. counted
+                end
                 break
             end
         end

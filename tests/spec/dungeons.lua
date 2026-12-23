@@ -447,11 +447,11 @@ do
             :find("|Hjlguide:sfk|h", 1, true) ~= nil
         and JustLevelGuides.LinkInstanceNames("Bring lumber from Deadmines and an ingot from Shadowfang Keep.")
             :find("|Hjlguide:deadmines|h", 1, true) ~= nil)
-    local listed = "Gather these items:\n· Whitestone Oak Lumber (Deadmines, drops from goblins)\n· Enchanted Silver Ingot (Shadowfang Keep, next to Arugal)"
+    local listed = "Gather these items:\n0/1 Whitestone Oak Lumber (Deadmines, drops from goblins)\n0/1 Enchanted Silver Ingot (Shadowfang Keep, next to Arugal)"
     check("a listed gather note still links Deadmines and Shadowfang Keep",
         JustLevelGuides.LinkInstanceNames(listed):find("|Hjlguide:deadmines|hDeadmines|h", 1, true) ~= nil
         and JustLevelGuides.LinkInstanceNames(listed):find("|Hjlguide:sfk|hShadowfang Keep|h", 1, true) ~= nil)
-    local finishedLink = JustLevelGuides.LinkInstanceNames("|cff73edb8· 1/1 Whitestone Oak Lumber (Deadmines, drops from goblins)|r")
+    local finishedLink = JustLevelGuides.LinkInstanceNames("|cff73edb81/1 Whitestone Oak Lumber (Deadmines, drops from goblins)|r")
     check("a finished gather line keeps its green after the Deadmines link",
         finishedLink:find("|Hjlguide:deadmines|hDeadmines|h|r|cff73edb8", 1, true) ~= nil
         and finishedLink:find("drops from goblins)|r", 1, true) ~= nil)
