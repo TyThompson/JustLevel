@@ -2124,7 +2124,110 @@ local function afterReady(guide, quest, done, logged)
     return true
 end
 
-local function appendQuestSteps(steps, guide, quest, player, logged, ready)
+local function flagOn(set, questId)
+    return type(set) == "table" and questId and set[questId] and true or false
+end
+
+-- Next place for a gather quest that is already in the log. Bags and the
+-- prerequisite quest decide the stop. Nil means every listed item is held.
+function JustLevelGuides.GatherTarget(quest, logged, ready, done)
+    local gather = quest and quest.gather
+    if type(gather) ~= "table" then
+        return nil
+    end
+    local korId = gather.korQuest
+    local haveGem = gather.gem and JustLevelGuides.HasItem(gather.gem)
+    if not haveGem then
+        if flagOn(ready, korId) or (gather.corrupted and JustLevelGuides.HasItem(gather.corrupted)) then
+            return gather.korPickup, "turnin"
+        end
+        if flagOn(logged, korId) then
+            return gather.korHunt, "item"
+        end
+        return gather.korPickup, "pickup"
+    end
+    if gather.lumber and not JustLevelGuides.HasItem(gather.lumber) then
+        return gather.lumberPlace, "item"
+    end
+    if gather.ingot and not JustLevelGuides.HasItem(gather.ingot) then
+        return gather.ingotPlace, "object"
+    end
+    if gather.notes and not JustLevelGuides.HasItem(gather.notes) then
+        return gather.notesPlace, "talk"
+    end
+    return nil
+end
+
+local function applyGatherPlace(step, place, kind)
+    if not step or not place or not place.map then
+        return false
+    end
+    local changed = step.map ~= place.map or step.x ~= place.x or step.y ~= place.y or step.kind ~= kind
+    step.map = place.map
+    step.x = place.x
+    step.y = place.y
+    step.kind = kind
+    step.npcId = place.npcId
+    if place.where then
+        step.targets = { { npcId = place.npcId, name = place.where } }
+    else
+        step.targets = nil
+    end
+    step.keepDetail = true
+    if kind == "pickup" then
+        step.hold = false
+        step.stopKind = "pickup"
+        step.handins = nil
+    elseif kind == "turnin" or kind == "talk" then
+        step.hold = false
+        step.stopKind = kind == "talk" and "pickup" or "turnin"
+        step.handins = nil
+    else
+        step.hold = true
+        step.radius = (kind == "object") and 8 or 45
+        step.stopKind = "objective"
+        step.handins = nil
+    end
+    step.workSeconds = JustLevelFilter.WorkSeconds(kind, 1)
+    return changed
+end
+
+-- Live steps follow bag and quest changes without waiting for a new chain.
+function JustLevelGuides.RetargetGather(steps, logged, ready, done)
+    if type(steps) ~= "table" then
+        return false
+    end
+    local changed = false
+    for i = 1, #steps do
+        local step = steps[i]
+        local quest = step and step.gatherQuest
+        if type(quest) == "table" and quest.gather and not step.skipped then
+            local place, kind = JustLevelGuides.GatherTarget(quest, logged, ready, done)
+            if not place and step.gatherEnd then
+                place, kind = step.gatherEnd, "turnin"
+            end
+            if place and kind and applyGatherPlace(step, place, kind) then
+                changed = true
+            end
+        end
+    end
+    return changed
+end
+
+function JustLevelGuides.GatherStamp()
+    local ids = { 267454, 6994, 267361, 272448, 6995 }
+    local parts = {}
+    for i = 1, #ids do
+        local id = ids[i]
+        local count = JustLevelFilter.ItemCount and JustLevelFilter.ItemCount(id, true) or 0
+        parts[#parts + 1] = id .. ":" .. tostring(count or 0)
+    end
+    local kor = 95042
+    parts[#parts + 1] = JustLevelGuides.QuestCompleted(kor) and "kor:done" or "kor:open"
+    return table.concat(parts, ",")
+end
+
+local function appendQuestSteps(steps, guide, quest, player, logged, ready, done)
     local ids = chainIds(quest)
     local inLog = flagged(logged, ids)
     local isReady = flagged(ready, ids)
@@ -2145,7 +2248,22 @@ local function appendQuestSteps(steps, guide, quest, player, logged, ready)
             steps[#steps + 1] = classStep(guide, quest, questId, quest.id .. ":pickup", quest.name,
                 "Accept it from " .. who, "pickup", startPlace)
         end
-        if not isReady then
+        if inLog and not isReady and quest.gather then
+            local place, kind = JustLevelGuides.GatherTarget(quest, logged, ready, done)
+            if place and kind then
+                local step = classStep(guide, quest, questId, quest.id .. ":gather", quest.name,
+                    quest.note or "Gather the materials.", kind, place)
+                applyGatherPlace(step, place, kind)
+                step.gatherQuest = quest
+                step.gatherEnd = endPlace
+                steps[#steps + 1] = step
+            elseif endPlace then
+                local who = endPlace.where or "the quest giver"
+                local detail = quest.note or ("Turn it in to " .. who)
+                steps[#steps + 1] = classStep(guide, quest, questId, quest.id .. ":turnin", quest.name,
+                    detail, "turnin", endPlace)
+            end
+        elseif not isReady then
             local fallback = endPlace or startPlace
             for o = 1, #objectives do
                 local obj = objectives[o]
@@ -2166,7 +2284,7 @@ local function appendQuestSteps(steps, guide, quest, player, logged, ready)
                     detail, obj.kind or "kill", place)
             end
         end
-        if endPlace and (inLog or isReady or #objectives > 0 or not sameGiver(startPlace, endPlace)) then
+        if not (inLog and not isReady and quest.gather) and endPlace and (inLog or isReady or #objectives > 0 or not sameGiver(startPlace, endPlace)) then
             local who = endPlace.where or "the quest giver"
             local detail = (#objectives == 0 and quest.note) or ("Turn it in to " .. who)
             steps[#steps + 1] = classStep(guide, quest, questId, quest.id .. ":turnin", quest.name,
@@ -2231,7 +2349,7 @@ function JustLevelGuides.ClassChain(id, player, done, logged, ready)
     local steps = {}
     if not guide.reputation then
         for i = 1, #open do
-            appendQuestSteps(steps, guide, open[i], player, logged, ready)
+            appendQuestSteps(steps, guide, open[i], player, logged, ready, done)
         end
         return steps
     end
@@ -2279,7 +2397,7 @@ function JustLevelGuides.ClassChain(id, player, done, logged, ready)
         local quest = open[i]
         if not (quest.repeatable and uniqueOpen) then
             local chunk = {}
-            appendQuestSteps(chunk, guide, quest, player, logged, ready)
+            appendQuestSteps(chunk, guide, quest, player, logged, ready, done)
             local ids = chainIds(quest)
             local inLog = flagged(logged, ids)
             local isReady = flagged(ready, ids)

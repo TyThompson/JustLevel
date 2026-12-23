@@ -11,6 +11,18 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "A Moon-Kissed Blade lists each material and where it comes from. While that step is open, the guide paths to Seeking the Kor Gem, Shadowfang Keep, or the Deadmines for whatever is still missing.",
+                ["type"] = "changed",
+            },
+        },
+        ["date"] = "2026-12-23",
+        ["headline"] = "Moon-Kissed Blade lists each material",
+        ["id"] = 2000002,
+        ["version"] = "2.0.2",
+    },
+    {
+        ["changes"] = {
+            {
                 ["text"] = "Looting a corpse or other world object no longer saves a lockpicking node. A new node is saved only when this rogue opens a lockbox.",
                 ["type"] = "fixed",
             },

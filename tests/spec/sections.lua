@@ -865,7 +865,7 @@ do
     check("a short detail stays one wrapped line", JustLevelUI.DetailWrapLines("Talk to Dirge", 200, chars) == 1)
     check("a long detail wraps once the pane runs out", JustLevelUI.DetailWrapLines("Talk to Dirge Quikcleave here in Gadgetzan", 200, chars) == 3)
     check("explicit returns still count as their own rows", JustLevelUI.DetailWrapLines("0/8 Boar\n0/6 Wolf", 400, chars) == 2)
-    check("wrap count caps at twelve lines", JustLevelUI.DetailWrapLines(string.rep("W", 400), 50, chars) == 12)
+    check("wrap count caps at twenty lines", JustLevelUI.DetailWrapLines(string.rep("W", 400), 50, chars) == 20)
 end
 check("empty guide title keeps the old copy", JustLevelUI.EmptyGuideTitle({}) == "Nothing to do")
 check("a skill gate uses the waiting header", JustLevelUI.EmptyGuideTitle({ emptyTitle = "Reach 225 Cooking" }) == "Reach 225 Cooking")

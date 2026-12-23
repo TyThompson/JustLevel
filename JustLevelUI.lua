@@ -5477,8 +5477,8 @@ function JustLevelUI.DetailWrapLines(text, width, measure)
             need = math.ceil(pieceWidth / width)
         end
         lines = lines + need
-        if lines >= 12 then
-            return 12
+        if lines >= 20 then
+            return 20
         end
     end
     if lines < 1 then
@@ -5528,8 +5528,8 @@ function JustLevelUI.ObjectiveRowHeight(count)
     if count < 1 then
         count = 1
     end
-    if count > 12 then
-        count = 12
+    if count > 20 then
+        count = 20
     end
     if count == 1 then
         return 36
@@ -5575,6 +5575,9 @@ function JustLevelUI.ShowsQuestObjectives(step)
         return false
     end
     local kind = step.kind
+    if step.keepDetail then
+        return false
+    end
     if kind == "pickup" or kind == "turnin" or kind == "enter"
         or kind == "flight" or kind == "boat" or kind == "train" or kind == "buy" then
         return false
