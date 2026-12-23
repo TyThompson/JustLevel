@@ -11,6 +11,18 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "Looting a corpse or other world object no longer saves a lockpicking node. A new node is saved only when this rogue opens a lockbox.",
+                ["type"] = "fixed",
+            },
+        },
+        ["date"] = "2026-12-22",
+        ["headline"] = "Corpse loot is not a lockpicking node",
+        ["id"] = 2000001,
+        ["version"] = "2.0.1",
+    },
+    {
+        ["changes"] = {
+            {
                 ["text"] = "Rogues have a Lockpicking guide with the Rogue class guides. Profession and Lockpicking guides show a skill banner.",
                 ["type"] = "added",
             },

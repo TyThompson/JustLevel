@@ -89,7 +89,9 @@ end
 local MATCH_YARDS = 12
 local LOOT_YARDS = 40
 local TOOLTIP_FRESH = 8
-local PICK_LOCK = 1804
+-- Forever Pick Lock is spell 633. Classic used 1804; accept that id too.
+local PICK_LOCK = 633
+local PICK_LOCK_CLASSIC = 1804
 -- MapCanvas pins start at frame level 2000. A world-map dot below that can
 -- sit under the map art.
 local WORLD_DOT_LEVEL = 2500
@@ -136,6 +138,8 @@ local lastLockAt = 0
 local observedLocks = {}
 local lootPending = false
 local lootMoney
+local lastPickAt = 0
+local pickOpen = false
 local lastWant
 local collectWait
 local ensureDriver
@@ -1766,6 +1770,46 @@ freshLock = function()
     return lastLockAt > 0 and (clock() - lastLockAt) <= TOOLTIP_FRESH
 end
 
+local function freshPick()
+    if not pickOpen then
+        return false
+    end
+    -- GetTime can be missing in a test stub. A pick still counts until the
+    -- chest loot is recorded or the fresh window passes.
+    if lastPickAt > 0 and clock() > 0 then
+        return (clock() - lastPickAt) <= TOOLTIP_FRESH
+    end
+    return true
+end
+
+local function clearPick()
+    pickOpen = false
+    lastPickAt = 0
+end
+
+local function isPickLock(spellId)
+    spellId = plainNumber(spellId)
+    return spellId == PICK_LOCK or spellId == PICK_LOCK_CLASSIC
+end
+
+-- A corpse, mining node, or other world loot is not a lockbox. A known
+-- chest name, chest id, or Lockpicking line is. A recent Pick Lock covers
+-- a chest whose tooltip name is secret.
+local function lockboxLoot(name, id, required)
+    if knownLockName(name) then
+        return true
+    end
+    id = plainNumber(id)
+    if id and lockSkill[id] then
+        return true
+    end
+    required = plainNumber(required)
+    if required and required > 0 then
+        return true
+    end
+    return freshPick()
+end
+
 -- Record a loot of a world lockbox. Tests call this with a name or id.
 -- fromItem is bag loot, which is not a ground spawn.
 -- Waterlogged Footlockers drop a little copper. That copper, or the loot
@@ -1784,11 +1828,6 @@ function JustLevel.NoteLockboxLoot(info)
     if not (id and lockSkill[id]) then
         id = nil
     end
-    if (not name or not id or not required) and freshLock() then
-        name = name or knownLockName(lastLockName)
-        id = id or plainNumber(lastLockId)
-        required = required or plainNumber(lastLockRequired)
-    end
     if not name or not id or not required then
         local tipOk, tipName, tipId, tipRequired = pcall(tooltipLock)
         if tipOk then
@@ -1797,8 +1836,20 @@ function JustLevel.NoteLockboxLoot(info)
             required = required or tipRequired
         end
     end
+    -- A recent hover can fill in a chest this rogue is already opening.
+    -- It does not turn the next corpse or mining loot into a lockbox.
+    if lockboxLoot(name, id, required) and freshLock() and (not name or not id or not required) then
+        name = name or knownLockName(lastLockName)
+        id = id or plainNumber(lastLockId)
+        required = required or plainNumber(lastLockRequired)
+    end
     if not id then
         id = idForRequired(required, name)
+    end
+    if not lockboxLoot(name, id, required) then
+        lootPending = false
+        lootMoney = nil
+        return false
     end
     noteObservedLock(name, id, required)
     local spot = liveSpot()
@@ -1808,6 +1859,7 @@ function JustLevel.NoteLockboxLoot(info)
         hidePin(pin, now)
         lootPending = false
         lootMoney = nil
+        clearPick()
         if active then
             paint()
         end
@@ -1815,9 +1867,6 @@ function JustLevel.NoteLockboxLoot(info)
     end
     -- A new location is saved even when the tooltip name is secret. The
     -- lock line or a later readable hover fills in the chest id.
-    if not (name or id or required or lootPending or freshLock()) then
-        return false
-    end
     id = id or idForRequired(required, name) or guessId(name, id, spot, px, py, continent)
     required = usableLock(required, id, name)
     local saved = saveFind(id, spot, required or (id and lockSkill[id]))
@@ -1834,6 +1883,7 @@ function JustLevel.NoteLockboxLoot(info)
     end
     lootPending = false
     lootMoney = nil
+    clearPick()
     if active then
         collectWait(id)
     end
@@ -1844,7 +1894,7 @@ function JustLevel.NoteLockboxLoot(info)
 end
 
 local function finishPendingLoot()
-    if not lootPending and not freshLock() then
+    if not lootPending and not freshPick() then
         return false
     end
     return JustLevel.NoteLockboxLoot({})
@@ -1898,13 +1948,23 @@ ensureDriver = function()
                     return
                 end
                 beginWorldLoot()
+                -- Corpse and mining loot also open a world loot window.
+                -- Only a lockbox, or loot right after Pick Lock, continues.
+                if not freshPick() then
+                    local tipOk, tipName, tipId, tipRequired = pcall(tooltipLock)
+                    if not (tipOk and lockboxLoot(tipName, tipId, tipRequired)) then
+                        lootPending = false
+                        lootMoney = nil
+                        return
+                    end
+                end
                 JustLevel.NoteLockboxLoot({ fromItem = false })
                 return
             end
             if event == "LOOT_READY" then
                 -- LOOT_READY has no isFromItem flag. Only finish a chest this
-                -- rogue already opened or moused over.
-                if lootPending or freshLock() then
+                -- rogue already opened with Pick Lock.
+                if lootPending or freshPick() then
                     JustLevel.NoteLockboxLoot({ fromItem = false })
                 end
                 return
@@ -1931,7 +1991,9 @@ ensureDriver = function()
             if event == "UNIT_SPELLCAST_SUCCEEDED" then
                 local unitToken = plainString(arg1)
                 local spellId = plainNumber(arg3)
-                if unitToken == "player" and spellId == PICK_LOCK then
+                if unitToken == "player" and isPickLock(spellId) then
+                    lastPickAt = clock()
+                    pickOpen = true
                     beginWorldLoot()
                     -- Interacting with a chest that is not a known spawn
                     -- saves that location, even if the tooltip name is secret.

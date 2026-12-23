@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-22
+
+headline: Corpse loot is not a lockpicking node
+
+### Fixed
+
+- Looting a corpse or other world object no longer saves a lockpicking node or prints that a node was added. A new node is saved only when this rogue opens a lockbox.
+
 ## [2.0.0] - 2026-12-22
 
 headline: Lockpicking, Krol'dok quests, Navigate, and dungeon Grab
@@ -678,7 +686,8 @@ headline: Patch notes in Addon Gazette
 
 - Silithid Mound Egg Hunt rows no longer leave the Targets pane empty when Digging Claw is the only usable item.
 
-[unreleased]: https://github.com/TyThompson/JustLevel/compare/1-1-90-release...HEAD
+[unreleased]: https://github.com/TyThompson/JustLevel/compare/2-0-0-release...HEAD
+[2.0.1]: https://github.com/TyThompson/JustLevel/compare/2-0-0-release...HEAD
 [2.0.0]: https://github.com/TyThompson/JustLevel/releases/tag/2-0-0-release
 [1.1.90]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-90-release
 [1.1.75]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-75-release
