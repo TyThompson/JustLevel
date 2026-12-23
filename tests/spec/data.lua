@@ -4071,3 +4071,84 @@ do
     ns.LibQuestieDB = previousLib
     JustLevelData.Invalidate()
 end
+
+do
+    local previousClass = UnitClass
+    local previousRace = UnitRace
+    local previousFaction = UnitFactionGroup
+    local previousLevel = UnitLevel
+    local previousLog = C_QuestLog
+    local previousLib = ns.LibQuestieDB
+    local previousFlagged = IsQuestFlaggedCompleted
+    local done = {
+        [91858] = true, [91859] = true, [91860] = true, [91861] = true,
+        [91862] = true, [96204] = true, [95034] = true,
+    }
+    UnitClass = function()
+        return "Paladin", "PALADIN"
+    end
+    UnitRace = function()
+        return "Undead", "Scourge"
+    end
+    UnitFactionGroup = function()
+        return "Horde"
+    end
+    UnitLevel = function()
+        return 40
+    end
+    IsQuestFlaggedCompleted = function(id)
+        return done[id] and true or false
+    end
+    C_QuestLog = {
+        GetNumQuestLogEntries = function()
+            return 1
+        end,
+        GetInfo = function()
+            return { questID = 95036, isHeader = false, title = "A Moon-Kissed Blade", isComplete = 0, level = 25 }
+        end,
+        IsQuestFlaggedCompleted = function(id)
+            return done[id] and true or false
+        end,
+    }
+    ns.LibQuestieDB = {
+        Quest = {
+            questLevel = function(id)
+                if id == 95042 then
+                    return 25
+                end
+                return 25
+            end,
+        },
+    }
+    JustLevelGuides.ForgetQuestCache()
+    JustLevelData.Invalidate()
+    local steps = JustLevelData.Build({
+        guide = "class-95140-16",
+        levelsBelow = 2,
+        levelsAbove = 2,
+        playerLevel = 40,
+    })
+    local korPickup
+    for i = 1, #steps do
+        if steps[i].questId == 95042 and steps[i].kind == "pickup" then
+            korPickup = steps[i]
+        end
+    end
+    check("the old fire-eye guide still lists seeking the kor gem outside the level window",
+        korPickup and korPickup.npcId == 259649)
+    check("auto-grab still refuses seeking the kor gem outside the level window",
+        korPickup and not JustLevelData.AllowAutoGrab(korPickup, {
+            playerLevel = 40,
+            levelsBelow = 2,
+            levelsAbove = 2,
+        }))
+    UnitClass = previousClass
+    UnitRace = previousRace
+    UnitFactionGroup = previousFaction
+    UnitLevel = previousLevel
+    C_QuestLog = previousLog
+    ns.LibQuestieDB = previousLib
+    IsQuestFlaggedCompleted = previousFlagged
+    JustLevelGuides.ForgetQuestCache()
+    JustLevelData.Invalidate()
+end

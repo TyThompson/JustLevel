@@ -15,7 +15,7 @@ local releases = {
                 ["type"] = "changed",
             },
             {
-                ["text"] = "While A Moon-Kissed Blade is open, the guide paths to Seeking the Kor Gem, the Deadmines, Shadowfang Keep, or Trevan for whatever is still missing.",
+                ["text"] = "The Old Fire-Eye guide lists Seeking the Kor Gem before A Moon-Kissed Blade can be turned in. While that blade is open, the guide still paths to the Deadmines, Shadowfang Keep, or Trevan for whatever is still missing.",
                 ["type"] = "changed",
             },
             {
@@ -25,8 +25,8 @@ local releases = {
         },
         ["date"] = "2026-12-23",
         ["headline"] = "Moon-Kissed Blade lists each material",
-        ["id"] = 2000007,
-        ["version"] = "2.0.7",
+        ["id"] = 2000008,
+        ["version"] = "2.0.8",
     },
     {
         ["changes"] = {

@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.8] - 2026-12-23
+
+headline: Old Fire-Eye includes Seeking the Kor Gem
+
+### Changed
+
+- The Old Fire-Eye guide lists Seeking the Kor Gem, with its pickup, objective, and turn-in, before A Moon-Kissed Blade can be turned in.
+
 ## [2.0.7] - 2026-12-23
 
 headline: Moon-Kissed Blade lines show finished materials
@@ -736,6 +744,7 @@ headline: Patch notes in Addon Gazette
 - Silithid Mound Egg Hunt rows no longer leave the Targets pane empty when Digging Claw is the only usable item.
 
 [unreleased]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
+[2.0.8]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
 [2.0.7]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
 [2.0.6]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
 [2.0.5]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD

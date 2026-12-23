@@ -1581,6 +1581,17 @@ JustLevelGuides.CLASS = {
                 },
             },
             {
+                -- Available only while A Moon-Kissed Blade is in the log. The
+                -- purified gem is required before that blade can be turned in.
+                id = 95042, name = "Seeking the Kor Gem", level = 20, questLevel = 25,
+                starts = { map = 1440, x = 0.118, y = 0.345, where = "Ulric Frostveil", npcId = 259649 },
+                ends = { map = 1440, x = 0.118, y = 0.345, where = "Ulric Frostveil", npcId = 259649 },
+                note = "Bring a Corrupted Kor Gem from the naga near Blackfathom Deeps to Ulric Frostveil at Zoram'gar Outpost.",
+                objectives = {
+                    { kind = "item", where = "Blackfathom naga", npcId = 4802, detail = "Loot a Corrupted Kor Gem from the naga near Blackfathom Deeps", map = 1440, x = 0.136, y = 0.121 },
+                },
+            },
+            {
                 id = 95111, name = "An Underrated Talent", level = 20, questLevel = 25,
                 starts = { map = 1421, x = 0.434, y = 0.411, where = "Trevan Rol", npcId = 248840 },
                 ends = { map = 1424, x = 0.604, y = 0.262, where = "Ott", npcId = 3539 },
@@ -1636,6 +1647,9 @@ JustLevelGuides.CLASS = {
                 starts = { map = 1440, x = 0.118, y = 0.345, where = "Ulric Frostveil", npcId = 259649 },
                 ends = { map = 1440, x = 0.118, y = 0.345, where = "Ulric Frostveil", npcId = 259649 },
                 note = "Bring a Corrupted Kor Gem from the naga near Blackfathom Deeps to Ulric Frostveil at Zoram'gar Outpost.",
+                objectives = {
+                    { kind = "item", where = "Blackfathom naga", npcId = 4802, detail = "Loot a Corrupted Kor Gem from the naga near Blackfathom Deeps", map = 1440, x = 0.136, y = 0.121 },
+                },
             },
         },
     },
@@ -8642,29 +8656,31 @@ for i = 1, #info do
 end
 
 -- A card whose own quests only need the parent in the log is a side errand.
--- The step list finishes each quest before the next, so that errand would be
--- offered after the parent is already turned in.
+-- The parent guide can list that same errand. Shared quests do not fold the
+-- side card into the parent, and a quest that has to be turned in first still
+-- keeps the cards apart.
 local function isSide(index, members)
-    local unique = false
+    local sideQuest = false
     local onlySide = true
     for id in pairs(info[index].set) do
-        local elsewhere = false
-        for n = 1, #members do
-            local other = members[n]
-            if other ~= index and info[other].set[id] then
-                elsewhere = true
-                break
+        local prev = CHAIN_PREV[id]
+        if type(prev) == "number" and prev < 0 then
+            sideQuest = true
+        else
+            local elsewhere = false
+            for n = 1, #members do
+                local other = members[n]
+                if other ~= index and info[other].set[id] then
+                    elsewhere = true
+                    break
+                end
             end
-        end
-        if not elsewhere then
-            unique = true
-            local prev = CHAIN_PREV[id]
-            if not (type(prev) == "number" and prev < 0) then
+            if not elsewhere then
                 onlySide = false
             end
         end
     end
-    return unique and onlySide
+    return sideQuest and onlySide
 end
 
 local function orderedQuests(indexes)

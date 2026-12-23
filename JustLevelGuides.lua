@@ -2710,7 +2710,12 @@ function JustLevelGuides.ClassChain(id, player, done, logged, ready)
                 end
             end
         end
-        if not closed and questOpen(quest, player) and not flagged(done, ids) and not JustLevelGuides.QuestItemDone(quest)
+        -- Seeking the Kor Gem is only offered while A Moon-Kissed Blade is in
+        -- the log. Level and avoid filters do not hide the step; they only
+        -- stop auto-grab.
+        local korWaiting = quest.id == 95042 and not flagged(logged, ids) and not flagged(done, { 95036 })
+            and not flagged(logged, { 95036 })
+        if not closed and not korWaiting and questOpen(quest, player) and not flagged(done, ids) and not JustLevelGuides.QuestItemDone(quest)
             and ((not guide.reputation and not guide.lockpick) or afterReady(guide, quest, done, logged)) then
             open[#open + 1] = quest
             -- Standing-gated and drop-started quests stay listed, but they do
@@ -2724,6 +2729,43 @@ function JustLevelGuides.ClassChain(id, player, done, logged, ready)
     if not guide.reputation then
         for i = 1, #open do
             appendQuestSteps(steps, guide, open[i], player, logged, ready, done)
+        end
+        -- The blade cannot be turned in until the Kor Gem quest is done. When
+        -- the blade turn-in is on the list, the Kor Gem steps move in front of it.
+        local turninAt, kor = nil, {}
+        for i = 1, #steps do
+            local step = steps[i]
+            if step.questId == 95042 then
+                kor[#kor + 1] = step
+            elseif step.questId == 95036 and step.kind == "turnin" and not turninAt then
+                turninAt = i
+            end
+        end
+        if #kor > 0 and turninAt then
+            local kept = {}
+            for i = 1, #steps do
+                if steps[i].questId ~= 95042 then
+                    kept[#kept + 1] = steps[i]
+                end
+            end
+            local insertAt = nil
+            for i = 1, #kept do
+                if kept[i].questId == 95036 and kept[i].kind == "turnin" then
+                    insertAt = i
+                    break
+                end
+            end
+            local ordered = {}
+            for i = 1, insertAt - 1 do
+                ordered[#ordered + 1] = kept[i]
+            end
+            for i = 1, #kor do
+                ordered[#ordered + 1] = kor[i]
+            end
+            for i = insertAt, #kept do
+                ordered[#ordered + 1] = kept[i]
+            end
+            steps = ordered
         end
         return steps
     end
