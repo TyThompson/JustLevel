@@ -9173,6 +9173,45 @@ function card.showMenuMark(anchor)
     right:Show()
 end
 
+-- The catcher covers the pane while the quest menu is open, so a right-click
+-- on another card never reaches that card. Find the card under the cursor
+-- and reopen the menu there.
+function card.questUnderMouse()
+    if questScroll and questScroll.IsMouseOver and questScroll:IsMouseOver() then
+        for i = 1, #rows do
+            local row = rows[i]
+            if row and row.IsShown and row:IsShown() and row.IsMouseOver and row:IsMouseOver() then
+                local step = card.stepOnRow(i)
+                if step and not skip.hide[step] then
+                    return step, row
+                end
+                return nil
+            end
+        end
+    end
+    if skip.pane and skip.pane.IsShown and skip.pane:IsShown()
+        and skip.scroll and skip.scroll.IsMouseOver and skip.scroll:IsMouseOver() then
+        for i = 1, #skip.rows do
+            local row = skip.rows[i]
+            if row and row.IsShown and row:IsShown() and row.IsMouseOver and row:IsMouseOver() and row.step then
+                return row.step, row
+            end
+        end
+    end
+    return nil
+end
+
+function card.catchQuestMenuClick(button)
+    if button == "RightButton" then
+        local step, row = card.questUnderMouse()
+        if step then
+            openQuestMenu(step, row)
+            return
+        end
+    end
+    hideQuestMenu()
+end
+
 local function ensureQuestMenu()
     if questMenu then
         return
@@ -9181,7 +9220,10 @@ local function ensureQuestMenu()
     questCatcher:SetAllPoints(UIParent)
     questCatcher:SetFrameStrata("DIALOG")
     questCatcher:EnableMouse(true)
-    questCatcher:SetScript("OnClick", hideQuestMenu)
+    questCatcher:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    questCatcher:SetScript("OnClick", function(_, button)
+        card.catchQuestMenuClick(button)
+    end)
     questCatcher:Hide()
     if JustLevelGamepad and JustLevelGamepad.Ignore then
         JustLevelGamepad.Ignore(questCatcher)

@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [1.1.123] - 2026-12-22
+
+headline: Quest Pane right-click switches to another quest
+
+### Fixed
+
+- Right-clicking a different quest on the Quest Pane switches the context menu to that quest. A left-click away first is no longer needed.
+
 ## [1.1.122] - 2026-12-22
 
 headline: Krol'dok lists Curios of Curiosity and Key Ingredients

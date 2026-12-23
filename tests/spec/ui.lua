@@ -482,6 +482,14 @@ do
     check("opening the quest menu shows its mark", ui:find("card.showMenuMark(anchor)", 1, true) ~= nil)
     check("closing the quest menu clears the right mark", ui:find("card.menuMarkRight", 1, true) ~= nil
         and ui:find("mark = card.menuMarkRight", 1, true) ~= nil)
+    check("the quest menu catcher hears right-click as well as left-click",
+        ui:find('questCatcher:RegisterForClicks("LeftButtonUp", "RightButtonUp")', 1, true) ~= nil)
+    check("a right-click on the quest menu catcher retargets the card under the cursor",
+        ui:find("function card.catchQuestMenuClick(button)", 1, true) ~= nil
+        and ui:find("function card.questUnderMouse()", 1, true) ~= nil
+        and ui:find("card.catchQuestMenuClick(button)", 1, true) ~= nil
+        and ui:find("local step, row = card.questUnderMouse()", 1, true) ~= nil
+        and ui:find("openQuestMenu(step, row)", 1, true) ~= nil)
     check("left-click opens the quest log on a held quest", ui:find("card.openQuestInLog(step.questId)", 1, true) ~= nil)
     check("shift-click links a quest only while chat is open",
         ui:find("JustLevelUI.ShiftChatInsert(JustLevelUI.QuestChatLink(step.questId, step.title, step.questLevel))", 1, true) ~= nil
