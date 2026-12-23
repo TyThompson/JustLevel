@@ -2261,6 +2261,7 @@ function JustLevelData.SyncProgress(steps, opts)
     for i = 1, #steps do
         local step = steps[i]
         if type(step) == "table" and type(step.questId) == "number" and not step.skipped
+            and not step.gatherList
             and step.kind ~= "pickup" and step.kind ~= "turnin" and step.kind ~= "enter" then
             local list = syncList(step.questId)
             list[#list + 1] = syncRow(i, step)
