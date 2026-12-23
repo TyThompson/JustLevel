@@ -11,7 +11,11 @@ local releases = {
     {
         ["changes"] = {
             {
-                ["text"] = "A Moon-Kissed Blade lists each material and where it comes from, including that the Trevan note needs to be in the bag for the lumber. While that step is open, the guide paths to Seeking the Kor Gem, Shadowfang Keep, or the Deadmines for whatever is still missing.",
+                ["text"] = "A Moon-Kissed Blade lists each material on the Old Fire-Eye card, including that the Trevan note needs to be in the bag for the lumber. The Deadmines guide lists only the lumber, and Shadowfang Keep lists only the ingot.",
+                ["type"] = "changed",
+            },
+            {
+                ["text"] = "While A Moon-Kissed Blade is open, the guide paths to Seeking the Kor Gem, the Deadmines, Shadowfang Keep, or Trevan for whatever is still missing.",
                 ["type"] = "changed",
             },
             {
@@ -21,8 +25,8 @@ local releases = {
         },
         ["date"] = "2026-12-23",
         ["headline"] = "Moon-Kissed Blade lists each material",
-        ["id"] = 2000004,
-        ["version"] = "2.0.4",
+        ["id"] = 2000005,
+        ["version"] = "2.0.5",
     },
     {
         ["changes"] = {

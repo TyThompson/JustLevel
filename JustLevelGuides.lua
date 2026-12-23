@@ -2431,6 +2431,43 @@ function JustLevelGuides.RetargetGather(steps, logged, ready, done)
     return changed
 end
 
+-- Instance guides that can list A Moon-Kissed Blade. Each one gathers one
+-- material. The notes and the Kor Gem are not gathered in an instance.
+function JustLevelGuides.DungeonGatherLabel(questId, dungeonId)
+    if questId ~= 95036 or type(dungeonId) ~= "string" then
+        return nil
+    end
+    if dungeonId == "deadmines" then
+        return "Whitestone Oak Lumber"
+    end
+    if dungeonId == "sfk" then
+        return "Enchanted Silver Ingot"
+    end
+    return false
+end
+
+-- Keep only the material this instance gathers. Other quests are unchanged.
+function JustLevelGuides.ScopeDungeonGather(dungeonId, questId, steps)
+    local label = JustLevelGuides.DungeonGatherLabel(questId, dungeonId)
+    if label == nil or type(steps) ~= "table" then
+        return steps
+    end
+    local kept = {}
+    if label then
+        for i = 1, #steps do
+            local step = steps[i]
+            local detail = step and step.detail
+            if type(detail) == "string" and detail:find(label, 1, true) then
+                step.keepDetail = true
+                step.dungeonGather = label
+                step.questObjectives = nil
+                kept[#kept + 1] = step
+            end
+        end
+    end
+    return kept
+end
+
 function JustLevelGuides.GatherStamp()
     local ids = { 267454, 6994, 267361, 272448, 6995 }
     local parts = {}

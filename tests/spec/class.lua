@@ -268,15 +268,15 @@ do
         end
     end
     check("moon-kissed blade note lists each material",
-        blade and blade.note:find("Whitestone Oak Lumber (Deadmines, drops from goblins; need Trevan note in bag)", 1, true)
-        and blade.note:find("Enchanted Silver Ingot (Shadowfang Keep, next to Arugal)", 1, true)
-        and blade.note:find("Purified Kor Gem (Quest: Seeking the Kor Gem)", 1, true)
-        and blade.note:find("Trevan's Weapon Notes (Trevan dialogue)", 1, true)
-        and blade.note:find("-------", 1, true))
-    check("the gather note wraps past the old twelve-line cap",
+        blade and blade.note == "We need to gather these items:\n· Whitestone Oak Lumber (Deadmines, drops from goblins; need Trevan note in bag)\n· Enchanted Silver Ingot (Shadowfang Keep, next to Arugal)\n· Purified Kor Gem (Quest: Seeking the Kor Gem)\n· Trevan's Weapon Notes (Trevan dialogue)")
+    check("moon-kissed blade note leaves the pathing instruction off the card",
+        blade and not blade.note:find("-------", 1, true)
+        and not blade.note:find("depending on what we need", 1, true)
+        and not blade.note:find("\n- ", 1, true))
+    check("the gather note wraps as its own lines",
         JustLevelUI.DetailWrapLines(blade.note, 180, function(piece)
             return #piece * 6
-        end) > 12)
+        end) > 5)
 
     local savedCount = GetItemCount
     local bags = {}
@@ -340,4 +340,28 @@ do
     check("looting the gem retargets the open blade step",
         moved and live[1].map == 1436 and live[1].kind == "item")
     GetItemCount = savedCount
+end
+
+do
+    local function bladeSteps()
+        return {
+            { detail = "Collect the note from Trevan", questObjectives = { {}, {} } },
+            { detail = "Whitestone Oak Lumber", questObjectives = { {}, {} } },
+            { detail = "Enchanted Silver Ingot", questObjectives = { {}, {} } },
+            { detail = "Purified Kor Gem", questObjectives = { {}, {} } },
+        }
+    end
+    local mines = JustLevelGuides.ScopeDungeonGather("deadmines", 95036, bladeSteps())
+    check("the deadmines guide keeps only the lumber objective",
+        #mines == 1 and mines[1].detail == "Whitestone Oak Lumber"
+        and mines[1].keepDetail and mines[1].dungeonGather == "Whitestone Oak Lumber"
+        and mines[1].questObjectives == nil)
+    local keep = JustLevelGuides.ScopeDungeonGather("sfk", 95036, bladeSteps())
+    check("shadowfang keep keeps only the ingot objective",
+        #keep == 1 and keep[1].detail == "Enchanted Silver Ingot" and keep[1].keepDetail)
+    local other = JustLevelGuides.ScopeDungeonGather("bfd", 95036, bladeSteps())
+    check("another instance lists no moon-kissed gather objective", #other == 0)
+    local plain = bladeSteps()
+    check("other quests stay on every objective",
+        JustLevelGuides.ScopeDungeonGather("deadmines", 6, plain) == plain and #plain == 4)
 end

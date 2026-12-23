@@ -9,6 +9,15 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.5] - 2026-12-23
+
+headline: Moon-Kissed Blade card shows the gather list
+
+### Changed
+
+- A Moon-Kissed Blade shows the gather list with the addon's middle-dot bullets. The pathing instruction stays off the quest card.
+- The Deadmines guide lists only Whitestone Oak Lumber for A Moon-Kissed Blade. Shadowfang Keep lists only the Enchanted Silver Ingot.
+
 ## [2.0.4] - 2026-12-23
 
 headline: Instance names in guide text open that guide
@@ -711,6 +720,7 @@ headline: Patch notes in Addon Gazette
 - Silithid Mound Egg Hunt rows no longer leave the Targets pane empty when Digging Claw is the only usable item.
 
 [unreleased]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
+[2.0.5]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
 [2.0.4]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
 [2.0.3]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
 [2.0.2]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD

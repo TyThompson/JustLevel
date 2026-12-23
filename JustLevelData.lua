@@ -2490,8 +2490,18 @@ function JustLevelData.SyncProgress(steps, opts)
                 local stamp = JustLevelFilter.ObjectiveLinesStamp(lines)
                 for i = 1, #list do
                     local step = list[i].step
+                    local shown = lines
+                    if step.dungeonGather then
+                        -- The instance card stays on this material. The rest of
+                        -- the log belongs to the class guide.
+                        shown = nil
+                    end
                     local had = type(step.questObjectives) == "table"
-                    if had and JustLevelFilter.ObjectiveLinesStamp(step.questObjectives) ~= stamp then
+                    if step.dungeonGather then
+                        if had then
+                            syncAny = true
+                        end
+                    elseif had and JustLevelFilter.ObjectiveLinesStamp(step.questObjectives) ~= stamp then
                         reuse.syncChanged[list[i].index] = true
                         syncAny = true
                     elseif not had then
@@ -2499,7 +2509,7 @@ function JustLevelData.SyncProgress(steps, opts)
                         -- Refresh the card without flashing it as new progress.
                         syncAny = true
                     end
-                    step.questObjectives = lines
+                    step.questObjectives = shown
                 end
             end
         end
@@ -5145,6 +5155,16 @@ function JustLevelData.dungeonGuide.logSteps(dungeon, settings, origin, playerLe
         end
         local steps = (boards and #boards > 0) and boards
             or objectiveSteps(questId, name, level, origin, logIndex, onStep)
+        -- A Moon-Kissed Blade spans several places. This instance lists only
+        -- the material gathered here, not the rest of the quest log.
+        local gatherLabel = JustLevelGuides.DungeonGatherLabel
+            and JustLevelGuides.DungeonGatherLabel(questId, dungeon.id)
+        if gatherLabel ~= nil and JustLevelGuides.ScopeDungeonGather then
+            steps = JustLevelGuides.ScopeDungeonGather(dungeon.id, questId, steps)
+        end
+        if gatherLabel ~= nil and (not steps or #steps == 0) then
+            return
+        end
         if not steps or #steps == 0 then
             local step = newStep(questId, name, level, "explore", "Finish " .. (name or "the quest"))
             if groupAsInstance(step, questId) then

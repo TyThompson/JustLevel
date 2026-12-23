@@ -1177,32 +1177,33 @@ function checkDungeonDrops()
         [82] = "Dark Iron Surveyor",
         [3515] = "Historian Karnik",
     }
+    local zoneDb = {
+        IsDungeonZone = function(areaId)
+            return areaId == 16919 or areaId == 1581 or areaId == 50001
+        end,
+        GetUiMapIdByAreaId = function(_, id)
+            local maps = {
+                [16919] = 16919,
+                [1581] = 1581,
+                [1] = 1426,
+                [12] = 1429,
+                [50001] = 16919,
+            }
+            return maps[id]
+        end,
+        GetParentZoneId = function(_, id)
+            if id == 50001 then
+                return 16919
+            end
+            return nil
+        end,
+    }
     QuestieLoader = {
         ImportModule = function(_, name)
             if name ~= "ZoneDB" then
                 return nil
             end
-            return {
-                IsDungeonZone = function(areaId)
-                    return areaId == 16919 or areaId == 1581 or areaId == 50001
-                end,
-                GetUiMapIdByAreaId = function(_, id)
-                    local maps = {
-                        [16919] = 16919,
-                        [1581] = 1581,
-                        [1] = 1426,
-                        [12] = 1429,
-                        [50001] = 16919,
-                    }
-                    return maps[id]
-                end,
-                GetParentZoneId = function(_, id)
-                    if id == 50001 then
-                        return 16919
-                    end
-                    return nil
-                end,
-            }
+            return zoneDb
         end,
     }
     local spawnReads = 0
@@ -1591,6 +1592,92 @@ function checkDungeonDrops()
     check("a cleared hall guide is marked done", JustLevelData.DungeonFinished("hall-of-thanes"))
     check("a cleared hall guide sits under Completed",
         JustLevelGuides.IsFinished(JustLevelGuides.ById("hall-of-thanes"), { faction = "Alliance" }, nil))
+
+    quests[95036] = {
+        name = "A Moon-Kissed Blade",
+        level = 25,
+        zone = 1421,
+        objectives = {
+            {},
+            { { 629065 } },
+            { { 267454 }, { 6994 }, { 267361 }, { 272448 } },
+        },
+    }
+    items[6994] = { name = "Whitestone Oak Lumber", npcs = { 641 } }
+    items[267361] = { name = "Enchanted Silver Ingot", objects = { 629065 } }
+    items[267454] = { name = "Trevan's Weapon Notes" }
+    items[272448] = { name = "Purified Kor Gem" }
+    npcSpawns[641] = { [1581] = { { 42, 72 } } }
+    npcNames[641] = "Goblin Woodcarver"
+    local previousDungeonZone = zoneDb.IsDungeonZone
+    local previousMap = zoneDb.GetUiMapIdByAreaId
+    zoneDb.IsDungeonZone = function(areaId)
+        return previousDungeonZone(areaId) or areaId == 209
+    end
+    zoneDb.GetUiMapIdByAreaId = function(self, id)
+        if id == 209 then
+            return 1421
+        end
+        return previousMap(self, id)
+    end
+    local previousObjectSpawns = ns.LibQuestieDB.Object.spawns
+    ns.LibQuestieDB.Object.spawns = function(id)
+        if id == 629065 then
+            return { [209] = { { 45, 68 } } }
+        end
+        return previousObjectSpawns(id)
+    end
+    C_QuestLog = {
+        GetNumQuestLogEntries = function()
+            return 1
+        end,
+        GetInfo = function()
+            return { questID = 95036, isHeader = false, title = "A Moon-Kissed Blade", isComplete = 0, level = 25 }
+        end,
+    }
+    GetNumQuestLeaderBoards = function()
+        return 4
+    end
+    GetQuestLogLeaderBoard = function(i)
+        local lines = {
+            "Collect the note from Trevan: 0/1",
+            "Whitestone Oak Lumber: 0/1",
+            "Enchanted Silver Ingot: 0/1",
+            "Purified Kor Gem: 0/1",
+        }
+        return lines[i], "item", false
+    end
+    IsInInstance = function()
+        return false
+    end
+    JustLevelData.Invalidate()
+    local function bladeCards(steps)
+        local cards = {}
+        for i = 1, #steps do
+            if steps[i].questId == 95036 then
+                cards[#cards + 1] = steps[i]
+            end
+        end
+        return cards
+    end
+    local minesBlade = bladeCards(JustLevelData.Build({ guide = "deadmines", levelsBelow = 10, levelsAbove = 10, playerLevel = 25 }))
+    check("the deadmines guide lists only the lumber for a moon-kissed blade",
+        #minesBlade == 1 and minesBlade[1].detail:find("Whitestone Oak Lumber", 1, true)
+        and not minesBlade[1].detail:find("Trevan", 1, true)
+        and not minesBlade[1].detail:find("Ingot", 1, true)
+        and not minesBlade[1].detail:find("Kor Gem", 1, true)
+        and minesBlade[1].keepDetail and minesBlade[1].questObjectives == nil)
+    JustLevelData.Invalidate()
+    local keepBlade = bladeCards(JustLevelData.Build({ guide = "sfk", levelsBelow = 10, levelsAbove = 10, playerLevel = 25 }))
+    check("shadowfang keep lists only the ingot for a moon-kissed blade",
+        #keepBlade == 1 and keepBlade[1].detail:find("Enchanted Silver Ingot", 1, true)
+        and not keepBlade[1].detail:find("Whitestone", 1, true)
+        and not keepBlade[1].detail:find("Kor Gem", 1, true))
+    zoneDb.IsDungeonZone = previousDungeonZone
+    zoneDb.GetUiMapIdByAreaId = previousMap
+    ns.LibQuestieDB.Object.spawns = previousObjectSpawns
+    GetNumQuestLeaderBoards = nil
+    GetQuestLogLeaderBoard = nil
 
     C_QuestLog = nil
     JustLevelGuides.ForgetQuestCache()
