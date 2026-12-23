@@ -268,7 +268,7 @@ do
         end
     end
     check("moon-kissed blade note lists each material",
-        blade and blade.note:find("Whitestone Oak Lumber (Deadmines, drops from goblins)", 1, true)
+        blade and blade.note:find("Whitestone Oak Lumber (Deadmines, drops from goblins; need Trevan note in bag)", 1, true)
         and blade.note:find("Enchanted Silver Ingot (Shadowfang Keep, next to Arugal)", 1, true)
         and blade.note:find("Purified Kor Gem (Quest: Seeking the Kor Gem)", 1, true)
         and blade.note:find("Trevan's Weapon Notes (Trevan dialogue)", 1, true)

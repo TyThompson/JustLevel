@@ -11,14 +11,14 @@ local releases = {
     {
         ["changes"] = {
             {
-                ["text"] = "A Moon-Kissed Blade lists each material and where it comes from. While that step is open, the guide paths to Seeking the Kor Gem, Shadowfang Keep, or the Deadmines for whatever is still missing.",
+                ["text"] = "A Moon-Kissed Blade lists each material and where it comes from, including that the Trevan note needs to be in the bag for the lumber. While that step is open, the guide paths to Seeking the Kor Gem, Shadowfang Keep, or the Deadmines for whatever is still missing.",
                 ["type"] = "changed",
             },
         },
         ["date"] = "2026-12-23",
         ["headline"] = "Moon-Kissed Blade lists each material",
-        ["id"] = 2000002,
-        ["version"] = "2.0.2",
+        ["id"] = 2000003,
+        ["version"] = "2.0.3",
     },
     {
         ["changes"] = {
