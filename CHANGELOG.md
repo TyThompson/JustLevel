@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [1.1.125] - 2026-12-22
+
+headline: Navigate works for Krol'dok Moulding
+
+### Fixed
+
+- Navigate on Krol'dok Moulding walks to the Krol'dok Stronghold entrance. The quest starts from a drop inside, and that drop has no map pin.
+
 ## [1.1.124] - 2026-12-22
 
 headline: Navigate works for quests you have not accepted

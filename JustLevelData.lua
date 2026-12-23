@@ -2838,6 +2838,15 @@ function JustLevelData.PlaceOf(step, origin)
             source = "giver"
         end
     end
+    -- An item start whose drop has no walkable pin (Questie {-1,-1}) still
+    -- belongs at the dungeon door. Navigate and the row distance need that pin.
+    if not place and type(step.questId) == "number"
+        and (step.kind == "pickup" or step.kind == "talk")
+        and JustLevelData.ItemStartEntrance then
+        place = JustLevelData.ItemStartEntrance(step.questId, origin)
+        inside = false
+        source = "entrance"
+    end
     if not place then
         return nil
     end
@@ -4830,6 +4839,60 @@ local function leaderboardOpen(questId, name, level, origin, logIndex)
     return steps
 end
 
+-- Questie can file a dungeon drop at {-1,-1}. That is not a place, so an
+-- item-start quest has no giver pin. The known walk is the dungeon entrance.
+-- Nil when an NPC or object gives the quest, or when no dungeon owns it.
+function JustLevelData.ItemStartEntrance(questId, origin)
+    questId = tonumber(questId)
+    if not questId or questId <= 0 or not JustLevelGuides or not JustLevelGuides.DungeonsForQuest then
+        return nil
+    end
+    local quest = dbQuest()
+    if not quest then
+        return nil
+    end
+    local givers = call(quest.startedBy, questId)
+    if #idsOf(givers, 1) > 0 or #idsOf(givers, 2) > 0 then
+        return nil
+    end
+    local startsFromItem = #idsOf(givers, 3) > 0
+    if not startsFromItem then
+        local indexed = itemStartByQuest and itemStartByQuest[questId]
+        startsFromItem = type(indexed) == "table" and #indexed > 0
+    end
+    if not startsFromItem then
+        local source = call(quest.sourceItemId, questId)
+        local item = dbItem()
+        startsFromItem = type(source) == "number" and source > 0
+            and item and call(item.startQuest, source) == questId
+    end
+    if not startsFromItem then
+        return nil
+    end
+    local zone = call(quest.zoneOrSort, questId)
+    local owners = JustLevelGuides.DungeonsForQuest(questId, zone, parentZone(zone))
+    local dungeon
+    for i = 1, #(owners or {}) do
+        local found = JustLevelGuides.DungeonById and JustLevelGuides.DungeonById(owners[i])
+        if found and found.entrances and found.entrances[1] then
+            dungeon = found
+            break
+        end
+    end
+    if not dungeon then
+        return nil
+    end
+    origin = origin or playerOrigin()
+    local door = JustLevelGuides.ClosestEntrance(dungeon, origin or {}, function(from, to)
+        return yardsApart(from, to)
+    end)
+    if not door or type(door.map) ~= "number" or door.map <= 0
+        or type(door.x) ~= "number" or type(door.y) ~= "number" then
+        return nil
+    end
+    return { map = door.map, x = door.x, y = door.y, title = dungeon.name }
+end
+
 -- One table, not six locals. This file is at Lua 5.1's limit of 200.
 JustLevelData.dungeonGuide = {}
 
@@ -4875,7 +4938,17 @@ function JustLevelData.dungeonGuide.pickups(dungeon, settings, origin, playerLev
                 end
             end
             if not (step and step.map) then
-                step = newStep(questId, name, level, "pickup", "Pick up " .. (name or "the quest"))
+                -- Tunk drops Krol'dok Moulding inside, and Questie has no pin.
+                -- Walk to the entrance instead of listing a card with nowhere to go.
+                local door = JustLevelData.ItemStartEntrance(questId, origin)
+                if door then
+                    step = newStep(questId, name, level, "pickup", "Pick up " .. (name or "the quest"))
+                    step.map = door.map
+                    step.x = door.x
+                    step.y = door.y
+                else
+                    step = newStep(questId, name, level, "pickup", "Pick up " .. (name or "the quest"))
+                end
                 step.dungeonPickup = true
                 step.key = questId .. ":dungeon"
             else
