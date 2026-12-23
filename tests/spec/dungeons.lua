@@ -447,7 +447,7 @@ do
             :find("|Hjlguide:sfk|h", 1, true) ~= nil
         and JustLevelGuides.LinkInstanceNames("Bring lumber from Deadmines and an ingot from Shadowfang Keep.")
             :find("|Hjlguide:deadmines|h", 1, true) ~= nil)
-    local listed = "We need to gather these items:\n- Whitestone Oak Lumber (Deadmines, drops from goblins)\n- Enchanted Silver Ingot (Shadowfang Keep, next to Arugal)"
+    local listed = "We need to gather these items:\n· Whitestone Oak Lumber (Deadmines, drops from goblins)\n· Enchanted Silver Ingot (Shadowfang Keep, next to Arugal)"
     check("a listed gather note still links Deadmines and Shadowfang Keep",
         JustLevelGuides.LinkInstanceNames(listed):find("|Hjlguide:deadmines|hDeadmines|h", 1, true) ~= nil
         and JustLevelGuides.LinkInstanceNames(listed):find("|Hjlguide:sfk|hShadowfang Keep|h", 1, true) ~= nil)
