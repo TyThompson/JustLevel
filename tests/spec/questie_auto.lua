@@ -798,6 +798,9 @@ do
     end
     local chatBeforeUnread = newFindChatCount()
     if unreadDriver then
+        -- Forever Pick Lock is spell 633. A secret chest name still saves
+        -- because this rogue just picked the lock.
+        unreadDriver.OnEvent(unreadDriver, "UNIT_SPELLCAST_SUCCEEDED", "player", nil, 633)
         unreadDriver.OnEvent(unreadDriver, "LOOT_OPENED", false, false)
     end
     finds = JustLevelDB.characters.LockboxTester and JustLevelDB.characters.LockboxTester.lockboxFinds
@@ -809,7 +812,9 @@ do
         newFindChatCount() == chatBeforeUnread + 1 and chat[#chat] == newFindChat)
     local chatAfterUnread = newFindChatCount()
     liveSpot = { map = 1440, x = 0.54, y = 0.54, wx = -40, wy = -40, continent = 1 }
-    JustLevel.NoteLockboxLoot({ now = now })
+    if unreadDriver then
+        unreadDriver.OnEvent(unreadDriver, "UNIT_SPELLCAST_SUCCEEDED", "player", nil, 633)
+    end
     finds = JustLevelDB.characters.LockboxTester and JustLevelDB.characters.LockboxTester.lockboxFinds
     check("re-seeing a saved find with no id does not print another new-node line",
         type(finds) == "table" and #finds == 1 and newFindChatCount() == chatAfterUnread)
@@ -865,7 +870,16 @@ do
     now = 25000
     JustLevel.SyncLockboxTracking(steps, { guide = "lockpicking" })
     local chatBeforeFar = newFindChatCount()
-    local farLoot = JustLevel.NoteLockboxLoot({ now = now })
+    local farDriver
+    for i = 1, #frames do
+        if frames[i].OnEvent then
+            farDriver = frames[i]
+        end
+    end
+    if farDriver then
+        farDriver.OnEvent(farDriver, "UNIT_SPELLCAST_SUCCEEDED", "player", nil, 633)
+    end
+    local farLoot = farDriver ~= nil
     local shoreHidden = true
     for i = 1, #frames do
         local frame = frames[i]
@@ -886,6 +900,74 @@ do
     local skipped = JustLevel.NoteLockboxLoot({ fromItem = true, now = now })
     check("a skipped lockbox save does not print a new-node line",
         skipped == false and newFindChatCount() == chatBeforeSkip)
+
+    -- Corpse loot in the open world, including beside a known pin, is not a
+    -- lockbox. Low Plains loot of Iron Ore must not save a node or hide a marker.
+    JustLevelDB = {}
+    liveSpot = { map = 1440, x = 0.5, y = 0.49, wx = 10, wy = 0, continent = 1 }
+    now = 26000
+    JustLevel.SyncLockboxTracking(steps, { guide = "lockpicking" })
+    C_TooltipInfo = {
+        GetWorldCursor = function()
+            return {
+                lines = {
+                    { leftText = "Low Plains Buzzard" },
+                    { leftText = "Iron Ore" },
+                },
+            }
+        end,
+    }
+    local chatBeforeCorpse = newFindChatCount()
+    local corpseDriver = farDriver
+    if corpseDriver then
+        corpseDriver.OnEvent(corpseDriver, "LOOT_OPENED", false, false)
+        corpseDriver.OnEvent(corpseDriver, "LOOT_READY")
+        corpseDriver.OnEvent(corpseDriver, "LOOT_CLOSED")
+    end
+    local corpseNote = JustLevel.NoteLockboxLoot({ now = now })
+    finds = JustLevelDB.characters and JustLevelDB.characters.LockboxTester
+        and JustLevelDB.characters.LockboxTester.lockboxFinds
+    local shoreStill, deepStillCorpse = false, false
+    for i = 1, #frames do
+        local frame = frames[i]
+        if frame.shown and frame.surface == "minimap" and frame.objectId == 179487 then
+            shoreStill = true
+        end
+        if frame.shown and frame.surface == "minimap" and frame.objectId == 179489 then
+            deepStillCorpse = true
+        end
+    end
+    check("looting a corpse does not save a lockpicking node",
+        corpseDriver ~= nil and corpseNote == false and (finds == nil or #finds == 0))
+    check("looting a corpse does not print a new lockpicking node line",
+        newFindChatCount() == chatBeforeCorpse)
+    check("looting a corpse beside a known lockbox leaves that marker up",
+        shoreStill and deepStillCorpse)
+
+    liveSpot = { map = 1440, x = 0.54, y = 0.54, wx = -40, wy = -40, continent = 1 }
+    local chatBeforeAway = newFindChatCount()
+    if corpseDriver then
+        corpseDriver.OnEvent(corpseDriver, "LOOT_OPENED", false, false)
+    end
+    finds = JustLevelDB.characters and JustLevelDB.characters.LockboxTester
+        and JustLevelDB.characters.LockboxTester.lockboxFinds
+    check("a corpse away from every lockbox pin does not create a saved node",
+        (finds == nil or #finds == 0) and newFindChatCount() == chatBeforeAway)
+
+    -- A real new lockbox still saves and prints after that corpse loot.
+    C_TooltipInfo = nil
+    local chatBeforeReal = newFindChatCount()
+    local realFound, realSaved = JustLevel.NoteLockboxLoot({
+        id = 179487,
+        name = "Waterlogged Footlocker",
+        now = now,
+    })
+    finds = JustLevelDB.characters.LockboxTester and JustLevelDB.characters.LockboxTester.lockboxFinds
+    check("a real lockbox still saves a new node and prints that it was added",
+        realFound == true and realSaved == true and type(finds) == "table" and #finds == 1
+        and finds[1].id == 179487 and newFindChatCount() == chatBeforeReal + 1
+        and chat[#chat] == newFindChat)
+    C_TooltipInfo = nil
     GetTime = previousGetTime
 
     time = previousTime
@@ -976,6 +1058,7 @@ do
     end
     check("copper alone does not hide a lockbox marker", stillUp)
     if driver and driver.OnEvent then
+        driver.OnEvent(driver, "UNIT_SPELLCAST_SUCCEEDED", "player", nil, 633)
         driver.OnEvent(driver, "LOOT_OPENED", false, false)
     end
     local lootedHidden, deepStill = true, false
