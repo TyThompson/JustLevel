@@ -206,7 +206,7 @@ Options live under Options → AddOns → JustLevel, or `/jl options`. Scroll th
 - Right-click a row and choose **Skip** to set that quest aside for this character until you choose **Unskip**. That choice is kept after a reload or logout.
 - Skipped quests sit in a **Skipped quests** list at the bottom of the pane. Click a row there to put it back. Leveling lists the skips from the zone you are in. Other guides list every quest you skipped on that guide. The list stays hidden when there is nothing to restore.
 - The same menu shares a quest you have when the quest log will share it, abandons it, or opens its Wowhead URL so you can copy it.
-- **Navigate** points the pathing arrow at that card instead of step 1. The arrow returns to step 1 when that card's objective is done, when you choose Navigate on that same card again, or when you clear or replace the pathing waypoint. Navigate on a different card points the arrow there instead.
+- **Navigate** points the pathing arrow at that card instead of step 1. A quest that is not in the quest log walks to that quest's pickup location. The arrow returns to step 1 when that card's objective is done, when you choose Navigate on that same card again, or when you clear or replace the pathing waypoint. Navigate on a different card points the arrow there instead.
 
 ### Targets
 

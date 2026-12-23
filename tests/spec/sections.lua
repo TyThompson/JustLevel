@@ -749,7 +749,23 @@ local uiMenuText = uiMenu:read("*a")
 uiMenu:close()
 check("the quest menu runs navigate", uiMenuText:find('label == "Navigate" or label == "Stop Navigating"', 1, true) ~= nil)
 check("the quest menu passes the aimed card", uiMenuText:find("navigating and true or false", 1, true) ~= nil)
-check("navigate is limited to a place on the map", uiMenuText:find("RouteStop(step, false, true)", 1, true) ~= nil)
+check("navigate is limited to a place on the map", uiMenuText:find("NavigateStop(step)", 1, true) ~= nil)
+check("an unaccepted pickup is a navigate pin without a quest waypoint", (function()
+    local stop = JustLevelFilter.PickupNavigateStop({
+        kind = "pickup", questId = 77, map = 1429, x = 0.4, y = 0.5, title = "Giver",
+    })
+    return stop and stop.map == 1429 and stop.x == 0.4 and stop.questID == nil and stop.kind == "pickup"
+end)())
+check("an indoor pickup can still be navigated", JustLevelFilter.PickupNavigateStop({
+    kind = "pickup", questId = 78, map = 1581, x = 0.2, y = 0.3, title = "Inside", insideDungeon = true,
+}) ~= nil)
+check("the walked route still skips that indoor pickup", JustLevelFilter.RouteStop({
+    kind = "pickup", questId = 78, map = 1581, x = 0.2, y = 0.3, title = "Inside", insideDungeon = true,
+}) == nil)
+check("navigate finds the pickup card for a later step of the same quest", JustLevelFilter.NavigatePickupStep(
+    { questId = 79, kind = "kill" },
+    { { questId = 79, kind = "pickup", map = 1429, x = 0.1, y = 0.2 }, { questId = 79, kind = "kill" } }
+).kind == "pickup")
 check("summon imp is the spell url", JustLevelFilter.WowheadUrl("spell", 688, "Summon Imp") == "https://www.wowhead.com/forever/spell=688/summon-imp")
 check("an apostrophe drops out of the wowhead slug", JustLevelFilter.WowheadUrl("quest", 465, "Nek'rosh's Gambit") == "https://www.wowhead.com/forever/quest=465/nekroshs-gambit")
 check("a sea lion keeps its words", JustLevelFilter.WowheadUrl("quest", 272, "Trial of the Sea Lion") == "https://www.wowhead.com/forever/quest=272/trial-of-the-sea-lion")

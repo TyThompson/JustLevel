@@ -951,6 +951,50 @@ do
     check("a manual pathing change restores step 1",
         routeText:find("ReleaseManual", 1, true) ~= nil and routeText:find("JustLevel.Retarget", 1, true) ~= nil)
     JustLevelArrow.ReleaseManual()
+    local giver = {
+        key = "4:pickup", questId = 4, kind = "pickup",
+        map = 1429, x = 0.55, y = 0.66, title = "Giver",
+    }
+    local later = {
+        key = "4:kill:1", questId = 4, kind = "kill",
+        map = 1429, x = 0.2, y = 0.3, title = "Boars later",
+    }
+    local indoor = {
+        key = "5:pickup", questId = 5, kind = "pickup",
+        map = 1581, x = 0.2, y = 0.3, title = "Inside", insideDungeon = true,
+    }
+    JustLevel = { steps = { giver, later, indoor } }
+    C_QuestLog = nil
+    check("navigate on an unaccepted pickup walks to the giver", JustLevelArrow.ToggleWaypoint(giver) == true)
+    local pickupPin = JustLevelArrow.RouteStop()
+    check("that pickup pin has the giver coordinates and no quest waypoint",
+        pickupPin and pickupPin.map == 1429 and pickupPin.x == 0.55 and pickupPin.questID == nil)
+    JustLevelArrow.ReleaseManual()
+    check("navigate on a later card of an unaccepted quest walks to the pickup",
+        JustLevelArrow.ToggleWaypoint(later) == true)
+    local redirected = JustLevelArrow.RouteStop()
+    check("the later card still aims at the pickup",
+        redirected and redirected.map == 1429 and redirected.x == 0.55 and redirected.questID == nil)
+    check("the later card counts as that same navigate choice", JustLevelArrow.IsWaypoint(later))
+    JustLevelArrow.ReleaseManual()
+    check("an indoor pickup can be navigated", JustLevelArrow.ToggleWaypoint(indoor) == true)
+    local indoorPin = JustLevelArrow.RouteStop()
+    check("the indoor pickup pin stays on that map", indoorPin and indoorPin.map == 1581 and indoorPin.x == 0.2)
+    JustLevelArrow.ReleaseManual()
+    C_QuestLog = {
+        GetLogIndexForQuestID = function(id)
+            if id == 4 then
+                return 1
+            end
+            return nil
+        end,
+    }
+    check("navigate on a quest already in the log still aims at the clicked card",
+        JustLevelArrow.ToggleWaypoint(later) == true)
+    local loggedPin = JustLevelArrow.RouteStop()
+    check("that logged card keeps its own pin",
+        loggedPin and loggedPin.map == 1429 and loggedPin.x == 0.2)
+    JustLevelArrow.ReleaseManual()
     ShortestPathForever.API.CurrentStop = previousStop
     ShortestPathForever.API.Guidance = previousGuide
     JustLevel = previousLevel

@@ -9289,7 +9289,8 @@ openQuestMenu = function(step, anchor)
         step.key and true or false,
         step.skipped and true or false,
         JustLevelFilter.WowheadUrl("quest", questId, step.title) ~= nil,
-        JustLevelFilter.RouteStop(step, false, true) ~= nil,
+        (JustLevelArrow and JustLevelArrow.NavigateStop and JustLevelArrow.NavigateStop(step) ~= nil)
+            or JustLevelFilter.RouteStop(step, false, true) ~= nil,
         navigating and true or false,
         JustLevelDB and JustLevelDB.debug and true or false
     )

@@ -687,7 +687,66 @@ local function fillAim(steps, pathing, taxYards, dest)
 end
 
 function JustLevelArrow.IsWaypoint(step)
-    return navigate ~= nil and JustLevelFilter and JustLevelFilter.SameNavigateCard(step, navigate) or false
+    if not navigate or not JustLevelFilter then
+        return false
+    end
+    -- An unaccepted quest aims at its pickup. Any card of that quest is the
+    -- same Navigate choice, so Stop Navigating shows on the card you used.
+    if navigate.unloggedPickup and type(step) == "table" and step.questId == navigate.questId then
+        return true
+    end
+    return JustLevelFilter.SameNavigateCard(step, navigate) and true or false
+end
+
+local pickupScratch = {}
+
+-- Quest not in the log: walk to the known pickup. Nil when that pin is unknown.
+function JustLevelArrow.NavigateStop(step)
+    if type(step) ~= "table" or not JustLevelFilter then
+        return nil
+    end
+    local questId = step.questId
+    local unlogged = type(questId) == "number" and questId > 0 and not step.inLog and not questInLog(questId)
+    local showLevel = JustLevelDB and JustLevelDB.showQuestLevel and true or false
+    if unlogged and JustLevelFilter.PickupNavigateStop then
+        local pickup = JustLevelFilter.NavigatePickupStep and JustLevelFilter.NavigatePickupStep(step, JustLevel and JustLevel.steps)
+        if not pickup and JustLevelData and JustLevelData.PlaceOf then
+            pickupScratch.kind = "pickup"
+            pickupScratch.questId = questId
+            pickupScratch.title = step.title
+            pickupScratch.questLevel = step.questLevel
+            pickupScratch.key = nil
+            pickupScratch.map = nil
+            pickupScratch.x = nil
+            pickupScratch.y = nil
+            pickupScratch.npcId = nil
+            pickupScratch.objectId = nil
+            pickupScratch.targets = nil
+            pickupScratch.skipped = nil
+            pickupScratch.activateItem = nil
+            pickupScratch.insideDungeon = nil
+            pickupScratch.stopKind = "pickup"
+            if JustLevelData.PlaceOf(pickupScratch) then
+                pickup = pickupScratch
+            end
+        end
+        if pickup then
+            local stop = JustLevelFilter.PickupNavigateStop(pickup, showLevel)
+            if stop then
+                return stop, pickup
+            end
+        end
+    end
+    if not JustLevelFilter.RouteStop then
+        return nil
+    end
+    local stop = JustLevelFilter.RouteStop(step, showLevel, true)
+    -- A pickup card still carries a quest id. Pathing must walk the pin, not
+    -- a quest waypoint the log does not have yet.
+    if unlogged and stop then
+        stop.questID = nil
+    end
+    return stop
 end
 
 -- True when this card becomes the pin. False when the same card clears it.
@@ -697,40 +756,41 @@ function JustLevelArrow.ToggleWaypoint(step)
         navigate = nil
         return false
     end
-    if type(step) ~= "table" or not (JustLevelFilter and JustLevelFilter.RouteStop) then
+    if type(step) ~= "table" then
         return nil
     end
-    local showLevel = JustLevelDB and JustLevelDB.showQuestLevel and true or false
-    local stop = JustLevelFilter.RouteStop(step, showLevel, true)
+    local stop, pickup = JustLevelArrow.NavigateStop(step)
     if not stop then
         return nil
     end
-    local who = step.npcName
+    local aim = pickup or step
+    local who = aim.npcName
     if type(who) ~= "string" or who == "" then
-        local target = step.targets and step.targets[1]
+        local target = aim.targets and aim.targets[1]
         who = target and target.name
     end
     if type(who) == "string" and who ~= "" then
         stop.npcName = who
     end
     local label
-    if JustLevelFilter.KillTargetName then
-        label = JustLevelFilter.KillTargetName(step.detail)
+    if JustLevelFilter and JustLevelFilter.KillTargetName then
+        label = JustLevelFilter.KillTargetName(aim.detail)
     end
-    if not label and JustLevelFilter.ObjectiveLabel then
-        label = JustLevelFilter.ObjectiveLabel(step.detail)
+    if not label and JustLevelFilter and JustLevelFilter.ObjectiveLabel then
+        label = JustLevelFilter.ObjectiveLabel(aim.detail)
     end
     navigate = {
-        key = type(step.key) == "string" and step.key ~= "" and step.key or nil,
-        questId = step.questId,
-        kind = step.kind,
+        key = type(aim.key) == "string" and aim.key ~= "" and aim.key or nil,
+        questId = aim.questId or step.questId,
+        kind = pickup and "pickup" or step.kind,
         label = label,
-        index = objectiveIndex(step.key),
+        index = objectiveIndex(aim.key),
         map = stop.map,
         x = stop.x,
         y = stop.y,
         title = stop.title,
         stop = stop,
+        unloggedPickup = pickup and true or nil,
     }
     return true
 end
