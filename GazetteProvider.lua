@@ -25,8 +25,8 @@ local releases = {
         },
         ["date"] = "2026-12-23",
         ["headline"] = "Moon-Kissed Blade lists each material",
-        ["id"] = 2000005,
-        ["version"] = "2.0.5",
+        ["id"] = 2000006,
+        ["version"] = "2.0.6",
     },
     {
         ["changes"] = {

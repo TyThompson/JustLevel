@@ -1563,7 +1563,7 @@ JustLevelGuides.CLASS = {
                 id = 95036, name = "A Moon-Kissed Blade", level = 20, questLevel = 25,
                 starts = { map = 1421, x = 0.434, y = 0.410, where = "Lumina Windsinger", npcId = 259620 },
                 ends = { map = 1421, x = 0.434, y = 0.411, where = "Trevan Rol", npcId = 248840 },
-                note = "We need to gather these items:\n· Whitestone Oak Lumber (Deadmines, drops from goblins; need Trevan note in bag)\n· Enchanted Silver Ingot (Shadowfang Keep, next to Arugal)\n· Purified Kor Gem (Quest: Seeking the Kor Gem)\n· Trevan's Weapon Notes (Trevan dialogue)",
+                note = "Gather these items:\n· Whitestone Oak Lumber (Deadmines, drops from goblins; need Trevan note in bag)\n· Enchanted Silver Ingot (Shadowfang Keep, next to Arugal)\n· Purified Kor Gem (Quest: Seeking the Kor Gem)\n· Trevan's Weapon Notes (Trevan dialogue)",
                 -- While this quest is in the log, the step aims at the material
                 -- or the Kor Gem quest that is still missing.
                 gather = {

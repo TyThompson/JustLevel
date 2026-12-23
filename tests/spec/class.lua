@@ -268,7 +268,7 @@ do
         end
     end
     check("moon-kissed blade note lists each material",
-        blade and blade.note == "We need to gather these items:\n· Whitestone Oak Lumber (Deadmines, drops from goblins; need Trevan note in bag)\n· Enchanted Silver Ingot (Shadowfang Keep, next to Arugal)\n· Purified Kor Gem (Quest: Seeking the Kor Gem)\n· Trevan's Weapon Notes (Trevan dialogue)")
+        blade and blade.note == "Gather these items:\n· Whitestone Oak Lumber (Deadmines, drops from goblins; need Trevan note in bag)\n· Enchanted Silver Ingot (Shadowfang Keep, next to Arugal)\n· Purified Kor Gem (Quest: Seeking the Kor Gem)\n· Trevan's Weapon Notes (Trevan dialogue)")
     check("moon-kissed blade note leaves the pathing instruction off the card",
         blade and not blade.note:find("-------", 1, true)
         and not blade.note:find("depending on what we need", 1, true)
