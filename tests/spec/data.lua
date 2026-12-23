@@ -2352,6 +2352,60 @@ function checkKroldokChain()
     local hordeOpen = build(42, "Horde")
     check("krol'dok offers the horde Eye of Mugg once It Is Time, Brother is turned in",
         findStep(hordeOpen, 94968, "pickup") ~= nil)
+    done[95278] = nil
+    local allianceAgain = build(42, "Alliance")
+    local scraps = findStep(allianceAgain, 94879, "pickup")
+    local grabSettings = {
+        guide = "kroldok",
+        levelsBelow = 4,
+        levelsAbove = 2,
+        playerLevel = 42,
+        hideEscorts = false,
+        hideRepeatable = false,
+        hidePvp = false,
+        hideElite = false,
+        instancePickups = {},
+        attunePickups = {},
+    }
+    check("the krol'dok guide lists Scraps of Knowledge with no instance checked",
+        scraps ~= nil and scraps.dungeonPickup)
+    check("auto-grab takes Scraps of Knowledge on the krol'dok guide with no instance checked",
+        scraps ~= nil and JustLevelData.AllowAutoGrab(scraps, grabSettings) == true)
+    -- QUEST_DETAIL re-checks AllowAutoGrab with id/title/level only.
+    check("auto-grab still takes Scraps of Knowledge from the detail frame on that guide",
+        JustLevelData.AllowAutoGrab({
+            questId = 94879,
+            title = "Scraps of Knowledge",
+            questLevel = 40,
+        }, grabSettings) == true)
+    local function kroldokAllow(step)
+        return JustLevelData.AllowAutoGrab(step, grabSettings) == true
+    end
+    local kroldokGrab = JustLevelFilter.RecommendedLists(allianceAgain, kroldokAllow)
+    local grabbedScraps = false
+    for i = 1, #kroldokGrab do
+        if kroldokGrab[i].questId == 94879 then
+            grabbedScraps = true
+        end
+    end
+    check("the krol'dok grab list keeps Scraps of Knowledge with no instance checked", grabbedScraps)
+    grabSettings.guide = "dynamic"
+    check("auto-grab still refuses Scraps of Knowledge on leveling when krol'dok is unchecked",
+        not JustLevelData.AllowAutoGrab({
+            questId = 94879,
+            title = "Scraps of Knowledge",
+            questLevel = 40,
+            dungeonPickup = true,
+        }, grabSettings))
+    grabSettings.guide = "kroldok"
+    grabSettings.playerLevel = 45
+    check("auto-grab still refuses Scraps of Knowledge on the krol'dok guide outside the level window",
+        not JustLevelData.AllowAutoGrab({
+            questId = 94879,
+            title = "Scraps of Knowledge",
+            questLevel = 40,
+            dungeonPickup = true,
+        }, grabSettings))
     ns.LibQuestieDB = previousLib
     Questie = previousQuestie
     QuestieLoader = previousLoader
@@ -2907,6 +2961,13 @@ function checkDungeonPathPickups()
     baseGrab.instancePickups = {}
     check("auto-grab refuses an unchecked dungeon pickup",
         not JustLevelData.AllowAutoGrab(scarletPickup, baseGrab))
+    baseGrab.guide = "sm"
+    check("auto-grab takes an unchecked dungeon pickup on that dungeon guide",
+        JustLevelData.AllowAutoGrab(scarletPickup, baseGrab) == true)
+    baseGrab.guide = "kroldok"
+    check("the open krol'dok guide does not auto-grab an unchecked scarlet pickup",
+        JustLevelData.AllowAutoGrab(scarletPickup, baseGrab) == false)
+    baseGrab.guide = "dynamic"
     baseGrab.instancePickups = { sm = true }
     check("auto-grab allows a checked dungeon pickup in the level window",
         JustLevelData.AllowAutoGrab(scarletPickup, baseGrab))

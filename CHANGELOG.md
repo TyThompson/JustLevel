@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [1.1.126] - 2026-12-22
+
+headline: Dungeon guide quests auto-accept
+
+### Fixed
+
+- Grab accepts a dungeon guide pickup such as Scraps of Knowledge when you talk to the giver, even if that instance is unchecked. Level and avoid filters still skip auto-accept, and Accept stays available. Leveling still waits for the instance checkbox.
+
 ## [1.1.125] - 2026-12-22
 
 headline: Navigate works for Krol'dok Moulding

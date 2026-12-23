@@ -3873,7 +3873,9 @@ end
 -- Gossip-alone allow when DB is empty still fails closed (nil defer).
 -- Attune still skips the instance checkbox. Checked dungeon pickups may sit
 -- outside the window on the route, but auto-grab always applies the level
--- filter so those wait for a manual Accept. Unchecked dungeon stays blocked.
+-- filter so those wait for a manual Accept. Unchecked dungeon stays blocked
+-- on the leveling route. Opening that dungeon guide is the opt-in: its
+-- pickups auto-grab without the Instances checkbox, still inside the window.
 -- Returns true / false, or nil to defer when QuestieDB has no quest level yet.
 function JustLevelData.AllowAutoGrab(step, settings)
     if type(step) ~= "table" then
@@ -3924,16 +3926,31 @@ function JustLevelData.AllowAutoGrab(step, settings)
         if dungeon then
             local zone = call(quest.zoneOrSort, questId)
             local dungeonIds = JustLevelGuides.DungeonsForQuest(questId, zone, parentZone(zone))
-            if (not dungeonIds or #dungeonIds == 0) and type(settings.guide) == "string"
-                and JustLevelGuides.DungeonById and JustLevelGuides.DungeonById(settings.guide) then
+            local openDungeon = type(settings.guide) == "string"
+                and JustLevelGuides.DungeonById
+                and JustLevelGuides.DungeonById(settings.guide)
+            if (not dungeonIds or #dungeonIds == 0) and openDungeon then
                 dungeonIds = { settings.guide }
             end
-            local dungeonAllowed = JustLevelFilter.AllowInstancePickup({
-                dungeonIds = dungeonIds,
-                instancePickups = settings.instancePickups,
-            }) and true or false
-            if not dungeonAllowed then
-                return false
+            -- The open dungeon guide already chose this instance. The
+            -- Instances checkbox only gates the leveling route.
+            local onOpenDungeon = false
+            if openDungeon and type(dungeonIds) == "table" then
+                for i = 1, #dungeonIds do
+                    if dungeonIds[i] == settings.guide then
+                        onOpenDungeon = true
+                        break
+                    end
+                end
+            end
+            if not onOpenDungeon then
+                local dungeonAllowed = JustLevelFilter.AllowInstancePickup({
+                    dungeonIds = dungeonIds,
+                    instancePickups = settings.instancePickups,
+                }) and true or false
+                if not dungeonAllowed then
+                    return false
+                end
             end
         end
     end

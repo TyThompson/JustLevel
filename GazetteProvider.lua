@@ -198,11 +198,19 @@ local releases = {
                 ["text"] = "Navigate on Krol'dok Moulding walks to the Krol'dok Stronghold entrance. The quest starts from a drop inside, and that drop has no map pin.",
                 ["type"] = "fixed",
             },
+            {
+                ["text"] = "Grab accepts a dungeon guide pickup when you talk to the giver, including Scraps of Knowledge on the Krol'dok guide. That accept still happens when the instance is unchecked.",
+                ["type"] = "fixed",
+            },
+            {
+                ["text"] = "Level and avoid filters still skip that auto-accept, and Accept stays available. Leveling still waits until that instance is checked.",
+                ["type"] = "fixed",
+            },
         },
         ["date"] = "2026-12-22",
-        ["headline"] = "Lockpicking markers, Krol'dok quests, and Navigate to a pickup",
-        ["id"] = 1001125,
-        ["version"] = "1.1.125",
+        ["headline"] = "Lockpicking markers, Krol'dok quests, Navigate, and dungeon Grab",
+        ["id"] = 1001126,
+        ["version"] = "1.1.126",
     },
     {
         ["changes"] = {
