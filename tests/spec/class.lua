@@ -267,6 +267,22 @@ do
             break
         end
     end
+    local korAt, bladeAt, talentAt
+    for q = 1, #guide.quests do
+        local questId = guide.quests[q].id
+        if questId == 95036 then
+            bladeAt = q
+        elseif questId == 95042 then
+            korAt = q
+        elseif questId == 95111 then
+            talentAt = q
+        end
+    end
+    check("seeking the kor gem sits on the old fire-eye guide after the blade and before the next quest",
+        bladeAt and korAt == bladeAt + 1 and talentAt == korAt + 1
+        and guide.quests[korAt].starts.npcId == 259649
+        and guide.quests[korAt].ends.npcId == 259649
+        and guide.quests[korAt].objectives and guide.quests[korAt].objectives[1].kind == "item")
     check("moon-kissed blade note lists each material",
         blade and blade.note == "Gather these items:\n· Whitestone Oak Lumber (Deadmines, drops from goblins; need Trevan note in bag)\n· Enchanted Silver Ingot (Shadowfang Keep, next to Arugal)\n· Purified Kor Gem (Quest: Seeking the Kor Gem)\n· Trevan's Weapon Notes (Trevan dialogue)")
     check("moon-kissed blade note leaves the pathing instruction off the card",
@@ -293,6 +309,15 @@ do
         end
         return nil
     end
+    local fresh = JustLevelGuides.ClassChain("class-95140-16", paladin, {}, {}, {})
+    local korBeforeBlade = false
+    for i = 1, #fresh do
+        if fresh[i].questId == 95042 then
+            korBeforeBlade = true
+        end
+    end
+    check("seeking the kor gem stays off the old fire-eye guide until the blade is accepted",
+        not korBeforeBlade)
     local missing = gatherStep()
     check("moon-kissed blade paths to seeking the kor gem while the gem is missing",
         missing and missing.map == 1440 and missing.kind == "pickup" and missing.npcId == 259649
@@ -332,6 +357,29 @@ do
         and fromLog.detail:find("· 0/1 Whitestone Oak Lumber (Deadmines, drops from goblins; need Trevan note in bag)", 1, true)
         and fromLog.detail:find("Gather these items:", 1, true))
     C_QuestLog = savedObjectives
+    local korSteps = JustLevelGuides.ClassChain("class-95140-16", paladin, {}, logged, {})
+    local korPickup, korItem, korTurnin, bladeTurnin
+    for i = 1, #korSteps do
+        local step = korSteps[i]
+        if step.questId == 95042 and step.kind == "pickup" then
+            korPickup = i
+        elseif step.questId == 95042 and step.kind == "item" then
+            korItem = i
+        elseif step.questId == 95042 and step.kind == "turnin" then
+            korTurnin = i
+        elseif step.questId == 95036 and step.kind == "turnin" then
+            bladeTurnin = i
+        end
+    end
+    check("seeking the kor gem lists pickup, the gem, and the turn-in before the blade turn-in",
+        korPickup and korItem and korTurnin and korPickup < korItem and korItem < korTurnin
+        and (not bladeTurnin or korTurnin < bladeTurnin)
+        and korSteps[korPickup].npcId == 259649
+        and korSteps[korItem].map == 1440 and korSteps[korItem].x == 0.136
+        and korSteps[korTurnin].npcId == 259649
+        and korSteps[korPickup].detail == "Accept it from Ulric Frostveil"
+        and korSteps[korTurnin].detail == "Turn it in to Ulric Frostveil"
+        and korSteps[korPickup - 1] and korSteps[korPickup - 1].gatherQuest)
     logged[95042] = true
     local hunting = gatherStep()
     check("an accepted kor gem quest paths to the naga",
@@ -364,6 +412,17 @@ do
     end
     check("a ready moon-kissed blade turns in to trevan",
         turnin and turnin.kind == "turnin" and turnin.npcId == 248840)
+    local readySteps = JustLevelGuides.ClassChain("class-95140-16", paladin, {}, { [95036] = true }, { [95036] = true })
+    local readyKor, readyBlade
+    for i = 1, #readySteps do
+        if readySteps[i].questId == 95042 and not readyKor then
+            readyKor = i
+        elseif readySteps[i].questId == 95036 and readySteps[i].kind == "turnin" then
+            readyBlade = i
+        end
+    end
+    check("a ready blade still lists seeking the kor gem before its turn-in",
+        readyKor and readyBlade and readyKor < readyBlade)
     bags[272448] = nil
     bags[6994] = nil
     bags[267361] = nil

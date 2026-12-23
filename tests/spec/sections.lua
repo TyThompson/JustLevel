@@ -358,7 +358,15 @@ local wolfsbane = JustLevelGuides.ById("class-95140-16")
 check("old fire-eye rewards wolfsbane",
     wolfsbane and wolfsbane.reward and wolfsbane.reward.kind == "item" and wolfsbane.reward.id == 267369)
 local korGem = classGuides(forsakenPaladin, "seeking the kor gem")
-check("forsaken kor gem stays its own card", #korGem == 1 and korGem[1].id == "class-95042-16")
+local korCard, korOnFireEye = false, false
+for i = 1, #korGem do
+    if korGem[i].id == "class-95042-16" then
+        korCard = true
+    elseif korGem[i].id == "class-95140-16" then
+        korOnFireEye = true
+    end
+end
+check("forsaken kor gem stays its own card and is also on old fire-eye", korCard and korOnFireEye)
 local steed = classGuides(forsakenPaladin, "a paladin's steed")
 check("forsaken paladins get a paladin's steed", #steed == 1 and steed[1].id == "class-94971-16")
 local steedReward = JustLevelGuides.ById("class-94971-16")
