@@ -1563,7 +1563,22 @@ JustLevelGuides.CLASS = {
                 id = 95036, name = "A Moon-Kissed Blade", level = 20, questLevel = 25,
                 starts = { map = 1421, x = 0.434, y = 0.410, where = "Lumina Windsinger", npcId = 259620 },
                 ends = { map = 1421, x = 0.434, y = 0.411, where = "Trevan Rol", npcId = 248840 },
-                note = "Gather Trevan's Weapon Notes, Whitestone Oak Lumber from the Deadmines, the Enchanted Silver Ingot from Shadowfang Keep, and the Purified Kor Gem.",
+                note = "We need to gather these items:\n- Whitestone Oak Lumber (Deadmines, drops from goblins; need Trevan note in bag)\n- Enchanted Silver Ingot (Shadowfang Keep, next to Arugal)\n- Purified Kor Gem (Quest: Seeking the Kor Gem)\n- Trevan's Weapon Notes (Trevan dialogue)\n\n-------\n\nWe need to do Seeking the Kor Gem to complete this step, so path to that or Shadowfang Keep or Deadmines depending on what we need",
+                -- While this quest is in the log, the step aims at the material
+                -- or the Kor Gem quest that is still missing.
+                gather = {
+                    notes = 267454,
+                    lumber = 6994,
+                    ingot = 267361,
+                    gem = 272448,
+                    corrupted = 6995,
+                    korQuest = 95042,
+                    korPickup = { map = 1440, x = 0.118, y = 0.345, where = "Ulric Frostveil", npcId = 259649 },
+                    korHunt = { map = 1440, x = 0.136, y = 0.121, where = "Blackfathom naga" },
+                    lumberPlace = { map = 1436, x = 0.425, y = 0.717, where = "The Deadmines" },
+                    ingotPlace = { map = 1421, x = 0.448, y = 0.678, where = "Shadowfang Keep" },
+                    notesPlace = { map = 1421, x = 0.434, y = 0.411, where = "Trevan Rol", npcId = 248840 },
+                },
             },
             {
                 id = 95111, name = "An Underrated Talent", level = 20, questLevel = 25,
@@ -1602,6 +1617,19 @@ JustLevelGuides.CLASS = {
                 starts = { map = 1421, x = 0.434, y = 0.410, where = "Lumina Windsinger", npcId = 259620 },
                 ends = { map = 1421, x = 0.434, y = 0.411, where = "Trevan Rol", npcId = 248840 },
                 note = "Gather the materials Trevan needs for the blade.",
+                gather = {
+                    notes = 267454,
+                    lumber = 6994,
+                    ingot = 267361,
+                    gem = 272448,
+                    corrupted = 6995,
+                    korQuest = 95042,
+                    korPickup = { map = 1440, x = 0.118, y = 0.345, where = "Ulric Frostveil", npcId = 259649 },
+                    korHunt = { map = 1440, x = 0.136, y = 0.121, where = "Blackfathom naga" },
+                    lumberPlace = { map = 1436, x = 0.425, y = 0.717, where = "The Deadmines" },
+                    ingotPlace = { map = 1421, x = 0.448, y = 0.678, where = "Shadowfang Keep" },
+                    notesPlace = { map = 1421, x = 0.434, y = 0.411, where = "Trevan Rol", npcId = 248840 },
+                },
             },
             {
                 id = 95042, name = "Seeking the Kor Gem", level = 20, questLevel = 25,

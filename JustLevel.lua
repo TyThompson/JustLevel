@@ -77,6 +77,7 @@ local noteRouteOrigin
 local invalidateGuideData
 local considerHeldStarter
 local bagStamp
+local gatherStamp
 local playerWorldSpot
 local movedFromRecalc
 local flightsDirty
@@ -2755,10 +2756,18 @@ function JustLevel.SyncQuestProgress(opts)
     if not JustLevel.steps or not JustLevelData.SyncProgress then
         return false
     end
-    local changed, finished, completed = JustLevelData.SyncProgress(JustLevel.steps, opts)
+    local changed, finished, completed, gatherMoved = JustLevelData.SyncProgress(JustLevel.steps, opts)
     local painted = false
     if (changed or completed) and JustLevelUI and JustLevelUI.RefreshProgress then
         painted = JustLevelUI.RefreshProgress(changed, completed) and true or false
+    end
+    if gatherMoved then
+        if JustLevelUI and JustLevelUI.Show then
+            JustLevelUI.Show(JustLevel.steps, JustLevel.meta)
+        end
+        if JustLevelArrow and JustLevelArrow.Refresh then
+            JustLevelArrow.Refresh()
+        end
     end
     if finished then
         local routingPaused = JustLevel.RoutingPaused and JustLevel.RoutingPaused()
@@ -4568,6 +4577,16 @@ local function flushHeldStarters()
     -- republish stale 0/N rows and wipe real progress on the pane.
     if JustLevel.SyncQuestProgress then
         JustLevel.SyncQuestProgress({ unloggedOnly = true })
+    end
+    -- Gather stops follow bag counts. A loot tick does not rebuild the class chain.
+    if JustLevelGuides and JustLevelGuides.GatherStamp then
+        local stamp = JustLevelGuides.GatherStamp()
+        if stamp ~= gatherStamp then
+            gatherStamp = stamp
+            if JustLevel.SyncQuestProgress then
+                JustLevel.SyncQuestProgress()
+            end
+        end
     end
     -- Targets pane Items rows use bag counts; refresh even when the card
     -- stamp did not change.

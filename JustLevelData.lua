@@ -2504,10 +2504,24 @@ function JustLevelData.SyncProgress(steps, opts)
             end
         end
     end
+    local gatherMoved = false
+    if JustLevelGuides and JustLevelGuides.RetargetGather then
+        local loggedNow, readyNow = {}, {}
+        eachLog(function(questId, info, index)
+            loggedNow[questId] = true
+            if isReady(info, questId, index) then
+                readyNow[questId] = true
+            end
+        end)
+        gatherMoved = JustLevelGuides.RetargetGather(steps, loggedNow, readyNow, nil) and true or false
+    end
+    if gatherMoved then
+        syncAny = true
+    end
     if not syncAny then
         return nil, syncFinished, nil
     end
-    return reuse.syncChanged, syncFinished, syncAnyCompleted and reuse.syncCompleted or nil
+    return reuse.syncChanged, syncFinished, syncAnyCompleted and reuse.syncCompleted or nil, gatherMoved
 end
 
 local function triggerPlaces(questId, onStep)
@@ -5437,6 +5451,9 @@ local function classGuideSteps(guide, player, playerLevel, skip)
         end
     end
     local steps = JustLevelGuides.ClassChain(guide.id, player, done, logged, ready)
+    if JustLevelGuides.RetargetGather then
+        JustLevelGuides.RetargetGather(steps, logged, ready, done)
+    end
     local kept, active = presentSteps(steps, skip, playerLevel, 8)
     local note
     local started = false
@@ -6310,6 +6327,11 @@ function JustLevelData.Build(settings, sliceAt)
     local heldStamp = "|i:" .. (settings.heldStamp or JustLevelData.HeldStarterStamp())
     cacheKey = cacheKey .. heldStamp
     identity = identity .. heldStamp
+    if questGuide and JustLevelGuides.GatherStamp then
+        local gatherStamp = "|g:" .. JustLevelGuides.GatherStamp()
+        cacheKey = cacheKey .. gatherStamp
+        identity = identity .. gatherStamp
+    end
     -- A score already running keeps going when only the pin changed. Standing
     -- in the keep jitters that pin. Quest and setting changes use another identity.
     if routeJob and routeJob.identity == identity then

@@ -9,6 +9,22 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.3] - 2026-12-23
+
+headline: Moon-Kissed Blade lists each material
+
+### Changed
+
+- A Moon-Kissed Blade lists each material and where it comes from. The lumber line says the Trevan note needs to be in the bag.
+
+## [2.0.2] - 2026-12-23
+
+headline: Moon-Kissed Blade lists each material
+
+### Changed
+
+- A Moon-Kissed Blade lists each material and where it comes from. While that step is open, the guide paths to Seeking the Kor Gem, Shadowfang Keep, or the Deadmines for whatever is still missing.
+
 ## [2.0.1] - 2026-12-22
 
 headline: Corpse loot is not a lockpicking node
@@ -686,8 +702,10 @@ headline: Patch notes in Addon Gazette
 
 - Silithid Mound Egg Hunt rows no longer leave the Targets pane empty when Digging Claw is the only usable item.
 
-[unreleased]: https://github.com/TyThompson/JustLevel/compare/2-0-0-release...HEAD
-[2.0.1]: https://github.com/TyThompson/JustLevel/compare/2-0-0-release...HEAD
+[unreleased]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
+[2.0.3]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
+[2.0.2]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
+[2.0.1]: https://github.com/TyThompson/JustLevel/compare/2-0-0-release...2-0-1-release
 [2.0.0]: https://github.com/TyThompson/JustLevel/releases/tag/2-0-0-release
 [1.1.90]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-90-release
 [1.1.75]: https://github.com/TyThompson/JustLevel/releases/tag/1-1-75-release

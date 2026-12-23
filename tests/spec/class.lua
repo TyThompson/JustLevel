@@ -256,3 +256,88 @@ function hasIndex(list, value)
     end
     return false
 end
+
+do
+    local paladin = { class = "PALADIN", race = "Scourge", faction = "Horde" }
+    local guide = JustLevelGuides.ById("class-95140-16")
+    local blade
+    for q = 1, #guide.quests do
+        if guide.quests[q].id == 95036 then
+            blade = guide.quests[q]
+            break
+        end
+    end
+    check("moon-kissed blade note lists each material",
+        blade and blade.note:find("Whitestone Oak Lumber (Deadmines, drops from goblins; need Trevan note in bag)", 1, true)
+        and blade.note:find("Enchanted Silver Ingot (Shadowfang Keep, next to Arugal)", 1, true)
+        and blade.note:find("Purified Kor Gem (Quest: Seeking the Kor Gem)", 1, true)
+        and blade.note:find("Trevan's Weapon Notes (Trevan dialogue)", 1, true)
+        and blade.note:find("-------", 1, true))
+    check("the gather note wraps past the old twelve-line cap",
+        JustLevelUI.DetailWrapLines(blade.note, 180, function(piece)
+            return #piece * 6
+        end) > 12)
+
+    local savedCount = GetItemCount
+    local bags = {}
+    GetItemCount = function(id)
+        return bags[id] or 0
+    end
+    local logged = { [95036] = true }
+    local function gatherStep()
+        local steps = JustLevelGuides.ClassChain("class-95140-16", paladin, {}, logged, {})
+        for i = 1, #steps do
+            if steps[i].questId == 95036 and steps[i].gatherQuest then
+                return steps[i]
+            end
+        end
+        return nil
+    end
+    local missing = gatherStep()
+    check("moon-kissed blade paths to seeking the kor gem while the gem is missing",
+        missing and missing.map == 1440 and missing.kind == "pickup" and missing.npcId == 259649
+        and missing.detail == blade.note and missing.keepDetail
+        and not JustLevelUI.ShowsQuestObjectives(missing))
+    logged[95042] = true
+    local hunting = gatherStep()
+    check("an accepted kor gem quest paths to the naga",
+        hunting and hunting.map == 1440 and hunting.kind == "item" and hunting.x == 0.136)
+    bags[6995] = 1
+    local purify = gatherStep()
+    check("a corrupted kor gem paths back to ulric",
+        purify and purify.kind == "turnin" and purify.npcId == 259649)
+    bags[6995] = nil
+    bags[272448] = 1
+    logged[95042] = nil
+    local lumber = gatherStep()
+    check("with the gem in bags the blade paths to the deadmines",
+        lumber and lumber.map == 1436 and lumber.kind == "item" and lumber.x == 0.425)
+    bags[6994] = 1
+    local ingot = gatherStep()
+    check("with the lumber held the blade paths to shadowfang keep",
+        ingot and ingot.map == 1421 and ingot.kind == "object" and ingot.y == 0.678)
+    bags[267361] = 1
+    local notes = gatherStep()
+    check("with the dungeon parts held the blade paths to trevan for the notes",
+        notes and notes.kind == "talk" and notes.npcId == 248840)
+    bags[267454] = 1
+    local ready = JustLevelGuides.ClassChain("class-95140-16", paladin, {}, { [95036] = true }, { [95036] = true })
+    local turnin
+    for i = 1, #ready do
+        if ready[i].questId == 95036 then
+            turnin = ready[i]
+        end
+    end
+    check("a ready moon-kissed blade turns in to trevan",
+        turnin and turnin.kind == "turnin" and turnin.npcId == 248840)
+    bags[272448] = nil
+    bags[6994] = nil
+    bags[267361] = nil
+    bags[267454] = nil
+    local live = { gatherStep() }
+    bags[272448] = 1
+    local moved = JustLevelGuides.RetargetGather(live, { [95036] = true }, {}, {})
+    check("looting the gem retargets the open blade step",
+        moved and live[1].map == 1436 and live[1].kind == "item")
+    GetItemCount = savedCount
+end
