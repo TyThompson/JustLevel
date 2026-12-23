@@ -11,7 +11,7 @@ local releases = {
     {
         ["changes"] = {
             {
-                ["text"] = "A Moon-Kissed Blade lists each material on the Old Fire-Eye card, including that the Trevan note needs to be in the bag for the lumber. A finished material turns green, and the Deadmines guide lists only the lumber while Shadowfang Keep lists only the ingot.",
+                ["text"] = "A Moon-Kissed Blade lists each material as a plain line with the count in front. A finished material turns green, an unfinished one stays the normal note color, and the Deadmines guide lists only the lumber while Shadowfang Keep lists only the ingot.",
                 ["type"] = "changed",
             },
             {
@@ -25,8 +25,8 @@ local releases = {
         },
         ["date"] = "2026-12-23",
         ["headline"] = "Moon-Kissed Blade lists each material",
-        ["id"] = 2000008,
-        ["version"] = "2.0.8",
+        ["id"] = 2000009,
+        ["version"] = "2.0.9",
     },
     {
         ["changes"] = {
