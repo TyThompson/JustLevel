@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.10] - 2026-12-23
+
+headline: Moon-Kissed Blade card starts with the materials
+
+### Changed
+
+- A Moon-Kissed Blade lists each material as a plain objective line. The card no longer starts with "Gather these items:".
+
 ## [2.0.9] - 2026-12-23
 
 headline: Moon-Kissed Blade lines match other objectives
@@ -752,6 +760,7 @@ headline: Patch notes in Addon Gazette
 - Silithid Mound Egg Hunt rows no longer leave the Targets pane empty when Digging Claw is the only usable item.
 
 [unreleased]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
+[2.0.10]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
 [2.0.9]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
 [2.0.8]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
 [2.0.7]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD

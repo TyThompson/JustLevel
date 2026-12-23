@@ -11,7 +11,7 @@ local releases = {
     {
         ["changes"] = {
             {
-                ["text"] = "A Moon-Kissed Blade lists each material as a plain line with the count in front. A finished material turns green, an unfinished one stays the normal note color, and the Deadmines guide lists only the lumber while Shadowfang Keep lists only the ingot.",
+                ["text"] = "A Moon-Kissed Blade lists each material as a plain objective line, with the count in front and no heading. A finished material turns green, an unfinished one stays the normal note color, and the Deadmines guide lists only the lumber while Shadowfang Keep lists only the ingot.",
                 ["type"] = "changed",
             },
             {
@@ -25,8 +25,8 @@ local releases = {
         },
         ["date"] = "2026-12-23",
         ["headline"] = "Moon-Kissed Blade lists each material",
-        ["id"] = 2000009,
-        ["version"] = "2.0.9",
+        ["id"] = 2000010,
+        ["version"] = "2.0.10",
     },
     {
         ["changes"] = {

@@ -284,15 +284,16 @@ do
         and guide.quests[korAt].ends.npcId == 259649
         and guide.quests[korAt].objectives and guide.quests[korAt].objectives[1].kind == "item")
     check("moon-kissed blade note lists each material",
-        blade and blade.note == "Gather these items:\nWhitestone Oak Lumber (Deadmines, drops from goblins; need Trevan note in bag)\nEnchanted Silver Ingot (Shadowfang Keep, next to Arugal)\nPurified Kor Gem (Quest: Seeking the Kor Gem)\nTrevan's Weapon Notes (Trevan dialogue)")
+        blade and blade.note == "Whitestone Oak Lumber (Deadmines, drops from goblins; need Trevan note in bag)\nEnchanted Silver Ingot (Shadowfang Keep, next to Arugal)\nPurified Kor Gem (Quest: Seeking the Kor Gem)\nTrevan's Weapon Notes (Trevan dialogue)")
     check("moon-kissed blade note leaves the pathing instruction off the card",
         blade and not blade.note:find("-------", 1, true)
         and not blade.note:find("depending on what we need", 1, true)
+        and not blade.note:find("Gather these items:", 1, true)
         and not blade.note:find("\n- ", 1, true))
     check("the gather note wraps as its own lines",
         JustLevelUI.DetailWrapLines(blade.note, 180, function(piece)
             return #piece * 6
-        end) > 5)
+        end) > 4)
 
     local savedCount = GetItemCount
     local bags = {}
@@ -321,7 +322,7 @@ do
     local missing = gatherStep()
     check("moon-kissed blade paths to seeking the kor gem while the gem is missing",
         missing and missing.map == 1440 and missing.kind == "pickup" and missing.npcId == 259649
-        and missing.detail:find("Gather these items:", 1, true)
+        and not missing.detail:find("Gather these items:", 1, true)
         and missing.detail:find("|r0/1 Whitestone Oak Lumber (Deadmines, drops from goblins; need Trevan note in bag)", 1, true)
         and not missing.detail:find("·", 1, true)
         and missing.detail:find("|cff73edb8", 1, true) == nil
@@ -336,7 +337,7 @@ do
         and partial.detail:find("|r0/1 Enchanted Silver Ingot (Shadowfang Keep, next to Arugal)", 1, true)
         and partial.detail:find("|r0/1 Purified Kor Gem (Quest: Seeking the Kor Gem)", 1, true)
         and not partial.detail:find("·", 1, true)
-        and partial.detail:find("Gather these items:", 1, true))
+        and not partial.detail:find("Gather these items:", 1, true))
     bags[267454] = nil
     bags[6994] = nil
     local savedObjectives = C_QuestLog
@@ -357,7 +358,7 @@ do
     check("a finished quest-log gather line turns green before the bag count",
         fromLog and fromLog.detail:find("|cff73edb81/1 Trevan's Weapon Notes (Trevan dialogue)|r", 1, true)
         and fromLog.detail:find("|r0/1 Whitestone Oak Lumber (Deadmines, drops from goblins; need Trevan note in bag)", 1, true)
-        and fromLog.detail:find("Gather these items:", 1, true))
+        and not fromLog.detail:find("Gather these items:", 1, true))
     C_QuestLog = savedObjectives
     local korSteps = JustLevelGuides.ClassChain("class-95140-16", paladin, {}, logged, {})
     local korPickup, korItem, korTurnin, bladeTurnin
