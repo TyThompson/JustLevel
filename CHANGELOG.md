@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.11] - 2026-12-23
+
+headline: Collect targets name every drop creature
+
+### Fixed
+
+- Collect quests list every creature that drops the item on the targeting pane, including later Satyr Horns camps. Guide collect quests that only showed the turn-in now name those creatures while the items are still missing.
+
 ## [2.0.10] - 2026-12-23
 
 headline: Moon-Kissed Blade card starts with the materials
@@ -760,6 +768,7 @@ headline: Patch notes in Addon Gazette
 - Silithid Mound Egg Hunt rows no longer leave the Targets pane empty when Digging Claw is the only usable item.
 
 [unreleased]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
+[2.0.11]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
 [2.0.10]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
 [2.0.9]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
 [2.0.8]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD

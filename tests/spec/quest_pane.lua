@@ -441,3 +441,294 @@ function checkHatefuryHorns()
     JustLevelData.Invalidate()
 end
 checkHatefuryHorns()
+
+function checkSatyrHornCollects()
+    local previousLog = C_QuestLog
+    local previousClass = UnitClass
+    local previousRace = UnitRace
+    local previousFaction = UnitFactionGroup
+    local previousLevel = UnitLevel
+    local previousDone = IsQuestFlaggedCompleted
+    local ns = JustLevelNS
+    local previousLib = ns.LibQuestieDB
+    JustLevelData.Invalidate()
+    local satyrIds = { 3752, 3754, 3755, 3757, 3758, 3759, 3762, 3763, 3765, 3767, 3770, 3771, 3898, 3899, 3900, 4619, 10647, 228920 }
+    local hoofIds = { 3752, 3754, 3755, 3757, 3758, 3759, 3762, 3763, 3765, 3767, 3770, 3771, 228920 }
+    local names = {
+        [3752] = "Xavian Rogue",
+        [3754] = "Xavian Betrayer",
+        [3755] = "Xavian Felsworn",
+        [3757] = "Xavian Hellcaller",
+        [3758] = "Felmusk Satyr",
+        [3759] = "Felmusk Rogue",
+        [3762] = "Felmusk Felsworn",
+        [3763] = "Felmusk Shadowstalker",
+        [3765] = "Bleakheart Satyr",
+        [3767] = "Bleakheart Trickster",
+        [3770] = "Bleakheart Shadowstalker",
+        [3771] = "Bleakheart Hellcaller",
+        [3898] = "Aligar the Tormentor",
+        [3899] = "Balizar the Umbrage",
+        [3900] = "Caedakar the Vicious",
+        [4619] = "Geltharis",
+        [10647] = "Prince Raze",
+        [228920] = "Bleakheart Trickster",
+        [12724] = "Pixel",
+        [3901] = "Illiyana",
+        [6408] = "Ula'elek",
+        [6200] = "Legashi Satyr",
+        [6201] = "Legashi Rogue",
+        [6202] = "Legashi Hellcaller",
+        [236867] = "Legashi Soulstealer",
+        [236874] = "Legashi Hellraiser",
+        [236876] = "Legashi Blackguard",
+        [235903] = "Ekkal",
+        [5810] = "Uzzek",
+        [3130] = "Thunder Lizard",
+        [3131] = "Lightning Hide",
+    }
+    local items = {
+        [5481] = { name = "Satyr Horns", npcs = satyrIds },
+        [7128] = { name = "Uncloven Satyr Hoof", npcs = hoofIds },
+        [235256] = { name = "Severed Legashi Horn", npcs = { 6200, 6201, 6202, 236867, 236874, 236876 } },
+        [6486] = { name = "Singed Scale", npcs = { 3130, 3131 } },
+    }
+    local quests = {
+        [6441] = { name = "Satyr Horns", item = 5481, endNpc = 12724, level = 26 },
+        [1032] = { name = "Satyr Slaying!", item = 5481, endNpc = 3901, level = 32 },
+        [1842] = { name = "Satyr Hooves", item = 7128, endNpc = 6408, level = 30 },
+        [86747] = { name = "Legashi Horns", endNpc = 235903, level = 53 },
+        [1498] = { name = "Path of Defense", item = 6486, endNpc = 5810, level = 10 },
+    }
+    local spawns = {}
+    for id in pairs(names) do
+        spawns[id] = { [331] = { { 73, 61 } } }
+    end
+    ns.LibQuestieDB = {
+        Quest = {
+            name = function(id)
+                return quests[id] and quests[id].name
+            end,
+            questLevel = function(id)
+                return quests[id] and quests[id].level or 20
+            end,
+            requiredLevel = function()
+                return 20
+            end,
+            objectives = function(id)
+                local row = quests[id]
+                if row and row.item then
+                    return { nil, nil, { { row.item } } }
+                end
+                return nil
+            end,
+            finishedBy = function(id)
+                local row = quests[id]
+                if row then
+                    return { { row.endNpc } }
+                end
+                return nil
+            end,
+            startedBy = function(id)
+                local row = quests[id]
+                if row then
+                    return { { row.endNpc } }
+                end
+                return nil
+            end,
+        },
+        Item = {
+            name = function(id)
+                return items[id] and items[id].name
+            end,
+            npcDrops = function(id)
+                return items[id] and items[id].npcs
+            end,
+            objectDrops = function()
+                return nil
+            end,
+        },
+        Npc = {
+            name = function(id)
+                return names[id]
+            end,
+            spawns = function(id)
+                return spawns[id]
+            end,
+        },
+        Support = {
+            Get = function(name)
+                if name == "ZoneDB" then
+                    return { private = { areaIdToUiMapId = { [331] = 1440 } } }
+                end
+                return nil
+            end,
+        },
+    }
+    local objectives = {}
+    local logRows = {}
+    local completed = {}
+    C_QuestLog = {
+        GetNumQuestLogEntries = function()
+            return #logRows
+        end,
+        GetInfo = function(index)
+            return logRows[index]
+        end,
+        GetQuestObjectives = function(id)
+            return objectives[id]
+        end,
+        IsQuestFlaggedCompleted = function(id)
+            return completed[id] and true or false
+        end,
+    }
+    IsQuestFlaggedCompleted = function(id)
+        return completed[id] and true or false
+    end
+    local function named(step, name)
+        for i = 1, #(step and step.targets or {}) do
+            if step.targets[i].name == name then
+                return true
+            end
+        end
+        return false
+    end
+    local function itemStep(list, questId)
+        for i = 1, #(list or {}) do
+            if list[i].questId == questId and list[i].kind == "item" then
+                return list[i]
+            end
+        end
+        return nil
+    end
+    local settings = { guide = "dynamic", levelsBelow = 10, levelsAbove = 10, playerLevel = 26 }
+    local base = { { questId = 7, kind = "kill", title = "Other", map = 1, x = 0, y = 0 } }
+
+    logRows = { { questID = 6441, title = "Satyr Horns", isHeader = false, level = 26, isComplete = 0 } }
+    objectives[6441] = {
+        { text = "Satyr Horns: 0/16", type = "item", numFulfilled = 0, numRequired = 16, finished = false },
+    }
+    local horns = itemStep(JustLevelData.PatchLog(base, settings), 6441)
+    check("Satyr Horns names the Xavian satyrs", horns and named(horns, "Xavian Rogue") and named(horns, "Felmusk Satyr"))
+    check("Satyr Horns names the Bleakheart satyrs the old drop cut left off",
+        horns and named(horns, "Bleakheart Satyr") and named(horns, "Bleakheart Hellcaller") and named(horns, "Prince Raze"))
+    check("Satyr Horns keeps a GPS pin for the first drop camp",
+        horns and type(horns.places) == "table" and #horns.places >= 1)
+    check("Satyr Horns lists each satyr name once", horns and #horns.targets == 17)
+
+    logRows = { { questID = 1032, title = "Satyr Slaying!", isHeader = false, level = 32, isComplete = 0 } }
+    objectives[1032] = {
+        { text = "Satyr Horns: 0/16", type = "item", numFulfilled = 0, numRequired = 16, finished = false },
+    }
+    local slaying = itemStep(JustLevelData.PatchLog(base, settings), 1032)
+    check("Satyr Slaying names the same Bleakheart horn camps",
+        slaying and named(slaying, "Bleakheart Shadowstalker") and named(slaying, "Geltharis"))
+
+    logRows = { { questID = 86747, title = "Legashi Horns", isHeader = false, level = 53, isComplete = 0 } }
+    objectives[86747] = {
+        { text = "Severed Legashi Horn: 0/5", type = "item", numFulfilled = 0, numRequired = 5, finished = false },
+    }
+    local legashi = itemStep(JustLevelData.PatchLog(base, settings), 86747)
+    check("Legashi Horns names the Legashi satyrs when Questie has no item row",
+        legashi and named(legashi, "Legashi Satyr") and named(legashi, "Legashi Blackguard") and not named(legashi, "Legashi satyrs"))
+
+    UnitClass = function()
+        return "Warrior", "WARRIOR"
+    end
+    UnitRace = function()
+        return "Orc", "Orc"
+    end
+    UnitFactionGroup = function()
+        return "Horde"
+    end
+    UnitLevel = function()
+        return 25
+    end
+    completed = { [1823] = true, [1824] = true, [1825] = true, [1838] = true, [1839] = true }
+    logRows = { { questID = 1842, title = "Satyr Hooves", isHeader = false, level = 30, isComplete = 0 } }
+    objectives[1842] = {
+        { text = "Uncloven Satyr Hoof: 0/7", type = "item", numFulfilled = 0, numRequired = 7, finished = false },
+    }
+    JustLevelGuides.ForgetQuestCache()
+    JustLevelData.Invalidate()
+    local hoofSteps = JustLevelData.Build({ guide = "class-1843-all", levelsBelow = 10, levelsAbove = 10 })
+    local hooves = itemStep(hoofSteps, 1842)
+    check("the Brutal Gauntlets guide collects Satyr Hooves from the satyrs",
+        hooves and named(hooves, "Xavian Hellcaller") and named(hooves, "Bleakheart Satyr") and not named(hooves, "Ula'elek"))
+    local hoofTurnin
+    for i = 1, #hoofSteps do
+        if hoofSteps[i].questId == 1842 and hoofSteps[i].kind == "turnin" then
+            hoofTurnin = hoofSteps[i]
+        end
+    end
+    check("Satyr Hooves still turns in to Ula'elek after the collect step",
+        hoofTurnin and hoofTurnin.npcId == 6408)
+
+    logRows = { { questID = 1842, title = "Satyr Hooves", isHeader = false, level = 30, isComplete = 1 } }
+    objectives[1842] = {
+        { text = "Uncloven Satyr Hoof: 7/7", type = "item", numFulfilled = 7, numRequired = 7, finished = true },
+    }
+    JustLevelGuides.ForgetQuestCache()
+    JustLevelData.Invalidate()
+    local readyHooves = JustLevelData.Build({ guide = "class-1843-all", levelsBelow = 10, levelsAbove = 10 })
+    check("finished Satyr Hooves stays a turn-in",
+        readyHooves[1] and readyHooves[1].questId == 1842 and readyHooves[1].kind == "turnin" and not itemStep(readyHooves, 1842))
+
+    completed = {}
+    logRows = { { questID = 1498, title = "Path of Defense", isHeader = false, level = 10, isComplete = 0 } }
+    objectives[1498] = {
+        { text = "Singed Scale: 0/5", type = "item", numFulfilled = 0, numRequired = 5, finished = false },
+    }
+    UnitLevel = function()
+        return 12
+    end
+    JustLevelGuides.ForgetQuestCache()
+    JustLevelData.Invalidate()
+    local defense = JustLevelData.Build({ guide = "class-1503-all", levelsBelow = 10, levelsAbove = 10 })
+    local scales = itemStep(defense, 1498)
+    check("Path of Defense names the Singed Scale droppers",
+        scales and named(scales, "Thunder Lizard") and named(scales, "Lightning Hide") and not named(scales, "Uzzek"))
+
+    UnitClass = function()
+        return "Hunter", "HUNTER"
+    end
+    UnitRace = function()
+        return "NightElf", "NightElf"
+    end
+    UnitFactionGroup = function()
+        return "Alliance"
+    end
+    UnitLevel = function()
+        return 53
+    end
+    completed = {}
+    local timber = JustLevelGuides.ById("timbermaw-hold")
+    if timber and timber.quests then
+        for i = 1, #timber.quests do
+            local quest = timber.quests[i]
+            if quest.id ~= 86747 and not quest.repeatable then
+                completed[quest.id] = true
+            end
+        end
+    end
+    logRows = { { questID = 86747, title = "Legashi Horns", isHeader = false, level = 53, isComplete = 0 } }
+    objectives[86747] = {
+        { text = "Severed Legashi Horn: 0/5", type = "item", numFulfilled = 0, numRequired = 5, finished = false },
+    }
+    JustLevelGuides.ForgetQuestCache()
+    JustLevelData.Invalidate()
+    local timberSteps = JustLevelData.Build({ guide = "timbermaw-hold", levelsBelow = 20, levelsAbove = 20 })
+    local timberHorns = itemStep(timberSteps, 86747)
+    check("Timbermaw Legashi Horns names the satyrs instead of the camp label",
+        timberHorns and named(timberHorns, "Legashi Hellraiser") and named(timberHorns, "Legashi Soulstealer") and not named(timberHorns, "Legashi satyrs"))
+
+    C_QuestLog = previousLog
+    UnitClass = previousClass
+    UnitRace = previousRace
+    UnitFactionGroup = previousFaction
+    UnitLevel = previousLevel
+    IsQuestFlaggedCompleted = previousDone
+    ns.LibQuestieDB = previousLib
+    JustLevelData.Invalidate()
+end
+checkSatyrHornCollects()

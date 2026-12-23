@@ -39,6 +39,13 @@ JustLevelData.foreverObjectNames = {
     [420054] = "Rowboat",
 }
 
+-- Forever reputation collects whose QuestieDB row has no item objective.
+-- Without the item id, a collect step cannot name the creatures that drop it.
+JustLevelData.foreverQuestItems = {
+    [1384] = { 6079 }, -- Raid on the Kolkar: Crude Charm
+    [86747] = { 235256 }, -- Legashi Horns: Severed Legashi Horn
+}
+
 -- Built guides are kept until a quest, zone, or skill change.
 -- Switching guides reuses the list instead of scanning Questie again.
 local guideGeneration = 0
@@ -1525,10 +1532,22 @@ local function bucketsFor(questId)
     for i = 1, #credit do
         monster[#monster + 1] = credit[i]
     end
+    local itemRows = rowsOf(objectives[3])
+    if #itemRows == 0 then
+        local fallback = JustLevelData.foreverQuestItems and JustLevelData.foreverQuestItems[questId]
+        if type(fallback) == "table" then
+            for i = 1, #fallback do
+                local itemId = tonumber(fallback[i])
+                if itemId and itemId > 0 then
+                    itemRows[#itemRows + 1] = { ids = { itemId } }
+                end
+            end
+        end
+    end
     return {
         monster = monster,
         object = rowsOf(objectives[2]),
-        item = rowsOf(objectives[3]),
+        item = itemRows,
         spell = rowsOf(objectives[6]),
     }
 end
@@ -2559,7 +2578,14 @@ local function collectDropNpcIds(raw, limit)
     if type(raw) ~= "table" then
         return ids
     end
-    limit = tonumber(limit) or 6
+    -- A missing limit keeps the old six-id default. Zero means every drop id,
+    -- which collect targets use so a later camp is not cut off the pane.
+    if limit == nil then
+        limit = 6
+    else
+        limit = tonumber(limit) or 6
+    end
+    local capped = limit > 0
     local function add(id)
         id = tonumber(id)
         if not id or id <= 0 or seen[id] then
@@ -2570,7 +2596,7 @@ local function collectDropNpcIds(raw, limit)
     end
     for _, id in ipairs(raw) do
         add(id)
-        if #ids >= limit then
+        if capped and #ids >= limit then
             return ids
         end
     end
@@ -2582,9 +2608,12 @@ local function collectDropNpcIds(raw, limit)
             if type(value) == "number" then
                 add(value)
             end
-            if #ids >= limit then
+            if capped and #ids >= limit then
                 break
             end
+        end
+        if not capped then
+            table.sort(ids)
         end
     end
     return ids
@@ -2601,8 +2630,10 @@ local function itemSource(itemId, onStep, origin)
     -- decoding six drop tables under "reading the quest log". JA-167 capped
     -- GPS at 4; placeCap 2 still left 180 quest-log overruns (max 34 ms). One
     -- GPS expand is enough to pin a camp; idle prefetch warms the rest.
+    -- Satyr Horns drops from 18 satyrs. The old six-id cut left Bleakheart
+    -- names off the targeting pane, and targetsFrom stops at eight.
     local places, targets = {}, {}
-    local ids = collectDropNpcIds(drops, 6)
+    local ids = collectDropNpcIds(drops, 0)
     if #ids > 0 then
         local placeIds = {}
         local placeCap = 1
@@ -2613,24 +2644,55 @@ local function itemSource(itemId, onStep, origin)
             placeIds[#placeIds + 1] = ids[i]
         end
         places = npcPlaces(placeIds, onStep, origin)
-        targets = targetsFrom(ids)
+        local named = {}
+        local memo = JustLevelData.spawnRawMemo and JustLevelData.spawnRawMemo.npc
+        for i = 1, #ids do
+            local dropName = npcName(ids[i])
+            if not named[dropName] then
+                named[dropName] = true
+                targets[#targets + 1] = { npcId = ids[i], name = dropName }
+            end
+            if i > 1 then
+                if memo and memo[ids[i]] ~= nil then
+                    local extra = npcPlaces({ ids[i] }, onStep, origin)
+                    for j = 1, #extra do
+                        places[#places + 1] = extra[j]
+                    end
+                elseif i <= 32 then
+                    JustLevelData.QueueSpawnPrefetch("npc", ids[i])
+                end
+            end
+        end
     end
     -- Chests / crates / corpses that yield the turn-in item. Forever often
     -- ships objectDrops as a creature-id hash; ipairs alone missed every id
     -- (same shape as npcDrops). Merge with NPC camps so an object-only or
-    -- mixed source still gets a waypoint.
-    local objectIds = collectDropNpcIds(item and call(item.objectDrops, itemId), 4)
+    -- mixed source still gets a waypoint. Names stay complete; cold object
+    -- expands stay at four so the quest-log note does not decode every chest.
+    local objectIds = collectDropNpcIds(item and call(item.objectDrops, itemId), 0)
+    local objectMemo = JustLevelData.spawnRawMemo and JustLevelData.spawnRawMemo.object
     for i = 1, #objectIds do
-        local found = JustLevelData.SpawnsFor("object", objectIds[i], onStep, origin)
-        for j = 1, #found do
-            places[#places + 1] = found[j]
+        if i <= 4 or (objectMemo and objectMemo[objectIds[i]] ~= nil) then
+            local found = JustLevelData.SpawnsFor("object", objectIds[i], onStep, origin)
+            for j = 1, #found do
+                places[#places + 1] = found[j]
+            end
+        elseif i <= 32 then
+            JustLevelData.QueueSpawnPrefetch("object", objectIds[i])
         end
         if type(onStep) == "function" then
             onStep()
         end
     end
     if #targets == 0 and #objectIds > 0 then
-        targets = JustLevelData.ObjectTargets(objectIds)
+        local objectNamed = {}
+        for i = 1, #objectIds do
+            local objectName = JustLevelData.ObjectName(objectIds[i])
+            if not objectNamed[objectName] then
+                objectNamed[objectName] = true
+                targets[#targets + 1] = { objectId = objectIds[i], name = objectName }
+            end
+        end
     end
     return places, targets
 end
@@ -5433,6 +5495,96 @@ local function classWho(guide)
     return who
 end
 
+-- Class, reputation, key, and attune cards used to show only the turn-in for a
+-- same-giver collect, or a camp label such as "Legashi satyrs". Fill the
+-- collect creatures from Questie while the quest is in the log and unfinished.
+function JustLevelData.FillGuideCollects(steps, logged, ready, logIndex, origin)
+    if type(steps) ~= "table" then
+        return steps
+    end
+    logged = logged or {}
+    ready = ready or {}
+    local function hasWork(questId)
+        for i = 1, #steps do
+            local step = steps[i]
+            if step and step.questId == questId then
+                local kind = step.kind
+                if kind == "item" or kind == "kill" or kind == "object" or kind == "use" or kind == "explore" or kind == "escort" then
+                    return true
+                end
+            end
+        end
+        return false
+    end
+    local function retarget(step)
+        if step.gatherQuest or step.gatherList or step.dungeonGather then
+            return
+        end
+        local buckets = bucketsFor(step.questId)
+        local rows = buckets and buckets.item or {}
+        if #rows == 0 then
+            return
+        end
+        local merged, places, seen = {}, {}, {}
+        for r = 1, #rows do
+            local itemId = rows[r].ids and rows[r].ids[1]
+            if itemId then
+                local foundPlaces, foundTargets = itemSource(itemId, nil, origin)
+                for i = 1, #(foundTargets or {}) do
+                    local target = foundTargets[i]
+                    local name = target and target.name
+                    if type(name) == "string" and name ~= "" and not seen[name] then
+                        seen[name] = true
+                        merged[#merged + 1] = target
+                    end
+                end
+                for i = 1, #(foundPlaces or {}) do
+                    places[#places + 1] = foundPlaces[i]
+                end
+            end
+        end
+        if #merged == 0 then
+            return
+        end
+        -- A named boss keeps its guide row. A camp label or missing id is
+        -- replaced with the creatures that drop the item.
+        local current = step.targets and step.targets[1]
+        if current and current.npcId and current.name and seen[current.name] then
+            return
+        end
+        if current and current.npcId and #rows == 1 and #merged == 1 and merged[1].npcId == current.npcId then
+            return
+        end
+        step.targets = merged
+        if #places > 0 then
+            keepPlaces(step, places)
+        end
+    end
+    local out = {}
+    local expanded = {}
+    for i = 1, #steps do
+        local step = steps[i]
+        local questId = step and step.questId
+        if questId and logged[questId] and not ready[questId] and not expanded[questId] and not hasWork(questId) then
+            expanded[questId] = true
+            local built = objectiveSteps(questId, step.title, step.questLevel or step.level, origin, logIndex and logIndex[questId])
+            for j = 1, #(built or {}) do
+                local work = built[j]
+                if work and (work.kind == "item" or work.kind == "kill" or work.kind == "object")
+                    and type(work.targets) == "table" and work.targets[1] then
+                    work.guide = step.guide
+                    out[#out + 1] = work
+                end
+            end
+        end
+        if step and step.kind == "item" and questId and not ready[questId] then
+            retarget(step)
+        end
+        out[#out + 1] = step
+    end
+    return out
+end
+
 local function classGuideSteps(guide, player, playerLevel, skip)
     if (guide.attune or guide.key or guide.reputation) and guide.faction and type(player) == "table" and player.faction and player.faction ~= guide.faction then
         return {}, metaFor(guide.id, nil, "This chain is for the " .. guide.faction .. ".", playerLevel)
@@ -5475,6 +5627,7 @@ local function classGuideSteps(guide, player, playerLevel, skip)
     if JustLevelGuides.RetargetGather then
         JustLevelGuides.RetargetGather(steps, logged, ready, done)
     end
+    steps = JustLevelData.FillGuideCollects(steps, logged, ready, logIndex, playerOrigin())
     local kept, active = presentSteps(steps, skip, playerLevel, 8)
     local note
     local started = false
