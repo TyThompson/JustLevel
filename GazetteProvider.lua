@@ -22,11 +22,15 @@ local releases = {
                 ["text"] = "Clicking a dungeon or raid name in guide text opens that instance guide in a new tab.",
                 ["type"] = "added",
             },
+            {
+                ["text"] = "Collect quests list every drop creature on the targeting pane, including Satyr Horns. Guide collect quests that only showed the turn-in now name those creatures while the items are still missing.",
+                ["type"] = "fixed",
+            },
         },
         ["date"] = "2026-12-23",
-        ["headline"] = "Moon-Kissed Blade lists each material",
-        ["id"] = 2000010,
-        ["version"] = "2.0.10",
+        ["headline"] = "Collect targets and Moon-Kissed Blade materials",
+        ["id"] = 2000011,
+        ["version"] = "2.0.11",
     },
     {
         ["changes"] = {

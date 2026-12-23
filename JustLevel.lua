@@ -3228,6 +3228,34 @@ function JustLevel.KillTargetState(step)
             scanByName[scanNames[i]] = row
         end
     end
+    -- The pane shows eight rows. Put creatures on a nearby nameplate first so
+    -- a later camp, such as Bleakheart for Satyr Horns, is not pushed off.
+    if scanSeenAny then
+        local ordered = scanResult.ordered
+        if type(ordered) ~= "table" then
+            ordered = {}
+            scanResult.ordered = ordered
+        end
+        local orderedCount = 0
+        for i = 1, #scanNames do
+            if scanSeen[scanNames[i]] then
+                orderedCount = orderedCount + 1
+                ordered[orderedCount] = scanNames[i]
+            end
+        end
+        for i = 1, #scanNames do
+            if not scanSeen[scanNames[i]] then
+                orderedCount = orderedCount + 1
+                ordered[orderedCount] = scanNames[i]
+            end
+        end
+        for i = 1, orderedCount do
+            scanNames[i] = ordered[i]
+        end
+        for i = orderedCount + 1, #ordered do
+            ordered[i] = nil
+        end
+    end
     local sameMap, distance, limit = objectiveRange(step)
     scanResult.inArea = JustLevelFilter.InKillArea(step.kind, sameMap, distance, limit, scanSeenAny)
     scanResult.names = scanNames

@@ -569,3 +569,59 @@ function checkCycleTarget()
     check("a living free target is kept", kept and not kept:find("/cleartarget [nocombat]", 1, true) and kept:find("/targetexact Boar", 1, true))
 end
 checkCycleTarget()
+
+do
+    local previousExists = UnitExists
+    local previousName = UnitName
+    local previousCanAttack = UnitCanAttack
+    local previousDead = UnitIsDead
+    local previousPlayer = UnitIsPlayer
+    local previousPlates = C_NamePlate
+    UnitExists = function(unit)
+        return unit == "nameplate1"
+    end
+    UnitName = function(unit)
+        if unit == "nameplate1" then
+            return "Bleakheart Satyr"
+        end
+        return nil
+    end
+    UnitCanAttack = function()
+        return true
+    end
+    UnitIsDead = function()
+        return false
+    end
+    UnitIsPlayer = function()
+        return false
+    end
+    C_NamePlate = {
+        GetNamePlates = function()
+            return { { namePlateUnitToken = "nameplate1", unit = "nameplate1" } }
+        end,
+    }
+    local names = {
+        "Xavian Rogue", "Xavian Betrayer", "Xavian Felsworn", "Xavian Hellcaller",
+        "Felmusk Satyr", "Felmusk Rogue", "Felmusk Felsworn", "Felmusk Shadowstalker",
+        "Bleakheart Satyr",
+    }
+    local targets = {}
+    for i = 1, #names do
+        targets[i] = { name = names[i] }
+    end
+    local state = JustLevel.KillTargetState({
+        kind = "item",
+        targets = targets,
+        map = 1440,
+        x = 0.73,
+        y = 0.61,
+    })
+    check("a seen Bleakheart satyr moves to the front of the collect pane",
+        state and state.names[1] == "Bleakheart Satyr" and state.names[2] == "Xavian Rogue")
+    UnitExists = previousExists
+    UnitName = previousName
+    UnitCanAttack = previousCanAttack
+    UnitIsDead = previousDead
+    UnitIsPlayer = previousPlayer
+    C_NamePlate = previousPlates
+end
