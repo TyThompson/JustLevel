@@ -287,6 +287,32 @@ check("a wired enabled target row can target", JustLevelUI.TargetRowCanTarget({
 check("a disabled target row cannot target", JustLevelUI.TargetRowCanTarget({
     shown = true, enabled = false, type = "macro",
 }) == false)
+do
+    local satyr = JustLevelUI.TargetPaneLabels({
+        "Xavian Rogue", "Xavian Betrayer", "Felmusk Satyr", "Felmusk Rogue",
+    })
+    check("Satyr Horns shortens shared satyr prefixes",
+        sameList(satyr, { "X. Rogue", "X. Betrayer", "F. Satyr", "F. Rogue" }))
+    local mixed = JustLevelUI.TargetPaneLabels({
+        "Xavian Rogue", "Xavian Betrayer", "Bleakheart Satyr", "Prince Raze",
+    })
+    check("a unique prefix stays full beside a shared prefix",
+        sameList(mixed, { "X. Rogue", "X. Betrayer", "Bleakheart Satyr", "Prince Raze" }))
+    check("one two-word name is not shortened",
+        sameList(JustLevelUI.TargetPaneLabels({ "Young Boar" }), { "Young Boar" }))
+    check("a unique prefix stays full",
+        sameList(JustLevelUI.TargetPaneLabels({ "Xavian Rogue", "Deputy Rainer" }), { "Xavian Rogue", "Deputy Rainer" }))
+    check("a shortened row still names the real creature",
+        JustLevelUI.TargetPaneRowName({
+            rowName = "Xavian Rogue",
+            nameText = { GetText = function() return "X. Rogue" end },
+        }) == "Xavian Rogue")
+    check("a shortened NPC row still types the real name",
+        JustLevelUI.TargetChatName({
+            rowName = "Felmusk Satyr",
+            nameText = { GetText = function() return "F. Satyr" end },
+        }) == "Felmusk Satyr")
+end
 check("an unwired target row cannot target", JustLevelUI.TargetRowCanTarget({
     shown = true, enabled = true, type = nil,
 }) == false)
@@ -371,6 +397,14 @@ do
     check("a kill row without a macro stays hidden",
         ui:find("local macro = name and JustLevelFilter.HostileTargetMacro(name) or nil", 1, true) ~= nil
         and ui:find("if name and macro then", 1, true) ~= nil)
+    check("the targets pane shortens shared prefixes on the label only",
+        ui:find("JustLevelUI.TargetPaneLabels(visible)", 1, true) ~= nil
+        and ui:find("button.nameText:SetText(labels[labelIndex] or name)", 1, true) ~= nil
+        and ui:find("button.nameText:SetText(labels[labelIndex] or target.name)", 1, true) ~= nil
+        and ui:find("JustLevelFilter.HostileTargetMacro(name)", 1, true) ~= nil
+        and ui:find("button.rowName = name", 1, true) ~= nil
+        and ui:find("button.rowName = target.name", 1, true) ~= nil
+        and ui:find("JustLevelUI.TargetPaneRowName(button)", 1, true) ~= nil)
     check("kill presses mark a hostile with a skull",
         ui:find("JustLevelFilter.HostileTargetMacro(name, livingName(name) or nil)", 1, true) ~= nil
         and ui:find("JustLevelFilter.HostileTargetMacro(self.killName)", 1, true) ~= nil)

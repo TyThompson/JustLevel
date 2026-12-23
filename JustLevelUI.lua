@@ -3656,6 +3656,56 @@ function JustLevelUI.TargetRowCanTarget(info)
     return true
 end
 
+-- Display labels for the Targets pane. When two or more names share the
+-- same leading word, that word becomes its first letter and a period.
+-- A name whose leading word is unique among these names stays full.
+function JustLevelUI.TargetPaneLabels(names)
+    local labels = {}
+    if type(names) ~= "table" then
+        return labels
+    end
+    local counts = {}
+    local prefixes = {}
+    local rests = {}
+    for i = 1, #names do
+        local name = names[i]
+        labels[i] = name
+        if type(name) == "string" and name ~= "" then
+            local prefix, rest = name:match("^(%S+)%s+(%S.*)$")
+            if prefix and rest and rest ~= "" then
+                prefixes[i] = prefix
+                rests[i] = rest
+                counts[prefix] = (counts[prefix] or 0) + 1
+            end
+        end
+    end
+    for i = 1, #names do
+        local prefix = prefixes[i]
+        if prefix and (counts[prefix] or 0) >= 2 then
+            labels[i] = string.sub(prefix, 1, 1) .. ". " .. rests[i]
+        end
+    end
+    return labels
+end
+
+-- Real creature name for a Targets row. The painted label may be shortened.
+function JustLevelUI.TargetPaneRowName(button)
+    if type(button) ~= "table" then
+        return nil
+    end
+    if type(button.rowName) == "string" and button.rowName ~= "" then
+        return button.rowName
+    end
+    if type(button.killName) == "string" and button.killName ~= "" then
+        return button.killName
+    end
+    local text = button.nameText and button.nameText.GetText and button.nameText:GetText()
+    if type(text) == "string" and text ~= "" then
+        return text
+    end
+    return nil
+end
+
 -- How close a quest target must be before the Targets window appears.
 -- Kill camps still use the wider in-area radius for the board; this only
 -- gates the pane so a turn-in or talk row does not stay up across the zone.
@@ -4577,6 +4627,7 @@ end
 local function clearKillRow(button)
     button.mode = nil
     button.killName = nil
+    button.rowName = nil
     button.killProgress = nil
     button.killDone = nil
     button.npcIcon = nil
@@ -4830,10 +4881,7 @@ local function refreshTargetPortraits(board)
             button.portraitDisplay = nil
             button.portraitUnit = nil
         else
-            local name = button.killName
-            if type(name) ~= "string" or name == "" then
-                name = button.nameText and button.nameText:GetText()
-            end
+            local name = JustLevelUI.TargetPaneRowName(button)
             local row = board and name and board.byName and board.byName[name]
             applyPortrait(button, name, unitForPortrait(name, row and row.unit), button.npcId)
         end
@@ -4903,10 +4951,7 @@ function card.portraitsStale(board)
     for i = 1, #targetButtons do
         local button = targetButtons[i]
         if button:IsShown() then
-            local name = button.killName
-            if type(name) ~= "string" or name == "" then
-                name = button.nameText and button.nameText:GetText()
-            end
+            local name = JustLevelUI.TargetPaneRowName(button)
             local row = board and name and board.byName and board.byName[name]
             local unit = unitForPortrait(name, row and row.unit)
             if button.portraitUnit ~= unit or button.portraitName ~= name then
@@ -4976,7 +5021,7 @@ function JustLevelUI.PaintTargetSelection()
             if button.mode == "kill" and button.killName then
                 selected = livingName(button.killName)
             else
-                local name = button.nameText and button.nameText:GetText()
+                local name = JustLevelUI.TargetPaneRowName(button)
                 selected = UnitName and JustLevelUI.UnitNameMatches(UnitName("target"), name)
             end
             if selected then
@@ -5040,11 +5085,21 @@ local function applySecure()
             cycleRows[i] = { name = names[i], kill = true }
         end
         syncCycleTarget(cycleRows)
+        local visible = {}
+        for i = 1, #targetButtons do
+            local name = names[i]
+            if name and JustLevelFilter.HostileTargetMacro(name) then
+                visible[#visible + 1] = name
+            end
+        end
+        local labels = JustLevelUI.TargetPaneLabels(visible)
+        local labelIndex = 0
         for i = 1, #targetButtons do
             local button = targetButtons[i]
             local name = names[i]
             local macro = name and JustLevelFilter.HostileTargetMacro(name) or nil
             if name and macro then
+                labelIndex = labelIndex + 1
                 button:SetAttribute("type", "macro")
                 button:SetAttribute("macrotext", macro)
                 local progress = board.progressByName and board.progressByName[name]
@@ -5053,9 +5108,10 @@ local function applySecure()
                 button.npcIcon = nil
                 button.npcId = board.npcIdByName and board.npcIdByName[name]
                 button.killName = name
+                button.rowName = name
                 button.killProgress = progress
                 button.killDone = done
-                button.nameText:SetText(name)
+                button.nameText:SetText(labels[labelIndex] or name)
                 layoutTargetText(button, true, progress, done)
                 button:Show()
             else
@@ -5072,6 +5128,23 @@ local function applySecure()
             or step.kind == "flight" or step.kind == "boat"
         )
         local cycleRows = {}
+        local visible = {}
+        for i = 1, #targetButtons do
+            local target = wants and step.targets[i] or nil
+            local macro
+            if target and target.name then
+                if JustLevelFilter.IsMobCamp(step.kind) then
+                    macro = JustLevelFilter.HostileTargetMacro(target.name)
+                else
+                    macro = JustLevelFilter.NpcTargetMacro(target.name)
+                end
+            end
+            if macro then
+                visible[#visible + 1] = target.name
+            end
+        end
+        local labels = JustLevelUI.TargetPaneLabels(visible)
+        local labelIndex = 0
         for i = 1, #targetButtons do
             local button = targetButtons[i]
             local target = wants and step.targets[i] or nil
@@ -5085,11 +5158,13 @@ local function applySecure()
                 end
             end
             if macro then
+                labelIndex = labelIndex + 1
                 button:SetAttribute("type", "macro")
                 button:SetAttribute("macrotext", macro)
                 button.npcIcon = target.icon
                 button.npcId = target.npcId
-                button.nameText:SetText(target.name)
+                button.rowName = target.name
+                button.nameText:SetText(labels[labelIndex] or target.name)
                 local action = "Talk"
                 if step.kind == "kill" then
                     action = "Kill"
@@ -8294,7 +8369,7 @@ local function buildTargets()
                 GameTooltip:Show()
                 return
             end
-            local name = self.nameText and self.nameText:GetText()
+            local name = JustLevelUI.TargetPaneRowName(self)
             if not name or name == "" then
                 return
             end
@@ -8744,11 +8819,7 @@ function JustLevelUI.TargetChatName(button)
     if button.mode == "kill" and type(button.killName) == "string" and button.killName ~= "" then
         return button.killName
     end
-    local text = button.nameText and button.nameText.GetText and button.nameText:GetText()
-    if type(text) == "string" and text ~= "" then
-        return text
-    end
-    return nil
+    return JustLevelUI.TargetPaneRowName(button)
 end
 
 -- Left-click opens Blizzard quest chrome for a held quest.

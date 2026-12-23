@@ -15,7 +15,7 @@
 ## Category-zhCN: 任务
 ## Category-zhTW: 任務
 ## Author: Ty
-## Version: 2.0.11
+## Version: 2.0.12
 # Last commit time (POSIX seconds). The packager fills this in; settings shows the date.
 ## X-JustLevel-Updated: @project-timestamp@
 ## IconTexture: Interface\AddOns\JustLevel\JustLevel

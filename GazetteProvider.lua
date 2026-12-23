@@ -26,11 +26,15 @@ local releases = {
                 ["text"] = "Collect quests list every drop creature on the targeting pane, including Satyr Horns. Guide collect quests that only showed the turn-in now name those creatures while the items are still missing.",
                 ["type"] = "fixed",
             },
+            {
+                ["text"] = "When two or more targeting-pane rows share a leading creature word, that word shortens to its first letter. Satyr Horns shows X. Rogue and F. Satyr, and a unique name stays full.",
+                ["type"] = "changed",
+            },
         },
         ["date"] = "2026-12-23",
-        ["headline"] = "Collect targets and Moon-Kissed Blade materials",
-        ["id"] = 2000011,
-        ["version"] = "2.0.11",
+        ["headline"] = "Collect targets, shorter pane names, and Moon-Kissed Blade",
+        ["id"] = 2000012,
+        ["version"] = "2.0.12",
     },
     {
         ["changes"] = {

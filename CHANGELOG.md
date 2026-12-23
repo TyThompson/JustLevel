@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.12] - 2026-12-23
+
+headline: Targeting pane shortens shared creature prefixes
+
+### Changed
+
+- The targeting pane shortens a leading creature word when two or more visible rows share it. Satyr Horns shows X. Rogue and F. Satyr; a unique name stays full.
+
 ## [2.0.11] - 2026-12-23
 
 headline: Collect targets name every drop creature
@@ -768,6 +776,7 @@ headline: Patch notes in Addon Gazette
 - Silithid Mound Egg Hunt rows no longer leave the Targets pane empty when Digging Claw is the only usable item.
 
 [unreleased]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
+[2.0.12]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
 [2.0.11]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
 [2.0.10]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
 [2.0.9]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
