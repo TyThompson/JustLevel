@@ -5425,6 +5425,164 @@ local function stepDetailText(step)
     return step.detail or ""
 end
 
+-- Plain guide text with known instance names turned into clickable links.
+function JustLevelUI.LinkedGuideText(text)
+    if JustLevelGuides and JustLevelGuides.LinkInstanceNames then
+        return JustLevelGuides.LinkInstanceNames(text)
+    end
+    return text or ""
+end
+
+function JustLevelUI.VisibleGuideText(text)
+    if type(text) ~= "string" or text == "" then
+        return text or ""
+    end
+    text = string.gsub(text, "|c%x%x%x%x%x%x%x%x", "")
+    text = string.gsub(text, "|r", "")
+    text = string.gsub(text, "|H.-|h(.-)|h", "%1")
+    return text
+end
+
+function JustLevelUI.PaintGuideDetail(fontString, text)
+    if not fontString or not fontString.SetText then
+        return
+    end
+    fontString:SetText(JustLevelUI.LinkedGuideText(text))
+end
+
+-- Open the instance guide in a new tab, the same way the + picker does.
+function JustLevelUI.OpenInstanceGuide(token)
+    local faction
+    if UnitFactionGroup then
+        faction = UnitFactionGroup("player")
+    end
+    local id = JustLevelGuides and JustLevelGuides.InstanceGuideToOpen and JustLevelGuides.InstanceGuideToOpen(token, faction)
+    if not id or not onGuide then
+        return false
+    end
+    onGuide(id)
+    return true
+end
+
+function JustLevelUI.ClickInstanceLink(link)
+    local token = JustLevelGuides and JustLevelGuides.InstanceLinkToken and JustLevelGuides.InstanceLinkToken(link)
+    if not token then
+        return false
+    end
+    return JustLevelUI.OpenInstanceGuide(token)
+end
+
+-- Cursor hit on a linked instance name. Used when the row click lands before
+-- the hyperlink handler, so the quest log does not open instead.
+function JustLevelUI.InstanceGuideAtCursor(fontString)
+    if type(fontString) ~= "table" or not fontString.FindCharacterIndexAtCoordinate or not GetCursorPosition then
+        return nil
+    end
+    local raw = fontString.GetText and fontString:GetText() or nil
+    if type(raw) ~= "string" or raw == "" then
+        return nil
+    end
+    local x, y = GetCursorPosition()
+    local scale = 1
+    if fontString.GetEffectiveScale then
+        scale = tonumber(fontString:GetEffectiveScale()) or 1
+    end
+    if scale == 0 then
+        scale = 1
+    end
+    local index, inside = fontString:FindCharacterIndexAtCoordinate(x / scale, y / scale)
+    if not inside or type(index) ~= "number" then
+        return nil
+    end
+    return JustLevelUI.InstanceTokenAt(raw, index)
+end
+
+function JustLevelUI.InstanceTokenAt(raw, index)
+    if type(raw) ~= "string" or type(index) ~= "number" then
+        return nil
+    end
+    local visible = 0
+    local i = 1
+    local len = #raw
+    while i <= len do
+        local linkAt = string.find(raw, "|Hjlguide:", i, true)
+        local colorAt = string.find(raw, "|cff", i, true)
+        local closeAt = string.find(raw, "|r", i, true)
+        local nextMark = len + 1
+        if linkAt and linkAt < nextMark then
+            nextMark = linkAt
+        end
+        if colorAt and colorAt < nextMark then
+            nextMark = colorAt
+        end
+        if closeAt and closeAt < nextMark then
+            nextMark = closeAt
+        end
+        if nextMark > i then
+            local chunk = nextMark - i
+            if index > visible and index <= visible + chunk then
+                return nil
+            end
+            visible = visible + chunk
+            i = nextMark
+        end
+        if i > len then
+            break
+        end
+        if string.sub(raw, i, i + 3) == "|cff" then
+            i = i + 10
+        elseif string.sub(raw, i, i + 1) == "|r" then
+            i = i + 2
+        elseif string.sub(raw, i, i + 9) == "|Hjlguide:" then
+            local hrefEnd = string.find(raw, "|h", i + 10, true)
+            if not hrefEnd then
+                return nil
+            end
+            local labelEnd = string.find(raw, "|h", hrefEnd + 2, true)
+            if not labelEnd then
+                return nil
+            end
+            local labelLen = labelEnd - (hrefEnd + 2)
+            if index > visible and index <= visible + labelLen then
+                return JustLevelGuides.InstanceLinkToken(string.sub(raw, i, hrefEnd - 1))
+            end
+            visible = visible + labelLen
+            i = labelEnd + 2
+        else
+            visible = visible + 1
+            if index == visible then
+                return nil
+            end
+            i = i + 1
+        end
+    end
+    return nil
+end
+
+function JustLevelUI.RowInstanceGuide(row)
+    if type(row) ~= "table" then
+        return nil
+    end
+    if row.detail and (not row.detail.IsShown or row.detail:IsShown()) then
+        local token = JustLevelUI.InstanceGuideAtCursor(row.detail)
+        if token then
+            return token
+        end
+    end
+    if type(row.objTexts) == "table" then
+        for i = 1, #row.objTexts do
+            local fs = row.objTexts[i]
+            if fs and (not fs.IsShown or fs:IsShown()) then
+                local token = JustLevelUI.InstanceGuideAtCursor(fs)
+                if token then
+                    return token
+                end
+            end
+        end
+    end
+    return nil
+end
+
 -- Small-font pitch. The card adds the title and 4px under the last line.
 -- A taller pitch leaves a blank row, which reads as an extra return.
 JustLevelUI.OBJECTIVE_LINE = 12
@@ -5771,7 +5929,7 @@ function JustLevelUI.SyncObjectiveItemIcons(row, step)
                 fs:ClearAllPoints()
                 fs:SetPoint("LEFT", hit, "RIGHT", gap, 0)
                 fs:SetPoint("RIGHT", row, "RIGHT", rightInset, 0)
-                fs:SetText(lineText)
+                fs:SetText(JustLevelUI.LinkedGuideText(lineText))
                 fs:SetTextColor(card.detail[1], card.detail[2], card.detail[3])
                 if fs.SetAlpha then
                     fs:SetAlpha(1)
@@ -5792,7 +5950,7 @@ function JustLevelUI.SyncObjectiveItemIcons(row, step)
                 fs:ClearAllPoints()
                 fs:SetPoint("TOPLEFT", row, "TOPLEFT", baseLeft + size + gap, y)
                 fs:SetPoint("TOPRIGHT", row, "TOPRIGHT", rightInset, y)
-                fs:SetText(lineText)
+                fs:SetText(JustLevelUI.LinkedGuideText(lineText))
                 fs:SetTextColor(card.detail[1], card.detail[2], card.detail[3])
                 if fs.SetAlpha then
                     fs:SetAlpha(1)
@@ -6418,8 +6576,9 @@ function JustLevelUI.RefreshProgress(changedIndexes, completedIndexes)
             end
             local previousLines = row.objectiveLines or 1
             row.objectiveLines = count
-            if row.detail:GetText() ~= detail then
-                row.detail:SetText(detail)
+            local painted = JustLevelUI.LinkedGuideText(detail)
+            if row.detail:GetText() ~= painted then
+                row.detail:SetText(painted)
             end
             JustLevelUI.SyncObjectiveItemIcons(row, step)
             placeRowText(row, false, rangeLabel(step), true)
@@ -6550,13 +6709,31 @@ local function ensureRows(count)
         row:SetScript("OnMouseWheel", function(_, delta)
             scrollQuestList(delta)
         end)
-        row:SetScript("OnClick", function(_, button)
+        if row.SetHyperlinksEnabled then
+            pcall(row.SetHyperlinksEnabled, row, true)
+        end
+        row:SetScript("OnHyperlinkClick", function(self, link)
+            if JustLevelUI.ClickInstanceLink(link) then
+                self.justLevelInstanceClick = true
+            end
+        end)
+        row:SetScript("OnClick", function(self, button)
             local step = card.stepOnRow(index)
+            if self.justLevelInstanceClick then
+                self.justLevelInstanceClick = nil
+                return
+            end
+            if button == "LeftButton" or not button then
+                local token = JustLevelUI.RowInstanceGuide(self)
+                if token and JustLevelUI.OpenInstanceGuide(token) then
+                    return
+                end
+            end
             if not step or skip.hide[step] then
                 return
             end
             if button == "RightButton" then
-                openQuestMenu(step, row)
+                openQuestMenu(step, self)
                 return
             end
             if button == "LeftButton" or not button then
@@ -6628,7 +6805,7 @@ placeRowText = function(row, skipped, yards, withIcon)
     end
     local detailText = ""
     if row.detail and row.detail.GetText then
-        detailText = row.detail:GetText() or ""
+        detailText = JustLevelUI.VisibleGuideText(row.detail:GetText() or "")
     end
     local avail = JustLevelUI.DetailTextWidth(rowWidth, detailLeft, inset)
     local wrapped = JustLevelUI.DetailWrapLines(detailText, avail, JustLevelUI.MeasureFontWidth(row.detail))
@@ -9864,13 +10041,13 @@ function JustLevelUI.Show(steps, meta, paintFrom, stop)
                 end
             elseif shownMeta.finished then
                 rows[1].title:SetText("|TInterface\\RAIDFRAME\\ReadyCheck-Ready:16:16:0:0|t  Completed")
-                rows[1].detail:SetText(shownMeta.note or ((shownMeta.title or "Guide") .. " is finished."))
+                JustLevelUI.PaintGuideDetail(rows[1].detail, shownMeta.note or ((shownMeta.title or "Guide") .. " is finished."))
                 rows[1].title:SetTextColor(0.45, 0.85, 0.45)
                 rows[1].kind:SetText("")
                 paint(rows[1], card.green[1], card.green[2], card.green[3], card.green[4])
             else
                 rows[1].title:SetText(JustLevelUI.EmptyGuideTitle(shownMeta))
-                rows[1].detail:SetText(shownMeta.note or shownMeta.blurb or "Change the level range, or pick another guide.")
+                JustLevelUI.PaintGuideDetail(rows[1].detail, shownMeta.note or shownMeta.blurb or "Change the level range, or pick another guide.")
                 rows[1].title:SetTextColor(0.7, 0.7, 0.7)
                 rows[1].kind:SetText("")
                 do
@@ -9973,7 +10150,7 @@ function JustLevelUI.Show(steps, meta, paintFrom, stop)
                     card.showIcon(row, step.kind, step.dungeonPickup)
                     local r, g, b = levelColor(step.questLevel, shownMeta.playerLevel)
                     row.title:SetTextColor(r, g, b)
-                    row.detail:SetText(detail)
+                    JustLevelUI.PaintGuideDetail(row.detail, detail)
                     if step.dungeonPickup or step.kind == "enter" then
                         row.kind:SetTextColor(0.55, 0.75, 1)
                     else

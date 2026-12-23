@@ -1204,6 +1204,223 @@ function JustLevelGuides.AttuneIdList()
     return ids
 end
 
+-- Slash aliases that are too short or too common to treat as an instance
+-- mention in guide text. Full names and longer aliases still match.
+local INSTANCE_ALIAS_SKIP = {
+    hall = true,
+    thanes = true,
+    vc = true,
+    vancleef = true,
+    ruins = true,
+    lordaeron = true,
+    wailing = true,
+    excavation = true,
+    whelgar = true,
+    kraul = true,
+    stocks = true,
+    drowned = true,
+    downs = true,
+    scarlet = true,
+    ["sm gy"] = true,
+    ["sm library"] = true,
+    ["sm armory"] = true,
+    ["sm cathedral"] = true,
+    stronghold = true,
+    mara = true,
+    princess = true,
+    ulda = true,
+    uld = true,
+    depths = true,
+    spire = true,
+    dire = true,
+    dme = true,
+    dmw = true,
+    dmn = true,
+    scholo = true,
+    shaper = true,
+    strat = true,
+    sunken = true,
+    st = true,
+    gnomer = true,
+    alcaz = true,
+    blackmaw = true,
+    dalaran = true,
+    ony = true,
+}
+
+local function instanceWordChar(ch)
+    return ch ~= "" and string.find(ch, "%w") ~= nil
+end
+
+local function addInstanceNeedle(list, seen, needle, token)
+    if type(needle) ~= "string" or needle == "" or type(token) ~= "string" then
+        return
+    end
+    local key = string.lower(needle)
+    if seen[key] then
+        return
+    end
+    seen[key] = true
+    list[#list + 1] = { needle = key, token = token, len = #key }
+end
+
+local function instanceNeedles()
+    local list = {}
+    local seen = {}
+    local dungeons = JustLevelGuides.LIST or {}
+    for i = 1, #dungeons do
+        local guide = dungeons[i]
+        if guide.dungeon and type(guide.name) == "string" and type(guide.id) == "string" then
+            addInstanceNeedle(list, seen, guide.name, guide.id)
+            local stripped = normName(guide.name)
+            if stripped ~= "" then
+                addInstanceNeedle(list, seen, stripped, guide.id)
+                addInstanceNeedle(list, seen, "the " .. stripped, guide.id)
+            end
+            local aliases = guide.aliases
+            if type(aliases) == "table" then
+                for j = 1, #aliases do
+                    local alias = aliases[j]
+                    if type(alias) == "string" then
+                        local key = string.lower(alias)
+                        local spaced = string.find(key, " ", 1, true) ~= nil
+                        if not INSTANCE_ALIAS_SKIP[key] and (spaced or #key >= 8) then
+                            addInstanceNeedle(list, seen, alias, guide.id)
+                        end
+                    end
+                end
+            end
+        end
+    end
+    for i = 1, #ATTUNE_CHOICES do
+        local raid = ATTUNE_CHOICES[i]
+        addInstanceNeedle(list, seen, raid.name, raid.id)
+        addInstanceNeedle(list, seen, "the " .. raid.name, raid.id)
+    end
+    table.sort(list, function(a, b)
+        if a.len ~= b.len then
+            return a.len > b.len
+        end
+        return a.needle < b.needle
+    end)
+    return list
+end
+
+-- Non-overlapping instance mentions in guide text. Longer names win, so
+-- "Upper Blackrock Spire" stays one hit for the Blackrock Spire guide.
+function JustLevelGuides.InstanceHits(text)
+    local hits = {}
+    if type(text) ~= "string" or text == "" then
+        return hits
+    end
+    local lower = string.lower(text)
+    local taken = {}
+    local needles = instanceNeedles()
+    for n = 1, #needles do
+        local needle = needles[n].needle
+        local startAt = 1
+        while startAt <= #lower do
+            local from, to = string.find(lower, needle, startAt, true)
+            if not from then
+                break
+            end
+            local before = from > 1 and string.sub(text, from - 1, from - 1) or ""
+            local after = to < #text and string.sub(text, to + 1, to + 1) or ""
+            local free = true
+            for i = from, to do
+                if taken[i] then
+                    free = false
+                    break
+                end
+            end
+            if free and not instanceWordChar(before) and not instanceWordChar(after) then
+                hits[#hits + 1] = {
+                    start = from,
+                    stop = to,
+                    token = needles[n].token,
+                }
+                for i = from, to do
+                    taken[i] = true
+                end
+            end
+            startAt = from + 1
+        end
+    end
+    table.sort(hits, function(a, b)
+        return a.start < b.start
+    end)
+    return hits
+end
+
+-- Guide id a click should open. Onyxia picks the faction chain. Nil when
+-- that instance has no guide.
+function JustLevelGuides.InstanceGuideToOpen(token, faction)
+    if type(token) ~= "string" or token == "" then
+        return nil
+    end
+    if token == "onyxia" then
+        if faction == "Horde" then
+            return knownId("onyxia-horde")
+        end
+        return knownId("onyxia-alliance")
+    end
+    return knownId(token)
+end
+
+function JustLevelGuides.InstanceLinkToken(link)
+    if type(link) ~= "string" then
+        return nil
+    end
+    return string.match(link, "jlguide:([%w%-]+)")
+end
+
+-- Turn known instance names into guide links. Unknown names stay plain text.
+function JustLevelGuides.LinkInstanceNames(text)
+    if type(text) ~= "string" or text == "" then
+        return text or ""
+    end
+    local hits = JustLevelGuides.InstanceHits(text)
+    if #hits == 0 then
+        return text
+    end
+    local parts = {}
+    local cursor = 1
+    for i = 1, #hits do
+        local hit = hits[i]
+        if hit.start > cursor then
+            parts[#parts + 1] = string.sub(text, cursor, hit.start - 1)
+        end
+        local label = string.sub(text, hit.start, hit.stop)
+        parts[#parts + 1] = "|cff71d5ff|Hjlguide:" .. hit.token .. "|h" .. label .. "|h|r"
+        cursor = hit.stop + 1
+    end
+    if cursor <= #text then
+        parts[#parts + 1] = string.sub(text, cursor)
+    end
+    return table.concat(parts)
+end
+
+-- Keep every open tab and add this guide when it is not already open.
+function JustLevelGuides.TabsAfterOpen(tabs, id)
+    local out = {}
+    if type(tabs) == "table" then
+        for i = 1, #tabs do
+            out[i] = tabs[i]
+        end
+    end
+    id = knownId(id)
+    if not id then
+        return out
+    end
+    for i = 1, #out do
+        if out[i] == id then
+            return out
+        end
+    end
+    out[#out + 1] = id
+    return out
+end
+
 local function attuneChainKey(guideId)
     if type(guideId) ~= "string" or guideId == "" then
         return nil

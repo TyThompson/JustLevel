@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.4] - 2026-12-23
+
+headline: Instance names in guide text open that guide
+
+### Added
+
+- Clicking a dungeon or raid name in guide text opens that instance guide in a new tab.
+
 ## [2.0.3] - 2026-12-23
 
 headline: Moon-Kissed Blade lists each material
@@ -703,6 +711,7 @@ headline: Patch notes in Addon Gazette
 - Silithid Mound Egg Hunt rows no longer leave the Targets pane empty when Digging Claw is the only usable item.
 
 [unreleased]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
+[2.0.4]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
 [2.0.3]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
 [2.0.2]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
 [2.0.1]: https://github.com/TyThompson/JustLevel/compare/2-0-0-release...2-0-1-release

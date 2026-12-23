@@ -425,3 +425,72 @@ for i = 1, #attuneRows do
     end
 end
 check("attunements is a guide section", attuneHeader)
+
+do
+    local note
+    for i = 1, #JustLevelGuides.CLASS do
+        local quests = JustLevelGuides.CLASS[i].quests or {}
+        for q = 1, #quests do
+            if quests[q].id == 95036 and type(quests[q].note) == "string" and quests[q].note:find("Deadmines", 1, true) then
+                note = quests[q].note
+            end
+        end
+    end
+    check("the live Moon-Kissed Blade note is present", type(note) == "string" and note ~= "")
+    local linked = JustLevelGuides.LinkInstanceNames(note or "")
+    check("the Moon-Kissed Blade note links Deadmines",
+        linked:find("|Hjlguide:deadmines|hDeadmines|h", 1, true) ~= nil)
+    check("the Moon-Kissed Blade note links Shadowfang Keep",
+        linked:find("|Hjlguide:sfk|hShadowfang Keep|h", 1, true) ~= nil)
+    check("a reworded gather note still links the same instance names",
+        JustLevelGuides.LinkInstanceNames("Bring lumber from Deadmines and an ingot from Shadowfang Keep.")
+            :find("|Hjlguide:sfk|h", 1, true) ~= nil
+        and JustLevelGuides.LinkInstanceNames("Bring lumber from Deadmines and an ingot from Shadowfang Keep.")
+            :find("|Hjlguide:deadmines|h", 1, true) ~= nil)
+    local listed = "We need to gather these items:\n- Whitestone Oak Lumber (Deadmines, drops from goblins)\n- Enchanted Silver Ingot (Shadowfang Keep, next to Arugal)"
+    check("a listed gather note still links Deadmines and Shadowfang Keep",
+        JustLevelGuides.LinkInstanceNames(listed):find("|Hjlguide:deadmines|hDeadmines|h", 1, true) ~= nil
+        and JustLevelGuides.LinkInstanceNames(listed):find("|Hjlguide:sfk|hShadowfang Keep|h", 1, true) ~= nil)
+    check("an instance with no guide stays plain text",
+        JustLevelGuides.LinkInstanceNames("Meet them outside Zul'Gurub and Blackwing Lair.")
+            == "Meet them outside Zul'Gurub and Blackwing Lair.")
+    check("a short slash alias is not a guide link",
+        JustLevelGuides.LinkInstanceNames("Ask in the hall before you ride.")
+            == "Ask in the hall before you ride.")
+    check("Upper Blackrock Spire opens the Blackrock Spire guide",
+        JustLevelGuides.LinkInstanceNames("Kill Rend in Upper Blackrock Spire.")
+            :find("|Hjlguide:brs|hUpper Blackrock Spire|h", 1, true) ~= nil)
+    local spireHits = JustLevelGuides.InstanceHits("Kill Rend in Upper Blackrock Spire.")
+    check("Upper Blackrock Spire is one Blackrock Spire hit",
+        #spireHits == 1 and JustLevelGuides.ById(spireHits[1].token).name == "Blackrock Spire")
+    check("Scholomance's possessive still links the dungeon",
+        JustLevelGuides.LinkInstanceNames("Use the Divination Scryer in Scholomance's Great Ossuary.")
+            :find("|Hjlguide:scholomance|hScholomance|h", 1, true) ~= nil)
+    local scholo = JustLevelGuides.InstanceHits("Use the Divination Scryer in Scholomance's Great Ossuary.")
+    check("the Scholomance hit is the dungeon guide",
+        #scholo == 1 and JustLevelGuides.ById(scholo[1].token).dungeon == true
+        and JustLevelGuides.ById(scholo[1].token).name == "Scholomance")
+    check("Molten Core opens the attunement guide",
+        JustLevelGuides.InstanceGuideToOpen("moltencore") == "moltencore")
+    check("Onyxia opens the Alliance attunement",
+        JustLevelGuides.InstanceGuideToOpen("onyxia", "Alliance") == "onyxia-alliance")
+    check("Onyxia opens the Horde attunement",
+        JustLevelGuides.InstanceGuideToOpen("onyxia", "Horde") == "onyxia-horde")
+    check("a missing instance guide does not open Leveling",
+        JustLevelGuides.InstanceGuideToOpen("blackwing") == nil
+        and JustLevelGuides.InstanceGuideToOpen(nil) == nil)
+    local opened = JustLevelGuides.TabsAfterOpen({ "dynamic", "class-1" }, "deadmines")
+    check("opening an instance guide adds a tab and keeps the current ones",
+        sameList(opened, { "dynamic", "class-1", "deadmines" }))
+    check("opening a guide that is already a tab leaves the tab list",
+        sameList(JustLevelGuides.TabsAfterOpen({ "dynamic", "deadmines" }, "deadmines"), { "dynamic", "deadmines" }))
+    check("an unknown guide id does not change the tabs",
+        sameList(JustLevelGuides.TabsAfterOpen({ "dynamic" }, "no-such-guide"), { "dynamic" }))
+    local painted = JustLevelUI.LinkedGuideText(note)
+    local visible = JustLevelUI.VisibleGuideText(painted)
+    local visAt = visible:find("Deadmines", 1, true)
+    check("the visible Deadmines letters map back to the dungeon guide",
+        visAt ~= nil and JustLevelUI.InstanceTokenAt(painted, visAt) == "deadmines")
+    check("visible guide text drops the link codes",
+        visible == note)
+end
