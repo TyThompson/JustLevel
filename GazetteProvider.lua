@@ -11,63 +11,31 @@ local releases = {
     {
         ["changes"] = {
             {
-                ["text"] = "Rogues have a Lockpicking guide with the Rogue class guides. It starts at the trainer, then the faction lockpicking quest, then practice locks through 300.",
+                ["text"] = "Rogues have a Lockpicking guide with the Rogue class guides. Profession and Lockpicking guides show a skill banner.",
                 ["type"] = "added",
             },
             {
-                ["text"] = "Profession and Lockpicking guides show a skill banner. The Lockpicking fill is energy yellow and fades toward the bottom.",
+                ["text"] = "While the Lockpicking guide is open, lockboxes show on the minimap and world map, colored by current skill. Hovering a pin shows the chest name.",
                 ["type"] = "added",
             },
             {
-                ["text"] = "While the Lockpicking guide is open, lockboxes show as outlined circles on the minimap and world map. World map icons are about 30% smaller, and hovering a pin shows the chest name.",
+                ["text"] = "After loot a marker hides until the chest respawns. A lockbox found away from a known pin is saved, and practice-band titles suggest a character level.",
                 ["type"] = "added",
             },
             {
-                ["text"] = "Marker colors follow current Lockpicking skill and that chest's lock. A shore Waterlogged Footlocker opens at 70 and turns grey at 150.",
-                ["type"] = "changed",
-            },
-            {
-                ["text"] = "Deeper chests and Wetlands, Hillsbrad, and Stonetalon Battered Footlockers open at 110.",
-                ["type"] = "changed",
-            },
-            {
-                ["text"] = "Ten extra Zoram shore Waterlogged Footlockers are built in. After loot, markers hide and return shortly before respawn.",
-                ["type"] = "added",
-            },
-            {
-                ["text"] = "Practice chests use a 10 second respawn. Footlockers use 8 minutes as a try.",
-                ["type"] = "added",
-            },
-            {
-                ["text"] = "A lockbox found away from a known pin is saved on that character, and chat says when a new node is added. Practice-band titles suggest a character level from nearby mobs.",
-                ["type"] = "added",
-            },
-            {
-                ["text"] = "Dungeon and reputation guides list the steps you can do now by travel distance. The Uldaman guide keeps Badlands Reagent Run on the chain.",
+                ["text"] = "Dungeon and reputation guides take the nearest step you can do now. The Krol'dok guide lists the unlock chain and that faction's dungeon quests.",
                 ["type"] = "fixed",
             },
             {
-                ["text"] = "The Krol'dok Stronghold guide walks the unlock chain, then lists that faction's dungeon quests. Alliance also lists Curios of Curiosity after its lead-in, and Key Ingredients stays after Krol'dok Moulding.",
+                ["text"] = "Skipping a quest on the other guides uses the same Skipped quests list as Leveling.",
                 ["type"] = "fixed",
             },
             {
-                ["text"] = "Skipping a quest on the other guides uses the same Skipped quests list as Leveling. Click the row to unskip.",
+                ["text"] = "Navigate works on unaccepted quests, including Krol'dok Moulding. Right-clicking another Quest Pane quest switches the context menu.",
                 ["type"] = "fixed",
             },
             {
-                ["text"] = "Navigate works on a quest that is not in the log, and on Krol'dok Moulding it walks to the dungeon entrance. Right-clicking another Quest Pane quest switches the context menu.",
-                ["type"] = "fixed",
-            },
-            {
-                ["text"] = "Flight-master and item tooltips stay up while the cursor stays there.",
-                ["type"] = "fixed",
-            },
-            {
-                ["text"] = "Grab accepts a pickup the open dungeon guide lists, including Scraps of Knowledge outside the leveling window. Avoid filters still skip auto-accept, and Accept stays available.",
-                ["type"] = "fixed",
-            },
-            {
-                ["text"] = "Leveling still uses the level window and waits until that instance is checked.",
+                ["text"] = "Flight-master and item tooltips stay up while hovered. Grab accepts pickups the open dungeon guide lists.",
                 ["type"] = "fixed",
             },
         },

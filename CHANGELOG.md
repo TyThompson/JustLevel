@@ -16,16 +16,15 @@ headline: Lockpicking, Krol'dok quests, Navigate, and dungeon Grab
 ### Added
 
 - Rogues have a Lockpicking guide with the Rogue class guides. Profession and Lockpicking guides show a skill banner.
-- While the Lockpicking guide is open, lockboxes show as skill-colored circles on the minimap and world map. Ten extra Zoram shore finds are built in.
-
-### Changed
-
-- Lockpicking practice-band titles suggest a character level from nearby mobs. Footlocker markers hide for 8 minutes after loot as a try.
+- While the Lockpicking guide is open, lockboxes show on the minimap and world map, colored by current skill. Hovering a pin shows the chest name.
+- After loot a marker hides until the chest respawns. A lockbox found away from a known pin is saved, and practice-band titles suggest a character level.
 
 ### Fixed
 
-- Dungeon and reputation guides take the nearest step you can do now. The Krol'dok guide lists its unlock chain, dungeon quests, Curios of Curiosity, and Key Ingredients.
-- Navigate works on unaccepted quests and on Krol'dok Moulding. Grab accepts pickups the open dungeon guide lists, including outside the leveling window.
+- Dungeon and reputation guides take the nearest step you can do now. The Krol'dok guide lists the unlock chain and that faction's dungeon quests.
+- Skipping a quest on the other guides uses the same Skipped quests list as Leveling.
+- Navigate works on unaccepted quests, including Krol'dok Moulding. Right-clicking another Quest Pane quest switches the context menu.
+- Flight-master and item tooltips stay up while hovered. Grab accepts pickups the open dungeon guide lists.
 
 ## [1.1.127] - 2026-12-22
 
