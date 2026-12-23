@@ -651,6 +651,14 @@ do
         ui:find("row.objTexts", 1, true) ~= nil
         and ui:find('fs:SetPoint("LEFT", hit, "RIGHT", gap, 0)', 1, true) ~= nil
         and ui:find("a single multi-line detail drifts on later rows", 1, true) ~= nil)
+    check("quest card text paints instance names as guide links",
+        ui:find("JustLevelUI.PaintGuideDetail(row.detail, detail)", 1, true) ~= nil
+        and ui:find("JustLevelUI.LinkedGuideText(detail)", 1, true) ~= nil)
+    check("clicking an instance link opens that guide instead of the quest log",
+        ui:find('row:SetScript("OnHyperlinkClick"', 1, true) ~= nil
+        and ui:find("JustLevelUI.ClickInstanceLink(link)", 1, true) ~= nil
+        and ui:find("JustLevelUI.OpenInstanceGuide(token)", 1, true) ~= nil
+        and ui:find("onGuide(id)", 1, true) ~= nil)
 end
 
 check("Forever map details stay off even when the helper exists",
