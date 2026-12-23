@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [1.1.127] - 2026-12-22
+
+headline: Dungeon guide Grab follows the listed quests
+
+### Fixed
+
+- Grab accepts a pickup the open dungeon guide lists, including Scraps of Knowledge when that lead-in sits outside the leveling window. Avoid filters still skip auto-accept, Accept stays available, and leveling still uses the level window and the instance checkbox.
+
 ## [1.1.126] - 2026-12-22
 
 headline: Dungeon guide quests auto-accept

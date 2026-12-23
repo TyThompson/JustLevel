@@ -199,18 +199,18 @@ local releases = {
                 ["type"] = "fixed",
             },
             {
-                ["text"] = "Grab accepts a dungeon guide pickup when you talk to the giver, including Scraps of Knowledge on the Krol'dok guide. That accept still happens when the instance is unchecked.",
+                ["text"] = "Grab accepts a dungeon guide pickup when you talk to the giver, including Scraps of Knowledge on the Krol'dok guide. That accept still happens when the instance is unchecked, and when the lead-in sits outside the leveling window.",
                 ["type"] = "fixed",
             },
             {
-                ["text"] = "Level and avoid filters still skip that auto-accept, and Accept stays available. Leveling still waits until that instance is checked.",
+                ["text"] = "Avoid filters still skip that auto-accept, and Accept stays available. Leveling still uses the level window and waits until that instance is checked.",
                 ["type"] = "fixed",
             },
         },
         ["date"] = "2026-12-22",
         ["headline"] = "Lockpicking markers, Krol'dok quests, Navigate, and dungeon Grab",
-        ["id"] = 1001126,
-        ["version"] = "1.1.126",
+        ["id"] = 1001127,
+        ["version"] = "1.1.127",
     },
     {
         ["changes"] = {
