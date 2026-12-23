@@ -186,11 +186,15 @@ local releases = {
                 ["text"] = "Key Ingredients stays on the Krol'dok guide after Krol'dok Moulding, including when it is already in the quest log.",
                 ["type"] = "fixed",
             },
+            {
+                ["text"] = "Right-clicking a different quest on the Quest Pane switches the context menu to that quest. A left-click away first is no longer needed.",
+                ["type"] = "fixed",
+            },
         },
         ["date"] = "2026-12-22",
-        ["headline"] = "Lockpicking markers, skill banners, and Krol'dok dungeon quests",
-        ["id"] = 1001122,
-        ["version"] = "1.1.122",
+        ["headline"] = "Lockpicking markers, Krol'dok quests, and Quest Pane right-click",
+        ["id"] = 1001123,
+        ["version"] = "1.1.123",
     },
     {
         ["changes"] = {
