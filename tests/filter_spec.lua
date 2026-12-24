@@ -19,6 +19,7 @@ local specs = {
     "sections",
     "routing",
     "questie_auto",
+    "quest_announce",
     "toc",
     "gazette",
     "version",

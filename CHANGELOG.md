@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.15] - 2026-12-24
+
+headline: Party chat can announce a completed quest
+
+### Added
+
+- Options can announce a completed quest in Party chat. The setting starts off. The default line is `completed -questlink- (JustLevel)`, and the format can be edited. A blank format sends nothing. Solo play and raids send nothing.
+
 ## [2.0.14] - 2026-12-24
 
 headline: Multi-quest givers accept remaining offers before turn-in
@@ -792,6 +800,7 @@ headline: Patch notes in Addon Gazette
 - Silithid Mound Egg Hunt rows no longer leave the Targets pane empty when Digging Claw is the only usable item.
 
 [unreleased]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
+[2.0.15]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
 [2.0.14]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
 [2.0.13]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
 [2.0.12]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD

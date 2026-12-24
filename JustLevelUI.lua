@@ -2165,7 +2165,7 @@ end
 -- How tall the AddOns options page is. The Settings canvas is shorter than this
 -- page, so BuildOptions puts the controls in a scroll child of this height.
 function JustLevelUI.OptionsContentHeight()
-    return 1560
+    return 1680
 end
 
 -- Same Speed line the debug dumps use. Settings shows it even when
@@ -11233,12 +11233,55 @@ do
     end
 
     function Section.automation(kit, avoidHint)
-        local hintUnder, sectionUnder, CHECK_NUDGE, placeCheck = kit.hintUnder, kit.sectionUnder, kit.CHECK_NUDGE, kit.placeCheck
+        local page, hintUnder, sectionUnder, CHECK_NUDGE, placeCheck = kit.page, kit.hintUnder, kit.sectionUnder, kit.CHECK_NUDGE, kit.placeCheck
         local autoLabel = sectionUnder(avoidHint, "Automation")
         local grab = placeCheck(autoLabel, "Grab recommended quests", "autoGrab", -4, CHECK_NUDGE)
         local complete = placeCheck(grab, "Complete recommended quests", "autoComplete", -2)
         local autoHint = hintUnder(complete, "Grab accepts a recommended pickup when its window opens. Complete turns a recommended quest in once it is ready. A reward with several choices waits for you. Ctrl, Shift, or Alt leaves that accept or complete for you.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
-        return autoHint
+        local announce = placeCheck(autoHint, "Quest Complete announcements in Party chat", "announceQuestComplete", -8, CHECK_NUDGE, true)
+        local formatLabel = page:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+        formatLabel:SetPoint("TOPLEFT", announce, "BOTTOMLEFT", 4, -8)
+        formatLabel:SetText("Format")
+        local formatBox = CreateFrame("EditBox", "JustLevelQuestCompleteFormat", page, "InputBoxTemplate")
+        formatBox:SetSize(360, 20)
+        formatBox:SetPoint("LEFT", formatLabel, "RIGHT", 12, 0)
+        formatBox:SetAutoFocus(false)
+        formatBox:SetMaxLetters(255)
+        local function defaultFormat()
+            return (JustLevelFilter and JustLevelFilter.QUEST_COMPLETE_ANNOUNCE_FORMAT)
+                or "completed -questlink- (JustLevel)"
+        end
+        local function syncFormatBox()
+            local text = db.announceQuestCompleteFormat
+            if type(text) ~= "string" then
+                text = defaultFormat()
+            end
+            if formatBox:GetText() ~= text then
+                formatBox:SetText(text)
+            end
+        end
+        local function saveFormatBox()
+            local text = formatBox:GetText()
+            if type(text) ~= "string" then
+                text = ""
+            end
+            db.announceQuestCompleteFormat = text
+        end
+        formatBox:SetScript("OnEnterPressed", function(self)
+            saveFormatBox()
+            self:ClearFocus()
+        end)
+        formatBox:SetScript("OnEditFocusLost", function()
+            saveFormatBox()
+        end)
+        formatBox:SetScript("OnEscapePressed", function(self)
+            syncFormatBox()
+            self:ClearFocus()
+        end)
+        JustLevelUI.syncQuestCompleteFormat = syncFormatBox
+        syncFormatBox()
+        local announceHint = hintUnder(formatLabel, "When this is on and you are in a party, turning a quest in sends the format in Party chat. Solo play and raids send nothing. -questlink- becomes the quest link. A blank format sends nothing. Off until you turn it on.", JustLevelUI.NoteOffset(CHECK_NUDGE), -8)
+        return announceHint
     end
 
     function Section.pathing(kit, autoHint)
@@ -11635,6 +11678,9 @@ function JustLevelUI.SyncOptions()
     end
     if JustLevelUI.SyncPaneVersion then
         JustLevelUI.SyncPaneVersion()
+    end
+    if JustLevelUI.syncQuestCompleteFormat then
+        JustLevelUI.syncQuestCompleteFormat()
     end
 end
 
