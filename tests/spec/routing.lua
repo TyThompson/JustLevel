@@ -1016,6 +1016,25 @@ check("right-click debug opens a route dump",
     mainRouteText:find("function JustLevel.OpenRouteDebugDump", 1, true) ~= nil
     and mainRouteText:find("JustLevelFilter.RouteDebugReport", 1, true) ~= nil
     and mainRouteText:find("JustLevelFilter.CollectRouteDebugAddons", 1, true) ~= nil)
+check("gossip accepts remaining offered quests before any turn-in",
+    (function()
+        local gossipAt = mainRouteText:find('if event == "GOSSIP_SHOW" or event == "QUEST_GREETING" then', 1, true)
+        local detailAt = mainRouteText:find('elseif event == "QUEST_DETAIL" then', 1, true)
+        if not gossipAt or not detailAt or gossipAt >= detailAt then
+            return false
+        end
+        local gossipBody = mainRouteText:sub(gossipAt, detailAt)
+        local grabAt = gossipBody:find("JustLevelFilter.PickOffered(untriedOffers(available), grab)", 1, true)
+        local completeAt = gossipBody:find("JustLevelFilter.PickCompleteOffer(untriedOffers(active), complete)", 1, true)
+        local nextAt = gossipBody:find("JustLevelFilter.NextGossipSelect(grabRow, grabHold, completeRow)", 1, true)
+        return grabAt ~= nil
+            and completeAt ~= nil
+            and nextAt ~= nil
+            and grabAt < completeAt
+            and completeAt < nextAt
+            and gossipBody:find("selectOffer(\"available\", api, picked)", 1, true) ~= nil
+            and gossipBody:find("Turning in", 1, true) ~= nil
+    end)())
 check("auto-grab defers QUEST_DETAIL and retries while the route is still building",
     mainRouteText:find('event == "GOSSIP_SHOW" or event == "QUEST_GREETING" or event == "QUEST_DETAIL"', 1, true) ~= nil
     and mainRouteText:find("questAuto.grabRetryCount", 1, true) ~= nil

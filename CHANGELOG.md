@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.14] - 2026-12-24
+
+headline: Multi-quest givers accept remaining offers before turn-in
+
+### Fixed
+
+- A quest giver with more than one quest no longer gets stuck when one of those quests is already accepted. Remaining offered pickups are accepted first, then ready quests turn in.
+
 ## [2.0.13] - 2026-12-23
 
 headline: Opening the world map leaves Blizzard quest pins alone
@@ -784,6 +792,7 @@ headline: Patch notes in Addon Gazette
 - Silithid Mound Egg Hunt rows no longer leave the Targets pane empty when Digging Claw is the only usable item.
 
 [unreleased]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
+[2.0.14]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
 [2.0.13]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
 [2.0.12]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
 [2.0.11]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD

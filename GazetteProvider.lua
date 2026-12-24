@@ -34,11 +34,15 @@ local releases = {
                 ["text"] = "Opening the world map no longer errors on Blizzard quest pins. Lockbox markers still show while the Lockpicking guide is open.",
                 ["type"] = "fixed",
             },
+            {
+                ["text"] = "A quest giver with more than one quest accepts remaining offered pickups first, then turns ready quests in. The gossip no longer sticks when one of those quests is already accepted.",
+                ["type"] = "fixed",
+            },
         },
-        ["date"] = "2026-12-23",
-        ["headline"] = "Collect targets, shorter pane names, and world map quest pins",
-        ["id"] = 2000013,
-        ["version"] = "2.0.13",
+        ["date"] = "2026-12-24",
+        ["headline"] = "Collect targets, world map pins, and multi-quest accept",
+        ["id"] = 2000014,
+        ["version"] = "2.0.14",
     },
     {
         ["changes"] = {
