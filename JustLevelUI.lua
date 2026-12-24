@@ -11254,6 +11254,7 @@ do
             formatBox:SetTextInsets(6, 6, 0, 0)
         end
         local formatReady = false
+        local formatTyped = false
         local function defaultFormat()
             return (JustLevelFilter and JustLevelFilter.QUEST_COMPLETE_ANNOUNCE_FORMAT)
                 or "completed -questlink- (JustLevel)"
@@ -11262,7 +11263,8 @@ do
             if JustLevelFilter and JustLevelFilter.QuestCompleteAnnounceFormat then
                 return JustLevelFilter.QuestCompleteAnnounceFormat(
                     db.announceQuestCompleteFormat,
-                    db.announceQuestCompleteFormatEdited
+                    db.announceQuestCompleteFormatEdited,
+                    db.announceQuestCompleteFormatSeed == 2
                 )
             end
             local text = db.announceQuestCompleteFormat
@@ -11279,7 +11281,8 @@ do
             end
         end
         local function saveFormatBox()
-            if not formatReady then
+            if not formatReady or not formatTyped then
+                syncFormatBox()
                 return
             end
             local text = formatBox:GetText()
@@ -11288,7 +11291,14 @@ do
             end
             db.announceQuestCompleteFormat = text
             db.announceQuestCompleteFormatEdited = true
+            db.announceQuestCompleteFormatSeed = 2
+            formatTyped = false
         end
+        formatBox:SetScript("OnTextChanged", function(_, userInput)
+            if formatReady and userInput then
+                formatTyped = true
+            end
+        end)
         formatBox:SetScript("OnEnterPressed", function(self)
             saveFormatBox()
             self:ClearFocus()
