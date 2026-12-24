@@ -112,6 +112,19 @@ end
 
 do
     dofile("JustLevelLockboxes.lua")
+    local lockboxFile = io.open("JustLevelLockboxes.lua", "r")
+    local lockboxSource = lockboxFile:read("*a")
+    lockboxFile:close()
+    check("lockbox tracking never hooks world map frame scripts",
+        lockboxSource:find("WorldMapFrame:HookScript", 1, true) == nil
+        and lockboxSource:find("WorldMapFrame.HookScript", 1, true) == nil)
+    check("lockbox map show waits for WorldMapOnShow after quest pins",
+        lockboxSource:find('RegisterCallbackWithHandle("WorldMapOnShow"', 1, true) ~= nil
+        and lockboxSource:find('RegisterCallbackWithHandle("WorldMapOnHide"', 1, true) ~= nil
+        and lockboxSource:find("C_Timer.After(0, run)", 1, true) ~= nil)
+    check("WORLD_MAP_OPEN does not paint lockboxes before quest pins",
+        lockboxSource:find('driver:RegisterEvent("WORLD_MAP_OPEN")', 1, true) ~= nil
+        and lockboxSource:find('if event == "WORLD_MAP_OPEN" then', 1, true) ~= nil)
     local previousLockDb = JustLevelDB
     JustLevelDB = {}
     check("a lock below the rogue's skill is red", JustLevel.LockSkillBand(69, 70) == "red")

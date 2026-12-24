@@ -1216,20 +1216,64 @@ local function paintMinimap()
     end
 end
 
-local function hookWorldMap()
-    if mapHooked or not (WorldMapFrame and WorldMapFrame.HookScript) then
+-- Hooking the world map OnShow script replaces it with an addon
+-- wrapper. ToggleWorldMap then runs WorldMapMixin:OnShow tainted, and
+-- MapCanvasMixin:OnShow RefreshAll acquires Blizzard quest pins. AcquirePin
+-- calls Button:SetPassThroughButtons, which Forever blocks and blames on
+-- JustLevel. Forever WorldMapMixin:OnShow (1.60.1.71619) refreshes pins in
+-- MapCanvasMixin.OnShow, then fires EventRegistry WorldMapOnShow. Register
+-- that callback with no addon owner so the pin pass stays secure. Paint
+-- lockboxes on the next frame so canvas children are not written during
+-- OnShow. Do not wrap the world map frame scripts.
+local function onWorldMapShown()
+    if not active then
         return
     end
-    mapHooked = true
-    WorldMapFrame:HookScript("OnShow", function()
-        if active then
-            paintWorld()
+    local function run()
+        if not active then
+            return
         end
-    end)
-    WorldMapFrame:HookScript("OnHide", function()
-        hideList(mapDots)
-        hideLockboxHover()
-    end)
+        local ok = pcall(paintWorld)
+        if not ok then
+            hideList(mapDots)
+        end
+    end
+    if C_Timer and type(C_Timer.After) == "function" then
+        C_Timer.After(0, run)
+    else
+        run()
+    end
+end
+
+local function onWorldMapHidden()
+    hideList(mapDots)
+    hideLockboxHover()
+end
+
+local function hookWorldMap()
+    if mapHooked then
+        return
+    end
+    local registry = EventRegistry
+    if type(registry) == "table" then
+        -- No owner table: a tainted owner key can leak into later secure
+        -- map callbacks. RegisterCallback assigns a numeric owner when
+        -- owner is omitted; RegisterCallbackWithHandle does the same.
+        if type(registry.RegisterCallbackWithHandle) == "function" then
+            mapHooked = true
+            registry:RegisterCallbackWithHandle("WorldMapOnShow", onWorldMapShown)
+            registry:RegisterCallbackWithHandle("WorldMapOnHide", onWorldMapHidden)
+            return
+        end
+        if type(registry.RegisterCallback) == "function" then
+            mapHooked = true
+            registry:RegisterCallback("WorldMapOnShow", onWorldMapShown)
+            registry:RegisterCallback("WorldMapOnHide", onWorldMapHidden)
+            return
+        end
+    end
+    -- EventRegistry is missing in offline tests. The lockbox driver still
+    -- hears WORLD_MAP_OPEN, and paint() hides pins when the map is closed.
 end
 
 local function paint()
@@ -1935,6 +1979,7 @@ ensureDriver = function()
         driver:RegisterEvent("MINIMAP_UPDATE_ZOOM")
         driver:RegisterEvent("PLAYER_ENTERING_WORLD")
         driver:RegisterEvent("ADDON_LOADED")
+        driver:RegisterEvent("WORLD_MAP_OPEN")
         driver:RegisterEvent("LOOT_OPENED")
         driver:RegisterEvent("LOOT_READY")
         driver:RegisterEvent("LOOT_CLOSED")
@@ -2009,11 +2054,18 @@ ensureDriver = function()
             end
             hookWorldMap()
             hookTooltip()
+            -- WORLD_MAP_OPEN can arrive before MapCanvas RefreshAll. Painting
+            -- canvas children here would taint the quest-pin acquire that
+            -- follows. WorldMapOnShow paints after that refresh.
+            if event == "WORLD_MAP_OPEN" then
+                return
+            end
             if active then
                 paint()
             end
         end)
     end
+    hookWorldMap()
 end
 
 function JustLevel.LockboxDots()
