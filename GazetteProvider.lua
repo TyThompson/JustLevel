@@ -11,6 +11,10 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "The EasyFind waypoint for A Moon-Kissed Blade names the material still missing. It no longer prints a raw color code or lists items already in the bags.",
+                ["type"] = "fixed",
+            },
+            {
                 ["text"] = "A Moon-Kissed Blade lists each material as a plain objective line, with the count in front and no heading. A finished material turns green, an unfinished one stays the normal note color, and the Deadmines guide lists only the lumber while Shadowfang Keep lists only the ingot.",
                 ["type"] = "changed",
             },
@@ -65,8 +69,8 @@ local releases = {
         },
         ["date"] = "2026-12-24",
         ["headline"] = "Collect targets, map pins, quest complete announcements, and incomplete quests",
-        ["id"] = 2000020,
-        ["version"] = "2.0.20",
+        ["id"] = 2000021,
+        ["version"] = "2.0.21",
     },
     {
         ["changes"] = {

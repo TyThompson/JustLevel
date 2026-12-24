@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.21] - 2026-12-24
+
+headline: Easy waypoint names the missing gather item
+
+### Fixed
+
+- The EasyFind waypoint for A Moon-Kissed Blade names the material still missing. It no longer prints a raw color code or lists items already in the bags.
+
 ## [2.0.20] - 2026-12-24
 
 headline: Quest complete Format box shows the start of the line
@@ -844,6 +852,7 @@ headline: Patch notes in Addon Gazette
 - Silithid Mound Egg Hunt rows no longer leave the Targets pane empty when Digging Claw is the only usable item.
 
 [unreleased]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
+[2.0.21]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
 [2.0.20]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
 [2.0.19]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
 [2.0.18]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
