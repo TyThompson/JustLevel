@@ -50,11 +50,15 @@ local releases = {
                 ["text"] = "The Party chat Format box starts with completed -questlink- (JustLevel). A blank format saved from an earlier open is filled with that line again.",
                 ["type"] = "fixed",
             },
+            {
+                ["text"] = "Quest Complete announcements in chooses Party Chat or Print Message. Print Message writes the format in your chat frame, and Party Chat still sends only while you are in a party.",
+                ["type"] = "added",
+            },
         },
         ["date"] = "2026-12-24",
-        ["headline"] = "Collect targets, map pins, party complete, and incomplete quests",
-        ["id"] = 2000018,
-        ["version"] = "2.0.18",
+        ["headline"] = "Collect targets, map pins, quest complete announcements, and incomplete quests",
+        ["id"] = 2000019,
+        ["version"] = "2.0.19",
     },
     {
         ["changes"] = {

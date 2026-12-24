@@ -7102,6 +7102,15 @@ end
 
 -- Party chat line after a quest turn-in. Off until Options turns it on.
 JustLevelFilter.QUEST_COMPLETE_ANNOUNCE_FORMAT = "completed -questlink- (JustLevel)"
+JustLevelFilter.QUEST_COMPLETE_ANNOUNCE_PARTY = "party"
+JustLevelFilter.QUEST_COMPLETE_ANNOUNCE_PRINT = "print"
+
+function JustLevelFilter.QuestCompleteAnnounceChannel(value)
+    if value == JustLevelFilter.QUEST_COMPLETE_ANNOUNCE_PRINT then
+        return JustLevelFilter.QUEST_COMPLETE_ANNOUNCE_PRINT
+    end
+    return JustLevelFilter.QUEST_COMPLETE_ANNOUNCE_PARTY
+end
 
 -- A blank format from before the starting line was seeded becomes the default.
 -- After that seed, a blank the player typed stays blank.

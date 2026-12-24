@@ -16,6 +16,7 @@ local DEFAULTS = {
     -- Party chat line after a quest turn-in. Off until Options turns it on.
     announceQuestComplete = false,
     announceQuestCompleteFormat = "completed -questlink- (JustLevel)",
+    announceQuestCompleteChannel = "party",
     pathing = "builtin",
     routeStrategy = "travel",
     arrow = true,
@@ -145,6 +146,9 @@ local function copyDefaults()
             JustLevelDB.announceQuestCompleteFormatEdited = nil
         end
     end
+    JustLevelDB.announceQuestCompleteChannel = JustLevelFilter.QuestCompleteAnnounceChannel(
+        JustLevelDB.announceQuestCompleteChannel
+    )
     -- Open guides are saved for this character. The account fields are the live copy.
     JustLevelGuides.UseCharacterGuides(JustLevelDB)
     -- Skipped quests are saved on that same character and kept across reloads.
@@ -4946,7 +4950,8 @@ function JustLevel.QuestCompleteLink(questId)
     return string.format("|cffffff00|Hquest:%d:%d|h[%s]|h|r", questId, level, title)
 end
 
--- QUEST_TURNED_IN: send the Options format in Party chat when that option is on.
+-- QUEST_TURNED_IN: send the Options format when that option is on.
+-- Print Message writes to the local chat frame. Party Chat still needs a party.
 function JustLevel.AnnounceQuestComplete(questId)
     local saved = JustLevelDB
     if type(saved) ~= "table" then
@@ -4960,7 +4965,15 @@ function JustLevel.AnnounceQuestComplete(questId)
     if not message then
         return false
     end
-    -- Solo and raid skip the send. Party chat is the only channel.
+    local channel = JustLevelFilter.QuestCompleteAnnounceChannel(saved.announceQuestCompleteChannel)
+    if channel == JustLevelFilter.QUEST_COMPLETE_ANNOUNCE_PRINT then
+        if not (DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.AddMessage) then
+            return false
+        end
+        DEFAULT_CHAT_FRAME:AddMessage(message)
+        return true
+    end
+    -- Solo and raid skip Party chat.
     if not JustLevel.PlayerInPartyChat() then
         return false
     end
