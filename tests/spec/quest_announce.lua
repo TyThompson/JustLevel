@@ -56,7 +56,7 @@ check("a blank format sends nothing",
     JustLevelFilter.QuestCompleteAnnounceMessage(true, "   ", "|cffffff00|Hquest:1:1|h[Q]|h|r") == nil
     and JustLevelFilter.QuestCompleteAnnounceMessage(true, "", "|cffffff00|Hquest:1:1|h[Q]|h|r") == nil)
 
-check("options expose the announce checkbox, channel list, and format box", (function()
+check("options expose the announce checkbox, channel list, format box, and test button", (function()
     local uiFile = io.open("JustLevelUI.lua", "r")
     local ui = uiFile:read("*a")
     uiFile:close()
@@ -65,11 +65,21 @@ check("options expose the announce checkbox, channel list, and format box", (fun
         and ui:find('label = "Party Chat"', 1, true) ~= nil
         and ui:find('label = "Print Message"', 1, true) ~= nil
         and ui:find('CreateFrame("EditBox", "JustLevelQuestCompleteFormat"', 1, true) ~= nil
+        and ui:find('CreateFrame("Button", "JustLevelQuestCompleteTest"', 1, true) ~= nil
+        and ui:find('testButton:SetText("Test")', 1, true) ~= nil
+        and ui:find("JustLevel.TestQuestCompleteAnnounce()", 1, true) ~= nil
+        and ui:find("formatBox:SetCursorPosition(0)", 1, true) ~= nil
+        and ui:find("showFormatStartSoon", 1, true) ~= nil
         and ui:find("db.announceQuestCompleteFormat = text", 1, true) ~= nil
         and ui:find("formatReady = true", 1, true) ~= nil
         and ui:find("if not formatReady or not formatTyped then", 1, true) ~= nil
         and ui:find("announceQuestCompleteFormatSeed", 1, true) ~= nil
 end)())
+
+check("a random quest log roll picks that quest",
+    JustLevelFilter.QuestCompleteAnnouncePick({ 11, 22, 33 }, 2) == 22
+    and JustLevelFilter.QuestCompleteAnnouncePick({}, 1) == nil
+    and JustLevelFilter.QuestCompleteAnnouncePick({ 11, 22 }, 9) == 22)
 
 check("the announce channel defaults to Party Chat",
     JustLevelFilter.QuestCompleteAnnounceChannel(nil) == "party"
@@ -192,10 +202,49 @@ do
         and #sent == 0
         and printed[1] == "completed |cffffff00|Hquest:42:12|h[Party Quest]|h|r (JustLevel)")
 
+    local previousInfo = C_QuestLog
+    local previousRandom = math.random
+    C_QuestLog = {
+        GetNumQuestLogEntries = function()
+            return 3
+        end,
+        GetInfo = function(index)
+            if index == 1 then
+                return { isHeader = true, questID = 0 }
+            end
+            if index == 2 then
+                return { questID = 77, title = "Log Quest" }
+            end
+            return { questID = 88, title = "Other Quest" }
+        end,
+    }
+    math.random = function()
+        return 2
+    end
+    JustLevelDB.announceQuestComplete = false
+    JustLevelDB.announceQuestCompleteFormat = JustLevelFilter.QUEST_COMPLETE_ANNOUNCE_FORMAT
+    printed = {}
+    GetQuestLink = function(questId)
+        return "|cffffff00|Hquest:" .. tostring(questId) .. ":12|h[Log Quest]|h|r"
+    end
+    check("Test prints a random quest log link even when announcements are off",
+        JustLevel.TestQuestCompleteAnnounce() == true
+        and printed[1] == "completed |cffffff00|Hquest:88:12|h[Log Quest]|h|r (JustLevel)")
+
+    C_QuestLog.GetNumQuestLogEntries = function()
+        return 0
+    end
+    printed = {}
+    check("Test says when the quest log is empty",
+        JustLevel.TestQuestCompleteAnnounce() == false
+        and printed[1] == "JustLevel: no quests in the quest log to test.")
+
     JustLevelDB = previousDb
     IsInRaid = previousRaid
     IsInGroup = previousGroup
     GetQuestLink = previousLink
     C_ChatInfo = previousChat
     DEFAULT_CHAT_FRAME = previousFrameChat
+    C_QuestLog = previousInfo
+    math.random = previousRandom
 end

@@ -2165,7 +2165,7 @@ end
 -- How tall the AddOns options page is. The Settings canvas is shorter than this
 -- page, so BuildOptions puts the controls in a scroll child of this height.
 function JustLevelUI.OptionsContentHeight()
-    return 1740
+    return 1780
 end
 
 -- Same Speed line the debug dumps use. Settings shows it even when
@@ -11284,12 +11284,30 @@ do
             end
             return text
         end
+        -- SetText leaves the caret at the end, so the box scrolls past the start
+        -- and looks empty until Home is pressed. Keep the start in view when the
+        -- box is not being edited.
+        local function showFormatStart()
+            if formatBox.HasFocus and formatBox:HasFocus() then
+                return
+            end
+            if formatBox.SetCursorPosition then
+                formatBox:SetCursorPosition(0)
+            end
+        end
+        local function showFormatStartSoon()
+            showFormatStart()
+            if C_Timer and C_Timer.After then
+                C_Timer.After(0, showFormatStart)
+            end
+        end
         local function syncFormatBox()
             local text = currentFormat()
             db.announceQuestCompleteFormat = text
             if formatBox:GetText() ~= text then
                 formatBox:SetText(text)
             end
+            showFormatStartSoon()
         end
         local function saveFormatBox()
             if not formatReady or not formatTyped then
@@ -11321,10 +11339,21 @@ do
             syncFormatBox()
             self:ClearFocus()
         end)
+        formatBox:HookScript("OnShow", showFormatStartSoon)
         JustLevelUI.syncQuestCompleteFormat = syncFormatBox
         syncFormatBox()
         formatReady = true
-        local announceHint = hintUnder(formatLabel, "When this is on, turning a quest in uses the format. Party Chat sends it only while you are in a party. Print Message writes it in your chat frame, including solo. -questlink- becomes the quest link. A blank format sends nothing. Off until you turn it on.", JustLevelUI.NoteOffset(CHECK_NUDGE), -8)
+        local testButton = CreateFrame("Button", "JustLevelQuestCompleteTest", page, "UIPanelButtonTemplate")
+        testButton:SetSize(80, 22)
+        testButton:SetPoint("TOPLEFT", formatLabel, "BOTTOMLEFT", 0, -10)
+        testButton:SetText("Test")
+        testButton:SetScript("OnClick", function()
+            saveFormatBox()
+            if JustLevel and JustLevel.TestQuestCompleteAnnounce then
+                JustLevel.TestQuestCompleteAnnounce()
+            end
+        end)
+        local announceHint = hintUnder(testButton, "When this is on, turning a quest in uses the format. Party Chat sends it only while you are in a party. Print Message writes it in your chat frame, including solo. Test prints the format with a random quest from your quest log. -questlink- becomes the quest link. A blank format sends nothing. Off until you turn it on.", JustLevelUI.NoteOffset(CHECK_NUDGE), -8)
         return announceHint
     end
 
