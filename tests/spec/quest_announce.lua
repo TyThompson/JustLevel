@@ -56,17 +56,31 @@ check("a blank format sends nothing",
     JustLevelFilter.QuestCompleteAnnounceMessage(true, "   ", "|cffffff00|Hquest:1:1|h[Q]|h|r") == nil
     and JustLevelFilter.QuestCompleteAnnounceMessage(true, "", "|cffffff00|Hquest:1:1|h[Q]|h|r") == nil)
 
-check("options expose the party announce checkbox and format box", (function()
+check("options expose the announce checkbox, channel list, and format box", (function()
     local uiFile = io.open("JustLevelUI.lua", "r")
     local ui = uiFile:read("*a")
     uiFile:close()
-    return ui:find('placeCheck(autoHint, "Quest Complete announcements in Party chat", "announceQuestComplete"', 1, true) ~= nil
+    return ui:find('placeCheck(autoHint, "Quest Complete announcements", "announceQuestComplete"', 1, true) ~= nil
+        and ui:find('"Quest Complete announcements in"', 1, true) ~= nil
+        and ui:find('label = "Party Chat"', 1, true) ~= nil
+        and ui:find('label = "Print Message"', 1, true) ~= nil
         and ui:find('CreateFrame("EditBox", "JustLevelQuestCompleteFormat"', 1, true) ~= nil
         and ui:find("db.announceQuestCompleteFormat = text", 1, true) ~= nil
         and ui:find("formatReady = true", 1, true) ~= nil
         and ui:find("if not formatReady or not formatTyped then", 1, true) ~= nil
         and ui:find("announceQuestCompleteFormatSeed", 1, true) ~= nil
 end)())
+
+check("the announce channel defaults to Party Chat",
+    JustLevelFilter.QuestCompleteAnnounceChannel(nil) == "party"
+    and JustLevelFilter.QuestCompleteAnnounceChannel("party") == "party"
+    and JustLevelFilter.QuestCompleteAnnounceChannel("print") == "print"
+    and (function()
+        local mainFile = io.open("JustLevel.lua", "r")
+        local main = mainFile:read("*a")
+        mainFile:close()
+        return main:find('announceQuestCompleteChannel = "party"', 1, true) ~= nil
+    end)())
 
 check("a turn-in announces only through the party helper", (function()
     local mainFile = io.open("JustLevel.lua", "r")
@@ -112,10 +126,18 @@ do
     local previousGroup = IsInGroup
     local previousLink = GetQuestLink
     local previousChat = C_ChatInfo
+    local previousFrameChat = DEFAULT_CHAT_FRAME
     local sent = {}
+    local printed = {}
     JustLevelDB = {
         announceQuestComplete = true,
         announceQuestCompleteFormat = JustLevelFilter.QUEST_COMPLETE_ANNOUNCE_FORMAT,
+        announceQuestCompleteChannel = "party",
+    }
+    DEFAULT_CHAT_FRAME = {
+        AddMessage = function(_, message)
+            printed[#printed + 1] = message
+        end,
     }
     GetQuestLink = function()
         return "|cffffff00|Hquest:42:12|h[Party Quest]|h|r"
@@ -159,9 +181,21 @@ do
         and sent[1].chatType == "PARTY"
         and sent[1].message == "completed |cffffff00|Hquest:42:12|h[Party Quest]|h|r (JustLevel)")
 
+    JustLevelDB.announceQuestCompleteChannel = "print"
+    IsInGroup = function()
+        return false
+    end
+    sent = {}
+    printed = {}
+    check("Print Message writes the format while solo",
+        JustLevel.AnnounceQuestComplete(42) == true
+        and #sent == 0
+        and printed[1] == "completed |cffffff00|Hquest:42:12|h[Party Quest]|h|r (JustLevel)")
+
     JustLevelDB = previousDb
     IsInRaid = previousRaid
     IsInGroup = previousGroup
     GetQuestLink = previousLink
     C_ChatInfo = previousChat
+    DEFAULT_CHAT_FRAME = previousFrameChat
 end

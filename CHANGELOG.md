@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.19] - 2026-12-24
+
+headline: Quest complete announcements can print in chat
+
+### Added
+
+- **Quest Complete announcements in** chooses Party Chat or Print Message. Print Message writes the format in your chat frame, so a turn-in can be checked without a group. Party Chat still sends only while you are in a party.
+
 ## [2.0.18] - 2026-12-24
 
 headline: A blank saved party format starts with the default line
@@ -824,6 +832,7 @@ headline: Patch notes in Addon Gazette
 - Silithid Mound Egg Hunt rows no longer leave the Targets pane empty when Digging Claw is the only usable item.
 
 [unreleased]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
+[2.0.19]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
 [2.0.18]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
 [2.0.17]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
 [2.0.16]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
