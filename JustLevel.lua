@@ -133,10 +133,18 @@ local function copyDefaults()
     JustLevelDB.contextSwitchYards = JustLevelFilter.ClampContextSwitch(
         JustLevelDB.contextSwitchYards or DEFAULTS.contextSwitchYards
     )
+    local formatSeeded = JustLevelDB.announceQuestCompleteFormatSeed == 2
     JustLevelDB.announceQuestCompleteFormat = JustLevelFilter.QuestCompleteAnnounceFormat(
         JustLevelDB.announceQuestCompleteFormat,
-        JustLevelDB.announceQuestCompleteFormatEdited
+        JustLevelDB.announceQuestCompleteFormatEdited,
+        formatSeeded
     )
+    if not formatSeeded then
+        JustLevelDB.announceQuestCompleteFormatSeed = 2
+        if JustLevelDB.announceQuestCompleteFormat == JustLevelFilter.QUEST_COMPLETE_ANNOUNCE_FORMAT then
+            JustLevelDB.announceQuestCompleteFormatEdited = nil
+        end
+    end
     -- Open guides are saved for this character. The account fields are the live copy.
     JustLevelGuides.UseCharacterGuides(JustLevelDB)
     -- Skipped quests are saved on that same character and kept across reloads.

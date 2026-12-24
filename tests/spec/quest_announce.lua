@@ -28,6 +28,13 @@ check("a blank format the player typed stays blank",
 check("an edited format is kept",
     JustLevelFilter.QuestCompleteAnnounceFormat("done -questlink-", true) == "done -questlink-")
 
+check("a blank format saved before the seed starts as the default line",
+    JustLevelFilter.QuestCompleteAnnounceFormat("", true, false) == "completed -questlink- (JustLevel)"
+    and JustLevelFilter.QuestCompleteAnnounceFormat("", nil, false) == "completed -questlink- (JustLevel)")
+
+check("a custom format saved before the seed is kept",
+    JustLevelFilter.QuestCompleteAnnounceFormat("done -questlink-", true, false) == "done -questlink-")
+
 check("the default format stays quiet while the option is off",
     JustLevelFilter.QuestCompleteAnnounceMessage(false, nil, "|cffffff00|Hquest:123:10|h[A Test Quest]|h|r") == nil)
 
@@ -57,7 +64,8 @@ check("options expose the party announce checkbox and format box", (function()
         and ui:find('CreateFrame("EditBox", "JustLevelQuestCompleteFormat"', 1, true) ~= nil
         and ui:find("db.announceQuestCompleteFormat = text", 1, true) ~= nil
         and ui:find("formatReady = true", 1, true) ~= nil
-        and ui:find("if not formatReady then", 1, true) ~= nil
+        and ui:find("if not formatReady or not formatTyped then", 1, true) ~= nil
+        and ui:find("announceQuestCompleteFormatSeed", 1, true) ~= nil
 end)())
 
 check("a turn-in announces only through the party helper", (function()

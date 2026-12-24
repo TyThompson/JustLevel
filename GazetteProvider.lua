@@ -47,14 +47,14 @@ local releases = {
                 ["type"] = "fixed",
             },
             {
-                ["text"] = "The Party chat Format box starts with completed -questlink- (JustLevel). An empty box from the first open is filled with that line again.",
+                ["text"] = "The Party chat Format box starts with completed -questlink- (JustLevel). A blank format saved from an earlier open is filled with that line again.",
                 ["type"] = "fixed",
             },
         },
         ["date"] = "2026-12-24",
         ["headline"] = "Collect targets, map pins, party complete, and incomplete quests",
-        ["id"] = 2000017,
-        ["version"] = "2.0.17",
+        ["id"] = 2000018,
+        ["version"] = "2.0.18",
     },
     {
         ["changes"] = {

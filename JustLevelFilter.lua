@@ -7103,8 +7103,15 @@ end
 -- Party chat line after a quest turn-in. Off until Options turns it on.
 JustLevelFilter.QUEST_COMPLETE_ANNOUNCE_FORMAT = "completed -questlink- (JustLevel)"
 
--- Unedited empty format is the starting default. A blank the player typed stays blank.
-function JustLevelFilter.QuestCompleteAnnounceFormat(saved, edited)
+-- A blank format from before the starting line was seeded becomes the default.
+-- After that seed, a blank the player typed stays blank.
+function JustLevelFilter.QuestCompleteAnnounceFormat(saved, edited, seeded)
+    if seeded == false then
+        if type(saved) ~= "string" or not saved:find("%S") then
+            return JustLevelFilter.QUEST_COMPLETE_ANNOUNCE_FORMAT
+        end
+        return saved
+    end
     if type(saved) == "string" and (saved ~= "" or edited) then
         return saved
     end

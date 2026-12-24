@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.18] - 2026-12-24
+
+headline: A blank saved party format starts with the default line
+
+### Fixed
+
+- A blank Party chat format saved from an earlier open is replaced with `completed -questlink- (JustLevel)`. Opening Options no longer stores that blank again unless the format is typed.
+
 ## [2.0.17] - 2026-12-24
 
 headline: Party quest complete format starts with the default line
@@ -816,6 +824,7 @@ headline: Patch notes in Addon Gazette
 - Silithid Mound Egg Hunt rows no longer leave the Targets pane empty when Digging Claw is the only usable item.
 
 [unreleased]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
+[2.0.18]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
 [2.0.17]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
 [2.0.16]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
 [2.0.15]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
