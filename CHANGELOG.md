@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.16] - 2026-12-24
+
+headline: Collection and turn-in leave incomplete NPC quests closed
+
+### Fixed
+
+- Quest collection and turn-in no longer open an accepted quest that is still incomplete. Ready turn-ins still open, and offered quests can still be accepted.
+
 ## [2.0.15] - 2026-12-24
 
 headline: Party chat can announce a completed quest
@@ -800,6 +808,7 @@ headline: Patch notes in Addon Gazette
 - Silithid Mound Egg Hunt rows no longer leave the Targets pane empty when Digging Claw is the only usable item.
 
 [unreleased]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
+[2.0.16]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
 [2.0.15]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
 [2.0.14]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
 [2.0.13]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD

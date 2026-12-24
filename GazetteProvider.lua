@@ -42,11 +42,15 @@ local releases = {
                 ["text"] = "Options can announce a completed quest in Party chat. The setting starts off, the default line is completed -questlink- (JustLevel), and the format can be edited. A blank format, solo play, or a raid sends nothing.",
                 ["type"] = "added",
             },
+            {
+                ["text"] = "Quest collection and turn-in leave an accepted incomplete quest closed on the NPC. Ready turn-ins still open, and offered quests can still be accepted.",
+                ["type"] = "fixed",
+            },
         },
         ["date"] = "2026-12-24",
-        ["headline"] = "Collect targets, map pins, multi-quest accept, and party quest complete",
-        ["id"] = 2000015,
-        ["version"] = "2.0.15",
+        ["headline"] = "Collect targets, map pins, multi-quest accept, party complete, and incomplete quests",
+        ["id"] = 2000016,
+        ["version"] = "2.0.16",
     },
     {
         ["changes"] = {

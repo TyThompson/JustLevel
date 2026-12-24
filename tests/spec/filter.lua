@@ -50,8 +50,8 @@ do
         and not JustLevelFilter.AllowAutoComplete(0, "")
         and not JustLevelFilter.AllowAutoComplete(nil, ""))
     local active = {
-        { index = 1, questId = 84, title = "The Escort" },
-        { index = 2, questId = 99, title = "Not On Route" },
+        { index = 1, questId = 84, title = "The Escort", isComplete = true },
+        { index = 2, questId = 99, title = "Not On Route", isComplete = true },
     }
     local routeComplete = { { questId = 41, title = "PvP Flag" } }
     local preferred = JustLevelFilter.PickCompleteOffer(active, {
@@ -76,6 +76,14 @@ do
         JustLevelFilter.PickCompleteOffer({
             { index = 1, questId = 7, title = "Kobold Camp Cleanup", isComplete = 0 },
         }, routeComplete) == nil)
+    check("a missing gossip complete flag is not ready",
+        not JustLevelFilter.CompleteOfferReady({
+            index = 1, questId = 6441, title = "Satyr Horns",
+        }))
+    check("gossip complete with a missing complete flag stays nil",
+        JustLevelFilter.PickCompleteOffer({
+            { index = 1, questId = 6441, title = "Satyr Horns" },
+        }, { { questId = 6441, title = "Satyr Horns" } }) == nil)
 end
 
 do
@@ -122,6 +130,45 @@ do
     check("modern active gossip keeps isComplete",
         modernActive[1] and modernActive[1].isComplete == false
         and modernActive[2] and modernActive[2].isComplete == true)
+end
+
+do
+    -- Collection / turn-in on an NPC that still has an accepted incomplete
+    -- collect quest. Offered pickups can still be accepted. Ready turn-ins
+    -- can still open. The incomplete accepted quest must stay closed.
+    local offered = { index = 1, questId = 18, title = "Brotherhood of Thieves" }
+    local incomplete = { index = 1, questId = 6441, title = "Satyr Horns" }
+    local ready = { index = 2, questId = 84, title = "The Escort", isComplete = true }
+    local grabPick = JustLevelFilter.PickOffered(
+        { offered },
+        { { questId = 18, title = "Brotherhood of Thieves" } }
+    )
+    local incompletePick = JustLevelFilter.PickCompleteOffer(
+        { incomplete },
+        { { questId = 6441, title = "Satyr Horns" } }
+    )
+    local which, row = JustLevelFilter.NextGossipSelect(grabPick, false, incompletePick)
+    check("collection still accepts an offered quest that is not yet accepted",
+        which == "available" and row and row.questId == 18)
+    check("collection does not open an accepted incomplete collect quest",
+        incompletePick == nil)
+    which, row = JustLevelFilter.NextGossipSelect(nil, false, incompletePick)
+    check("turn-in does not open an accepted incomplete collect quest",
+        which == nil and row == nil)
+    local readyPick = JustLevelFilter.PickCompleteOffer(
+        { incomplete, ready },
+        { { questId = 6441, title = "Satyr Horns" }, { questId = 84, title = "The Escort" } }
+    )
+    which, row = JustLevelFilter.NextGossipSelect(nil, false, readyPick)
+    check("turn-in still opens a finished quest beside an incomplete collect quest",
+        which == "active" and row and row.questId == 84)
+    local omittedModern = JustLevelFilter.GossipQuests({
+        { questID = 6441, title = "Satyr Horns", questLevel = 26 },
+    })
+    check("modern active gossip with no complete flag stays unselected",
+        JustLevelFilter.PickCompleteOffer(omittedModern, {
+            { questId = 6441, title = "Satyr Horns" },
+        }) == nil)
 end
 
 check("hidden escort matches the avoid toggle", JustLevelFilter.QuestTypeHidden({ tagId = 84 }, { hideEscorts = true }))

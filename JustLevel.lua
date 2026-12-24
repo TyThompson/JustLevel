@@ -4047,6 +4047,7 @@ local function greetingOffers(which)
     local countFn = which == "active" and GetNumActiveQuests or GetNumAvailableQuests
     local titleFn = which == "active" and GetActiveTitle or GetAvailableTitle
     local levelFn = which == "active" and GetActiveLevel or GetAvailableLevel
+    local idFn = which == "active" and GetActiveQuestID or GetAvailableQuestID
     if type(countFn) ~= "function" or type(titleFn) ~= "function" then
         return {}
     end
@@ -4062,8 +4063,16 @@ local function greetingOffers(which)
                 questLevel = tonumber(level)
             end
         end
+        local questId
+        if type(idFn) == "function" then
+            local idOk, id = pcall(idFn, i)
+            if idOk then
+                questId = tonumber(id)
+            end
+        end
         list[i] = {
             index = i,
+            questId = questId,
             title = titleOk and title or nil,
             questLevel = questLevel,
             isComplete = which == "active" and isComplete or nil,
@@ -4089,6 +4098,11 @@ end
 
 local function selectOffer(which, api, row)
     if not row then
+        return false
+    end
+    -- Collection and turn-in must not open an accepted quest that is still
+    -- incomplete. Ready turn-ins keep an explicit complete flag.
+    if which == "active" and not JustLevelFilter.CompleteOfferReady(row) then
         return false
     end
     markTried(row)
@@ -4341,6 +4355,104 @@ local function installQuestAuto(auto)
         end
         return false
     end
+
+    -- Gossip isComplete is optional. Fill each active NPC row from the quest
+    -- log so collection and turn-in open only quests that are ready.
+    function auto.markActiveReady(active)
+        if type(active) ~= "table" then
+            return active
+        end
+        local byKey = {}
+        local function noteLog(questId, title, ready)
+            questId = tonumber(questId)
+            if questId and questId > 0 then
+                byKey["id:" .. questId] = ready and true or false
+            end
+            local key = JustLevelFilter.QuestTitleKey(title)
+            if key then
+                byKey["title:" .. key] = ready and true or false
+            end
+        end
+        local function clientReady(questId)
+            questId = tonumber(questId)
+            if not questId or questId <= 0 then
+                return false
+            end
+            if C_QuestLog and type(C_QuestLog.ReadyForTurnIn) == "function" then
+                local ok, value = pcall(C_QuestLog.ReadyForTurnIn, questId)
+                if ok and value then
+                    return true
+                end
+            end
+            if C_QuestLog and type(C_QuestLog.IsComplete) == "function" then
+                local ok, value = pcall(C_QuestLog.IsComplete, questId)
+                if ok and value then
+                    return true
+                end
+            end
+            if type(IsQuestComplete) == "function" then
+                local ok, value = pcall(IsQuestComplete, questId)
+                if ok and value then
+                    return true
+                end
+            end
+            return false
+        end
+        if C_QuestLog and type(C_QuestLog.GetNumQuestLogEntries) == "function"
+            and type(C_QuestLog.GetInfo) == "function" then
+            local count = C_QuestLog.GetNumQuestLogEntries() or 0
+            for i = 1, count do
+                local info = C_QuestLog.GetInfo(i)
+                if type(info) == "table" and not info.isHeader and info.questID and info.questID > 0 then
+                    local ready = info.isComplete == true or info.isComplete == 1
+                        or info.readyForTurnIn or clientReady(info.questID)
+                    if info.isComplete == -1 then
+                        ready = false
+                    end
+                    noteLog(info.questID, info.title or info.questName, ready)
+                end
+            end
+        elseif type(GetNumQuestLogEntries) == "function" and type(GetQuestLogTitle) == "function" then
+            for i = 1, GetNumQuestLogEntries() do
+                local title, _, _, _, isHeader, _, isComplete, _, questID = GetQuestLogTitle(i)
+                if not isHeader and questID and questID > 0 then
+                    local ready = isComplete == true or isComplete == 1 or clientReady(questID)
+                    if isComplete == -1 then
+                        ready = false
+                    end
+                    noteLog(questID, title, ready)
+                end
+            end
+        end
+        for i = 1, #active do
+            local row = active[i]
+            if type(row) == "table" then
+                local logged
+                local questId = tonumber(row.questId)
+                if questId and questId > 0 then
+                    logged = byKey["id:" .. questId]
+                    if logged == nil and JustLevelData and type(JustLevelData.QuestIsLogged) == "function"
+                        and JustLevelData.QuestIsLogged(questId) then
+                        logged = clientReady(questId)
+                    elseif logged == nil and clientReady(questId) then
+                        logged = true
+                    end
+                end
+                if logged == nil then
+                    local key = JustLevelFilter.QuestTitleKey(row.title)
+                    if key then
+                        logged = byKey["title:" .. key]
+                    end
+                end
+                if logged ~= nil then
+                    row.isComplete = logged
+                else
+                    row.isComplete = row.isComplete == true or row.isComplete == 1
+                end
+            end
+        end
+        return active
+    end
 end
 installQuestAuto(questAuto)
 
@@ -4420,6 +4532,11 @@ local function considerAutomation(event)
         else
             active, api = gossipOffers("active")
             available = gossipOffers("available")
+        end
+        -- Optional gossip isComplete used to count as ready. Stamp each active
+        -- row from the quest log before grab or turn-in selects anything.
+        if type(questAuto.markActiveReady) == "function" then
+            questAuto.markActiveReady(active)
         end
         -- Accept every remaining offered pickup before any turn-in. Turning in
         -- first on a giver with more than one quest, when one is already
