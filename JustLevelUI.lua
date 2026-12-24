@@ -11247,25 +11247,47 @@ do
         formatBox:SetPoint("LEFT", formatLabel, "RIGHT", 12, 0)
         formatBox:SetAutoFocus(false)
         formatBox:SetMaxLetters(255)
+        if formatBox.SetFontObject then
+            formatBox:SetFontObject("ChatFontNormal")
+        end
+        if formatBox.SetTextInsets then
+            formatBox:SetTextInsets(6, 6, 0, 0)
+        end
+        local formatReady = false
         local function defaultFormat()
             return (JustLevelFilter and JustLevelFilter.QUEST_COMPLETE_ANNOUNCE_FORMAT)
                 or "completed -questlink- (JustLevel)"
         end
-        local function syncFormatBox()
-            local text = db.announceQuestCompleteFormat
-            if type(text) ~= "string" then
-                text = defaultFormat()
+        local function currentFormat()
+            if JustLevelFilter and JustLevelFilter.QuestCompleteAnnounceFormat then
+                return JustLevelFilter.QuestCompleteAnnounceFormat(
+                    db.announceQuestCompleteFormat,
+                    db.announceQuestCompleteFormatEdited
+                )
             end
+            local text = db.announceQuestCompleteFormat
+            if type(text) ~= "string" or (text == "" and not db.announceQuestCompleteFormatEdited) then
+                return defaultFormat()
+            end
+            return text
+        end
+        local function syncFormatBox()
+            local text = currentFormat()
+            db.announceQuestCompleteFormat = text
             if formatBox:GetText() ~= text then
                 formatBox:SetText(text)
             end
         end
         local function saveFormatBox()
+            if not formatReady then
+                return
+            end
             local text = formatBox:GetText()
             if type(text) ~= "string" then
                 text = ""
             end
             db.announceQuestCompleteFormat = text
+            db.announceQuestCompleteFormatEdited = true
         end
         formatBox:SetScript("OnEnterPressed", function(self)
             saveFormatBox()
@@ -11280,6 +11302,7 @@ do
         end)
         JustLevelUI.syncQuestCompleteFormat = syncFormatBox
         syncFormatBox()
+        formatReady = true
         local announceHint = hintUnder(formatLabel, "When this is on and you are in a party, turning a quest in sends the format in Party chat. Solo play and raids send nothing. -questlink- becomes the quest link. A blank format sends nothing. Off until you turn it on.", JustLevelUI.NoteOffset(CHECK_NUDGE), -8)
         return announceHint
     end
