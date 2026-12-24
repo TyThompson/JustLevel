@@ -30,11 +30,15 @@ local releases = {
                 ["text"] = "When two or more targeting-pane rows share a leading creature word, that word shortens to its first letter. Satyr Horns shows X. Rogue and F. Satyr, and a unique name stays full.",
                 ["type"] = "changed",
             },
+            {
+                ["text"] = "Opening the world map no longer errors on Blizzard quest pins. Lockbox markers still show while the Lockpicking guide is open.",
+                ["type"] = "fixed",
+            },
         },
         ["date"] = "2026-12-23",
-        ["headline"] = "Collect targets, shorter pane names, and Moon-Kissed Blade",
-        ["id"] = 2000012,
-        ["version"] = "2.0.12",
+        ["headline"] = "Collect targets, shorter pane names, and world map quest pins",
+        ["id"] = 2000013,
+        ["version"] = "2.0.13",
     },
     {
         ["changes"] = {
