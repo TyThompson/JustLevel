@@ -2795,11 +2795,16 @@ function JustLevelFilter.KillProgressText(progress)
 end
 
 -- Strip the "2/10" and trailing "slain" so the pane can show "2/10 Lean Wolf Flank".
+-- Color codes come off first. A finished green "|cff73edb81/1 Name|r" would
+-- otherwise lose "81/1" as if it were the count, and the pin would print "|cff73edb".
 function JustLevelFilter.ObjectiveLabel(text)
     if type(text) ~= "string" then
         return nil
     end
     local label = text
+    label = label:gsub("|c%x%x%x%x%x%x%x%x", "")
+    label = label:gsub("|r", "")
+    label = label:gsub("|H.-|h(.-)|h", "%1")
     label = label:gsub("%d+%s*/%s*%d+", " ")
     label = label:gsub("%s*:%s*", " ")
     label = label:gsub("%s+[Ss]lain%s*$", "")
@@ -3752,7 +3757,14 @@ function JustLevelFilter.PinLabel(step, showLevel)
         return nil, nil
     end
     local task = JustLevelFilter.TaskName(step.title, step.questLevel, showLevel)
-    local work = JustLevelFilter.ObjectiveLabel(step.detail)
+    local work
+    -- A gather card lists every material. The pin names the one still missing.
+    if step.gatherQuest and JustLevelGuides and JustLevelGuides.GatherPinText then
+        work = JustLevelGuides.GatherPinText(step.gatherQuest)
+    end
+    if not work then
+        work = JustLevelFilter.ObjectiveLabel(step.detail)
+    end
     if work and task and work == task then
         work = nil
     end

@@ -10,6 +10,11 @@ check("progress keeps an explicit bag count over a stale 0/N line",
     JustLevelFilter.KillProgressText(JustLevelFilter.ObjectiveProgress(12, 12, "Giant Egg: 0/12")) == "12/12")
 check("an objective label drops the count", JustLevelFilter.ObjectiveLabel("Fine Crab Chunks: 4/6") == "Fine Crab Chunks")
 check("an objective label drops slain", JustLevelFilter.ObjectiveLabel("Kurzen Commando slain: 2/10") == "Kurzen Commando")
+check("an objective label drops a finished color code before the count",
+    JustLevelFilter.ObjectiveLabel("|cff73edb81/1 Whitestone Oak Lumber|r") == "Whitestone Oak Lumber")
+check("an objective label does not leak a truncated color code",
+    not JustLevelFilter.ObjectiveLabel("|cff73edb81/1 Whitestone Oak Lumber (Deadmines)|r"):find("|c", 1, true)
+    and not JustLevelFilter.ObjectiveLabel("|cff73edb81/1 Whitestone Oak Lumber (Deadmines)|r"):find("|cff73edb", 1, true))
 check("progress detail leads with the count", JustLevelFilter.ObjectiveDetail("Fine Crab Chunks: 3/6", { cur = 4, max = 6 }) == "4/6 Fine Crab Chunks")
 check("a trailing return is not part of the objective", JustLevelFilter.ObjectiveDetail("Bring the reagents\n") == "Bring the reagents")
 check("a blank return is not an objective", JustLevelFilter.ObjectiveDetail("\n") == nil)

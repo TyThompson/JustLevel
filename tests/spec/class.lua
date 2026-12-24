@@ -328,6 +328,12 @@ do
         and missing.detail:find("|cff73edb8", 1, true) == nil
         and missing.keepDetail
         and not JustLevelUI.ShowsQuestObjectives(missing))
+    local missingPin = missing and JustLevelFilter.PinLabel(missing)
+    check("a fresh gather waypoint names the missing gem and prints no color code",
+        missingPin and missingPin:find("Purified Kor Gem", 1, true)
+        and not missingPin:find("Whitestone Oak Lumber", 1, true)
+        and not missingPin:find("|c", 1, true)
+        and not missingPin:find("|r", 1, true))
     bags[267454] = 1
     bags[6994] = 1
     local partial = gatherStep()
@@ -338,6 +344,19 @@ do
         and partial.detail:find("|r0/1 Purified Kor Gem (Quest: Seeking the Kor Gem)", 1, true)
         and not partial.detail:find("·", 1, true)
         and not partial.detail:find("Gather these items:", 1, true))
+    local leaked = partial and JustLevelFilter.ObjectiveLabel(partial.detail)
+    check("the gather card label strips the leaked color code",
+        leaked and not leaked:find("|c", 1, true) and not leaked:find("|cff73edb", 1, true)
+        and not leaked:find("|r", 1, true))
+    local partialPin = partial and JustLevelFilter.PinLabel(partial)
+    local partialStop = partial and JustLevelFilter.RouteStop(partial)
+    check("the gather waypoint hides materials already in bags",
+        partialPin and not partialPin:find("Whitestone Oak Lumber", 1, true)
+        and not partialPin:find("Trevan's Weapon Notes", 1, true)
+        and partialPin:find("Purified Kor Gem", 1, true)
+        and not partialPin:find("|c", 1, true)
+        and not partialPin:find("|cff73edb", 1, true)
+        and partialStop and partialStop.title == partialPin)
     bags[267454] = nil
     bags[6994] = nil
     local savedObjectives = C_QuestLog

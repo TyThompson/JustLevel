@@ -773,7 +773,10 @@ function JustLevelArrow.ToggleWaypoint(step)
         stop.npcName = who
     end
     local label
-    if JustLevelFilter and JustLevelFilter.KillTargetName then
+    if aim.gatherQuest and JustLevelGuides and JustLevelGuides.GatherPinText then
+        label = JustLevelGuides.GatherPinText(aim.gatherQuest)
+    end
+    if not label and JustLevelFilter and JustLevelFilter.KillTargetName then
         label = JustLevelFilter.KillTargetName(aim.detail)
     end
     if not label and JustLevelFilter and JustLevelFilter.ObjectiveLabel then

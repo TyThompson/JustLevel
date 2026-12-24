@@ -2562,6 +2562,57 @@ function JustLevelGuides.GatherCardText(quest)
     return table.concat(lines, "\n")
 end
 
+local function gatherNoteLine(note, name)
+    if type(note) ~= "string" or type(name) ~= "string" or name == "" then
+        return nil
+    end
+    local startAt = 1
+    while startAt <= #note do
+        local stop = string.find(note, "\n", startAt, true)
+        local line
+        if stop then
+            line = string.sub(note, startAt, stop - 1)
+            startAt = stop + 1
+        else
+            line = string.sub(note, startAt)
+            startAt = #note + 1
+        end
+        if line:sub(1, #"· ") == "· " then
+            line = line:sub(#"· " + 1)
+        end
+        if line:find(name, 1, true) then
+            return line
+        end
+    end
+    return nil
+end
+
+-- Waypoint text for a gather quest: the first material still missing, in the
+-- same order GatherTarget walks. Held or finished lines stay off the pin.
+function JustLevelGuides.GatherPinText(quest)
+    local gather = quest and quest.gather
+    if type(gather) ~= "table" then
+        return nil
+    end
+    local materials = {
+        { id = gather.gem, name = "Purified Kor Gem", names = { "Purified Kor Gem" } },
+        { id = gather.lumber, name = "Whitestone Oak Lumber", names = { "Whitestone Oak Lumber" } },
+        { id = gather.ingot, name = "Enchanted Silver Ingot", names = { "Enchanted Silver Ingot" } },
+        { id = gather.notes, name = "Trevan's Weapon Notes", names = { "Trevan's Weapon Notes", "note from Trevan" } },
+    }
+    for i = 1, #materials do
+        local material = materials[i]
+        if material.id then
+            local _, _, finished = JustLevelGuides.GatherItemProgress(quest.id, material.id, material.names)
+            if not finished then
+                local line = gatherNoteLine(quest.note, material.name) or material.name
+                return JustLevelFilter.ObjectiveLabel(line) or line
+            end
+        end
+    end
+    return nil
+end
+
 -- Instance guides that can list A Moon-Kissed Blade. Each one gathers one
 -- material. The notes and the Kor Gem are not gathered in an instance.
 function JustLevelGuides.DungeonGatherLabel(questId, dungeonId)
