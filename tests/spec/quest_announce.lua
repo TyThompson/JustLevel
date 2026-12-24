@@ -16,6 +16,18 @@ check("the default quest complete format is completed -questlink- (JustLevel)",
         return main:find('announceQuestCompleteFormat = "completed -questlink- (JustLevel)"', 1, true) ~= nil
     end)())
 
+check("a missing format starts as completed -questlink- (JustLevel)",
+    JustLevelFilter.QuestCompleteAnnounceFormat(nil, nil) == "completed -questlink- (JustLevel)")
+
+check("an empty unedited format starts as completed -questlink- (JustLevel)",
+    JustLevelFilter.QuestCompleteAnnounceFormat("", nil) == "completed -questlink- (JustLevel)")
+
+check("a blank format the player typed stays blank",
+    JustLevelFilter.QuestCompleteAnnounceFormat("", true) == "")
+
+check("an edited format is kept",
+    JustLevelFilter.QuestCompleteAnnounceFormat("done -questlink-", true) == "done -questlink-")
+
 check("the default format stays quiet while the option is off",
     JustLevelFilter.QuestCompleteAnnounceMessage(false, nil, "|cffffff00|Hquest:123:10|h[A Test Quest]|h|r") == nil)
 
@@ -44,6 +56,8 @@ check("options expose the party announce checkbox and format box", (function()
     return ui:find('placeCheck(autoHint, "Quest Complete announcements in Party chat", "announceQuestComplete"', 1, true) ~= nil
         and ui:find('CreateFrame("EditBox", "JustLevelQuestCompleteFormat"', 1, true) ~= nil
         and ui:find("db.announceQuestCompleteFormat = text", 1, true) ~= nil
+        and ui:find("formatReady = true", 1, true) ~= nil
+        and ui:find("if not formatReady then", 1, true) ~= nil
 end)())
 
 check("a turn-in announces only through the party helper", (function()

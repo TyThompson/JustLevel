@@ -46,11 +46,15 @@ local releases = {
                 ["text"] = "Quest collection and turn-in leave an accepted incomplete quest closed on the NPC. Ready turn-ins still open, and offered quests can still be accepted.",
                 ["type"] = "fixed",
             },
+            {
+                ["text"] = "The Party chat Format box starts with completed -questlink- (JustLevel). An empty box from the first open is filled with that line again.",
+                ["type"] = "fixed",
+            },
         },
         ["date"] = "2026-12-24",
-        ["headline"] = "Collect targets, map pins, multi-quest accept, party complete, and incomplete quests",
-        ["id"] = 2000016,
-        ["version"] = "2.0.16",
+        ["headline"] = "Collect targets, map pins, party complete, and incomplete quests",
+        ["id"] = 2000017,
+        ["version"] = "2.0.17",
     },
     {
         ["changes"] = {
