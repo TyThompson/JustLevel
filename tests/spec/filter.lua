@@ -63,6 +63,65 @@ do
         fallback and fallback.questId == 84)
     check("gossip complete with no active offers stays nil",
         JustLevelFilter.PickCompleteOffer({}, routeComplete) == nil)
+    local mixedActive = {
+        { index = 1, questId = 7, title = "Kobold Camp Cleanup", isComplete = false },
+        { index = 2, questId = 84, title = "The Escort", isComplete = true },
+    }
+    local readyPick = JustLevelFilter.PickCompleteOffer(mixedActive, {
+        { questId = 7, title = "Kobold Camp Cleanup" },
+    })
+    check("gossip complete skips an incomplete active quest",
+        readyPick and readyPick.questId == 84)
+    check("gossip complete with only an incomplete active stays nil",
+        JustLevelFilter.PickCompleteOffer({
+            { index = 1, questId = 7, title = "Kobold Camp Cleanup", isComplete = 0 },
+        }, routeComplete) == nil)
+end
+
+do
+    -- Giver offers two quests; one is already accepted and the other is still
+    -- available. Turning in first opens the accepted quest and never reaches
+    -- the remaining offer.
+    local remaining = { index = 1, questId = 18, title = "Brotherhood of Thieves" }
+    local accepted = { index = 1, questId = 7, title = "Kobold Camp Cleanup", isComplete = false }
+    local grabPick = JustLevelFilter.PickOffered(
+        { remaining },
+        { { questId = 18, title = "Brotherhood of Thieves" } }
+    )
+    local completePick = JustLevelFilter.PickCompleteOffer(
+        { accepted },
+        { { questId = 7, title = "Kobold Camp Cleanup" } }
+    )
+    local which, row = JustLevelFilter.NextGossipSelect(grabPick, false, completePick)
+    check("multi-quest giver with one already accepted grabs the remaining offer first",
+        which == "available" and row and row.questId == 18)
+    check("incomplete already-accepted quest is not the next gossip action",
+        completePick == nil)
+    which, row = JustLevelFilter.NextGossipSelect(nil, true, {
+        index = 1, questId = 84, title = "The Escort", isComplete = true,
+    })
+    check("gossip holds a turn-in while the remaining grab is still waiting",
+        which == "hold" and row == nil)
+    which, row = JustLevelFilter.NextGossipSelect(nil, false, {
+        index = 1, questId = 84, title = "The Escort", isComplete = true,
+    })
+    check("gossip turns in after every remaining offered quest is accepted",
+        which == "active" and row and row.questId == 84)
+    local classicActive = JustLevelFilter.GossipQuests(
+        "Kobold Camp Cleanup", 14, false, false, false, false
+    )
+    JustLevelFilter.ApplyGossipActiveComplete(classicActive, {
+        "Kobold Camp Cleanup", 14, false, false, false, false,
+    })
+    check("classic active gossip records an incomplete quest",
+        classicActive[1] and classicActive[1].isComplete == false)
+    local modernActive = JustLevelFilter.GossipQuests({
+        { questID = 7, title = "Kobold Camp Cleanup", questLevel = 14, isComplete = false },
+        { questID = 18, title = "Brotherhood of Thieves", questLevel = 10, isComplete = true },
+    })
+    check("modern active gossip keeps isComplete",
+        modernActive[1] and modernActive[1].isComplete == false
+        and modernActive[2] and modernActive[2].isComplete == true)
 end
 
 check("hidden escort matches the avoid toggle", JustLevelFilter.QuestTypeHidden({ tagId = 84 }, { hideEscorts = true }))

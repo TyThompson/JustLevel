@@ -3954,9 +3954,10 @@ end
 -- Grab uses a quest item in your bags, then accepts that pickup when its
 -- window is open, and only when JustLevelData.AllowAutoGrab passes — the same
 -- include gates as route pickups (level window, avoid toggles, instance
--- checkboxes). Complete turns a ready quest in. A reward with several
--- choices stays on screen. Ctrl, Shift, or Alt leaves that accept and that
--- complete for the player.
+-- checkboxes). On a giver with more than one quest, every remaining offered
+-- pickup is accepted before any turn-in. Complete turns a ready quest in.
+-- A reward with several choices stays on screen. Ctrl, Shift, or Alt leaves
+-- that accept and that complete for the player.
 local autoTried = {}
 local actionTried = {}
 local automating = false
@@ -4016,7 +4017,11 @@ local function gossipOffers(which)
         if type(fn) == "function" then
             local packed = callPacked(fn)
             if packed then
-                return JustLevelFilter.GossipQuests(packed[1]), "cinfo"
+                local list = JustLevelFilter.GossipQuests(packed[1])
+                if which == "active" then
+                    JustLevelFilter.ApplyGossipActiveComplete(list, packed[1])
+                end
+                return list, "cinfo"
             end
         end
     end
@@ -4025,7 +4030,11 @@ local function gossipOffers(which)
     if not packed then
         return {}, "classic"
     end
-    return JustLevelFilter.GossipQuests(unpack(packed)), "classic"
+    local list = JustLevelFilter.GossipQuests(unpack(packed))
+    if which == "active" then
+        JustLevelFilter.ApplyGossipActiveComplete(list, packed)
+    end
+    return list, "classic"
 end
 
 local function greetingOffers(which)
@@ -4039,7 +4048,7 @@ local function greetingOffers(which)
     count = ok and tonumber(count) or 0
     local list = {}
     for i = 1, count do
-        local titleOk, title = pcall(titleFn, i)
+        local titleOk, title, isComplete = pcall(titleFn, i)
         local questLevel
         if type(levelFn) == "function" then
             local levelOk, level = pcall(levelFn, i)
@@ -4047,7 +4056,12 @@ local function greetingOffers(which)
                 questLevel = tonumber(level)
             end
         end
-        list[i] = { index = i, title = titleOk and title or nil, questLevel = questLevel }
+        list[i] = {
+            index = i,
+            title = titleOk and title or nil,
+            questLevel = questLevel,
+            isComplete = which == "active" and isComplete or nil,
+        }
     end
     return list
 end
@@ -4401,39 +4415,61 @@ local function considerAutomation(event)
             active, api = gossipOffers("active")
             available = gossipOffers("available")
         end
-        if completeOn and not handsOff then
-            -- Prefer route-ready turn-ins, then any active offer. Pickup filters
-            -- (AllowAutoGrab / IncludeQuest / QuestTypeHidden) must not block
-            -- completing a quest already in the log.
-            local picked = JustLevelFilter.PickCompleteOffer(untriedOffers(active), complete)
-            if picked then
-                selectOffer("active", api, picked)
-                automating = false
-                return
-            end
-        end
+        -- Accept every remaining offered pickup before any turn-in. Turning in
+        -- first on a giver with more than one quest, when one is already
+        -- accepted, opens that active quest and never reaches the other offers.
+        local grabRow, grabHold
         if grabOn and not handsOff then
-            local picked = JustLevelFilter.PickOffered(untriedOffers(available), grab)
-            if picked then
+            while true do
+                local picked = JustLevelFilter.PickOffered(untriedOffers(available), grab)
+                if not picked then
+                    break
+                end
                 local allowed = stillAllowGrab(picked, rawAllowGrab)
                 if allowed then
-                    selectOffer("available", api, picked)
+                    grabRow = picked
+                    break
                 elseif allowed == false then
                     refuseGrab(picked, nil, "outside level window or avoid filter")
                 else
                     local key = offerKey(picked)
-                    if not retryWhenReady(key, function()
+                    if retryWhenReady(key, function()
                         considerAutomation(event)
                     end) then
-                        refuseGrab(picked, nil, "levels not ready")
+                        grabHold = true
+                        break
                     end
+                    refuseGrab(picked, nil, "levels not ready")
                 end
-            elseif questAuto.routeStillBuilding() and available and available[1] then
-                local key = offerKey(available[1])
-                retryWhenReady(key and ("gossip:" .. key), function()
-                    considerAutomation(event)
-                end)
             end
+            if not grabRow and not grabHold and questAuto.routeStillBuilding() and available and available[1] then
+                local key = offerKey(available[1])
+                if retryWhenReady(key and ("gossip:" .. key), function()
+                    considerAutomation(event)
+                end) then
+                    grabHold = true
+                end
+            end
+        end
+        local completeRow
+        if completeOn and not handsOff then
+            -- Prefer route-ready turn-ins, then any ready active offer. Pickup
+            -- filters (AllowAutoGrab / IncludeQuest / QuestTypeHidden) must not
+            -- block completing a quest already in the log.
+            completeRow = JustLevelFilter.PickCompleteOffer(untriedOffers(active), complete)
+        end
+        local whichSelect, picked = JustLevelFilter.NextGossipSelect(grabRow, grabHold, completeRow)
+        if whichSelect == "available" then
+            selectOffer("available", api, picked)
+            automating = false
+            return
+        elseif whichSelect == "hold" then
+            automating = false
+            return
+        elseif whichSelect == "active" then
+            selectOffer("active", api, picked)
+            automating = false
+            return
         end
     elseif event == "QUEST_DETAIL" then
         if grabOn and not handsOff then

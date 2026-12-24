@@ -1856,6 +1856,7 @@ function JustLevelFilter.GossipQuests(first, ...)
                     questId = questId,
                     title = title,
                     questLevel = questLevel,
+                    isComplete = row.isComplete,
                 }
             end
         end
@@ -1880,6 +1881,57 @@ function JustLevelFilter.GossipQuests(first, ...)
             end
         else
             i = i + 1
+        end
+    end
+    return list
+end
+
+-- Classic GetGossipActiveQuests packs title, level, isTrivial, isComplete, ...
+-- Available packs use the same stride, but the fourth field is not isComplete.
+function JustLevelFilter.ApplyGossipActiveComplete(list, packed)
+    if type(list) ~= "table" or type(packed) ~= "table" then
+        return list
+    end
+    if type(packed[1]) == "table" then
+        return list
+    end
+    local i = 1
+    local n = 1
+    while i <= #packed and n <= #list do
+        local title = packed[i]
+        if type(title) == "string" and title ~= "" then
+            list[n].isComplete = packed[i + 3]
+            n = n + 1
+            i = i + 6
+            if type(packed[i]) == "boolean" then
+                i = i + 1
+            end
+        else
+            i = i + 1
+        end
+    end
+    return list
+end
+
+-- Incomplete active offers must not be selected. Opening QUEST_PROGRESS for
+-- a quest that is not ready leaves a multi-quest greeting stuck.
+function JustLevelFilter.CompleteOfferReady(row)
+    if type(row) ~= "table" then
+        return false
+    end
+    local flag = row.isComplete
+    return flag ~= false and flag ~= 0
+end
+
+function JustLevelFilter.ReadyCompleteOffers(offered)
+    local list = {}
+    if type(offered) ~= "table" then
+        return list
+    end
+    for i = 1, #offered do
+        local row = offered[i]
+        if JustLevelFilter.CompleteOfferReady(row) then
+            list[#list + 1] = row
         end
     end
     return list
@@ -2082,14 +2134,33 @@ function JustLevelFilter.AllowAutoComplete(questId, title)
 end
 
 -- Gossip / greeting active rows: prefer the route complete list for order,
--- then any remaining active offer so a filtered-out logged quest still turns in.
+-- then any remaining ready active offer so a filtered-out logged quest still
+-- turns in. Incomplete actives are skipped so a giver that also has another
+-- quest does not open a progress window that cannot finish.
 function JustLevelFilter.PickCompleteOffer(offered, wanted)
+    offered = JustLevelFilter.ReadyCompleteOffers(offered)
     local picked = JustLevelFilter.PickOffered(offered, wanted)
     if picked then
         return picked
     end
     if type(offered) == "table" and type(offered[1]) == "table" then
         return offered[1]
+    end
+    return nil
+end
+
+-- Gossip / greeting: accept a remaining offered pickup before any turn-in.
+-- grabHold waits while levels or the route are not ready, so a multi-quest
+-- giver cannot turn in first and leave the other offer stuck.
+function JustLevelFilter.NextGossipSelect(grabRow, grabHold, completeRow)
+    if type(grabRow) == "table" then
+        return "available", grabRow
+    end
+    if grabHold then
+        return "hold"
+    end
+    if type(completeRow) == "table" then
+        return "active", completeRow
     end
     return nil
 end
