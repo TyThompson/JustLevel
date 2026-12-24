@@ -38,11 +38,15 @@ local releases = {
                 ["text"] = "A quest giver with more than one quest accepts remaining offered pickups first, then turns ready quests in. The gossip no longer sticks when one of those quests is already accepted.",
                 ["type"] = "fixed",
             },
+            {
+                ["text"] = "Options can announce a completed quest in Party chat. The setting starts off, the default line is completed -questlink- (JustLevel), and the format can be edited. A blank format, solo play, or a raid sends nothing.",
+                ["type"] = "added",
+            },
         },
         ["date"] = "2026-12-24",
-        ["headline"] = "Collect targets, world map pins, and multi-quest accept",
-        ["id"] = 2000014,
-        ["version"] = "2.0.14",
+        ["headline"] = "Collect targets, map pins, multi-quest accept, and party quest complete",
+        ["id"] = 2000015,
+        ["version"] = "2.0.15",
     },
     {
         ["changes"] = {

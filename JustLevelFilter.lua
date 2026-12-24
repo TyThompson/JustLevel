@@ -7098,3 +7098,46 @@ function JustLevelFilter.SpliceQuestChains(path, quests, origin, travel, limit, 
     stampHops(result, origin, travel, onStep)
     return result
 end
+
+-- Party chat line after a quest turn-in. Off until Options turns it on.
+JustLevelFilter.QUEST_COMPLETE_ANNOUNCE_FORMAT = "completed -questlink- (JustLevel)"
+
+local function trimmedAnnounceText(value)
+    if type(value) ~= "string" then
+        return nil
+    end
+    return (value:match("^%s*(.-)%s*$"))
+end
+
+-- Party chat only. Solo play and raids do not announce.
+function JustLevelFilter.QuestCompleteAnnounceInParty(inParty, inRaid)
+    return inParty and not inRaid and true or false
+end
+
+-- Returns the Party line, or nil when the option is off, the format is blank,
+-- or -questlink- is present and no quest link was given.
+function JustLevelFilter.QuestCompleteAnnounceMessage(enabled, format, questLink)
+    if not enabled then
+        return nil
+    end
+    if format == nil then
+        format = JustLevelFilter.QUEST_COMPLETE_ANNOUNCE_FORMAT
+    end
+    format = trimmedAnnounceText(format)
+    if not format or format == "" then
+        return nil
+    end
+    local needsLink = format:find("-questlink-", 1, true) ~= nil
+    if needsLink then
+        if type(questLink) ~= "string" or questLink == "" then
+            return nil
+        end
+        format = format:gsub("%-questlink%-", function()
+            return questLink
+        end)
+    end
+    if format == "" then
+        return nil
+    end
+    return format
+end

@@ -13,6 +13,9 @@ local DEFAULTS = {
     hideElite = true,
     autoGrab = false,
     autoComplete = false,
+    -- Party chat line after a quest turn-in. Off until Options turns it on.
+    announceQuestComplete = false,
+    announceQuestCompleteFormat = "completed -questlink- (JustLevel)",
     pathing = "builtin",
     routeStrategy = "travel",
     arrow = true,
@@ -130,6 +133,9 @@ local function copyDefaults()
     JustLevelDB.contextSwitchYards = JustLevelFilter.ClampContextSwitch(
         JustLevelDB.contextSwitchYards or DEFAULTS.contextSwitchYards
     )
+    if type(JustLevelDB.announceQuestCompleteFormat) ~= "string" then
+        JustLevelDB.announceQuestCompleteFormat = DEFAULTS.announceQuestCompleteFormat
+    end
     -- Open guides are saved for this character. The account fields are the live copy.
     JustLevelGuides.UseCharacterGuides(JustLevelDB)
     -- Skipped quests are saved on that same character and kept across reloads.
@@ -4752,6 +4758,94 @@ local function enqueueScore()
     JustLevel.Refresh()
 end
 
+-- Party chat only. Solo play is not a party, and a raid is not a party.
+function JustLevel.PlayerInPartyChat()
+    local inRaid = false
+    if type(IsInRaid) == "function" then
+        local ok, raid = pcall(IsInRaid)
+        if ok and raid then
+            inRaid = true
+        end
+    elseif type(GetNumRaidMembers) == "function" then
+        local ok, count = pcall(GetNumRaidMembers)
+        if ok and type(count) == "number" and count > 0 then
+            inRaid = true
+        end
+    end
+    local inParty = false
+    if type(IsInGroup) == "function" then
+        local ok, grouped = pcall(IsInGroup)
+        if ok then
+            inParty = grouped and true or false
+        end
+    elseif type(GetNumPartyMembers) == "function" then
+        local ok, count = pcall(GetNumPartyMembers)
+        if ok and type(count) == "number" then
+            inParty = count > 0
+        end
+    elseif type(GetNumSubgroupMembers) == "function" then
+        local ok, count = pcall(GetNumSubgroupMembers)
+        if ok and type(count) == "number" then
+            inParty = count > 0
+        end
+    end
+    return JustLevelFilter.QuestCompleteAnnounceInParty(inParty, inRaid)
+end
+
+function JustLevel.QuestCompleteLink(questId)
+    questId = tonumber(questId)
+    if not questId or questId <= 0 then
+        return nil
+    end
+    if type(GetQuestLink) == "function" then
+        local ok, link = pcall(GetQuestLink, questId)
+        if ok and type(link) == "string" and link ~= "" then
+            return link
+        end
+    end
+    local title
+    if C_QuestLog and type(C_QuestLog.GetTitleForQuestID) == "function" then
+        local ok, name = pcall(C_QuestLog.GetTitleForQuestID, questId)
+        if ok and type(name) == "string" and name ~= "" then
+            title = name
+        end
+    end
+    if type(title) ~= "string" or title == "" then
+        title = "Quest " .. tostring(questId)
+    end
+    local level = 0
+    if JustLevelData and type(JustLevelData.QuestieQuestLevel) == "function" then
+        level = tonumber(JustLevelData.QuestieQuestLevel(questId)) or 0
+    end
+    return string.format("|cffffff00|Hquest:%d:%d|h[%s]|h|r", questId, level, title)
+end
+
+-- QUEST_TURNED_IN: send the Options format in Party chat when that option is on.
+function JustLevel.AnnounceQuestComplete(questId)
+    local saved = JustLevelDB
+    if type(saved) ~= "table" then
+        return false
+    end
+    local message = JustLevelFilter.QuestCompleteAnnounceMessage(
+        saved.announceQuestComplete and true or false,
+        saved.announceQuestCompleteFormat,
+        JustLevel.QuestCompleteLink(questId)
+    )
+    if not message then
+        return false
+    end
+    -- Solo and raid skip the send. Party chat is the only channel.
+    if not JustLevel.PlayerInPartyChat() then
+        return false
+    end
+    local send = C_ChatInfo and C_ChatInfo.SendChatMessage or SendChatMessage
+    if type(send) ~= "function" then
+        return false
+    end
+    local ok = pcall(send, message, "PARTY")
+    return ok and true or false
+end
+
 local frame = CreateFrame("Frame")
 frame:RegisterEvent("ADDON_LOADED")
 frame:RegisterEvent("PLAYER_LOGIN")
@@ -5155,6 +5249,9 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         -- score waits out the hub handoff, then runs one slice at a time.
         -- QUEST_TURNED_IN passes the quest id so every guideView entry clears.
         patchQuestPane(event == "QUEST_TURNED_IN" and arg1 or nil)
+        if event == "QUEST_TURNED_IN" then
+            JustLevel.AnnounceQuestComplete(arg1)
+        end
         if inside then
             return
         end
