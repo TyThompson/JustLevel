@@ -1915,12 +1915,13 @@ end
 
 -- Incomplete active offers must not be selected. Opening QUEST_PROGRESS for
 -- a quest that is not ready leaves a multi-quest greeting stuck.
+-- GossipQuestUIInfo.isComplete is optional: a missing flag is not ready.
 function JustLevelFilter.CompleteOfferReady(row)
     if type(row) ~= "table" then
         return false
     end
     local flag = row.isComplete
-    return flag ~= false and flag ~= 0
+    return flag == true or flag == 1
 end
 
 function JustLevelFilter.ReadyCompleteOffers(offered)

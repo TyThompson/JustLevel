@@ -1025,16 +1025,25 @@ check("gossip accepts remaining offered quests before any turn-in",
         end
         local gossipBody = mainRouteText:sub(gossipAt, detailAt)
         local grabAt = gossipBody:find("JustLevelFilter.PickOffered(untriedOffers(available), grab)", 1, true)
+        local readyAt = gossipBody:find("questAuto.markActiveReady(active)", 1, true)
         local completeAt = gossipBody:find("JustLevelFilter.PickCompleteOffer(untriedOffers(active), complete)", 1, true)
         local nextAt = gossipBody:find("JustLevelFilter.NextGossipSelect(grabRow, grabHold, completeRow)", 1, true)
         return grabAt ~= nil
+            and readyAt ~= nil
             and completeAt ~= nil
             and nextAt ~= nil
+            and readyAt < grabAt
             and grabAt < completeAt
             and completeAt < nextAt
             and gossipBody:find("selectOffer(\"available\", api, picked)", 1, true) ~= nil
             and gossipBody:find("Turning in", 1, true) ~= nil
     end)())
+check("collection and turn-in stamp active NPC quests from the quest log",
+    mainRouteText:find("function auto.markActiveReady(active)", 1, true) ~= nil
+    and mainRouteText:find("C_QuestLog.ReadyForTurnIn", 1, true) ~= nil
+    and mainRouteText:find("GetActiveQuestID", 1, true) ~= nil)
+check("gossip refuses to select an incomplete active quest",
+    mainRouteText:find("if which == \"active\" and not JustLevelFilter.CompleteOfferReady(row) then", 1, true) ~= nil)
 check("auto-grab defers QUEST_DETAIL and retries while the route is still building",
     mainRouteText:find('event == "GOSSIP_SHOW" or event == "QUEST_GREETING" or event == "QUEST_DETAIL"', 1, true) ~= nil
     and mainRouteText:find("questAuto.grabRetryCount", 1, true) ~= nil

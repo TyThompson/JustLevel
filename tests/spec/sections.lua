@@ -1276,7 +1276,7 @@ check("allow-reject keeps the out-of-window turn-in for auto-complete",
     #rejectAllGrab == 0 and #rejectAllComplete == 1 and rejectAllComplete[1].questId == 18)
 check("filtered-out gossip turn-in still picks an active offer",
     JustLevelFilter.PickCompleteOffer(
-        { { index = 1, questId = 18, title = "Brotherhood of Thieves" } },
+        { { index = 1, questId = 18, title = "Brotherhood of Thieves", isComplete = true } },
         {}
     ).questId == 18)
 check("open complete dialog ignores pickup filters", JustLevelFilter.AllowAutoComplete(18, "Brotherhood of Thieves"))
