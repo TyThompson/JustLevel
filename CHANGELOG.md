@@ -9,6 +9,18 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.20] - 2026-12-24
+
+headline: Quest complete Format box shows the start of the line
+
+### Fixed
+
+- The Format box keeps the start of `completed -questlink- (JustLevel)` in view. It no longer scrolls to the far right and looks empty.
+
+### Added
+
+- **Test** in Quest Complete announcements prints the format with a random quest from your quest log.
+
 ## [2.0.19] - 2026-12-24
 
 headline: Quest complete announcements can print in chat
@@ -832,6 +844,7 @@ headline: Patch notes in Addon Gazette
 - Silithid Mound Egg Hunt rows no longer leave the Targets pane empty when Digging Claw is the only usable item.
 
 [unreleased]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
+[2.0.20]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
 [2.0.19]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
 [2.0.18]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
 [2.0.17]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD

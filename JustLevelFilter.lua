@@ -7139,6 +7139,28 @@ function JustLevelFilter.QuestCompleteAnnounceInParty(inParty, inRaid)
     return inParty and not inRaid and true or false
 end
 
+-- Pick one quest id from a log list. roll is 1 through the list length.
+function JustLevelFilter.QuestCompleteAnnouncePick(ids, roll)
+    if type(ids) ~= "table" or #ids < 1 then
+        return nil
+    end
+    local index = tonumber(roll)
+    if not index then
+        index = 1
+    end
+    index = math.floor(index)
+    if index < 1 then
+        index = 1
+    elseif index > #ids then
+        index = #ids
+    end
+    local questId = tonumber(ids[index])
+    if not questId or questId <= 0 then
+        return nil
+    end
+    return questId
+end
+
 -- Returns the Party line, or nil when the option is off, the format is blank,
 -- or -questlink- is present and no quest link was given.
 function JustLevelFilter.QuestCompleteAnnounceMessage(enabled, format, questLink)

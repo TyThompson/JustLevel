@@ -54,11 +54,19 @@ local releases = {
                 ["text"] = "Quest Complete announcements in chooses Party Chat or Print Message. Print Message writes the format in your chat frame, and Party Chat still sends only while you are in a party.",
                 ["type"] = "added",
             },
+            {
+                ["text"] = "The Format box keeps the start of completed -questlink- (JustLevel) in view instead of scrolling to the far right.",
+                ["type"] = "fixed",
+            },
+            {
+                ["text"] = "Test in Quest Complete announcements prints the format with a random quest from your quest log.",
+                ["type"] = "added",
+            },
         },
         ["date"] = "2026-12-24",
         ["headline"] = "Collect targets, map pins, quest complete announcements, and incomplete quests",
-        ["id"] = 2000019,
-        ["version"] = "2.0.19",
+        ["id"] = 2000020,
+        ["version"] = "2.0.20",
     },
     {
         ["changes"] = {

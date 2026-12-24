@@ -4950,6 +4950,71 @@ function JustLevel.QuestCompleteLink(questId)
     return string.format("|cffffff00|Hquest:%d:%d|h[%s]|h|r", questId, level, title)
 end
 
+-- Quest ids currently in the log, skipping headers.
+function JustLevel.QuestCompleteLogIds()
+    local ids = {}
+    if C_QuestLog and type(C_QuestLog.GetNumQuestLogEntries) == "function"
+        and type(C_QuestLog.GetInfo) == "function" then
+        local count = C_QuestLog.GetNumQuestLogEntries() or 0
+        for i = 1, count do
+            local info = C_QuestLog.GetInfo(i)
+            local questId = type(info) == "table" and tonumber(info.questID) or nil
+            if questId and questId > 0 and not info.isHeader then
+                ids[#ids + 1] = questId
+            end
+        end
+        return ids
+    end
+    if type(GetNumQuestLogEntries) == "function" and type(GetQuestLogTitle) == "function" then
+        for i = 1, GetNumQuestLogEntries() do
+            local _, _, _, _, isHeader, _, _, _, questID = GetQuestLogTitle(i)
+            questID = tonumber(questID)
+            if not isHeader and questID and questID > 0 then
+                ids[#ids + 1] = questID
+            end
+        end
+    end
+    return ids
+end
+
+-- Options Test button: print the format with a random quest from the log.
+-- This does not send Party chat, and it does not require the announce toggle.
+function JustLevel.TestQuestCompleteAnnounce()
+    local saved = JustLevelDB
+    if type(saved) ~= "table" then
+        return false
+    end
+    local ids = JustLevel.QuestCompleteLogIds()
+    if #ids < 1 then
+        if DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.AddMessage then
+            DEFAULT_CHAT_FRAME:AddMessage("JustLevel: no quests in the quest log to test.")
+        end
+        return false
+    end
+    local roll = 1
+    if type(math.random) == "function" then
+        roll = math.random(#ids)
+    end
+    local questId = JustLevelFilter.QuestCompleteAnnouncePick(ids, roll)
+    local format = saved.announceQuestCompleteFormat
+    local message = JustLevelFilter.QuestCompleteAnnounceMessage(
+        true,
+        format,
+        questId and JustLevel.QuestCompleteLink(questId) or nil
+    )
+    if not message then
+        if DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.AddMessage then
+            DEFAULT_CHAT_FRAME:AddMessage("JustLevel: the quest complete format is blank.")
+        end
+        return false
+    end
+    if not (DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.AddMessage) then
+        return false
+    end
+    DEFAULT_CHAT_FRAME:AddMessage(message)
+    return true
+end
+
 -- QUEST_TURNED_IN: send the Options format when that option is on.
 -- Print Message writes to the local chat frame. Party Chat still needs a party.
 function JustLevel.AnnounceQuestComplete(questId)
