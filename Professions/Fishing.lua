@@ -29,7 +29,10 @@ JustLevelProfessions.Define("Fishing", {
     pin("Lumak", "Orgrimmar", 0.697, 0.293, "Orgrimmar", H, 150),
     pin("Uthan Stillwater", "Mulgore", 0.442, 0.639, "Bloodhoof Village", H, 150),
     pin("Old Man Heming", "Stranglethorn", 0.275, 0.770, "Booty Bay", B, nil, 225, "buy", "Expert Fishing - The Bass and You"),
-    pin("Nat Pagle", "Dustwallow", 0.585, 0.598, "Dustwallow Marsh", B, nil, 300, "talk"),
+    -- Nat Pagle, Angler Extreme (6607). Artisan Fishing; Quest Guide only at 225 skill and level 35.
+    -- The quest card lists each fish and its catch location. Clicking a location
+    -- waypoints that fish, not the whole list.
+    pin("Nat Pagle", "Dustwallow", 0.585, 0.598, "Dustwallow Marsh", B, nil, 300, "talk", nil, nil, 6607, "Nat Pagle, Angler Extreme"),
 }, {
     [150] = { skill = 50, level = 10 },
     [225] = { skill = 125, level = 20 },

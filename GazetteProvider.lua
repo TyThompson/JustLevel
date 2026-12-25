@@ -11,6 +11,22 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "The Fishing guide for 225 to 300 lists Nat Pagle, Angler Extreme and each fish with its catch location.",
+                ["type"] = "added",
+            },
+            {
+                ["text"] = "Clicking a fish location points the waypoint at that fish. The waypoint names the fish and the place, not the whole list.",
+                ["type"] = "added",
+            },
+        },
+        ["date"] = "2026-12-25",
+        ["headline"] = "Fishing guide lists the Nat Pagle quest",
+        ["id"] = 2000023,
+        ["version"] = "2.0.23",
+    },
+    {
+        ["changes"] = {
+            {
                 ["text"] = "Cooking, Fishing, and First Aid guide steps name the vendor price of the expert book. Expert Cookbook costs 1 gold from Shandrina or Wulan.",
                 ["type"] = "changed",
             },
