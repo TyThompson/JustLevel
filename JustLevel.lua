@@ -5080,6 +5080,7 @@ frame:RegisterEvent("QUEST_PROGRESS")
 frame:RegisterEvent("QUEST_COMPLETE")
 frame:RegisterEvent("QUEST_FINISHED")
 frame:RegisterEvent("BAG_UPDATE")
+frame:RegisterEvent("PLAYER_MONEY")
 frame:RegisterEvent("TAXIMAP_OPENED")
 frame:RegisterEvent("TAXIMAP_CLOSED")
 frame:RegisterEvent("PLAYER_CONTROL_LOST")
@@ -5167,6 +5168,12 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         or event == "QUEST_DETAIL" or event == "QUEST_PROGRESS" or event == "QUEST_COMPLETE"
         or event == "QUEST_FINISHED" or event == "QUEST_ACCEPT_CONFIRM" then
         considerAutomationSoon(event)
+        return
+    end
+    if event == "PLAYER_MONEY" then
+        if JustLevelUI and JustLevelUI.RefreshVendorPrices then
+            JustLevelUI.RefreshVendorPrices()
+        end
         return
     end
     if event == "BAG_UPDATE" then

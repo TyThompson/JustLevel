@@ -18,6 +18,10 @@ local releases = {
                 ["text"] = "Argent Dawn cauldron steps name the Arcane Quickener price of 50 silver from the camp alchemist.",
                 ["type"] = "changed",
             },
+            {
+                ["text"] = "A guide buy price turns red when you cannot afford it. Otherwise the price uses the gold or silver coin color.",
+                ["type"] = "changed",
+            },
         },
         ["date"] = "2026-12-25",
         ["headline"] = "Guide buy steps show vendor prices",

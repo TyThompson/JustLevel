@@ -17,6 +17,7 @@ headline: Guide buy steps show vendor prices
 
 - Cooking, Fishing, and First Aid book steps name the vendor price. Expert Cookbook costs 1 gold from Shandrina or Wulan. Expert Fishing - The Bass and You and Expert First Aid - Under Wraps also cost 1 gold.
 - Argent Dawn cauldron steps name the Arcane Quickener price of 50 silver. The Vitreous Focuser buy line is unchanged because that item has no listed vendor gold price.
+- A guide buy price turns red when the character cannot afford it. Otherwise the price uses the gold or silver coin color.
 
 ## [2.0.21] - 2026-12-24
 

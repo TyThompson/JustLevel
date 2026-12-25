@@ -5490,14 +5490,78 @@ local function rowBasePaint(index)
     return r, g, b, 1
 end
 
+-- Guide buy prices we added. Hung on card so this file stays under Lua 5.1's 200 locals.
+-- Gold and silver use the same colors as those coins. A price the character cannot pay turns red.
+card.vendorShort = "|cffff2020"
+card.vendorGold = "|cffffd100"
+card.vendorSilver = "|cffc7d1e6"
+card.vendorCopper = "|cffeda55f"
+card.vendorPriceMarks = {
+    { wrap = "for %s", price = "1 gold", copper = 10000 },
+    { wrap = "(%s)", price = "50 silver", copper = 5000 },
+}
+
+function card.playerCopper()
+    if type(GetMoney) ~= "function" then
+        return nil
+    end
+    local ok, money = pcall(GetMoney)
+    if ok and type(money) == "number" then
+        return money
+    end
+    return nil
+end
+
+function card.vendorPriceColor(copper, money)
+    if money and money < copper then
+        return card.vendorShort
+    end
+    if copper >= 10000 and (copper % 10000) == 0 then
+        return card.vendorGold
+    end
+    if copper >= 100 and (copper % 100) == 0 then
+        return card.vendorSilver
+    end
+    return card.vendorCopper
+end
+
+function card.replaceOnce(text, plain, repl)
+    local at = string.find(text, plain, 1, true)
+    if not at then
+        return text
+    end
+    return string.sub(text, 1, at - 1) .. repl .. string.sub(text, at + #plain)
+end
+
+function JustLevelUI.ColorVendorPrices(text, money)
+    if type(text) ~= "string" or text == "" then
+        return text or ""
+    end
+    if money == nil then
+        money = card.playerCopper()
+    end
+    for i = 1, #card.vendorPriceMarks do
+        local mark = card.vendorPriceMarks[i]
+        local plain = string.format(mark.wrap, mark.price)
+        if string.find(text, plain, 1, true) then
+            local painted = string.format(mark.wrap, card.vendorPriceColor(mark.copper, money) .. mark.price .. "|r")
+            text = card.replaceOnce(text, plain, painted)
+        end
+    end
+    return text
+end
+
 local function stepDetailText(step)
     if not step then
         return ""
     end
+    local text
     if step.progress then
-        return JustLevelFilter.ObjectiveDetail(step.detail, step.progress) or step.detail or ""
+        text = JustLevelFilter.ObjectiveDetail(step.detail, step.progress) or step.detail or ""
+    else
+        text = step.detail or ""
     end
-    return step.detail or ""
+    return JustLevelUI.ColorVendorPrices(text)
 end
 
 -- Plain guide text with known instance names turned into clickable links.
@@ -6689,6 +6753,31 @@ function JustLevelUI.RefreshProgress(changedIndexes, completedIndexes)
     killSigCache = nil
     JustLevelUI.RefreshKillWindow()
     return true
+end
+
+-- Money can change while a buy step is on the pane. Recolor the price in place.
+function JustLevelUI.RefreshVendorPrices()
+    if not pane or not db or not db.enabled or not pane:IsShown() then
+        return false
+    end
+    local paintedAny = false
+    for i = 1, #shown do
+        local step = shown[i]
+        local row = card.rowForStep[i] or rows[i]
+        if step and row and row.detail and row:IsShown() and not step.skipped then
+            local lines = JustLevelUI.StepObjectiveLines(step, row.showAllObjectives)
+            local detail = table.concat(lines, "\n")
+            if detail == "" then
+                detail = stepDetailText(step)
+            end
+            local painted = JustLevelUI.LinkedGuideText(detail)
+            if row.detail:GetText() ~= painted then
+                row.detail:SetText(painted)
+                paintedAny = true
+            end
+        end
+    end
+    return paintedAny
 end
 
 function JustLevelUI.RefreshKillWindow()
