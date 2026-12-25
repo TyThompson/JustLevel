@@ -108,7 +108,7 @@ Holds toys, quest chains for bags of 14 slots or more, and the Eluvi'tor Dawn Wa
 - Each rank uses that same rule: the closest trainer, book, or quest that can open it for your faction.
   - A rank that is not open yet still names that stop and the skill it opens at.
   - The arrow stays on the next rank.
-- Cooking, Fishing, and First Aid buy a book for 150-225, then talk to the Artisan quest giver for 225-300. The other professions train each rank.
+- Cooking, Fishing, and First Aid buy a book for 150-225, then talk to the Artisan quest giver for 225-300. The Fishing guide lists Nat Pagle, Angler Extreme and each fish with its catch location. Clicking a location walks to that fish. The other professions train each rank.
 - `/jl alchemy` opens that profession. `/jl prof` opens the list.
 
 ### Completed

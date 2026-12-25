@@ -515,6 +515,294 @@ local function questIsLogged(questId)
     return false
 end
 
+-- Nat Pagle, Angler Extreme. Each fish is caught only in the named water.
+-- Coordinates are Forever fishing spots (uiMap 0-1).
+local ANGLER_QUEST = 6607
+local ANGLER_FISH = {
+    {
+        item = 16967,
+        name = "Feralas Ahi",
+        names = { "Feralas Ahi" },
+        location = "Verdantis River in Feralas; small lake south of Dire Maul",
+        map = 1444,
+        x = 0.626,
+        y = 0.501,
+    },
+    {
+        item = 16970,
+        name = "Mist Reed Mahi Mahi",
+        names = { "Mist Reed Mahi Mahi", "Misty Reed Mahi Mahi" },
+        location = "Misty Reed Strand in Swamp of Sorrows",
+        map = 1435,
+        x = 0.938,
+        y = 0.378,
+    },
+    {
+        item = 16968,
+        name = "Sar'theris Striker",
+        names = { "Sar'theris Striker" },
+        location = "Sar'theris Strand in Desolace",
+        map = 1443,
+        x = 0.262,
+        y = 0.764,
+    },
+    {
+        item = 16969,
+        name = "Savage Coast Blue Sailfin",
+        names = { "Savage Coast Blue Sailfin" },
+        location = "Savage Coast in Stranglethorn Vale",
+        map = 1434,
+        x = 0.320,
+        y = 0.315,
+    },
+}
+
+local function anglerLine(fish)
+    return fish.name .. " - " .. fish.location
+end
+
+local function anglerNameHit(text, fish)
+    if type(text) ~= "string" then
+        return false
+    end
+    for i = 1, #fish.names do
+        if text:find(fish.names[i], 1, true) then
+            return true
+        end
+    end
+    return false
+end
+
+local function anglerCaught(fish)
+    local have = JustLevelFilter and JustLevelFilter.ItemCount and JustLevelFilter.ItemCount(fish.item, false) or 0
+    if have and have >= 1 then
+        return true
+    end
+    if C_QuestLog and C_QuestLog.GetQuestObjectives then
+        local ok, objectives = pcall(C_QuestLog.GetQuestObjectives, ANGLER_QUEST)
+        if ok and type(objectives) == "table" then
+            for i = 1, #objectives do
+                local obj = objectives[i]
+                if type(obj) == "table" and anglerNameHit(obj.text, fish) then
+                    if obj.finished then
+                        return true
+                    end
+                    local progress = JustLevelFilter and JustLevelFilter.ObjectiveProgress
+                        and JustLevelFilter.ObjectiveProgress(obj.numFulfilled, obj.numRequired, obj.text)
+                    if progress and progress.cur >= progress.max then
+                        return true
+                    end
+                end
+            end
+        end
+    end
+    return false
+end
+
+function JustLevelProfessions.AnglerFish()
+    return ANGLER_FISH
+end
+
+function JustLevelProfessions.AnglerLine(index)
+    local fish = ANGLER_FISH[tonumber(index) or 0]
+    if not fish then
+        return nil
+    end
+    return anglerLine(fish)
+end
+
+function JustLevelProfessions.AnglerLines()
+    local lines = {}
+    for i = 1, #ANGLER_FISH do
+        local fish = ANGLER_FISH[i]
+        local caught = anglerCaught(fish)
+        local detail = (caught and "1/1 " or "0/1 ") .. anglerLine(fish)
+        lines[i] = {
+            detail = detail,
+            finished = caught,
+            itemId = fish.item,
+            text = detail,
+        }
+    end
+    return lines
+end
+
+function JustLevelProfessions.LinkAnglerLocations(text)
+    if type(text) ~= "string" or text == "" then
+        return text or ""
+    end
+    for i = 1, #ANGLER_FISH do
+        local location = ANGLER_FISH[i].location
+        local startAt, stopAt = text:find(location, 1, true)
+        if startAt and not text:find("|Hjlspot:" .. i .. "|h", 1, true) then
+            local link = "|cff71d5ff|Hjlspot:" .. i .. "|h" .. location .. "|h|r"
+            local open = string.sub(text, 1, startAt - 1)
+            local color = open:match(".*|cff(%x%x%x%x%x%x)")
+            local reset = open:match(".*|r()")
+            local colorAt = open:match(".*|cff%x%x%x%x%x%x()")
+            if color and (not reset or (colorAt and colorAt > reset)) then
+                link = link .. "|cff" .. color
+            end
+            text = string.sub(text, 1, startAt - 1) .. link .. string.sub(text, stopAt + 1)
+        end
+    end
+    return text
+end
+
+function JustLevelProfessions.AnglerLinkIndex(link)
+    if type(link) ~= "string" then
+        return nil
+    end
+    local index = tonumber(string.match(link, "jlspot:(%d+)"))
+    if not index or not ANGLER_FISH[index] then
+        return nil
+    end
+    return index
+end
+
+-- Waypoint for one fish. The title is that fish and its location, not the
+-- full list and not the quest name.
+function JustLevelProfessions.AnglerNavigateStep(index)
+    local fish = ANGLER_FISH[tonumber(index) or 0]
+    if not fish then
+        return nil
+    end
+    local line = anglerLine(fish)
+    return {
+        key = "prof-Fishing-300-angler-" .. index,
+        questId = ANGLER_QUEST,
+        title = line,
+        detail = line,
+        routeTitle = line,
+        kind = "item",
+        stopKind = "objective",
+        hold = true,
+        map = fish.map,
+        x = fish.x,
+        y = fish.y,
+        guide = "prof-fishing",
+        profession = "Fishing",
+        targets = { { name = fish.name } },
+    }
+end
+
+local function anglerLinesMatch(have, want)
+    if type(have) ~= "table" or type(want) ~= "table" or #have ~= #want then
+        return false
+    end
+    for i = 1, #want do
+        if type(have[i]) ~= "table" or have[i].detail ~= want[i].detail or have[i].finished ~= want[i].finished then
+            return false
+        end
+    end
+    return true
+end
+
+local function rememberAnglerHome(step)
+    if step.anglerHome then
+        return
+    end
+    step.anglerHome = {
+        map = step.map,
+        x = step.x,
+        y = step.y,
+        detail = step.detail,
+        routeTitle = step.routeTitle,
+        kind = step.kind,
+        stopKind = step.stopKind,
+        npcName = step.npcName,
+        hold = step.hold,
+    }
+end
+
+local function restoreAnglerHome(step)
+    local home = step.anglerHome
+    if not home then
+        return false
+    end
+    local changed = step.map ~= home.map or step.x ~= home.x or step.y ~= home.y
+        or step.detail ~= home.detail or step.kind ~= home.kind
+    step.map = home.map
+    step.x = home.x
+    step.y = home.y
+    step.detail = home.detail
+    step.routeTitle = home.routeTitle
+    step.kind = home.kind
+    step.stopKind = home.stopKind
+    step.npcName = home.npcName
+    step.hold = home.hold
+    step.targets = home.npcName and { { name = home.npcName } } or step.targets
+    return changed
+end
+
+-- After the quest is accepted, the card lists every fish. The pin walks to
+-- the first fish still missing. A location click uses AnglerNavigateStep.
+function JustLevelProfessions.RetargetAngler(steps)
+    if type(steps) ~= "table" then
+        return false
+    end
+    local changed = false
+    local logged = questIsLogged(ANGLER_QUEST)
+    local lines = JustLevelProfessions.AnglerLines()
+    for i = 1, #steps do
+        local step = steps[i]
+        if type(step) == "table" and step.questId == ANGLER_QUEST and step.kind ~= "pickup" and not step.skipped then
+            rememberAnglerHome(step)
+            if not anglerLinesMatch(step.questObjectives, lines) then
+                step.questObjectives = lines
+                changed = true
+            end
+            if logged then
+                local nextFish, nextIndex
+                for n = 1, #ANGLER_FISH do
+                    if not lines[n].finished then
+                        nextFish, nextIndex = ANGLER_FISH[n], n
+                        break
+                    end
+                end
+                if nextFish then
+                    local line = anglerLine(nextFish)
+                    if step.map ~= nextFish.map or step.x ~= nextFish.x or step.y ~= nextFish.y
+                        or step.detail ~= line or step.kind ~= "item" then
+                        changed = true
+                    end
+                    step.map = nextFish.map
+                    step.x = nextFish.x
+                    step.y = nextFish.y
+                    step.detail = line
+                    step.routeTitle = line
+                    step.kind = "item"
+                    step.stopKind = "objective"
+                    step.hold = true
+                    step.npcName = nil
+                    step.targets = { { name = nextFish.name } }
+                    step.anglerIndex = nextIndex
+                else
+                    local home = step.anglerHome
+                    local turnin = "Return to Nat Pagle here in Dustwallow Marsh to turn in Nat Pagle, Angler Extreme"
+                    if step.map ~= home.map or step.detail ~= turnin or step.kind ~= "talk" then
+                        changed = true
+                    end
+                    step.map = home.map
+                    step.x = home.x
+                    step.y = home.y
+                    step.detail = turnin
+                    step.routeTitle = "Nat Pagle, Angler Extreme"
+                    step.kind = "talk"
+                    step.stopKind = "talk"
+                    step.hold = true
+                    step.npcName = "Nat Pagle"
+                    step.targets = { { name = "Nat Pagle" } }
+                    step.anglerIndex = nil
+                end
+            elseif restoreAnglerHome(step) then
+                changed = true
+            end
+        end
+    end
+    return changed
+end
+
 -- Rank quests emit accept first, then the quest card (bag reagent lines). The
 -- Cooking guide shows both so Clamlette mats stay visible while traveling to Dirge.
 local function questRankSteps(profession, source, floor, cap, playerLevel, needLevel, hop, needSkill, rank)
@@ -539,6 +827,9 @@ local function questRankSteps(profession, source, floor, cap, playerLevel, needL
     local card = makeStep(profession, source, floor, cap, playerLevel, needLevel, hop, needSkill, rank)
     card.key = "prof-" .. profession .. "-" .. cap .. "-quest"
     out[#out + 1] = card
+    if questId == ANGLER_QUEST then
+        JustLevelProfessions.RetargetAngler(out)
+    end
     return out
 end
 
@@ -620,6 +911,7 @@ function JustLevelProfessions.Steps(skills, faction, playerLevel, origin, travel
             note = "No profession is ready for the next rank."
         end
     end
+    JustLevelProfessions.RetargetAngler(steps)
     return steps, note
 end
 
@@ -901,6 +1193,7 @@ function JustLevelProfessions.Guide(name, skill, faction, playerLevel, origin, t
     if #steps == 0 then
         return steps, note or (name .. " is " .. rank .. " / " .. maxRank .. ".")
     end
+    JustLevelProfessions.RetargetAngler(steps)
     return steps, note
 end
 

@@ -995,6 +995,13 @@ do
     check("that logged card keeps its own pin",
         loggedPin and loggedPin.map == 1429 and loggedPin.x == 0.2)
     JustLevelArrow.ReleaseManual()
+    local savage = JustLevelProfessions.AnglerNavigateStep(4)
+    check("clicking Savage Coast navigates to that fish", JustLevelArrow.ToggleWaypoint(savage) == true)
+    local savagePin = JustLevelArrow.RouteStop()
+    check("the Savage Coast waypoint names that fish only",
+        savagePin and savagePin.map == 1434
+        and savagePin.title == "Savage Coast Blue Sailfin - Savage Coast in Stranglethorn Vale")
+    check("the Savage Coast navigate pin clears on a second click", JustLevelArrow.ToggleWaypoint(savage) == false)
     ShortestPathForever.API.CurrentStop = previousStop
     ShortestPathForever.API.Guidance = previousGuide
     JustLevel = previousLevel

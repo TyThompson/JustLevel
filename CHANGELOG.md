@@ -9,6 +9,15 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.23] - 2026-12-25
+
+headline: Fishing guide lists the Nat Pagle quest
+
+### Added
+
+- The Fishing guide for 225 to 300 lists Nat Pagle, Angler Extreme and each fish with its catch location.
+- Clicking a fish location points the waypoint at that fish. The waypoint names the fish and the place, not the whole list.
+
 ## [2.0.22] - 2026-12-25
 
 headline: Guide buy steps show vendor prices
@@ -862,6 +871,7 @@ headline: Patch notes in Addon Gazette
 - Silithid Mound Egg Hunt rows no longer leave the Targets pane empty when Digging Claw is the only usable item.
 
 [unreleased]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
+[2.0.23]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
 [2.0.22]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
 [2.0.21]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
 [2.0.20]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD

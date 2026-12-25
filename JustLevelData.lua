@@ -2545,6 +2545,10 @@ function JustLevelData.SyncProgress(steps, opts)
         end)
         gatherMoved = JustLevelGuides.RetargetGather(steps, loggedNow, readyNow, nil) and true or false
     end
+    if JustLevelProfessions and JustLevelProfessions.RetargetAngler
+        and JustLevelProfessions.RetargetAngler(steps) then
+        gatherMoved = true
+    end
     if gatherMoved then
         syncAny = true
     end

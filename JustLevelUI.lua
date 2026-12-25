@@ -5567,7 +5567,12 @@ end
 -- Plain guide text with known instance names turned into clickable links.
 function JustLevelUI.LinkedGuideText(text)
     if JustLevelGuides and JustLevelGuides.LinkInstanceNames then
-        return JustLevelGuides.LinkInstanceNames(text)
+        text = JustLevelGuides.LinkInstanceNames(text)
+    else
+        text = text or ""
+    end
+    if JustLevelProfessions and JustLevelProfessions.LinkAnglerLocations then
+        text = JustLevelProfessions.LinkAnglerLocations(text)
     end
     return text or ""
 end
@@ -5609,6 +5614,138 @@ function JustLevelUI.ClickInstanceLink(link)
         return false
     end
     return JustLevelUI.OpenInstanceGuide(token)
+end
+
+-- Clicking a Nat Pagle fish location walks to that fish. The waypoint names
+-- the fish and its location, not the rest of the list.
+function JustLevelUI.ClickAnglerSpot(link)
+    local index = JustLevelProfessions and JustLevelProfessions.AnglerLinkIndex and JustLevelProfessions.AnglerLinkIndex(link)
+    if not index then
+        return false
+    end
+    local step = JustLevelProfessions.AnglerNavigateStep(index)
+    if not step then
+        return false
+    end
+    if not (JustLevelArrow and JustLevelArrow.ToggleWaypoint) then
+        return false
+    end
+    if JustLevelArrow.ToggleWaypoint(step) == nil then
+        return false
+    end
+    if JustLevel and JustLevel.Retarget then
+        JustLevel.Retarget()
+    end
+    return true
+end
+
+function JustLevelUI.AnglerSpotAtCursor(fontString)
+    if type(fontString) ~= "table" or not fontString.FindCharacterIndexAtCoordinate or not GetCursorPosition then
+        return nil
+    end
+    local raw = fontString.GetText and fontString:GetText() or nil
+    if type(raw) ~= "string" or raw == "" then
+        return nil
+    end
+    local x, y = GetCursorPosition()
+    local scale = 1
+    if fontString.GetEffectiveScale then
+        scale = tonumber(fontString:GetEffectiveScale()) or 1
+    end
+    if scale == 0 then
+        scale = 1
+    end
+    local index, inside = fontString:FindCharacterIndexAtCoordinate(x / scale, y / scale)
+    if not inside or type(index) ~= "number" then
+        return nil
+    end
+    return JustLevelUI.AnglerIndexAt(raw, index)
+end
+
+function JustLevelUI.AnglerIndexAt(raw, index)
+    if type(raw) ~= "string" or type(index) ~= "number" then
+        return nil
+    end
+    local visible = 0
+    local i = 1
+    local len = #raw
+    while i <= len do
+        local linkAt = string.find(raw, "|Hjlspot:", i, true)
+        local colorAt = string.find(raw, "|cff", i, true)
+        local closeAt = string.find(raw, "|r", i, true)
+        local nextMark = len + 1
+        if linkAt and linkAt < nextMark then
+            nextMark = linkAt
+        end
+        if colorAt and colorAt < nextMark then
+            nextMark = colorAt
+        end
+        if closeAt and closeAt < nextMark then
+            nextMark = closeAt
+        end
+        if nextMark > i then
+            local chunk = nextMark - i
+            if index > visible and index <= visible + chunk then
+                return nil
+            end
+            visible = visible + chunk
+            i = nextMark
+        end
+        if i > len then
+            break
+        end
+        if string.sub(raw, i, i + 3) == "|cff" then
+            i = i + 10
+        elseif string.sub(raw, i, i + 1) == "|r" then
+            i = i + 2
+        elseif string.sub(raw, i, i + 8) == "|Hjlspot:" then
+            local hrefEnd = string.find(raw, "|h", i + 9, true)
+            if not hrefEnd then
+                return nil
+            end
+            local labelEnd = string.find(raw, "|h", hrefEnd + 2, true)
+            if not labelEnd then
+                return nil
+            end
+            local labelLen = labelEnd - (hrefEnd + 2)
+            if index > visible and index <= visible + labelLen then
+                return JustLevelProfessions.AnglerLinkIndex(string.sub(raw, i, hrefEnd - 1))
+            end
+            visible = visible + labelLen
+            i = labelEnd + 2
+        else
+            visible = visible + 1
+            if index == visible then
+                return nil
+            end
+            i = i + 1
+        end
+    end
+    return nil
+end
+
+function JustLevelUI.RowAnglerSpot(row)
+    if type(row) ~= "table" then
+        return nil
+    end
+    if row.detail and (not row.detail.IsShown or row.detail:IsShown()) then
+        local index = JustLevelUI.AnglerSpotAtCursor(row.detail)
+        if index then
+            return index
+        end
+    end
+    if type(row.objTexts) == "table" then
+        for i = 1, #row.objTexts do
+            local fs = row.objTexts[i]
+            if fs and (not fs.IsShown or fs:IsShown()) then
+                local index = JustLevelUI.AnglerSpotAtCursor(fs)
+                if index then
+                    return index
+                end
+            end
+        end
+    end
+    return nil
 end
 
 -- Cursor hit on a linked instance name. Used when the row click lands before
@@ -6877,7 +7014,7 @@ local function ensureRows(count)
             pcall(row.SetHyperlinksEnabled, row, true)
         end
         row:SetScript("OnHyperlinkClick", function(self, link)
-            if JustLevelUI.ClickInstanceLink(link) then
+            if JustLevelUI.ClickInstanceLink(link) or JustLevelUI.ClickAnglerSpot(link) then
                 self.justLevelInstanceClick = true
             end
         end)
@@ -6890,6 +7027,10 @@ local function ensureRows(count)
             if button == "LeftButton" or not button then
                 local token = JustLevelUI.RowInstanceGuide(self)
                 if token and JustLevelUI.OpenInstanceGuide(token) then
+                    return
+                end
+                local spot = JustLevelUI.RowAnglerSpot(self)
+                if spot and JustLevelUI.ClickAnglerSpot("jlspot:" .. spot) then
                     return
                 end
             end

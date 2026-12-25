@@ -693,6 +693,16 @@ do
         and ui:find("JustLevelUI.ClickInstanceLink(link)", 1, true) ~= nil
         and ui:find("JustLevelUI.OpenInstanceGuide(token)", 1, true) ~= nil
         and ui:find("onGuide(id)", 1, true) ~= nil)
+    check("clicking a fishing location navigates to that fish",
+        ui:find("JustLevelUI.ClickAnglerSpot(link)", 1, true) ~= nil
+        and ui:find("JustLevelProfessions.AnglerNavigateStep(index)", 1, true) ~= nil
+        and ui:find("JustLevelUI.RowAnglerSpot(self)", 1, true) ~= nil)
+    check("a Savage Coast link names that fish only", (function()
+        local painted = JustLevelUI.LinkedGuideText("Savage Coast Blue Sailfin - Savage Coast in Stranglethorn Vale")
+        local labelAt = painted:find("Savage Coast in Stranglethorn Vale", 1, true)
+        return labelAt ~= nil and JustLevelUI.AnglerIndexAt(painted, labelAt) == 4
+            and JustLevelUI.AnglerIndexAt(painted, 1) == nil
+    end)())
 end
 
 check("Forever map details stay off even when the helper exists",

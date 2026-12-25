@@ -107,6 +107,51 @@ check("fishing book is Old Man Heming", fishing[1].npcName == "Old Man Heming" a
 check("fishing book names the bracket", fishing[1].detail:find("Buy Expert Fishing - The Bass and You from Old Man Heming here in Booty Bay for 1 gold to go from 150 - 225 Fishing", 1, true) == 1)
 check("fishing book vendor price is 1 gold", JustLevelProfessions.VendorPrice("Expert Fishing - The Bass and You") == "1 gold")
 
+local artisanFish = JustLevelProfessions.Steps({ skill("Fishing", 225, 225) }, "Alliance", 35, goldshire, hop)
+check("angler starts with accept at Nat Pagle", artisanFish[1].npcName == "Nat Pagle" and artisanFish[1].kind == "pickup"
+    and artisanFish[1].questId == 6607 and artisanFish[1].title == "Nat Pagle, Angler Extreme"
+    and artisanFish[1].detail:find("Talk to Nat Pagle here in Dustwallow Marsh to accept Nat Pagle, Angler Extreme", 1, true) == 1)
+check("angler quest card lists each fish and its location", #artisanFish == 2 and artisanFish[2].questId == 6607
+    and artisanFish[2].questObjectives and #artisanFish[2].questObjectives == 4
+    and artisanFish[2].questObjectives[1].detail == "0/1 Feralas Ahi - Verdantis River in Feralas; small lake south of Dire Maul"
+    and artisanFish[2].questObjectives[2].detail == "0/1 Mist Reed Mahi Mahi - Misty Reed Strand in Swamp of Sorrows"
+    and artisanFish[2].questObjectives[3].detail == "0/1 Sar'theris Striker - Sar'theris Strand in Desolace"
+    and artisanFish[2].questObjectives[4].detail == "0/1 Savage Coast Blue Sailfin - Savage Coast in Stranglethorn Vale")
+check("angler waits for fishing 225 and level 35", #JustLevelProfessions.Steps({ skill("Fishing", 224, 225) }, "Alliance", 40, goldshire, hop) == 0
+    and #JustLevelProfessions.Steps({ skill("Fishing", 225, 225) }, "Alliance", 34, goldshire, hop) == 0)
+
+local savageLine = "Savage Coast Blue Sailfin - Savage Coast in Stranglethorn Vale"
+check("a fish line names that fish and its location", JustLevelProfessions.AnglerLine(4) == savageLine)
+check("clicking Savage Coast uses that fish waypoint", (function()
+    local linked = JustLevelProfessions.LinkAnglerLocations(savageLine)
+    local step = JustLevelProfessions.AnglerNavigateStep(JustLevelProfessions.AnglerLinkIndex("jlspot:4"))
+    local stop = JustLevelFilter.RouteStop(step, false, true)
+    return linked:find("|Hjlspot:4|hSavage Coast in Stranglethorn Vale|h", 1, true) ~= nil
+        and step.map == 1434 and step.x == 0.320 and step.y == 0.315
+        and step.title == savageLine and step.detail == savageLine
+        and stop and stop.title == savageLine
+        and stop.title ~= "Nat Pagle, Angler Extreme"
+end)())
+check("each fish location has its own waypoint name", JustLevelProfessions.AnglerNavigateStep(1).title
+    == "Feralas Ahi - Verdantis River in Feralas; small lake south of Dire Maul"
+    and JustLevelProfessions.AnglerNavigateStep(2).map == 1435
+    and JustLevelProfessions.AnglerNavigateStep(3).map == 1443
+    and JustLevelProfessions.AnglerNavigateStep(4).title == savageLine)
+
+local previousFishLog = C_QuestLog
+C_QuestLog = {
+    IsOnQuest = function(id)
+        return id == 6607
+    end,
+}
+local heldFish = JustLevelProfessions.Guide("Fishing", skill("Fishing", 225, 225), "Alliance", 35, goldshire, hop)
+check("accepted angler drops the pickup and walks to the first missing fish", #heldFish == 1
+    and heldFish[1].questId == 6607 and heldFish[1].kind == "item"
+    and heldFish[1].map == 1444
+    and heldFish[1].detail == "Feralas Ahi - Verdantis River in Feralas; small lake south of Dire Maul"
+    and heldFish[1].questObjectives and #heldFish[1].questObjectives == 4)
+C_QuestLog = previousFishLog
+
 local enchant = JustLevelProfessions.Steps({ skill("Enchanting", 210, 225) }, "Horde", 40, { map = 1454, x = 0.5, y = 0.4 }, hop)
 check("artisan enchanting points at the Uldaman entrance", enchant[1].npcName == "Annora" and enchant[1].map == 1418)
 check("annora is inside the dungeon", enchant[1].detail:find("Train with Annora inside Uldaman to go from 225 - 300 Enchanting", 1, true) == 1)
