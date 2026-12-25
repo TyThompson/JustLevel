@@ -1033,3 +1033,28 @@ check("a following turn-in card drops leftover completed objective lines", (func
         and not flint:IsShown() and flint:GetText() == ""
         and row.objIconInset == 0
 end)())
+
+local cookbookLine = "Buy Expert Cookbook from Shandrina here in Silverwind Refuge for 1 gold to go from 150 - 225 Cooking"
+check("short money paints the Expert Cookbook price red",
+    JustLevelUI.ColorVendorPrices(cookbookLine, 9999)
+        == "Buy Expert Cookbook from Shandrina here in Silverwind Refuge for |cffff20201 gold|r to go from 150 - 225 Cooking")
+check("enough money paints the Expert Cookbook price gold",
+    JustLevelUI.ColorVendorPrices(cookbookLine, 10000)
+        == "Buy Expert Cookbook from Shandrina here in Silverwind Refuge for |cffffd1001 gold|r to go from 150 - 225 Cooking")
+local quickenerLine = "Bring 5 Somatic Intensifiers, 4 Runecloth, and an Arcane Quickener (50 silver). Buy the Quickener last."
+check("short money paints the Arcane Quickener price red",
+    JustLevelUI.ColorVendorPrices(quickenerLine, 4999)
+        == "Bring 5 Somatic Intensifiers, 4 Runecloth, and an Arcane Quickener (|cffff202050 silver|r). Buy the Quickener last.")
+check("enough money paints the Arcane Quickener price silver",
+    JustLevelUI.ColorVendorPrices(quickenerLine, 5000)
+        == "Bring 5 Somatic Intensifiers, 4 Runecloth, and an Arcane Quickener (|cffc7d1e650 silver|r). Buy the Quickener last.")
+check("a quest gold cost stays uncolored",
+    JustLevelUI.ColorVendorPrices("Bring the Imbued Skeletal Fragments and 15 gold to Krinkle Goodsteel in Gadgetzan.", 0)
+        == "Bring the Imbued Skeletal Fragments and 15 gold to Krinkle Goodsteel in Gadgetzan.")
+check("the money event recolors vendor prices", (function()
+    local mainFile = io.open("JustLevel.lua", "r")
+    local main = mainFile:read("*a")
+    mainFile:close()
+    return main:find('RegisterEvent("PLAYER_MONEY")', 1, true) ~= nil
+        and main:find("JustLevelUI.RefreshVendorPrices()", 1, true) ~= nil
+end)())

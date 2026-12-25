@@ -11,6 +11,26 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "Cooking, Fishing, and First Aid guide steps name the vendor price of the expert book. Expert Cookbook costs 1 gold from Shandrina or Wulan.",
+                ["type"] = "changed",
+            },
+            {
+                ["text"] = "Argent Dawn cauldron steps name the Arcane Quickener price of 50 silver from the camp alchemist.",
+                ["type"] = "changed",
+            },
+            {
+                ["text"] = "A guide buy price turns red when you cannot afford it. Otherwise the price uses the gold or silver coin color.",
+                ["type"] = "changed",
+            },
+        },
+        ["date"] = "2026-12-25",
+        ["headline"] = "Guide buy steps show vendor prices",
+        ["id"] = 2000022,
+        ["version"] = "2.0.22",
+    },
+    {
+        ["changes"] = {
+            {
                 ["text"] = "The EasyFind waypoint for A Moon-Kissed Blade names the material still missing. It no longer prints a raw color code or lists items already in the bags.",
                 ["type"] = "fixed",
             },

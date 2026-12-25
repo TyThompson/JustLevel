@@ -235,6 +235,27 @@ check("argent dawn holds scourgestone turn-ins while unique quests are open",
     findStep(argent, 5510, "pickup") == nil and findStep(argent, 5402, "pickup") == nil)
 local argentUnique = {}
 local argentGuide = JustLevelGuides.ById("argent-dawn")
+check("argent dawn cauldron buys name the Arcane Quickener price", (function()
+    local priced, focuser = 0, false
+    for i = 1, #argentGuide.quests do
+        local quest = argentGuide.quests[i]
+        local objectives = quest.objectives or {}
+        for n = 1, #objectives do
+            local detail = objectives[n].detail or ""
+            if detail:find("Arcane Quickener", 1, true) then
+                if not detail:find("50 silver", 1, true) then
+                    return false
+                end
+                priced = priced + 1
+            end
+            if detail:find("Vitreous Focuser", 1, true) then
+                focuser = detail:find("Buy a Vitreous Focuser from the camp alchemist if you do not have one.", 1, true) ~= nil
+                    and detail:find("Focuser (", 1, true) == nil
+            end
+        end
+    end
+    return priced == 4 and focuser
+end)())
 for i = 1, #argentGuide.quests do
     local quest = argentGuide.quests[i]
     if not quest.repeatable and not quest.optional then
