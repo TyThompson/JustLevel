@@ -34,10 +34,13 @@ check("cooking under 125 stays off the list", #earlyCook == 0)
 
 local cookBook = JustLevelProfessions.Steps({ skill("Cooking", 130, 150) }, "Alliance", 20, goldshire, hop)
 check("expert cooking is the Ashenvale book", cookBook[1].npcName == "Shandrina" and cookBook[1].map == 1440 and cookBook[1].kind == "buy")
-check("book sentence is the next bracket", cookBook[1].detail:find("Buy Expert Cookbook from Shandrina here in Silverwind Refuge to go from 150 - 225 Cooking", 1, true) == 1)
+check("book sentence is the next bracket", cookBook[1].detail:find("Buy Expert Cookbook from Shandrina here in Silverwind Refuge for 1 gold to go from 150 - 225 Cooking", 1, true) == 1)
+check("expert cookbook vendor price is 1 gold", JustLevelProfessions.VendorPrice("Expert Cookbook") == "1 gold")
+check("a book with no vendor price stays unpriced", JustLevelProfessions.VendorPrice("Mystery Cookbook") == nil)
 
 local hordeCook = JustLevelProfessions.Steps({ skill("Cooking", 130, 150) }, "Horde", 30, { map = 1454, x = 0.5, y = 0.5 }, hop)
 check("horde expert cooking is Wulan", hordeCook[1].npcName == "Wulan" and hordeCook[1].map == 1443)
+check("horde cookbook names the vendor price", hordeCook[1].detail:find("Buy Expert Cookbook from Wulan here in Shadowprey Village for 1 gold to go from 150 - 225 Cooking", 1, true) == 1)
 
 local goldshireCook = JustLevelProfessions.Steps({ skill("Cooking", 60, 75) }, "Alliance", 12, goldshire, hop)
 check("journeyman cooking uses the Goldshire trainer", goldshireCook[1].npcName == "Tomas")
@@ -101,7 +104,8 @@ check("artisan leatherworking still uses Hahrana", artisanLW[1].npcName == "Hahr
 
 local fishing = JustLevelProfessions.Steps({ skill("Fishing", 130, 150) }, "Horde", 25, { map = 1413, x = 0.5, y = 0.5 }, hop)
 check("fishing book is Old Man Heming", fishing[1].npcName == "Old Man Heming" and fishing[1].kind == "buy")
-check("fishing book names the bracket", fishing[1].detail:find("Buy Expert Fishing - The Bass and You from Old Man Heming here in Booty Bay to go from 150 - 225 Fishing", 1, true) == 1)
+check("fishing book names the bracket", fishing[1].detail:find("Buy Expert Fishing - The Bass and You from Old Man Heming here in Booty Bay for 1 gold to go from 150 - 225 Fishing", 1, true) == 1)
+check("fishing book vendor price is 1 gold", JustLevelProfessions.VendorPrice("Expert Fishing - The Bass and You") == "1 gold")
 
 local enchant = JustLevelProfessions.Steps({ skill("Enchanting", 210, 225) }, "Horde", 40, { map = 1454, x = 0.5, y = 0.4 }, hop)
 check("artisan enchanting points at the Uldaman entrance", enchant[1].npcName == "Annora" and enchant[1].map == 1418)
@@ -125,7 +129,11 @@ local waiting, waitingNote = JustLevelProfessions.Steps({ skill("First Aid", 80,
 check("first aid under 125 waits", #waiting == 0 and waitingNote == "No profession is ready for the next rank.")
 
 local aid = JustLevelProfessions.Steps({ skill("First Aid", 130, 150) }, "Horde", 20, { map = 1454, x = 0.34, y = 0.84 }, hop)
-check("horde first aid book is Balai", aid[1].npcName == "Balai Lok'Wein" and aid[1].detail:find("Expert First Aid - Under Wraps", 1, true) ~= nil)
+check("horde first aid book is Balai", aid[1].npcName == "Balai Lok'Wein" and aid[1].detail:find("Buy Expert First Aid - Under Wraps from Balai Lok'Wein here in Brackenwall Village for 1 gold to go from 150 - 225 First Aid", 1, true) == 1)
+check("first aid book vendor price is 1 gold", JustLevelProfessions.VendorPrice("Expert First Aid - Under Wraps") == "1 gold")
+local allianceAid = JustLevelProfessions.Steps({ skill("First Aid", 130, 150) }, "Alliance", 20, stormwind, hop)
+check("alliance first aid book names the vendor price", allianceAid[1].npcName == "Deneb Walker" and allianceAid[1].detail:find("Buy Expert First Aid - Under Wraps from Deneb Walker here in Stromgarde Keep for 1 gold to go from 150 - 225 First Aid", 1, true) == 1)
+check("train sentence stays without a vendor price", alchemy[1].detail:find("gold", 1, true) == nil)
 
 local aidArtisan = JustLevelProfessions.Steps({ skill("First Aid", 225, 225) }, "Alliance", 36, stormwind, hop)
 check("alliance triage is the Theramore doctor", aidArtisan[1].npcName == "Doctor Gustaf VanHowzen")
@@ -187,7 +195,7 @@ local function checkOneProfession()
     local waitingOne, waitingText = JustLevelProfessions.Guide("First Aid", skill("First Aid", 80, 150), "Horde", 20, { map = 1454, x = 0.34, y = 0.84 }, hop)
     check("one profession says when the next rank opens", waitingText == "First Aid is 80 / 150. The next rank opens at 125.")
     check("a closed rank still shows the book", waitingOne[1].npcName == "Balai Lok'Wein" and waitingOne[1].kind == "buy")
-    check("the closed rank names the next bracket", waitingOne[1].detail:find("Buy Expert First Aid - Under Wraps from Balai Lok'Wein here in Brackenwall Village to go from 150 - 225 First Aid. Opens at 125", 1, true) == 1)
+    check("the closed rank names the next bracket", waitingOne[1].detail:find("Buy Expert First Aid - Under Wraps from Balai Lok'Wein here in Brackenwall Village for 1 gold to go from 150 - 225 First Aid. Opens at 125", 1, true) == 1)
     check("first aid continues to the artisan quest", #waitingOne == 2 and waitingOne[2].npcName == "Doctor Gregory Victor" and waitingOne[2].detail:find("Opens at 225. Requires level 35", 1, true) ~= nil)
 
     local earlyEnchant, enchantText = JustLevelProfessions.Guide("Enchanting", skill("Enchanting", 189, 225), "Alliance", 40, stormwind, hop)
@@ -198,6 +206,7 @@ local function checkOneProfession()
     local earlyCookGuide, cookText = JustLevelProfessions.Guide("Cooking", skill("Cooking", 100, 150), "Alliance", 20, goldshire, hop)
     check("cooking says the book opens at 125", cookText == "Cooking is 100 / 150. The next rank opens at 125.")
     check("cooking previews the Ashenvale book", earlyCookGuide[1].npcName == "Shandrina" and earlyCookGuide[1].kind == "buy")
+    check("the cooking preview names the cookbook price", earlyCookGuide[1].detail:find("for 1 gold", 1, true) ~= nil)
     check("clamlette stays off until skill and level", #earlyCookGuide == 1)
 
     local readyCookGuide = JustLevelProfessions.Guide("Cooking", skill("Cooking", 225, 225), "Alliance", 35, goldshire, hop)

@@ -6,6 +6,8 @@
 -- Trainer ranks and pins follow the Warcraft Tavern Forever trainer list.
 -- Expert Cooking, Fishing, and First Aid are books. Artisan for those three is a quest.
 -- Each profession's trainers live in Professions/.
+-- Book vendor prices are Forever ItemSparse BuyPrice, in copper. A book with no
+-- listed buy price keeps the old sentence.
 
 JustLevelProfessions = JustLevelProfessions or {}
 
@@ -117,6 +119,46 @@ local function pin(name, map, x, y, place, faction, up, only, kind, book, inside
 end
 
 JustLevelProfessions.Pin = pin
+
+-- Neutral vendor buy price. Reputation discounts can lower what the merchant asks.
+local VENDOR_COPPER = {
+    ["Expert Cookbook"] = 10000,
+    ["Expert Fishing - The Bass and You"] = 10000,
+    ["Expert First Aid - Under Wraps"] = 10000,
+}
+
+local function coinText(copper)
+    copper = tonumber(copper)
+    if not copper or copper <= 0 then
+        return nil
+    end
+    copper = math.floor(copper)
+    local gold = math.floor(copper / 10000)
+    local rest = copper - gold * 10000
+    local silver = math.floor(rest / 100)
+    local coins = rest - silver * 100
+    local parts = {}
+    if gold > 0 then
+        parts[#parts + 1] = gold .. " gold"
+    end
+    if silver > 0 then
+        parts[#parts + 1] = silver .. " silver"
+    end
+    if coins > 0 then
+        parts[#parts + 1] = coins .. " copper"
+    end
+    if #parts == 0 then
+        return nil
+    end
+    return table.concat(parts, " ")
+end
+
+function JustLevelProfessions.VendorPrice(book)
+    if type(book) ~= "string" then
+        return nil
+    end
+    return coinText(VENDOR_COPPER[book])
+end
 
 local SOURCES = {}
 
@@ -365,7 +407,12 @@ local function sentence(source, profession, floor, cap, playerLevel, needLevel, 
     end
     local line
     if source.kind == "buy" then
-        line = string.format("Buy %s from %s %s to go from %s %s", source.book, source.name, where, range, profession)
+        local price = JustLevelProfessions.VendorPrice(source.book)
+        if price then
+            line = string.format("Buy %s from %s %s for %s to go from %s %s", source.book, source.name, where, price, range, profession)
+        else
+            line = string.format("Buy %s from %s %s to go from %s %s", source.book, source.name, where, range, profession)
+        end
     elseif source.kind == "talk" and source.quest then
         line = string.format("Complete %s with %s %s to go from %s %s", source.quest, source.name, where, range, profession)
     elseif source.kind == "talk" then

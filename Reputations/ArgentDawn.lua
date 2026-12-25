@@ -238,16 +238,16 @@ publish({
             step("item", E, 0.718, 0.502, "an Argent Dawn quartermaster", "At Exalted, turn in 25 Argent Dawn Valor Tokens. Any of the three camps takes them."),
         }, { ids = { 5517, 5521, 5524 }, after = { 5513, 5507, 5504 }, afterAny = true, optional = true }),
         quest(5218, "Felstone Field Cauldron", 53, FELSTONE, FELSTONE, {
-            step("object", W, 0.372, 0.568, "Felstone Field Cauldron", "Buy a Vitreous Focuser from the camp alchemist if you do not have one. Then bring 6 Osseous Agitators, 4 Runecloth, and an Arcane Quickener. Buy the Quickener last; it fades after 30 minutes."),
+            step("object", W, 0.372, 0.568, "Felstone Field Cauldron", "Buy a Vitreous Focuser from the camp alchemist if you do not have one. Then bring 6 Osseous Agitators, 4 Runecloth, and an Arcane Quickener (50 silver). Buy the Quickener last; it fades after 30 minutes."),
         }, { after = { 5217, 5230 }, afterAny = true, repeatable = true }),
         quest(5221, "Dalson's Tears Cauldron", 55, DALSON, DALSON, {
-            step("object", W, 0.462, 0.519, "Dalson's Tears Cauldron", "Bring 5 Somatic Intensifiers, 4 Runecloth, and an Arcane Quickener. Buy the Quickener last."),
+            step("object", W, 0.462, 0.519, "Dalson's Tears Cauldron", "Bring 5 Somatic Intensifiers, 4 Runecloth, and an Arcane Quickener (50 silver). Buy the Quickener last."),
         }, { after = { 5220, 5232 }, afterAny = true, repeatable = true }),
         quest(5224, "Writhing Haunt Cauldron", 55, WRITHING, WRITHING, {
-            step("object", W, 0.530, 0.656, "Writhing Haunt Cauldron", "Bring 5 Somatic Intensifiers, 4 Runecloth, and an Arcane Quickener. Buy the Quickener last."),
+            step("object", W, 0.530, 0.656, "Writhing Haunt Cauldron", "Bring 5 Somatic Intensifiers, 4 Runecloth, and an Arcane Quickener (50 silver). Buy the Quickener last."),
         }, { after = { 5223, 5234 }, afterAny = true, repeatable = true }),
         quest(5227, "Gahrron's Withering Cauldron", 58, GAHRRON, GAHRRON, {
-            step("object", W, 0.625, 0.585, "Gahrron's Withering Cauldron", "Bring 4 Ectoplasmic Resonators, 4 Runecloth, and an Arcane Quickener. Buy the Quickener last."),
+            step("object", W, 0.625, 0.585, "Gahrron's Withering Cauldron", "Bring 4 Ectoplasmic Resonators, 4 Runecloth, and an Arcane Quickener (50 silver). Buy the Quickener last."),
         }, { after = { 5226, 5236 }, afterAny = true, repeatable = true }),
         quest(5510, "Minion's Scourgestones", 55, COMMISSION, COMMISSION, {
             step("item", W, 0.450, 0.660, "Plaguelands Scourge", "Hold Minion's Scourgestones until the unique quests are done, then turn in 20. Wear the Commission while you farm."),
