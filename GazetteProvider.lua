@@ -67,14 +67,14 @@ local releases = {
                 ["type"] = "fixed",
             },
             {
-                ["text"] = "Dungeon guides show a Share button at the bottom of the quest pane while you are in a party. It posts that dungeon's quest links to party chat.",
+                ["text"] = "Dungeon guides show a Share button at the bottom of the quest pane while you are in a party. Clicking it uses the game's Share function for that dungeon's quests.",
                 ["type"] = "added",
             },
         },
         ["date"] = "2026-12-26",
         ["headline"] = "Dungeon quest Share and Krol'dok Stronghold fixes",
-        ["id"] = 2000030,
-        ["version"] = "2.0.30",
+        ["id"] = 2000031,
+        ["version"] = "2.0.31",
     },
     {
         ["changes"] = {

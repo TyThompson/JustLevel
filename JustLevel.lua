@@ -5093,9 +5093,36 @@ function JustLevel.DungeonShareLogIds(guideId)
     end)
 end
 
--- Party chat: one quest link per line, same link the quest pane inserts.
--- Solo play and a raid send nothing. Quest filters do not drop a held quest.
+-- Game quest share for each dungeon quest the player holds. Solo play
+-- and a raid share nothing. Quest filters do not drop a held quest.
+-- Forever Share is QuestUtil.ShareQuest, which looks up the quest-log
+-- index and calls QuestLogPushQuest.
 function JustLevel.ShareDungeonQuests(guideId)
+    local function shareHeldQuest(questId)
+        if QuestUtil and type(QuestUtil.ShareQuest) == "function" then
+            if JustLevelUI and type(JustLevelUI.SecureCall) == "function" then
+                return JustLevelUI.SecureCall(QuestUtil.ShareQuest, questId)
+            end
+            local ok = pcall(QuestUtil.ShareQuest, questId)
+            return ok and true or false
+        end
+        local index
+        if C_QuestLog and type(C_QuestLog.GetLogIndexForQuestID) == "function" then
+            local ok, value = pcall(C_QuestLog.GetLogIndexForQuestID, questId)
+            if ok then
+                index = tonumber(value)
+            end
+        end
+        if type(index) ~= "number" or index < 1 or type(QuestLogPushQuest) ~= "function" then
+            return false
+        end
+        if JustLevelUI and type(JustLevelUI.SecureCall) == "function" then
+            return JustLevelUI.SecureCall(QuestLogPushQuest, index)
+        end
+        local ok = pcall(QuestLogPushQuest, index)
+        return ok and true or false
+    end
+
     if not JustLevel.PlayerInPartyChat() then
         return false
     end
@@ -5118,26 +5145,21 @@ function JustLevel.ShareDungeonQuests(guideId)
         end
         return false
     end
-    local send = C_ChatInfo and C_ChatInfo.SendChatMessage or SendChatMessage
-    if type(send) ~= "function" then
-        return false
-    end
-    local sent = 0
+    local shared = 0
     for i = 1, #ids do
-        local link
-        if JustLevelUI and type(JustLevelUI.QuestChatLink) == "function" then
-            link = JustLevelUI.QuestChatLink(ids[i])
-        else
-            link = JustLevel.QuestCompleteLink(ids[i])
-        end
-        if type(link) == "string" and link ~= "" then
-            local ok = pcall(send, link, "PARTY")
+        local questId = ids[i]
+        local pushable = true
+        if C_QuestLog and type(C_QuestLog.IsPushableQuest) == "function" then
+            local ok, value = pcall(C_QuestLog.IsPushableQuest, questId)
             if ok then
-                sent = sent + 1
+                pushable = value and true or false
             end
         end
+        if pushable and shareHeldQuest(questId) then
+            shared = shared + 1
+        end
     end
-    return sent > 0
+    return shared > 0
 end
 
 local frame = CreateFrame("Frame")

@@ -1084,6 +1084,8 @@ check("the quest pane keeps Share on the bottom of dungeon guides", (function()
         and ui:find('skip.share.text:SetText("Share")', 1, true) ~= nil
         and ui:find("JustLevel.ShareDungeonQuests(JustLevelUI.CurrentGuideId())", 1, true) ~= nil
         and ui:find("function JustLevelUI.DungeonShareVisible()", 1, true) ~= nil
+        and ui:find("Share this dungeon's quests with your party.", 1, true) ~= nil
+        and ui:find("Send this dungeon's quests to party chat.", 1, true) == nil
 end)())
 check("joining or leaving a party refreshes the dungeon Share button", (function()
     local mainFile = io.open("JustLevel.lua", "r")

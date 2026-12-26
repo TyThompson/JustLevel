@@ -776,7 +776,10 @@ do
     local previousChat = C_ChatInfo
     local previousFrameChat = DEFAULT_CHAT_FRAME
     local previousLog = C_QuestLog
+    local previousUtil = QuestUtil
+    local previousPush = QuestLogPushQuest
     local sent = {}
+    local shared = {}
     JustLevelDB = { guide = "deadmines" }
     DEFAULT_CHAT_FRAME = {
         AddMessage = function() end,
@@ -804,7 +807,18 @@ do
             end
             return { questID = 42, title = "Boars", isHeader = false }
         end,
+        IsPushableQuest = function(questId)
+            return questId == 153
+        end,
     }
+    QuestUtil = {
+        ShareQuest = function(questId)
+            shared[#shared + 1] = questId
+        end,
+    }
+    QuestLogPushQuest = function()
+        shared[#shared + 1] = "QuestLogPushQuest"
+    end
     IsInRaid = function()
         return false
     end
@@ -812,8 +826,9 @@ do
         return false
     end
     sent = {}
+    shared = {}
     check("ShareDungeonQuests stays quiet when not in a party",
-        JustLevel.ShareDungeonQuests("deadmines") == false and #sent == 0)
+        JustLevel.ShareDungeonQuests("deadmines") == false and #sent == 0 and #shared == 0)
 
     IsInRaid = function()
         return true
@@ -822,8 +837,9 @@ do
         return true
     end
     sent = {}
+    shared = {}
     check("ShareDungeonQuests stays quiet in a raid",
-        JustLevel.ShareDungeonQuests("deadmines") == false and #sent == 0)
+        JustLevel.ShareDungeonQuests("deadmines") == false and #sent == 0 and #shared == 0)
 
     IsInRaid = function()
         return false
@@ -832,17 +848,33 @@ do
         return true
     end
     sent = {}
-    check("ShareDungeonQuests posts only the dungeon quest link to party chat",
+    shared = {}
+    check("ShareDungeonQuests shares only the dungeon quest through QuestUtil.ShareQuest",
         JustLevel.ShareDungeonQuests("deadmines") == true
-        and #sent == 1
-        and sent[1].chatType == "PARTY"
-        and sent[1].message == "|cff40c040|Hquest:153:15|h[Red Silk Bandanas]|h|r")
+        and #shared == 1
+        and shared[1] == 153
+        and #sent == 0)
     check("dungeon share leaves the rest of the quest log out",
         JustLevel.DungeonShareLogIds("deadmines")[1] == 153
         and JustLevel.DungeonShareLogIds("deadmines")[2] == nil)
     sent = {}
+    shared = {}
     check("ShareDungeonQuests stays quiet on a guide that is not a dungeon",
-        JustLevel.ShareDungeonQuests("dynamic") == false and #sent == 0)
+        JustLevel.ShareDungeonQuests("dynamic") == false and #sent == 0 and #shared == 0)
+    check("dungeon Share names QuestUtil.ShareQuest and does not post party chat", (function()
+        local mainFile = io.open("JustLevel.lua", "r")
+        local main = mainFile:read("*a")
+        mainFile:close()
+        local shareAt = main:find("function JustLevel.ShareDungeonQuests(guideId)", 1, true)
+        local nextAt = main:find("\nlocal frame = CreateFrame(\"Frame\")", shareAt or 1, true)
+        if not shareAt or not nextAt then
+            return false
+        end
+        local body = main:sub(shareAt, nextAt - 1)
+        return body:find("QuestUtil.ShareQuest", 1, true) ~= nil
+            and body:find("SendChatMessage", 1, true) == nil
+            and body:find("C_ChatInfo", 1, true) == nil
+    end)())
 
     JustLevelDB = previousDb
     IsInRaid = previousRaid
@@ -851,4 +883,6 @@ do
     C_ChatInfo = previousChat
     DEFAULT_CHAT_FRAME = previousFrameChat
     C_QuestLog = previousLog
+    QuestUtil = previousUtil
+    QuestLogPushQuest = previousPush
 end
