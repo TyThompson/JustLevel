@@ -70,11 +70,15 @@ local releases = {
                 ["text"] = "Dungeon guides show a Share button in a party and share held dungeon quests one at a time with a 2 second wait. Share skips a quest the whole party already has, and skips a quest for the rest of the session when a party member has completed it or has not finished its prerequisites.",
                 ["type"] = "added",
             },
+            {
+                ["text"] = "The Drowned City guide recommends The Second Rebellion chain through An Acquaintance in Southshore, then Take Two With Water and Magics of the Drowned City.",
+                ["type"] = "fixed",
+            },
         },
         ["date"] = "2026-12-26",
-        ["headline"] = "Dungeon quest Share and Krol'dok Stronghold fixes",
-        ["id"] = 2000033,
-        ["version"] = "2.0.33",
+        ["headline"] = "Dungeon quest Share, Krol'dok Stronghold, and The Drowned City",
+        ["id"] = 2000034,
+        ["version"] = "2.0.34",
     },
     {
         ["changes"] = {

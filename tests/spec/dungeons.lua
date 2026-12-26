@@ -198,6 +198,19 @@ check("the 30-39 bracket is the mid dungeons", sameList(bracketIds(JustLevelGuid
     check("razorfen kraul is 29-38 in 20-29", dungeonRange("rfk", 29, 38, "20-29"))
     check("scarlet monastery is 33-41 in 30-39", dungeonRange("sm", 33, 41, "30-39"))
     check("the drowned city is 35-40 in 30-39", dungeonRange("drowned-city", 35, 40, "30-39"))
+check("the drowned city lists The Second Rebellion chain in order", (function()
+    local drowned = JustLevelGuides.DungeonById("drowned-city")
+    local chain = drowned and drowned.outsideQuests
+    return chain
+        and chain[1] == 203 and chain[2] == 204 and chain[3] == 207
+        and chain[4] == 205 and chain[5] == 95786
+        and drowned.outside[203] and drowned.outside[204] and drowned.outside[207]
+        and drowned.outside[205] and drowned.outside[95786]
+        and not drowned.outside[95787] and not drowned.outside[95788]
+        and not drowned.outside[574] and not drowned.outside[202] and not drowned.outside[206]
+        and not drowned.outside[95789] and not drowned.outside[95791]
+        and not drowned.outside[97130] and not drowned.outside[95775]
+end)())
     check("razorfen downs is 37-46 in 30-39", dungeonRange("rfd", 37, 46, "30-39"))
 end)()
 
