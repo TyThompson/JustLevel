@@ -195,6 +195,11 @@ check("the 30-39 bracket is the mid dungeons", sameList(bracketIds(JustLevelGuid
     check("excavation site is 26-31 in 20-29", dungeonRange("excavation-site", 26, 31, "20-29"))
     check("city of dalaran is 28-35 in 20-29", dungeonRange("dalaran", 28, 35, "20-29"))
     check("gnomeregan is 29-38 in 20-29", dungeonRange("gnomeregan", 29, 38, "20-29"))
+    check("gnomeregan lists Gnogaine before the door", (function()
+        local gnomer = JustLevelGuides.DungeonById("gnomeregan")
+        return gnomer and gnomer.outside[2926] and gnomer.outside[2927]
+            and not gnomer.outside[2962] and not gnomer.outside[2945]
+    end)())
     check("razorfen kraul is 29-38 in 20-29", dungeonRange("rfk", 29, 38, "20-29"))
     check("scarlet monastery is 33-41 in 30-39", dungeonRange("sm", 33, 41, "30-39"))
     check("the drowned city is 35-40 in 30-39", dungeonRange("drowned-city", 35, 40, "30-39"))
@@ -216,7 +221,8 @@ check("the 30-39 bracket is the mid dungeons", sameList(bracketIds(JustLevelGuid
             and not drowned.outside[574] and not drowned.outside[202] and not drowned.outside[206]
             and not drowned.outside[95789] and not drowned.outside[95791]
             and not drowned.outside[97130] and not drowned.outside[95775]
-            and not drowned.outside[95776]
+            and not drowned.outside[95776] and not drowned.outside[96774]
+            and not drowned.outside[95791]
     end)())
     check("dungeon guides list the outdoor chains that unlock a single run", (function()
         local ruins = JustLevelGuides.DungeonById("ruins-of-lordaeron")
@@ -255,7 +261,12 @@ check("the 30-39 bracket is the mid dungeons", sameList(bracketIds(JustLevelGuid
             and not hold.outside[92343] and not hold.outside[86747]
             and not hold.outside[96246]
             and temple.outside[3380] and temple.outside[3445] and temple.outside[3444]
+            and temple.outside[4145] and temple.outside[4147]
             and not temple.outside[3446] and not temple.outside[1475]
+            and not temple.outside[4143] and not temple.outside[4146]
+            and JustLevelGuides.DungeonById("dire-maul").outside[5527]
+            and not JustLevelGuides.DungeonById("dire-maul").outside[5526]
+            and not JustLevelGuides.DungeonById("dire-maul").outside[5247]
     end)())
     check("razorfen downs is 37-46 in 30-39", dungeonRange("rfd", 37, 46, "30-39"))
 end)()
