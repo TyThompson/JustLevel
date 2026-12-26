@@ -9,6 +9,16 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.27] - 2026-12-26
+
+headline: Mage melee swords Coldflame Saber and Wit's Edge
+
+### Added
+
+- Extra lists Coldflame Saber, the level 21 Mage sword. Decipher Scroll of the Saber with Comprehend Scroll, loot Blade of Silverlaine from Baron Silverlaine, then Imbue Blade.
+- Extra lists Wit's Edge, the level 57 Mage sword. Decipher Scroll of Wit with Comprehend Scroll, loot Witchblade from Darkmaster Gandling, then Imbue Blade.
+- Those scroll steps do not send the Mage to a librarian. Study and Bundle of Scrolls do not award either rare scroll.
+
 ## [2.0.26] - 2026-12-26
 
 headline: Legendary guide for Taldramir, the Whispering Wood
@@ -898,6 +908,7 @@ headline: Patch notes in Addon Gazette
 - Silithid Mound Egg Hunt rows no longer leave the Targets pane empty when Digging Claw is the only usable item.
 
 [unreleased]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
+[2.0.27]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
 [2.0.26]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
 [2.0.25]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
 [2.0.24]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD

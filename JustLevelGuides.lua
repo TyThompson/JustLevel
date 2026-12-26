@@ -5,7 +5,8 @@
 -- Reputation guides live in Reputations/. Transmog guides live in Transmogs/.
 -- Legendary guides live in Legendary/. Class extras live in Class/.
 -- Extra holds toys, bag chains of 14 slots or more, and ClassChain extras
--- such as Eluvi'tor. Lockpicking sits with the Rogue class guides.
+-- such as Eluvi'tor, Coldflame Saber, and Wit's Edge. Lockpicking sits with
+-- the Rogue class guides.
 -- Extra, Keys, and Onyxia each carry the reward item's icon and item id. The list
 -- and the tab draw the icon; hovering it shows the item tooltip.
 -- Professions lists the ones this character has. A profession at 300 sits in Completed.

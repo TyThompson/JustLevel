@@ -15,9 +15,12 @@ do
     local coreAt = toc:find("Attunements/MoltenCore.lua", 1, true)
     local naxxAt = toc:find("Attunements/Naxxramas.lua", 1, true)
     local eluvitorAt = toc:find("Extra/Eluvitor.lua", 1, true)
+    local coldflameAt = toc:find("Extra/ColdflameSaber.lua", 1, true)
+    local witsAt = toc:find("Extra/WitsEdge.lua", 1, true)
     local attuneFilesOk = #names == 3 and apiAt and onyxiaAt and coreAt and naxxAt
         and apiAt < onyxiaAt and onyxiaAt < coreAt and coreAt < naxxAt
         and eluvitorAt and naxxAt < eluvitorAt
+        and coldflameAt and witsAt and eluvitorAt < coldflameAt and coldflameAt < witsAt
     for i = 1, #names do
         local base = names[i]:match("^([%w_]+)%.lua$")
         local ids = attuneByFile[base]
@@ -168,6 +171,115 @@ do
             return id == 282431 and 20 or 0
         end
         check("20 tears clear the tear step", JustLevelGuides.QuestItemDone(tears))
+        GetItemCount = saved
+    end
+end
+
+do
+    local cold = JustLevelGuides.ById("coldflame-saber")
+    local wit = JustLevelGuides.ById("wits-edge")
+    local mageA = { class = "MAGE", faction = "Alliance" }
+    local mageH = { class = "MAGE", faction = "Horde" }
+    local warrior = { class = "WARRIOR", faction = "Alliance" }
+    check("coldflame saber is an Extra card for Mages",
+        cold.group == "Extra" and not cold.attune and cold.item == 276631
+        and cold.itemFinishes and cold.level == 21
+        and cold.icon == "Interface\\Icons\\INV_Sword_05")
+    check("wit's edge is an Extra card for Mages",
+        wit.group == "Extra" and not wit.attune and wit.item == 276632
+        and wit.itemFinishes and wit.level == 57
+        and wit.icon == "Interface\\Icons\\INV_Sword_11")
+    check("mages can see the melee swords",
+        JustLevelGuides.Matches(cold, mageA) and JustLevelGuides.Matches(wit, mageH))
+    check("warriors cannot see the melee swords",
+        not JustLevelGuides.Matches(cold, warrior) and not JustLevelGuides.Matches(wit, warrior))
+    check("slash finds coldflame saber",
+        JustLevelGuides.Find("coldflame").id == "coldflame-saber"
+        and JustLevelGuides.Find("coldflame saber").id == "coldflame-saber"
+        and JustLevelGuides.Find("scroll of the saber").id == "coldflame-saber")
+    check("slash finds wit's edge",
+        JustLevelGuides.Find("wits edge").id == "wits-edge"
+        and JustLevelGuides.Find("wit's edge").id == "wits-edge"
+        and JustLevelGuides.Find("scroll of wit").id == "wits-edge")
+    check("shared slash words do not open only Coldflame Saber",
+        JustLevelGuides.Find("melee mage") == nil
+        and JustLevelGuides.Find("comprehension") == nil)
+
+    local allianceCold = JustLevelGuides.ClassChain("coldflame-saber", mageA, {}, {}, {})
+    check("coldflame starts with Comprehend Scroll, not a librarian",
+        allianceCold[1] and allianceCold[1].detail
+        and allianceCold[1].detail:find("Scroll of the Saber", 1, true)
+        and allianceCold[1].detail:find("Comprehension to 15", 1, true)
+        and allianceCold[1].detail:find("Comprehend Scroll", 1, true)
+        and allianceCold[1].detail:find("does not contain Scroll of the Saber", 1, true)
+        and not allianceCold[1].detail:find("Garion Wendell", 1, true)
+        and not allianceCold[1].detail:find("Owen Thadd", 1, true)
+        and allianceCold[1].map == nil)
+    local hordeCold = JustLevelGuides.ClassChain("coldflame-saber", mageH, {}, {}, {})
+    check("horde coldflame uses the same scroll step",
+        hordeCold[1] and hordeCold[1].detail
+        and hordeCold[1].detail:find("Comprehend Scroll", 1, true)
+        and hordeCold[1].map == nil)
+    local coldText = ""
+    for i = 1, #allianceCold do
+        coldText = coldText .. tostring(allianceCold[i].detail or "") .. "\n"
+    end
+    check("coldflame walks Silverlaine and Imbue Blade",
+        coldText:find("Baron Silverlaine", 1, true)
+        and coldText:find("Blade of Silverlaine", 1, true)
+        and coldText:find("Imbue Blade", 1, true)
+        and coldText:find("Coldflame Saber", 1, true))
+
+    local allianceWit = JustLevelGuides.ClassChain("wits-edge", mageA, {}, {}, {})
+    check("wit's edge starts with Comprehend Scroll, not a librarian",
+        allianceWit[1] and allianceWit[1].detail
+        and allianceWit[1].detail:find("Scroll of Wit", 1, true)
+        and allianceWit[1].detail:find("Comprehension to 175", 1, true)
+        and allianceWit[1].detail:find("does not contain Scroll of Wit", 1, true)
+        and not allianceWit[1].detail:find("Garion Wendell", 1, true)
+        and allianceWit[1].map == nil)
+    local hordeWit = JustLevelGuides.ClassChain("wits-edge", mageH, {}, {}, {})
+    check("horde wit's edge uses the same scroll step",
+        hordeWit[1] and hordeWit[1].detail
+        and hordeWit[1].detail:find("Comprehend Scroll", 1, true)
+        and hordeWit[1].map == nil)
+    local witText = ""
+    for i = 1, #allianceWit do
+        witText = witText .. tostring(allianceWit[i].detail or "") .. "\n"
+    end
+    check("wit's edge walks Gandling and Imbue Blade",
+        witText:find("Darkmaster Gandling", 1, true)
+        and witText:find("Witchblade", 1, true)
+        and witText:find("Skeleton Key", 1, true)
+        and witText:find("Imbue Blade", 1, true)
+        and witText:find("Wit's Edge", 1, true))
+
+    do
+        local saved = GetItemCount
+        GetItemCount = function(id)
+            return id == 277490 and 1 or 0
+        end
+        local afterScroll = JustLevelGuides.ClassChain("coldflame-saber", mageA, {}, {}, {})
+        check("owning Scroll of the Saber skips the scroll step",
+            afterScroll[1] and afterScroll[1].detail
+            and afterScroll[1].detail:find("Baron Silverlaine", 1, true))
+        GetItemCount = function(id)
+            return id == 277504 and 1 or 0
+        end
+        local afterWit = JustLevelGuides.ClassChain("wits-edge", mageH, {}, {}, {})
+        check("owning Scroll of Wit skips the scroll step",
+            afterWit[1] and afterWit[1].detail
+            and afterWit[1].detail:find("Darkmaster Gandling", 1, true))
+        GetItemCount = function(id)
+            return id == 276631 and 1 or 0
+        end
+        check("owning Coldflame Saber finishes the card",
+            JustLevelGuides.IsFinished(cold, mageA, {}))
+        GetItemCount = function(id)
+            return id == 276632 and 1 or 0
+        end
+        check("owning Wit's Edge finishes the card",
+            JustLevelGuides.IsFinished(wit, mageA, {}))
         GetItemCount = saved
     end
 end
