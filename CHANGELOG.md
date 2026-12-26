@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.32] - 2026-12-26
+
+headline: Dungeon Share waits between quests
+
+### Changed
+
+- The dungeon Share button shares one held dungeon quest at a time, waits 2 seconds, then shares the next. A quest stays skipped for the rest of the session after the game reports that a party member has completed it or has not finished its prerequisites.
+
 ## [2.0.31] - 2026-12-26
 
 headline: Dungeon Share uses the game quest share
