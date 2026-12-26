@@ -26,11 +26,19 @@ local releases = {
                 ["text"] = "The guide starts at the western Shen'dralar Pylon and walks the pylon chain through Meeting the Magister, then Vindael's sword, ore, and Tempered Expectations.",
                 ["type"] = "added",
             },
+            {
+                ["text"] = "Transmogs also lists Quel'Shalla, the Perfect Darkness, the Barrow Deeps warglaive from Sonya's Darkened Glaive.",
+                ["type"] = "added",
+            },
+            {
+                ["text"] = "That guide loots the glaive from Sonya Darkhallow, walks Maerion Thaelemaches and Lorekeeper Lydros, then covers resurrecting Sonya and empowering the blade on Umbrinoth.",
+                ["type"] = "added",
+            },
         },
         ["date"] = "2026-12-26",
-        ["headline"] = "Transmogs guide for Spectral Magister's Commission",
-        ["id"] = 2000024,
-        ["version"] = "2.0.24",
+        ["headline"] = "Transmogs guides for Spectral Magister's Commission and Quel'Shalla",
+        ["id"] = 2000025,
+        ["version"] = "2.0.25",
     },
     {
         ["changes"] = {

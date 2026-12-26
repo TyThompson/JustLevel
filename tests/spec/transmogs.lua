@@ -7,10 +7,12 @@ do
     end
     local attuneAt = toc:find("JustLevelAttune.lua", 1, true)
     local fileAt = toc:find("Transmogs/SpectralMagistersCommission.lua", 1, true)
+    local quelAt = toc:find("Transmogs/QuelShalla.lua", 1, true)
     local guide = JustLevelGuides.ById("spectral-magisters-commission")
     check("toc loads the Transmogs folder after the attune helpers",
-        #names == 1 and names[1] == "SpectralMagistersCommission.lua"
-        and attuneAt and fileAt and attuneAt < fileAt)
+        #names == 2 and names[1] == "SpectralMagistersCommission.lua"
+        and names[2] == "QuelShalla.lua"
+        and attuneAt and fileAt and quelAt and attuneAt < fileAt and fileAt < quelAt)
     check("spectral commission is a Transmogs card",
         guide.id == "spectral-magisters-commission"
         and guide.group == "Transmogs"
@@ -156,3 +158,164 @@ for i = 1, #searchRows do
 end
 check("search finds the ghost katana under Transmogs",
     foundSearch and searchRows[1] and searchRows[1].text == "Transmogs")
+
+do
+    local quel = JustLevelGuides.ById("quel-shalla")
+    check("quel'shalla is a Transmogs card",
+        quel.id == "quel-shalla"
+        and quel.group == "Transmogs"
+        and not quel.attune
+        and quel.item == 276786
+        and quel.itemFinishes
+        and quel.icon == "Interface\\Icons\\INV_Sword_1H_RaidBarrowC60_D_01"
+        and quel.level == 60)
+    check("slash finds quel'shalla and the darkened glaive",
+        JustLevelGuides.Find("quel'shalla").id == "quel-shalla"
+        and JustLevelGuides.Find("darkened glaive").id == "quel-shalla"
+        and JustLevelGuides.Find("umbrinoth").id == "quel-shalla"
+        and JustLevelGuides.Find("glaive").id == "quel-shalla"
+        and JustLevelGuides.Find("maiev").id == "quel-shalla"
+        and JustLevelGuides.Find("transmog").id == "quel-shalla")
+end
+
+local quelChain = JustLevelGuides.ClassChain("quel-shalla", human, {}, {}, {})
+
+check("quel'shalla starts at the barrow deeps door",
+    quelChain[1] and quelChain[1].questId == -269027
+    and quelChain[1].kind ~= "pickup" and quelChain[1].kind ~= "turnin"
+    and quelChain[1].map == 2482 and math.abs(quelChain[1].x - 0.701) < 0.001)
+
+local function syntheticQuestLines(list, id)
+    for i = 1, #list do
+        local step = list[i]
+        local detail = tostring(step.detail or "")
+        if step.questId == id and (detail:find("Accept it from", 1, true) or detail:find("Turn it in to", 1, true)) then
+            return true
+        end
+    end
+    return false
+end
+
+check("the glaive loot steps do not ask the player to accept or turn in a quest",
+    not syntheticQuestLines(quelChain, -269027)
+    and not syntheticQuestLines(quelChain, -267097))
+
+local lydrosPickup
+for i = 1, #quelChain do
+    if quelChain[i].questId == 97269 and quelChain[i].kind == "pickup" then
+        lydrosPickup = quelChain[i]
+        break
+    end
+end
+check("the darkened glaive quest still starts with an accept",
+    lydrosPickup and lydrosPickup.detail == "Accept it from Lorekeeper Lydros")
+
+check("the darkened glaive chain is on the guide",
+    hasQuest(quelChain, -269027) and hasQuest(quelChain, -267097)
+    and hasQuest(quelChain, 97269) and hasQuest(quelChain, 96769)
+    and hasQuest(quelChain, 97272) and hasQuest(quelChain, 97273))
+
+local loot = stepText(quelChain, -269027)
+check("the loot step names sonya, the cache, and the brooch",
+    loot:find("Sonya Darkhallow", 1, true)
+    and loot:find("Cache of the Warden", 1, true)
+    and loot:find("Brooch of the Wardens", 1, true)
+    and loot:find("Do not disenchant", 1, true)
+    and loot:find("Sonya's Darkened Glaive", 1, true))
+
+local maerion = stepText(quelChain, -267097)
+check("maerion wants the glaive equipped at dae'gun",
+    maerion:find("Equip Sonya's Darkened Glaive", 1, true)
+    and maerion:find("Maerion Thaelemaches", 1, true)
+    and maerion:find("63.3, 25.9", 1, true)
+    and maerion:find("Dae'gun", 1, true))
+
+local lydros = stepText(quelChain, 97269)
+check("lydros inspects the glaive and names quel'shalla",
+    lydros:find("Lorekeeper Lydros", 1, true)
+    and lydros:find("Lydros' Inspection", 1, true)
+    and lydros:find("10 seconds", 1, true)
+    and lydros:find("Quel'Shalla", 1, true)
+    and lydros:find("Dire Maul", 1, true))
+
+local back = stepText(quelChain, 96769)
+check("lydros sends the player back to maerion",
+    back:find("Maerion Thaelemaches", 1, true)
+    and back:find("63.3, 25.9", 1, true))
+
+local story = stepText(quelChain, 97272)
+check("maerion sends the player after the pit lord",
+    story:find("Pit Lord", 1, true)
+    and story:find("Barrow Deeps", 1, true))
+
+local raid = stepText(quelChain, 97273)
+check("umbrinoth needs a resurrection, the equipped glaive, and pit lord siphoned",
+    raid:find("Resurrection", 1, true)
+    and raid:find("Umbrinoth", 1, true)
+    and raid:find("Sonya's Darkened Glaive", 1, true)
+    and raid:find("Quel'Shalla Hungers", 1, true)
+    and raid:find("Pit Lord Siphoned", 1, true)
+    and raid:find("Fel Imps", 1, true)
+    and raid:find("Infernals", 1, true)
+    and raid:find("Quel'Shalla, the Perfect Darkness", 1, true))
+
+local afterLydros = JustLevelGuides.ClassChain("quel-shalla", human, {
+    [97269] = true,
+}, {}, {})
+check("after lydros the chain returns to maerion",
+    afterLydros[1] and afterLydros[1].questId == 96769
+    and not hasQuest(afterLydros, -269027) and not hasQuest(afterLydros, -267097))
+
+local quelFinished = {
+    [97269] = true, [96769] = true, [97272] = true, [97273] = true,
+}
+check("turning in the raid darkened glaive finishes the chain",
+    #JustLevelGuides.ClassChain("quel-shalla", human, quelFinished, {}, {}) == 0
+    and JustLevelGuides.IsFinished(JustLevelGuides.ById("quel-shalla"), human, quelFinished))
+
+do
+    local saved = GetItemCount
+    GetItemCount = function(id)
+        return id == 276786 and 1 or 0
+    end
+    check("owning Quel'Shalla, the Perfect Darkness finishes the card",
+        JustLevelGuides.IsFinished(JustLevelGuides.ById("quel-shalla"), human, {}))
+    GetItemCount = saved
+end
+
+local quelOpen = JustLevelGuides.Query("", human, {})
+local sawQuelHeader, sawQuelGuide = false, false
+for i = 1, #quelOpen do
+    local row = quelOpen[i]
+    if row.kind == "header" and row.text == "Transmogs" then
+        sawQuelHeader = true
+    end
+    if row.guide and row.guide.id == "quel-shalla" then
+        sawQuelGuide = true
+    end
+end
+check("the guide list shows Transmogs and quel'shalla", sawQuelHeader and sawQuelGuide)
+
+local quelSearch = JustLevelGuides.Query("quel'shalla", human, {})
+local foundQuel = false
+for i = 1, #quelSearch do
+    if quelSearch[i].guide and quelSearch[i].guide.id == "quel-shalla" then
+        foundQuel = true
+    end
+end
+check("search finds quel'shalla under Transmogs",
+    foundQuel and quelSearch[1] and quelSearch[1].text == "Transmogs")
+
+local transmogSearch = JustLevelGuides.Query("transmog", human, {})
+local foundGlaiveSearch, foundKatanaSearch = false, false
+for i = 1, #transmogSearch do
+    local id = transmogSearch[i].guide and transmogSearch[i].guide.id
+    if id == "quel-shalla" then
+        foundGlaiveSearch = true
+    end
+    if id == "spectral-magisters-commission" then
+        foundKatanaSearch = true
+    end
+end
+check("search transmog finds both transmog guides",
+    foundGlaiveSearch and foundKatanaSearch)
