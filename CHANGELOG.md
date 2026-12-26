@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.38] - 2026-12-26
+
+headline: Quest announcements when an objective completes
+
+### Added
+
+- Quest Complete announcements also send a line when one quest objective becomes complete. The default Objective format is `-objective- of -questlink- is complete`, and Options can edit it. The same toggle, Party Chat or Print Message channel, and blank-format rule apply. Turning a quest in still uses the quest complete format.
+
 ## [2.0.37] - 2026-12-26
 
 headline: Guide notes drop community and quest-page wording
