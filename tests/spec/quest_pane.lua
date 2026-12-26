@@ -874,9 +874,32 @@ do
         local body = main:sub(shareAt, nextAt - 1)
         return body:find("QuestUtil.ShareQuest", 1, true) ~= nil
             and body:find("C_Timer.After(2", 1, true) ~= nil
+            and body:find("DungeonSharePartyAlreadyHas", 1, true) ~= nil
             and body:find("SendChatMessage", 1, true) == nil
             and body:find("C_ChatInfo", 1, true) == nil
     end)())
+    check("the quest-log party count excludes the local player", (function()
+        local mainFile = io.open("JustLevel.lua", "r")
+        local main = mainFile:read("*a")
+        mainFile:close()
+        local countAt = main:find("function JustLevel.DungeonSharePartyOnQuestCount(questId)", 1, true)
+        local nextAt = main:find("function JustLevel.DungeonSharePartyAlreadyHas(questId)", countAt or 1, true)
+        if not countAt or not nextAt then
+            return false
+        end
+        local body = main:sub(countAt, nextAt - 1)
+        return body:find("QuestUtils_GetNumPartyMembersOnQuest", 1, true) ~= nil
+            and body:find('C_QuestLog.IsUnitOnQuest, "party" .. i, questId', 1, true) ~= nil
+            and body:find('"player"', 1, true) == nil
+    end)())
+    check("Share skips a quest when the quest-log count equals the other party members",
+        JustLevelFilter.DungeonSharePartyAlreadyHas(1, 1) == true
+        and JustLevelFilter.DungeonSharePartyAlreadyHas(4, 4) == true
+        and JustLevelFilter.DungeonSharePartyAlreadyHas(0, 1) == false
+        and JustLevelFilter.DungeonSharePartyAlreadyHas(1, 2) == false
+        and JustLevelFilter.DungeonSharePartyAlreadyHas(0, 0) == false
+        and JustLevelFilter.DungeonSharePartyAlreadyHas(nil, 1) == false
+        and JustLevelFilter.DungeonSharePartyAlreadyHas(1, nil) == false)
     check("completed and missing-prereq share results name the party member",
         JustLevelFilter.DungeonShareCannotTakeName("Bob has completed that quest.") == "Bob"
         and JustLevelFilter.DungeonShareCannotTakeName("Bob hasn't completed all of the prerequisite quests required for that quest.") == "Bob"
@@ -996,6 +1019,121 @@ do
             and #shared == 1
             and shared[1] == 153
     end)())
+
+    local previousSubgroup = GetNumSubgroupMembers
+    local previousParty = GetNumPartyMembers
+    local previousQuestUtils = QuestUtils_GetNumPartyMembersOnQuest
+    GetNumSubgroupMembers = function()
+        return 1
+    end
+    GetNumPartyMembers = function()
+        return 1
+    end
+    QuestUtils_GetNumPartyMembersOnQuest = function(questId)
+        if questId == 153 then
+            return 1
+        end
+        return 0
+    end
+    JustLevel._dungeonShare = nil
+    sent = {}
+    shared = {}
+    timers = {}
+    check("Share skips a dungeon quest the whole party already has",
+        JustLevel.ShareDungeonQuests("deadmines") == true
+        and #shared == 1
+        and shared[1] == 65
+        and #timers == 0
+        and #sent == 0)
+
+    QuestUtils_GetNumPartyMembersOnQuest = function()
+        return 1
+    end
+    JustLevel._dungeonShare = nil
+    sent = {}
+    shared = {}
+    timers = {}
+    check("Share stays quiet when every held dungeon quest is already on the whole party",
+        JustLevel.ShareDungeonQuests("deadmines") == false
+        and #shared == 0
+        and #sent == 0)
+
+    QuestUtils_GetNumPartyMembersOnQuest = function(questId)
+        if questId == 153 then
+            return 0
+        end
+        return 1
+    end
+    JustLevel._dungeonShare = nil
+    sent = {}
+    shared = {}
+    timers = {}
+    check("Share still offers a dungeon quest a party member is missing",
+        JustLevel.ShareDungeonQuests("deadmines") == true
+        and #shared == 1
+        and shared[1] == 153
+        and #sent == 0)
+
+    QuestUtils_GetNumPartyMembersOnQuest = nil
+    C_QuestLog.IsUnitOnQuest = function(unit, questId)
+        return unit == "party1" and questId == 153
+    end
+    JustLevel._dungeonShare = nil
+    sent = {}
+    shared = {}
+    timers = {}
+    check("without the quest-log helper, Share counts party units on the quest",
+        JustLevel.DungeonSharePartyOnQuestCount(153) == 1
+        and JustLevel.DungeonSharePartyOnQuestCount(65) == 0
+        and JustLevel.ShareDungeonQuests("deadmines") == true
+        and #shared == 1
+        and shared[1] == 65
+        and #sent == 0)
+
+    GetNumSubgroupMembers = function()
+        return 2
+    end
+    C_QuestLog.IsUnitOnQuest = function(unit, questId)
+        return questId == 153 and (unit == "party1" or unit == "party2")
+    end
+    JustLevel._dungeonShare = nil
+    sent = {}
+    shared = {}
+    timers = {}
+    check("two party members on the quest skip Share only when both are grouped",
+        JustLevel.DungeonSharePartyMemberCount() == 2
+        and JustLevel.ShareDungeonQuests("deadmines") == true
+        and #shared == 1
+        and shared[1] == 65)
+
+    GetNumSubgroupMembers = function()
+        return 1
+    end
+    QuestUtils_GetNumPartyMembersOnQuest = function()
+        return 0
+    end
+    JustLevel._dungeonShare = nil
+    sent = {}
+    shared = {}
+    timers = {}
+    JustLevel.ShareDungeonQuests("deadmines")
+    QuestUtils_GetNumPartyMembersOnQuest = function(questId)
+        if questId == 65 then
+            return 1
+        end
+        return 0
+    end
+    check("a later Share wait skips a quest the party picked up during the wait", (function()
+        timers[1].fn()
+        return #shared == 1
+            and shared[1] == 153
+            and #sent == 0
+    end)())
+
+    GetNumSubgroupMembers = previousSubgroup
+    GetNumPartyMembers = previousParty
+    QuestUtils_GetNumPartyMembersOnQuest = previousQuestUtils
+    C_QuestLog.IsUnitOnQuest = nil
 
     JustLevelDB = previousDb
     IsInRaid = previousRaid
