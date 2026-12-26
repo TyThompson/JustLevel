@@ -102,6 +102,8 @@ Holds toys, quest chains for bags of 14 slots or more, and the Eluvi'tor Dawn Wa
 
 - Spectral Magister's Commission is the Ghost Katana. The chain starts at the western Shen'dralar Pylon in Shen'dralas and ends when you choose that sword from Tempered Expectations.
 - `/jl ghost katana` opens it.
+- Quel'Shalla, the Perfect Darkness is the Barrow Deeps warglaive. Loot Sonya's Darkened Glaive from Sonya Darkhallow, show it to Maerion Thaelemaches and Lorekeeper Lydros, then empower it on Umbrinoth.
+- `/jl quel'shalla` opens it.
 
 ### Professions
 

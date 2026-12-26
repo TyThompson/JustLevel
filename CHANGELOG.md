@@ -9,6 +9,15 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.25] - 2026-12-26
+
+headline: Transmogs guide for Quel'Shalla, the Perfect Darkness
+
+### Added
+
+- Transmogs lists Quel'Shalla, the Perfect Darkness, the Barrow Deeps warglaive from Sonya's Darkened Glaive.
+- The guide loots the glaive from Sonya Darkhallow, walks Maerion Thaelemaches and Lorekeeper Lydros, then covers resurrecting Sonya, empowering the blade on Umbrinoth, and the turn-in.
+
 ## [2.0.24] - 2026-12-26
 
 headline: Transmogs guide for Spectral Magister's Commission
@@ -880,6 +889,7 @@ headline: Patch notes in Addon Gazette
 - Silithid Mound Egg Hunt rows no longer leave the Targets pane empty when Digging Claw is the only usable item.
 
 [unreleased]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
+[2.0.25]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
 [2.0.24]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
 [2.0.23]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
 [2.0.22]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
