@@ -1,7 +1,5 @@
 -- Spectral Magister's Commission. Ghost Katana transmog from Vindael's sword
--- chain in Shen'dralas. Quest ids, NPCs, items, and pins from QuestieDB Forever
--- (generated base, corrections, and traces) and Forever community data on
--- thott.bot, checked 2026-12-26. Map 2652 is Shen'dralas; 1443 is Desolace.
+-- chain in Shen'dralas. Map 2652 is Shen'dralas; 1443 is Desolace.
 
 local pin = JustLevelAttune.Pin
 local step = JustLevelAttune.Step

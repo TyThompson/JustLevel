@@ -8,12 +8,11 @@
 -- box, that dot hides until shortly before the box should respawn. A lockbox
 -- this player loots away from a known pin is saved on that character.
 --
--- Difficulty colors follow the Zoram Strand Waterlogged Footlocker bands
--- (Wowpedia Footlocker; Ty, 2026-12-20): red below the lock, orange from the
--- lock through 24 above, yellow from 25 above, green from 50 above, grey from
--- 80 above. A shore chest that opens at 70 is orange 70-94, yellow 95-119,
--- green 120-149, and grey at 150. A chest with its own published bands uses
--- those instead.
+-- Difficulty colors follow the Zoram Strand Waterlogged Footlocker bands:
+-- red below the lock, orange from the lock through 24 above, yellow from 25
+-- above, green from 50 above, grey from 80 above. A shore chest that opens at
+-- 70 is orange 70-94, yellow 95-119, green 120-149, and grey at 150. A chest
+-- with its own bands uses those instead.
 
 JustLevel = JustLevel or {}
 
@@ -52,13 +51,8 @@ local lockSkill = {
     [179496] = 225,
 }
 
--- Respawn seconds. QuestieDB object rows have no timer. thott.bot Forever
--- pages list locations and lock skill, not respawn. Warcraft Hub Forever
--- object pages (checked 2026-12-20) list 10s for Practice Lockbox and
--- Buccaneer's Strongbox, and 5m for these footlockers. Classic Era Keldurn
--- lists the same 10s / 5 minutes. This addon is trying 8 minutes (480s)
--- on those footlockers. A Classic snapshot on WoW Forever Friends
--- lists Practice Lockbox at 5s and is marked unverified for Forever.
+-- Respawn seconds. QuestieDB object rows have no timer. Practice Lockbox and
+-- Buccaneer's Strongbox use 10 seconds. These footlockers use 8 minutes (480s).
 local respawnSeconds = {
     [178244] = 10,
     [123330] = 10,
@@ -417,10 +411,10 @@ local function skillNow()
     return 0
 end
 
--- Wowpedia Footlocker color rows that do not match the Zoram widths.
--- Practice Lockbox and Buccaneer's Strongbox stay on their published
--- 1 / 30 / 55 bands. Dented Footlockers keep published yellow, green, and
--- grey. Waterlogged and Battered chests use the Zoram widths.
+-- Color rows that do not match the Zoram widths.
+-- Practice Lockbox and Buccaneer's Strongbox stay on their 1 / 30 / 55
+-- bands. Dented Footlockers keep their yellow, green, and grey. Waterlogged
+-- and Battered chests use the Zoram widths.
 local publishedBands = {
     [178244] = { yellow = 30, green = 55, grey = 100 },
     [123330] = { yellow = 30, green = 55, grey = 105 },

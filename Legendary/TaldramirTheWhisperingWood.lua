@@ -1,12 +1,10 @@
 -- Taldramir, the Whispering Wood. Legendary healer staff for Druid, Priest, and
--- Shaman. Quest ids, NPCs, items, and pins from Forever game files (thott.bot,
--- Wowhead Forever) and community walkthroughs, checked 2026-12-26. Map 2482 is
--- Mount Hyjal; 1450 is Moonglade; 1433 is Redridge; 1413 is the Barrens.
--- Horde Make a Deal is quest 95249 and ends at Jornah. Alliance uses the same
--- quest name at the Redridge camp; Wowhead labels 95249 Horde, and no separate
--- Alliance id was confirmed. Horde Prove Your Work ids are the Wowhead pages.
--- Alliance letter quest ids were not confirmed, so those rows use the letter
--- items and the camp vendors. Steps after the six vessels are still unconfirmed.
+-- Shaman. Map 2482 is Mount Hyjal; 1450 is Moonglade; 1433 is Redridge; 1413 is
+-- the Barrens. Horde Make a Deal is quest 95249 and ends at Jornah. Alliance
+-- uses the same quest name at the Redridge camp; no separate Alliance id was
+-- confirmed. Alliance letter quest ids were not confirmed, so those rows use
+-- the letter items and the camp vendors. Steps after the six vessels are still
+-- unconfirmed.
 
 local pin = JustLevelAttune.Pin
 local step = JustLevelAttune.Step
@@ -62,7 +60,6 @@ publish({
     itemFinishes = true,
     classes = { "DRUID", "PRIEST", "SHAMAN" },
     level = 60,
-    source = "https://www.wowhead.com/forever/guide/raids/taldramir-the-whispering-wood-legendary-walkthrough",
     quests = {
         -- No start or end pin. This row is the raid drop, not a quest.
         quest(-266151, "Twisted Bough of the World Tree", 60, nil, nil, {
@@ -260,7 +257,7 @@ publish({
                 "Collect 25 Undying Leaf from Hyjal Summit bosses and return them to Zavirax south of the Stormrage Barrow Dens. The leaves bind when picked up."),
         }, {
             after = { 95073 },
-            note = "Pick this up before the next raid if Zavirax offers it. Guides disagree on whether it opens after The Cloud of Darkness or after The Book Thief. Turn the leaves in to Zavirax.",
+            note = "Pick this up before the next raid if Zavirax offers it. It may open after The Cloud of Darkness or after The Book Thief. Turn the leaves in to Zavirax.",
         }),
         quest(95057, "Necessary Preparations", 60, ELAREN, ELAREN, {
             step("talk", M, 0.668, 0.596, "Elaren Stargrove",

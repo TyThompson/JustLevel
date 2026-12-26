@@ -325,7 +325,7 @@ local function playerClassFile()
 end
 
 -- Forever C_Spell.GetSpellInfo and GetSpellIDForSpellIdentifier accept a name.
--- The fallback ids are the Forever spell records thott.bot still serves for
+-- The fallback ids are the Forever spell records for
 -- spell:5118, spell:783, spell:2645, spell:768, spell:33388, and spell:33391.
 local function spellIdNamed(name, fallbackId)
     if type(name) == "string" and C_Spell then
@@ -1247,13 +1247,11 @@ function JustLevelTravel.Seconds(from, to, ctx)
     return JustLevelTravel.Prepare(ctx)(from, to)
 end
 
--- Forever transports named in the 1.60.1 game files (thott.bot topic:travel,
--- build 1.60.1.71542). Scoring still prefers EasyFind edges when that addon
--- is loaded. Guide ride steps use these when EasyFind has no boat table, so
--- a continent hop still names the dock.
--- Boarding pins are the Forever docks (Wowhead Forever travel guide,
--- 2026-11-30, patch 1.60.1). World yards are those map pins on the zone
--- rectangles. Guides read this table through SuggestRides.
+-- Forever transports named in the 1.60.1 game files. Scoring still prefers
+-- EasyFind edges when that addon is loaded. Guide ride steps use these when
+-- EasyFind has no boat table, so a continent hop still names the dock.
+-- Boarding pins are the Forever docks. World yards are those map pins on the
+-- zone rectangles. Guides read this table through SuggestRides.
 local function dock(map, x, y, wx, wy, continent, name)
     return { m = map, map = map, x = x, y = y, wx = wx, wy = wy, ci = continent, name = name }
 end

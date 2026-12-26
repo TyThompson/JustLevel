@@ -20,7 +20,7 @@ JustLevelGuides.Knapsack = JustLevelGuides.Chain("knapsack", 626, {
 JustLevelGuides.DefineExtra({
     id = "knapsack",
     name = "Explorer's Knapsack",
-    -- Req 35 (thott/Questie). Quest levels 43→51; STV / Swamp / Dustwallow / Hinterlands.
+    -- Req 35. Quest levels 43→51; STV / Swamp / Dustwallow / Hinterlands.
     blurb = "Level 35–43 · 14-slot bag · Cortello's Riddle",
     icon = "Interface\\Icons\\INV_Misc_Bag_19",
     item = 11324,

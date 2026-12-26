@@ -1,6 +1,4 @@
 -- Eluvi'tor the Dawn Waker. Secret one-hand sword for classes that can wield swords.
--- Steps and IDs from https://warcraft-secrets.com/guides/eluvitor-the-dawn-waker
--- (cross-checked with thott.bot Forever files and Wowhead Forever).
 
 local pin = JustLevelAttune.Pin
 local step = JustLevelAttune.Step
@@ -50,14 +48,13 @@ publish({
     itemFinishes = true,
     classes = { "WARRIOR", "PALADIN", "ROGUE", "HUNTER" },
     level = 55,
-    source = "https://warcraft-secrets.com/guides/eluvitor-the-dawn-waker",
     quests = {
         quest(92460, "Ancient Heirloom", 1, AILEE, RORIAN, {
             step("object", 2521, 0.417, 0.234, "Ancient Heirloom",
                 "Skyborne Coming of Age awards the ring. Without that pack, loot it from the top floor of the Thendal treehouse."),
         }, {
             doneItem = 264908,
-            note = "Source: warcraft-secrets.com Eluvi'tor guide. Equip the ring for later steps.",
+            note = "Equip the ring for later steps.",
         }),
         quest(93161, "The Ancient Hilt", 1, HILT, EALAANE, {
             step("object", 2521, 0.582, 0.240, "Ancient Hilt",
@@ -162,7 +159,7 @@ publish({
                 "Use the Arcanum of Binding on the Ancient Hilt, place it before Altairus, let his breath hit it, then channel Eluvi'ana and Quel'Serrar (a friend can bring Quel'Serrar) and loot Eluvi'tor."),
         }, {
             doneItem = 284042,
-            note = "Group step. Only players who finished the prior steps can loot. Rewards Eluvi'tor and the Shen'dorei Wisp. Source: warcraft-secrets.com/guides/eluvitor-the-dawn-waker",
+            note = "Group step. Only players who finished the prior steps can loot. Rewards Eluvi'tor and the Shen'dorei Wisp.",
         }),
     },
 })

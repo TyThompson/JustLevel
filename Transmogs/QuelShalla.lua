@@ -1,8 +1,5 @@
 -- Quel'Shalla, the Perfect Darkness. Secret warglaive transmog from Sonya's
--- Darkened Glaive. Item, spell, and NPC ids from Forever game files on
--- thott.bot, checked 2026-12-26. Quest ids and Maerion's pin from Wowhead
--- Forever and Warcraft Hub. Walkthrough from Wowhead, Zockify, and WoWSoD Pro.
--- Map 2482 is Mount Hyjal; 1444 is Feralas; 1452 is Winterspring.
+-- Darkened Glaive. Map 2482 is Mount Hyjal; 1444 is Feralas; 1452 is Winterspring.
 
 local pin = JustLevelAttune.Pin
 local step = JustLevelAttune.Step
