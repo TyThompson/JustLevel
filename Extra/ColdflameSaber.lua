@@ -37,7 +37,7 @@ publish({
                 "Enter Shadowfang Keep in Silverpine Forest and kill Baron Silverlaine in the dining hall for Blade of Silverlaine. The blade requires level 21 and binds when picked up.", 3887),
         }, {
             doneItem = 273637,
-            note = "Community drop from Baron Silverlaine. Keep the blade for Imbue Blade.",
+            note = "Drops from Baron Silverlaine. Keep the blade for Imbue Blade.",
         }),
         quest(-276631, "Coldflame Saber", 21, nil, nil, {
             step("use", 1421, 0.448, 0.678, "Blade of Silverlaine",
