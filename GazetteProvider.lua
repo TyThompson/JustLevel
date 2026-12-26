@@ -34,11 +34,19 @@ local releases = {
                 ["text"] = "That guide loots the glaive from Sonya Darkhallow, walks Maerion Thaelemaches and Lorekeeper Lydros, then covers resurrecting Sonya and empowering the blade on Umbrinoth.",
                 ["type"] = "added",
             },
+            {
+                ["text"] = "A Legendary folder lists Taldramir, the Whispering Wood, the healer staff for Druid, Priest, and Shaman.",
+                ["type"] = "added",
+            },
+            {
+                ["text"] = "The guide starts with Twisted Bough of the World Tree from Nythus the Dreambound, then walks Saturated Power, the Stormrage Barrow Dens, Make a Deal, the Prove Your Work letters, Undying Leaves, and the six ritual vessels.",
+                ["type"] = "added",
+            },
         },
         ["date"] = "2026-12-26",
-        ["headline"] = "Transmogs guides for Spectral Magister's Commission and Quel'Shalla",
-        ["id"] = 2000025,
-        ["version"] = "2.0.25",
+        ["headline"] = "Legendary guide for Taldramir, the Whispering Wood",
+        ["id"] = 2000026,
+        ["version"] = "2.0.26",
     },
     {
         ["changes"] = {

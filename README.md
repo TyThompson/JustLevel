@@ -105,6 +105,11 @@ Holds toys, quest chains for bags of 14 slots or more, and the Eluvi'tor Dawn Wa
 - Quel'Shalla, the Perfect Darkness is the Barrow Deeps warglaive. Loot Sonya's Darkened Glaive from Sonya Darkhallow, show it to Maerion Thaelemaches and Lorekeeper Lydros, then empower it on Umbrinoth.
 - `/jl quel'shalla` opens it.
 
+### Legendary
+
+- Taldramir, the Whispering Wood is the legendary healer staff for Druid, Priest, and Shaman. The chain starts with Twisted Bough of the World Tree from Nythus the Dreambound in Hyjal Summit.
+- `/jl whispering wood` opens it.
+
 ### Professions
 
 - Lists each profession this character has, by name, with the current skill under it.
@@ -121,7 +126,7 @@ Holds toys, quest chains for bags of 14 slots or more, and the Eluvi'tor Dawn Wa
 ### Completed
 
 - Lists a chain once its quests are turned in, and a profession once its skill cap is 300.
-- That guide leaves Extra, its class, Keys, Attunements, Reputations, Transmogs, or Professions.
+- That guide leaves Extra, its class, Keys, Attunements, Reputations, Transmogs, Legendary, or Professions.
 - Every guide card names its section on the right, so a finished guide still shows where it came from.
 
 ## Options and filters

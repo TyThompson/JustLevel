@@ -31,6 +31,7 @@ loadTocFolder("Class")
 loadTocFolder("Keys")
 loadTocFolder("Reputations")
 loadTocFolder("Transmogs")
+loadTocFolder("Legendary")
 JustLevelProfessions.Audit()
 
 local fails = 0

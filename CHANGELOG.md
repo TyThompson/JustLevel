@@ -9,6 +9,15 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.26] - 2026-12-26
+
+headline: Legendary guide for Taldramir, the Whispering Wood
+
+### Added
+
+- A Legendary folder lists Taldramir, the Whispering Wood, the healer staff for Druid, Priest, and Shaman.
+- The guide starts with Twisted Bough of the World Tree from Nythus the Dreambound, then walks Saturated Power, the Stormrage Barrow Dens, Make a Deal, Delivering the News, the Prove Your Work letters, Undying Leaves, and the six ritual vessels. Steps after those vessels stay marked unconfirmed.
+
 ## [2.0.25] - 2026-12-26
 
 headline: Transmogs guide for Quel'Shalla, the Perfect Darkness
@@ -889,6 +898,7 @@ headline: Patch notes in Addon Gazette
 - Silithid Mound Egg Hunt rows no longer leave the Targets pane empty when Digging Claw is the only usable item.
 
 [unreleased]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
+[2.0.26]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
 [2.0.25]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
 [2.0.24]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
 [2.0.23]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
