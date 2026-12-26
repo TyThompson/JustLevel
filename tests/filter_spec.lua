@@ -15,6 +15,7 @@ local specs = {
     "attune",
     "keys",
     "reps",
+    "transmogs",
     "objectives",
     "sections",
     "routing",

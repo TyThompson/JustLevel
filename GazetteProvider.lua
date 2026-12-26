@@ -18,11 +18,19 @@ local releases = {
                 ["text"] = "Clicking a fish location points the waypoint at that fish. The waypoint names the fish and the place, not the whole list.",
                 ["type"] = "added",
             },
+            {
+                ["text"] = "A Transmogs folder lists Spectral Magister's Commission, the Ghost Katana from Vindael's sword chain in Shen'dralas.",
+                ["type"] = "added",
+            },
+            {
+                ["text"] = "The guide starts at the western Shen'dralar Pylon and walks the pylon chain through Meeting the Magister, then Vindael's sword, ore, and Tempered Expectations.",
+                ["type"] = "added",
+            },
         },
-        ["date"] = "2026-12-25",
-        ["headline"] = "Fishing guide lists the Nat Pagle quest",
-        ["id"] = 2000023,
-        ["version"] = "2.0.23",
+        ["date"] = "2026-12-26",
+        ["headline"] = "Transmogs guide for Spectral Magister's Commission",
+        ["id"] = 2000024,
+        ["version"] = "2.0.24",
     },
     {
         ["changes"] = {

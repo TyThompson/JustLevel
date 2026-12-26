@@ -2,7 +2,8 @@
 -- Places are uiMapID and 0-1 coordinates, the same shape the pathing addons expect.
 -- Extra guides live in Extra/. Profession guides live in Professions/.
 -- Attune guides live in Attunements/. Instance key guides live in Keys/.
--- Reputation guides live in Reputations/. Class extras live in Class/.
+-- Reputation guides live in Reputations/. Transmog guides live in Transmogs/.
+-- Class extras live in Class/.
 -- Extra holds toys, bag chains of 14 slots or more, and ClassChain extras
 -- such as Eluvi'tor. Lockpicking sits with the Rogue class guides.
 -- Extra, Keys, and Onyxia each carry the reward item's icon and item id. The list
@@ -908,6 +909,9 @@ local function groupRank(name)
     end
     if name == "Reputations" then
         return 96
+    end
+    if name == "Transmogs" then
+        return 97
     end
     if name == "Completed" then
         return 1000
