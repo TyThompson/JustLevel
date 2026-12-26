@@ -13,7 +13,6 @@ local H = 2482
 local F = 1444
 local W = 1452
 
-local HYJAL_DOOR = pin(H, 0.701, 0.620, "Barrow Deeps")
 local MAERION = pin(H, 0.633, 0.259, "Maerion Thaelemaches", 267097)
 local LYDROS = pin(F, 0.592, 0.451, "Lorekeeper Lydros", 14368)
 
@@ -33,7 +32,9 @@ publish({
     itemFinishes = true,
     level = 60,
     quests = {
-        quest(-269027, "Sonya's Darkened Glaive", 60, HYJAL_DOOR, HYJAL_DOOR, {
+        -- No start or end pin. ClassChain turns a pinned synthetic row into
+        -- "Accept it from" and "Turn it in to", and neither step is a quest.
+        quest(-269027, "Sonya's Darkened Glaive", 60, nil, nil, {
             step("kill", H, 0.701, 0.620, "Sonya Darkhallow",
                 "Enter Barrow Deeps from Mount Hyjal at 70.1, 62.0, or from Winterspring south of Lake Kel'Theril. One raider with the Brooch of the Wardens from The Watchers opens the locked door to Vord'anaar Prison. Defeat Sonya Darkhallow.", 259912),
             step("object", H, 0.701, 0.620, "Cache of the Warden",
@@ -44,7 +45,7 @@ publish({
             closedBy = { 97269, 96769, 97272, 97273 },
             note = "Sonya's Darkened Glaive is item 269027. Keep it. The later steps need it equipped.",
         }),
-        quest(-267097, "Maerion Thaelemaches", 60, MAERION, MAERION, {
+        quest(-267097, "Maerion Thaelemaches", 60, nil, nil, {
             step("talk", H, 0.633, 0.259, "Maerion Thaelemaches",
                 "Equip Sonya's Darkened Glaive and speak with Maerion Thaelemaches at Dae'gun in Mount Hyjal, 63.3, 25.9. He sends you to a scholar who knows kaldorei artifacts.", 267097),
         }, {

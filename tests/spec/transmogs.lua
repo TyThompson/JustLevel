@@ -182,7 +182,33 @@ local quelChain = JustLevelGuides.ClassChain("quel-shalla", human, {}, {}, {})
 
 check("quel'shalla starts at the barrow deeps door",
     quelChain[1] and quelChain[1].questId == -269027
+    and quelChain[1].kind ~= "pickup" and quelChain[1].kind ~= "turnin"
     and quelChain[1].map == 2482 and math.abs(quelChain[1].x - 0.701) < 0.001)
+
+local function syntheticQuestLines(list, id)
+    for i = 1, #list do
+        local step = list[i]
+        local detail = tostring(step.detail or "")
+        if step.questId == id and (detail:find("Accept it from", 1, true) or detail:find("Turn it in to", 1, true)) then
+            return true
+        end
+    end
+    return false
+end
+
+check("the glaive loot steps do not ask the player to accept or turn in a quest",
+    not syntheticQuestLines(quelChain, -269027)
+    and not syntheticQuestLines(quelChain, -267097))
+
+local lydrosPickup
+for i = 1, #quelChain do
+    if quelChain[i].questId == 97269 and quelChain[i].kind == "pickup" then
+        lydrosPickup = quelChain[i]
+        break
+    end
+end
+check("the darkened glaive quest still starts with an accept",
+    lydrosPickup and lydrosPickup.detail == "Accept it from Lorekeeper Lydros")
 
 check("the darkened glaive chain is on the guide",
     hasQuest(quelChain, -269027) and hasQuest(quelChain, -267097)
