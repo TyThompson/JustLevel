@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.39] - 2026-12-26
+
+headline: Objective complete announcements end with JustLevel
+
+### Changed
+
+- The default Objective format is `-objective- of -questlink- is complete (JustLevel)`. A saved copy of the previous default updates to that line unless the format was edited.
+
 ## [2.0.38] - 2026-12-26
 
 headline: Quest announcements when an objective completes

@@ -16,7 +16,7 @@ local DEFAULTS = {
     -- Party chat line after a quest turn-in. Off until Options turns it on.
     announceQuestComplete = false,
     announceQuestCompleteFormat = "completed -questlink- (JustLevel)",
-    announceQuestObjectiveFormat = "-objective- of -questlink- is complete",
+    announceQuestObjectiveFormat = "-objective- of -questlink- is complete (JustLevel)",
     announceQuestCompleteChannel = "party",
     pathing = "builtin",
     routeStrategy = "travel",
@@ -150,14 +150,19 @@ local function copyDefaults()
     JustLevelDB.announceQuestCompleteChannel = JustLevelFilter.QuestCompleteAnnounceChannel(
         JustLevelDB.announceQuestCompleteChannel
     )
-    local objectiveSeeded = JustLevelDB.announceQuestObjectiveFormatSeed == 1
+    local objectiveSeeded = JustLevelDB.announceQuestObjectiveFormatSeed == 2
+    if not objectiveSeeded
+        and not JustLevelDB.announceQuestObjectiveFormatEdited
+        and JustLevelDB.announceQuestObjectiveFormat == JustLevelFilter.QUEST_OBJECTIVE_ANNOUNCE_FORMAT_PREVIOUS then
+        JustLevelDB.announceQuestObjectiveFormat = JustLevelFilter.QUEST_OBJECTIVE_ANNOUNCE_FORMAT
+    end
     JustLevelDB.announceQuestObjectiveFormat = JustLevelFilter.QuestObjectiveAnnounceFormat(
         JustLevelDB.announceQuestObjectiveFormat,
         JustLevelDB.announceQuestObjectiveFormatEdited,
         objectiveSeeded
     )
     if not objectiveSeeded then
-        JustLevelDB.announceQuestObjectiveFormatSeed = 1
+        JustLevelDB.announceQuestObjectiveFormatSeed = 2
         if JustLevelDB.announceQuestObjectiveFormat == JustLevelFilter.QUEST_OBJECTIVE_ANNOUNCE_FORMAT then
             JustLevelDB.announceQuestObjectiveFormatEdited = nil
         end
