@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.31] - 2026-12-26
+
+headline: Dungeon Share uses the game quest share
+
+### Changed
+
+- The dungeon Share button shares each held dungeon quest with the party through the game's Share function. It no longer posts quest links to party chat.
+
 ## [2.0.30] - 2026-12-26
 
 headline: Dungeon guides share party quests
