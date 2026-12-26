@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.34] - 2026-12-26
+
+headline: The Drowned City recommends The Second Rebellion
+
+### Fixed
+
+- The Drowned City guide recommends The Second Rebellion, Bad Medicine, Kurzen's Mystery, Troll Witchery, and An Acquaintance in Southshore, then Take Two With Water and Magics of the Drowned City.
+
 ## [2.0.33] - 2026-12-26
 
 headline: Dungeon Share skips quests the party already has

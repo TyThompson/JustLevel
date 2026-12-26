@@ -1794,6 +1794,327 @@ function checkScarletChain()
 end
 checkScarletChain()
 
+function checkDrownedCityRebellion()
+    local previousLib = ns.LibQuestieDB
+    local previousQuestie = Questie
+    local previousLoader = QuestieLoader
+    local previousLog = C_QuestLog
+    local previousLevel = UnitLevel
+    local previousFaction = UnitFactionGroup
+    local previousRace = UnitRace
+    local rows = {
+        [203] = {
+            name = "The Second Rebellion",
+            level = 33,
+            requiredLevel = 30,
+            zone = 33,
+            races = 77,
+            startedBy = { { 733 } },
+            finishedBy = { { 733 } },
+        },
+        [204] = {
+            name = "Bad Medicine",
+            level = 34,
+            requiredLevel = 30,
+            zone = 33,
+            races = 77,
+            startedBy = { { 733 } },
+            finishedBy = { { 733 } },
+        },
+        [207] = {
+            name = "Kurzen's Mystery",
+            level = 38,
+            requiredLevel = 30,
+            zone = 33,
+            races = 77,
+            preQuestGroup = { 203, 204 },
+            startedBy = { { 739 } },
+            finishedBy = { { 739 } },
+        },
+        [205] = {
+            name = "Troll Witchery",
+            level = 40,
+            requiredLevel = 30,
+            zone = 33,
+            races = 77,
+            preQuestSingle = { 207 },
+            startedBy = { { 739 } },
+            finishedBy = { { 739 } },
+        },
+        [95786] = {
+            name = "An Acquaintance in Southshore",
+            level = 40,
+            requiredLevel = 30,
+            zone = 33,
+            races = 77,
+            preQuestSingle = { 205 },
+            startedBy = { { 739 } },
+            finishedBy = { { 2277 } },
+        },
+        [95787] = {
+            name = "Take Two With Water",
+            level = 40,
+            requiredLevel = 30,
+            zone = 16550,
+            races = 77,
+            preQuestSingle = { 95786 },
+            startedBy = { { 2277 } },
+            finishedBy = { { 2277 } },
+        },
+        [95788] = {
+            name = "Magics of the Drowned City",
+            level = 40,
+            requiredLevel = 30,
+            zone = 16550,
+            races = 77,
+            preQuestSingle = { 95786 },
+            startedBy = { { 2277 } },
+            finishedBy = { { 2277 } },
+        },
+        [95789] = {
+            name = "Shady Saltseers",
+            level = 40,
+            requiredLevel = 34,
+            zone = 16550,
+            startedBy = { { 773 } },
+            finishedBy = { { 773 } },
+        },
+        [97130] = {
+            name = "Ancient Gurubashi Secrets",
+            level = 40,
+            requiredLevel = 34,
+            zone = 16550,
+            races = 77,
+            startedBy = { { 31439 } },
+            finishedBy = { { 31439 } },
+        },
+        [95775] = {
+            name = "The Drowned City",
+            level = 40,
+            requiredLevel = 30,
+            zone = 16550,
+            races = 178,
+            preQuestSingle = { 95770 },
+            startedBy = { { 2519 } },
+            finishedBy = { { 2519 } },
+        },
+        [574] = {
+            name = "Special Forces",
+            level = 38,
+            requiredLevel = 30,
+            zone = 33,
+            races = 77,
+            preQuestGroup = { 203, 204 },
+            startedBy = { { 733 } },
+            finishedBy = { { 469 } },
+        },
+    }
+    local npcs = {
+        [733] = { 33, 0.380, 0.033 },
+        [739] = { 33, 0.378, 0.036 },
+        [469] = { 33, 0.380, 0.030 },
+        [773] = { 33, 0.269, 0.772 },
+        [2519] = { 33, 0.323, 0.277 },
+        [2277] = { 267, 0.506, 0.571 },
+        [31439] = { 36, 0.154, 0.741 },
+    }
+    local function field(id, key)
+        local row = rows[id]
+        return row and row[key]
+    end
+    ns.LibQuestieDB = {
+        Support = {
+            Get = function(name)
+                if name ~= "ZoneDB" then
+                    return nil
+                end
+                return {
+                    private = {
+                        areaIdToUiMapId = "return { [33] = 1434, [36] = 1416, [267] = 1424, [16550] = 1434 }",
+                        areaIdToUiMapIdOverride = "return {}",
+                        subZoneToParentZone = "return {}",
+                        subZoneToParentZoneOverride = "return {}",
+                    },
+                }
+            end,
+        },
+        Quest = {
+            GetAllIds = function()
+                return { 203, 204, 207, 205, 95786, 95787, 95788, 95789, 97130, 95775, 574 }
+            end,
+            name = function(id) return field(id, "name") end,
+            questLevel = function(id) return field(id, "level") end,
+            requiredLevel = function(id) return field(id, "requiredLevel") end,
+            zoneOrSort = function(id) return field(id, "zone") or 0 end,
+            requiredRaces = function(id) return field(id, "races") end,
+            preQuestSingle = function(id) return field(id, "preQuestSingle") end,
+            preQuestGroup = function(id) return field(id, "preQuestGroup") end,
+            startedBy = function(id) return field(id, "startedBy") end,
+            finishedBy = function(id) return field(id, "finishedBy") end,
+        },
+        Npc = {
+            name = function(id)
+                local names = {
+                    [733] = "Sergeant Yohwa",
+                    [739] = "Brother Nimetz",
+                    [469] = "Lieutenant Doren",
+                    [773] = "Krazek",
+                    [2519] = "Kin'weelay",
+                    [2277] = "Loremaster Dibbs",
+                    [31439] = "Archmage Timear",
+                }
+                return names[id] or "Someone"
+            end,
+            spawns = function(id)
+                local spot = npcs[id]
+                if not spot then
+                    return nil
+                end
+                return { [spot[1]] = { { spot[2] * 100, spot[3] * 100 } } }
+            end,
+        },
+    }
+    Questie = nil
+    QuestieLoader = {
+        ImportModule = function(_, name)
+            if name ~= "ZoneDB" then
+                return nil
+            end
+            return {
+                IsDungeonZone = function(areaId)
+                    return areaId == 16550
+                end,
+                GetUiMapIdByAreaId = function(_, id)
+                    local maps = { [33] = 1434, [36] = 1416, [267] = 1424, [16550] = 1434 }
+                    return maps[id]
+                end,
+            }
+        end,
+    }
+    JustLevelData.uiMapMemo = nil
+    JustLevelData.spawnPlaceMemo = nil
+    JustLevelData.spawnLocalMemo = nil
+    local done = {}
+    C_QuestLog = {
+        IsQuestFlaggedCompleted = function(id)
+            return done[id] and true or false
+        end,
+    }
+    local function build(level, faction, below, above)
+        UnitLevel = function()
+            return level
+        end
+        UnitFactionGroup = function()
+            return faction or "Alliance"
+        end
+        UnitRace = function()
+            if faction == "Horde" then
+                return "Orc", "Orc"
+            end
+            return "Human", "Human"
+        end
+        JustLevelGuides.ForgetQuestCache()
+        JustLevelData.Invalidate()
+        return JustLevelData.Build({
+            guide = "drowned-city",
+            levelsBelow = below or 4,
+            levelsAbove = above or 2,
+            playerLevel = level,
+        })
+    end
+    local start = build(36, "Alliance")
+    check("the drowned city recommends The Second Rebellion",
+        findStep(start, 203, "pickup") ~= nil)
+    check("the drowned city recommends Bad Medicine with The Second Rebellion",
+        findStep(start, 204, "pickup") ~= nil)
+    check("Kurzen's Mystery waits on The Second Rebellion and Bad Medicine",
+        findStep(start, 207) == nil)
+    check("later drowned city tablet quests wait on the rebellion chain",
+        findStep(start, 205) == nil and findStep(start, 95786) == nil
+        and findStep(start, 95787) == nil and findStep(start, 95788) == nil)
+    check("the drowned city still recommends Shady Saltseers",
+        findStep(start, 95789, "pickup") ~= nil)
+    check("the drowned city still recommends Ancient Gurubashi Secrets",
+        findStep(start, 97130, "pickup") ~= nil)
+    check("Special Forces stays off the drowned city guide",
+        findStep(start, 574) == nil)
+    local tight = build(40, "Alliance", 2, 1)
+    check("the drowned city still lists The Second Rebellion outside the leveling window",
+        findStep(tight, 203, "pickup") ~= nil)
+    local grabSettings = {
+        guide = "drowned-city",
+        levelsBelow = 2,
+        levelsAbove = 1,
+        playerLevel = 40,
+        instancePickups = {},
+        attunePickups = {},
+    }
+    check("auto-grab takes The Second Rebellion on the drowned city guide outside the leveling window",
+        JustLevelData.AllowAutoGrab({
+            questId = 203,
+            title = "The Second Rebellion",
+            questLevel = 33,
+        }, grabSettings) == true)
+    grabSettings.guide = "dynamic"
+    check("auto-grab still refuses The Second Rebellion on leveling outside the window",
+        not JustLevelData.AllowAutoGrab({
+            questId = 203,
+            title = "The Second Rebellion",
+            questLevel = 33,
+            dungeonPickup = true,
+        }, grabSettings))
+    done[203] = true
+    local afterOne = build(36, "Alliance")
+    check("Kurzen's Mystery still waits while Bad Medicine is unfinished",
+        findStep(afterOne, 207) == nil and findStep(afterOne, 203) == nil)
+    done[204] = true
+    local mystery = build(36, "Alliance")
+    check("the drowned city recommends Kurzen's Mystery after The Second Rebellion and Bad Medicine",
+        findStep(mystery, 207, "pickup") ~= nil)
+    check("Troll Witchery waits on Kurzen's Mystery",
+        findStep(mystery, 205) == nil)
+    done[207] = true
+    local witchery = build(36, "Alliance")
+    check("the drowned city recommends Troll Witchery after Kurzen's Mystery",
+        findStep(witchery, 205, "pickup") ~= nil)
+    done[205] = true
+    local southshore = build(36, "Alliance")
+    check("the drowned city recommends An Acquaintance in Southshore after Troll Witchery",
+        findStep(southshore, 95786, "pickup") ~= nil)
+    check("Take Two With Water and Magics of the Drowned City wait on Southshore",
+        findStep(southshore, 95787) == nil and findStep(southshore, 95788) == nil)
+    done[95786] = true
+    local later = build(36, "Alliance")
+    check("the drowned city recommends Take Two With Water after the rebellion chain",
+        findStep(later, 95787, "pickup") ~= nil)
+    check("the drowned city recommends Magics of the Drowned City after the rebellion chain",
+        findStep(later, 95788, "pickup") ~= nil)
+    check("the drowned city still recommends Shady Saltseers after the rebellion chain",
+        findStep(later, 95789, "pickup") ~= nil)
+    local horde = build(36, "Horde")
+    check("the drowned city keeps The Second Rebellion off the horde guide",
+        findStep(horde, 203) == nil and findStep(horde, 95787) == nil)
+    done[95770] = true
+    local hordeTablet = build(36, "Horde")
+    check("the drowned city still recommends the horde tablet quest",
+        findStep(hordeTablet, 95775, "pickup") ~= nil)
+    check("the horde drowned city guide still recommends Shady Saltseers",
+        findStep(hordeTablet, 95789, "pickup") ~= nil)
+    ns.LibQuestieDB = previousLib
+    Questie = previousQuestie
+    QuestieLoader = previousLoader
+    C_QuestLog = previousLog
+    UnitLevel = previousLevel
+    UnitFactionGroup = previousFaction
+    UnitRace = previousRace
+    JustLevelGuides.ForgetQuestCache()
+    JustLevelData.uiMapMemo = nil
+    JustLevelData.spawnPlaceMemo = nil
+    JustLevelData.spawnLocalMemo = nil
+    JustLevelData.Invalidate()
+end
+checkDrownedCityRebellion()
+
 function checkUldamanReagentChain()
     local previousLib = ns.LibQuestieDB
     local previousQuestie = Questie

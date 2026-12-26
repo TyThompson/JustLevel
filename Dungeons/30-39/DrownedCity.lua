@@ -1,4 +1,4 @@
--- Pick up this dungeon's quests, then go to the entrance.
+-- Outdoor steps, including the chain that leads in, are nearest first. Then go to the entrance.
 JustLevelGuides.DefineDungeon({
     id = "drowned-city",
     name = "The Drowned City",
@@ -6,6 +6,13 @@ JustLevelGuides.DefineDungeon({
     minLevel = 35,
     maxLevel = 40,
     areas = { 16550 },
+    outside = {
+        -- Alliance: The Second Rebellion and Bad Medicine, then Kurzen's
+        -- Mystery, Troll Witchery, and An Acquaintance in Southshore.
+        -- Take Two With Water and Magics of the Drowned City stay dungeon
+        -- pickups once that chain is done.
+        203, 204, 207, 205, 95786,
+    },
     entrances = {
         { map = 1434, x = 0.2124, y = 0.2781, where = "the Vile Reef" },
     },
