@@ -5145,6 +5145,64 @@ function JustLevel.DungeonSharePartyKeys()
     return keys
 end
 
+-- Other party members, matching the quest log's GetNumSubgroupMembers loop.
+function JustLevel.DungeonSharePartyMemberCount()
+    if type(GetNumSubgroupMembers) == "function" then
+        local ok, count = pcall(GetNumSubgroupMembers)
+        if ok and type(count) == "number" then
+            return count
+        end
+    end
+    if type(GetNumPartyMembers) == "function" then
+        local ok, count = pcall(GetNumPartyMembers)
+        if ok and type(count) == "number" then
+            return count
+        end
+    end
+    return nil
+end
+
+-- Same count the quest log prefixes as [N]: party1..partyN on this quest.
+-- The local player is not included.
+function JustLevel.DungeonSharePartyOnQuestCount(questId)
+    questId = tonumber(questId)
+    if not questId then
+        return nil
+    end
+    if type(QuestUtils_GetNumPartyMembersOnQuest) == "function" then
+        local ok, count = pcall(QuestUtils_GetNumPartyMembersOnQuest, questId)
+        if ok and type(count) == "number" then
+            return count
+        end
+    end
+    local members = JustLevel.DungeonSharePartyMemberCount()
+    if type(members) ~= "number" then
+        return nil
+    end
+    if members < 1 then
+        return 0
+    end
+    if not (C_QuestLog and type(C_QuestLog.IsUnitOnQuest) == "function") then
+        return nil
+    end
+    local count = 0
+    for i = 1, members do
+        local ok, onQuest = pcall(C_QuestLog.IsUnitOnQuest, "party" .. i, questId)
+        if ok and onQuest then
+            count = count + 1
+        end
+    end
+    return count
+end
+
+-- Skip sharing when the quest-log count equals the other party members.
+function JustLevel.DungeonSharePartyAlreadyHas(questId)
+    return JustLevelFilter.DungeonSharePartyAlreadyHas(
+        JustLevel.DungeonSharePartyOnQuestCount(questId),
+        JustLevel.DungeonSharePartyMemberCount()
+    )
+end
+
 -- QuestLogPushQuest shares with the whole party, so a recorded skip for
 -- anyone still grouped skips that quest on later Share clicks.
 function JustLevel.DungeonShareQuestBlocked(questId)
@@ -5200,6 +5258,8 @@ end
 -- Forever Share is QuestUtil.ShareQuest, which looks up the quest-log
 -- index and calls QuestLogPushQuest. That push is party-wide. Quests
 -- go out one at a time, with a 2 second wait before the next quest.
+-- A held quest is skipped when the quest-log party count already matches
+-- the other party members.
 function JustLevel.ShareDungeonQuests(guideId)
     local function shareHeldQuest(questId)
         if QuestUtil and type(QuestUtil.ShareQuest) == "function" then
@@ -5262,7 +5322,8 @@ function JustLevel.ShareDungeonQuests(guideId)
                 pushable = value and true or false
             end
         end
-        if pushable and not JustLevel.DungeonShareQuestBlocked(questId) then
+        if pushable and not JustLevel.DungeonShareQuestBlocked(questId)
+            and not JustLevel.DungeonSharePartyAlreadyHas(questId) then
             queue[#queue + 1] = questId
         end
     end
@@ -5286,6 +5347,14 @@ function JustLevel.ShareDungeonQuests(guideId)
             return
         end
         local questId = queue[index]
+        if JustLevel.DungeonSharePartyAlreadyHas(questId) then
+            if index >= #queue then
+                current.running = false
+                return
+            end
+            shareAt(index + 1)
+            return
+        end
         current.questId = questId
         shareHeldQuest(questId)
         if index >= #queue then

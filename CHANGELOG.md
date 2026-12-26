@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.33] - 2026-12-26
+
+headline: Dungeon Share skips quests the party already has
+
+### Changed
+
+- The dungeon Share button skips a held dungeon quest when the quest log shows every other party member already on it. Share stays party-only, shares one quest at a time with a 2 second wait, and still skips a quest for the rest of the session after a completed-quest or missing-prereq result.
+
 ## [2.0.32] - 2026-12-26
 
 headline: Dungeon Share waits between quests

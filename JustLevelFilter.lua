@@ -1040,6 +1040,18 @@ function JustLevelFilter.DungeonShareSkipQuest(partyKeys, skippedKeys)
     return false
 end
 
+-- Quest-log [N] is other party members on that quest, not the local player.
+-- GetNumSubgroupMembers is that same other-member count. When N equals it,
+-- every other member already has the quest, so Share can skip it.
+function JustLevelFilter.DungeonSharePartyAlreadyHas(onQuestCount, partyMembers)
+    onQuestCount = tonumber(onQuestCount)
+    partyMembers = tonumber(partyMembers)
+    if not onQuestCount or not partyMembers or partyMembers < 1 then
+        return false
+    end
+    return onQuestCount == partyMembers
+end
+
 -- Share follows the quest log. The log has to report the quest pushable, and
 -- a sharable flag from the database cannot turn Share on by itself. When the
 -- player is known to be out of a group, the log leaves Share disabled.
