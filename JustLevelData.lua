@@ -2325,8 +2325,13 @@ function JustLevelData.SyncProgress(steps, opts)
             -- Logged loot sync stays off so a stale 0/N cannot wipe the pane.
             -- Hidden required keys are not log lines; bag counts still decide
             -- whether the drop mobs stay on Targets.
+            -- Prep notices follow the bags even after the quest is accepted.
             for i = 1, #list do
                 local step = list[i].step
+                if step and step.bagTrack and JustLevelData.dungeonGuide.syncPrep(step) then
+                    reuse.syncChanged[list[i].index] = true
+                    syncAny = true
+                end
                 local itemId = step and tonumber(step.requiredSource)
                 if itemId and itemId > 0 and not step.objectiveDone then
                     local have = JustLevelFilter.ItemCount and JustLevelFilter.ItemCount(itemId, false) or 0
@@ -2370,7 +2375,12 @@ function JustLevelData.SyncProgress(steps, opts)
                 -- Binding a reagent line onto the talk step would finish it from
                 -- one bag stack (Giant Egg 12/12 while Clam Meat is still short).
                 local kind = step.kind
-                if step.requiredSource then
+                if step.bagTrack then
+                    if JustLevelData.dungeonGuide.syncPrep(step) then
+                        reuse.syncChanged[index] = true
+                        syncAny = true
+                    end
+                elseif step.requiredSource then
                     -- Key collects are not quest-log lines. Matching them to
                     -- Rescue Drull would finish the wrong card.
                     local itemId = tonumber(step.requiredSource)
@@ -2511,7 +2521,10 @@ function JustLevelData.SyncProgress(steps, opts)
                 for i = 1, #list do
                     local step = list[i].step
                     local shown = lines
-                    if step.dungeonGather then
+                    if step.bagTrack then
+                        -- Prep notices keep the bag counts, not the quest log.
+                        shown = step.questObjectives
+                    elseif step.dungeonGather then
                         -- The instance card stays on this material. The rest of
                         -- the log belongs to the class guide.
                         shown = nil
@@ -5093,7 +5106,17 @@ function JustLevelData.dungeonGuide.pickups(dungeon, settings, origin, playerLev
             if not (step and step.map) then
                 step = giverStep(questId, name, level, "pickup", origin, onStep)
                 if not (step and step.map and not step.insideDungeon) then
-                    return
+                    -- Tunk drops Krol'dok Moulding inside, and Questie has no pin.
+                    -- List that pickup at the door, after the outdoor steps.
+                    local door = JustLevelData.ItemStartEntrance(questId, origin)
+                    if not door then
+                        return
+                    end
+                    step = newStep(questId, name, level, "pickup", "Pick up " .. (name or "the quest"))
+                    step.map = door.map
+                    step.x = door.x
+                    step.y = door.y
+                    step.insideDungeon = true
                 end
             end
             step.dungeonPickup = true
@@ -5252,6 +5275,210 @@ function JustLevelData.dungeonGuide.logSteps(dungeon, settings, origin, playerLe
     return pendingInside, alreadyInside
 end
 
+-- Bag counts for a prep notice. Inventory only: the bank does not fill a
+-- quest turn-in. Each row is { id, need, name }.
+function JustLevelData.dungeonGuide.prepHave(row)
+    local items = row and row.items
+    local have = {}
+    local ready = true
+    if type(items) ~= "table" then
+        return have, false
+    end
+    for i = 1, #items do
+        local item = items[i]
+        local need = tonumber(item and item.need) or 1
+        local count = 0
+        if item and item.id and JustLevelFilter.ItemCount then
+            count = JustLevelFilter.ItemCount(item.id, false) or 0
+        end
+        if count > need then
+            count = need
+        end
+        have[i] = count
+        if count < need then
+            ready = false
+        end
+    end
+    return have, ready
+end
+
+function JustLevelData.dungeonGuide.prepLines(row, have)
+    local objectives = {}
+    local items = row and row.items or {}
+    for i = 1, #items do
+        local item = items[i]
+        local need = tonumber(item.need) or 1
+        local count = have and have[i] or 0
+        objectives[i] = {
+            text = item.name,
+            numFulfilled = count,
+            numRequired = need,
+            finished = count >= need,
+            itemId = item.id,
+        }
+    end
+    return JustLevelFilter.FormatObjectiveLines(objectives)
+end
+
+-- Refresh a prep notice from the bags. True when a count or the finished
+-- flag changed.
+function JustLevelData.dungeonGuide.syncPrep(step)
+    local track = step and step.bagTrack
+    if type(track) ~= "table" or type(track.items) ~= "table" then
+        return false
+    end
+    local have, ready = JustLevelData.dungeonGuide.prepHave(track)
+    local lines = JustLevelData.dungeonGuide.prepLines(track, have)
+    local changed = false
+    local before = step.questObjectives
+    if JustLevelFilter.ObjectiveLinesStamp and lines then
+        if not before or JustLevelFilter.ObjectiveLinesStamp(before) ~= JustLevelFilter.ObjectiveLinesStamp(lines) then
+            changed = true
+        end
+    elseif lines ~= before then
+        changed = true
+    end
+    step.questObjectives = lines
+    local first = track.items[1]
+    if first then
+        local need = tonumber(first.need) or 1
+        local count = have[1] or 0
+        local progress = { cur = count, max = need }
+        if not step.progress or step.progress.cur ~= progress.cur or step.progress.max ~= progress.max then
+            changed = true
+        end
+        step.progress = progress
+    end
+    if ready and not step.objectiveDone then
+        step.objectiveDone = true
+        changed = true
+    elseif not ready and step.objectiveDone then
+        step.objectiveDone = nil
+        changed = true
+    end
+    return changed
+end
+
+-- Key Ingredients materials are gathered outside, before the next trip in.
+-- The notice stays until the bags hold every listed item.
+function JustLevelData.dungeonGuide.prepNotice(dungeon, picks, picked, origin, playerLevel)
+    local prep = dungeon and dungeon.prep
+    if type(prep) ~= "table" or type(picks) ~= "table" then
+        return
+    end
+    local faction = UnitFactionGroup and UnitFactionGroup("player") or nil
+    local inLog = {}
+    eachLog(function(questId)
+        inLog[questId] = true
+    end)
+    for i = 1, #prep do
+        local row = prep[i]
+        local questId = row and row.quest
+        if type(questId) == "number" and not isCompleted(questId)
+            and (not row.faction or not faction or row.faction == faction) then
+            local afterDone = not row.after or isCompleted(row.after)
+            local offered = picked and picked[questId]
+            if afterDone or inLog[questId] or offered then
+                local have, ready = JustLevelData.dungeonGuide.prepHave(row)
+                -- Drop collect pins from Thick Leather and Iron Bar sources.
+                -- Those items are bag counts, not a camp inside the instance.
+                local kept = {}
+                local hasTurnin = false
+                for p = 1, #picks do
+                    local step = picks[p]
+                    local drop = step and step.questId == questId and step.kind ~= "pickup" and step.kind ~= "turnin"
+                    -- Inventory wins over a stale ready flag. Bags short of the
+                    -- recipe keep the turn-in off until the notice is done.
+                    if step and step.questId == questId and step.kind == "turnin" and not ready then
+                        drop = true
+                    end
+                    if not drop then
+                        kept[#kept + 1] = step
+                        if step and step.questId == questId and step.kind == "turnin" then
+                            hasTurnin = true
+                        end
+                    end
+                end
+                for p = 1, #picks do
+                    picks[p] = kept[p]
+                end
+                for p = #picks, #kept + 1, -1 do
+                    picks[p] = nil
+                end
+                if ready then
+                    if inLog[questId] and not hasTurnin then
+                        local name = questName(questId)
+                        local level = questLevelOf(questId)
+                        local step = giverStep(questId, name, level, "turnin", origin)
+                        if step then
+                            step.insideDungeon = false
+                            step.beforeDungeon = true
+                            step.inLog = true
+                            step.xp = questXp(questId, level, playerLevel)
+                            picks[#picks + 1] = step
+                        end
+                    end
+                else
+                    local name = questName(questId) or "Key Ingredients"
+                    local level = questLevelOf(questId)
+                    local bits = {}
+                    for n = 1, #(row.items or {}) do
+                        local item = row.items[n]
+                        bits[#bits + 1] = tostring(item.need) .. " " .. item.name
+                    end
+                    local step = newStep(questId, name, level, "item",
+                        "Gather " .. table.concat(bits, " and ") .. " before entering.")
+                    step.key = questId .. ":prep"
+                    step.bagTrack = row
+                    step.notice = true
+                    step.beforeDungeon = true
+                    step.insideDungeon = false
+                    step.map = row.map
+                    step.x = row.x
+                    step.y = row.y
+                    if row.npcId then
+                        step.targets = { { npcId = row.npcId, name = row.where or name } }
+                    end
+                    step.questObjectives = JustLevelData.dungeonGuide.prepLines(row, have)
+                    local first = row.items and row.items[1]
+                    if first then
+                        step.item = { id = first.id, name = first.name }
+                        step.progress = { cur = have[1] or 0, max = tonumber(first.need) or 1 }
+                    end
+                    step.xp = questXp(questId, level, playerLevel)
+                    if inLog[questId] then
+                        step.inLog = true
+                    end
+                    picks[#picks + 1] = step
+                    picked[questId] = true
+                end
+            end
+        end
+    end
+end
+
+-- Stamp of prep bag counts so a loot tick can refresh the notice.
+function JustLevelData.PrepStamp()
+    local parts = {}
+    local list = JustLevelGuides.DUNGEON_LIST or {}
+    for i = 1, #list do
+        local prep = list[i].prep
+        if type(prep) == "table" then
+            for p = 1, #prep do
+                local items = prep[p] and prep[p].items
+                if type(items) == "table" then
+                    for n = 1, #items do
+                        local id = items[n] and items[n].id
+                        local count = id and JustLevelFilter.ItemCount and JustLevelFilter.ItemCount(id, false) or 0
+                        parts[#parts + 1] = tostring(id) .. ":" .. tostring(count or 0)
+                    end
+                end
+            end
+        end
+    end
+    return table.concat(parts, ",")
+end
+
 -- The route to the door, plus the steps you skipped.
 function JustLevelData.dungeonGuide.routeSteps(dungeon, picks, origin, travel, settings, inside)
     picks = JustLevelFilter.MergeNearbyKills(picks, settings and settings.skip)
@@ -5386,6 +5613,7 @@ local function buildDungeonGuide(dungeon, settings, origin, travel, playerLevel,
         dungeon, settings, origin, playerLevel, onStep)
     local pendingInside, alreadyInside = JustLevelData.dungeonGuide.logSteps(
         dungeon, settings, origin, playerLevel, picks, picked, onStep)
+    JustLevelData.dungeonGuide.prepNotice(dungeon, picks, picked, origin, playerLevel)
     local inside = alreadyInside
     local steps = JustLevelData.dungeonGuide.routeSteps(dungeon, picks, origin, travel, settings, inside)
     local hasInsideWork, readyTurnin = JustLevelData.dungeonGuide.workLeft(picks, settings, pendingInside)

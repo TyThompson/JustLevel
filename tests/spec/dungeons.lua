@@ -276,10 +276,13 @@ check("krol'dok lists the chains that unlock the dungeon quests", (function()
     return krol.outside[94877] and krol.outside[94879] and krol.outside[94881] and krol.outside[94907]
         and krol.outside[94886] and krol.outside[94888] and krol.outside[94889] and krol.outside[94890]
         and krol.outside[94983] and krol.outside[94997] and krol.outside[94998]
-        and krol.outside[94980] and krol.outside[94981]
+        and not krol.outside[94980] and krol.outside[94981]
         and not krol.outside[94982] and not krol.outside[94984] and not krol.outside[96771]
         and krol.outside[93786] and krol.outside[94744] and krol.outside[94768]
-        and krol.outside[95278] and krol.outside[94973] and krol.outside[94974]
+        and krol.outside[95278] and not krol.outside[94973] and krol.outside[94974]
+        and krol.prep and krol.prep[1].quest == 94981 and krol.prep[1].items[1].id == 4304
+        and krol.prep[1].items[1].need == 4 and krol.prep[1].items[2].id == 3575
+        and krol.prep[1].items[2].need == 12
         and not krol.outside[94968] and not krol.outside[94975]
         and not krol.outside[94972]
         and not krol.outside[95432]

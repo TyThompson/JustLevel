@@ -46,11 +46,19 @@ local releases = {
                 ["text"] = "Extra lists Coldflame Saber and Wit's Edge, the Mage melee swords. Each guide walks Comprehend Scroll for the imbue scroll, the dungeon weapon, and Imbue Blade. Study does not award those rare scrolls.",
                 ["type"] = "added",
             },
+            {
+                ["text"] = "Outside Krol'dok Stronghold, the guide lists outdoor steps before the inside Krol'dok Moulding pickup.",
+                ["type"] = "changed",
+            },
+            {
+                ["text"] = "Key Ingredients notices 4 Thick Leather and 12 Iron Bars to gather before entering. The counts follow those items in your bags.",
+                ["type"] = "added",
+            },
         },
         ["date"] = "2026-12-26",
-        ["headline"] = "Mage melee swords Coldflame Saber and Wit's Edge",
-        ["id"] = 2000027,
-        ["version"] = "2.0.27",
+        ["headline"] = "Krol'dok Stronghold outdoor steps before Moulding",
+        ["id"] = 2000028,
+        ["version"] = "2.0.28",
     },
     {
         ["changes"] = {

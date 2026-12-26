@@ -2025,6 +2025,14 @@ function checkKroldokChain()
     local previousRace = UnitRace
     local previousEntries = GetNumQuestLogEntries
     local previousTitle = GetQuestLogTitle
+    local previousInside = IsInInstance
+    local previousInfo = GetInstanceInfo
+    IsInInstance = function()
+        return false
+    end
+    GetInstanceInfo = function()
+        return "Riverglades"
+    end
     local rows = {
         [94877] = {
             name = "Saving Sunnyglade",
@@ -2143,6 +2151,28 @@ function checkKroldokChain()
             preQuestSingle = { 94980 },
             startedBy = { { 259250 } },
             finishedBy = { { 259250 } },
+            objectives = { nil, { { 4304 }, { 3575 } } },
+        },
+        [94973] = {
+            name = "Krol'dok Moulding",
+            level = 41,
+            requiredLevel = 38,
+            zone = 16842,
+            races = 178,
+            startedBy = { nil, nil, { 267137 } },
+            finishedBy = { { 256657 } },
+            sourceItemId = 267137,
+        },
+        [94974] = {
+            name = "Key Ingredients",
+            level = 41,
+            requiredLevel = 38,
+            zone = 16842,
+            races = 178,
+            preQuestSingle = { 94973 },
+            startedBy = { { 256657 } },
+            finishedBy = { { 256657 } },
+            objectives = { nil, { { 4304 }, { 3575 } } },
         },
         [93786] = {
             name = "A Message in Blood",
@@ -2181,6 +2211,7 @@ function checkKroldokChain()
         [258570] = { 0.335, 0.379 },
         [259287] = { 0.662, 0.834 },
         [259250] = { 0.645, 0.820 },
+        [256657] = { 0.599, 0.460 },
     }
     local function field(id, key)
         local row = rows[id]
@@ -2207,6 +2238,7 @@ function checkKroldokChain()
                 return {
                     94877, 94879, 94886, 94888, 94889, 94890, 94982, 94983,
                     94997, 94998, 94980, 94981, 93786, 94768, 94968,
+                    94973, 94974,
                 }
             end,
             name = function(id) return field(id, "name") end,
@@ -2219,6 +2251,7 @@ function checkKroldokChain()
             startedBy = function(id) return field(id, "startedBy") end,
             finishedBy = function(id) return field(id, "finishedBy") end,
             sourceItemId = function(id) return field(id, "sourceItemId") end,
+            objectives = function(id) return field(id, "objectives") end,
         },
         Npc = {
             name = function(id)
@@ -2241,20 +2274,29 @@ function checkKroldokChain()
         },
         Item = {
             GetAllIds = function()
-                return { 267138 }
+                return { 267138, 267137, 4304, 3575 }
             end,
             name = function(id)
-                if id == 267138 then
+                if id == 267138 or id == 267137 then
                     return "Krol'dok Moulding"
+                end
+                if id == 4304 then
+                    return "Thick Leather"
+                end
+                if id == 3575 then
+                    return "Iron Bar"
                 end
             end,
             startQuest = function(id)
                 if id == 267138 then
                     return 94980
                 end
+                if id == 267137 then
+                    return 94973
+                end
             end,
             npcDrops = function(id)
-                if id == 267138 then
+                if id == 267138 or id == 267137 then
                     return { 259256 }
                 end
             end,
@@ -2370,7 +2412,23 @@ function checkKroldokChain()
         and moulding.map == 2548
         and math.abs((moulding.x or 0) - 0.3745) < 0.0001
         and math.abs((moulding.y or 0) - 0.373) < 0.0001
-        and not moulding.insideDungeon)
+        and moulding.insideDungeon)
+    check("outside the instance, krol'dok lists outdoor steps before moulding", (function()
+        local outdoorAt, enterAt, mouldAt
+        for i = 1, #unlocked do
+            local step = unlocked[i]
+            if not outdoorAt and step.questId and step.questId ~= 94980 and not step.insideDungeon and step.kind ~= "enter" then
+                outdoorAt = i
+            end
+            if step.kind == "enter" and not enterAt then
+                enterAt = i
+            end
+            if step.questId == 94980 and not mouldAt then
+                mouldAt = i
+            end
+        end
+        return outdoorAt and enterAt and mouldAt and outdoorAt < enterAt and enterAt < mouldAt
+    end)())
     check("navigate on unaccepted moulding walks to the dungeon entrance", (function()
         if not moulding or not JustLevelArrow or not JustLevelArrow.NavigateStop then
             return false
@@ -2411,16 +2469,76 @@ function checkKroldokChain()
         findStep(curiosBlocked, 94998) == nil)
     done[94877] = true
     done[94980] = true
+    local previousItems = C_Item
+    local bags = { [4304] = 0, [3575] = 0 }
+    C_Item = {
+        GetItemCount = function(id)
+            return bags[id] or 0
+        end,
+    }
     local keys = build(42, "Alliance")
     local ingredients = findStep(keys, 94981, "pickup")
     check("krol'dok offers Key Ingredients after Krol'dok Moulding",
         ingredients ~= nil and ingredients.map == 2548
         and math.abs((ingredients.x or 0) - 0.645) < 0.001)
+    local notice = findStep(keys, 94981, "item")
+    local noticeLines = notice and notice.questObjectives
+    check("krol'dok notices Key Ingredients needs Thick Leather and Iron Bars before entering",
+        notice ~= nil and notice.notice and notice.beforeDungeon
+        and notice.detail and notice.detail:find("Thick Leather", 1, true)
+        and notice.detail:find("Iron Bars", 1, true)
+        and notice.detail:find("before entering", 1, true)
+        and noticeLines and noticeLines[1] and noticeLines[1].detail
+        and noticeLines[1].detail:find("0/4", 1, true)
+        and noticeLines[2] and noticeLines[2].detail
+        and noticeLines[2].detail:find("0/12", 1, true))
+    check("outside the instance, Key Ingredients materials come before the door", (function()
+        local noticeAt, enterAt
+        for i = 1, #keys do
+            if keys[i].questId == 94981 and keys[i].notice and not noticeAt then
+                noticeAt = i
+            end
+            if keys[i].kind == "enter" and not enterAt then
+                enterAt = i
+            end
+        end
+        return noticeAt and (not enterAt or noticeAt < enterAt)
+    end)())
+    bags[4304] = 2
+    bags[3575] = 5
+    JustLevelData.SyncProgress(keys)
+    notice = findStep(keys, 94981, "item")
+    noticeLines = notice and notice.questObjectives
+    check("krol'dok tracks Thick Leather and Iron Bars from inventory",
+        noticeLines and noticeLines[1] and noticeLines[1].progress
+        and noticeLines[1].progress.cur == 2 and noticeLines[1].progress.max == 4
+        and noticeLines[2] and noticeLines[2].progress
+        and noticeLines[2].progress.cur == 5 and noticeLines[2].progress.max == 12)
+    bags[4304] = 4
+    bags[3575] = 12
+    local keysReady = build(42, "Alliance")
+    check("krol'dok drops the Key Ingredients notice once the bags hold the recipe",
+        findStep(keysReady, 94981, "item") == nil
+        and findStep(keysReady, 94981, "pickup") ~= nil)
     logged[94981] = true
+    bags[4304] = 1
+    bags[3575] = 0
     local keysLogged = build(42, "Alliance")
     check("krol'dok keeps Key Ingredients when it is already in the log",
         findStep(keysLogged, 94981) ~= nil)
+    check("logged Key Ingredients still tracks the missing materials from inventory",
+        findStep(keysLogged, 94981, "item") ~= nil
+        and findStep(keysLogged, 94981, "turnin") == nil)
+    bags[4304] = 4
+    bags[3575] = 12
+    local keysTurnin = build(42, "Alliance")
+    check("logged Key Ingredients turns in once inventory holds the recipe",
+        findStep(keysTurnin, 94981, "turnin") ~= nil
+        and findStep(keysTurnin, 94981, "item") == nil)
     logged[94981] = nil
+    bags[4304] = 0
+    bags[3575] = 0
+    C_Item = previousItems
     done[94877] = nil
     done[94879] = nil
     done[94886] = nil
@@ -2440,6 +2558,21 @@ function checkKroldokChain()
     check("krol'dok offers the horde Eye of Mugg once It Is Time, Brother is turned in",
         findStep(hordeOpen, 94968, "pickup") ~= nil)
     done[95278] = nil
+    done[94973] = true
+    local hordeBags = { [4304] = 0, [3575] = 0 }
+    local previousHordeItems = C_Item
+    C_Item = {
+        GetItemCount = function(id)
+            return hordeBags[id] or 0
+        end,
+    }
+    local hordeKeys = build(42, "Horde")
+    local hordeNotice = findStep(hordeKeys, 94974, "item")
+    check("krol'dok notices Horde Key Ingredients needs Thick Leather and Iron Bars",
+        hordeNotice ~= nil and hordeNotice.notice
+        and hordeNotice.detail and hordeNotice.detail:find("before entering", 1, true))
+    C_Item = previousHordeItems
+    done[94973] = nil
     local allianceAgain = build(42, "Alliance")
     local scraps = findStep(allianceAgain, 94879, "pickup")
     local grabSettings = {
@@ -2521,6 +2654,8 @@ function checkKroldokChain()
     UnitRace = previousRace
     GetNumQuestLogEntries = previousEntries
     GetQuestLogTitle = previousTitle
+    IsInInstance = previousInside
+    GetInstanceInfo = previousInfo
     JustLevelGuides.ForgetQuestCache()
     JustLevelData.uiMapMemo = nil
     JustLevelData.spawnPlaceMemo = nil

@@ -9,6 +9,15 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.28] - 2026-12-26
+
+headline: Krol'dok Stronghold outdoor steps before Moulding
+
+### Changed
+
+- Outside Krol'dok Stronghold, the guide lists outdoor steps before the inside Krol'dok Moulding pickup.
+- Key Ingredients notices 4 Thick Leather and 12 Iron Bars to gather before entering. The counts follow those items in the character's bags.
+
 ## [2.0.27] - 2026-12-26
 
 headline: Mage melee swords Coldflame Saber and Wit's Edge
@@ -908,6 +917,7 @@ headline: Patch notes in Addon Gazette
 - Silithid Mound Egg Hunt rows no longer leave the Targets pane empty when Digging Claw is the only usable item.
 
 [unreleased]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
+[2.0.28]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
 [2.0.27]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
 [2.0.26]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD
 [2.0.25]: https://github.com/TyThompson/JustLevel/compare/2-0-1-release...HEAD

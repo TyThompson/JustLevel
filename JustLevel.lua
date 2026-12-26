@@ -4788,6 +4788,29 @@ local function flushHeldStarters()
             end
         end
     end
+    -- Key Ingredients and similar prep notices follow bag counts. A finished
+    -- recipe needs a rebuild so the turn-in replaces the notice.
+    if JustLevelData and JustLevelData.PrepStamp then
+        local stamp = JustLevelData.PrepStamp()
+        if stamp ~= JustLevel.prepStamp then
+            JustLevel.prepStamp = stamp
+            local watching = false
+            local steps = JustLevel.steps
+            if type(steps) == "table" then
+                for i = 1, #steps do
+                    if steps[i] and steps[i].bagTrack then
+                        watching = true
+                        break
+                    end
+                end
+            end
+            if watching and JustLevel.Rebuild then
+                JustLevel.Rebuild()
+            elseif JustLevel.SyncQuestProgress then
+                JustLevel.SyncQuestProgress({ unloggedOnly = true })
+            end
+        end
+    end
     -- Targets pane Items rows use bag counts; refresh even when the card
     -- stamp did not change.
     if JustLevelUI and JustLevelUI.RefreshTargetItems then
