@@ -42,11 +42,15 @@ local releases = {
                 ["text"] = "The guide starts with Twisted Bough of the World Tree from Nythus the Dreambound, then walks Saturated Power, the Stormrage Barrow Dens, Make a Deal, the Prove Your Work letters, Undying Leaves, and the six ritual vessels.",
                 ["type"] = "added",
             },
+            {
+                ["text"] = "Extra lists Coldflame Saber and Wit's Edge, the Mage melee swords. Each guide walks Comprehend Scroll for the imbue scroll, the dungeon weapon, and Imbue Blade. Study does not award those rare scrolls.",
+                ["type"] = "added",
+            },
         },
         ["date"] = "2026-12-26",
-        ["headline"] = "Legendary guide for Taldramir, the Whispering Wood",
-        ["id"] = 2000026,
-        ["version"] = "2.0.26",
+        ["headline"] = "Mage melee swords Coldflame Saber and Wit's Edge",
+        ["id"] = 2000027,
+        ["version"] = "2.0.27",
     },
     {
         ["changes"] = {

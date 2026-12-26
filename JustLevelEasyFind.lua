@@ -371,6 +371,17 @@ local function guideRows(out, pause)
             if guide.profession then
                 keywords[#keywords + 1] = "profession"
             end
+            if type(guide.search) == "string" and guide.search ~= "" then
+                keywords[#keywords + 1] = string.lower(guide.search)
+            end
+            local aliases = guide.aliases
+            if type(aliases) == "table" then
+                for j = 1, #aliases do
+                    if type(aliases[j]) == "string" and aliases[j] ~= "" then
+                        keywords[#keywords + 1] = string.lower(aliases[j])
+                    end
+                end
+            end
             local tip = guide.blurb or ("Open the " .. guide.name .. " guide.")
             local id = guide.id
             push(out, {

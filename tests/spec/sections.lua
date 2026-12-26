@@ -180,6 +180,9 @@ check("quest attunes leave Attunements when done",
     and #sectionIds(human, everyQuest, "Attunements") == 0)
 check("eluvitor stays in Extra until the sword is held",
     hasId(sectionIds(human, everyQuest, "Extra"), "eluvitor"))
+check("a warrior does not see the Mage melee swords",
+    not hasId(sectionIds(human, everyQuest, "Extra"), "coldflame-saber")
+    and not hasId(sectionIds(human, everyQuest, "Extra"), "wits-edge"))
 do
     local saved = GetItemCount
     GetItemCount = function(id)
@@ -191,6 +194,9 @@ end
 check("finished class quests leave Warrior", #sectionIds(human, everyQuest, "Warrior") == 0)
 
 local mage = { class = "MAGE", race = "Human", faction = "Alliance" }
+check("a mage sees the melee swords in Extra",
+    hasId(sectionIds(mage, everyQuest, "Extra"), "coldflame-saber")
+    and hasId(sectionIds(mage, everyQuest, "Extra"), "wits-edge"))
 local function rowIndex(rows, text, id)
     for i = 1, #rows do
         local row = rows[i]

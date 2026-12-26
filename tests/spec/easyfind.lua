@@ -141,6 +141,27 @@ local moltenFilter = namedWith("Molten Core", "Attunement")
 check("Onyxia guide indexes Attunements", hasKeyword(onyxiaGuide, "attunements"))
 check("Molten Core filter indexes Attunements", hasKeyword(moltenFilter, "attunements"))
 
+local coldflameGuide = firstNamed("Coldflame Saber")
+local witsGuide = firstNamed("Wit's Edge")
+local function keywordBlob(row)
+    if not row or type(row.keywords) ~= "table" then
+        return ""
+    end
+    return table.concat(row.keywords, "\n")
+end
+check("Coldflame Saber indexes melee mage search terms",
+    coldflameGuide and hasKeyword(coldflameGuide, "coldflame")
+    and hasKeyword(coldflameGuide, "coldflame saber")
+    and hasKeyword(coldflameGuide, "scroll of the saber")
+    and keywordBlob(coldflameGuide):find("melee mage", 1, true)
+    and keywordBlob(coldflameGuide):find("comprehension", 1, true))
+check("Wit's Edge indexes melee mage search terms",
+    witsGuide and hasKeyword(witsGuide, "wits edge")
+    and hasKeyword(witsGuide, "wit's edge")
+    and hasKeyword(witsGuide, "scroll of wit")
+    and keywordBlob(witsGuide):find("melee mage", 1, true)
+    and keywordBlob(witsGuide):find("comprehension", 1, true))
+
 local jlOptions = firstNamed("/jl options")
 check("/jl options path says open filters", jlOptions and jlOptions.path:find("filters", 1, true) ~= nil)
 slashCalls = {}

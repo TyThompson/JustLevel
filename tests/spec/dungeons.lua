@@ -77,8 +77,10 @@ local extraIds = {
     RedBag = "redbag",
     HyjalPostalSatchel = "post",
     Eluvitor = "eluvitor",
+    ColdflameSaber = "coldflame-saber",
+    WitsEdge = "wits-edge",
 }
-local extraFilesOk = #extraFiles == 7
+local extraFilesOk = #extraFiles == 9
 for i = 1, #extraFiles do
     local base = extraFiles[i]:match("^([%w_]+)%.lua$")
     local id = extraIds[base]
