@@ -1888,6 +1888,62 @@ function checkDrownedCityRebellion()
             startedBy = { { 31439 } },
             finishedBy = { { 31439 } },
         },
+        [95791] = {
+            name = "The Saltseer Captain",
+            level = 40,
+            requiredLevel = 34,
+            zone = 16550,
+            startedBy = { { 773 } },
+            finishedBy = { { 773 } },
+        },
+        [96774] = {
+            name = "Ancient Gurubashi Idol",
+            level = 40,
+            requiredLevel = 30,
+            zone = 16550,
+            races = 178,
+            startedBy = { { 264074 } },
+            finishedBy = { { 264074 } },
+        },
+        [629] = {
+            name = "The Vile Reef",
+            level = 37,
+            requiredLevel = 30,
+            zone = 33,
+            races = 178,
+            startedBy = { { 2519 } },
+            finishedBy = { { 2519 } },
+        },
+        [95748] = {
+            name = "The Gurubashi Legends of Old",
+            level = 40,
+            requiredLevel = 30,
+            zone = 33,
+            races = 178,
+            preQuestSingle = { 629 },
+            startedBy = { { 2519 } },
+            finishedBy = { { 2519 } },
+        },
+        [95770] = {
+            name = "Locating the Lost City",
+            level = 40,
+            requiredLevel = 30,
+            zone = 33,
+            races = 178,
+            preQuestSingle = { 95748 },
+            startedBy = { { 2519 } },
+            finishedBy = { { 2519 } },
+        },
+        [95773] = {
+            name = "Enemies in the Water",
+            level = 37,
+            requiredLevel = 30,
+            zone = 33,
+            races = 178,
+            preQuestSingle = { 95748 },
+            startedBy = { { 2464 } },
+            finishedBy = { { 2464 } },
+        },
         [95775] = {
             name = "The Drowned City",
             level = 40,
@@ -1895,6 +1951,56 @@ function checkDrownedCityRebellion()
             zone = 16550,
             races = 178,
             preQuestSingle = { 95770 },
+            startedBy = { { 2519 } },
+            finishedBy = { { 2519 } },
+        },
+        [95776] = {
+            name = "The Only Good Brinescale...",
+            level = 38,
+            requiredLevel = 30,
+            zone = 16550,
+            races = 178,
+            preQuestGroup = { 95770, 95773 },
+            startedBy = { { 2464 } },
+            finishedBy = { { 2464 } },
+        },
+        [95798] = {
+            name = "The Web of Magic",
+            level = 40,
+            requiredLevel = 30,
+            zone = 36,
+            races = 77,
+            preQuestSingle = { 95788 },
+            startedBy = { { 2277 } },
+            finishedBy = { { 252019 } },
+        },
+        [95799] = {
+            name = "Findings for the Explorer's League",
+            level = 40,
+            requiredLevel = 30,
+            zone = 1537,
+            races = 77,
+            preQuestSingle = { 95787 },
+            startedBy = { { 2277 } },
+            finishedBy = { { 2916 } },
+        },
+        [96078] = {
+            name = "A Tale Spun Around the Fire",
+            level = 40,
+            requiredLevel = 30,
+            zone = 33,
+            races = 178,
+            preQuestSingle = { 95775 },
+            startedBy = { { 2519 } },
+            finishedBy = { { 3188 } },
+        },
+        [598] = {
+            name = "Split Bone Necklace",
+            level = 42,
+            requiredLevel = 30,
+            zone = 33,
+            races = 178,
+            preQuestGroup = { 596, 629 },
             startedBy = { { 2519 } },
             finishedBy = { { 2519 } },
         },
@@ -1915,8 +2021,13 @@ function checkDrownedCityRebellion()
         [469] = { 33, 0.380, 0.030 },
         [773] = { 33, 0.269, 0.772 },
         [2519] = { 33, 0.323, 0.277 },
+        [2464] = { 33, 0.322, 0.289 },
         [2277] = { 267, 0.506, 0.571 },
         [31439] = { 36, 0.154, 0.741 },
+        [264074] = { 215, 0.325, 0.207 },
+        [252019] = { 36, 0.120, 0.705 },
+        [2916] = { 1537, 0.775, 0.118 },
+        [3188] = { 14, 0.560, 0.747 },
     }
     local function field(id, key)
         local row = rows[id]
@@ -1930,7 +2041,7 @@ function checkDrownedCityRebellion()
                 end
                 return {
                     private = {
-                        areaIdToUiMapId = "return { [33] = 1434, [36] = 1416, [267] = 1424, [16550] = 1434 }",
+                        areaIdToUiMapId = "return { [33] = 1434, [36] = 1416, [267] = 1424, [16550] = 1434, [1537] = 1455, [14] = 1411, [215] = 1412 }",
                         areaIdToUiMapIdOverride = "return {}",
                         subZoneToParentZone = "return {}",
                         subZoneToParentZoneOverride = "return {}",
@@ -1940,7 +2051,11 @@ function checkDrownedCityRebellion()
         },
         Quest = {
             GetAllIds = function()
-                return { 203, 204, 207, 205, 95786, 95787, 95788, 95789, 97130, 95775, 574 }
+                return {
+                    203, 204, 207, 205, 95786, 95787, 95788, 95789, 97130, 95775, 574,
+                    629, 95748, 95770, 95773, 95776, 95798, 95799, 96078, 598,
+                    95791, 96774,
+                }
             end,
             name = function(id) return field(id, "name") end,
             questLevel = function(id) return field(id, "level") end,
@@ -1960,8 +2075,13 @@ function checkDrownedCityRebellion()
                     [469] = "Lieutenant Doren",
                     [773] = "Krazek",
                     [2519] = "Kin'weelay",
+                    [2464] = "Commander Aggro'gosh",
                     [2277] = "Loremaster Dibbs",
                     [31439] = "Archmage Timear",
+                    [264074] = "Mazu'kon",
+                    [252019] = "Abra Cadabra",
+                    [2916] = "Historian Karnik",
+                    [3188] = "Master Gadrin",
                 }
                 return names[id] or "Someone"
             end,
@@ -1985,7 +2105,7 @@ function checkDrownedCityRebellion()
                     return areaId == 16550
                 end,
                 GetUiMapIdByAreaId = function(_, id)
-                    local maps = { [33] = 1434, [36] = 1416, [267] = 1424, [16550] = 1434 }
+                    local maps = { [33] = 1434, [36] = 1416, [267] = 1424, [16550] = 1434, [1537] = 1455, [14] = 1411, [215] = 1412 }
                     return maps[id]
                 end,
             }
@@ -2036,6 +2156,10 @@ function checkDrownedCityRebellion()
         findStep(start, 95789, "pickup") ~= nil)
     check("the drowned city still recommends Ancient Gurubashi Secrets",
         findStep(start, 97130, "pickup") ~= nil)
+    check("the drowned city still recommends The Saltseer Captain",
+        findStep(start, 95791, "pickup") ~= nil)
+    check("Ancient Gurubashi Idol stays off the alliance drowned city guide",
+        findStep(start, 96774) == nil)
     check("Special Forces stays off the drowned city guide",
         findStep(start, 574) == nil)
     local tight = build(40, "Alliance", 2, 1)
@@ -2091,15 +2215,45 @@ function checkDrownedCityRebellion()
         findStep(later, 95788, "pickup") ~= nil)
     check("the drowned city still recommends Shady Saltseers after the rebellion chain",
         findStep(later, 95789, "pickup") ~= nil)
+    done[95787] = true
+    done[95788] = true
+    local allianceAfter = build(36, "Alliance")
+    check("outdoor drowned city follow-ups stay off the alliance dungeon guide",
+        findStep(allianceAfter, 95798) == nil and findStep(allianceAfter, 95799) == nil)
     local horde = build(36, "Horde")
     check("the drowned city keeps The Second Rebellion off the horde guide",
         findStep(horde, 203) == nil and findStep(horde, 95787) == nil)
+    check("the horde drowned city guide recommends The Vile Reef",
+        findStep(horde, 629, "pickup") ~= nil)
+    check("the horde tablet quest waits on Locating the Lost City",
+        findStep(horde, 95775) == nil and findStep(horde, 95776) == nil)
+    check("Split Bone Necklace stays off the drowned city guide",
+        findStep(horde, 598) == nil)
+    done[629] = true
+    local legends = build(36, "Horde")
+    check("the horde drowned city guide recommends The Gurubashi Legends of Old",
+        findStep(legends, 95748, "pickup") ~= nil)
+    done[95748] = true
+    local locating = build(36, "Horde")
+    check("the horde drowned city guide recommends Locating the Lost City and Enemies in the Water",
+        findStep(locating, 95770, "pickup") ~= nil and findStep(locating, 95773, "pickup") ~= nil)
     done[95770] = true
+    done[95773] = true
     local hordeTablet = build(36, "Horde")
     check("the drowned city still recommends the horde tablet quest",
         findStep(hordeTablet, 95775, "pickup") ~= nil)
+    check("the horde drowned city guide recommends The Only Good Brinescale after the lead-in",
+        findStep(hordeTablet, 95776, "pickup") ~= nil)
     check("the horde drowned city guide still recommends Shady Saltseers",
         findStep(hordeTablet, 95789, "pickup") ~= nil)
+    check("the horde drowned city guide recommends The Saltseer Captain",
+        findStep(hordeTablet, 95791, "pickup") ~= nil)
+    check("the horde drowned city guide recommends Ancient Gurubashi Idol",
+        findStep(hordeTablet, 96774, "pickup") ~= nil)
+    done[95775] = true
+    local hordeAfter = build(36, "Horde")
+    check("A Tale Spun Around the Fire stays off the horde dungeon guide",
+        findStep(hordeAfter, 96078) == nil)
     ns.LibQuestieDB = previousLib
     Questie = previousQuestie
     QuestieLoader = previousLoader
@@ -4781,3 +4935,345 @@ do
     JustLevelGuides.ForgetQuestCache()
     JustLevelData.Invalidate()
 end
+
+function checkJournalDungeonPickups()
+    local previousLib = ns.LibQuestieDB
+    local previousQuestie = Questie
+    local previousLoader = QuestieLoader
+    local previousLog = C_QuestLog
+    local previousLevel = UnitLevel
+    local previousFaction = UnitFactionGroup
+    local previousRace = UnitRace
+    local rows = {
+        [4145] = {
+            name = "Larion and Muigin",
+            level = 52,
+            requiredLevel = 47,
+            zone = 490,
+            races = 178,
+            startedBy = { { 9118 } },
+            finishedBy = { { 9118 } },
+        },
+        [4147] = {
+            name = "Marvon's Workshop",
+            level = 52,
+            requiredLevel = 47,
+            zone = 490,
+            races = 178,
+            preQuestSingle = { 4145 },
+            startedBy = { { 9118 } },
+            finishedBy = { { 8496 } },
+        },
+        [4146] = {
+            name = "Zapper Fuel",
+            level = 52,
+            requiredLevel = 47,
+            zone = 490,
+            races = 178,
+            preQuestSingle = { 4147 },
+            startedBy = { { 8496 } },
+            finishedBy = { { 9118 } },
+            objectives = { nil, nil, { { 11318, 5 } } },
+        },
+        [4141] = {
+            name = "Muigin and Larion",
+            level = 52,
+            requiredLevel = 47,
+            zone = 490,
+            races = 77,
+            startedBy = { { 9119 } },
+            finishedBy = { { 9119 } },
+        },
+        [4142] = {
+            name = "A Visit to Gregan",
+            level = 52,
+            requiredLevel = 47,
+            zone = 490,
+            races = 77,
+            preQuestSingle = { 4141 },
+            startedBy = { { 9119 } },
+            finishedBy = { { 7775 } },
+        },
+        [4143] = {
+            name = "Haze of Evil",
+            level = 52,
+            requiredLevel = 47,
+            zone = 490,
+            races = 77,
+            preQuestSingle = { 4142 },
+            startedBy = { { 7775 } },
+            finishedBy = { { 9119 } },
+            objectives = { nil, nil, { { 11318, 5 } } },
+        },
+        [5527] = {
+            name = "A Reliquary of Purity",
+            level = 60,
+            requiredLevel = 56,
+            zone = 493,
+            startedBy = { { 11801 } },
+            finishedBy = { { 11801 } },
+        },
+        [5526] = {
+            name = "Shards of the Felvine",
+            level = 60,
+            requiredLevel = 56,
+            zone = 493,
+            preQuestSingle = { 5527 },
+            startedBy = { { 11801 } },
+            finishedBy = { { 11801 } },
+            objectives = { nil, nil, { { 18540, 1 } } },
+        },
+        [2927] = {
+            name = "The Day After",
+            level = 27,
+            requiredLevel = 20,
+            zone = 721,
+            races = 77,
+            startedBy = { { 6569 } },
+            finishedBy = { { 1268 } },
+        },
+        [2926] = {
+            name = "Gnogaine",
+            level = 27,
+            requiredLevel = 20,
+            zone = 721,
+            races = 77,
+            startedBy = { { 1268 } },
+            finishedBy = { { 1268 } },
+        },
+        [2962] = {
+            name = "The Only Cure is More Green Glow",
+            level = 30,
+            requiredLevel = 20,
+            zone = 721,
+            races = 77,
+            preQuestSingle = { 2926 },
+            startedBy = { { 1268 } },
+            finishedBy = { { 1268 } },
+            objectives = { nil, nil, { { 9365, 1 } } },
+        },
+    }
+    local npcs = {
+        [9118] = { 490, 0.455, 0.087 },
+        [9119] = { 490, 0.429, 0.096 },
+        [8496] = { 17, 0.625, 0.387 },
+        [7775] = { 357, 0.451, 0.256 },
+        [11801] = { 493, 0.517, 0.451 },
+        [5226] = { 1477, 0.400, 0.400 },
+        [6569] = { 1537, 0.692, 0.505 },
+        [1268] = { 1, 0.459, 0.494 },
+        [6219] = { 721, 0.400, 0.500 },
+    }
+    local function field(id, key)
+        local row = rows[id]
+        return row and row[key]
+    end
+    ns.LibQuestieDB = {
+        Support = {
+            Get = function(name)
+                if name ~= "ZoneDB" then
+                    return nil
+                end
+                return {
+                    private = {
+                        areaIdToUiMapId = "return { [490] = 1449, [17] = 1413, [357] = 1444, [493] = 1450, [1477] = 1435, [2557] = 1444, [1537] = 1455, [1] = 1426, [721] = 1426 }",
+                        areaIdToUiMapIdOverride = "return {}",
+                        subZoneToParentZone = "return {}",
+                        subZoneToParentZoneOverride = "return {}",
+                    },
+                }
+            end,
+        },
+        Quest = {
+            GetAllIds = function()
+                return { 4145, 4147, 4146, 4141, 4142, 4143, 5527, 5526, 2927, 2926, 2962 }
+            end,
+            name = function(id) return field(id, "name") end,
+            questLevel = function(id) return field(id, "level") end,
+            requiredLevel = function(id) return field(id, "requiredLevel") end,
+            zoneOrSort = function(id) return field(id, "zone") or 0 end,
+            requiredRaces = function(id) return field(id, "races") end,
+            preQuestSingle = function(id) return field(id, "preQuestSingle") end,
+            startedBy = function(id) return field(id, "startedBy") end,
+            finishedBy = function(id) return field(id, "finishedBy") end,
+            objectives = function(id) return field(id, "objectives") end,
+        },
+        Npc = {
+            name = function(id)
+                local names = {
+                    [9118] = "Larion",
+                    [9119] = "Muigin",
+                    [8496] = "Liv Rizzlefix",
+                    [7775] = "Gregan Brewspewer",
+                    [11801] = "Rabine Saturna",
+                    [5226] = "Murk Worm",
+                    [6569] = "Gnoarn",
+                    [1268] = "Ozzie Togglevolt",
+                    [6219] = "Corrosive Lurker",
+                }
+                return names[id] or "Someone"
+            end,
+            spawns = function(id)
+                local spot = npcs[id]
+                if not spot then
+                    return nil
+                end
+                return { [spot[1]] = { { spot[2] * 100, spot[3] * 100 } } }
+            end,
+        },
+        Item = {
+            name = function(id)
+                if id == 11318 then
+                    return "Atal'ai Haze"
+                end
+                if id == 18501 then
+                    return "Felvine Shard"
+                end
+                if id == 18540 then
+                    return "Sealed Reliquary of Purity"
+                end
+                if id == 9365 then
+                    return "High Potency Radioactive Fallout"
+                end
+            end,
+            npcDrops = function(id)
+                if id == 11318 then
+                    return { 5226 }
+                end
+                if id == 9365 then
+                    return { 6219 }
+                end
+            end,
+            objectDrops = function(id)
+                if id == 18501 then
+                    return { 179559 }
+                end
+            end,
+        },
+        Object = {
+            spawns = function(id)
+                if id == 179559 then
+                    return { [2557] = { { 59.0, 40.0 } } }
+                end
+            end,
+            name = function(id)
+                if id == 179559 then
+                    return "Felvine Shard"
+                end
+            end,
+        },
+    }
+    Questie = nil
+    QuestieLoader = {
+        ImportModule = function(_, name)
+            if name ~= "ZoneDB" then
+                return nil
+            end
+            return {
+                IsDungeonZone = function(areaId)
+                    return areaId == 1477 or areaId == 2557 or areaId == 721
+                end,
+                GetUiMapIdByAreaId = function(_, id)
+                    local maps = {
+                        [490] = 1449, [17] = 1413, [357] = 1444, [493] = 1450,
+                        [1477] = 1435, [2557] = 1444, [1537] = 1455, [1] = 1426, [721] = 1426,
+                    }
+                    return maps[id]
+                end,
+            }
+        end,
+    }
+    JustLevelData.uiMapMemo = nil
+    JustLevelData.spawnPlaceMemo = nil
+    JustLevelData.spawnLocalMemo = nil
+    local done = {}
+    C_QuestLog = {
+        IsQuestFlaggedCompleted = function(id)
+            return done[id] and true or false
+        end,
+    }
+    local function build(guide, level, faction)
+        UnitLevel = function()
+            return level
+        end
+        UnitFactionGroup = function()
+            return faction
+        end
+        UnitRace = function()
+            if faction == "Horde" then
+                return "Orc", "Orc"
+            end
+            return "Human", "Human"
+        end
+        JustLevelGuides.ForgetQuestCache()
+        JustLevelData.Invalidate()
+        return JustLevelData.Build({
+            guide = guide,
+            levelsBelow = 4,
+            levelsAbove = 2,
+            playerLevel = level,
+        })
+    end
+    local hordeStart = build("sunken-temple", 52, "Horde")
+    check("the sunken temple recommends Larion and Muigin",
+        findStep(hordeStart, 4145, "pickup") ~= nil)
+    check("Zapper Fuel waits on the Horde haze chain",
+        findStep(hordeStart, 4146) == nil)
+    done[4145] = true
+    local workshop = build("sunken-temple", 52, "Horde")
+    check("the sunken temple recommends Marvon's Workshop after Larion and Muigin",
+        findStep(workshop, 4147, "pickup") ~= nil)
+    done[4147] = true
+    local zapper = build("sunken-temple", 52, "Horde")
+    check("the sunken temple recommends Zapper Fuel after the Horde haze chain",
+        findStep(zapper, 4146, "pickup") ~= nil)
+    local allianceStart = build("sunken-temple", 52, "Alliance")
+    check("the sunken temple recommends Muigin and Larion",
+        findStep(allianceStart, 4141, "pickup") ~= nil)
+    check("Haze of Evil waits on the Alliance haze chain",
+        findStep(allianceStart, 4143) == nil)
+    done[4141] = true
+    done[4142] = true
+    local haze = build("sunken-temple", 52, "Alliance")
+    check("the sunken temple recommends Haze of Evil after the Alliance haze chain",
+        findStep(haze, 4143, "pickup") ~= nil)
+    local maul = build("dire-maul", 56, "Alliance")
+    check("Dire Maul recommends A Reliquary of Purity",
+        findStep(maul, 5527, "pickup") ~= nil)
+    check("Shards of the Felvine waits on A Reliquary of Purity",
+        findStep(maul, 5526) == nil)
+    done[5527] = true
+    local felvine = build("dire-maul", 56, "Alliance")
+    check("Dire Maul recommends Shards of the Felvine after the reliquary",
+        findStep(felvine, 5526, "pickup") ~= nil)
+    local felvineStep = findStep(felvine, 5526, "pickup")
+    check("Shards of the Felvine stays a dungeon pickup",
+        felvineStep and not felvineStep.beforeDungeon)
+    local gnomer = build("gnomeregan", 30, "Alliance")
+    check("Gnomeregan recommends The Day After",
+        findStep(gnomer, 2927, "pickup") ~= nil)
+    check("Gnomeregan recommends Gnogaine",
+        findStep(gnomer, 2926, "pickup") ~= nil)
+    check("The Only Cure is More Green Glow waits on Gnogaine",
+        findStep(gnomer, 2962) == nil)
+    done[2926] = true
+    local glow = build("gnomeregan", 30, "Alliance")
+    check("Gnomeregan recommends The Only Cure is More Green Glow after Gnogaine",
+        findStep(glow, 2962, "pickup") ~= nil)
+    local glowStep = findStep(glow, 2962, "pickup")
+    check("The Only Cure is More Green Glow stays a dungeon pickup",
+        glowStep and not glowStep.beforeDungeon)
+    ns.LibQuestieDB = previousLib
+    Questie = previousQuestie
+    QuestieLoader = previousLoader
+    C_QuestLog = previousLog
+    UnitLevel = previousLevel
+    UnitFactionGroup = previousFaction
+    UnitRace = previousRace
+    JustLevelGuides.ForgetQuestCache()
+    JustLevelData.uiMapMemo = nil
+    JustLevelData.spawnPlaceMemo = nil
+    JustLevelData.spawnLocalMemo = nil
+    JustLevelData.Invalidate()
+end
+checkJournalDungeonPickups()

@@ -44,6 +44,14 @@ JustLevelData.foreverObjectNames = {
 JustLevelData.foreverQuestItems = {
     [1384] = { 6079 }, -- Raid on the Kolkar: Crude Charm
     [86747] = { 235256 }, -- Legashi Horns: Severed Legashi Horn
+    -- Shards of the Felvine is zoned Moonglade. The sealed reliquary is crafted
+    -- from the Felvine Shard in Dire Maul East, and Questie may list only the
+    -- sealed item. Without the shard, the dungeon guide would not claim it.
+    [5526] = { 18540, 18501 }, -- Sealed Reliquary of Purity, Felvine Shard
+    -- Haze of Evil and Zapper Fuel are zoned Un'Goro. The haze drops inside
+    -- the Sunken Temple, so the temple guide claims them from that drop.
+    [4143] = { 11318 }, -- Haze of Evil: Atal'ai Haze
+    [4146] = { 11318 }, -- Zapper Fuel: Atal'ai Haze
 }
 
 -- Built guides are kept until a quest, zone, or skill change.
@@ -1533,14 +1541,20 @@ local function bucketsFor(questId)
         monster[#monster + 1] = credit[i]
     end
     local itemRows = rowsOf(objectives[3])
-    if #itemRows == 0 then
-        local fallback = JustLevelData.foreverQuestItems and JustLevelData.foreverQuestItems[questId]
-        if type(fallback) == "table" then
-            for i = 1, #fallback do
-                local itemId = tonumber(fallback[i])
-                if itemId and itemId > 0 then
-                    itemRows[#itemRows + 1] = { ids = { itemId } }
-                end
+    local fallback = JustLevelData.foreverQuestItems and JustLevelData.foreverQuestItems[questId]
+    if type(fallback) == "table" then
+        local have = {}
+        for i = 1, #itemRows do
+            local ids = itemRows[i].ids or {}
+            for j = 1, #ids do
+                have[ids[j]] = true
+            end
+        end
+        for i = 1, #fallback do
+            local itemId = tonumber(fallback[i])
+            if itemId and itemId > 0 and not have[itemId] then
+                itemRows[#itemRows + 1] = { ids = { itemId } }
+                have[itemId] = true
             end
         end
     end

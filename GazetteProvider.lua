@@ -71,14 +71,14 @@ local releases = {
                 ["type"] = "added",
             },
             {
-                ["text"] = "The Drowned City guide recommends The Second Rebellion chain through An Acquaintance in Southshore, then Take Two With Water and Magics of the Drowned City.",
+                ["text"] = "Dungeon guides list the outdoor chain that unlocks each instance's quests, so one run can finish the dungeon steps.",
                 ["type"] = "fixed",
             },
         },
         ["date"] = "2026-12-26",
         ["headline"] = "Dungeon quest Share, Krol'dok Stronghold, and The Drowned City",
-        ["id"] = 2000034,
-        ["version"] = "2.0.34",
+        ["id"] = 2000035,
+        ["version"] = "2.0.35",
     },
     {
         ["changes"] = {

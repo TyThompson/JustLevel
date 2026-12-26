@@ -193,24 +193,81 @@ check("the 30-39 bracket is the mid dungeons", sameList(bracketIds(JustLevelGuid
     check("blackfathom deeps is 24-32 in 20-29", dungeonRange("bfd", 24, 32, "20-29"))
     check("the stockade is 24-32 in 20-29", dungeonRange("stockade", 24, 32, "20-29"))
     check("excavation site is 26-31 in 20-29", dungeonRange("excavation-site", 26, 31, "20-29"))
-    check("city of dalaran is 28-33 in 20-29", dungeonRange("dalaran", 28, 33, "20-29"))
+    check("city of dalaran is 28-35 in 20-29", dungeonRange("dalaran", 28, 35, "20-29"))
     check("gnomeregan is 29-38 in 20-29", dungeonRange("gnomeregan", 29, 38, "20-29"))
+    check("gnomeregan lists Gnogaine before the door", (function()
+        local gnomer = JustLevelGuides.DungeonById("gnomeregan")
+        return gnomer and gnomer.outside[2926] and gnomer.outside[2927]
+            and not gnomer.outside[2962] and not gnomer.outside[2945]
+    end)())
     check("razorfen kraul is 29-38 in 20-29", dungeonRange("rfk", 29, 38, "20-29"))
     check("scarlet monastery is 33-41 in 30-39", dungeonRange("sm", 33, 41, "30-39"))
     check("the drowned city is 35-40 in 30-39", dungeonRange("drowned-city", 35, 40, "30-39"))
-check("the drowned city lists The Second Rebellion chain in order", (function()
-    local drowned = JustLevelGuides.DungeonById("drowned-city")
-    local chain = drowned and drowned.outsideQuests
-    return chain
-        and chain[1] == 203 and chain[2] == 204 and chain[3] == 207
-        and chain[4] == 205 and chain[5] == 95786
-        and drowned.outside[203] and drowned.outside[204] and drowned.outside[207]
-        and drowned.outside[205] and drowned.outside[95786]
-        and not drowned.outside[95787] and not drowned.outside[95788]
-        and not drowned.outside[574] and not drowned.outside[202] and not drowned.outside[206]
-        and not drowned.outside[95789] and not drowned.outside[95791]
-        and not drowned.outside[97130] and not drowned.outside[95775]
-end)())
+    check("the drowned city lists The Second Rebellion chain in order", (function()
+        local drowned = JustLevelGuides.DungeonById("drowned-city")
+        local chain = drowned and drowned.outsideQuests
+        return chain
+            and chain[1] == 203 and chain[2] == 204 and chain[3] == 207
+            and chain[4] == 205 and chain[5] == 95786
+            and chain[6] == 629 and chain[7] == 95748 and chain[8] == 95770
+            and chain[9] == 95773
+            and drowned.outside[203] and drowned.outside[204] and drowned.outside[207]
+            and drowned.outside[205] and drowned.outside[95786]
+            and drowned.outside[629] and drowned.outside[95748]
+            and drowned.outside[95770] and drowned.outside[95773]
+            and not drowned.outside[95787] and not drowned.outside[95788]
+            and not drowned.outside[95798] and not drowned.outside[95799]
+            and not drowned.outside[96078] and not drowned.outside[598]
+            and not drowned.outside[574] and not drowned.outside[202] and not drowned.outside[206]
+            and not drowned.outside[95789] and not drowned.outside[95791]
+            and not drowned.outside[97130] and not drowned.outside[95775]
+            and not drowned.outside[95776] and not drowned.outside[96774]
+            and not drowned.outside[95791]
+    end)())
+    check("dungeon guides list the outdoor chains that unlock a single run", (function()
+        local ruins = JustLevelGuides.DungeonById("ruins-of-lordaeron")
+        local bfd = JustLevelGuides.DungeonById("bfd")
+        local dalaran = JustLevelGuides.DungeonById("dalaran")
+        local zf = JustLevelGuides.DungeonById("zf")
+        local mara = JustLevelGuides.DungeonById("maraudon")
+        local alcaz = JustLevelGuides.DungeonById("alcaz")
+        local hold = JustLevelGuides.DungeonById("blackmaw")
+        local temple = JustLevelGuides.DungeonById("sunken-temple")
+        return ruins.outside[447] and ruins.outside[450] and ruins.outside[451]
+            and ruins.outside[356] and ruins.outside[99156]
+            and not ruins.outside[95216] and not ruins.outside[92422]
+            and not ruins.outside[97289] and not ruins.outside[95161]
+            and bfd.outside[968] and not bfd.outside[971]
+            and not bfd.outside[3765] and not bfd.outside[6562]
+            and not bfd.outside[1275] and not bfd.outside[6563]
+            and dalaran.outside[92432] and dalaran.outside[544] and dalaran.outside[93680]
+            and dalaran.outside[545] and dalaran.outside[92434]
+            and not dalaran.outside[92457] and not dalaran.outside[92458]
+            and not dalaran.outside[96984] and not dalaran.outside[92459]
+            and not dalaran.outside[97287]
+            and zf.outside[2933] and zf.outside[2934] and zf.outside[2935]
+            and not zf.outside[2936] and not zf.outside[2769] and not zf.outside[2864]
+            and not zf.outside[2861]
+            and mara.outside[92914] and mara.outside[96010] and mara.outside[96018]
+            and mara.outside[93016] and mara.outside[93394] and mara.outside[93341]
+            and mara.outside[93594] and not mara.outside[93404] and not mara.outside[93601]
+            and alcaz.outside[95194] and alcaz.outside[95196] and alcaz.outside[95198]
+            and alcaz.outside[95283] and alcaz.outside[95284] and alcaz.outside[95285]
+            and not alcaz.outside[95262] and not alcaz.outside[96381]
+            and not alcaz.outside[95309] and not alcaz.outside[95263]
+            and not alcaz.outside[96337]
+            and hold.outside[92345] and hold.outside[92346] and hold.outside[86746]
+            and hold.outside[86814] and not hold.outside[92065]
+            and not hold.outside[92343] and not hold.outside[86747]
+            and not hold.outside[96246]
+            and temple.outside[3380] and temple.outside[3445] and temple.outside[3444]
+            and temple.outside[4145] and temple.outside[4147]
+            and not temple.outside[3446] and not temple.outside[1475]
+            and not temple.outside[4143] and not temple.outside[4146]
+            and JustLevelGuides.DungeonById("dire-maul").outside[5527]
+            and not JustLevelGuides.DungeonById("dire-maul").outside[5526]
+            and not JustLevelGuides.DungeonById("dire-maul").outside[5247]
+    end)())
     check("razorfen downs is 37-46 in 30-39", dungeonRange("rfd", 37, 46, "30-39"))
 end)()
 

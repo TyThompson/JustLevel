@@ -7,7 +7,9 @@ JustLevelGuides.DefineDungeon({
     maxLevel = 38,
     areas = { 721, 133, 10030, 10031, 10032 },
     outside = {
-        2923, 2927, 2925, 2931, 2842, 2947,
+        -- Gnogaine unlocks The Only Cure is More Green Glow. That follow-up
+        -- stays a dungeon pickup, so one Gnomeregan run can finish it.
+        2923, 2927, 2926, 2925, 2931, 2842, 2947,
     },
     entrances = {
         { map = 1426, x = 0.243, y = 0.398, where = "the train depot" },
