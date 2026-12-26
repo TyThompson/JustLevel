@@ -98,6 +98,11 @@ Holds toys, quest chains for bags of 14 slots or more, and the Eluvi'tor Dawn Wa
 - Hydraxian Waterlords keeps the Silithus kills going until they stop paying standing. A turn-in waits until that quest is ready, then it is ordered with the other steps you can do now. The early turn-ins pay no Waterlords standing, and the Silithus kills stop one point short of Honored.
 - `/jl timbermaw`, `/jl nightclaw`, `/jl hydraxian`, and `/jl argent` open those chains.
 
+### Transmogs
+
+- Spectral Magister's Commission is the Ghost Katana. The chain starts at the western Shen'dralar Pylon in Shen'dralas and ends when you choose that sword from Tempered Expectations.
+- `/jl ghost katana` opens it.
+
 ### Professions
 
 - Lists each profession this character has, by name, with the current skill under it.
@@ -114,7 +119,7 @@ Holds toys, quest chains for bags of 14 slots or more, and the Eluvi'tor Dawn Wa
 ### Completed
 
 - Lists a chain once its quests are turned in, and a profession once its skill cap is 300.
-- That guide leaves Extra, its class, Keys, Attunements, Reputations, or Professions.
+- That guide leaves Extra, its class, Keys, Attunements, Reputations, Transmogs, or Professions.
 - Every guide card names its section on the right, so a finished guide still shows where it came from.
 
 ## Options and filters
