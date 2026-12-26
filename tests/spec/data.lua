@@ -2062,6 +2062,27 @@ function checkKroldokChain()
             startedBy = { { 257558 } },
             finishedBy = { { 258023 } },
         },
+        [94881] = {
+            name = "Curious Trinkets",
+            level = 42,
+            requiredLevel = 36,
+            zone = 16591,
+            races = 77,
+            preQuestSingle = { 94879 },
+            startedBy = { { 257591 } },
+            finishedBy = { { 257591 } },
+        },
+        [94907] = {
+            name = "A Small Favor",
+            level = 44,
+            requiredLevel = 36,
+            zone = 16591,
+            races = 77,
+            preQuestSingle = { 94881 },
+            startedBy = { { 257591 } },
+            finishedBy = { { 257591 } },
+            objectives = { { { 258652 } } },
+        },
         [94888] = {
             name = "No Soldier Left Behind",
             level = 44,
@@ -2071,6 +2092,7 @@ function checkKroldokChain()
             preQuestSingle = { 94886 },
             startedBy = { { 258023 } },
             finishedBy = { { 258023 } },
+            objectives = { { { 256904 } } },
         },
         [94889] = {
             name = "Carving a Path",
@@ -2091,6 +2113,7 @@ function checkKroldokChain()
             preQuestGroup = { 94888, 94889 },
             startedBy = { { 258023 } },
             finishedBy = { { 258023 } },
+            objectives = { nil, nil, { { 265837 } } },
         },
         [94982] = {
             name = "Eye of Mugg",
@@ -2212,6 +2235,10 @@ function checkKroldokChain()
         [259287] = { 0.662, 0.834 },
         [259250] = { 0.645, 0.820 },
         [256657] = { 0.599, 0.460 },
+        -- Questie Riverglades pins: Twilight Thrall, Farholde Scout, Overlord Kilgar.
+        [258652] = { 0.2661, 0.4777 },
+        [256904] = { 0.281, 0.415 },
+        [256881] = { 0.2595, 0.4424 },
     }
     local function field(id, key)
         local row = rows[id]
@@ -2258,6 +2285,15 @@ function checkKroldokChain()
                 if id == 259256 then
                     return "Tunk"
                 end
+                if id == 258652 then
+                    return "Twilight Thrall"
+                end
+                if id == 256904 then
+                    return "Farholde Scout"
+                end
+                if id == 256881 then
+                    return "Overlord Kilgar"
+                end
                 return "Someone"
             end,
             spawns = function(id)
@@ -2286,6 +2322,9 @@ function checkKroldokChain()
                 if id == 3575 then
                     return "Iron Bar"
                 end
+                if id == 265837 then
+                    return "Kilgar's Head"
+                end
             end,
             startQuest = function(id)
                 if id == 267138 then
@@ -2298,6 +2337,9 @@ function checkKroldokChain()
             npcDrops = function(id)
                 if id == 267138 or id == 267137 then
                     return { 259256 }
+                end
+                if id == 265837 then
+                    return { 256881 }
                 end
             end,
             objectDrops = function()
@@ -2400,6 +2442,137 @@ function checkKroldokChain()
         end
     end
     check("krol'dok still lists the entrance while the alliance chain is open", sawEnter)
+    done[94877] = true
+    done[94879] = true
+    done[94881] = true
+    done[94886] = true
+    done[94888] = true
+    done[94889] = true
+    done[94907] = true
+    local headReady = build(42, "Alliance")
+    local headPickup = findStep(headReady, 94890, "pickup")
+    check("krol'dok recommends Bring Me His Head once No Soldier Left Behind and Carving a Path are done",
+        headPickup ~= nil and headPickup.map == 2548)
+    local previousObjectives = C_QuestLog.GetQuestObjectives
+    local previousBoardCount = GetNumQuestLeaderBoards
+    local previousBoard = GetQuestLogLeaderBoard
+    local previousInfo = C_QuestLog.GetInfo
+    local boards = {}
+    local function loggedIds()
+        local ids = {}
+        for questId in pairs(logged) do
+            ids[#ids + 1] = questId
+        end
+        table.sort(ids)
+        return ids
+    end
+    C_QuestLog.GetInfo = function(index)
+        local questId = loggedIds()[index]
+        if not questId then
+            return nil
+        end
+        return {
+            questID = questId,
+            title = field(questId, "name"),
+            level = field(questId, "level"),
+            isHeader = false,
+            questLogIndex = index,
+        }
+    end
+    GetNumQuestLeaderBoards = function(logIndex)
+        local questId = loggedIds()[logIndex]
+        return boards[questId] and 1 or 0
+    end
+    GetQuestLogLeaderBoard = function(_, logIndex)
+        local questId = loggedIds()[logIndex]
+        local row = questId and boards[questId]
+        if not row then
+            return nil
+        end
+        return row[1], row[2], row[3]
+    end
+    local function pinned(step, x, y)
+        return step ~= nil and step.map == 2548
+            and math.abs((step.x or 0) - x) < 0.002
+            and math.abs((step.y or 0) - y) < 0.002
+    end
+    logged[94907] = true
+    boards[94907] = { "0/1 Twilight Thrall", "event", false }
+    local favor = findStep(build(42, "Alliance"), 94907)
+    check("krol'dok pins A Small Favor on the Twilight Thrall in Riverglades",
+        pinned(favor, 0.2661, 0.4777))
+    logged[94907] = nil
+    boards[94907] = nil
+    logged[94888] = true
+    done[94888] = nil
+    boards[94888] = { "0/5 Farholde Scouts rescued", "monster", false }
+    local soldier = findStep(build(42, "Alliance"), 94888, "kill")
+    check("krol'dok pins No Soldier Left Behind on a Farholde Scout in Riverglades",
+        pinned(soldier, 0.281, 0.415))
+    logged[94888] = nil
+    boards[94888] = nil
+    done[94888] = true
+    logged[94890] = true
+    boards[94890] = {
+        "Defeat Overlord Kilgar within the Twilight's Shroud and bring his head to Sergeant Riftan.",
+        "event",
+        false,
+    }
+    local headStep = findStep(build(42, "Alliance"), 94890)
+    check("krol'dok recommends Bring Me His Head at Overlord Kilgar when the log shows the objective sentence",
+        pinned(headStep, 0.2595, 0.4424))
+    boards[94890][3] = true
+    local turningIn = build(42, "Alliance")
+    check("krol'dok lists the Bring Me His Head turn-in before Twilight Mementos unlocks",
+        findStep(turningIn, 94890, "turnin") ~= nil and findStep(turningIn, 94983) == nil)
+    logged[94890] = nil
+    boards[94890] = nil
+    done[94890] = true
+    -- QUEST_TURNED_IN notes the completion before the pane splice. The earlier
+    -- build cached the open flag, and that cache otherwise hides the turn-in.
+    JustLevelGuides.NoteQuestCompleted(94890)
+    local pruned = JustLevelData.PruneFinishedQuests(turningIn) or turningIn
+    check("pruning the Bring Me His Head turn-in does not yet list Twilight Mementos",
+        findStep(pruned, 94983, "pickup") == nil)
+    local spliced = JustLevelData.SpliceDungeonPickups(pruned, {
+        guide = "kroldok",
+        levelsBelow = 4,
+        levelsAbove = 2,
+        playerLevel = 42,
+    })
+    local mementos = findStep(spliced or {}, 94983, "pickup")
+    check("turning in Bring Me His Head lists Twilight Mementos before the hub pause rebuilds",
+        mementos ~= nil and mementos.map == 2548)
+    local grabSettings = {
+        guide = "kroldok",
+        levelsBelow = 4,
+        levelsAbove = 2,
+        playerLevel = 42,
+        instancePickups = {},
+        attunePickups = {},
+    }
+    local grab = JustLevelFilter.RecommendedLists(spliced or {}, function(step)
+        return JustLevelData.AllowAutoGrab(step, grabSettings) == true
+    end)
+    local grabbedMementos = false
+    for i = 1, #grab do
+        if grab[i].questId == 94983 then
+            grabbedMementos = true
+        end
+    end
+    check("the krol'dok grab list takes Twilight Mementos as soon as Bring Me His Head is turned in",
+        grabbedMementos and JustLevelData.AllowAutoGrab({
+            questId = 94983,
+            title = "Twilight Mementos",
+            questLevel = 42,
+        }, grabSettings) == true)
+    C_QuestLog.GetQuestObjectives = previousObjectives
+    C_QuestLog.GetInfo = previousInfo
+    GetNumQuestLeaderBoards = previousBoardCount
+    GetQuestLogLeaderBoard = previousBoard
+    logged[94888] = nil
+    logged[94890] = nil
+    logged[94907] = nil
     done[94890] = true
     local unlocked = build(42, "Alliance")
     check("krol'dok offers Eye of Mugg once Bring Me His Head is turned in",

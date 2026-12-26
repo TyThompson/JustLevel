@@ -1624,6 +1624,48 @@ local function claimItem(buckets, cursors, label, byOrder)
     return takeNextItem(buckets, used)
 end
 
+-- Forever often files an interact or item objective as type "event", and the
+-- leaderboard label is not always the NPC or item name ("Farholde Scouts
+-- rescued", the Bring Me His Head sentence). The next Questie creature or
+-- item row still has the place. These hang off JustLevelData so the main
+-- chunk stays under Lua 5.1's local limit.
+function JustLevelData.UnusedMonster(buckets, cursors)
+    local rows = buckets and buckets.monster
+    if type(rows) ~= "table" then
+        return false
+    end
+    local nextIndex = ((cursors and cursors.monster) or 0) + 1
+    return rows[nextIndex] ~= nil
+end
+
+function JustLevelData.UnusedItem(buckets, cursors)
+    local used = usedItems(cursors)
+    local rows = buckets and buckets.item or {}
+    for i = 1, #rows do
+        if not used[i] then
+            return true
+        end
+    end
+    return false
+end
+
+function JustLevelData.NamedItemWaiting(buckets, cursors, label)
+    if type(label) ~= "string" or label == "" then
+        return false
+    end
+    local used = usedItems(cursors)
+    local rows = buckets and buckets.item or {}
+    for i = 1, #rows do
+        if not used[i] then
+            local id = rows[i].ids and rows[i].ids[1]
+            if itemNameOfId(id) == label then
+                return true
+            end
+        end
+    end
+    return false
+end
+
 local function keepPlaces(step, places)
     if type(step) == "table" and type(places) == "table" and #places > 0 then
         step.places = places
@@ -3131,9 +3173,13 @@ local function stepFromClientObj(questId, name, level, origin, obj, buckets, cur
     end
 
     local slain = JustLevelFilter.KillTargetName(text)
-    if kind == "monster" or (kind ~= "item" and kind ~= "object" and slain) then
+    local label = JustLevelFilter.ObjectiveLabel(text)
+    local eventLine = kind ~= "monster" and kind ~= "item" and kind ~= "object"
+    local creatureLine = kind == "monster" or (eventLine and slain)
+        or (eventLine and not JustLevelData.NamedItemWaiting(buckets, cursors, label) and JustLevelData.UnusedMonster(buckets, cursors))
+    if creatureLine then
         local ids = {}
-        if kind == "monster" then
+        if kind == "monster" or JustLevelData.UnusedMonster(buckets, cursors) then
             local row = take(buckets, cursors, "monster")
             ids = row and row.ids or {}
         end
@@ -3153,10 +3199,10 @@ local function stepFromClientObj(questId, name, level, origin, obj, buckets, cur
         return finishStep(step, count)
     end
 
-    local label = JustLevelFilter.ObjectiveLabel(text)
     local itemId
     if kind ~= "object" then
-        itemId = claimItem(buckets, cursors, label, kind == "item")
+        local byOrder = kind == "item" or (eventLine and not JustLevelData.UnusedMonster(buckets, cursors) and JustLevelData.UnusedItem(buckets, cursors))
+        itemId = claimItem(buckets, cursors, label, byOrder)
     end
     if kind == "item" or itemId then
         local places, targets = {}, {}
@@ -3212,8 +3258,13 @@ local function consumeFinished(obj, buckets, cursors)
     elseif kind == "item" then
         claimItem(buckets, cursors, JustLevelFilter.ObjectiveLabel(obj.text), true)
     else
-        local named = claimItem(buckets, cursors, JustLevelFilter.ObjectiveLabel(obj.text), false)
-        if not named and not JustLevelFilter.KillTargetName(obj.text) then
+        local label = JustLevelFilter.ObjectiveLabel(obj.text)
+        local named = claimItem(buckets, cursors, label, false)
+        if not named and (JustLevelFilter.KillTargetName(obj.text) or JustLevelData.UnusedMonster(buckets, cursors)) then
+            take(buckets, cursors, "monster")
+        elseif not named and JustLevelData.UnusedItem(buckets, cursors) then
+            claimItem(buckets, cursors, label, true)
+        elseif not named and not JustLevelFilter.KillTargetName(obj.text) then
             take(buckets, cursors, "spell")
         end
     end
@@ -4906,16 +4957,22 @@ local function leaderboardOpen(questId, name, level, origin, logIndex)
         local kind = normType(objType)
         local detail = (type(text) == "string" and text ~= "") and text or "Objective"
         local label = JustLevelFilter.ObjectiveLabel(detail)
+        local eventLine = kind ~= "monster" and kind ~= "item" and kind ~= "object"
+        local creatureLine = kind == "monster" or slain
+            or (eventLine and not JustLevelData.NamedItemWaiting(buckets, cursors, label) and JustLevelData.UnusedMonster(buckets, cursors))
         if done then
             if kind == "object" then
                 take(buckets, cursors, "object")
-            elseif kind == "item" or (kind ~= "monster" and not slain) then
-                claimItem(buckets, cursors, label, kind == "item")
+            elseif creatureLine then
+                take(buckets, cursors, "monster")
+            elseif kind == "item" or eventLine then
+                claimItem(buckets, cursors, label, kind == "item" or JustLevelData.UnusedItem(buckets, cursors))
             end
         else
             local itemId
-            if kind == "item" or (kind ~= "monster" and kind ~= "object" and not slain) then
-                itemId = claimItem(buckets, cursors, label, kind == "item")
+            if not creatureLine and (kind == "item" or eventLine) then
+                local byOrder = kind == "item" or (not JustLevelData.UnusedMonster(buckets, cursors) and JustLevelData.UnusedItem(buckets, cursors))
+                itemId = claimItem(buckets, cursors, label, byOrder)
             end
             if kind == "item" or itemId then
                 local progress = JustLevelFilter.ObjectiveProgress(nil, nil, detail)
@@ -4947,11 +5004,18 @@ local function leaderboardOpen(questId, name, level, origin, logIndex)
                 step.key = questId .. ":object:" .. i
                 steps[#steps + 1] = finishStep(step, count)
             else
-                local stepKind = (slain or kind == "monster") and "kill" or "explore"
+                local stepKind = creatureLine and "kill" or "explore"
                 local step = newStep(questId, name, level, stepKind, detail)
-                if slain or kind == "monster" then
-                    local who = slain or JustLevelFilter.ObjectiveLabel(detail)
-                    local ids = who and npcIdsByName(who) or {}
+                if creatureLine then
+                    local ids = {}
+                    if JustLevelData.UnusedMonster(buckets, cursors) then
+                        local row = take(buckets, cursors, "monster")
+                        ids = row and row.ids or {}
+                    end
+                    local who = slain or label
+                    if #ids == 0 and who then
+                        ids = npcIdsByName(who)
+                    end
                     local places = npcPlaces(ids)
                     local place, inside = choosePlace(places, origin)
                     applyPlace(step, place, inside)
@@ -5169,6 +5233,76 @@ function JustLevelData.dungeonGuide.pickups(dungeon, settings, origin, playerLev
         end
     end
     return picks, picked, discovered, preludes
+end
+
+-- Dungeon guides prune a turn-in immediately, then wait out the hub pause
+-- before the next score. The follow-up pickup is already offered in that
+-- gossip. Add those pickups now so auto-grab and the pane see them.
+function JustLevelData.SpliceDungeonPickups(steps, settings)
+    if type(steps) ~= "table" then
+        return nil, false
+    end
+    settings = settings or {}
+    local guide = settings.guide
+    if type(guide) ~= "string" or guide == "" or guide == (JustLevelGuides and JustLevelGuides.DYNAMIC) then
+        return nil, false
+    end
+    local dungeon = JustLevelGuides and JustLevelGuides.DungeonById and JustLevelGuides.DungeonById(guide)
+    if not dungeon then
+        return nil, false
+    end
+    local playerLevel = tonumber(settings.playerLevel)
+    if not playerLevel or playerLevel <= 0 then
+        playerLevel = 1
+        if UnitLevel then
+            local ok, level = pcall(UnitLevel, "player")
+            if ok and type(level) == "number" and level > 0 then
+                playerLevel = level
+            end
+        end
+    end
+    local origin = playerOrigin()
+    local picks = JustLevelData.dungeonGuide.pickups(dungeon, settings, origin, playerLevel)
+    if type(picks) ~= "table" then
+        return nil, false
+    end
+    local have = {}
+    for i = 1, #steps do
+        local id = type(steps[i]) == "table" and steps[i].questId or nil
+        if type(id) == "number" then
+            have[id] = true
+        end
+    end
+    local added = {}
+    for i = 1, #picks do
+        local step = picks[i]
+        local id = type(step) == "table" and step.questId or nil
+        if type(id) == "number" and step.kind == "pickup" and not have[id] then
+            added[#added + 1] = step
+            have[id] = true
+        end
+    end
+    if #added == 0 then
+        return nil, false
+    end
+    local nextSteps = {}
+    local inserted = false
+    for i = 1, #steps do
+        local step = steps[i]
+        if not inserted and type(step) == "table" and (step.kind == "enter" or step.insideDungeon) then
+            for a = 1, #added do
+                nextSteps[#nextSteps + 1] = added[a]
+            end
+            inserted = true
+        end
+        nextSteps[#nextSteps + 1] = step
+    end
+    if not inserted then
+        for a = 1, #added do
+            nextSteps[#nextSteps + 1] = added[a]
+        end
+    end
+    return nextSteps, true
 end
 
 function JustLevelData.dungeonGuide.logSteps(dungeon, settings, origin, playerLevel, picks, picked, onStep)
