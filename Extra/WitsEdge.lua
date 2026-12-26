@@ -37,7 +37,7 @@ publish({
                 "Enter Scholomance in Western Plaguelands with the Skeleton Key and kill Darkmaster Gandling for Witchblade. The dagger requires level 57 and binds when picked up.", 1853),
         }, {
             doneItem = 13964,
-            note = "Community drop from Darkmaster Gandling. Keep Witchblade for Imbue Blade.",
+            note = "Drops from Darkmaster Gandling. Keep Witchblade for Imbue Blade.",
         }),
         quest(-276632, "Wit's Edge", 57, nil, nil, {
             step("use", 1422, 0.697, 0.732, "Witchblade",

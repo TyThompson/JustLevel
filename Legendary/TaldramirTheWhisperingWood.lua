@@ -131,7 +131,7 @@ publish({
         }, {
             after = { 95013 },
             faction = "Alliance",
-            note = "Elaren gives Elaren's Ritual Notes (item 267309). Keep the notes until the camp turn-in. The Alliance end NPC is not named on the Forever quest page.",
+            note = "Elaren gives Elaren's Ritual Notes (item 267309). Keep the notes until the camp turn-in. The Alliance turn-in NPC is not confirmed.",
         }),
         quest(95249, "Make a Deal", 60, ELAREN, JORNAH, {
             step("talk", B, 0.499, 0.294, "Jornah",
@@ -272,7 +272,7 @@ publish({
         }, {
             after = { 95057 },
             doneItem = 266153,
-            note = "Steps after Undying Leaves and turning in the six vessels, including Archimonde's Fall and the ritual tied to The Wild King, are still unconfirmed/WIP in the community as of December 2026.",
+            note = "Steps after Undying Leaves and turning in the six vessels, including Archimonde's Fall and the ritual tied to The Wild King, are still unconfirmed as of December 2026.",
         }),
     },
 })

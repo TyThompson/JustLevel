@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.37] - 2026-12-26
+
+headline: Guide notes drop community and quest-page wording
+
+### Changed
+
+- Coldflame Saber and Wit's Edge notes say the weapon drops from the dungeon boss. Taldramir notes say the Alliance turn-in and the later staff steps are still unconfirmed.
+
 ## [2.0.36] - 2026-12-26
 
 headline: Eluvi'tor notes drop the outside walkthrough line
