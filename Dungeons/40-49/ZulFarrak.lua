@@ -7,7 +7,11 @@ JustLevelGuides.DefineDungeon({
     maxLevel = 54,
     areas = { 1176, 978 },
     outside = {
-        3520, 2988, 2989, 2990,
+        -- Horde: Venom Bottles, Undamaged Venom Sac, and Consult Master
+        -- Gadrin unlock The Spider God. The Brassbolts Brothers, Tran'rek,
+        -- and Tabetha's Task are optional before Gahz'rilla, Scarab Shells,
+        -- and Tiara of the Deep.
+        3520, 2988, 2989, 2990, 2933, 2934, 2935,
     },
     entrances = {
         { map = 1446, x = 0.387, y = 0.201, where = "the gates of Zul'Farrak" },

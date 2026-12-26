@@ -1888,6 +1888,45 @@ function checkDrownedCityRebellion()
             startedBy = { { 31439 } },
             finishedBy = { { 31439 } },
         },
+        [629] = {
+            name = "The Vile Reef",
+            level = 37,
+            requiredLevel = 30,
+            zone = 33,
+            races = 178,
+            startedBy = { { 2519 } },
+            finishedBy = { { 2519 } },
+        },
+        [95748] = {
+            name = "The Gurubashi Legends of Old",
+            level = 40,
+            requiredLevel = 30,
+            zone = 33,
+            races = 178,
+            preQuestSingle = { 629 },
+            startedBy = { { 2519 } },
+            finishedBy = { { 2519 } },
+        },
+        [95770] = {
+            name = "Locating the Lost City",
+            level = 40,
+            requiredLevel = 30,
+            zone = 33,
+            races = 178,
+            preQuestSingle = { 95748 },
+            startedBy = { { 2519 } },
+            finishedBy = { { 2519 } },
+        },
+        [95773] = {
+            name = "Enemies in the Water",
+            level = 37,
+            requiredLevel = 30,
+            zone = 33,
+            races = 178,
+            preQuestSingle = { 95748 },
+            startedBy = { { 2464 } },
+            finishedBy = { { 2464 } },
+        },
         [95775] = {
             name = "The Drowned City",
             level = 40,
@@ -1895,6 +1934,56 @@ function checkDrownedCityRebellion()
             zone = 16550,
             races = 178,
             preQuestSingle = { 95770 },
+            startedBy = { { 2519 } },
+            finishedBy = { { 2519 } },
+        },
+        [95776] = {
+            name = "The Only Good Brinescale...",
+            level = 38,
+            requiredLevel = 30,
+            zone = 16550,
+            races = 178,
+            preQuestGroup = { 95770, 95773 },
+            startedBy = { { 2464 } },
+            finishedBy = { { 2464 } },
+        },
+        [95798] = {
+            name = "The Web of Magic",
+            level = 40,
+            requiredLevel = 30,
+            zone = 36,
+            races = 77,
+            preQuestSingle = { 95788 },
+            startedBy = { { 2277 } },
+            finishedBy = { { 252019 } },
+        },
+        [95799] = {
+            name = "Findings for the Explorer's League",
+            level = 40,
+            requiredLevel = 30,
+            zone = 1537,
+            races = 77,
+            preQuestSingle = { 95787 },
+            startedBy = { { 2277 } },
+            finishedBy = { { 2916 } },
+        },
+        [96078] = {
+            name = "A Tale Spun Around the Fire",
+            level = 40,
+            requiredLevel = 30,
+            zone = 33,
+            races = 178,
+            preQuestSingle = { 95775 },
+            startedBy = { { 2519 } },
+            finishedBy = { { 3188 } },
+        },
+        [598] = {
+            name = "Split Bone Necklace",
+            level = 42,
+            requiredLevel = 30,
+            zone = 33,
+            races = 178,
+            preQuestGroup = { 596, 629 },
             startedBy = { { 2519 } },
             finishedBy = { { 2519 } },
         },
@@ -1915,8 +2004,12 @@ function checkDrownedCityRebellion()
         [469] = { 33, 0.380, 0.030 },
         [773] = { 33, 0.269, 0.772 },
         [2519] = { 33, 0.323, 0.277 },
+        [2464] = { 33, 0.322, 0.289 },
         [2277] = { 267, 0.506, 0.571 },
         [31439] = { 36, 0.154, 0.741 },
+        [252019] = { 36, 0.120, 0.705 },
+        [2916] = { 1537, 0.775, 0.118 },
+        [3188] = { 14, 0.560, 0.747 },
     }
     local function field(id, key)
         local row = rows[id]
@@ -1930,7 +2023,7 @@ function checkDrownedCityRebellion()
                 end
                 return {
                     private = {
-                        areaIdToUiMapId = "return { [33] = 1434, [36] = 1416, [267] = 1424, [16550] = 1434 }",
+                        areaIdToUiMapId = "return { [33] = 1434, [36] = 1416, [267] = 1424, [16550] = 1434, [1537] = 1455, [14] = 1411 }",
                         areaIdToUiMapIdOverride = "return {}",
                         subZoneToParentZone = "return {}",
                         subZoneToParentZoneOverride = "return {}",
@@ -1940,7 +2033,10 @@ function checkDrownedCityRebellion()
         },
         Quest = {
             GetAllIds = function()
-                return { 203, 204, 207, 205, 95786, 95787, 95788, 95789, 97130, 95775, 574 }
+                return {
+                    203, 204, 207, 205, 95786, 95787, 95788, 95789, 97130, 95775, 574,
+                    629, 95748, 95770, 95773, 95776, 95798, 95799, 96078, 598,
+                }
             end,
             name = function(id) return field(id, "name") end,
             questLevel = function(id) return field(id, "level") end,
@@ -1960,8 +2056,12 @@ function checkDrownedCityRebellion()
                     [469] = "Lieutenant Doren",
                     [773] = "Krazek",
                     [2519] = "Kin'weelay",
+                    [2464] = "Commander Aggro'gosh",
                     [2277] = "Loremaster Dibbs",
                     [31439] = "Archmage Timear",
+                    [252019] = "Abra Cadabra",
+                    [2916] = "Historian Karnik",
+                    [3188] = "Master Gadrin",
                 }
                 return names[id] or "Someone"
             end,
@@ -1985,7 +2085,7 @@ function checkDrownedCityRebellion()
                     return areaId == 16550
                 end,
                 GetUiMapIdByAreaId = function(_, id)
-                    local maps = { [33] = 1434, [36] = 1416, [267] = 1424, [16550] = 1434 }
+                    local maps = { [33] = 1434, [36] = 1416, [267] = 1424, [16550] = 1434, [1537] = 1455, [14] = 1411 }
                     return maps[id]
                 end,
             }
@@ -2091,15 +2191,41 @@ function checkDrownedCityRebellion()
         findStep(later, 95788, "pickup") ~= nil)
     check("the drowned city still recommends Shady Saltseers after the rebellion chain",
         findStep(later, 95789, "pickup") ~= nil)
+    done[95787] = true
+    done[95788] = true
+    local allianceAfter = build(36, "Alliance")
+    check("outdoor drowned city follow-ups stay off the alliance dungeon guide",
+        findStep(allianceAfter, 95798) == nil and findStep(allianceAfter, 95799) == nil)
     local horde = build(36, "Horde")
     check("the drowned city keeps The Second Rebellion off the horde guide",
         findStep(horde, 203) == nil and findStep(horde, 95787) == nil)
+    check("the horde drowned city guide recommends The Vile Reef",
+        findStep(horde, 629, "pickup") ~= nil)
+    check("the horde tablet quest waits on Locating the Lost City",
+        findStep(horde, 95775) == nil and findStep(horde, 95776) == nil)
+    check("Split Bone Necklace stays off the drowned city guide",
+        findStep(horde, 598) == nil)
+    done[629] = true
+    local legends = build(36, "Horde")
+    check("the horde drowned city guide recommends The Gurubashi Legends of Old",
+        findStep(legends, 95748, "pickup") ~= nil)
+    done[95748] = true
+    local locating = build(36, "Horde")
+    check("the horde drowned city guide recommends Locating the Lost City and Enemies in the Water",
+        findStep(locating, 95770, "pickup") ~= nil and findStep(locating, 95773, "pickup") ~= nil)
     done[95770] = true
+    done[95773] = true
     local hordeTablet = build(36, "Horde")
     check("the drowned city still recommends the horde tablet quest",
         findStep(hordeTablet, 95775, "pickup") ~= nil)
+    check("the horde drowned city guide recommends The Only Good Brinescale after the lead-in",
+        findStep(hordeTablet, 95776, "pickup") ~= nil)
     check("the horde drowned city guide still recommends Shady Saltseers",
         findStep(hordeTablet, 95789, "pickup") ~= nil)
+    done[95775] = true
+    local hordeAfter = build(36, "Horde")
+    check("A Tale Spun Around the Fire stays off the horde dungeon guide",
+        findStep(hordeAfter, 96078) == nil)
     ns.LibQuestieDB = previousLib
     Questie = previousQuestie
     QuestieLoader = previousLoader

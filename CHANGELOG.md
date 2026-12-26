@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.35] - 2026-12-26
+
+headline: Dungeon guides finish each chain in one run
+
+### Fixed
+
+- Dungeon guides list the outdoor chain that unlocks each instance's quests, so one run can finish the dungeon steps.
+
 ## [2.0.34] - 2026-12-26
 
 headline: The Drowned City recommends The Second Rebellion
