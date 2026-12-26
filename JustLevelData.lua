@@ -25,7 +25,7 @@ JustLevelData = JustLevelData or {}
 -- pickup / turn-in objects (chests, campfires, caches) on the leveling route.
 -- Keys are object ids; values are Questie-shaped areaId → { {x%, y%}, ... }.
 -- Highway Robbery [quest:79229] campfire and the No Honor Among Thieves
--- pouch / cache / rowboat (thott.bot Forever community, 2026-12-15).
+-- pouch / cache / rowboat.
 JustLevelData.foreverObjectSpawns = {
     [417353] = { [405] = { { 47.5, 54.6 } } }, -- Extinguished Campfire (Desolace)
     [423569] = { [45] = { { 93.8, 71.4 } } }, -- Dropped Pouch (Arathi)

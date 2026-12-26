@@ -1,13 +1,9 @@
 -- Coldflame Saber. Secret Mage-only melee sword. Imbue Blade turns Blade of
 -- Silverlaine into this weapon with Scroll of the Saber.
--- Item ids, classes, and Imbue Blade from Forever game files on thott.bot
--- (build 1.60.1.71619). Blade of Silverlaine from Baron Silverlaine is
--- community data on thott.bot, updated 2026-11-20. Scroll of the Saber has no
--- drop, vendor, or quest source in those files. Comprehend Scroll is the
--- Comprehension ability that deciphers untranslated world scrolls, first
--- available at level 6. Study makes Bundle of Scrolls; thott.bot community
--- contents updated 2026-12-14 do not list Scroll of the Saber. Skill-15
--- scroll names are community examples, not a published loot table.
+-- Scroll of the Saber has no drop, vendor, or quest source. Comprehend Scroll
+-- is the Comprehension ability that deciphers untranslated world scrolls, first
+-- available at level 6. Study makes Bundle of Scrolls; that bundle does not
+-- list Scroll of the Saber. Skill-15 scroll names are examples.
 
 local step = JustLevelAttune.Step
 local quest = JustLevelAttune.Quest

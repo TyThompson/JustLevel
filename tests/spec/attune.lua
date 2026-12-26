@@ -108,8 +108,7 @@ do
     local priest = { class = "PRIEST", faction = "Horde" }
     check("eluvitor is an Extra card for sword classes",
         guide.group == "Extra" and not guide.attune and guide.item == 284042
-        and guide.itemFinishes and guide.source
-        and guide.source:find("warcraft-secrets.com/guides/eluvitor-the-dawn-waker", 1, true))
+        and guide.itemFinishes)
     check("warrior and hunter can see eluvitor",
         JustLevelGuides.Matches(guide, warrior) and JustLevelGuides.Matches(guide, hunter))
     check("mage and priest cannot see eluvitor",

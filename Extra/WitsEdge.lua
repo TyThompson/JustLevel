@@ -1,12 +1,9 @@
 -- Wit's Edge. Secret Mage-only melee sword. Imbue Blade turns Witchblade into
 -- this weapon with Scroll of Wit.
--- Item ids, classes, and Imbue Blade from Forever game files on thott.bot
--- (build 1.60.1.71619). Witchblade from Darkmaster Gandling is community data
--- on thott.bot, updated 2026-12-20. Scroll of Wit has no drop, vendor, or
--- quest source in those files. Comprehend Scroll deciphers untranslated world
--- scrolls. Study makes Bundle of Scrolls; thott.bot community contents
--- updated 2026-12-14 do not list Scroll of Wit. Scroll: DOST OREM is a
--- community skill-175 example. Scholomance needs the Skeleton Key.
+-- Scroll of Wit has no drop, vendor, or quest source. Comprehend Scroll
+-- deciphers untranslated world scrolls. Study makes Bundle of Scrolls; that
+-- bundle does not list Scroll of Wit. Scroll: DOST OREM is a skill-175 example.
+-- Scholomance needs the Skeleton Key.
 
 local step = JustLevelAttune.Step
 local quest = JustLevelAttune.Quest

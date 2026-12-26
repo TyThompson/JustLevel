@@ -1,7 +1,6 @@
 -- Rogue Lockpicking. No Forever quest teaches Pick Lock; class trainers do.
 -- The level 16 class jobs are the first locks. Later steps are the practice
--- locks for each skill band. Places and lock requirements are Forever
--- community data from thott.bot. Lockpicking has no rank trainers.
+-- locks for each skill band. Lockpicking has no rank trainers.
 
 local pin = JustLevelAttune.Pin
 local step = JustLevelAttune.Step
@@ -162,8 +161,8 @@ publish({
             after = { 1998 },
             note = "Find the Dalaran Status Report and return it to Mennet Carkad.",
         }),
-        -- Suggested levels are area mob levels around the boxes (Forever
-        -- community data), not the skill-cap character level for that band.
+        -- Suggested levels are area mob levels around the boxes, not the
+        -- skill-cap character level for that band.
         quest(-63310, "Lockpicking 1-100", 19, nil, nil, {
             step("object", 1433, 0.470, 0.447, "Practice Lockbox",
                 "Pick the Practice Lockboxes in Alther's Mill, Redridge, until Lockpicking 80-100. Lucius's Lockbox needs 25. Most players finish these starter locks before Zoram Strand."),

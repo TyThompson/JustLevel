@@ -74,11 +74,15 @@ local releases = {
                 ["text"] = "Dungeon guides list the outdoor chain that unlocks each instance's quests, so one run can finish the dungeon steps.",
                 ["type"] = "fixed",
             },
+            {
+                ["text"] = "Eluvi'tor guide notes no longer name an outside walkthrough. The steps stay the same.",
+                ["type"] = "changed",
+            },
         },
         ["date"] = "2026-12-26",
         ["headline"] = "Dungeon quest Share, Krol'dok Stronghold, and The Drowned City",
-        ["id"] = 2000035,
-        ["version"] = "2.0.35",
+        ["id"] = 2000036,
+        ["version"] = "2.0.36",
     },
     {
         ["changes"] = {
