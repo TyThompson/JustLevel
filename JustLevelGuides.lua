@@ -1773,6 +1773,7 @@ function JustLevelGuides.DefineDungeon(def)
         entrances = entrances,
         outside = outsideSet,
         outsideQuests = outsideQuests,
+        prep = def.prep,
     }
     JustLevelGuides.BY_DUNGEON[def.id] = record
     JustLevelGuides.DUNGEON_LIST[#JustLevelGuides.DUNGEON_LIST + 1] = record
