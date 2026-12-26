@@ -9,6 +9,16 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.29] - 2026-12-26
+
+headline: Krol'dok Stronghold outdoor steps and Twilight Mementos
+
+### Fixed
+
+- Krol'dok Stronghold pins A Small Favor on the Twilight Thrall in Riverglades and No Soldier Left Behind on a Farholde Scout.
+- Bring Me His Head stays recommended at Overlord Kilgar, including when the quest log shows the long objective sentence.
+- After Bring Me His Head is turned in, the Krol'dok Stronghold guide auto-accepts Twilight Mementos.
+
 ## [2.0.28] - 2026-12-26
 
 headline: Krol'dok Stronghold outdoor steps before Moulding

@@ -4854,7 +4854,9 @@ local function patchFlightPane()
 end
 
 -- Drop finished turn-ins from the live pane and every cached guide view.
--- Leveling still splices new accepts through PatchLog; other guides only prune.
+-- Leveling still splices new accepts through PatchLog. A dungeon guide adds
+-- the pickups that turn-in just unlocked, so the open gossip can auto-grab
+-- them before the hub pause rebuilds the route.
 local function patchQuestPane(turnedInId)
     local changed = false
     turnedInId = tonumber(turnedInId)
@@ -4881,6 +4883,14 @@ local function patchQuestPane(turnedInId)
         pruneGuideViews({ turnedInId })
     end
     if not JustLevelDB or JustLevelDB.guide ~= JustLevelGuides.DYNAMIC then
+        if JustLevelDB and JustLevelData and JustLevelData.SpliceDungeonPickups
+            and type(JustLevel.steps) == "table" then
+            local spliced, didSplice = JustLevelData.SpliceDungeonPickups(JustLevel.steps, routeSettings())
+            if didSplice then
+                pushLogRoute(spliced)
+                changed = true
+            end
+        end
         return changed
     end
     if type(JustLevel.steps) ~= "table" or not (JustLevelData and JustLevelData.PatchLog) then

@@ -54,11 +54,23 @@ local releases = {
                 ["text"] = "Key Ingredients notices 4 Thick Leather and 12 Iron Bars to gather before entering. The counts follow those items in your bags.",
                 ["type"] = "added",
             },
+            {
+                ["text"] = "Krol'dok Stronghold pins A Small Favor on the Twilight Thrall in Riverglades and No Soldier Left Behind on a Farholde Scout.",
+                ["type"] = "fixed",
+            },
+            {
+                ["text"] = "Bring Me His Head stays recommended at Overlord Kilgar, including when the quest log shows the long objective sentence.",
+                ["type"] = "fixed",
+            },
+            {
+                ["text"] = "After Bring Me His Head is turned in, the Krol'dok Stronghold guide auto-accepts Twilight Mementos.",
+                ["type"] = "fixed",
+            },
         },
         ["date"] = "2026-12-26",
-        ["headline"] = "Krol'dok Stronghold outdoor steps before Moulding",
-        ["id"] = 2000028,
-        ["version"] = "2.0.28",
+        ["headline"] = "Krol'dok Stronghold outdoor steps and Twilight Mementos",
+        ["id"] = 2000029,
+        ["version"] = "2.0.29",
     },
     {
         ["changes"] = {
