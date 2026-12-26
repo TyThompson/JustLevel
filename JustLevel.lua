@@ -5083,6 +5083,63 @@ function JustLevel.AnnounceQuestComplete(questId)
     return ok and true or false
 end
 
+-- Quest-log ids this dungeon guide owns. Other quests in the log stay out.
+function JustLevel.DungeonShareLogIds(guideId)
+    if type(guideId) ~= "string" or guideId == "" then
+        guideId = JustLevelDB and JustLevelDB.guide
+    end
+    return JustLevelFilter.DungeonShareQuestIds(JustLevel.QuestCompleteLogIds(), function(questId)
+        return JustLevelData and JustLevelData.DungeonOwnsQuest and JustLevelData.DungeonOwnsQuest(guideId, questId)
+    end)
+end
+
+-- Party chat: one quest link per line, same link the quest pane inserts.
+-- Solo play and a raid send nothing. Quest filters do not drop a held quest.
+function JustLevel.ShareDungeonQuests(guideId)
+    if not JustLevel.PlayerInPartyChat() then
+        return false
+    end
+    if type(guideId) ~= "string" or guideId == "" then
+        if JustLevelUI and type(JustLevelUI.CurrentGuideId) == "function" then
+            guideId = JustLevelUI.CurrentGuideId()
+        end
+        if type(guideId) ~= "string" or guideId == "" then
+            guideId = JustLevelDB and JustLevelDB.guide
+        end
+    end
+    local dungeon = JustLevelGuides and JustLevelGuides.DungeonById and JustLevelGuides.DungeonById(guideId)
+    if not dungeon then
+        return false
+    end
+    local ids = JustLevel.DungeonShareLogIds(guideId)
+    if #ids < 1 then
+        if DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.AddMessage then
+            DEFAULT_CHAT_FRAME:AddMessage("JustLevel: no " .. (dungeon.name or "dungeon") .. " quests in the quest log to share.")
+        end
+        return false
+    end
+    local send = C_ChatInfo and C_ChatInfo.SendChatMessage or SendChatMessage
+    if type(send) ~= "function" then
+        return false
+    end
+    local sent = 0
+    for i = 1, #ids do
+        local link
+        if JustLevelUI and type(JustLevelUI.QuestChatLink) == "function" then
+            link = JustLevelUI.QuestChatLink(ids[i])
+        else
+            link = JustLevel.QuestCompleteLink(ids[i])
+        end
+        if type(link) == "string" and link ~= "" then
+            local ok = pcall(send, link, "PARTY")
+            if ok then
+                sent = sent + 1
+            end
+        end
+    end
+    return sent > 0
+end
+
 local frame = CreateFrame("Frame")
 frame:RegisterEvent("ADDON_LOADED")
 frame:RegisterEvent("PLAYER_LOGIN")
@@ -5120,6 +5177,7 @@ frame:RegisterEvent("PLAYER_CONTROL_LOST")
 frame:RegisterEvent("PLAYER_CONTROL_GAINED")
 frame:RegisterEvent("SPELLS_CHANGED")
 frame:RegisterEvent("TRAIT_CONFIG_UPDATED")
+frame:RegisterEvent("GROUP_ROSTER_UPDATE")
 
 local function learnFlights()
     if not (JustLevelFlights and JustLevelFlights.ObserveOpen) then
@@ -5206,6 +5264,12 @@ frame:SetScript("OnEvent", function(_, event, arg1)
     if event == "PLAYER_MONEY" then
         if JustLevelUI and JustLevelUI.RefreshVendorPrices then
             JustLevelUI.RefreshVendorPrices()
+        end
+        return
+    end
+    if event == "GROUP_ROSTER_UPDATE" then
+        if JustLevelUI and JustLevelUI.SyncDungeonShare then
+            JustLevelUI.SyncDungeonShare()
         end
         return
     end

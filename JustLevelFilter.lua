@@ -939,6 +939,30 @@ function JustLevelFilter.QuestSharable(flags)
     return math.floor(flags / 8) % 2 == 1
 end
 
+-- Dungeon-guide Share sits on the quest pane only while a dungeon guide is
+-- open and the player is in a party. Solo play and a raid hide it.
+function JustLevelFilter.DungeonShareShown(isDungeon, inParty)
+    return isDungeon == true and inParty == true
+end
+
+-- Keep quest-log order. `owns(questId)` is the dungeon guide's own claim,
+-- not a quest filter. Filters only block auto-grab.
+function JustLevelFilter.DungeonShareQuestIds(logIds, owns)
+    local ids = {}
+    local seen = {}
+    if type(logIds) ~= "table" or type(owns) ~= "function" then
+        return ids
+    end
+    for i = 1, #logIds do
+        local questId = tonumber(logIds[i])
+        if questId and questId > 0 and not seen[questId] and owns(questId) then
+            seen[questId] = true
+            ids[#ids + 1] = questId
+        end
+    end
+    return ids
+end
+
 -- Share follows the quest log. The log has to report the quest pushable, and
 -- a sharable flag from the database cannot turn Share on by itself. When the
 -- player is known to be out of a group, the log leaves Share disabled.

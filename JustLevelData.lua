@@ -4844,6 +4844,26 @@ local function dungeonClaims(questId, dungeon, onStep)
     return claimsDungeon(questId, dungeon, onStep)
 end
 
+-- A dungeon guide owns a log quest when the chain lists it on the way in,
+-- or when the instance claims the quest. Quest filters do not enter this.
+function JustLevelData.DungeonOwnsQuest(dungeonId, questId)
+    questId = tonumber(questId)
+    if type(dungeonId) ~= "string" or dungeonId == "" or not questId or questId <= 0 then
+        return false
+    end
+    local dungeon = JustLevelGuides and JustLevelGuides.DungeonById and JustLevelGuides.DungeonById(dungeonId)
+    if not dungeon then
+        return false
+    end
+    if dungeon.outside and dungeon.outside[questId] then
+        return true
+    end
+    if not dbQuest() then
+        return false
+    end
+    return claimsDungeon(questId, dungeon) and true or false
+end
+
 local function setStamp(set)
     local count, sum = 0, 0
     for questId in pairs(set) do

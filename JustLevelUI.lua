@@ -142,6 +142,9 @@ local skip = {
     pad = 4,
     maxRows = 4,
     bottom = 16,
+    restBottom = 16,
+    shareHeight = 22,
+    shareGap = 4,
 }
 local questMenu, questCatcher
 local questMenuButtons = {}
@@ -4060,6 +4063,9 @@ function skip.rowsFit()
     local height = pane and pane:GetHeight() or 160
     -- Tabs, the subtitle, the resize grip, and a short quest list stay put.
     local room = height - 170
+    if skip.share and skip.share.IsShown and skip.share:IsShown() then
+        room = room - (skip.shareHeight or 22) - (skip.shareGap or 4)
+    end
     local pitch = skip.rowH + skip.gap
     local fit = math.floor(room / pitch)
     if fit < 1 then
@@ -4292,8 +4298,14 @@ local function layout()
         card.paintSkillBanner()
     end
     local anchorY = JustLevelUI.GuideListTop and JustLevelUI.GuideListTop(shownMeta) or -32
+    if JustLevelUI.SyncDungeonShare then
+        JustLevelUI.SyncDungeonShare(true)
+    end
     local skipH = skip.layout()
     local bottom = 20
+    if skip.share and skip.share.IsShown and skip.share:IsShown() then
+        bottom = skip.bottom
+    end
     if skipH > 0 then
         bottom = skip.bottom + skipH + 6
     end
@@ -4408,6 +4420,9 @@ function JustLevelUI.CheapPaneReflow()
     end
     local anchorY = JustLevelUI.GuideListTop and JustLevelUI.GuideListTop(shownMeta) or -32
     local bottom = 20
+    if skip.share and skip.share.IsShown and skip.share:IsShown() then
+        bottom = skip.bottom or 20
+    end
     if skip.pane and skip.pane.IsShown and skip.pane:IsShown() then
         local skipH = skip.pane:GetHeight() or 0
         if skipH > 0 then
@@ -9923,7 +9938,76 @@ local function buildQuestScroll()
     end, true)
 end
 
+-- Open guide id on the quest pane. Share reads this so a tab switch updates
+-- the button before the next score finishes.
+function JustLevelUI.CurrentGuideId()
+    if type(shownMeta) == "table" and type(shownMeta.guide) == "string" and shownMeta.guide ~= "" then
+        return shownMeta.guide
+    end
+    if type(db) == "table" and type(db.guide) == "string" and db.guide ~= "" then
+        return db.guide
+    end
+    return nil
+end
+
+function JustLevelUI.DungeonShareVisible()
+    local guideId = JustLevelUI.CurrentGuideId()
+    local dungeon = guideId and JustLevelGuides and JustLevelGuides.DungeonById and JustLevelGuides.DungeonById(guideId)
+    local inParty = JustLevel and JustLevel.PlayerInPartyChat and JustLevel.PlayerInPartyChat()
+    return JustLevelFilter.DungeonShareShown(dungeon ~= nil, inParty and true or false)
+end
+
+-- Show or hide the dungeon Share button. layoutOnly skips the relayout so
+-- layout() can ask without calling itself.
+function JustLevelUI.SyncDungeonShare(layoutOnly)
+    local button = skip.share
+    if not button then
+        return false
+    end
+    local show = JustLevelUI.DungeonShareVisible()
+    if show then
+        button:Show()
+        skip.bottom = (skip.restBottom or 16) + (skip.shareHeight or 22) + (skip.shareGap or 4)
+    else
+        button:Hide()
+        skip.bottom = skip.restBottom or 16
+    end
+    if not layoutOnly and JustLevelUI.Relayout then
+        JustLevelUI.Relayout()
+    end
+    return show and true or false
+end
+
+function skip.buildShare()
+    skip.share = CreateFrame("Button", "JustLevelDungeonShare", pane, "BackdropTemplate")
+    skip.share:SetSize(72, skip.shareHeight or 22)
+    skip.share:SetPoint("BOTTOM", pane, "BOTTOM", 0, skip.restBottom or 16)
+    skip.share:Hide()
+    do
+        local pr, pg, pb = JustLevelUI.ThemeRowWash(themeKey(), false)
+        paint(skip.share, pr, pg, pb, 1)
+    end
+    skip.share.text = skip.share:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    skip.share.text:SetPoint("CENTER", 0, 0)
+    skip.share.text:SetText("Share")
+    skip.share:SetScript("OnClick", function()
+        if JustLevel and JustLevel.ShareDungeonQuests then
+            JustLevel.ShareDungeonQuests(JustLevelUI.CurrentGuideId())
+        end
+    end)
+    skip.share:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Share", 1, 0.82, 0)
+        GameTooltip:AddLine("Send this dungeon's quests to party chat. Only quests for the open dungeon are included.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    skip.share:SetScript("OnLeave", function()
+        GameTooltip:Hide()
+    end)
+end
+
 function skip.build()
+    skip.buildShare()
     skip.pane = CreateFrame("Frame", "JustLevelSkipped", pane, "BackdropTemplate")
     do
         local pr, pg, pb = JustLevelUI.ThemeRowWash(themeKey(), false)
@@ -10493,6 +10577,9 @@ function JustLevelUI.Show(steps, meta, paintFrom, stop)
         JustLevelFlights.ShowHop(questContent, shown, origin, faction, class, cache)
     end
     applySecure()
+    if JustLevelUI.SyncDungeonShare then
+        JustLevelUI.SyncDungeonShare()
+    end
     if JustLevelGamepad and JustLevelGamepad.Refresh then
         JustLevelGamepad.Refresh(pane)
     end
