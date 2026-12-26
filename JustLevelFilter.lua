@@ -7227,7 +7227,8 @@ end
 
 -- Party chat line after a quest turn-in. Off until Options turns it on.
 JustLevelFilter.QUEST_COMPLETE_ANNOUNCE_FORMAT = "completed -questlink- (JustLevel)"
-JustLevelFilter.QUEST_OBJECTIVE_ANNOUNCE_FORMAT = "-objective- of -questlink- is complete"
+JustLevelFilter.QUEST_OBJECTIVE_ANNOUNCE_FORMAT = "-objective- of -questlink- is complete (JustLevel)"
+JustLevelFilter.QUEST_OBJECTIVE_ANNOUNCE_FORMAT_PREVIOUS = "-objective- of -questlink- is complete"
 JustLevelFilter.QUEST_COMPLETE_ANNOUNCE_PARTY = "party"
 JustLevelFilter.QUEST_COMPLETE_ANNOUNCE_PRINT = "print"
 
@@ -7359,7 +7360,7 @@ end
 
 -- Returns the objective line, or nil when the option is off, the format is blank,
 -- or a placeholder is present and that piece was not given.
--- Default: objective text, then " of ", then the quest link, then " is complete".
+-- Default: objective text, then " of ", then the quest link, then " is complete (JustLevel)".
 function JustLevelFilter.QuestObjectiveAnnounceMessage(enabled, format, objectiveText, questLink)
     if not enabled then
         return nil

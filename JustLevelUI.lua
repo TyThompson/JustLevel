@@ -11678,14 +11678,14 @@ do
         local objectiveTyped = false
         local function defaultObjectiveFormat()
             return (JustLevelFilter and JustLevelFilter.QUEST_OBJECTIVE_ANNOUNCE_FORMAT)
-                or "-objective- of -questlink- is complete"
+                or "-objective- of -questlink- is complete (JustLevel)"
         end
         local function currentObjectiveFormat()
             if JustLevelFilter and JustLevelFilter.QuestObjectiveAnnounceFormat then
                 return JustLevelFilter.QuestObjectiveAnnounceFormat(
                     db.announceQuestObjectiveFormat,
                     db.announceQuestObjectiveFormatEdited,
-                    db.announceQuestObjectiveFormatSeed == 1
+                    db.announceQuestObjectiveFormatSeed == 2
                 )
             end
             local text = db.announceQuestObjectiveFormat
@@ -11727,7 +11727,7 @@ do
             end
             db.announceQuestObjectiveFormat = text
             db.announceQuestObjectiveFormatEdited = true
-            db.announceQuestObjectiveFormatSeed = 1
+            db.announceQuestObjectiveFormatSeed = 2
             objectiveTyped = false
         end
         objectiveBox:SetScript("OnTextChanged", function(_, userInput)
@@ -11761,7 +11761,7 @@ do
                 JustLevel.TestQuestCompleteAnnounce()
             end
         end)
-        local announceHint = hintUnder(testButton, "When this is on, turning a quest in uses the format. When an objective completes, Objective format is used. The default is the objective text, then of, then the quest link, then is complete. Party Chat sends it only while you are in a party. Print Message writes it in your chat frame, including solo. Test prints both lines with a random quest from your quest log. -questlink- becomes the quest link, and -objective- becomes the objective text. A blank format sends nothing. Off until you turn it on.", JustLevelUI.NoteOffset(CHECK_NUDGE), -8)
+        local announceHint = hintUnder(testButton, "When this is on, turning a quest in uses the format. When an objective completes, Objective format is used. The default is the objective text, then of, then the quest link, then is complete (JustLevel). Party Chat sends it only while you are in a party. Print Message writes it in your chat frame, including solo. Test prints both lines with a random quest from your quest log. -questlink- becomes the quest link, and -objective- becomes the objective text. A blank format sends nothing. Off until you turn it on.", JustLevelUI.NoteOffset(CHECK_NUDGE), -8)
         return announceHint
     end
 

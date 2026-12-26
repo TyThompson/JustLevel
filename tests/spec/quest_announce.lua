@@ -111,20 +111,22 @@ check("a turn-in announces only through the party helper", (function()
         and main:find("JustLevel.WatchQuestObjectiveAnnounce()", 1, true) ~= nil
 end)())
 
-check("the default objective complete format is -objective- of -questlink- is complete",
-    JustLevelFilter.QUEST_OBJECTIVE_ANNOUNCE_FORMAT == "-objective- of -questlink- is complete"
+check("the default objective complete format is -objective- of -questlink- is complete (JustLevel)",
+    JustLevelFilter.QUEST_OBJECTIVE_ANNOUNCE_FORMAT == "-objective- of -questlink- is complete (JustLevel)"
     and (function()
         local mainFile = io.open("JustLevel.lua", "r")
         local main = mainFile:read("*a")
         mainFile:close()
-        return main:find('announceQuestObjectiveFormat = "-objective- of -questlink- is complete"', 1, true) ~= nil
+        return main:find('announceQuestObjectiveFormat = "-objective- of -questlink- is complete (JustLevel)"', 1, true) ~= nil
+            and main:find("QUEST_OBJECTIVE_ANNOUNCE_FORMAT_PREVIOUS", 1, true) ~= nil
+            and main:find("announceQuestObjectiveFormatSeed == 2", 1, true) ~= nil
     end)())
 
 check("a missing objective format starts as the default line",
-    JustLevelFilter.QuestObjectiveAnnounceFormat(nil, nil) == "-objective- of -questlink- is complete")
+    JustLevelFilter.QuestObjectiveAnnounceFormat(nil, nil) == "-objective- of -questlink- is complete (JustLevel)")
 
 check("an empty unedited objective format starts as the default line",
-    JustLevelFilter.QuestObjectiveAnnounceFormat("", nil) == "-objective- of -questlink- is complete")
+    JustLevelFilter.QuestObjectiveAnnounceFormat("", nil) == "-objective- of -questlink- is complete (JustLevel)")
 
 check("a blank objective format the player typed stays blank",
     JustLevelFilter.QuestObjectiveAnnounceFormat("", true) == "")
@@ -133,8 +135,8 @@ check("an edited objective format is kept",
     JustLevelFilter.QuestObjectiveAnnounceFormat("done -objective-", true) == "done -objective-")
 
 check("a blank objective format saved before the seed starts as the default line",
-    JustLevelFilter.QuestObjectiveAnnounceFormat("", true, false) == "-objective- of -questlink- is complete"
-    and JustLevelFilter.QuestObjectiveAnnounceFormat("", nil, false) == "-objective- of -questlink- is complete")
+    JustLevelFilter.QuestObjectiveAnnounceFormat("", true, false) == "-objective- of -questlink- is complete (JustLevel)"
+    and JustLevelFilter.QuestObjectiveAnnounceFormat("", nil, false) == "-objective- of -questlink- is complete (JustLevel)")
 
 check("the default objective format stays quiet while the option is off",
     JustLevelFilter.QuestObjectiveAnnounceMessage(
@@ -150,7 +152,7 @@ check("objective and quest link fill the default objective format",
         JustLevelFilter.QUEST_OBJECTIVE_ANNOUNCE_FORMAT,
         "Killed 8 Defias Thugs",
         "|cffffff00|Hquest:123:10|h[The Defias Brotherhood]|h|r"
-    ) == "Killed 8 Defias Thugs of |cffffff00|Hquest:123:10|h[The Defias Brotherhood]|h|r is complete")
+    ) == "Killed 8 Defias Thugs of |cffffff00|Hquest:123:10|h[The Defias Brotherhood]|h|r is complete (JustLevel)")
 
 check("an edited objective format replaces both placeholders and keeps the rest",
     JustLevelFilter.QuestObjectiveAnnounceMessage(
@@ -412,7 +414,7 @@ do
         JustLevel.WatchQuestObjectiveAnnounce() == 1
         and #sent == 1
         and sent[1].chatType == "PARTY"
-        and sent[1].message == "Defias Thug slain: 8/8 of |cffffff00|Hquest:123:10|h[The Defias Brotherhood]|h|r is complete")
+        and sent[1].message == "Defias Thug slain: 8/8 of |cffffff00|Hquest:123:10|h[The Defias Brotherhood]|h|r is complete (JustLevel)")
 
     sent = {}
     check("the same finished objective does not announce again",
@@ -450,7 +452,7 @@ do
     check("Print Message writes the objective line while solo",
         JustLevel.WatchQuestObjectiveAnnounce() == 1
         and #sent == 0
-        and printed[1] == "Defias Thug slain: 8/8 of |cffffff00|Hquest:123:10|h[The Defias Brotherhood]|h|r is complete")
+        and printed[1] == "Defias Thug slain: 8/8 of |cffffff00|Hquest:123:10|h[The Defias Brotherhood]|h|r is complete (JustLevel)")
 
     JustLevelDB.announceQuestCompleteChannel = "party"
     JustLevel._questObjectiveAnnounce = {}
