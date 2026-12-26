@@ -732,3 +732,123 @@ function checkSatyrHornCollects()
     JustLevelData.Invalidate()
 end
 checkSatyrHornCollects()
+
+do
+    local previousFrame = CreateFrame
+    local previousSlash = SlashCmdList
+    SlashCmdList = SlashCmdList or {}
+    CreateFrame = CreateFrame or function()
+        return {
+            RegisterEvent = function() end,
+            SetScript = function() end,
+        }
+    end
+    if not JustLevel or not JustLevel.ShareDungeonQuests then
+        dofile("JustLevel.lua")
+    end
+    CreateFrame = previousFrame
+    SlashCmdList = previousSlash
+
+    check("dungeon share keeps only quests that dungeon owns", (function()
+        local ids = JustLevelFilter.DungeonShareQuestIds({ 153, 42, 65, 42 }, function(questId)
+            return JustLevelData.DungeonOwnsQuest("deadmines", questId)
+        end)
+        return #ids == 2 and ids[1] == 153 and ids[2] == 65
+    end)())
+    check("a leveling quest stays out of a dungeon share",
+        JustLevelData.DungeonOwnsQuest("deadmines", 42) == false)
+    check("Deadmines owns its outdoor chain quest",
+        JustLevelData.DungeonOwnsQuest("deadmines", 153) == true)
+    check("Scarlet Monastery does not own a Deadmines outdoor quest",
+        JustLevelData.DungeonOwnsQuest("sm", 153) == false)
+    check("quest filters do not decide dungeon share membership", (function()
+        local hidden = JustLevelFilter.QuestTypeHidden({ tagId = 84 }, { hideEscorts = true })
+        local ids = JustLevelFilter.DungeonShareQuestIds({ 153 }, function(questId)
+            return JustLevelData.DungeonOwnsQuest("deadmines", questId)
+        end)
+        return hidden == true and #ids == 1 and ids[1] == 153
+    end)())
+
+    local previousDb = JustLevelDB
+    local previousRaid = IsInRaid
+    local previousGroup = IsInGroup
+    local previousLink = GetQuestLink
+    local previousChat = C_ChatInfo
+    local previousFrameChat = DEFAULT_CHAT_FRAME
+    local previousLog = C_QuestLog
+    local sent = {}
+    JustLevelDB = { guide = "deadmines" }
+    DEFAULT_CHAT_FRAME = {
+        AddMessage = function() end,
+    }
+    GetQuestLink = function(questId)
+        if questId == 153 then
+            return "|cff40c040|Hquest:153:15|h[Red Silk Bandanas]|h|r"
+        end
+        if questId == 42 then
+            return "|cff40c040|Hquest:42:5|h[Boars]|h|r"
+        end
+    end
+    C_ChatInfo = {
+        SendChatMessage = function(message, chatType)
+            sent[#sent + 1] = { message = message, chatType = chatType }
+        end,
+    }
+    C_QuestLog = {
+        GetNumQuestLogEntries = function()
+            return 2
+        end,
+        GetInfo = function(index)
+            if index == 1 then
+                return { questID = 153, title = "Red Silk Bandanas", isHeader = false }
+            end
+            return { questID = 42, title = "Boars", isHeader = false }
+        end,
+    }
+    IsInRaid = function()
+        return false
+    end
+    IsInGroup = function()
+        return false
+    end
+    sent = {}
+    check("ShareDungeonQuests stays quiet when not in a party",
+        JustLevel.ShareDungeonQuests("deadmines") == false and #sent == 0)
+
+    IsInRaid = function()
+        return true
+    end
+    IsInGroup = function()
+        return true
+    end
+    sent = {}
+    check("ShareDungeonQuests stays quiet in a raid",
+        JustLevel.ShareDungeonQuests("deadmines") == false and #sent == 0)
+
+    IsInRaid = function()
+        return false
+    end
+    IsInGroup = function()
+        return true
+    end
+    sent = {}
+    check("ShareDungeonQuests posts only the dungeon quest link to party chat",
+        JustLevel.ShareDungeonQuests("deadmines") == true
+        and #sent == 1
+        and sent[1].chatType == "PARTY"
+        and sent[1].message == "|cff40c040|Hquest:153:15|h[Red Silk Bandanas]|h|r")
+    check("dungeon share leaves the rest of the quest log out",
+        JustLevel.DungeonShareLogIds("deadmines")[1] == 153
+        and JustLevel.DungeonShareLogIds("deadmines")[2] == nil)
+    sent = {}
+    check("ShareDungeonQuests stays quiet on a guide that is not a dungeon",
+        JustLevel.ShareDungeonQuests("dynamic") == false and #sent == 0)
+
+    JustLevelDB = previousDb
+    IsInRaid = previousRaid
+    IsInGroup = previousGroup
+    GetQuestLink = previousLink
+    C_ChatInfo = previousChat
+    DEFAULT_CHAT_FRAME = previousFrameChat
+    C_QuestLog = previousLog
+end

@@ -1068,3 +1068,27 @@ check("the money event recolors vendor prices", (function()
     return main:find('RegisterEvent("PLAYER_MONEY")', 1, true) ~= nil
         and main:find("JustLevelUI.RefreshVendorPrices()", 1, true) ~= nil
 end)())
+
+check("dungeon Share stays hidden outside a party",
+    JustLevelFilter.DungeonShareShown(true, false) == false
+    and JustLevelFilter.DungeonShareShown(true, nil) == false)
+check("dungeon Share stays hidden on a guide that is not a dungeon",
+    JustLevelFilter.DungeonShareShown(false, true) == false)
+check("dungeon Share shows on a dungeon guide while in a party",
+    JustLevelFilter.DungeonShareShown(true, true) == true)
+check("the quest pane keeps Share on the bottom of dungeon guides", (function()
+    local uiFile = io.open("JustLevelUI.lua", "r")
+    local ui = uiFile:read("*a")
+    uiFile:close()
+    return ui:find('skip.share:SetPoint("BOTTOM", pane, "BOTTOM", 0, skip.restBottom or 16)', 1, true) ~= nil
+        and ui:find('skip.share.text:SetText("Share")', 1, true) ~= nil
+        and ui:find("JustLevel.ShareDungeonQuests(JustLevelUI.CurrentGuideId())", 1, true) ~= nil
+        and ui:find("function JustLevelUI.DungeonShareVisible()", 1, true) ~= nil
+end)())
+check("joining or leaving a party refreshes the dungeon Share button", (function()
+    local mainFile = io.open("JustLevel.lua", "r")
+    local main = mainFile:read("*a")
+    mainFile:close()
+    return main:find('RegisterEvent("GROUP_ROSTER_UPDATE")', 1, true) ~= nil
+        and main:find("JustLevelUI.SyncDungeonShare()", 1, true) ~= nil
+end)())

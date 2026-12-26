@@ -66,11 +66,15 @@ local releases = {
                 ["text"] = "After Bring Me His Head is turned in, the Krol'dok Stronghold guide auto-accepts Twilight Mementos.",
                 ["type"] = "fixed",
             },
+            {
+                ["text"] = "Dungeon guides show a Share button at the bottom of the quest pane while you are in a party. It posts that dungeon's quest links to party chat.",
+                ["type"] = "added",
+            },
         },
         ["date"] = "2026-12-26",
-        ["headline"] = "Krol'dok Stronghold outdoor steps and Twilight Mementos",
-        ["id"] = 2000029,
-        ["version"] = "2.0.29",
+        ["headline"] = "Dungeon quest Share and Krol'dok Stronghold fixes",
+        ["id"] = 2000030,
+        ["version"] = "2.0.30",
     },
     {
         ["changes"] = {

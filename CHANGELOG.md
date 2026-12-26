@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.30] - 2026-12-26
+
+headline: Dungeon guides share party quests
+
+### Added
+
+- Dungeon guides show a Share button at the bottom of the quest pane while you are in a party. It posts that dungeon's quest links to party chat and leaves the rest of the quest log out.
+
 ## [2.0.29] - 2026-12-26
 
 headline: Krol'dok Stronghold outdoor steps and Twilight Mementos
