@@ -74,13 +74,19 @@ check("the confirmed chain is on the guide",
     hasQuest(chain, -266151) and hasQuest(chain, 94859) and hasQuest(chain, 94862)
     and hasQuest(chain, 94874) and hasQuest(chain, 95073) and hasQuest(chain, 94916)
     and hasQuest(chain, 94922) and hasQuest(chain, 95013) and hasQuest(chain, 95249)
+    and hasQuest(chain, 100246) and hasQuest(chain, -268605) and hasQuest(chain, -268610)
     and hasQuest(chain, 94915) and hasQuest(chain, 95057) and hasQuest(chain, -266153))
+check("alliance does not list the Horde letter quests",
+    not hasQuest(chain, 95256) and not hasQuest(chain, 95323))
 
 local raid = stepText(chain, -266151)
 check("the raid step names Nythus and the twisted bough",
     raid:find("Nythus the Dreambound", 1, true)
     and raid:find("Twisted Bough of the World Tree", 1, true)
     and raid:find("equip", 1, true))
+check("the raid drop does not ask to accept or turn in a quest",
+    not raid:find("Accept it from", 1, true)
+    and not raid:find("Turn it in to", 1, true))
 
 local seed = stepText(chain, 94859)
 check("saturated power dives for the seed under Nordrassil",
@@ -128,8 +134,9 @@ check("alliance make a deal goes to Redridge",
 
 local hordeChain = JustLevelGuides.ClassChain("taldramir", shaman, {}, {}, {})
 local hordeDeal = stepText(hordeChain, 95249)
-check("horde make a deal goes to the Barrens",
-    hordeDeal:find("Durotar Supply and Logistics", 1, true)
+check("horde make a deal goes to Jornah in the Barrens",
+    hordeDeal:find("Jornah", 1, true)
+    and hordeDeal:find("Durotar Supply and Logistics", 1, true)
     and (function()
         for i = 1, #hordeChain do
             if hordeChain[i].questId == 95249 and hordeChain[i].kind ~= "pickup" then
@@ -140,6 +147,19 @@ check("horde make a deal goes to the Barrens",
         end
         return true
     end)())
+check("horde letter quests name the Barrens crafters",
+    hasQuest(hordeChain, 100246) and hasQuest(hordeChain, 95256) and hasQuest(hordeChain, 95257)
+    and hasQuest(hordeChain, 95258) and hasQuest(hordeChain, 95310) and hasQuest(hordeChain, 95311)
+    and hasQuest(hordeChain, 95323)
+    and stepText(hordeChain, 95256):find("Apothecary Durelle", 1, true)
+    and stepText(hordeChain, 95256):find("Major Mana Potion", 1, true)
+    and stepText(hordeChain, 95323):find("Jim'bek", 1, true)
+    and not hasQuest(hordeChain, -268605))
+check("alliance letter steps name the Redridge crafters",
+    stepText(chain, -268605):find("Nina Surefire", 1, true)
+    and stepText(chain, -268605):find("Check the quest log", 1, true)
+    and stepText(chain, 100246):find("Elaren Stargrove", 1, true)
+    and not stepText(chain, 100246):find("Accept it from", 1, true))
 
 local leaves = stepText(chain, 94915)
 check("undying leaves asks for 25 from Hyjal Summit",
@@ -174,10 +194,25 @@ do
     GetItemCount = saved
 end
 
+do
+    local saved = GetItemCount
+    GetItemCount = function(id)
+        return (id == 266217 or id == 267307 or id == 267309 or id == 266436) and 1 or 0
+    end
+    local logged = { [94859] = true, [95013] = true, [95249] = true, [94915] = true }
+    local held = JustLevelGuides.ClassChain("taldramir", priest, {}, logged, {})
+    check("holding a collect item keeps the turn-in",
+        hasQuest(held, 94859) and stepText(held, 94859):find("Turn it in to Noruu", 1, true)
+        and hasQuest(held, 95013) and stepText(held, 95013):find("Turn it in to Elaren Stargrove", 1, true)
+        and hasQuest(held, 95249) and stepText(held, 95249):find("Turn it in to Azeroth Commerce Authority", 1, true)
+        and hasQuest(held, 94915) and stepText(held, 94915):find("Turn it in to Zavirax", 1, true))
+    GetItemCount = saved
+end
+
 local finished = {
     [94859] = true, [94862] = true, [94874] = true, [95073] = true,
     [94916] = true, [94922] = true, [95013] = true, [95249] = true,
-    [94915] = true, [95057] = true,
+    [100246] = true, [94915] = true, [95057] = true,
 }
 check("confirmed quests do not finish the card without the staff",
     not JustLevelGuides.IsFinished(guide, priest, finished)
