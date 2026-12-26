@@ -1,6 +1,6 @@
 {
   "justlevel_contract": 6,
-  "notes": "Upstream WoW addons are not vendored. Pins track the last reviewed GitHub release so Actions can notice moves, run lua5.1 tests/filter_spec.lua, and open a PR. CurseForge publish stays tag-driven (N-N-N-release) via .github/workflows/release.yml — never from this watch.",
+  "notes": "Upstream WoW addons are not vendored. Pins track the last reviewed GitHub release so Actions can notice moves, run lua5.1 tests/filter_spec.lua, and open a PR. CurseForge publish stays tag-driven (N-N-N-release) via .github/workflows/release.yml \u2014 never from this watch.",
   "deps": [
     {
       "id": "questiedb",
@@ -8,8 +8,8 @@
       "repo": "Questie/QuestieDB",
       "required": true,
       "watch": "latest_release",
-      "tag": "v1.1.15",
-      "sha": "8495a119bb78f3eddcffe5d4557794247396566b",
+      "tag": "v1.1.17",
+      "sha": "f310acfb7b5ab4b07231596264d84e75794ecbc8",
       "contract_config": "src/config.lua",
       "toc_role": "Dependencies"
     },
