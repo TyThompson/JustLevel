@@ -113,7 +113,7 @@ publish({
             step("kill", S, 0.459, 0.552, "Prowler",
                 "Prowlers also count. Bring one to low health, then use the Phantasmal Blade.", 255207),
             step("kill", S, 0.457, 0.601, "Blind Screecher",
-                "Blind Screechers also count. Execute 8 wildlife with the blade, then return to Vindael.", 255174),
+                "Blind Screechers also count. Execute 8 wildlife with the blade, then return to Vindael and choose Spectral Magister's Commission. The other rewards are Phantasmal Shiv and Greatsword of Great Pasts.", 255174),
         }, {
             after = { 93546 },
             note = "Accepting Tempered Expectations gives you the Phantasmal Blade. On turn-in, choose Spectral Magister's Commission. The other rewards are Phantasmal Shiv and Greatsword of Great Pasts.",
