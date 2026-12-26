@@ -3,7 +3,7 @@
 -- Each chain is a file in Attunements/. Onyxia carries the Drakefire Amulet icon
 -- and item id for its guide card, and ends when that amulet is earned. Molten
 -- Core ends at Attunement to the Core. Naxxramas ends at The Dread Citadel.
--- Extra/ and Class/ may reuse Pin/Step/Quest/Define
+-- Extra/, Class/, Transmogs/, and Legendary/ may reuse Pin/Step/Quest/Define
 -- for ClassChain cards that are not raid attunes.
 
 JustLevelAttune = JustLevelAttune or {}

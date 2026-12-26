@@ -125,6 +125,7 @@ check("dungeon brackets follow Leveling", sameList(headerTexts(JustLevelGuides.Q
     "Attunements",
     "Reputations",
     "Transmogs",
+    "Legendary",
 }))
 
 function rowFor(rows, text, id)

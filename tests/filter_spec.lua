@@ -16,6 +16,7 @@ local specs = {
     "keys",
     "reps",
     "transmogs",
+    "legendary",
     "objectives",
     "sections",
     "routing",
