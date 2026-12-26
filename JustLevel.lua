@@ -5093,10 +5093,113 @@ function JustLevel.DungeonShareLogIds(guideId)
     end)
 end
 
+-- Readable share-result or unit name. Secret chat and unit names stay unread.
+function JustLevel.DungeonShareReadableText(value)
+    if JustLevelUI and type(JustLevelUI.ReadableUnitName) == "function" then
+        return JustLevelUI.ReadableUnitName(value)
+    end
+    if type(canaccessvalue) == "function" then
+        local allowed, readable = pcall(canaccessvalue, value)
+        if not allowed or not readable then
+            return nil
+        end
+    end
+    if type(value) ~= "string" or value == "" then
+        return nil
+    end
+    return value
+end
+
+function JustLevel.DungeonShareState()
+    local state = JustLevel._dungeonShare
+    if type(state) ~= "table" then
+        state = { skip = {}, serial = 0 }
+        JustLevel._dungeonShare = state
+    end
+    if type(state.skip) ~= "table" then
+        state.skip = {}
+    end
+    return state
+end
+
+-- Other party members, keyed for the session skip list.
+function JustLevel.DungeonSharePartyKeys()
+    local keys = {}
+    local seen = {}
+    if type(UnitExists) ~= "function" or type(UnitName) ~= "function" then
+        return keys
+    end
+    for i = 1, 4 do
+        local unit = "party" .. i
+        local existsOk, exists = pcall(UnitExists, unit)
+        if existsOk and exists then
+            local nameOk, name = pcall(UnitName, unit)
+            local readable = nameOk and JustLevel.DungeonShareReadableText(name) or nil
+            local key = JustLevelFilter.DungeonShareNameKey(readable)
+            if key and not seen[key] then
+                seen[key] = true
+                keys[#keys + 1] = key
+            end
+        end
+    end
+    return keys
+end
+
+-- QuestLogPushQuest shares with the whole party, so a recorded skip for
+-- anyone still grouped skips that quest on later Share clicks.
+function JustLevel.DungeonShareQuestBlocked(questId)
+    questId = tonumber(questId)
+    if not questId then
+        return false
+    end
+    local skipped = JustLevel.DungeonShareState().skip[questId]
+    return JustLevelFilter.DungeonShareSkipQuest(JustLevel.DungeonSharePartyKeys(), skipped)
+end
+
+-- Remember a completed-quest or missing-prereq result for the quest just shared.
+function JustLevel.NoteDungeonShareCannotTake(message, errorType)
+    local state = JustLevel.DungeonShareState()
+    local questId = tonumber(state.questId)
+    if not questId then
+        return false
+    end
+    local text = JustLevel.DungeonShareReadableText(message)
+    if not text then
+        return false
+    end
+    local errName
+    if errorType ~= nil and type(GetGameMessageInfo) == "function" then
+        local ok, name = pcall(GetGameMessageInfo, errorType)
+        if ok then
+            errName = JustLevel.DungeonShareReadableText(name) or (type(name) == "string" and name or nil)
+        end
+    end
+    if errName and errName ~= "ERR_QUEST_PUSH_ALREADY_DONE_S" and errName ~= "ERR_QUEST_PUSH_PREREQUISITE_S" then
+        return false
+    end
+    local player = JustLevelFilter.DungeonShareCannotTakeName(
+        text,
+        ERR_QUEST_PUSH_ALREADY_DONE_S,
+        ERR_QUEST_PUSH_PREREQUISITE_S
+    )
+    local key = JustLevelFilter.DungeonShareNameKey(player)
+    if not key then
+        return false
+    end
+    local skipped = state.skip[questId]
+    if type(skipped) ~= "table" then
+        skipped = {}
+        state.skip[questId] = skipped
+    end
+    skipped[key] = true
+    return true
+end
+
 -- Game quest share for each dungeon quest the player holds. Solo play
 -- and a raid share nothing. Quest filters do not drop a held quest.
 -- Forever Share is QuestUtil.ShareQuest, which looks up the quest-log
--- index and calls QuestLogPushQuest.
+-- index and calls QuestLogPushQuest. That push is party-wide. Quests
+-- go out one at a time, with a 2 second wait before the next quest.
 function JustLevel.ShareDungeonQuests(guideId)
     local function shareHeldQuest(questId)
         if QuestUtil and type(QuestUtil.ShareQuest) == "function" then
@@ -5138,6 +5241,10 @@ function JustLevel.ShareDungeonQuests(guideId)
     if not dungeon then
         return false
     end
+    local state = JustLevel.DungeonShareState()
+    if state.running then
+        return false
+    end
     local ids = JustLevel.DungeonShareLogIds(guideId)
     if #ids < 1 then
         if DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.AddMessage then
@@ -5145,7 +5252,7 @@ function JustLevel.ShareDungeonQuests(guideId)
         end
         return false
     end
-    local shared = 0
+    local queue = {}
     for i = 1, #ids do
         local questId = ids[i]
         local pushable = true
@@ -5155,11 +5262,46 @@ function JustLevel.ShareDungeonQuests(guideId)
                 pushable = value and true or false
             end
         end
-        if pushable and shareHeldQuest(questId) then
-            shared = shared + 1
+        if pushable and not JustLevel.DungeonShareQuestBlocked(questId) then
+            queue[#queue + 1] = questId
         end
     end
-    return shared > 0
+    if #queue < 1 then
+        return false
+    end
+    state.running = true
+    state.serial = (tonumber(state.serial) or 0) + 1
+    local serial = state.serial
+    local function shareAt(index)
+        local current = JustLevel.DungeonShareState()
+        if current.serial ~= serial then
+            return
+        end
+        if index > #queue then
+            current.running = false
+            return
+        end
+        if not JustLevel.PlayerInPartyChat() then
+            current.running = false
+            return
+        end
+        local questId = queue[index]
+        current.questId = questId
+        shareHeldQuest(questId)
+        if index >= #queue then
+            current.running = false
+            return
+        end
+        if C_Timer and type(C_Timer.After) == "function" then
+            C_Timer.After(2, function()
+                shareAt(index + 1)
+            end)
+        else
+            shareAt(index + 1)
+        end
+    end
+    shareAt(1)
+    return true
 end
 
 local frame = CreateFrame("Frame")
@@ -5200,6 +5342,11 @@ frame:RegisterEvent("PLAYER_CONTROL_GAINED")
 frame:RegisterEvent("SPELLS_CHANGED")
 frame:RegisterEvent("TRAIT_CONFIG_UPDATED")
 frame:RegisterEvent("GROUP_ROSTER_UPDATE")
+-- Forever quest-share results arrive as UI error or info text, and some
+-- clients also print the same line as a system message.
+frame:RegisterEvent("UI_ERROR_MESSAGE")
+frame:RegisterEvent("UI_INFO_MESSAGE")
+frame:RegisterEvent("CHAT_MSG_SYSTEM")
 
 local function learnFlights()
     if not (JustLevelFlights and JustLevelFlights.ObserveOpen) then
@@ -5241,7 +5388,19 @@ local function hydrateKnownFlights()
     return true
 end
 
-frame:SetScript("OnEvent", function(_, event, arg1)
+frame:SetScript("OnEvent", function(_, event, arg1, arg2)
+    if event == "UI_ERROR_MESSAGE" or event == "UI_INFO_MESSAGE" then
+        if JustLevel.NoteDungeonShareCannotTake then
+            JustLevel.NoteDungeonShareCannotTake(arg2, arg1)
+        end
+        return
+    end
+    if event == "CHAT_MSG_SYSTEM" then
+        if JustLevel.NoteDungeonShareCannotTake then
+            JustLevel.NoteDungeonShareCannotTake(arg1)
+        end
+        return
+    end
     if event == "TAXIMAP_OPENED" then
         -- The node list is filled in this same event. Read now, and once more
         -- after the client finishes laying the map out. The suggested hop is

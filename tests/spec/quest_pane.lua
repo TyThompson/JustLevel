@@ -847,6 +847,7 @@ do
     IsInGroup = function()
         return true
     end
+    JustLevel._dungeonShare = nil
     sent = {}
     shared = {}
     check("ShareDungeonQuests shares only the dungeon quest through QuestUtil.ShareQuest",
@@ -872,8 +873,128 @@ do
         end
         local body = main:sub(shareAt, nextAt - 1)
         return body:find("QuestUtil.ShareQuest", 1, true) ~= nil
+            and body:find("C_Timer.After(2", 1, true) ~= nil
             and body:find("SendChatMessage", 1, true) == nil
             and body:find("C_ChatInfo", 1, true) == nil
+    end)())
+    check("completed and missing-prereq share results name the party member",
+        JustLevelFilter.DungeonShareCannotTakeName("Bob has completed that quest.") == "Bob"
+        and JustLevelFilter.DungeonShareCannotTakeName("Bob hasn't completed all of the prerequisite quests required for that quest.") == "Bob"
+        and JustLevelFilter.DungeonShareCannotTakeName("Bob is already on that quest.") == nil)
+    check("a party-wide share skips a quest when a grouped member cannot take it",
+        JustLevelFilter.DungeonShareSkipQuest({ "bob" }, { bob = true }) == true
+        and JustLevelFilter.DungeonShareSkipQuest({ "ann" }, { bob = true }) == false
+        and JustLevelFilter.DungeonShareSkipQuest({}, { bob = true }) == true)
+
+    local previousTimer = C_Timer
+    local previousExists = UnitExists
+    local previousName = UnitName
+    local previousMessage = GetGameMessageInfo
+    local timers = {}
+    C_QuestLog = {
+        GetNumQuestLogEntries = function()
+            return 3
+        end,
+        GetInfo = function(index)
+            if index == 1 then
+                return { questID = 153, title = "Red Silk Bandanas", isHeader = false }
+            end
+            if index == 2 then
+                return { questID = 65, title = "The Defias Brotherhood", isHeader = false }
+            end
+            return { questID = 42, title = "Boars", isHeader = false }
+        end,
+        IsPushableQuest = function(questId)
+            return questId == 153 or questId == 65
+        end,
+    }
+    C_Timer = {
+        After = function(delay, fn)
+            timers[#timers + 1] = { delay = delay, fn = fn }
+        end,
+    }
+    UnitExists = function(unit)
+        return unit == "party1"
+    end
+    UnitName = function(unit)
+        if unit == "party1" then
+            return "Bob"
+        end
+    end
+    JustLevel._dungeonShare = nil
+    IsInRaid = function()
+        return false
+    end
+    IsInGroup = function()
+        return true
+    end
+    sent = {}
+    shared = {}
+    timers = {}
+    check("ShareDungeonQuests shares the first dungeon quest, then waits 2 seconds",
+        JustLevel.ShareDungeonQuests("deadmines") == true
+        and #shared == 1
+        and shared[1] == 153
+        and #timers == 1
+        and timers[1].delay == 2
+        and #sent == 0)
+    check("a second Share click waits for the quests already going out",
+        JustLevel.ShareDungeonQuests("deadmines") == false and #shared == 1)
+    timers[1].fn()
+    check("the next dungeon quest shares after the 2 second wait",
+        #shared == 2 and shared[2] == 65 and #sent == 0)
+
+    JustLevel._dungeonShare = nil
+    sent = {}
+    shared = {}
+    timers = {}
+    JustLevel.ShareDungeonQuests("deadmines")
+    check("a completed-quest share result skips that quest for the rest of the session", (function()
+        JustLevel.NoteDungeonShareCannotTake("Bob has completed that quest.")
+        timers[1].fn()
+        sent = {}
+        shared = {}
+        timers = {}
+        return JustLevel.ShareDungeonQuests("deadmines") == true
+            and #shared == 1
+            and shared[1] == 65
+            and #sent == 0
+    end)())
+
+    JustLevel._dungeonShare = nil
+    sent = {}
+    shared = {}
+    timers = {}
+    JustLevel.ShareDungeonQuests("deadmines")
+    check("a missing-prereq share result skips that quest for the rest of the session", (function()
+        JustLevel.NoteDungeonShareCannotTake("Bob hasn't completed all of the prerequisite quests required for that quest.")
+        timers[1].fn()
+        sent = {}
+        shared = {}
+        timers = {}
+        return JustLevel.ShareDungeonQuests("deadmines") == true
+            and #shared == 1
+            and shared[1] == 65
+            and #sent == 0
+    end)())
+
+    JustLevel._dungeonShare = nil
+    sent = {}
+    shared = {}
+    timers = {}
+    JustLevel.ShareDungeonQuests("deadmines")
+    GetGameMessageInfo = function()
+        return "ERR_QUEST_PUSH_ONQUEST_S"
+    end
+    check("already-on-quest is not a session skip", (function()
+        JustLevel.NoteDungeonShareCannotTake("Bob is already on that quest.", 12)
+        timers[1].fn()
+        sent = {}
+        shared = {}
+        timers = {}
+        return JustLevel.ShareDungeonQuests("deadmines") == true
+            and #shared == 1
+            and shared[1] == 153
     end)())
 
     JustLevelDB = previousDb
@@ -885,4 +1006,9 @@ do
     C_QuestLog = previousLog
     QuestUtil = previousUtil
     QuestLogPushQuest = previousPush
+    C_Timer = previousTimer
+    UnitExists = previousExists
+    UnitName = previousName
+    GetGameMessageInfo = previousMessage
+    JustLevel._dungeonShare = nil
 end

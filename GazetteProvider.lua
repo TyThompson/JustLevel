@@ -67,14 +67,14 @@ local releases = {
                 ["type"] = "fixed",
             },
             {
-                ["text"] = "Dungeon guides show a Share button at the bottom of the quest pane while you are in a party. Clicking it uses the game's Share function for that dungeon's quests.",
+                ["text"] = "Dungeon guides show a Share button at the bottom of the quest pane while you are in a party. Clicking it shares that dungeon's quests one at a time with a 2 second wait, and skips a quest for the rest of the session when a party member has already completed it or has not finished its prerequisites.",
                 ["type"] = "added",
             },
         },
         ["date"] = "2026-12-26",
         ["headline"] = "Dungeon quest Share and Krol'dok Stronghold fixes",
-        ["id"] = 2000031,
-        ["version"] = "2.0.31",
+        ["id"] = 2000032,
+        ["version"] = "2.0.32",
     },
     {
         ["changes"] = {

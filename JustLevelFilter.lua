@@ -963,6 +963,83 @@ function JustLevelFilter.DungeonShareQuestIds(logIds, owns)
     return ids
 end
 
+-- Party and share-result names compare without realm or letter case.
+function JustLevelFilter.DungeonShareNameKey(name)
+    if type(name) ~= "string" or name == "" then
+        return nil
+    end
+    local short = name:match("^([^%-]+)") or name
+    if short == "" then
+        return nil
+    end
+    return string.lower(short)
+end
+
+-- Pull the player name out of a "%s …" share-result format.
+function JustLevelFilter.DungeonShareNameFromFormat(message, fmt)
+    if type(message) ~= "string" or message == "" or type(fmt) ~= "string" or fmt == "" then
+        return nil
+    end
+    local at = fmt:find("%s", 1, true)
+    if not at then
+        return nil
+    end
+    local prefix = fmt:sub(1, at - 1)
+    local suffix = fmt:sub(at + 2)
+    if prefix ~= "" and message:sub(1, #prefix) ~= prefix then
+        return nil
+    end
+    if suffix ~= "" then
+        if #message < #prefix + #suffix or message:sub(-#suffix) ~= suffix then
+            return nil
+        end
+    end
+    local name = message:sub(#prefix + 1, #message - #suffix)
+    if name == "" then
+        return nil
+    end
+    return name
+end
+
+-- Forever reports these share results as UI error or info text:
+-- "%s has completed that quest."
+-- "%s hasn't completed all of the prerequisite quests required for that quest."
+function JustLevelFilter.DungeonShareCannotTakeName(message, doneFmt, prereqFmt)
+    doneFmt = doneFmt or "%s has completed that quest."
+    prereqFmt = prereqFmt or "%s hasn't completed all of the prerequisite quests required for that quest."
+    return JustLevelFilter.DungeonShareNameFromFormat(message, doneFmt)
+        or JustLevelFilter.DungeonShareNameFromFormat(message, prereqFmt)
+end
+
+-- Native Share is party-wide, so one blocked member means the quest
+-- stays skipped for the rest of the session. With no party names, any
+-- recorded skip still holds.
+function JustLevelFilter.DungeonShareSkipQuest(partyKeys, skippedKeys)
+    if type(skippedKeys) ~= "table" then
+        return false
+    end
+    local anySkip = false
+    for _, flag in pairs(skippedKeys) do
+        if flag then
+            anySkip = true
+            break
+        end
+    end
+    if not anySkip then
+        return false
+    end
+    if type(partyKeys) ~= "table" or #partyKeys < 1 then
+        return true
+    end
+    for i = 1, #partyKeys do
+        local key = partyKeys[i]
+        if type(key) == "string" and skippedKeys[key] then
+            return true
+        end
+    end
+    return false
+end
+
 -- Share follows the quest log. The log has to report the quest pushable, and
 -- a sharable flag from the database cannot turn Share on by itself. When the
 -- player is known to be out of a group, the log leaves Share disabled.
