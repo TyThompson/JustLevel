@@ -7227,6 +7227,7 @@ end
 
 -- Party chat line after a quest turn-in. Off until Options turns it on.
 JustLevelFilter.QUEST_COMPLETE_ANNOUNCE_FORMAT = "completed -questlink- (JustLevel)"
+JustLevelFilter.QUEST_OBJECTIVE_ANNOUNCE_FORMAT = "-objective- of -questlink- is complete"
 JustLevelFilter.QUEST_COMPLETE_ANNOUNCE_PARTY = "party"
 JustLevelFilter.QUEST_COMPLETE_ANNOUNCE_PRINT = "print"
 
@@ -7312,4 +7313,102 @@ function JustLevelFilter.QuestCompleteAnnounceMessage(enabled, format, questLink
         return nil
     end
     return format
+end
+
+-- One objective is done when the log marks it finished, or the count is full.
+function JustLevelFilter.QuestObjectiveIsComplete(obj)
+    if type(obj) ~= "table" then
+        return false
+    end
+    if obj.finished then
+        return true
+    end
+    local progress = JustLevelFilter.ObjectiveProgress(obj.numFulfilled, obj.numRequired, obj.text)
+    return progress ~= nil and progress.cur >= progress.max
+end
+
+-- Quest log line used in the objective-complete announce. Color codes come off.
+function JustLevelFilter.QuestObjectiveAnnounceText(obj)
+    local text
+    if type(obj) == "string" then
+        text = obj
+    elseif type(obj) == "table" then
+        text = obj.text or obj.detail
+    end
+    if type(text) ~= "string" then
+        return nil
+    end
+    text = text:gsub("|c%x%x%x%x%x%x%x%x", "")
+    text = text:gsub("|r", "")
+    return JustLevelFilter.TrimObjectiveText(text)
+end
+
+-- A blank objective format from before the starting line was seeded becomes the default.
+function JustLevelFilter.QuestObjectiveAnnounceFormat(saved, edited, seeded)
+    if seeded == false then
+        if type(saved) ~= "string" or not saved:find("%S") then
+            return JustLevelFilter.QUEST_OBJECTIVE_ANNOUNCE_FORMAT
+        end
+        return saved
+    end
+    if type(saved) == "string" and (saved ~= "" or edited) then
+        return saved
+    end
+    return JustLevelFilter.QUEST_OBJECTIVE_ANNOUNCE_FORMAT
+end
+
+-- Returns the objective line, or nil when the option is off, the format is blank,
+-- or a placeholder is present and that piece was not given.
+-- Default: objective text, then " of ", then the quest link, then " is complete".
+function JustLevelFilter.QuestObjectiveAnnounceMessage(enabled, format, objectiveText, questLink)
+    if not enabled then
+        return nil
+    end
+    if format == nil then
+        format = JustLevelFilter.QUEST_OBJECTIVE_ANNOUNCE_FORMAT
+    end
+    format = trimmedAnnounceText(format)
+    if not format or format == "" then
+        return nil
+    end
+    objectiveText = JustLevelFilter.QuestObjectiveAnnounceText(objectiveText)
+    if format:find("-objective-", 1, true) then
+        if not objectiveText then
+            return nil
+        end
+        format = format:gsub("%-objective%-", function()
+            return objectiveText
+        end)
+    end
+    if format:find("-questlink-", 1, true) then
+        if type(questLink) ~= "string" or questLink == "" then
+            return nil
+        end
+        format = format:gsub("%-questlink%-", function()
+            return questLink
+        end)
+    end
+    format = trimmedAnnounceText(format)
+    if not format or format == "" then
+        return nil
+    end
+    return format
+end
+
+-- First sight of a quest records finished flags and announces nothing.
+-- Later, an objective that flips from open to done is listed once.
+function JustLevelFilter.QuestObjectiveAnnounceScan(previous, objectives)
+    local now = {}
+    local newly = {}
+    if type(objectives) ~= "table" then
+        return previous, newly
+    end
+    for i = 1, #objectives do
+        local done = JustLevelFilter.QuestObjectiveIsComplete(objectives[i])
+        now[i] = done and true or false
+        if previous and done and not previous[i] then
+            newly[#newly + 1] = objectives[i]
+        end
+    end
+    return now, newly
 end

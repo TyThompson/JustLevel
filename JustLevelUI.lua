@@ -11660,17 +11660,108 @@ do
         JustLevelUI.syncQuestCompleteFormat = syncFormatBox
         syncFormatBox()
         formatReady = true
+        local objectiveLabel = page:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+        objectiveLabel:SetPoint("TOPLEFT", formatLabel, "BOTTOMLEFT", 0, -12)
+        objectiveLabel:SetText("Objective format")
+        local objectiveBox = CreateFrame("EditBox", "JustLevelQuestObjectiveFormat", page, "InputBoxTemplate")
+        objectiveBox:SetSize(360, 20)
+        objectiveBox:SetPoint("LEFT", objectiveLabel, "RIGHT", 12, 0)
+        objectiveBox:SetAutoFocus(false)
+        objectiveBox:SetMaxLetters(255)
+        if objectiveBox.SetFontObject then
+            objectiveBox:SetFontObject("ChatFontNormal")
+        end
+        if objectiveBox.SetTextInsets then
+            objectiveBox:SetTextInsets(6, 6, 0, 0)
+        end
+        local objectiveReady = false
+        local objectiveTyped = false
+        local function defaultObjectiveFormat()
+            return (JustLevelFilter and JustLevelFilter.QUEST_OBJECTIVE_ANNOUNCE_FORMAT)
+                or "-objective- of -questlink- is complete"
+        end
+        local function currentObjectiveFormat()
+            if JustLevelFilter and JustLevelFilter.QuestObjectiveAnnounceFormat then
+                return JustLevelFilter.QuestObjectiveAnnounceFormat(
+                    db.announceQuestObjectiveFormat,
+                    db.announceQuestObjectiveFormatEdited,
+                    db.announceQuestObjectiveFormatSeed == 1
+                )
+            end
+            local text = db.announceQuestObjectiveFormat
+            if type(text) ~= "string" or (text == "" and not db.announceQuestObjectiveFormatEdited) then
+                return defaultObjectiveFormat()
+            end
+            return text
+        end
+        local function showObjectiveStart()
+            if objectiveBox.HasFocus and objectiveBox:HasFocus() then
+                return
+            end
+            if objectiveBox.SetCursorPosition then
+                objectiveBox:SetCursorPosition(0)
+            end
+        end
+        local function showObjectiveStartSoon()
+            showObjectiveStart()
+            if C_Timer and C_Timer.After then
+                C_Timer.After(0, showObjectiveStart)
+            end
+        end
+        local function syncObjectiveBox()
+            local text = currentObjectiveFormat()
+            db.announceQuestObjectiveFormat = text
+            if objectiveBox:GetText() ~= text then
+                objectiveBox:SetText(text)
+            end
+            showObjectiveStartSoon()
+        end
+        local function saveObjectiveBox()
+            if not objectiveReady or not objectiveTyped then
+                syncObjectiveBox()
+                return
+            end
+            local text = objectiveBox:GetText()
+            if type(text) ~= "string" then
+                text = ""
+            end
+            db.announceQuestObjectiveFormat = text
+            db.announceQuestObjectiveFormatEdited = true
+            db.announceQuestObjectiveFormatSeed = 1
+            objectiveTyped = false
+        end
+        objectiveBox:SetScript("OnTextChanged", function(_, userInput)
+            if objectiveReady and userInput then
+                objectiveTyped = true
+            end
+        end)
+        objectiveBox:SetScript("OnEnterPressed", function(self)
+            saveObjectiveBox()
+            self:ClearFocus()
+        end)
+        objectiveBox:SetScript("OnEditFocusLost", function()
+            saveObjectiveBox()
+        end)
+        objectiveBox:SetScript("OnEscapePressed", function(self)
+            syncObjectiveBox()
+            self:ClearFocus()
+        end)
+        objectiveBox:HookScript("OnShow", showObjectiveStartSoon)
+        JustLevelUI.syncQuestObjectiveFormat = syncObjectiveBox
+        syncObjectiveBox()
+        objectiveReady = true
         local testButton = CreateFrame("Button", "JustLevelQuestCompleteTest", page, "UIPanelButtonTemplate")
         testButton:SetSize(80, 22)
-        testButton:SetPoint("TOPLEFT", formatLabel, "BOTTOMLEFT", 0, -10)
+        testButton:SetPoint("TOPLEFT", objectiveLabel, "BOTTOMLEFT", 0, -10)
         testButton:SetText("Test")
         testButton:SetScript("OnClick", function()
             saveFormatBox()
+            saveObjectiveBox()
             if JustLevel and JustLevel.TestQuestCompleteAnnounce then
                 JustLevel.TestQuestCompleteAnnounce()
             end
         end)
-        local announceHint = hintUnder(testButton, "When this is on, turning a quest in uses the format. Party Chat sends it only while you are in a party. Print Message writes it in your chat frame, including solo. Test prints the format with a random quest from your quest log. -questlink- becomes the quest link. A blank format sends nothing. Off until you turn it on.", JustLevelUI.NoteOffset(CHECK_NUDGE), -8)
+        local announceHint = hintUnder(testButton, "When this is on, turning a quest in uses the format. When an objective completes, Objective format is used. The default is the objective text, then of, then the quest link, then is complete. Party Chat sends it only while you are in a party. Print Message writes it in your chat frame, including solo. Test prints both lines with a random quest from your quest log. -questlink- becomes the quest link, and -objective- becomes the objective text. A blank format sends nothing. Off until you turn it on.", JustLevelUI.NoteOffset(CHECK_NUDGE), -8)
         return announceHint
     end
 
@@ -12071,6 +12162,9 @@ function JustLevelUI.SyncOptions()
     end
     if JustLevelUI.syncQuestCompleteFormat then
         JustLevelUI.syncQuestCompleteFormat()
+    end
+    if JustLevelUI.syncQuestObjectiveFormat then
+        JustLevelUI.syncQuestObjectiveFormat()
     end
     if JustLevelUI.syncQuestCompleteChannel then
         JustLevelUI.syncQuestCompleteChannel()

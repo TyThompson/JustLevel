@@ -167,7 +167,7 @@ Options live under Options → AddOns → JustLevel, or `/jl options`. Scroll th
 - A quest item in your bags that starts a quest in the level window is used first, and that quest is accepted.
 - When a giver offers more than one quest, remaining recommended pickups are accepted first, then ready quests turn in. Complete turns a recommended quest in once it is ready. A reward with more than one choice waits for you.
 - Ctrl, Shift, or Alt leaves that accept or complete for you.
-- **Quest Complete announcements** starts off. **Quest Complete announcements in** chooses **Party Chat** or **Print Message**. Party Chat sends the format only while you are in a party. Print Message writes the same line in your chat frame, including solo. **Test** prints the format with a random quest from your quest log. The default format is `completed -questlink- (JustLevel)`. `-questlink-` becomes the quest link, and you can edit the format. A blank format sends nothing.
+- **Quest Complete announcements** starts off. **Quest Complete announcements in** chooses **Party Chat** or **Print Message**. Party Chat sends the format only while you are in a party. Print Message writes the same line in your chat frame, including solo. **Test** prints both formats with a random quest from your quest log. The default format is `completed -questlink- (JustLevel)`. `-questlink-` becomes the quest link, and you can edit the format. A blank format sends nothing. When an objective completes, **Objective format** is used. The default is `-objective- of -questlink- is complete`. `-objective-` becomes the objective text. You can edit that format too, and a blank objective format sends nothing.
 
 ### Pathing
 

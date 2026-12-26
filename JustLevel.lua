@@ -16,6 +16,7 @@ local DEFAULTS = {
     -- Party chat line after a quest turn-in. Off until Options turns it on.
     announceQuestComplete = false,
     announceQuestCompleteFormat = "completed -questlink- (JustLevel)",
+    announceQuestObjectiveFormat = "-objective- of -questlink- is complete",
     announceQuestCompleteChannel = "party",
     pathing = "builtin",
     routeStrategy = "travel",
@@ -149,6 +150,18 @@ local function copyDefaults()
     JustLevelDB.announceQuestCompleteChannel = JustLevelFilter.QuestCompleteAnnounceChannel(
         JustLevelDB.announceQuestCompleteChannel
     )
+    local objectiveSeeded = JustLevelDB.announceQuestObjectiveFormatSeed == 1
+    JustLevelDB.announceQuestObjectiveFormat = JustLevelFilter.QuestObjectiveAnnounceFormat(
+        JustLevelDB.announceQuestObjectiveFormat,
+        JustLevelDB.announceQuestObjectiveFormatEdited,
+        objectiveSeeded
+    )
+    if not objectiveSeeded then
+        JustLevelDB.announceQuestObjectiveFormatSeed = 1
+        if JustLevelDB.announceQuestObjectiveFormat == JustLevelFilter.QUEST_OBJECTIVE_ANNOUNCE_FORMAT then
+            JustLevelDB.announceQuestObjectiveFormatEdited = nil
+        end
+    end
     -- Open guides are saved for this character. The account fields are the live copy.
     JustLevelGuides.UseCharacterGuides(JustLevelDB)
     -- Skipped quests are saved on that same character and kept across reloads.
@@ -5045,22 +5058,26 @@ function JustLevel.TestQuestCompleteAnnounce()
         return false
     end
     DEFAULT_CHAT_FRAME:AddMessage(message)
+    local objectives = questId and JustLevel.QuestObjectiveList(questId) or nil
+    local objective = type(objectives) == "table" and objectives[1] or "Killed 8 Defias Thugs"
+    local objectiveMessage = JustLevelFilter.QuestObjectiveAnnounceMessage(
+        true,
+        saved.announceQuestObjectiveFormat,
+        objective,
+        questId and JustLevel.QuestCompleteLink(questId) or nil
+    )
+    if objectiveMessage then
+        DEFAULT_CHAT_FRAME:AddMessage(objectiveMessage)
+    elseif DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.AddMessage then
+        DEFAULT_CHAT_FRAME:AddMessage("JustLevel: the objective complete format is blank.")
+    end
     return true
 end
 
--- QUEST_TURNED_IN: send the Options format when that option is on.
 -- Print Message writes to the local chat frame. Party Chat still needs a party.
-function JustLevel.AnnounceQuestComplete(questId)
+function JustLevel.SendQuestAnnounce(message)
     local saved = JustLevelDB
-    if type(saved) ~= "table" then
-        return false
-    end
-    local message = JustLevelFilter.QuestCompleteAnnounceMessage(
-        saved.announceQuestComplete and true or false,
-        saved.announceQuestCompleteFormat,
-        JustLevel.QuestCompleteLink(questId)
-    )
-    if not message then
+    if type(saved) ~= "table" or type(message) ~= "string" or message == "" then
         return false
     end
     local channel = JustLevelFilter.QuestCompleteAnnounceChannel(saved.announceQuestCompleteChannel)
@@ -5081,6 +5098,131 @@ function JustLevel.AnnounceQuestComplete(questId)
     end
     local ok = pcall(send, message, "PARTY")
     return ok and true or false
+end
+
+-- QUEST_TURNED_IN: send the Options format when that option is on.
+function JustLevel.AnnounceQuestComplete(questId)
+    local saved = JustLevelDB
+    if type(saved) ~= "table" then
+        return false
+    end
+    local message = JustLevelFilter.QuestCompleteAnnounceMessage(
+        saved.announceQuestComplete and true or false,
+        saved.announceQuestCompleteFormat,
+        JustLevel.QuestCompleteLink(questId)
+    )
+    if not message then
+        return false
+    end
+    return JustLevel.SendQuestAnnounce(message)
+end
+
+function JustLevel.QuestObjectiveReadableText(value)
+    if type(canaccessvalue) == "function" then
+        local allowed, readable = pcall(canaccessvalue, value)
+        if not allowed or not readable then
+            return nil
+        end
+    end
+    if type(value) ~= "string" or value == "" then
+        return nil
+    end
+    return value
+end
+
+function JustLevel.QuestObjectiveList(questId)
+    questId = tonumber(questId)
+    if not questId or questId <= 0 then
+        return nil
+    end
+    if C_QuestLog and type(C_QuestLog.GetQuestObjectives) == "function" then
+        local ok, list = pcall(C_QuestLog.GetQuestObjectives, questId)
+        if ok and type(list) == "table" then
+            return list
+        end
+    end
+    return nil
+end
+
+function JustLevel.QuestObjectiveAnnounceState()
+    local state = JustLevel._questObjectiveAnnounce
+    if type(state) ~= "table" then
+        state = {}
+        JustLevel._questObjectiveAnnounce = state
+    end
+    return state
+end
+
+-- Drop a turned-in or abandoned quest so a later accept seeds again.
+function JustLevel.ForgetQuestObjectiveAnnounce(questId)
+    questId = tonumber(questId)
+    if not questId or questId <= 0 then
+        return
+    end
+    local state = JustLevel._questObjectiveAnnounce
+    if type(state) == "table" then
+        state[questId] = nil
+    end
+end
+
+-- One objective became complete. Same toggle and channel as the turn-in line.
+function JustLevel.AnnounceQuestObjective(questId, objective)
+    local saved = JustLevelDB
+    if type(saved) ~= "table" then
+        return false
+    end
+    local text
+    if type(objective) == "table" then
+        text = JustLevel.QuestObjectiveReadableText(objective.text or objective.detail)
+    else
+        text = JustLevel.QuestObjectiveReadableText(objective)
+    end
+    local message = JustLevelFilter.QuestObjectiveAnnounceMessage(
+        saved.announceQuestComplete and true or false,
+        saved.announceQuestObjectiveFormat,
+        text,
+        JustLevel.QuestCompleteLink(questId)
+    )
+    if not message then
+        return false
+    end
+    return JustLevel.SendQuestAnnounce(message)
+end
+
+-- Snapshot every logged quest. First sight records finished objectives.
+-- A later flip from open to done announces that objective.
+function JustLevel.WatchQuestObjectiveAnnounce()
+    local saved = JustLevelDB
+    if type(saved) ~= "table" then
+        return 0
+    end
+    local state = JustLevel.QuestObjectiveAnnounceState()
+    local seen = {}
+    local announced = 0
+    local ids = JustLevel.QuestCompleteLogIds()
+    for i = 1, #ids do
+        local questId = ids[i]
+        seen[questId] = true
+        local objectives = JustLevel.QuestObjectiveList(questId)
+        if type(objectives) == "table" and #objectives > 0 then
+            local previous = state[questId]
+            local now, newly = JustLevelFilter.QuestObjectiveAnnounceScan(previous, objectives)
+            state[questId] = now
+            if previous then
+                for n = 1, #newly do
+                    if JustLevel.AnnounceQuestObjective(questId, newly[n]) then
+                        announced = announced + 1
+                    end
+                end
+            end
+        end
+    end
+    for questId in pairs(state) do
+        if not seen[questId] then
+            state[questId] = nil
+        end
+    end
+    return announced
 end
 
 -- Quest-log ids this dungeon guide owns. Other quests in the log stay out.
@@ -5626,6 +5768,7 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
     end
     if event == "PLAYER_LOGIN" or event == "PLAYER_ENTERING_WORLD" then
         copyDefaults()
+        JustLevel.WatchQuestObjectiveAnnounce()
         appliedGuide = JustLevelDB and JustLevelDB.guide or nil
         if event == "PLAYER_LOGIN" then
             JustLevel.PreferOwnQuestAutomation()
@@ -5765,12 +5908,14 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
             JustLevelTooltips.Invalidate()
         end
         JustLevel.SyncQuestProgress()
+        JustLevel.WatchQuestObjectiveAnnounce()
         -- Forever can fire criteria / unit quest-log ticks a frame before
         -- GetQuestObjectives publishes the new counts. A follow-up Sync is
         -- cheap when nothing changed.
         if C_Timer and C_Timer.After then
             C_Timer.After(0, function()
                 JustLevel.SyncQuestProgress()
+                JustLevel.WatchQuestObjectiveAnnounce()
             end)
         end
         if logQuiet() then
@@ -5795,6 +5940,7 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
         -- arg1 is the quest id. Prune even inside an instance so a hand-in
         -- does not sit on the pane until the next full scan.
         patchQuestPane(arg1)
+        JustLevel.ForgetQuestObjectiveAnnounce(arg1)
         if inside then
             return
         end
@@ -5809,6 +5955,9 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
         patchQuestPane(event == "QUEST_TURNED_IN" and arg1 or nil)
         if event == "QUEST_TURNED_IN" then
             JustLevel.AnnounceQuestComplete(arg1)
+            JustLevel.ForgetQuestObjectiveAnnounce(arg1)
+        elseif event == "QUEST_ACCEPTED" then
+            JustLevel.WatchQuestObjectiveAnnounce()
         end
         if inside then
             return

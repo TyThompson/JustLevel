@@ -82,11 +82,15 @@ local releases = {
                 ["text"] = "Coldflame Saber and Wit's Edge notes say the weapon drops from the dungeon boss. Taldramir notes say the Alliance turn-in and the later staff steps are still unconfirmed.",
                 ["type"] = "changed",
             },
+            {
+                ["text"] = "Quest Complete announcements also send a line when one quest objective becomes complete. The default Objective format is -objective- of -questlink- is complete, and Options can edit it.",
+                ["type"] = "added",
+            },
         },
         ["date"] = "2026-12-26",
         ["headline"] = "Dungeon quest Share, Krol'dok Stronghold, and The Drowned City",
-        ["id"] = 2000037,
-        ["version"] = "2.0.37",
+        ["id"] = 2000038,
+        ["version"] = "2.0.38",
     },
     {
         ["changes"] = {
