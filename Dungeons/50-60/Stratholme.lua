@@ -9,6 +9,8 @@ JustLevelGuides.DefineDungeon({
     outside = {
         5542, 5543, 5544, 5742, 5781, 5845, 5846, 6133,
         6042, 6022, 6135, 6136,
+        -- Find Egan in Eastern Plaguelands. Freeing the souls is finished inside.
+        5281,
     },
     entrances = {
         { map = 1423, x = 0.2652, y = 0.1036, where = "the living side" },

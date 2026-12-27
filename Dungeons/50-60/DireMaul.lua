@@ -10,6 +10,11 @@ JustLevelGuides.DefineDungeon({
         -- A Reliquary of Purity unlocks Shards of the Felvine, which is
         -- finished inside Dire Maul East. The Felvine shard stays a dungeon pickup.
         5527,
+        -- Paladin charger: outdoor steps before the Dire Maul blessing.
+        -- The blessing itself is finished inside.
+        7638, 7670, 7637, 7639, 7640, 7641, 7642, 7648, 7645,
+        97174, 97175, 97177, 97176, 97178, 97179, 97180, 97186,
+        7643, 97182,
     },
     entrances = {
         { map = 1444, x = 0.592, y = 0.451, where = "the Warpwood" },

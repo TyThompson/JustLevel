@@ -11,6 +11,10 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "Dungeon guides list the outdoor steps that open a dungeon objective, including class chains and attunement lead-ins. A dungeon step zoned outside the instance is claimed from the drop inside it.",
+                ["type"] = "added",
+            },
+            {
                 ["text"] = "After each dungeon quest is shared, your chat frame prints Sharing and that quest's clickable link. The line stays on your chat frame and is not sent to party chat.",
                 ["type"] = "added",
             },
@@ -20,9 +24,9 @@ local releases = {
             },
         },
         ["date"] = "2026-12-27",
-        ["headline"] = "Dungeon guide keeps its own quests",
-        ["id"] = 2000041,
-        ["version"] = "2.0.41",
+        ["headline"] = "Dungeon guides include the steps that need the instance",
+        ["id"] = 2000042,
+        ["version"] = "2.0.42",
     },
     {
         ["changes"] = {
