@@ -11,6 +11,9 @@ JustLevelGuides.DefineDungeon({
         6042, 6022, 6135, 6136,
         -- Find Egan in Eastern Plaguelands. Freeing the souls is finished inside.
         5281,
+        -- Paladin: Orthas in Eastern Plaguelands, then the Maleki runestone inside.
+        -- The corpse hand-in and the later outdoor steps stay off.
+        84318, 84319, 84330,
     },
     entrances = {
         { map = 1423, x = 0.2652, y = 0.1036, where = "the living side" },

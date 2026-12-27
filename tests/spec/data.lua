@@ -5284,4 +5284,5 @@ check("dungeon drops claim the steps that are not zoned to the instance", (funct
         and items[7848][1] == 18412 and items[6821][1] == 17322
         and items[1956][1] == 8053 and items[95036][1] == 6994 and items[95036][2] == 267361
         and items[8232][1] == 20019 and items[9053][1] == 22444 and items[8258][1] == 18880
+        and items[84330][1] == 227690
 end)())
