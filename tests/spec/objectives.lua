@@ -738,6 +738,63 @@ do
         synced and synced.progressByName and synced.progressByName.Boar == "5/6"
         and synced.names and synced.names[1] == "Boar")
 
+    -- A Recipe For Death: two moss collects share a /6 goal. Targets used to
+    -- paint both creature rows from one stale 4/6 instead of the Quest Pane
+    -- lines 0/6 Lake Skullker Moss and 5/6 Lake Creeper Moss.
+    local mossLines = JustLevelFilter.FormatObjectiveLines({
+        { text = "Lake Skullker Moss: 0/6", type = "item", numFulfilled = 0, numRequired = 6, finished = false },
+        { text = "Lake Creeper Moss: 5/6", type = "item", numFulfilled = 5, numRequired = 6, finished = false },
+        { text = "Hardened Tumor: 1/1", type = "item", numFulfilled = 1, numRequired = 1, finished = true },
+    })
+    local skullker = {
+        questId = 451,
+        kind = "item",
+        detail = "4/6 Lake Skullker Moss",
+        progress = { cur = 4, max = 6 },
+        collectItemName = "Lake Skullker Moss",
+        questObjectives = mossLines,
+        map = 1,
+        x = 0.50,
+        y = 0.50,
+        targets = { { name = "Lake Skullker" }, { name = "Elder Lake Skullker" } },
+    }
+    local creeper = {
+        questId = 451,
+        kind = "item",
+        detail = "4/6 Lake Creeper Moss",
+        progress = { cur = 4, max = 6 },
+        collectItemName = "Lake Creeper Moss",
+        questObjectives = mossLines,
+        map = 1,
+        x = 0.50,
+        y = 0.50,
+        targets = { { name = "Lake Creeper" }, { name = "Elder Lake Creeper" } },
+    }
+    local mossSteps = { creeper, skullker }
+    local mossBoard = JustLevel.CampTargetBoard(mossSteps)
+    JustLevel.PublishCamp(mossBoard, mossSteps)
+    check("Lake Skullker Targets rows use the Quest Pane 0/6 moss count",
+        mossBoard and mossBoard.progressByName
+        and mossBoard.progressByName["Lake Skullker"] == "0/6"
+        and mossBoard.progressByName["Elder Lake Skullker"] == "0/6")
+    check("Lake Creeper Targets rows use the Quest Pane 5/6 moss count",
+        mossBoard and mossBoard.progressByName
+        and mossBoard.progressByName["Lake Creeper"] == "5/6"
+        and mossBoard.progressByName["Elder Lake Creeper"] == "5/6")
+    check("Skullker 0/6 and Creeper 5/6 do not both render as 4/6",
+        mossBoard and mossBoard.progressByName
+        and mossBoard.progressByName["Lake Skullker"] ~= "4/6"
+        and mossBoard.progressByName["Lake Creeper"] ~= "4/6"
+        and mossBoard.progressByName["Elder Lake Creeper"] ~= "4/6")
+    creeper.progress = { cur = 4, max = 6 }
+    skullker.progress = { cur = 4, max = 6 }
+    local mossRefresh = JustLevel.RefreshCampProgress(mossSteps)
+    check("refresh keeps each moss Targets row on its Quest Pane count",
+        mossRefresh and mossRefresh.progressByName
+        and mossRefresh.progressByName["Lake Skullker"] == "0/6"
+        and mossRefresh.progressByName["Lake Creeper"] == "5/6"
+        and mossRefresh.progressByName["Elder Lake Creeper"] == "5/6")
+
     CreateFrame = previousFrame
     SlashCmdList = previousSlash
     C_Map = previousMap

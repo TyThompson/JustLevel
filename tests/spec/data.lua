@@ -301,6 +301,37 @@ local function checkSyncProgress()
         and both[1].questObjectives[2].detail == "1/4 Wolf Meat"
         and both[2].questObjectives == both[1].questObjectives)
 
+    quests[451] = {
+        { text = "Lake Skullker Moss: 0/6", type = "item", numFulfilled = 0, numRequired = 6, finished = false },
+        { text = "Lake Creeper Moss: 5/6", type = "item", numFulfilled = 5, numRequired = 6, finished = false },
+        { text = "Hardened Tumor: 1/1", type = "item", numFulfilled = 1, numRequired = 1, finished = true },
+    }
+    local moss = {
+        {
+            questId = 451,
+            kind = "item",
+            detail = "Collect samples",
+            progress = { cur = 4, max = 6 },
+            collectItemName = "Lake Creeper Moss",
+        },
+        {
+            questId = 451,
+            kind = "item",
+            detail = "Collect samples",
+            progress = { cur = 4, max = 6 },
+            collectItemName = "Lake Skullker Moss",
+        },
+    }
+    changed, finished, completed = sync(moss)
+    check("a Creeper collect keeps its own Quest Pane count",
+        moss[1].progress.cur == 5 and moss[1].progress.max == 6
+        and moss[1].detail == "5/6 Lake Creeper Moss")
+    check("a Skullker collect keeps its own Quest Pane count",
+        moss[2].progress.cur == 0 and moss[2].progress.max == 6
+        and moss[2].detail == "0/6 Lake Skullker Moss")
+    check("two moss collects do not share a stale 4/6",
+        moss[1].progress.cur ~= 4 and moss[2].progress.cur ~= 4)
+
     quests[30] = {
         { text = "Boar Meat: 6/6", type = "item", numFulfilled = 6, numRequired = 6, finished = true },
         { text = "Wolf Meat: 4/4", type = "item", numFulfilled = 4, numRequired = 4, finished = true },

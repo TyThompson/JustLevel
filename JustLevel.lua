@@ -3405,7 +3405,13 @@ function JustLevel.MergeCamp(steps)
                 mergeEntries[count] = entry
             end
             entry.names = state.names
-            entry.progress = state.progress
+            -- Prefer the Quest Pane line for this camp's drop item. A shared
+            -- or stale step.progress would otherwise paint every creature 4/6.
+            if JustLevelFilter.StepPaneProgress then
+                entry.progress = JustLevelFilter.StepPaneProgress(step) or state.progress
+            else
+                entry.progress = state.progress
+            end
             mergedBoard.areaSteps[count] = step
             for name, row in pairs(state.byName) do
                 if not mergedBoard.byName[name] then
@@ -3497,7 +3503,11 @@ function JustLevel.RefreshCampProgress(steps)
         local state = campState[step]
         if state then
             if campStepWanted(list, step) then
-                state.progress = step.progress
+                if JustLevelFilter.StepPaneProgress then
+                    state.progress = JustLevelFilter.StepPaneProgress(step) or step.progress
+                else
+                    state.progress = step.progress
+                end
             else
                 campState[step] = nil
                 campInArea[step] = nil

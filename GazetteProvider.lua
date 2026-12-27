@@ -11,7 +11,7 @@ local releases = {
     {
         ["changes"] = {
             {
-                ["text"] = "The targeting pane uses the same objective counts the Quest Pane already shows. When a kill or collect reaches the required count, Targets updates and drops those click rows.",
+                ["text"] = "Each Targets row uses the Quest Pane count for the item that creature drops. Two collects on one quest, such as Lake Skullker Moss and Lake Creeper Moss, keep separate counts.",
                 ["type"] = "fixed",
             },
             {
@@ -21,8 +21,8 @@ local releases = {
         },
         ["date"] = "2026-12-27",
         ["headline"] = "Targeting pane progress and shorter shared names",
-        ["id"] = 2000047,
-        ["version"] = "2.0.47",
+        ["id"] = 2000048,
+        ["version"] = "2.0.48",
     },
     {
         ["changes"] = {
