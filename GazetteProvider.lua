@@ -22,11 +22,15 @@ local releases = {
                 ["text"] = "When targeting-pane rows share more than one leading creature word, each shared word shortens to its first letter. Vile Fin rows show V. F. Shredder and V. F. Tidehunter, and the last distinct word stays full.",
                 ["type"] = "changed",
             },
+            {
+                ["text"] = "Unending Torment on the Ruins of Lordaeron guide, and on the leveling guide when that quest is in the log, tells you to buy Toxic Skullcap from Tawny Grisette and Essence of Agony from a poison vendor.",
+                ["type"] = "added",
+            },
         },
         ["date"] = "2026-12-27",
-        ["headline"] = "Guide follow-ups and targeting pane counts",
-        ["id"] = 2000049,
-        ["version"] = "2.0.49",
+        ["headline"] = "Guide follow-ups and Unending Torment vendors",
+        ["id"] = 2000050,
+        ["version"] = "2.0.50",
     },
     {
         ["changes"] = {

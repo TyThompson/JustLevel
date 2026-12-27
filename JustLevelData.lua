@@ -77,6 +77,16 @@ JustLevelData.foreverQuestItems = {
     [84330] = { 227690 }, -- Necrotic Runestone
 }
 
+-- QuestieDB item.vendors lists who sells an item. These Forever rows can
+-- omit that list, so the Unending Torment buys keep a fallback.
+JustLevelData.foreverItemVendors = {
+    [281246] = { 4554 }, -- Toxic Skullcap: Tawny Grisette
+    [8923] = { -- Essence of Agony
+        1325, 1326, 1457, 2622, 3090, 3135, 3334, 3490, 3542, 3551,
+        3561, 3969, 4585, 5169, 6779, 15175, 255897, 260560,
+    },
+}
+
 -- Built guides are kept until a quest, zone, or skill change.
 -- Switching guides reuses the list instead of scanning Questie again.
 local guideGeneration = 0
@@ -2553,7 +2563,7 @@ function JustLevelData.SyncProgress(steps, opts)
                                 syncAny = true
                             end
                         end
-                        if type(obj.text) == "string" and obj.text ~= "" then
+                        if type(obj.text) == "string" and obj.text ~= "" and not step.buyFrom then
                             local detail = JustLevelFilter.ObjectiveDetail(obj.text, step.progress or progress)
                             if detail then
                                 step.detail = detail
@@ -2758,6 +2768,76 @@ local function collectDropNpcIds(raw, limit)
     return ids
 end
 
+-- Hung on JustLevelData so this file stays under Lua 5.1's 200 locals.
+-- Vendor ids for a quest item, kept to NPCs this faction can buy from.
+function JustLevelData.ItemVendorIds(itemId)
+    itemId = tonumber(itemId)
+    if not itemId or itemId <= 0 then
+        return {}
+    end
+    local item = dbItem()
+    local ids = collectDropNpcIds(item and call(item.vendors, itemId), 0)
+    if #ids == 0 then
+        local fallback = JustLevelData.foreverItemVendors and JustLevelData.foreverItemVendors[itemId]
+        ids = collectDropNpcIds(fallback, 0)
+    end
+    if #ids == 0 then
+        return ids
+    end
+    local npc = dbNpc()
+    local faction = UnitFactionGroup and UnitFactionGroup("player") or nil
+    local kept = {}
+    for i = 1, #ids do
+        local friendly = npc and call(npc.friendlyToFaction, ids[i])
+        local skip = (faction == "Horde" and friendly == "A")
+            or (faction == "Alliance" and friendly == "H")
+        if not skip then
+            kept[#kept + 1] = ids[i]
+        end
+    end
+    if #kept == 0 then
+        return ids
+    end
+    return kept
+end
+
+-- True when the item is bought and has no creature or object drop.
+function JustLevelData.ItemSoldByVendor(itemId)
+    local vendors = JustLevelData.ItemVendorIds(itemId)
+    if #vendors == 0 then
+        return false
+    end
+    local item = dbItem()
+    local drops = collectDropNpcIds(item and call(item.npcDrops, itemId), 1)
+    local objects = collectDropNpcIds(item and call(item.objectDrops, itemId), 1)
+    return #drops == 0 and #objects == 0
+end
+
+-- Profession books already say "Buy X from Y". Quest buys use that line.
+function JustLevelData.ApplyVendorBuy(step)
+    local itemId = step and tonumber(step.collectItemId)
+    if not itemId or not JustLevelData.ItemSoldByVendor(itemId) then
+        return
+    end
+    local name = step.collectItemName
+    if type(name) ~= "string" or name == "" then
+        name = itemNameOfId(itemId) or "the item"
+    end
+    local who
+    if type(step.npcId) == "number" and step.npcId > 0 then
+        who = npcName(step.npcId)
+    elseif step.targets and step.targets[1] then
+        who = step.targets[1].name
+    end
+    if type(who) == "string" and who ~= "" and not who:match("^NPC ") then
+        step.detail = "Buy " .. name .. " from " .. who
+        step.buyFrom = who
+    else
+        step.detail = "Buy " .. name
+        step.buyFrom = true
+    end
+end
+
 local function itemSource(itemId, onStep, origin)
     if type(onStep) == "function" then
         onStep()
@@ -2831,6 +2911,14 @@ local function itemSource(itemId, onStep, origin)
                 objectNamed[objectName] = true
                 targets[#targets + 1] = { objectId = objectIds[i], name = objectName }
             end
+        end
+    end
+    -- Bought quest items have no drop camp. Pin the vendor instead.
+    if #ids == 0 and #objectIds == 0 then
+        local vendorIds = JustLevelData.ItemVendorIds(itemId)
+        if #vendorIds > 0 then
+            places = npcPlaces(vendorIds, onStep, origin)
+            targets = targetsFrom(vendorIds)
         end
     end
     return places, targets
@@ -3296,6 +3384,7 @@ local function stepFromClientObj(questId, name, level, origin, obj, buckets, cur
         local place, inside = choosePlace(places, origin, onStep)
         applyPlace(step, place, inside)
         keepPlaces(step, places)
+        JustLevelData.ApplyVendorBuy(step)
         return finishStep(step, count)
     end
 
@@ -3558,6 +3647,7 @@ local function objectiveSteps(questId, name, level, origin, logIndex, onStep)
             end
             push("item", nextText(), places, targets, 1)
             JustLevelData.NoteCollectItem(steps[#steps], itemId)
+            JustLevelData.ApplyVendorBuy(steps[#steps])
         end
         for i = 1, #buckets.object do
             local row = buckets.object[i]
@@ -5255,6 +5345,7 @@ local function leaderboardOpen(questId, name, level, origin, logIndex)
                 local place, inside = choosePlace(places, origin)
                 applyPlace(step, place, inside)
                 keepPlaces(step, places)
+                JustLevelData.ApplyVendorBuy(step)
                 step.key = questId .. ":item:" .. i
                 steps[#steps + 1] = finishStep(step, count)
             elseif kind == "object" then
