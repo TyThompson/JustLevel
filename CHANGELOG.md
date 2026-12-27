@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.47] - 2026-12-27
+
+headline: Targeting pane shortens every shared leading word
+
+### Changed
+
+- The targeting pane shortens every shared leading creature word, not only the first. Vile Fin rows show V. F. Shredder and V. F. Tidehunter; the last distinct word stays full.
+
 ## [2.0.46] - 2026-12-27
 
 headline: Targeting pane matches Quest Pane progress

@@ -14,11 +14,15 @@ local releases = {
                 ["text"] = "The targeting pane uses the same objective counts the Quest Pane already shows. When a kill or collect reaches the required count, Targets updates and drops those click rows.",
                 ["type"] = "fixed",
             },
+            {
+                ["text"] = "When targeting-pane rows share more than one leading creature word, each shared word shortens to its first letter. Vile Fin rows show V. F. Shredder and V. F. Tidehunter, and the last distinct word stays full.",
+                ["type"] = "changed",
+            },
         },
         ["date"] = "2026-12-27",
-        ["headline"] = "Targeting pane matches Quest Pane progress",
-        ["id"] = 2000046,
-        ["version"] = "2.0.46",
+        ["headline"] = "Targeting pane progress and shorter shared names",
+        ["id"] = 2000047,
+        ["version"] = "2.0.47",
     },
     {
         ["changes"] = {
