@@ -1217,3 +1217,254 @@ do
     GetGameMessageInfo = previousMessage
     JustLevel._dungeonShare = nil
 end
+
+-- A dungeon guide lists that instance and its outdoor lead-in. Accepting a
+-- quest that is not part of the open guide must not splice it onto the pane.
+function checkDungeonPaneAccept()
+    local previousLog = C_QuestLog
+    local previousLib = JustLevelNS.LibQuestieDB
+    local previousLoader = QuestieLoader
+    local previousLevel = UnitLevel
+    local previousFaction = UnitFactionGroup
+    local previousClass = UnitClass
+    local previousRace = UnitRace
+    local previousMap = C_Map
+    if not JustLevelGuides.DungeonById("hall-of-thanes") then
+        local tocFile = io.open("JustLevel.toc", "r")
+        local tocText = tocFile:read("*a")
+        tocFile:close()
+        for name in tocText:gmatch("Dungeons/(%d+%-%d+/[%w_]+%.lua)") do
+            dofile("Dungeons/" .. name)
+        end
+    end
+    UnitLevel = function()
+        return 16
+    end
+    UnitFactionGroup = function()
+        return "Alliance"
+    end
+    UnitClass = function()
+        return "Warrior", "WARRIOR"
+    end
+    UnitRace = function()
+        return "Human", "Human"
+    end
+    C_Map = {
+        GetBestMapForUnit = function()
+            return 1426
+        end,
+        GetPlayerMapPosition = function()
+            return { x = 0.4, y = 0.5 }
+        end,
+    }
+    local quests = {
+        [222] = {
+            name = "Ironforge Summons",
+            zone = 16919,
+            level = 16,
+            startedBy = { { 80 }, {}, {} },
+        },
+        [96391] = {
+            name = "The Underground Map",
+            zone = 1,
+            level = 16,
+            startedBy = { {}, {}, { 274268 } },
+            objectives = { { { 82, 8 } } },
+        },
+        [42] = {
+            name = "Boars",
+            zone = 12,
+            level = 16,
+            startedBy = { { 15 }, {}, {} },
+            objectives = { { { 113, 8 } } },
+        },
+        [347] = {
+            name = "Rethban Ore",
+            zone = 44,
+            level = 16,
+            startedBy = { { 15 }, {}, {} },
+            objectives = { nil, nil, { { 2798, 1 } } },
+        },
+    }
+    local logRows = {}
+    C_QuestLog = {
+        GetNumQuestLogEntries = function()
+            return #logRows
+        end,
+        GetInfo = function(index)
+            return logRows[index]
+        end,
+        GetQuestObjectives = function()
+            return {}
+        end,
+    }
+    QuestieLoader = {
+        ImportModule = function(_, name)
+            if name ~= "ZoneDB" then
+                return nil
+            end
+            return {
+                IsDungeonZone = function(areaId)
+                    return areaId == 16919
+                end,
+                GetUiMapIdByAreaId = function(_, id)
+                    return ({ [16919] = 16919, [1] = 1426, [12] = 1429, [44] = 1433 })[id]
+                end,
+                GetParentZoneId = function()
+                    return nil
+                end,
+            }
+        end,
+    }
+    JustLevelNS.LibQuestieDB = {
+        Quest = {
+            GetAllIds = function()
+                return { 222, 96391, 42, 347 }
+            end,
+            name = function(id)
+                return quests[id] and quests[id].name
+            end,
+            questLevel = function(id)
+                return quests[id] and quests[id].level or 1
+            end,
+            requiredLevel = function()
+                return 1
+            end,
+            zoneOrSort = function(id)
+                return quests[id] and quests[id].zone or 0
+            end,
+            startedBy = function(id)
+                return quests[id] and quests[id].startedBy
+            end,
+            finishedBy = function()
+                return nil
+            end,
+            objectives = function(id)
+                return quests[id] and quests[id].objectives
+            end,
+        },
+        Item = {
+            GetAllIds = function()
+                return { 274268, 2798 }
+            end,
+            name = function(id)
+                if id == 274268 then
+                    return "Underground Map"
+                end
+                if id == 2798 then
+                    return "Rethban Ore"
+                end
+            end,
+            startQuest = function(id)
+                if id == 274268 then
+                    return 96391
+                end
+            end,
+            npcDrops = function(id)
+                if id == 274268 then
+                    return { 82 }
+                end
+            end,
+            objectDrops = function(id)
+                if id == 2798 then
+                    return { 1732 }
+                end
+            end,
+        },
+        Npc = {
+            name = function(id)
+                return "NPC " .. tostring(id)
+            end,
+            spawns = function(id)
+                if id == 80 then
+                    return { [1] = { { 30, 40 } } }
+                end
+                if id == 15 then
+                    return { [12] = { { 20, 20 } } }
+                end
+                if id == 82 then
+                    return { [1] = { { 28, 36 } } }
+                end
+                if id == 113 then
+                    return { [12] = { { 22, 24 } } }
+                end
+            end,
+        },
+        Object = {
+            name = function(id)
+                if id == 1732 then
+                    return "Tin Vein"
+                end
+            end,
+            spawns = function(id)
+                -- The same tin vein stands in Redridge and inside the hall.
+                if id == 1732 then
+                    return { [44] = { { 18, 20 } }, [16919] = { { 40, 40 } } }
+                end
+            end,
+        },
+    }
+    local function hasQuest(steps, questId)
+        for i = 1, #(steps or {}) do
+            if steps[i].questId == questId then
+                return true
+            end
+        end
+        return false
+    end
+    local settings = { guide = "hall-of-thanes", levelsBelow = 10, levelsAbove = 10, playerLevel = 16 }
+    JustLevelGuides.ForgetQuestCache()
+    JustLevelData.Invalidate()
+    local before = JustLevelData.Build(settings)
+    check("a dungeon guide lists its outdoor lead-in before any extra accept",
+        hasQuest(before, 96391) and hasQuest(before, 222))
+    check("a shared world drop is not a dungeon pickup",
+        not hasQuest(before, 347) and not hasQuest(before, 42))
+
+    logRows = {
+        { questID = 42, title = "Boars", isHeader = false, level = 16 },
+        { questID = 347, title = "Rethban Ore", isHeader = false, level = 16 },
+    }
+    JustLevelGuides.ForgetQuestCache()
+    JustLevelData.Invalidate()
+    local after = JustLevelData.Build(settings)
+    check("accepting a non-dungeon quest while a dungeon guide is open does not add it to the Quest Pane",
+        not hasQuest(after, 42) and not hasQuest(after, 347)
+        and hasQuest(after, 96391) and hasQuest(after, 222))
+    check("PatchLog does not splice a random accept onto a dungeon pane",
+        JustLevelData.PatchLog(before, settings) == nil)
+    check("the dungeon guide does not own the accepted outdoor quests",
+        JustLevelData.DungeonOwnsQuest("hall-of-thanes", 42) == false
+        and JustLevelData.DungeonOwnsQuest("hall-of-thanes", 347) == false
+        and JustLevelData.DungeonOwnsQuest("hall-of-thanes", 96391) == true)
+
+    logRows = {
+        { questID = 96391, title = "The Underground Map", isHeader = false, level = 16 },
+    }
+    JustLevelGuides.ForgetQuestCache()
+    JustLevelData.Invalidate()
+    local leadin = JustLevelData.Build(settings)
+    check("accepting the dungeon lead-in keeps it on the Quest Pane",
+        hasQuest(leadin, 96391))
+
+    logRows = {
+        { questID = 42, title = "Boars", isHeader = false, level = 16 },
+    }
+    JustLevelGuides.ForgetQuestCache()
+    JustLevelData.Invalidate()
+    local leveling = JustLevelData.Build({ guide = "dynamic", levelsBelow = 10, levelsAbove = 10, playerLevel = 16 })
+    check("the leveling pane still lists an accepted outdoor quest",
+        hasQuest(leveling, 42))
+
+    C_QuestLog = previousLog
+    JustLevelNS.LibQuestieDB = previousLib
+    QuestieLoader = previousLoader
+    UnitLevel = previousLevel
+    UnitFactionGroup = previousFaction
+    UnitClass = previousClass
+    UnitRace = previousRace
+    C_Map = previousMap
+    JustLevelGuides.ForgetQuestCache()
+    JustLevelData.Invalidate()
+end
+checkDungeonPaneAccept()

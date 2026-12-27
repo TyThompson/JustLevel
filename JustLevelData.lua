@@ -4806,9 +4806,9 @@ local function areaClaims(dungeon, areaId)
     return parent and areas[parent] and true or false
 end
 
--- Zone, starter drop, then the places the quest is finished. The answer is
--- kept until quest data is invalidated, so a refresh does not read it again.
--- `onStep` reaches workZones so a cold keep scan yields between spawn reads.
+-- Zone, an instance-only starter drop, then work that happens only here.
+-- The answer is kept until quest data is invalidated, so a refresh does not
+-- read it again. `onStep` yields between spawn reads on a cold keep scan.
 local function claimsDungeon(questId, dungeon, onStep)
     if not dungeon then
         return false
@@ -4826,29 +4826,161 @@ local function claimsDungeon(questId, dungeon, onStep)
         memo[questId] = false
         return false
     end
+    -- A spawn belongs here only when every known location is this instance.
+    -- Tin veins, crates, and outdoor camps that also stand inside a dungeon
+    -- are shared world sources. They do not make the quest a dungeon quest.
+    local function spawnsOnlyInDungeon(spawns)
+        if type(spawns) ~= "table" then
+            return false
+        end
+        local inside = false
+        for areaId in pairs(spawns) do
+            areaId = tonumber(areaId) or areaId
+            if areaClaims(dungeon, areaId) then
+                inside = true
+            elseif type(areaId) == "number" and areaId > 0 then
+                return false
+            end
+        end
+        return inside
+    end
+    local function itemOnlyInDungeon(itemId)
+        local item = dbItem()
+        if not item or type(itemId) ~= "number" or itemId <= 0 then
+            return false
+        end
+        local inside = false
+        local function note(kind, id)
+            local spawns = JustLevelData.RawSpawns(kind, id, onStep)
+            if type(onStep) == "function" then
+                onStep()
+            end
+            if type(spawns) ~= "table" then
+                return true
+            end
+            for areaId in pairs(spawns) do
+                areaId = tonumber(areaId) or areaId
+                if areaClaims(dungeon, areaId) then
+                    inside = true
+                elseif type(areaId) == "number" and areaId > 0 then
+                    return false
+                end
+            end
+            return true
+        end
+        local npcs = collectDropNpcIds(call(item.npcDrops, itemId), 0)
+        for i = 1, #npcs do
+            if not note("npc", npcs[i]) then
+                return false
+            end
+        end
+        local objects = collectDropNpcIds(call(item.objectDrops, itemId), 0)
+        for i = 1, #objects do
+            if not note("object", objects[i]) then
+                return false
+            end
+        end
+        return inside
+    end
+    local function starterOwns()
+        local info = starterDrop(questId)
+        local places = info and info.places
+        if type(places) ~= "table" or #places == 0 then
+            return false
+        end
+        local inside = false
+        for i = 1, #places do
+            if placeInDungeon(places[i], dungeon) then
+                inside = true
+            else
+                return false
+            end
+        end
+        return inside
+    end
+    -- Objective work, an instance-only turn-in, or a trigger that happens only
+    -- inside this dungeon. bucketsFor already adds Forever item fallbacks such
+    -- as the Felvine Shard, which Questie lists only as the sealed reliquary.
+    local function workOwns()
+        local buckets = bucketsFor(questId)
+        for i = 1, #buckets.monster do
+            local ids = buckets.monster[i].ids or {}
+            for j = 1, #ids do
+                local spawns = JustLevelData.RawSpawns("npc", ids[j], onStep)
+                if type(onStep) == "function" then
+                    onStep()
+                end
+                if spawnsOnlyInDungeon(spawns) then
+                    return true
+                end
+            end
+        end
+        for i = 1, #buckets.object do
+            local ids = buckets.object[i].ids or {}
+            for j = 1, #ids do
+                local spawns = JustLevelData.RawSpawns("object", ids[j], onStep)
+                if type(onStep) == "function" then
+                    onStep()
+                end
+                if spawnsOnlyInDungeon(spawns) then
+                    return true
+                end
+            end
+        end
+        for i = 1, #buckets.item do
+            local ids = buckets.item[i].ids or {}
+            for j = 1, #ids do
+                if itemOnlyInDungeon(ids[j]) then
+                    return true
+                end
+            end
+        end
+        local quest = dbQuest()
+        local trigger = call(quest.triggerEnd, questId)
+        if type(trigger) == "table" and spawnsOnlyInDungeon(trigger[2]) then
+            return true
+        end
+        -- A chest or NPC that exists only inside the instance can finish the
+        -- quest even when the objective itself has no dungeon pin.
+        local turnin = call(quest.finishedBy, questId)
+        local turnNpcs = idsOf(turnin, 1)
+        local turnObjects = idsOf(turnin, 2)
+        local sawTurnin = false
+        local turninOutside = false
+        for i = 1, #turnNpcs do
+            local spawns = JustLevelData.RawSpawns("npc", turnNpcs[i], onStep)
+            if type(onStep) == "function" then
+                onStep()
+            end
+            if type(spawns) == "table" then
+                if spawnsOnlyInDungeon(spawns) then
+                    sawTurnin = true
+                else
+                    turninOutside = true
+                end
+            end
+        end
+        for i = 1, #turnObjects do
+            local spawns = JustLevelData.RawSpawns("object", turnObjects[i], onStep)
+            if type(onStep) == "function" then
+                onStep()
+            end
+            if type(spawns) == "table" then
+                if spawnsOnlyInDungeon(spawns) then
+                    sawTurnin = true
+                else
+                    turninOutside = true
+                end
+            end
+        end
+        return sawTurnin and not turninOutside
+    end
     local owns = areaClaims(dungeon, questZone(questId))
     if not owns then
-        local info = starterDrop(questId)
-        local drops = info and info.zones
-        if type(drops) == "table" then
-            for i = 1, #drops do
-                if areaClaims(dungeon, drops[i]) then
-                    owns = true
-                    break
-                end
-            end
-        end
+        owns = starterOwns()
     end
     if not owns then
-        local work = workZones(questId, onStep)
-        if type(work) == "table" then
-            for i = 1, #work do
-                if areaClaims(dungeon, work[i]) then
-                    owns = true
-                    break
-                end
-            end
-        end
+        owns = workOwns()
     end
     memo[questId] = owns and true or false
     return memo[questId]
