@@ -5,8 +5,9 @@ JustLevelGuides.DefineDungeon({
     aliases = { "ruins", "lordaeron" },
     minLevel = 15,
     maxLevel = 20,
-    -- 153 is Ruins of Lordaeron. The others are the rooms inside it.
-    areas = { 153, 16612, 16614, 16615 },
+    -- 153 is Ruins of Lordaeron. 16611 is the dungeon area the interior
+    -- quests are filed under. The others are rooms inside it.
+    areas = { 153, 16611, 16612, 16614, 16615 },
     outside = {
         -- Horde: A Recipe For Death unlocks The New Plague. Rear Guard
         -- Patrol unlocks The Wrath of Rath'mael. Those dungeon quests stay

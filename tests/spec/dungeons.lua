@@ -362,7 +362,7 @@ check("forever dungeon zones match the game files", (function()
     local krol = JustLevelGuides.DungeonById("kroldok")
     local hold = JustLevelGuides.DungeonById("blackmaw")
     local terrace = JustLevelGuides.DungeonById("shapers-terrace")
-    return ruins.areaSet[153] and ruins.areaSet[16612] and not ruins.areaSet[16611]
+    return ruins.areaSet[153] and ruins.areaSet[16611] and ruins.areaSet[16612]
         and krol.areaSet[17780] and krol.areaSet[16842]
         and hold.areaSet[1216] and hold.areaSet[17311] and not hold.areaSet[16554]
         and terrace.areaSet[16985] and terrace.areaSet[16619] and not terrace.areaSet[16667]

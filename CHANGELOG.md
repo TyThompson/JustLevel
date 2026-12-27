@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.45] - 2026-12-27
+
+headline: Ruins of Lordaeron lists its dungeon quests
+
+### Fixed
+
+- The Ruins of Lordaeron guide claims dungeon area 16611, so quests filed under that area appear as dungeon pickups. A Frightened Request stays Horde-only.
+
 ## [2.0.44] - 2026-12-27
 
 headline: Dungeon guides show class steps only to that class
