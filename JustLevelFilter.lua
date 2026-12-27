@@ -2907,6 +2907,49 @@ function JustLevelFilter.KillProgressText(progress)
     return string.format("%d/%d", math.floor(cur), math.floor(max))
 end
 
+-- Quest Pane multi-line cards paint questObjectives. A collect camp keeps
+-- the drop item on collectItemName so Targets can read that same line even
+-- when step.progress was left on another /N count.
+function JustLevelFilter.StepPaneProgress(step)
+    if type(step) ~= "table" then
+        return nil
+    end
+    local lines = step.questObjectives
+    if type(lines) ~= "table" or #lines < 2 then
+        return step.progress
+    end
+    local itemId = tonumber(step.collectItemId)
+    if itemId and itemId > 0 then
+        for i = 1, #lines do
+            local line = lines[i]
+            if type(line) == "table" and tonumber(line.itemId) == itemId and type(line.progress) == "table" then
+                return line.progress
+            end
+        end
+    end
+    local want = step.collectItemName
+    if type(want) ~= "string" or want == "" then
+        want = JustLevelFilter.KillTargetName(step.detail)
+            or JustLevelFilter.ObjectiveLabel(step.detail)
+    end
+    if type(want) == "string" and want ~= "" then
+        for i = 1, #lines do
+            local line = lines[i]
+            if type(line) == "table" then
+                local have = JustLevelFilter.KillTargetName(line.text or line.detail)
+                    or JustLevelFilter.ObjectiveLabel(line.detail or line.text)
+                if have and have == want and type(line.progress) == "table" then
+                    return line.progress
+                end
+            end
+        end
+        if type(step.collectItemName) == "string" and step.collectItemName ~= "" then
+            return step.progress
+        end
+    end
+    return step.progress
+end
+
 -- Strip the "2/10" and trailing "slain" so the pane can show "2/10 Lean Wolf Flank".
 -- Color codes come off first. A finished green "|cff73edb81/1 Name|r" would
 -- otherwise lose "81/1" as if it were the count, and the pin would print "|cff73edb".

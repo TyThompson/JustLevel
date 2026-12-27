@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.48] - 2026-12-27
+
+headline: Targeting pane keeps each collect count
+
+### Fixed
+
+- Each Targets row uses the Quest Pane count for the item that creature drops. Lake Creeper and Elder Lake Creeper show Lake Creeper Moss progress, and Lake Skullker Moss stays on its own count.
+
 ## [2.0.47] - 2026-12-27
 
 headline: Targeting pane shortens every shared leading word

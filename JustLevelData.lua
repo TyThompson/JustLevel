@@ -2217,12 +2217,37 @@ local function questObjectivesReady(questId, logReady)
     return clientQuestReady(questId)
 end
 
+-- Bind a collect camp to the item its droppers yield. Targets and Sync
+-- both need that identity after a rewritten detail line.
+function JustLevelData.NoteCollectItem(step, itemId)
+    itemId = tonumber(itemId)
+    if type(step) ~= "table" or not itemId or itemId <= 0 then
+        return
+    end
+    step.collectItemId = itemId
+    -- Prefer the log label so pane lines still match when Questie spells
+    -- the item differently (Lake Skulker Moss / Lake Skullker Moss).
+    local name = JustLevelFilter.ObjectiveLabel(step.detail)
+    if type(name) ~= "string" or name == "" then
+        name = itemNameOfId(itemId)
+    end
+    if type(name) == "string" and name ~= "" then
+        step.collectItemName = name
+    end
+end
+
 local function matchProgressObjective(step, objectives, used)
     if type(objectives) ~= "table" then
         return nil, nil
     end
-    local want = JustLevelFilter.KillTargetName(step and step.detail)
-        or JustLevelFilter.ObjectiveLabel(step and step.detail)
+    local want = step and step.collectItemName
+    if (type(want) ~= "string" or want == "") and step and step.collectItemId then
+        want = itemNameOfId(step.collectItemId)
+    end
+    if type(want) ~= "string" or want == "" then
+        want = JustLevelFilter.KillTargetName(step and step.detail)
+            or JustLevelFilter.ObjectiveLabel(step and step.detail)
+    end
     if want then
         for i = 1, #objectives do
             if not used[i] and type(objectives[i]) == "table" then
@@ -2234,6 +2259,12 @@ local function matchProgressObjective(step, objectives, used)
                 end
             end
         end
+    end
+    -- A collect camp already knows its item. Do not give it the next unused
+    -- /N line: Lake Creeper Moss at 4/6 would otherwise keep that count after
+    -- matching Lake Skullker Moss at 0/6, because both goals share a max of 6.
+    if step and (step.collectItemId or (type(step.collectItemName) == "string" and step.collectItemName ~= "")) then
+        return nil, nil
     end
     for i = 1, #objectives do
         if not used[i] and type(objectives[i]) == "table" then
@@ -2475,6 +2506,12 @@ function JustLevelData.SyncProgress(steps, opts)
                     local at, obj = matchProgressObjective(step, objectives, used)
                     if at and obj then
                         used[at] = true
+                        if step.kind == "item" then
+                            local itemLabel = JustLevelFilter.ObjectiveLabel(obj.text)
+                            if itemLabel then
+                                step.collectItemName = itemLabel
+                            end
+                        end
                         local wasSatisfied = stepSatisfied(step)
                         local before = step.progress
                         local beforeDetail = step.detail
@@ -2498,7 +2535,13 @@ function JustLevelData.SyncProgress(steps, opts)
                             local bm = before and tonumber(before.max)
                             local ac = tonumber(progress.cur)
                             local am = tonumber(progress.max)
-                            if bc and bm and ac and am and bm == am and ac < bc
+                            local beforeLabel = JustLevelFilter.ObjectiveLabel(beforeDetail)
+                            local nextLabel = JustLevelFilter.ObjectiveLabel(obj.text)
+                            local sameGoal = not beforeLabel or not nextLabel or beforeLabel == nextLabel
+                            if step.collectItemName and nextLabel and step.collectItemName ~= nextLabel then
+                                sameGoal = false
+                            end
+                            if sameGoal and bc and bm and ac and am and bm == am and ac < bc
                                 and not (ready or allDone or obj.finished) then
                                 progress = before
                             else
@@ -3248,6 +3291,7 @@ local function stepFromClientObj(questId, name, level, origin, obj, buckets, cur
         step = newStep(questId, name, level, "item", text)
         step.targets = targets or {}
         step.progress = JustLevelFilter.ObjectiveProgress(obj.numFulfilled, count, text)
+        JustLevelData.NoteCollectItem(step, itemId)
         local place, inside = choosePlace(places, origin, onStep)
         applyPlace(step, place, inside)
         keepPlaces(step, places)
@@ -3512,6 +3556,7 @@ local function objectiveSteps(questId, name, level, origin, logIndex, onStep)
                 places, targets = itemSource(itemId, onStep, origin)
             end
             push("item", nextText(), places, targets, 1)
+            JustLevelData.NoteCollectItem(steps[#steps], itemId)
         end
         for i = 1, #buckets.object do
             local row = buckets.object[i]
@@ -5172,6 +5217,7 @@ local function leaderboardOpen(questId, name, level, origin, logIndex)
                 local step = newStep(questId, name, level, "item", detail)
                 step.targets = targets or {}
                 step.progress = progress
+                JustLevelData.NoteCollectItem(step, itemId)
                 local place, inside = choosePlace(places, origin)
                 applyPlace(step, place, inside)
                 keepPlaces(step, places)
