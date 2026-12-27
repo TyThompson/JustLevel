@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.49] - 2026-12-27
+
+headline: Guides list follow-up quests before the prior turn-in
+
+### Changed
+
+- Dungeon, class, and profession guides list a follow-up before the prior quest is turned in, including The New Plague on the Ruins of Lordaeron guide. Faction, class, and level rules stay, and quest filters still only block auto-grab.
+
 ## [2.0.48] - 2026-12-27
 
 headline: Targeting pane keeps each collect count

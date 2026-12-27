@@ -1,9 +1,10 @@
 -- Turns QuestieDB and the quest log into steps the path planner can score.
 -- Quest facts come from QuestieDB. When Questie has finished its own scan, its
--- available set is used, then checked against prerequisites. A dungeon quest
--- Questie left out is still checked when that dungeon is selected, and the
--- nearby filter keeps it only when you are already next to the giver. Until
--- Questie is ready, the database picks the closest quest in range.
+-- available set is used. A dungeon, class, or profession guide still lists a
+-- follow-up that is only waiting on a prerequisite turn-in. Faction, class,
+-- and level rules still apply. On the leveling route, a dungeon quest Questie left out
+-- is kept only when you are already next to the giver. Until Questie is ready,
+-- the database picks the closest quest in range.
 -- Travel seconds come from world yards. The client map places the pin, so the
 -- score matches the distance on the row. HereBeDragons places a pin the client
 -- does not know.
@@ -4138,6 +4139,18 @@ function JustLevelData.AllowAutoGrab(step, settings)
         playerLevel = 1
     end
 
+    -- Listing a follow-up before its prerequisite is turned in does not make
+    -- it acceptable. Auto-grab waits until the game will offer the quest.
+    if JustLevelData.Ready() then
+        local inLog = {}
+        eachLog(function(id)
+            inLog[id] = true
+        end)
+        if not JustLevelFilter.QuestAcceptable(acceptFacts(questId), acceptContext(playerLevel, inLog)) then
+            return false
+        end
+    end
+
     local quest = dbQuest()
     local req = call(quest.requiredLevel, questId) or 0
     if type(req) == "number" and req > playerLevel then
@@ -5127,6 +5140,27 @@ local function discoverPickups(dungeon, settings, playerLevel, set, onStep)
         for questId in pairs(set) do
             keep(questId)
         end
+        -- Questie leaves a follow-up out until its prerequisite is turned in.
+        -- The dungeon guide still lists that follow-up when the only block is
+        -- that turn-in. Other omissions stay with Questie's available set.
+        local inLog = {}
+        eachLog(function(questId)
+            inLog[questId] = true
+        end)
+        local ctx = acceptContext(playerLevel, inLog)
+        local rows = questIndex(onStep)
+        if rows then
+            for i = 1, #rows do
+                local questId = rows[i].id
+                if not seen[questId] then
+                    local facts = acceptFacts(questId)
+                    if not JustLevelFilter.QuestAcceptable(facts, ctx)
+                        and JustLevelFilter.QuestListedBeforeTurnIn(facts, ctx) then
+                        keep(questId)
+                    end
+                end
+            end
+        end
     else
         local rows = questIndex(onStep)
         if rows then
@@ -5431,7 +5465,7 @@ function JustLevelData.dungeonGuide.pickups(dungeon, settings, origin, playerLev
     local discovered = discoverPickups(dungeon, settings, playerLevel, set, onStep)
     for i = 1, #discovered do
         local questId = discovered[i]
-        if JustLevelFilter.QuestAcceptable(acceptFacts(questId), ctx)
+        if JustLevelFilter.QuestListedBeforeTurnIn(acceptFacts(questId), ctx)
             and (not JustLevelGuides.QuestFitsClass or JustLevelGuides.QuestFitsClass(questId)) then
             addPick(questId)
         end
@@ -5463,7 +5497,7 @@ function JustLevelData.dungeonGuide.pickups(dungeon, settings, origin, playerLev
         if type(name) == "string" and name ~= "" and not JustLevelFilter.IsClothDonation(name)
             and not inLog[questId] and not isCompleted(questId)
             and preludeOk
-            and JustLevelFilter.QuestAcceptable(acceptFacts(questId), ctx)
+            and JustLevelFilter.QuestListedBeforeTurnIn(acceptFacts(questId), ctx)
             and (not JustLevelGuides.QuestFitsClass or JustLevelGuides.QuestFitsClass(questId)) then
             addPick(questId)
         end
@@ -6230,7 +6264,14 @@ local function classGuideSteps(guide, player, playerLevel, skip)
         JustLevelGuides.RetargetGather(steps, logged, ready, done)
     end
     steps = JustLevelData.FillGuideCollects(steps, logged, ready, logIndex, playerOrigin())
-    local kept, active = presentSteps(steps, skip, playerLevel, 8)
+    -- Class guides keep the follow-up on the list before the prior turn-in.
+    -- The eight-step window would drop that later quest while the earlier one
+    -- is still open. Reputation, key, and attunement cards keep the window.
+    local limit = 8
+    if guide.class or guide.classes or guide.lockpick then
+        limit = nil
+    end
+    local kept, active = presentSteps(steps, skip, playerLevel, limit)
     local note
     local started = false
     for q = 1, #guide.quests do
@@ -6249,8 +6290,8 @@ local function classGuideSteps(guide, player, playerLevel, skip)
         note = guide.name .. " is finished."
     elseif playerLevel < (guide.level or 1) and not started then
         note = "Starts at level " .. guide.level .. "."
-    elseif active > 8 then
-        local extra = active - 8
+    elseif limit and active > limit then
+        local extra = active - limit
         if extra == 1 then
             note = "1 more step follows these."
         else

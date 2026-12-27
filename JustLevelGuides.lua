@@ -2401,8 +2401,9 @@ local function idFinished(guide, done, questId)
     return false
 end
 
--- A later quest stays hidden until its prerequisites are turned in, unless it
--- is already in the log. afterAny means any one prerequisite is enough.
+-- A reputation quest stays hidden until its prerequisites are turned in,
+-- unless it is already in the log. afterAny means any one prerequisite is
+-- enough. Class and lockpicking guides list the follow-up before that turn-in.
 local function afterReady(guide, quest, done, logged)
     if flagged(logged, chainIds(quest)) then
         return true
@@ -2854,7 +2855,7 @@ function JustLevelGuides.ClassChain(id, player, done, logged, ready)
         local korWaiting = quest.id == 95042 and not flagged(logged, ids) and not flagged(done, { 95036 })
             and not flagged(logged, { 95036 })
         if not closed and not korWaiting and questOpen(quest, player) and not flagged(done, ids) and not JustLevelGuides.QuestItemDone(quest)
-            and ((not guide.reputation and not guide.lockpick) or afterReady(guide, quest, done, logged)) then
+            and (not guide.reputation or afterReady(guide, quest, done, logged)) then
             open[#open + 1] = quest
             -- Standing-gated and drop-started quests stay listed, but they do
             -- not hold the repeatable turn-ins the player can do now.
