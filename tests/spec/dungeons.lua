@@ -199,6 +199,7 @@ check("the 30-39 bracket is the mid dungeons", sameList(bracketIds(JustLevelGuid
         local gnomer = JustLevelGuides.DungeonById("gnomeregan")
         return gnomer and gnomer.outside[2926] and gnomer.outside[2927]
             and not gnomer.outside[2962] and not gnomer.outside[2945]
+            and gnomer.outside[2947] and gnomer.outside[2949] and not gnomer.outside[2948] and not gnomer.outside[2950]
     end)())
     check("razorfen kraul is 29-38 in 20-29", dungeonRange("rfk", 29, 38, "20-29"))
     check("scarlet monastery is 33-41 in 30-39", dungeonRange("sm", 33, 41, "30-39"))
@@ -335,6 +336,14 @@ end)())
 check("stratholme lists the restless souls lead-in", (function()
     local strat = JustLevelGuides.DungeonById("stratholme")
     return strat.outside[5281] and not strat.outside[5282]
+        and strat.outside[84318] and strat.outside[84319] and strat.outside[84330]
+        and not strat.outside[84414] and not strat.outside[84332]
+end)())
+check("scarlet lists the paladin chain before Aeonas", (function()
+    local sm = JustLevelGuides.DungeonById("sm")
+    return sm.outside[96438] and sm.outside[79939] and sm.outside[79940]
+        and sm.outside[79945] and sm.outside[79946]
+        and not sm.outside[79963] and not sm.outside[79970] and not sm.outside[78088]
 end)())
 check("the hall chain keeps the underground map", (function()
     local hall = JustLevelGuides.DungeonById("hall-of-thanes")
@@ -405,6 +414,9 @@ check("dungeon chains list the outdoor steps that unlock a dungeon objective", (
         and scholo.outside[7646] and scholo.outside[97184] and scholo.outside[7667]
         and scholo.outside[97168] and not scholo.outside[7647] and not scholo.outside[97185]
         and not scholo.outside[8258] and not scholo.outside[5091]
+        and scholo.outside[7562] and scholo.outside[7625] and scholo.outside[7630] and scholo.outside[7629]
+        and maul.outside[7562] and maul.outside[7630] and maul.outside[7631]
+        and not maul.outside[7629]
         and temple.outside[8151] and temple.outside[8231] and temple.outside[8250]
         and temple.outside[8256] and temple.outside[8235] and temple.outside[8416]
         and temple.outside[8421] and temple.outside[8424] and temple.outside[9051]

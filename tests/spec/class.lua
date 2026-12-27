@@ -164,6 +164,35 @@ check("dreadsteed is one warlock chain", #dread == 1)
 local dreadReward = JustLevelGuides.ById(dread[1].id)
 check("dreadsteed teaches summon dreadsteed",
     dreadReward and dreadReward.reward and dreadReward.reward.id == 23161)
+local function classQuestIds(id, expected)
+    local guide = JustLevelGuides.ById(id)
+    if not guide or guide.id ~= id or #guide.quests ~= #expected then
+        return false
+    end
+    for i = 1, #expected do
+        if guide.quests[i].id ~= expected[i] then
+            return false
+        end
+    end
+    return true
+end
+check("dreadsteed lists the outdoor reagents before Imp Delivery",
+    classQuestIds(dread[1].id, { 7562, 7563, 7564, 7623, 7624, 7625, 7626, 7627, 7628, 7630, 7629, 7631 }))
+do
+    local paladinA = { class = "PALADIN", race = "Human", faction = "Alliance" }
+    local cloak = classGuides(paladinA, "divine storm")
+    check("the cloak chain is one alliance paladin card", #cloak == 1
+        and classQuestIds(cloak[1].id, { 78088, 78089, 78090, 78091, 78092, 78093 }))
+    local brother = classGuides(paladinA, "brother in need")
+    check("the Aeonas chain stops after the Scarlet Monastery heal", #brother == 1
+        and classQuestIds(brother[1].id, { 96438, 79939, 79940, 79945, 79946, 79963 }))
+    local paladinH = { class = "PALADIN", race = "Scourge", faction = "Horde" }
+    local orthasA = classGuides(paladinA, "necromancy")
+    local orthasH = classGuides(paladinH, "necromancy")
+    check("the Orthas chain is on both paladin factions",
+        #orthasA == 1 and #orthasH == 1
+        and classQuestIds(orthasA[1].id, { 84318, 84319, 84330 }))
+end
 
 do
     local function bindingKill(id)

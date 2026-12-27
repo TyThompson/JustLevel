@@ -15,6 +15,14 @@ local releases = {
                 ["type"] = "added",
             },
             {
+                ["text"] = "Scarlet Monastery lists the Alliance paladin steps before finding Aeonas. Stratholme lists the paladin steps before Maleki the Pallid.",
+                ["type"] = "added",
+            },
+            {
+                ["text"] = "Scholomance and Dire Maul list the warlock steps before Imp Delivery and the dreadsteed summon. The class guide lists those chains.",
+                ["type"] = "added",
+            },
+            {
                 ["text"] = "After each dungeon quest is shared, your chat frame prints Sharing and that quest's clickable link. The line stays on your chat frame and is not sent to party chat.",
                 ["type"] = "added",
             },
@@ -25,8 +33,8 @@ local releases = {
         },
         ["date"] = "2026-12-27",
         ["headline"] = "Dungeon guides include the steps that need the instance",
-        ["id"] = 2000042,
-        ["version"] = "2.0.42",
+        ["id"] = 2000043,
+        ["version"] = "2.0.43",
     },
     {
         ["changes"] = {

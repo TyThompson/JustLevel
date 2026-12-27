@@ -72,6 +72,8 @@ JustLevelData.foreverQuestItems = {
     [8425] = { 20606, 20607, 20608 }, -- Voodoo Feathers
     [8413] = { 20606, 20607, 20608 }, -- Da Voodoo
     [9053] = { 22444 }, -- A Better Ingredient: Putrid Vine
+    -- A Wee Bit O' Necromancy starts in Eastern Plaguelands. The runestone is from Maleki inside Stratholme.
+    [84330] = { 227690 }, -- Necrotic Runestone
 }
 
 -- Built guides are kept until a quest, zone, or skill change.

@@ -15,6 +15,8 @@ JustLevelGuides.DefineDungeon({
         7638, 7670, 7637, 7639, 7640, 7641, 7642, 7648, 7645,
         97174, 97175, 97177, 97176, 97178, 97179, 97180, 97186,
         7643, 97182,
+        -- Warlock: outdoor steps before the Dire Maul summon. The summon starts outside.
+        7562, 7563, 7564, 7623, 7624, 7625, 7626, 7627, 7628, 7630, 7631,
     },
     entrances = {
         { map = 1444, x = 0.592, y = 0.451, where = "the Warpwood" },

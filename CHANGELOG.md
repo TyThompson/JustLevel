@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.43] - 2026-12-27
+
+headline: Dungeon guides list the class chains that finish inside
+
+### Added
+
+- Scarlet Monastery lists the Alliance paladin steps before finding Aeonas. Stratholme lists the paladin steps before Maleki the Pallid. Scholomance and Dire Maul list the warlock steps before Imp Delivery and the dreadsteed summon. The class guide lists those chains, including the cloak chain that stays outdoors.
+
 ## [2.0.42] - 2026-12-27
 
 headline: Dungeon guides include class, key, and attunement steps
