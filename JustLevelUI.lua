@@ -3659,33 +3659,64 @@ function JustLevelUI.TargetRowCanTarget(info)
     return true
 end
 
--- Display labels for the Targets pane. When two or more names share the
--- same leading word, that word becomes its first letter and a period.
--- A name whose leading word is unique among these names stays full.
+-- Display labels for the Targets pane. When two or more names share a
+-- leading word, that word becomes its first letter and a period. Further
+-- shared leading words shorten the same way. The last distinct word stays
+-- spelled out. A name whose leading word is unique stays full.
 function JustLevelUI.TargetPaneLabels(names)
     local labels = {}
     if type(names) ~= "table" then
         return labels
     end
-    local counts = {}
-    local prefixes = {}
-    local rests = {}
+    local words = {}
     for i = 1, #names do
         local name = names[i]
         labels[i] = name
         if type(name) == "string" and name ~= "" then
-            local prefix, rest = name:match("^(%S+)%s+(%S.*)$")
-            if prefix and rest and rest ~= "" then
-                prefixes[i] = prefix
-                rests[i] = rest
-                counts[prefix] = (counts[prefix] or 0) + 1
+            local parts = {}
+            for word in name:gmatch("%S+") do
+                parts[#parts + 1] = word
             end
+            words[i] = parts
         end
     end
     for i = 1, #names do
-        local prefix = prefixes[i]
-        if prefix and (counts[prefix] or 0) >= 2 then
-            labels[i] = string.sub(prefix, 1, 1) .. ". " .. rests[i]
+        local parts = words[i]
+        if parts and #parts >= 2 then
+            local shorten = 0
+            for k = 1, #parts - 1 do
+                local n = 0
+                for j = 1, #names do
+                    local other = words[j]
+                    if other and #other > k then
+                        local same = true
+                        for w = 1, k do
+                            if other[w] ~= parts[w] then
+                                same = false
+                                break
+                            end
+                        end
+                        if same then
+                            n = n + 1
+                        end
+                    end
+                end
+                if n >= 2 then
+                    shorten = k
+                else
+                    break
+                end
+            end
+            if shorten > 0 then
+                local bits = {}
+                for k = 1, shorten do
+                    bits[k] = string.sub(parts[k], 1, 1) .. "."
+                end
+                for k = shorten + 1, #parts do
+                    bits[#bits + 1] = parts[k]
+                end
+                labels[i] = table.concat(bits, " ")
+            end
         end
     end
     return labels

@@ -302,6 +302,14 @@ do
         sameList(JustLevelUI.TargetPaneLabels({ "Young Boar" }), { "Young Boar" }))
     check("a unique prefix stays full",
         sameList(JustLevelUI.TargetPaneLabels({ "Xavian Rogue", "Deputy Rainer" }), { "Xavian Rogue", "Deputy Rainer" }))
+    check("Vile Fin names shorten both shared leading words",
+        sameList(JustLevelUI.TargetPaneLabels({
+            "Vile Fin Shredder", "Vile Fin Tidehunter", "Vile Fin Oracle",
+            "Vile Fin Lakestalker", "Vile Fin Shorecreeper", "Vile Fin Tidecaller",
+        }), {
+            "V. F. Shredder", "V. F. Tidehunter", "V. F. Oracle",
+            "V. F. Lakestalker", "V. F. Shorecreeper", "V. F. Tidecaller",
+        }))
     check("a shortened row still names the real creature",
         JustLevelUI.TargetPaneRowName({
             rowName = "Xavian Rogue",
