@@ -376,6 +376,9 @@ do
     check("kill refresh re-layouts when the board is unchanged",
         ui:find("layoutTargets()", 1, true) ~= nil
         and ui:find("TARGET_NEAR_YARDS; re-layout so the pane can show or hide.", 1, true) ~= nil)
+    check("the targets pane rebuilds from the Quest Pane progress",
+        ui:find("JustLevel.RefreshCampProgress(shown)", 1, true) ~= nil
+        and ui:find("Same live progress the Quest Pane just painted", 1, true) ~= nil)
     check("targets pane builds an Items section under creature rows",
         ui:find('itemsTitle:SetText("Items")', 1, true) ~= nil
         and ui:find("JustLevelData.TargetPaneItems", 1, true) ~= nil

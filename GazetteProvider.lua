@@ -11,6 +11,18 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "The targeting pane uses the same objective counts the Quest Pane already shows. When a kill or collect reaches the required count, Targets updates and drops those click rows.",
+                ["type"] = "fixed",
+            },
+        },
+        ["date"] = "2026-12-27",
+        ["headline"] = "Targeting pane matches Quest Pane progress",
+        ["id"] = 2000046,
+        ["version"] = "2.0.46",
+    },
+    {
+        ["changes"] = {
+            {
                 ["text"] = "The Ruins of Lordaeron guide lists dungeon quests filed under the instance, including A Frightened Request for Horde.",
                 ["type"] = "fixed",
             },
