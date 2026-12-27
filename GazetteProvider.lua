@@ -14,11 +14,15 @@ local releases = {
                 ["text"] = "After each dungeon quest is shared, your chat frame prints Sharing and that quest's clickable link. The line stays on your chat frame and is not sent to party chat.",
                 ["type"] = "added",
             },
+            {
+                ["text"] = "With a dungeon guide open, accepting a quest that is not part of that guide leaves the Quest Pane on the guide's quests, including the outdoor lead-in.",
+                ["type"] = "fixed",
+            },
         },
-        ["date"] = "2026-12-26",
-        ["headline"] = "Dungeon Share names the quest locally",
-        ["id"] = 2000040,
-        ["version"] = "2.0.40",
+        ["date"] = "2026-12-27",
+        ["headline"] = "Dungeon guide keeps its own quests",
+        ["id"] = 2000041,
+        ["version"] = "2.0.41",
     },
     {
         ["changes"] = {

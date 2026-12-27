@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.41] - 2026-12-27
+
+headline: Dungeon guide keeps its own quests
+
+### Fixed
+
+- With a dungeon guide open, accepting a quest that is not part of that guide no longer adds it to the Quest Pane. The pane still shows the guide's quests, including the outdoor lead-in chain.
+
 ## [2.0.40] - 2026-12-26
 
 headline: Dungeon Share names the quest locally
