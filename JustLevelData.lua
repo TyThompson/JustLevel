@@ -1,8 +1,8 @@
 -- Turns QuestieDB and the quest log into steps the path planner can score.
 -- Quest facts come from QuestieDB. When Questie has finished its own scan, its
--- available set is used. A dungeon guide still lists a follow-up Questie left
--- out only because a prerequisite is not turned in. Faction, class, and level
--- rules still apply. On the leveling route, a dungeon quest Questie left out
+-- available set is used. A dungeon, class, or profession guide still lists a
+-- follow-up that is only waiting on a prerequisite turn-in. Faction, class,
+-- and level rules still apply. On the leveling route, a dungeon quest Questie left out
 -- is kept only when you are already next to the giver. Until Questie is ready,
 -- the database picks the closest quest in range.
 -- Travel seconds come from world yards. The client map places the pin, so the
@@ -6264,7 +6264,14 @@ local function classGuideSteps(guide, player, playerLevel, skip)
         JustLevelGuides.RetargetGather(steps, logged, ready, done)
     end
     steps = JustLevelData.FillGuideCollects(steps, logged, ready, logIndex, playerOrigin())
-    local kept, active = presentSteps(steps, skip, playerLevel, 8)
+    -- Class guides keep the follow-up on the list before the prior turn-in.
+    -- The eight-step window would drop that later quest while the earlier one
+    -- is still open. Reputation, key, and attunement cards keep the window.
+    local limit = 8
+    if guide.class or guide.classes or guide.lockpick then
+        limit = nil
+    end
+    local kept, active = presentSteps(steps, skip, playerLevel, limit)
     local note
     local started = false
     for q = 1, #guide.quests do
@@ -6283,8 +6290,8 @@ local function classGuideSteps(guide, player, playerLevel, skip)
         note = guide.name .. " is finished."
     elseif playerLevel < (guide.level or 1) and not started then
         note = "Starts at level " .. guide.level .. "."
-    elseif active > 8 then
-        local extra = active - 8
+    elseif limit and active > limit then
+        local extra = active - limit
         if extra == 1 then
             note = "1 more step follows these."
         else

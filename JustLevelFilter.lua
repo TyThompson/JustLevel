@@ -1431,9 +1431,9 @@ function JustLevelFilter.QuestAcceptable(facts, ctx)
     return true
 end
 
--- A dungeon guide still lists a follow-up whose only block is a prerequisite
--- that has not been turned in. Faction, class, required level, and the other
--- acceptance rules stay. The game still decides whether Accept is offered.
+-- A guide still lists a follow-up whose only block is a prerequisite that has
+-- not been turned in. Faction, class, required level, and the other acceptance
+-- rules stay. The game still decides whether Accept is offered.
 function JustLevelFilter.QuestListedBeforeTurnIn(facts, ctx)
     if JustLevelFilter.QuestAcceptable(facts, ctx) then
         return true

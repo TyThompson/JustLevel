@@ -5822,6 +5822,219 @@ function checkRuinsFollowUpsBeforeTurnIn()
 end
 checkRuinsFollowUpsBeforeTurnIn()
 
+function checkGuideFollowUpsBeforeTurnIn()
+    local previousLib = ns.LibQuestieDB
+    local previousLog = C_QuestLog
+    local previousLevel = UnitLevel
+    local previousFaction = UnitFactionGroup
+    local previousRace = UnitRace
+    local previousClass = UnitClass
+    local previousScan = JustLevelProfessions.Scan
+    local previousSkill = C_SkillInfo
+    local previousFlagged = IsQuestFlaggedCompleted
+    local previousQuestie = Questie
+    local previousLoader = QuestieLoader
+    local warrior = 1
+    local rogue = 8
+    local quests = {
+        [1638] = { name = "A Warrior's Training", level = 10, required = 10, classes = warrior },
+        [1639] = { name = "Bartleby the Drunk", level = 10, required = 10, classes = warrior, pre = { 1638 } },
+        [1640] = { name = "Beat Bartleby", level = 10, required = 10, classes = warrior, pre = { 1639 } },
+        [1665] = { name = "Bartleby's Mug", level = 10, required = 10, classes = warrior, pre = { 1640 } },
+        [1666] = { name = "Marshal Haggard", level = 10, required = 10, classes = warrior, pre = { 1665 } },
+        [1667] = { name = "Dead-tooth Jack", level = 10, required = 10, classes = warrior, pre = { 1666 } },
+        [2300] = { name = "SI:7", level = 16, required = 16, classes = rogue },
+        [2281] = { name = "Redridge Rendezvous", level = 16, required = 16, classes = rogue, pre = { 2300 } },
+        [2282] = { name = "Alther's Mill", level = 20, required = 16, classes = rogue, pre = { 2281 } },
+        [6610] = { name = "Clamlette Surprise", level = 45, required = 35, pre = { 6609 }, skill = { 185, 225 } },
+        [6609] = { name = "A Cooking Lead-in", level = 35, required = 35 },
+    }
+    ns.LibQuestieDB = {
+        Quest = {
+            GetAllIds = function()
+                return { 1638, 1639, 1640, 1665, 1666, 1667, 2300, 2281, 2282, 6610, 6609 }
+            end,
+            name = function(id)
+                return quests[id] and quests[id].name
+            end,
+            questLevel = function(id)
+                return quests[id] and quests[id].level
+            end,
+            requiredLevel = function(id)
+                return quests[id] and quests[id].required
+            end,
+            requiredClasses = function(id)
+                return quests[id] and quests[id].classes
+            end,
+            requiredSkill = function(id)
+                return quests[id] and quests[id].skill
+            end,
+            preQuestSingle = function(id)
+                return quests[id] and quests[id].pre
+            end,
+        },
+    }
+    C_QuestLog = {
+        GetNumQuestLogEntries = function()
+            return 0
+        end,
+        GetInfo = function()
+            return nil
+        end,
+        IsQuestFlaggedCompleted = function()
+            return false
+        end,
+        IsOnQuest = function()
+            return false
+        end,
+    }
+    IsQuestFlaggedCompleted = function()
+        return false
+    end
+    local function asPlayer(className, classToken, race, faction, level)
+        UnitClass = function()
+            return className, classToken
+        end
+        UnitRace = function()
+            return race, race
+        end
+        UnitFactionGroup = function()
+            return faction
+        end
+        UnitLevel = function()
+            return level
+        end
+        JustLevelGuides.ForgetQuestCache()
+        JustLevelData.Invalidate()
+    end
+    local function build(guide, level)
+        JustLevelGuides.ForgetQuestCache()
+        JustLevelData.Invalidate()
+        return JustLevelData.Build({
+            guide = guide,
+            levelsBelow = 4,
+            levelsAbove = 2,
+            playerLevel = level,
+        }) or {}
+    end
+
+    asPlayer("Warrior", "WARRIOR", "Human", "Alliance", 10)
+    local defense = build("class-1667-all", 10)
+    check("the defensive guide lists Dead-tooth Jack before Marshal Haggard is turned in",
+        findStep(defense, 1667) ~= nil)
+    check("auto-grab waits to take Dead-tooth Jack until Marshal Haggard is turned in",
+        JustLevelData.AllowAutoGrab({
+            questId = 1667,
+            title = "Dead-tooth Jack",
+            questLevel = 10,
+        }, {
+            guide = "class-1667-all",
+            levelsBelow = 4,
+            levelsAbove = 2,
+            playerLevel = 10,
+        }) == false)
+    asPlayer("Warrior", "WARRIOR", "Human", "Alliance", 9)
+    local earlyDefense, earlyMeta = JustLevelData.Build({
+        guide = "class-1667-all",
+        levelsBelow = 4,
+        levelsAbove = 2,
+        playerLevel = 9,
+    })
+    check("the defensive guide still names its start level before the chain opens",
+        earlyMeta and earlyMeta.note == "Starts at level 10." and findStep(earlyDefense or {}, 1667) ~= nil)
+    asPlayer("Mage", "MAGE", "Human", "Alliance", 10)
+    local mageDefense = build("class-1667-all", 10)
+    check("a mage does not see the warrior defensive follow-up",
+        findStep(mageDefense, 1667) == nil)
+
+    C_SkillInfo = {
+        GetSkillLineInfoByID = function(id)
+            if id == JustLevelGuides.LOCKPICKING_SKILL_ID then
+                return { skillID = id, name = "Lockpicking", rank = 1, maxRank = 80, modifier = 0, tempPoints = 0 }
+            end
+        end,
+    }
+    asPlayer("Rogue", "ROGUE", "Human", "Alliance", 16)
+    local locks = build("lockpicking", 16)
+    check("the lockpicking guide lists Alther's Mill before Redridge Rendezvous is turned in",
+        findStep(locks, 2282) ~= nil)
+    check("auto-grab waits to take Alther's Mill until Redridge Rendezvous is turned in",
+        JustLevelData.AllowAutoGrab({
+            questId = 2282,
+            title = "Alther's Mill",
+            questLevel = 20,
+        }, {
+            guide = "lockpicking",
+            levelsBelow = 4,
+            levelsAbove = 2,
+            playerLevel = 16,
+        }) == false)
+    asPlayer("Rogue", "ROGUE", "Dwarf", "Alliance", 16)
+    local dwarfLocks = build("lockpicking", 16)
+    check("a dwarf lockpicking guide does not list the human SI:7 quest",
+        findStep(dwarfLocks, 2300) == nil)
+    check("a dwarf lockpicking guide lists Kingly Shakedown before To Hulfdan is turned in",
+        findStep(dwarfLocks, 2298) ~= nil)
+
+    JustLevelProfessions.Scan = function()
+        return {
+            { name = "Cooking", rank = 225, maxRank = 225, active = true },
+        }
+    end
+    Questie = { API = { isReady = true } }
+    QuestieLoader = {
+        ImportModule = function(_, name)
+            if name == "AvailableQuests" then
+                return { __availableQuests = {} }
+            end
+        end,
+    }
+    asPlayer("Warrior", "WARRIOR", "Human", "Alliance", 35)
+    local cooking = build("prof-cooking", 35)
+    check("the cooking guide lists Clamlette Surprise before its prerequisite is turned in",
+        findStep(cooking, 6610, "pickup") ~= nil)
+    check("auto-grab waits to take Clamlette Surprise until its prerequisite is turned in",
+        JustLevelData.AllowAutoGrab({
+            questId = 6610,
+            title = "Clamlette Surprise",
+            questLevel = 45,
+        }, {
+            guide = "prof-cooking",
+            levelsBelow = 4,
+            levelsAbove = 2,
+            playerLevel = 35,
+        }) == false)
+    asPlayer("Warrior", "WARRIOR", "Human", "Alliance", 34)
+    local earlyCook = build("prof-cooking", 34)
+    check("Clamlette Surprise stays off the cooking guide before level 35",
+        findStep(earlyCook, 6610) == nil)
+    JustLevelProfessions.Scan = function()
+        return {
+            { name = "Cooking", rank = 224, maxRank = 225, active = true },
+        }
+    end
+    asPlayer("Warrior", "WARRIOR", "Human", "Alliance", 35)
+    local lowSkill = build("prof-cooking", 35)
+    check("Clamlette Surprise stays off the cooking guide before 225 cooking",
+        findStep(lowSkill, 6610) == nil)
+
+    ns.LibQuestieDB = previousLib
+    C_QuestLog = previousLog
+    UnitLevel = previousLevel
+    UnitFactionGroup = previousFaction
+    UnitRace = previousRace
+    UnitClass = previousClass
+    JustLevelProfessions.Scan = previousScan
+    C_SkillInfo = previousSkill
+    IsQuestFlaggedCompleted = previousFlagged
+    Questie = previousQuestie
+    QuestieLoader = previousLoader
+    JustLevelProfessions.Invalidate()
+    JustLevelGuides.ForgetQuestCache()
+    JustLevelData.Invalidate()
+end
+checkGuideFollowUpsBeforeTurnIn()
+
 check("dungeon drops claim the steps that are not zoned to the instance", (function()
     local items = JustLevelData.foreverQuestItems
     return items[1740] and items[1740][1] == 6914 and items[1740][2] == 6915

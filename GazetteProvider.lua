@@ -11,7 +11,7 @@ local releases = {
     {
         ["changes"] = {
             {
-                ["text"] = "A dungeon guide lists a follow-up quest before its prerequisite is turned in. The Ruins of Lordaeron guide shows The New Plague and The Wrath of Rath'mael for Horde while the earlier quest is still open.",
+                ["text"] = "Dungeon, class, and profession guides list a follow-up quest before its prerequisite is turned in. Faction, class, and level rules stay, and auto-grab still waits until the quest can be accepted.",
                 ["type"] = "changed",
             },
             {
@@ -24,7 +24,7 @@ local releases = {
             },
         },
         ["date"] = "2026-12-27",
-        ["headline"] = "Dungeon follow-ups and targeting pane counts",
+        ["headline"] = "Guide follow-ups and targeting pane counts",
         ["id"] = 2000049,
         ["version"] = "2.0.49",
     },
