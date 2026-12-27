@@ -13,7 +13,9 @@ JustLevelGuides.DefineDungeon({
         -- Patrol unlocks The Wrath of Rath'mael. Those dungeon quests stay
         -- dungeon pickups. Light's Justice, A Frightened Request, Crest of
         -- Lordaeron, Bloodied Insignia, and Unending Torment start with no
-        -- outdoor chain, or from an item inside.
+        -- outdoor chain, or from an item inside. Unending Torment (4/5)
+        -- buys Toxic Skullcap from Tawny Grisette and Essence of Agony
+        -- from a poison vendor; those collect steps name the vendor.
         447, 450, 451, 356, 99156,
     },
     entrances = {

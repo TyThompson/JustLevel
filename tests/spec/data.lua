@@ -6044,3 +6044,332 @@ check("dungeon drops claim the steps that are not zoned to the instance", (funct
         and items[8232][1] == 20019 and items[9053][1] == 22444 and items[8258][1] == 18880
         and items[84330][1] == 227690
 end)())
+
+function checkUnendingTormentVendors()
+    local previousLib = ns.LibQuestieDB
+    local previousQuestie = Questie
+    local previousLoader = QuestieLoader
+    local previousLog = C_QuestLog
+    local previousLevel = UnitLevel
+    local previousFaction = UnitFactionGroup
+    local previousRace = UnitRace
+    local previousClass = UnitClass
+    local previousMap = C_Map
+    local horde = 8589934770
+    ns.LibQuestieDB = {
+        Support = {
+            Get = function(name)
+                if name ~= "ZoneDB" then
+                    return nil
+                end
+                return {
+                    private = {
+                        areaIdToUiMapId = "return { [1497] = 1458, [16611] = 1458 }",
+                        areaIdToUiMapIdOverride = "return {}",
+                        subZoneToParentZone = "return {}",
+                        subZoneToParentZoneOverride = "return {}",
+                    },
+                }
+            end,
+        },
+        Quest = {
+            GetAllIds = function()
+                return { 97291 }
+            end,
+            name = function(id)
+                if id == 97291 then
+                    return "Unending Torment"
+                end
+            end,
+            questLevel = function(id)
+                if id == 97291 then
+                    return 21
+                end
+            end,
+            requiredLevel = function(id)
+                if id == 97291 then
+                    return 15
+                end
+            end,
+            zoneOrSort = function(id)
+                if id == 97291 then
+                    return 16611
+                end
+                return 0
+            end,
+            requiredRaces = function(id)
+                if id == 97291 then
+                    return horde
+                end
+            end,
+            startedBy = function(id)
+                if id == 97291 then
+                    return { { 2055 } }
+                end
+            end,
+            finishedBy = function(id)
+                if id == 97291 then
+                    return { { 2055 } }
+                end
+            end,
+            objectives = function(id)
+                if id ~= 97291 then
+                    return nil
+                end
+                return {
+                    nil,
+                    { { 673933 } },
+                    { { 281246 }, { 281300 }, { 8923 } },
+                }
+            end,
+        },
+        Npc = {
+            name = function(id)
+                if id == 2055 then
+                    return "Master Apothecary Faranell"
+                end
+                if id == 4554 then
+                    return "Tawny Grisette"
+                end
+                if id == 4585 then
+                    return "Ezekiel Graves"
+                end
+                if id == 1325 then
+                    return "Jasper Fel"
+                end
+            end,
+            friendlyToFaction = function(id)
+                if id == 4554 or id == 4585 or id == 2055 then
+                    return "H"
+                end
+                if id == 1325 then
+                    return "A"
+                end
+            end,
+            spawns = function(id)
+                if id == 2055 then
+                    return { [1497] = { { 48.8, 69.3 } } }
+                end
+                if id == 4554 then
+                    return { [1497] = { { 65.2, 49.8 } } }
+                end
+                if id == 4585 then
+                    return { [1497] = { { 75.2, 51.2 } } }
+                end
+                if id == 1325 then
+                    return { [1519] = { { 80.3, 70.1 } } }
+                end
+            end,
+        },
+        Item = {
+            name = function(id)
+                if id == 281246 then
+                    return "Toxic Skullcap"
+                end
+                if id == 281300 then
+                    return "Blisterweed"
+                end
+                if id == 8923 then
+                    return "Essence of Agony"
+                end
+            end,
+            vendors = function(id)
+                if id == 281246 then
+                    return { 4554 }
+                end
+                if id == 8923 then
+                    return { 1325, 4585 }
+                end
+            end,
+            npcDrops = function()
+                return nil
+            end,
+            objectDrops = function(id)
+                if id == 281300 then
+                    return { 673933 }
+                end
+            end,
+        },
+        Object = {
+            name = function(id)
+                if id == 673933 then
+                    return "Blisterweed"
+                end
+            end,
+            spawns = function(id)
+                if id == 673933 then
+                    return { [1497] = { { 54.0, 49.3 } } }
+                end
+            end,
+        },
+    }
+    Questie = { API = { isReady = true } }
+    QuestieLoader = {
+        ImportModule = function(_, name)
+            if name == "AvailableQuests" then
+                return { __availableQuests = {} }
+            end
+            if name ~= "ZoneDB" then
+                return nil
+            end
+            return {
+                IsDungeonZone = function(areaId)
+                    return areaId == 16611
+                end,
+                GetUiMapIdByAreaId = function(_, id)
+                    if id == 1497 or id == 16611 then
+                        return 1458
+                    end
+                end,
+            }
+        end,
+    }
+    C_Map = {
+        GetBestMapForUnit = function()
+            return 1458
+        end,
+        GetPlayerMapPosition = function()
+            return { x = 0.50, y = 0.55, GetXY = function(self) return self.x, self.y end }
+        end,
+    }
+    C_QuestLog = {
+        GetNumQuestLogEntries = function()
+            return 1
+        end,
+        GetInfo = function()
+            return {
+                questID = 97291,
+                title = "Unending Torment",
+                level = 21,
+                isHeader = false,
+                isComplete = 0,
+            }
+        end,
+        GetQuestObjectives = function(id)
+            if id ~= 97291 then
+                return nil
+            end
+            return {
+                { text = "Toxic Skullcap: 0/1", type = "item", numFulfilled = 0, numRequired = 1, finished = false },
+                { text = "Blisterweed: 0/1", type = "item", numFulfilled = 0, numRequired = 1, finished = false },
+                { text = "Essence of Agony: 0/1", type = "item", numFulfilled = 0, numRequired = 1, finished = false },
+            }
+        end,
+        IsQuestFlaggedCompleted = function()
+            return false
+        end,
+    }
+    local function build(guide, faction, race)
+        UnitLevel = function()
+            return 18
+        end
+        UnitClass = function()
+            return "WARRIOR", "WARRIOR"
+        end
+        UnitFactionGroup = function()
+            return faction
+        end
+        UnitRace = function()
+            return race, race
+        end
+        JustLevelGuides.ForgetQuestCache()
+        JustLevelData.uiMapMemo = nil
+        JustLevelData.spawnPlaceMemo = nil
+        JustLevelData.spawnLocalMemo = nil
+        JustLevelData.spawnRawMemo = nil
+        JustLevelData.Invalidate()
+        local steps
+        for _ = 1, 8 do
+            local built, meta = JustLevelData.Build({
+                guide = guide,
+                levelsBelow = 4,
+                levelsAbove = 2,
+                playerLevel = 18,
+            })
+            steps = built
+            if not (meta and meta.routing) then
+                break
+            end
+        end
+        return steps or {}
+    end
+    local function buyStep(steps, text)
+        for i = 1, #steps do
+            local step = steps[i]
+            if step.questId == 97291 and type(step.detail) == "string" and step.detail:find(text, 1, true) then
+                return step
+            end
+        end
+    end
+    check("ruins of lordaeron claims Unending Torment",
+        JustLevelData.DungeonOwnsQuest("ruins-of-lordaeron", 97291) == true)
+    local ruins = build("ruins-of-lordaeron", "Horde", "Orc")
+    local skull = buyStep(ruins, "Buy Toxic Skullcap from Tawny Grisette")
+    local agony = buyStep(ruins, "Buy Essence of Agony from Ezekiel Graves")
+    check("the ruins guide buys Toxic Skullcap from Tawny Grisette",
+        skull ~= nil and skull.map == 1458
+        and math.abs((skull.x or 0) - 0.652) < 0.002
+        and math.abs((skull.y or 0) - 0.498) < 0.002)
+    check("the ruins guide buys Essence of Agony from Ezekiel Graves",
+        agony ~= nil and agony.map == 1458
+        and math.abs((agony.x or 0) - 0.752) < 0.002
+        and math.abs((agony.y or 0) - 0.512) < 0.002)
+    check("the ruins guide does not send a horde player to an alliance poison vendor",
+        buyStep(ruins, "Jasper Fel") == nil)
+    check("the ruins guide still gathers Blisterweed",
+        buyStep(ruins, "Blisterweed") ~= nil and buyStep(ruins, "Buy Blisterweed") == nil)
+    JustLevelData.SyncProgress(ruins)
+    check("a loot tick keeps the ruins vendor directions",
+        buyStep(ruins, "Buy Toxic Skullcap from Tawny Grisette") ~= nil
+        and buyStep(ruins, "Buy Essence of Agony from Ezekiel Graves") ~= nil)
+    local leveling = build("dynamic", "Horde", "Orc")
+    check("the leveling guide shows Unending Torment when it is in the log",
+        findStep(leveling, 97291) ~= nil)
+    check("the leveling guide buys Toxic Skullcap from Tawny Grisette",
+        buyStep(leveling, "Buy Toxic Skullcap from Tawny Grisette") ~= nil)
+    check("the leveling guide buys Essence of Agony from Ezekiel Graves",
+        buyStep(leveling, "Buy Essence of Agony from Ezekiel Graves") ~= nil)
+    C_QuestLog.GetNumQuestLogEntries = function()
+        return 0
+    end
+    C_QuestLog.GetInfo = function()
+        return nil
+    end
+    local alliance = build("ruins-of-lordaeron", "Alliance", "Human")
+    check("an alliance character does not see Unending Torment",
+        findStep(alliance, 97291) == nil)
+    ns.LibQuestieDB.Item.vendors = function()
+        return nil
+    end
+    C_QuestLog.GetNumQuestLogEntries = function()
+        return 1
+    end
+    C_QuestLog.GetInfo = function()
+        return {
+            questID = 97291,
+            title = "Unending Torment",
+            level = 21,
+            isHeader = false,
+            isComplete = 0,
+        }
+    end
+    local fallback = build("ruins-of-lordaeron", "Horde", "Orc")
+    check("missing Questie vendors still name Tawny Grisette and Ezekiel Graves",
+        buyStep(fallback, "Buy Toxic Skullcap from Tawny Grisette") ~= nil
+        and buyStep(fallback, "Buy Essence of Agony from Ezekiel Graves") ~= nil)
+    ns.LibQuestieDB = previousLib
+    Questie = previousQuestie
+    QuestieLoader = previousLoader
+    C_QuestLog = previousLog
+    C_Map = previousMap
+    UnitLevel = previousLevel
+    UnitFactionGroup = previousFaction
+    UnitRace = previousRace
+    UnitClass = previousClass
+    JustLevelGuides.ForgetQuestCache()
+    JustLevelData.uiMapMemo = nil
+    JustLevelData.spawnPlaceMemo = nil
+    JustLevelData.spawnLocalMemo = nil
+    JustLevelData.Invalidate()
+end
+checkUnendingTormentVendors()

@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.50] - 2026-12-27
+
+headline: Guides name the vendors for Unending Torment
+
+### Changed
+
+- The Ruins of Lordaeron guide and the leveling guide, when Unending Torment is in the log, tell you to buy Toxic Skullcap from Tawny Grisette and Essence of Agony from a poison vendor such as Ezekiel Graves. Faction, class, and level rules stay, and quest filters still only block auto-grab.
+
 ## [2.0.49] - 2026-12-27
 
 headline: Guides list follow-up quests before the prior turn-in
