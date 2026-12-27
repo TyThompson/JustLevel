@@ -12,6 +12,11 @@ JustLevelGuides.DefineDungeon({
         -- Torch of Retribution, then the Burning Steppes hand-in, unlocks Bael'Gar.
         -- Bael'Gar stays a dungeon pickup. The molt skip without the torch stays off.
         3441, 3442, 3443, 3452, 3453, 3454, 3462, 3463, 3481, 4022,
+        -- Alliance: the outdoor steps before Marshal Windsor, then the return
+        -- that unlocks the note inside. The Depths steps stay dungeon pickups.
+        4182, 4183, 4184, 4185, 4186, 4223, 4224, 4242,
+        -- Attunement to the Core is zoned Molten Core. The fragment is inside.
+        7848,
     },
     entrances = {
         { map = 1427, x = 0.348, y = 0.853, where = "Blackrock Mountain, Searing Gorge" },

@@ -13,6 +13,8 @@ JustLevelGuides.DefineDungeon({
         -- Researching the Corruption, Knowledge in the Deeps, In Search of
         -- Thaelrid, and The Essence of Aku'Mai stay dungeon pickups.
         968,
+        -- Warlock: the large fragment is in Shadowfang Keep. The small fragments are here.
+        1740,
     },
     entrances = {
         { map = 1440, x = 0.145, y = 0.142, where = "the Zoram Strand" },

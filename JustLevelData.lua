@@ -52,6 +52,26 @@ JustLevelData.foreverQuestItems = {
     -- the Sunken Temple, so the temple guide claims them from that drop.
     [4143] = { 11318 }, -- Haze of Evil: Atal'ai Haze
     [4146] = { 11318 }, -- Zapper Fuel: Atal'ai Haze
+    -- These steps are not zoned to the dungeon, but the objective is inside it.
+    [1740] = { 6914, 6915 }, -- Orb of Soran'ruk: Blackfathom and Shadowfang fragments
+    [96264] = { 274463 }, -- Elemental Aid: Tattered Note
+    [79360] = { 274463 }, -- Elemental Aid: Tattered Note
+    [7848] = { 18412 }, -- Attunement to the Core: Core Fragment
+    [6821] = { 17322 }, -- Eye of the Emberseer
+    [1956] = { 8053 }, -- Power in Uldaman: Obsidian Power Source
+    [95036] = { 6994, 267361 }, -- A Moon-Kissed Blade: lumber and the silver ingot
+    [8258] = { 18880 }, -- The Darkreaver Menace: Darkreaver's Head
+    [7668] = { 18880 }, -- The Darkreaver Menace: Darkreaver's Head
+    [97169] = { 18880 }, -- The Darkreaver Menace: Darkreaver's Head
+    [8232] = { 20019 }, -- The Green Drake: Tooth of Morphaz
+    [8253] = { 20085 }, -- Destroy Morphaz: Arcane Shard
+    [8236] = { 20022 }, -- The Azure Key
+    [8257] = { 20025 }, -- Blood of Morphaz
+    [8418] = { 20606, 20607, 20608 }, -- Forging the Mightstone: voodoo feathers
+    [8422] = { 20606, 20607, 20608 }, -- Trolls of a Feather
+    [8425] = { 20606, 20607, 20608 }, -- Voodoo Feathers
+    [8413] = { 20606, 20607, 20608 }, -- Da Voodoo
+    [9053] = { 22444 }, -- A Better Ingredient: Putrid Vine
 }
 
 -- Built guides are kept until a quest, zone, or skill change.

@@ -9,6 +9,8 @@ JustLevelGuides.DefineDungeon({
     outside = {
         5461, 5462, 5463, 5464, 5465, 4726, 4808, 4809,
         4810, 4907, 4734, 4735, 5522, 5531,
+        -- Class chains whose last step is inside. Those dungeon steps stay pickups.
+        7646, 97184, 7667, 97168,
     },
     entrances = {
         { map = 1422, x = 0.697, y = 0.732, where = "Caer Darrow" },

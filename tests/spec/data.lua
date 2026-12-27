@@ -5277,3 +5277,11 @@ function checkJournalDungeonPickups()
     JustLevelData.Invalidate()
 end
 checkJournalDungeonPickups()
+check("dungeon drops claim the steps that are not zoned to the instance", (function()
+    local items = JustLevelData.foreverQuestItems
+    return items[1740] and items[1740][1] == 6914 and items[1740][2] == 6915
+        and items[96264][1] == 274463 and items[79360][1] == 274463
+        and items[7848][1] == 18412 and items[6821][1] == 17322
+        and items[1956][1] == 8053 and items[95036][1] == 6994 and items[95036][2] == 267361
+        and items[8232][1] == 20019 and items[9053][1] == 22444 and items[8258][1] == 18880
+end)())

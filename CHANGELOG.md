@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.42] - 2026-12-27
+
+headline: Dungeon guides include class, key, and attunement steps
+
+### Added
+
+- Dungeon guides list the outdoor steps that unlock a dungeon objective, including class chains, the Onyxia attunement, and the Hydraxian lead-in. A dungeon step that is zoned outside the instance is claimed from the drop inside it.
+
 ## [2.0.41] - 2026-12-27
 
 headline: Dungeon guide keeps its own quests

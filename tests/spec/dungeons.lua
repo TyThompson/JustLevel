@@ -374,10 +374,45 @@ check("krol'dok lists the chains that unlock the dungeon quests", (function()
         and not krol.outside[94972]
         and not krol.outside[95432]
 end)())
-check("onyxia attunement stays off the dungeon chains",
-    not JustLevelGuides.DungeonById("brd").outside[4182]
-    and not JustLevelGuides.DungeonById("brs").outside[6502]
-    and not JustLevelGuides.DungeonById("brs").outside[4322])
+check("dungeon chains list the outdoor steps that unlock a dungeon objective", (function()
+    local rfk = JustLevelGuides.DungeonById("rfk")
+    local bfd = JustLevelGuides.DungeonById("bfd")
+    local sfk = JustLevelGuides.DungeonById("sfk")
+    local deadmines = JustLevelGuides.DungeonById("deadmines")
+    local uldaman = JustLevelGuides.DungeonById("uldaman")
+    local brd = JustLevelGuides.DungeonById("brd")
+    local brs = JustLevelGuides.DungeonById("brs")
+    local maul = JustLevelGuides.DungeonById("dire-maul")
+    local scholo = JustLevelGuides.DungeonById("scholomance")
+    local temple = JustLevelGuides.DungeonById("sunken-temple")
+    return rfk.outside[94789] and rfk.outside[1531] and rfk.outside[96136]
+        and rfk.outside[96264] and rfk.outside[79360]
+        and bfd.outside[1740] and sfk.outside[1740] and sfk.outside[95036]
+        and deadmines.outside[95036]
+        and uldaman.outside[1953] and uldaman.outside[1956] and not uldaman.outside[1957]
+        and brd.outside[4182] and brd.outside[4224] and brd.outside[4242] and brd.outside[7848]
+        and not brd.outside[4241] and not brd.outside[4264] and not brd.outside[4282]
+        and not brd.outside[4322]
+        and brs.outside[6402] and brs.outside[6403] and brs.outside[6501]
+        and brs.outside[4941] and brs.outside[6568] and brs.outside[6601]
+        and brs.outside[6804] and brs.outside[6805] and brs.outside[6821]
+        and not brs.outside[6502] and not brs.outside[4903] and not brs.outside[4974]
+        and not brs.outside[6569] and not brs.outside[6602]
+        and not brs.outside[4742] and not brs.outside[7761]
+        and maul.outside[7638] and maul.outside[7648] and maul.outside[7645]
+        and maul.outside[97174] and maul.outside[97180] and maul.outside[7643]
+        and maul.outside[97182] and not maul.outside[7644] and not maul.outside[97183]
+        and scholo.outside[7646] and scholo.outside[97184] and scholo.outside[7667]
+        and scholo.outside[97168] and not scholo.outside[7647] and not scholo.outside[97185]
+        and not scholo.outside[8258] and not scholo.outside[5091]
+        and temple.outside[8151] and temple.outside[8231] and temple.outside[8250]
+        and temple.outside[8256] and temple.outside[8235] and temple.outside[8416]
+        and temple.outside[8421] and temple.outside[8424] and temple.outside[9051]
+        and temple.outside[8412]
+        and not temple.outside[8232] and not temple.outside[8253] and not temple.outside[8236]
+        and not temple.outside[8257] and not temple.outside[8418] and not temple.outside[8422]
+        and not temple.outside[8425] and not temple.outside[9053] and not temple.outside[8413]
+end)())
 check("one-off chains have no slash command",
     JustLevelGuides.Find("knapsack") == nil
     and JustLevelGuides.Find("bag") == nil
