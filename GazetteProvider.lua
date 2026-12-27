@@ -11,6 +11,18 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "After each dungeon quest is shared, your chat frame prints Sharing and that quest's clickable link. The line stays on your chat frame and is not sent to party chat.",
+                ["type"] = "added",
+            },
+        },
+        ["date"] = "2026-12-26",
+        ["headline"] = "Dungeon Share names the quest locally",
+        ["id"] = 2000040,
+        ["version"] = "2.0.40",
+    },
+    {
+        ["changes"] = {
+            {
                 ["text"] = "The Fishing guide for 225 to 300 lists Nat Pagle, Angler Extreme and each fish with its catch location.",
                 ["type"] = "added",
             },
