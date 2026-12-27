@@ -13,7 +13,7 @@ JustLevelGuides.DefineDungeon({
         -- Zapper Fuel and Haze of Evil stay dungeon pickups.
         4145, 4147,
         -- Class chains whose last step is inside the temple. Those dungeon
-        -- steps stay pickups. QuestAcceptable hides a chain the player cannot take.
+        -- steps stay pickups. A class chain shows only for that class.
         8151, 8153, 8231,
         8250, 8251, 8252,
         8254, 8255, 8256,

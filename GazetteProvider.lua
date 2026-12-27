@@ -23,6 +23,10 @@ local releases = {
                 ["type"] = "added",
             },
             {
+                ["text"] = "A dungeon guide shows a class chain only to that class. Faction-only steps still follow the existing faction rules.",
+                ["type"] = "fixed",
+            },
+            {
                 ["text"] = "After each dungeon quest is shared, your chat frame prints Sharing and that quest's clickable link. The line stays on your chat frame and is not sent to party chat.",
                 ["type"] = "added",
             },
@@ -33,8 +37,8 @@ local releases = {
         },
         ["date"] = "2026-12-27",
         ["headline"] = "Dungeon guides include the steps that need the instance",
-        ["id"] = 2000043,
-        ["version"] = "2.0.43",
+        ["id"] = 2000044,
+        ["version"] = "2.0.44",
     },
     {
         ["changes"] = {

@@ -5385,7 +5385,8 @@ function JustLevelData.dungeonGuide.pickups(dungeon, settings, origin, playerLev
     local discovered = discoverPickups(dungeon, settings, playerLevel, set, onStep)
     for i = 1, #discovered do
         local questId = discovered[i]
-        if JustLevelFilter.QuestAcceptable(acceptFacts(questId), ctx) then
+        if JustLevelFilter.QuestAcceptable(acceptFacts(questId), ctx)
+            and (not JustLevelGuides.QuestFitsClass or JustLevelGuides.QuestFitsClass(questId)) then
             addPick(questId)
         end
     end
@@ -5416,7 +5417,8 @@ function JustLevelData.dungeonGuide.pickups(dungeon, settings, origin, playerLev
         if type(name) == "string" and name ~= "" and not JustLevelFilter.IsClothDonation(name)
             and not inLog[questId] and not isCompleted(questId)
             and preludeOk
-            and JustLevelFilter.QuestAcceptable(acceptFacts(questId), ctx) then
+            and JustLevelFilter.QuestAcceptable(acceptFacts(questId), ctx)
+            and (not JustLevelGuides.QuestFitsClass or JustLevelGuides.QuestFitsClass(questId)) then
             addPick(questId)
         end
     end
@@ -6253,6 +6255,7 @@ local function guideCacheKey(settings, guide, origin, faction, skillStamp)
             settings.routeStrategy or (JustLevelDB and JustLevelDB.routeStrategy)
         ),
         tostring(faction),
+        tostring((UnitClass and select(2, UnitClass("player"))) or ""),
         map,
         tostring(x),
         tostring(y),
@@ -6265,8 +6268,8 @@ local function guideCacheKey(settings, guide, origin, faction, skillStamp)
     -- Map and pin sit after faction. They are not part of which score is in
     -- progress. A pin that flickers across a bucket would throw that score
     -- away and start another.
-    -- parts: guide…contextSwitch, routeStrategy, faction, map, x, y, …
-    local placeAt = 15
+    -- parts: guide…contextSwitch, routeStrategy, faction, class, map, x, y, …
+    local placeAt = 16
     local savedX, savedY = parts[placeAt + 1], parts[placeAt + 2]
     parts[placeAt] = "*"
     parts[placeAt + 1] = "*"

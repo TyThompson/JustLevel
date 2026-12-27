@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.44] - 2026-12-27
+
+headline: Dungeon guides show class steps only to that class
+
+### Fixed
+
+- A dungeon guide lists a class chain only for that class. A warrior does not see the Scarlet Monastery paladin steps, and a paladin does not see the warlock dreadsteed lead-in. Faction-only steps still follow the existing faction rules.
+
 ## [2.0.43] - 2026-12-27
 
 headline: Dungeon guides list the class chains that finish inside
