@@ -319,6 +319,23 @@ check("the scarlet chain starts at brother anton", (function()
     return sm.outside[6141] and sm.outside[261] and sm.outside[1052]
         and not sm.outside[1053]
 end)())
+check("scarlet lists the horde lore chain before the library book", (function()
+    local sm = JustLevelGuides.DungeonById("sm")
+    return sm.outside[1149] and sm.outside[1150] and sm.outside[1151] and sm.outside[1152]
+        and sm.outside[1154] and sm.outside[6627] and sm.outside[1159]
+        and not sm.outside[1160] and not sm.outside[6628] and not sm.outside[1394]
+end)())
+check("blackrock depths lists the torch chain before bael'gar", (function()
+    local brd = JustLevelGuides.DungeonById("brd")
+    return brd.outside[3441] and brd.outside[3442] and brd.outside[3443] and brd.outside[3452]
+        and brd.outside[3453] and brd.outside[3454] and brd.outside[3462] and brd.outside[3463]
+        and brd.outside[3481] and brd.outside[4022]
+        and not brd.outside[4024] and not brd.outside[4023]
+end)())
+check("stratholme lists the restless souls lead-in", (function()
+    local strat = JustLevelGuides.DungeonById("stratholme")
+    return strat.outside[5281] and not strat.outside[5282]
+end)())
 check("the hall chain keeps the underground map", (function()
     local hall = JustLevelGuides.DungeonById("hall-of-thanes")
     return hall.outside[96391] and not hall.outside[96408]

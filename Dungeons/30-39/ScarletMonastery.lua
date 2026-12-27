@@ -10,6 +10,9 @@ JustLevelGuides.DefineDungeon({
         -- Brother Anton, then both Down the Scarlet Path steps. In the Name of the Light is finished inside.
         6141, 261, 1052,
         1109,
+        -- Horde: Test of Faith through the Undercity hand-in unlocks the Library book.
+        -- The book itself is finished inside. The Undercity questions after the book stay off.
+        1149, 1150, 1151, 1152, 1154, 6627, 1159,
     },
     entrances = {
         { map = 1420, x = 0.826, y = 0.338, where = "the Scarlet Monastery" },
