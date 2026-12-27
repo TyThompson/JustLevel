@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.40] - 2026-12-26
+
+headline: Dungeon Share names the quest locally
+
+### Changed
+
+- After each dungeon quest is shared, JustLevel prints `Sharing` and that quest's clickable link in your chat frame. The line is local and is not sent to party, raid, or instance chat.
+
 ## [2.0.39] - 2026-12-26
 
 headline: Objective complete announcements end with JustLevel

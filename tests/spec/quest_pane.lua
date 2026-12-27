@@ -780,13 +780,19 @@ do
     local previousPush = QuestLogPushQuest
     local sent = {}
     local shared = {}
+    local printed = {}
     JustLevelDB = { guide = "deadmines" }
     DEFAULT_CHAT_FRAME = {
-        AddMessage = function() end,
+        AddMessage = function(_, message)
+            printed[#printed + 1] = message
+        end,
     }
     GetQuestLink = function(questId)
         if questId == 153 then
             return "|cff40c040|Hquest:153:15|h[Red Silk Bandanas]|h|r"
+        end
+        if questId == 65 then
+            return "|cff40c040|Hquest:65:18|h[The Defias Brotherhood]|h|r"
         end
         if questId == 42 then
             return "|cff40c040|Hquest:42:5|h[Boars]|h|r"
@@ -827,8 +833,9 @@ do
     end
     sent = {}
     shared = {}
+    printed = {}
     check("ShareDungeonQuests stays quiet when not in a party",
-        JustLevel.ShareDungeonQuests("deadmines") == false and #sent == 0 and #shared == 0)
+        JustLevel.ShareDungeonQuests("deadmines") == false and #sent == 0 and #shared == 0 and #printed == 0)
 
     IsInRaid = function()
         return true
@@ -838,8 +845,9 @@ do
     end
     sent = {}
     shared = {}
+    printed = {}
     check("ShareDungeonQuests stays quiet in a raid",
-        JustLevel.ShareDungeonQuests("deadmines") == false and #sent == 0 and #shared == 0)
+        JustLevel.ShareDungeonQuests("deadmines") == false and #sent == 0 and #shared == 0 and #printed == 0)
 
     IsInRaid = function()
         return false
@@ -850,33 +858,47 @@ do
     JustLevel._dungeonShare = nil
     sent = {}
     shared = {}
+    printed = {}
     check("ShareDungeonQuests shares only the dungeon quest through QuestUtil.ShareQuest",
         JustLevel.ShareDungeonQuests("deadmines") == true
         and #shared == 1
         and shared[1] == 153
-        and #sent == 0)
+        and #sent == 0
+        and #printed == 1
+        and printed[1] == "Sharing |cff40c040|Hquest:153:15|h[Red Silk Bandanas]|h|r")
     check("dungeon share leaves the rest of the quest log out",
         JustLevel.DungeonShareLogIds("deadmines")[1] == 153
         and JustLevel.DungeonShareLogIds("deadmines")[2] == nil)
     sent = {}
     shared = {}
+    printed = {}
     check("ShareDungeonQuests stays quiet on a guide that is not a dungeon",
-        JustLevel.ShareDungeonQuests("dynamic") == false and #sent == 0 and #shared == 0)
+        JustLevel.ShareDungeonQuests("dynamic") == false and #sent == 0 and #shared == 0 and #printed == 0)
     check("dungeon Share names QuestUtil.ShareQuest and does not post party chat", (function()
         local mainFile = io.open("JustLevel.lua", "r")
         local main = mainFile:read("*a")
         mainFile:close()
+        local printAt = main:find("function JustLevel.PrintDungeonShare(questId)", 1, true)
         local shareAt = main:find("function JustLevel.ShareDungeonQuests(guideId)", 1, true)
         local nextAt = main:find("\nlocal frame = CreateFrame(\"Frame\")", shareAt or 1, true)
-        if not shareAt or not nextAt then
+        if not printAt or not shareAt or not nextAt or printAt > shareAt then
             return false
         end
+        local printBody = main:sub(printAt, shareAt - 1)
         local body = main:sub(shareAt, nextAt - 1)
         return body:find("QuestUtil.ShareQuest", 1, true) ~= nil
             and body:find("C_Timer.After(2", 1, true) ~= nil
             and body:find("DungeonSharePartyAlreadyHas", 1, true) ~= nil
+            and body:find("PrintDungeonShare", 1, true) ~= nil
             and body:find("SendChatMessage", 1, true) == nil
             and body:find("C_ChatInfo", 1, true) == nil
+            and printBody:find('"Sharing " .. link', 1, true) ~= nil
+            and printBody:find("DEFAULT_CHAT_FRAME:AddMessage", 1, true) ~= nil
+            and printBody:find("SendChatMessage", 1, true) == nil
+            and printBody:find("C_ChatInfo", 1, true) == nil
+            and printBody:find('"PARTY"', 1, true) == nil
+            and printBody:find('"RAID"', 1, true) == nil
+            and printBody:find('"INSTANCE_CHAT"', 1, true) == nil
     end)())
     check("the quest-log party count excludes the local player", (function()
         local mainFile = io.open("JustLevel.lua", "r")
@@ -953,6 +975,7 @@ do
     end
     sent = {}
     shared = {}
+    printed = {}
     timers = {}
     check("ShareDungeonQuests shares the first dungeon quest, then waits 2 seconds",
         JustLevel.ShareDungeonQuests("deadmines") == true
@@ -960,16 +983,23 @@ do
         and shared[1] == 153
         and #timers == 1
         and timers[1].delay == 2
-        and #sent == 0)
+        and #sent == 0
+        and #printed == 1
+        and printed[1] == "Sharing |cff40c040|Hquest:153:15|h[Red Silk Bandanas]|h|r")
     check("a second Share click waits for the quests already going out",
-        JustLevel.ShareDungeonQuests("deadmines") == false and #shared == 1)
+        JustLevel.ShareDungeonQuests("deadmines") == false and #shared == 1 and #printed == 1)
     timers[1].fn()
     check("the next dungeon quest shares after the 2 second wait",
-        #shared == 2 and shared[2] == 65 and #sent == 0)
+        #shared == 2
+        and shared[2] == 65
+        and #sent == 0
+        and #printed == 2
+        and printed[2] == "Sharing |cff40c040|Hquest:65:18|h[The Defias Brotherhood]|h|r")
 
     JustLevel._dungeonShare = nil
     sent = {}
     shared = {}
+    printed = {}
     timers = {}
     JustLevel.ShareDungeonQuests("deadmines")
     check("a completed-quest share result skips that quest for the rest of the session", (function()
@@ -977,16 +1007,20 @@ do
         timers[1].fn()
         sent = {}
         shared = {}
+        printed = {}
         timers = {}
         return JustLevel.ShareDungeonQuests("deadmines") == true
             and #shared == 1
             and shared[1] == 65
             and #sent == 0
+            and #printed == 1
+            and printed[1] == "Sharing |cff40c040|Hquest:65:18|h[The Defias Brotherhood]|h|r"
     end)())
 
     JustLevel._dungeonShare = nil
     sent = {}
     shared = {}
+    printed = {}
     timers = {}
     JustLevel.ShareDungeonQuests("deadmines")
     check("a missing-prereq share result skips that quest for the rest of the session", (function()
@@ -994,11 +1028,14 @@ do
         timers[1].fn()
         sent = {}
         shared = {}
+        printed = {}
         timers = {}
         return JustLevel.ShareDungeonQuests("deadmines") == true
             and #shared == 1
             and shared[1] == 65
             and #sent == 0
+            and #printed == 1
+            and printed[1] == "Sharing |cff40c040|Hquest:65:18|h[The Defias Brotherhood]|h|r"
     end)())
 
     JustLevel._dungeonShare = nil
@@ -1038,13 +1075,16 @@ do
     JustLevel._dungeonShare = nil
     sent = {}
     shared = {}
+    printed = {}
     timers = {}
     check("Share skips a dungeon quest the whole party already has",
         JustLevel.ShareDungeonQuests("deadmines") == true
         and #shared == 1
         and shared[1] == 65
         and #timers == 0
-        and #sent == 0)
+        and #sent == 0
+        and #printed == 1
+        and printed[1] == "Sharing |cff40c040|Hquest:65:18|h[The Defias Brotherhood]|h|r")
 
     QuestUtils_GetNumPartyMembersOnQuest = function()
         return 1
@@ -1052,11 +1092,13 @@ do
     JustLevel._dungeonShare = nil
     sent = {}
     shared = {}
+    printed = {}
     timers = {}
     check("Share stays quiet when every held dungeon quest is already on the whole party",
         JustLevel.ShareDungeonQuests("deadmines") == false
         and #shared == 0
-        and #sent == 0)
+        and #sent == 0
+        and #printed == 0)
 
     QuestUtils_GetNumPartyMembersOnQuest = function(questId)
         if questId == 153 then
@@ -1067,12 +1109,15 @@ do
     JustLevel._dungeonShare = nil
     sent = {}
     shared = {}
+    printed = {}
     timers = {}
     check("Share still offers a dungeon quest a party member is missing",
         JustLevel.ShareDungeonQuests("deadmines") == true
         and #shared == 1
         and shared[1] == 153
-        and #sent == 0)
+        and #sent == 0
+        and #printed == 1
+        and printed[1] == "Sharing |cff40c040|Hquest:153:15|h[Red Silk Bandanas]|h|r")
 
     QuestUtils_GetNumPartyMembersOnQuest = nil
     C_QuestLog.IsUnitOnQuest = function(unit, questId)
@@ -1081,6 +1126,7 @@ do
     JustLevel._dungeonShare = nil
     sent = {}
     shared = {}
+    printed = {}
     timers = {}
     check("without the quest-log helper, Share counts party units on the quest",
         JustLevel.DungeonSharePartyOnQuestCount(153) == 1
@@ -1088,7 +1134,9 @@ do
         and JustLevel.ShareDungeonQuests("deadmines") == true
         and #shared == 1
         and shared[1] == 65
-        and #sent == 0)
+        and #sent == 0
+        and #printed == 1
+        and printed[1] == "Sharing |cff40c040|Hquest:65:18|h[The Defias Brotherhood]|h|r")
 
     GetNumSubgroupMembers = function()
         return 2
@@ -1115,6 +1163,7 @@ do
     JustLevel._dungeonShare = nil
     sent = {}
     shared = {}
+    printed = {}
     timers = {}
     JustLevel.ShareDungeonQuests("deadmines")
     QuestUtils_GetNumPartyMembersOnQuest = function(questId)
@@ -1128,7 +1177,25 @@ do
         return #shared == 1
             and shared[1] == 153
             and #sent == 0
+            and #printed == 1
+            and printed[1] == "Sharing |cff40c040|Hquest:153:15|h[Red Silk Bandanas]|h|r"
     end)())
+
+    local previousShareQuest = QuestUtil.ShareQuest
+    QuestUtil.ShareQuest = function()
+        error("share failed")
+    end
+    JustLevel._dungeonShare = nil
+    sent = {}
+    shared = {}
+    printed = {}
+    timers = {}
+    check("a failed game share does not print Sharing",
+        JustLevel.ShareDungeonQuests("deadmines") == true
+        and #shared == 0
+        and #sent == 0
+        and #printed == 0)
+    QuestUtil.ShareQuest = previousShareQuest
 
     GetNumSubgroupMembers = previousSubgroup
     GetNumPartyMembers = previousParty

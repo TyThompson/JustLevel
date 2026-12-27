@@ -5400,13 +5400,28 @@ function JustLevel.NoteDungeonShareCannotTake(message, errorType)
     return true
 end
 
+-- Local chat line for the dungeon quest that just went out. The player's
+-- own chat frame shows it. Party, raid, and instance chat stay unused.
+function JustLevel.PrintDungeonShare(questId)
+    local link = JustLevel.QuestCompleteLink(questId)
+    if type(link) ~= "string" or link == "" then
+        return false
+    end
+    if not (DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.AddMessage) then
+        return false
+    end
+    DEFAULT_CHAT_FRAME:AddMessage("Sharing " .. link)
+    return true
+end
+
 -- Game quest share for each dungeon quest the player holds. Solo play
 -- and a raid share nothing. Quest filters do not drop a held quest.
 -- Forever Share is QuestUtil.ShareQuest, which looks up the quest-log
 -- index and calls QuestLogPushQuest. That push is party-wide. Quests
 -- go out one at a time, with a 2 second wait before the next quest.
--- A held quest is skipped when the quest-log party count already matches
--- the other party members.
+-- After a quest is shared, a local chat line names that quest. The
+-- line stays in this player's chat frame. A held quest is skipped when
+-- the quest-log party count already matches the other party members.
 function JustLevel.ShareDungeonQuests(guideId)
     local function shareHeldQuest(questId)
         if QuestUtil and type(QuestUtil.ShareQuest) == "function" then
@@ -5503,7 +5518,9 @@ function JustLevel.ShareDungeonQuests(guideId)
             return
         end
         current.questId = questId
-        shareHeldQuest(questId)
+        if shareHeldQuest(questId) then
+            JustLevel.PrintDungeonShare(questId)
+        end
         if index >= #queue then
             current.running = false
             return
