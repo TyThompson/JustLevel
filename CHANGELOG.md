@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.46] - 2026-12-27
+
+headline: Targeting pane matches Quest Pane progress
+
+### Fixed
+
+- The targeting pane uses the same objective counts the Quest Pane already shows. When a kill or collect reaches the required count, Targets updates and drops those click rows.
+
 ## [2.0.45] - 2026-12-27
 
 headline: Ruins of Lordaeron lists its dungeon quests

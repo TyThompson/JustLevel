@@ -630,3 +630,119 @@ do
     UnitIsPlayer = previousPlayer
     C_NamePlate = previousPlates
 end
+
+-- Quest Pane SyncProgress replaces step.progress. Targets used to keep the
+-- camp board published at the previous count, so 6/6 on the Quest Pane still
+-- showed 5/6 and listed click rows.
+do
+    local previousFrame = CreateFrame
+    local previousSlash = SlashCmdList
+    local previousMap = C_Map
+    local previousVector = CreateVector2D
+    local previousYards = JustLevelTravel and JustLevelTravel.Yards
+    SlashCmdList = SlashCmdList or {}
+    CreateFrame = function()
+        return {
+            RegisterEvent = function() end,
+            SetScript = function() end,
+        }
+    end
+    JustLevelPath = JustLevelPath or {}
+    JustLevelPath.OnCleared = JustLevelPath.OnCleared or function() end
+    if not JustLevel or not JustLevel.RefreshCampProgress then
+        dofile("JustLevel.lua")
+    end
+    C_Map = {
+        GetBestMapForUnit = function()
+            return 1
+        end,
+        GetPlayerMapPosition = function()
+            return {
+                x = 0.50,
+                y = 0.50,
+                GetXY = function(self)
+                    return self.x, self.y
+                end,
+            }
+        end,
+        GetWorldPosFromMapPos = function(_, vec)
+            local x = vec and vec.x or 0
+            local y = vec and vec.y or 0
+            return 1, { x = x * 10000, y = y * 10000 }
+        end,
+    }
+    CreateVector2D = function(x, y)
+        return { x = x, y = y }
+    end
+    if JustLevelTravel then
+        JustLevelTravel.Yards = function(from, to)
+            if type(from) ~= "table" or type(to) ~= "table" then
+                return nil
+            end
+            local dx = ((from.x or 0) - (to.x or 0)) * 10000
+            local dy = ((from.y or 0) - (to.y or 0)) * 10000
+            return math.sqrt(dx * dx + dy * dy)
+        end
+    end
+
+    local step = {
+        questId = 42,
+        kind = "kill",
+        detail = "5/6 Boar slain",
+        progress = { cur = 5, max = 6 },
+        map = 1,
+        x = 0.50,
+        y = 0.50,
+        targets = { { name = "Boar" } },
+    }
+    local steps = { step }
+    local board = JustLevel.CampTargetBoard(steps)
+    JustLevel.PublishCamp(board, steps)
+    check("the targeting pane starts on the Quest Pane count",
+        board and board.progressByName and board.progressByName.Boar == "5/6"
+        and board.names and board.names[1] == "Boar")
+
+    -- Same replacement SyncProgress writes when the Quest Pane reaches 6/6.
+    step.progress = { cur = 6, max = 6 }
+    step.detail = "6/6 Boar slain"
+    step.objectiveDone = true
+    local synced = JustLevel.RefreshCampProgress(steps)
+    check("targeting pane progress matches the Quest Pane at the required count",
+        synced == nil or not (synced.names and synced.names[1]))
+    check("a finished objective drops its targeting pane rows",
+        not JustLevelFilter.StepNeedsTarget(step)
+        and (JustLevel.campBoard == nil or not (JustLevel.campBoard.names and JustLevel.campBoard.names[1])))
+
+    step.progress = { cur = 5, max = 6 }
+    step.detail = "5/6 Boar slain"
+    step.objectiveDone = nil
+    board = JustLevel.CampTargetBoard(steps)
+    JustLevel.PublishCamp(board, steps)
+    step.progress = { cur = 6, max = 6 }
+    step.detail = "6/6 Boar slain"
+    synced = JustLevel.RefreshCampProgress(steps)
+    check("a full count without objectiveDone still matches the Quest Pane",
+        not JustLevelFilter.StepNeedsTarget(step)
+        and (synced == nil or not (synced.names and synced.names[1])))
+
+    step.progress = { cur = 4, max = 6 }
+    step.detail = "4/6 Boar Meat"
+    step.kind = "item"
+    step.objectiveDone = nil
+    board = JustLevel.CampTargetBoard(steps)
+    JustLevel.PublishCamp(board, steps)
+    step.progress = { cur = 5, max = 6 }
+    step.detail = "5/6 Boar Meat"
+    synced = JustLevel.RefreshCampProgress(steps)
+    check("a later collect count on Targets matches the Quest Pane",
+        synced and synced.progressByName and synced.progressByName.Boar == "5/6"
+        and synced.names and synced.names[1] == "Boar")
+
+    CreateFrame = previousFrame
+    SlashCmdList = previousSlash
+    C_Map = previousMap
+    CreateVector2D = previousVector
+    if JustLevelTravel then
+        JustLevelTravel.Yards = previousYards
+    end
+end

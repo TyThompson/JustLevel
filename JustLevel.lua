@@ -3473,6 +3473,42 @@ function JustLevel.CampTargetBoard(steps)
     return JustLevel.MergeCamp(steps)
 end
 
+-- Cached camps keep the progress table from the last PrepareCamp. SyncProgress
+-- replaces step.progress, and MergeCamp snapshots "5/6" into progressByName,
+-- so a later 6/6 on the Quest Pane would leave Targets on the old count.
+-- Re-read the live step counts, drop camps that no longer need a target, and
+-- republish. Nameplate membership stays until the next PrepareCamp.
+function JustLevel.RefreshCampProgress(steps)
+    local list = steps or {}
+    local prepared = false
+    for i = 1, #list do
+        if campState[list[i]] then
+            prepared = true
+            break
+        end
+    end
+    if not prepared then
+        local board = JustLevel.CampTargetBoard(list)
+        JustLevel.PublishCamp(board, list)
+        return board
+    end
+    for i = 1, #list do
+        local step = list[i]
+        local state = campState[step]
+        if state then
+            if campStepWanted(list, step) then
+                state.progress = step.progress
+            else
+                campState[step] = nil
+                campInArea[step] = nil
+            end
+        end
+    end
+    local board = JustLevel.MergeCamp(list)
+    JustLevel.PublishCamp(board, list)
+    return board
+end
+
 local GUIDE_ALIAS = {
     dynamic = JustLevelGuides.DYNAMIC,
 }

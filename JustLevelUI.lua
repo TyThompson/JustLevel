@@ -5084,7 +5084,11 @@ local function applySecure()
         step = shown[1]
     end
     local board
-    if JustLevel and JustLevel.campSteps == shown then
+    -- Quest Pane counts come from the live step. Rebuild Targets from those
+    -- same counts so a finished 6/6 does not keep 5/6 click rows.
+    if JustLevel and JustLevel.RefreshCampProgress then
+        board = JustLevel.RefreshCampProgress(shown)
+    elseif JustLevel and JustLevel.campSteps == shown then
         board = JustLevel.campBoard
     elseif JustLevel and JustLevel.CampTargetBoard then
         board = JustLevel.CampTargetBoard(shown)
@@ -6940,7 +6944,11 @@ function JustLevelUI.RefreshKillWindow()
         return
     end
     local board
-    if JustLevel.campSteps == shown then
+    -- Same live progress the Quest Pane just painted. The cached camp board
+    -- still holds the previous kill or item count until this merge.
+    if JustLevel.RefreshCampProgress then
+        board = JustLevel.RefreshCampProgress(shown)
+    elseif JustLevel.campSteps == shown then
         board = JustLevel.campBoard
     else
         board = JustLevel.CampTargetBoard(shown)
