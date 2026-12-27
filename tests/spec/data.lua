@@ -1794,6 +1794,101 @@ function checkScarletChain()
 end
 checkScarletChain()
 
+function checkDungeonClassSteps()
+    local previousLib = ns.LibQuestieDB
+    local previousQuestie = Questie
+    local previousLoader = QuestieLoader
+    local previousLog = C_QuestLog
+    local previousLevel = UnitLevel
+    local previousFaction = UnitFactionGroup
+    local previousRace = UnitRace
+    local previousClass = UnitClass
+    local rows = {
+        [6141] = { name = "Brother Anton", level = 39, requiredLevel = 34 },
+        [1149] = { name = "Test of Faith", level = 30, requiredLevel = 26, races = 178 },
+        [96438] = { name = "Battle at the Mannoroc Coven", level = 40, requiredLevel = 35, races = 77 },
+        [79946] = { name = "A Brother In Need", level = 40, requiredLevel = 35, races = 77 },
+        [5527] = { name = "A Reliquary of Purity", level = 60, requiredLevel = 54 },
+        [7631] = { name = "Dreadsteed of Xoroth", level = 60, requiredLevel = 60 },
+        [7643] = { name = "Ancient Equine Spirit", level = 60, requiredLevel = 60, races = 77 },
+    }
+    local function field(id, key)
+        local row = rows[id]
+        return row and row[key]
+    end
+    ns.LibQuestieDB = {
+        Quest = {
+            GetAllIds = function()
+                return { 6141, 1149, 96438, 79946, 5527, 7631, 7643 }
+            end,
+            name = function(id) return field(id, "name") end,
+            questLevel = function(id) return field(id, "level") end,
+            requiredLevel = function(id) return field(id, "requiredLevel") end,
+            requiredRaces = function(id) return field(id, "races") end,
+            zoneOrSort = function() return 0 end,
+        },
+    }
+    Questie = nil
+    QuestieLoader = nil
+    C_QuestLog = {
+        IsQuestFlaggedCompleted = function()
+            return false
+        end,
+    }
+    local function build(guide, level, class, faction, race)
+        UnitLevel = function()
+            return level
+        end
+        UnitClass = function()
+            return class, class
+        end
+        UnitFactionGroup = function()
+            return faction
+        end
+        UnitRace = function()
+            return race, race
+        end
+        JustLevelGuides.ForgetQuestCache()
+        JustLevelData.Invalidate()
+        return JustLevelData.Build({ guide = guide, levelsBelow = 10, levelsAbove = 10, playerLevel = level })
+    end
+    check("a class step is hidden for another class", (function()
+        local warrior = build("sm", 40, "WARRIOR", "Alliance", "Human")
+        local paladin = build("dire-maul", 60, "PALADIN", "Alliance", "Human")
+        return findStep(warrior, 96438) == nil and findStep(warrior, 79946) == nil
+            and findStep(paladin, 7631) == nil
+    end)())
+    check("a class step is shown for its class", (function()
+        local paladin = build("sm", 40, "PALADIN", "Alliance", "Human")
+        local warlock = build("dire-maul", 60, "WARLOCK", "Alliance", "Human")
+        return findStep(paladin, 96438, "pickup") ~= nil and findStep(paladin, 79946, "pickup") ~= nil
+            and findStep(warlock, 7631, "pickup") ~= nil
+    end)())
+    check("a step that is not class-specific stays visible to everyone", (function()
+        local warrior = build("sm", 40, "WARRIOR", "Alliance", "Human")
+        local paladin = build("dire-maul", 60, "PALADIN", "Alliance", "Human")
+        return findStep(warrior, 6141, "pickup") ~= nil and findStep(paladin, 5527, "pickup") ~= nil
+    end)())
+    check("faction-only dungeon steps still follow the existing faction rules", (function()
+        local alliance = build("sm", 40, "WARRIOR", "Alliance", "Human")
+        local horde = build("sm", 40, "WARRIOR", "Horde", "Orc")
+        return findStep(alliance, 1149) == nil and findStep(horde, 1149, "pickup") ~= nil
+    end)())
+    check("a paladin charger step stays off a warlock Dire Maul guide",
+        findStep(build("dire-maul", 60, "WARLOCK", "Alliance", "Human"), 7643) == nil)
+    ns.LibQuestieDB = previousLib
+    Questie = previousQuestie
+    QuestieLoader = previousLoader
+    C_QuestLog = previousLog
+    UnitLevel = previousLevel
+    UnitFactionGroup = previousFaction
+    UnitRace = previousRace
+    UnitClass = previousClass
+    JustLevelGuides.ForgetQuestCache()
+    JustLevelData.Invalidate()
+end
+checkDungeonClassSteps()
+
 function checkDrownedCityRebellion()
     local previousLib = ns.LibQuestieDB
     local previousQuestie = Questie

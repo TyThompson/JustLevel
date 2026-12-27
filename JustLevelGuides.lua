@@ -689,6 +689,73 @@ function JustLevelGuides.Matches(guide, player)
     return true
 end
 
+-- Quest ids that belong to a class chain. Built from CLASS the first time a
+-- dungeon guide asks, so a paladin step stays off a warrior's monastery list.
+local function classQuestOwners()
+    local owners = JustLevelGuides.CLASS_QUEST
+    if type(owners) == "table" then
+        return owners
+    end
+    owners = {}
+    local classGuides = JustLevelGuides.CLASS
+    if type(classGuides) == "table" then
+        for i = 1, #classGuides do
+            local guide = classGuides[i]
+            local quests = guide and guide.quests
+            if type(quests) == "table" then
+                for q = 1, #quests do
+                    local quest = quests[q]
+                    local ids = (type(quest) == "table" and type(quest.ids) == "table" and quest.ids[1]) and quest.ids or { quest and quest.id }
+                    for n = 1, #ids do
+                        local questId = tonumber(ids[n])
+                        if questId and questId > 0 then
+                            local row = owners[questId]
+                            if not row then
+                                row = {}
+                                owners[questId] = row
+                            end
+                            if type(guide.class) == "string" then
+                                row[guide.class] = true
+                            end
+                            if type(guide.classes) == "table" then
+                                for c = 1, #guide.classes do
+                                    if type(guide.classes[c]) == "string" then
+                                        row[guide.classes[c]] = true
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    JustLevelGuides.CLASS_QUEST = owners
+    return owners
+end
+
+-- A class-chain quest shows on a dungeon guide only for that class. Quests
+-- that are not on a class chain stay visible. An unknown class leaves them
+-- listed, the same way an unknown race leaves a faction quest listed.
+function JustLevelGuides.QuestFitsClass(questId, class)
+    questId = tonumber(questId)
+    if not questId or questId <= 0 then
+        return true
+    end
+    local owners = classQuestOwners()[questId]
+    if not owners then
+        return true
+    end
+    if type(class) ~= "string" or class == "" then
+        local player = JustLevelGuides.Player and JustLevelGuides.Player()
+        class = player and player.class
+    end
+    if type(class) ~= "string" or class == "" then
+        return true
+    end
+    return owners[class] == true
+end
+
 -- A saved false stays shut. Inactive starts shut. A search opens every folder
 -- that has a match so the hit is not hidden inside it.
 function JustLevelGuides.FolderOpen(path, folders, searching)
