@@ -11,6 +11,10 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "A dungeon guide lists a follow-up quest before its prerequisite is turned in. The Ruins of Lordaeron guide shows The New Plague and The Wrath of Rath'mael for Horde while the earlier quest is still open.",
+                ["type"] = "changed",
+            },
+            {
                 ["text"] = "Each Targets row uses the Quest Pane count for the item that creature drops. Two collects on one quest, such as Lake Skullker Moss and Lake Creeper Moss, keep separate counts.",
                 ["type"] = "fixed",
             },
@@ -20,9 +24,9 @@ local releases = {
             },
         },
         ["date"] = "2026-12-27",
-        ["headline"] = "Targeting pane progress and shorter shared names",
-        ["id"] = 2000048,
-        ["version"] = "2.0.48",
+        ["headline"] = "Dungeon follow-ups and targeting pane counts",
+        ["id"] = 2000049,
+        ["version"] = "2.0.49",
     },
     {
         ["changes"] = {

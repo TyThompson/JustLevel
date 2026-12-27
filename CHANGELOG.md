@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.49] - 2026-12-27
+
+headline: Dungeon guides list follow-up quests before the prior turn-in
+
+### Changed
+
+- A dungeon guide lists a follow-up quest before its prerequisite is turned in. The Ruins of Lordaeron guide shows The New Plague and The Wrath of Rath'mael for Horde while A Recipe For Death and Rear Guard Patrol are still open. Faction, class, and level rules stay, and auto-grab still waits until the quest can be accepted.
+
 ## [2.0.48] - 2026-12-27
 
 headline: Targeting pane keeps each collect count

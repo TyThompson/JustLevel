@@ -1431,6 +1431,25 @@ function JustLevelFilter.QuestAcceptable(facts, ctx)
     return true
 end
 
+-- A dungeon guide still lists a follow-up whose only block is a prerequisite
+-- that has not been turned in. Faction, class, required level, and the other
+-- acceptance rules stay. The game still decides whether Accept is offered.
+function JustLevelFilter.QuestListedBeforeTurnIn(facts, ctx)
+    if JustLevelFilter.QuestAcceptable(facts, ctx) then
+        return true
+    end
+    if type(facts) ~= "table" then
+        return false
+    end
+    local open = {}
+    for key, value in pairs(facts) do
+        open[key] = value
+    end
+    open.preGroup = nil
+    open.preSingle = nil
+    return JustLevelFilter.QuestAcceptable(open, ctx)
+end
+
 -- Prerequisites the game enforces and QuestieDB does not list.
 -- An Apple Treat is accepted only after Applejack Still is flagged complete.
 -- Curios of Curiosity also waits on Saving Sunnyglade. QuestieDB lists only
