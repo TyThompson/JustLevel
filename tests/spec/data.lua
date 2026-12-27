@@ -5372,6 +5372,159 @@ function checkJournalDungeonPickups()
     JustLevelData.Invalidate()
 end
 checkJournalDungeonPickups()
+
+function checkRuinsFrightenedRequest()
+    local previousLib = ns.LibQuestieDB
+    local previousQuestie = Questie
+    local previousLoader = QuestieLoader
+    local previousLog = C_QuestLog
+    local previousLevel = UnitLevel
+    local previousFaction = UnitFactionGroup
+    local previousRace = UnitRace
+    local previousClass = UnitClass
+    ns.LibQuestieDB = {
+        Support = {
+            Get = function(name)
+                if name ~= "ZoneDB" then
+                    return nil
+                end
+                return {
+                    private = {
+                        areaIdToUiMapId = "return { [130] = 1421, [16611] = 1458 }",
+                        areaIdToUiMapIdOverride = "return {}",
+                        subZoneToParentZone = "return {}",
+                        subZoneToParentZoneOverride = "return {}",
+                    },
+                }
+            end,
+        },
+        Quest = {
+            GetAllIds = function()
+                return { 92401 }
+            end,
+            name = function(id)
+                if id == 92401 then
+                    return "A Frightened Request"
+                end
+            end,
+            questLevel = function(id)
+                if id == 92401 then
+                    return 22
+                end
+            end,
+            requiredLevel = function(id)
+                if id == 92401 then
+                    return 15
+                end
+            end,
+            zoneOrSort = function(id)
+                if id == 92401 then
+                    return 16611
+                end
+                return 0
+            end,
+            requiredRaces = function(id)
+                if id == 92401 then
+                    return 178
+                end
+            end,
+            startedBy = function(id)
+                if id == 92401 then
+                    return { { 250686 } }
+                end
+            end,
+            finishedBy = function(id)
+                if id == 92401 then
+                    return { { 250686 } }
+                end
+            end,
+            triggerEnd = function(id)
+                if id == 92401 then
+                    return { "Investigate the disappearance of Edward Heartweaver in the Ruins of Lordaeron.", { [16611] = { { -1, -1 } } } }
+                end
+            end,
+        },
+        Npc = {
+            name = function(id)
+                if id == 250686 then
+                    return "Tabitha Heartweaver"
+                end
+            end,
+            spawns = function(id)
+                if id == 250686 then
+                    return { [130] = { { 44.52, 43.02 } } }
+                end
+            end,
+        },
+    }
+    Questie = { API = { isReady = true } }
+    QuestieLoader = {
+        ImportModule = function(_, name)
+            if name == "AvailableQuests" then
+                return { __availableQuests = { [92401] = true } }
+            end
+        end,
+    }
+    C_QuestLog = {
+        IsQuestFlaggedCompleted = function()
+            return false
+        end,
+    }
+    local function build(faction, race)
+        UnitLevel = function()
+            return 15
+        end
+        UnitClass = function()
+            return "WARRIOR", "WARRIOR"
+        end
+        UnitFactionGroup = function()
+            return faction
+        end
+        UnitRace = function()
+            return race, race
+        end
+        JustLevelGuides.ForgetQuestCache()
+        JustLevelData.uiMapMemo = nil
+        JustLevelData.spawnPlaceMemo = nil
+        JustLevelData.spawnLocalMemo = nil
+        JustLevelData.Invalidate()
+        local steps
+        for _ = 1, 8 do
+            local built, meta = JustLevelData.Build({
+                guide = "ruins-of-lordaeron",
+                levelsBelow = 4,
+                levelsAbove = 2,
+                playerLevel = 15,
+            })
+            steps = built
+            if not (meta and meta.routing) then
+                break
+            end
+        end
+        return steps or {}
+    end
+    check("ruins of lordaeron claims a frightened request",
+        JustLevelData.DungeonOwnsQuest("ruins-of-lordaeron", 92401) == true)
+    check("a horde character sees a frightened request on the ruins guide",
+        findStep(build("Horde", "Orc"), 92401, "pickup") ~= nil)
+    check("an alliance character does not see a frightened request",
+        findStep(build("Alliance", "Human"), 92401) == nil)
+    ns.LibQuestieDB = previousLib
+    Questie = previousQuestie
+    QuestieLoader = previousLoader
+    C_QuestLog = previousLog
+    UnitLevel = previousLevel
+    UnitFactionGroup = previousFaction
+    UnitRace = previousRace
+    UnitClass = previousClass
+    JustLevelGuides.ForgetQuestCache()
+    JustLevelData.uiMapMemo = nil
+    JustLevelData.spawnPlaceMemo = nil
+    JustLevelData.spawnLocalMemo = nil
+    JustLevelData.Invalidate()
+end
+checkRuinsFrightenedRequest()
+
 check("dungeon drops claim the steps that are not zoned to the instance", (function()
     local items = JustLevelData.foreverQuestItems
     return items[1740] and items[1740][1] == 6914 and items[1740][2] == 6915

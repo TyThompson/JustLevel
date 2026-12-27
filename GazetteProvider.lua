@@ -11,6 +11,10 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "The Ruins of Lordaeron guide lists dungeon quests filed under the instance, including A Frightened Request for Horde.",
+                ["type"] = "fixed",
+            },
+            {
                 ["text"] = "Dungeon guides list the outdoor steps that open a dungeon objective, including class chains and attunement lead-ins. A dungeon step zoned outside the instance is claimed from the drop inside it.",
                 ["type"] = "added",
             },
@@ -37,8 +41,8 @@ local releases = {
         },
         ["date"] = "2026-12-27",
         ["headline"] = "Dungeon guides include the steps that need the instance",
-        ["id"] = 2000044,
-        ["version"] = "2.0.44",
+        ["id"] = 2000045,
+        ["version"] = "2.0.45",
     },
     {
         ["changes"] = {
