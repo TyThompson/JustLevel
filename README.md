@@ -30,7 +30,7 @@ The leveling pane opens on a **dynamic** path: every quest in your log, ordered 
 
 - Open guides sit in tabs along the top of the pane for this character, and you switch them the way you switch browser tabs.
 - Dungeon, class, Lockpicking, and other guides that are not Leveling or a profession show a step bar under the tabs. The bar fills as steps finish, including steps already done and prerequisite chains the Quest Pane is no longer listing. Hover it for the percent. The right side reads Step Progress with the completed count and the total.
-- Class, dungeon, and Extra guides shade the Blizzard experience bar with the known turn-in XP of quests you already have from that guide. The shade starts after your current XP. If those turn-ins would level you, the overflow shows from the left of the bar and a label marks how many levels they cover. Quests whose XP is unknown stay out of the shade.
+- Class, dungeon, and Extra guides shade the Blizzard experience bar with the known turn-in XP of quests you already have from that guide. The shade starts after your current XP. If those turn-ins would level you, the shade runs to the end of the bar and a label marks how many levels they cover. Quests whose XP is unknown stay out of the shade.
 - Drag a tab to reorder those guides. The order is kept for this character.
 - **+** opens the guide window.
 - Each section is a folder: `-` is open, `+` is closed, and a click toggles it.

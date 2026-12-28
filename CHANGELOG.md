@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.55] - 2026-12-27
+
+headline: Turn-in XP shade starts after current XP
+
+### Fixed
+
+- The turn-in XP shade on class, dungeon, and Extra guides starts after the current experience fill. If those turn-ins would level you, the shade runs to the end of the bar and the label marks how many levels they cover.
+
 ## [2.0.54] - 2026-12-27
 
 headline: Class, dungeon, and Extra guides shade turn-in XP
