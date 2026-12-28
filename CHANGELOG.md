@@ -9,6 +9,18 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.61] - 2026-12-28
+
+headline: In Nightmares on Wailing Caverns and entrance-free step counts
+
+### Added
+
+- The Wailing Caverns guide lists In Nightmares after The Glowing Shard. Alliance turns it in to Mathrengyl Bearwalker in Darnassus, and Horde turns it in to Arch Druid Hamuul Runetotem in Thunder Bluff.
+
+### Changed
+
+- Entering an instance no longer counts toward a guide's step progress. The entrance step stays on the list.
+
 ## [2.0.60] - 2026-12-27
 
 headline: Dungeon guide returns after reload

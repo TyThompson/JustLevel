@@ -12,6 +12,9 @@ local W = 1452
 
 local MAERION = pin(H, 0.633, 0.259, "Maerion Thaelemaches", 267097)
 local LYDROS = pin(F, 0.592, 0.451, "Lorekeeper Lydros", 14368)
+local WINTERSPRING_DOOR = step("kill", W, 0.499, 0.473, "Sonya Darkhallow",
+    "The Winterspring entrance is the other outdoor door into Barrow Deeps.", 259912)
+WINTERSPRING_DOOR.instanceEntry = true
 
 publish({
     id = "quel-shalla",
@@ -36,8 +39,7 @@ publish({
                 "Enter Barrow Deeps from Mount Hyjal at 70.1, 62.0, or from Winterspring south of Lake Kel'Theril. One raider with the Brooch of the Wardens from The Watchers opens the locked door to Vord'anaar Prison. Defeat Sonya Darkhallow.", 259912),
             step("object", H, 0.701, 0.620, "Cache of the Warden",
                 "Loot Sonya's Darkened Glaive from the Cache of the Warden. Do not disenchant it. The drop is not guaranteed."),
-            step("kill", W, 0.499, 0.473, "Sonya Darkhallow",
-                "The Winterspring entrance is the other outdoor door into Barrow Deeps.", 259912),
+            WINTERSPRING_DOOR,
         }, {
             closedBy = { 97269, 96769, 97272, 97273 },
             note = "Sonya's Darkened Glaive is item 269027. Keep it. The later steps need it equipped.",

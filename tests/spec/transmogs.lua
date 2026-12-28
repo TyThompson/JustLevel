@@ -223,6 +223,22 @@ check("the loot step names sonya, the cache, and the brooch",
     and loot:find("Do not disenchant", 1, true)
     and loot:find("Sonya's Darkened Glaive", 1, true))
 
+do
+    local entries = 0
+    for i = 1, #quelChain do
+        if JustLevelGuides.IsInstanceEntry(quelChain[i]) then
+            entries = entries + 1
+        end
+    end
+    local _, total = JustLevelGuides.CountChainProgress("quel-shalla", human, {}, {}, {})
+    local door = JustLevelGuides.ById("quel-shalla").quests[1].objectives[3]
+    door.instanceEntry = nil
+    local _, counted = JustLevelGuides.CountChainProgress("quel-shalla", human, {}, {}, {})
+    door.instanceEntry = true
+    check("quel'shalla shows the Winterspring entrance without counting it",
+        entries == 1 and total == counted - 1)
+end
+
 local maerion = stepText(quelChain, -267097)
 check("maerion wants the glaive equipped at dae'gun",
     maerion:find("Equip Sonya's Darkened Glaive", 1, true)

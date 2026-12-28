@@ -11,6 +11,22 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "The Wailing Caverns guide lists In Nightmares after The Glowing Shard. Alliance turns it in to Mathrengyl Bearwalker in Darnassus, and Horde turns it in to Arch Druid Hamuul Runetotem in Thunder Bluff.",
+                ["type"] = "added",
+            },
+            {
+                ["text"] = "Entering an instance no longer counts toward a guide's step progress. The entrance step stays on the list.",
+                ["type"] = "changed",
+            },
+        },
+        ["date"] = "2026-12-28",
+        ["headline"] = "In Nightmares on Wailing Caverns and entrance-free step counts",
+        ["id"] = 2000061,
+        ["version"] = "2.0.61",
+    },
+    {
+        ["changes"] = {
+            {
                 ["text"] = "After dungeon Share finishes sending the open dungeon's quests, your chat frame prints that sharing finished. Each shared quest still prints Sharing and that quest's clickable link, and those lines stay on your chat frame.",
                 ["type"] = "added",
             },
