@@ -18,11 +18,15 @@ local releases = {
                 ["text"] = "A quest-log refresh on a dungeon guide keeps the step bar current without stalling the client. The bar still counts finished steps and the chain that leads in.",
                 ["type"] = "fixed",
             },
+            {
+                ["text"] = "That same quest-log refresh still lists dungeon pickups that unlock after a turn-in. The client no longer stalls while the refresh reads every quest in the database.",
+                ["type"] = "fixed",
+            },
         },
         ["date"] = "2026-12-27",
-        ["headline"] = "Dungeon Share finish and quest progress",
-        ["id"] = 2000058,
-        ["version"] = "2.0.58",
+        ["headline"] = "Dungeon Share finish and quest refresh",
+        ["id"] = 2000059,
+        ["version"] = "2.0.59",
     },
     {
         ["changes"] = {

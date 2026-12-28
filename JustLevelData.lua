@@ -5320,6 +5320,96 @@ local function setStamp(set)
     return count .. ":" .. sum
 end
 
+-- Quests that can be listed before a prerequisite turn-in. Built once per
+-- Questie database. A quest-log splice must not call acceptFacts for every
+-- catalog id; that walk is what dropped the script at availableUntilCompleted.
+function JustLevelData.FollowUpQuestIds(onStep)
+    local quest = dbQuest()
+    if JustLevelData.followUpQuestSource == quest and type(JustLevelData.followUpQuestIds) == "table" then
+        return JustLevelData.followUpQuestIds
+    end
+    if type(onStep) ~= "function" then
+        JustLevelData.followUpFillNeeded = true
+        return nil
+    end
+    local rows = questIndex(onStep)
+    local ids = {}
+    for i = 1, #(rows or {}) do
+        onStep()
+        local questId = rows[i].id
+        local facts = acceptFacts(questId)
+        local preSingle = facts and facts.preSingle
+        local preGroup = facts and facts.preGroup
+        if (type(preSingle) == "table" and #preSingle > 0) or (type(preGroup) == "table" and #preGroup > 0) then
+            ids[#ids + 1] = questId
+        end
+    end
+    JustLevelData.followUpQuestIds = ids
+    JustLevelData.followUpQuestSource = quest
+    JustLevelData.followUpFillNeeded = nil
+    JustLevelData.followUpFill = nil
+    return ids
+end
+
+function JustLevelData.FollowUpFillPending()
+    if JustLevelData.followUpFillNeeded then
+        return true
+    end
+    local quest = dbQuest()
+    return not (JustLevelData.followUpQuestSource == quest and type(JustLevelData.followUpQuestIds) == "table")
+end
+
+function JustLevelData.ContinueFollowUpFill(maxRows)
+    local quest = dbQuest()
+    if JustLevelData.followUpQuestSource == quest and type(JustLevelData.followUpQuestIds) == "table" then
+        JustLevelData.followUpFillNeeded = nil
+        JustLevelData.followUpFill = nil
+        return true
+    end
+    local job = JustLevelData.followUpFill
+    if type(job) ~= "table" or job.source ~= quest then
+        job = { source = quest, ids = {} }
+        JustLevelData.followUpFill = job
+    end
+    if type(job.rows) ~= "table" then
+        job.rows = questIndex() or {}
+        job.index = 1
+        return false
+    end
+    maxRows = math.floor(tonumber(maxRows) or 8)
+    if maxRows < 1 then
+        maxRows = 1
+    end
+    local clock = debugprofilestop
+    local started = type(clock) == "function" and clock() or nil
+    local budget = tonumber(JustLevelFilter.FRAME_BUDGET_MS) or 4
+    local processed = 0
+    while job.index <= #job.rows and processed < maxRows do
+        local row = job.rows[job.index]
+        job.index = job.index + 1
+        processed = processed + 1
+        if type(row) == "table" then
+            local facts = acceptFacts(row.id)
+            local preSingle = facts and facts.preSingle
+            local preGroup = facts and facts.preGroup
+            if (type(preSingle) == "table" and #preSingle > 0) or (type(preGroup) == "table" and #preGroup > 0) then
+                job.ids[#job.ids + 1] = row.id
+            end
+        end
+        if type(started) == "number" and (clock() - started) >= budget then
+            break
+        end
+    end
+    if job.index <= #job.rows then
+        return false
+    end
+    JustLevelData.followUpQuestIds = job.ids
+    JustLevelData.followUpQuestSource = quest
+    JustLevelData.followUpFillNeeded = nil
+    JustLevelData.followUpFill = nil
+    return true
+end
+
 -- Quest ids this dungeon can offer. Reused until the available set or the
 -- level window changes. Acceptance still depends on the quest log.
 -- `onStep` yields inside keep → claimsDungeon → workZones → addNpc so a
@@ -5339,6 +5429,7 @@ local function discoverPickups(dungeon, settings, playerLevel, set, onStep)
         return cached
     end
     local ids, seen = {}, {}
+    local cacheable = true
     local function keep(questId)
         if type(onStep) == "function" then
             onStep()
@@ -5367,10 +5458,12 @@ local function discoverPickups(dungeon, settings, playerLevel, set, onStep)
             inLog[questId] = true
         end)
         local ctx = acceptContext(playerLevel, inLog)
-        local rows = questIndex(onStep)
-        if rows then
-            for i = 1, #rows do
-                local questId = rows[i].id
+        -- Only quests with a prerequisite can be listed before that turn-in.
+        -- Walking the whole catalog here made SpliceDungeonPickups overrun.
+        local candidates = JustLevelData.FollowUpQuestIds(onStep)
+        if type(candidates) == "table" then
+            for i = 1, #candidates do
+                local questId = candidates[i]
                 if not seen[questId] then
                     local facts = acceptFacts(questId)
                     if not JustLevelFilter.QuestAcceptable(facts, ctx)
@@ -5378,7 +5471,14 @@ local function discoverPickups(dungeon, settings, playerLevel, set, onStep)
                         keep(questId)
                     end
                 end
+                if type(onStep) == "function" then
+                    onStep()
+                end
             end
+        else
+            -- Leave this list uncached so the idle fill can add follow-ups
+            -- without waiting for the available-set stamp to change.
+            cacheable = false
         end
     else
         local rows = questIndex(onStep)
@@ -5400,7 +5500,9 @@ local function discoverPickups(dungeon, settings, playerLevel, set, onStep)
         end
     end
     table.sort(ids)
-    pickupCache[key] = ids
+    if cacheable then
+        pickupCache[key] = ids
+    end
     return ids
 end
 
@@ -5752,6 +5854,8 @@ function JustLevelData.SpliceDungeonPickups(steps, settings)
         end
     end
     local origin = playerOrigin()
+    -- No yield on the quest-log splice. Follow-up candidates are filled on
+    -- the budgeted build or an idle slice, not by scanning the catalog here.
     local picks = JustLevelData.dungeonGuide.pickups(dungeon, settings, origin, playerLevel)
     if type(picks) ~= "table" then
         return nil, false

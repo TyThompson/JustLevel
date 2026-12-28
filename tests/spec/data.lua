@@ -6566,6 +6566,105 @@ do
 end
 
 do
+    local previousLib = ns.LibQuestieDB
+    local previousQuestie = Questie
+    local previousLoader = QuestieLoader
+    local factReads = 0
+    local ids = {}
+    for i = 1, 240 do
+        ids[i] = 810000 + i
+    end
+    ns.LibQuestieDB = {
+        Quest = {
+            GetAllIds = function()
+                return ids
+            end,
+            questLevel = function()
+                return 20
+            end,
+            zoneOrSort = function()
+                return 12
+            end,
+            name = function(id)
+                return "Catalog " .. tostring(id)
+            end,
+            availableUntilCompleted = function()
+                factReads = factReads + 1
+                return nil
+            end,
+            preQuestSingle = function(id)
+                if id == 810001 then
+                    return { 810002 }
+                end
+                return {}
+            end,
+            objectives = function()
+                return {}
+            end,
+        },
+        Npc = {
+            spawns = function()
+                return nil
+            end,
+        },
+        Object = {
+            spawns = function()
+                return nil
+            end,
+        },
+        Item = {},
+    }
+    Questie = { API = { isReady = true } }
+    QuestieLoader = {
+        ImportModule = function(_, name)
+            if name == "AvailableQuests" then
+                return { __availableQuests = {} }
+            end
+            return nil
+        end,
+    }
+    JustLevelData.Invalidate()
+    JustLevelData.followUpQuestIds = nil
+    JustLevelData.followUpQuestSource = nil
+    JustLevelData.followUpFill = nil
+    JustLevelData.followUpFillNeeded = nil
+    factReads = 0
+    JustLevelData.SpliceDungeonPickups({ { key = "mine-visible", questId = 999001, kind = "enter" } }, {
+        guide = "deadmines",
+        levelsBelow = 4,
+        levelsAbove = 2,
+        playerLevel = 20,
+    })
+    check("a cold dungeon pickup splice does not read every catalog quest",
+        factReads < 40 and JustLevelData.FollowUpFillPending())
+    local guard = 0
+    while JustLevelData.FollowUpFillPending() and guard < 400 do
+        JustLevelData.ContinueFollowUpFill(8)
+        guard = guard + 1
+    end
+    check("the sliced follow-up fill finishes",
+        not JustLevelData.FollowUpFillPending()
+        and type(JustLevelData.followUpQuestIds) == "table"
+        and JustLevelData.followUpQuestIds[1] == 810001)
+    local readsAfterFill = factReads
+    JustLevelData.Invalidate()
+    factReads = 0
+    JustLevelData.SpliceDungeonPickups({ { key = "mine-visible", questId = 999001, kind = "enter" } }, {
+        guide = "deadmines",
+        levelsBelow = 4,
+        levelsAbove = 2,
+        playerLevel = 20,
+    })
+    check("a later dungeon pickup splice reuses the follow-up list",
+        factReads < 40 and not JustLevelData.FollowUpFillPending())
+    check("the sliced fill is what reads the catalog quest facts", readsAfterFill >= 240)
+    ns.LibQuestieDB = previousLib
+    Questie = previousQuestie
+    QuestieLoader = previousLoader
+    JustLevelData.Invalidate()
+end
+
+do
     local previousReward = GetQuestLogRewardXP
     GetQuestLogRewardXP = function(id)
         if id == 84135 then

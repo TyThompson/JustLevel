@@ -1630,6 +1630,43 @@ function JustLevel.ScheduleDungeonProgressFill()
     end)
 end
 
+-- Finish the follow-up candidate list off the quest-log splice, then add
+-- any pickup that list unlocked.
+-- The armed flag lives on JustLevel so this file stays under Lua 5.1's
+-- 200 locals.
+function JustLevel.ScheduleFollowUpFill()
+    if JustLevel.followUpFillArmed or not (C_Timer and C_Timer.After) then
+        return
+    end
+    if not (JustLevelData and JustLevelData.FollowUpFillPending and JustLevelData.FollowUpFillPending()) then
+        return
+    end
+    JustLevel.followUpFillArmed = true
+    C_Timer.After(0, function()
+        JustLevel.followUpFillArmed = false
+        if JustLevelData.coldSpawnDeferActive
+            or (JustLevelData.RouteJobActive and JustLevelData.RouteJobActive())
+            or publishJob then
+            JustLevel.ScheduleFollowUpFill()
+            return
+        end
+        if JustLevelData.ContinueFollowUpFill then
+            JustLevelData.ContinueFollowUpFill()
+        end
+        if JustLevelData.FollowUpFillPending and JustLevelData.FollowUpFillPending() then
+            JustLevel.ScheduleFollowUpFill()
+            return
+        end
+        if JustLevel.steps and JustLevelData.SpliceDungeonPickups and JustLevelDB
+            and JustLevelDB.guide ~= JustLevelGuides.DYNAMIC then
+            local spliced, didSplice = JustLevelData.SpliceDungeonPickups(JustLevel.steps, routeSettings())
+            if didSplice then
+                pushLogRoute(spliced)
+            end
+        end
+    end)
+end
+
 local function continueRebuild()
     if not (C_Timer and C_Timer.After) or routeContinue then
         return
@@ -4992,6 +5029,9 @@ local function patchQuestPane(turnedInId)
             if didSplice then
                 pushLogRoute(spliced)
                 changed = true
+            end
+            if JustLevel.ScheduleFollowUpFill then
+                JustLevel.ScheduleFollowUpFill()
             end
         end
         return changed
