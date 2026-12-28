@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.51] - 2026-12-27
+
+headline: Class guides list exclusive trainer quests once
+
+### Fixed
+
+- Priest class guides list each racial spell quest once, including Shadowguard, and send you to the closest trainer. Shaman Call of Air and matching paladin trainer breadcrumbs also list once.
+
 ## [2.0.50] - 2026-12-27
 
 headline: Guides name the vendors for Unending Torment

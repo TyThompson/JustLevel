@@ -1413,8 +1413,12 @@ JustLevelGuides.CLASS = {
         name = "Tome of Divinity", class = "PALADIN", faction = "Alliance", races = { "Dwarf" },
         quests = {
             {
-                id = 2997, name = "Tome of Divinity", level = 12,
-                starts = { map = 1426, x = 0.476, y = 0.521, where = "Azar Stronghammer", npcId = 1232 },
+                id = 2997, ids = { 2997, 2999, 3000 }, name = "Tome of Divinity", level = 12,
+                starts = {
+                    { map = 1426, x = 0.476, y = 0.521, where = "Azar Stronghammer", npcId = 1232 },
+                    { map = 1455, x = 0.231, y = 0.061, where = "Brandur Ironhammer", npcId = 5149 },
+                    { map = 1453, x = 0.372, y = 0.333, where = "Lord Grayson Shadowbreaker", npcId = 928 },
+                },
                 ends = { map = 1455, x = 0.276, y = 0.122, where = "Tiza Battleforge", npcId = 6179 },
                 note = "Speak to Tiza Battleforge in Ironforge.",
             },
@@ -1424,43 +1428,13 @@ JustLevelGuides.CLASS = {
         name = "Tome of Divinity", class = "PALADIN", faction = "Alliance", races = { "Human" },
         quests = {
             {
-                id = 2998, name = "Tome of Divinity", level = 12,
-                starts = { map = 1429, x = 0.411, y = 0.660, where = "Brother Wilhelm", npcId = 927 },
+                id = 2998, ids = { 2998, 3681 }, name = "Tome of Divinity", level = 12,
+                starts = {
+                    { map = 1429, x = 0.411, y = 0.660, where = "Brother Wilhelm", npcId = 927 },
+                    { map = 1455, x = 0.231, y = 0.061, where = "Brandur Ironhammer", npcId = 5149 },
+                },
                 ends = { map = 1453, x = 0.398, y = 0.298, where = "Duthorian Rall", npcId = 6171 },
                 note = "Speak to Duthorian Rall in Stormwind.",
-            },
-        },
-    },
-    {
-        name = "Tome of Divinity", class = "PALADIN", faction = "Alliance", races = { "Dwarf" },
-        quests = {
-            {
-                id = 2999, name = "Tome of Divinity", level = 12,
-                starts = { map = 1455, x = 0.231, y = 0.061, where = "Brandur Ironhammer", npcId = 5149 },
-                ends = { map = 1455, x = 0.276, y = 0.122, where = "Tiza Battleforge", npcId = 6179 },
-                note = "Speak to Tiza Battleforge in Ironforge",
-            },
-        },
-    },
-    {
-        name = "Tome of Divinity", class = "PALADIN", faction = "Alliance", races = { "Dwarf" },
-        quests = {
-            {
-                id = 3000, name = "Tome of Divinity", level = 12,
-                starts = { map = 1453, x = 0.372, y = 0.333, where = "Lord Grayson Shadowbreaker", npcId = 928 },
-                ends = { map = 1455, x = 0.276, y = 0.122, where = "Tiza Battleforge", npcId = 6179 },
-                note = "Speak to Tiza Battleforge in Ironforge.",
-            },
-        },
-    },
-    {
-        name = "Tome of Divinity", class = "PALADIN", faction = "Alliance", races = { "Human" },
-        quests = {
-            {
-                id = 3681, name = "Tome of Divinity", level = 12,
-                starts = { map = 1455, x = 0.231, y = 0.061, where = "Brandur Ironhammer", npcId = 5149 },
-                ends = { map = 1453, x = 0.398, y = 0.298, where = "Duthorian Rall", npcId = 6171 },
-                note = "Speak with Duthorian Rall in Stormwind.",
             },
         },
     },
@@ -1789,19 +1763,15 @@ JustLevelGuides.CLASS = {
         name = "The Tome of Valor", class = "PALADIN", faction = "Alliance",
         quests = {
             {
-                id = 1793, name = "The Tome of Valor", level = 20,
-                starts = { map = 1453, x = 0.398, y = 0.298, where = "Duthorian Rall", npcId = 6171 },
-                ends = { map = 1453, x = 0.398, y = 0.298, where = "Duthorian Rall", npcId = 6171 },
-            },
-        },
-    },
-    {
-        name = "The Tome of Valor", class = "PALADIN", faction = "Alliance",
-        quests = {
-            {
-                id = 1794, name = "The Tome of Valor", level = 20,
-                starts = { map = 1455, x = 0.276, y = 0.122, where = "Tiza Battleforge", npcId = 6179 },
-                ends = { map = 1455, x = 0.276, y = 0.122, where = "Tiza Battleforge", npcId = 6179 },
+                id = 1793, ids = { 1793, 1794 }, name = "The Tome of Valor", level = 20,
+                starts = {
+                    { map = 1453, x = 0.398, y = 0.298, where = "Duthorian Rall", npcId = 6171 },
+                    { map = 1455, x = 0.276, y = 0.122, where = "Tiza Battleforge", npcId = 6179 },
+                },
+                ends = {
+                    { map = 1453, x = 0.398, y = 0.298, where = "Duthorian Rall", npcId = 6171 },
+                    { map = 1455, x = 0.276, y = 0.122, where = "Tiza Battleforge", npcId = 6179 },
+                },
             },
         },
     },
@@ -1820,19 +1790,11 @@ JustLevelGuides.CLASS = {
         name = "The Tome of Nobility", class = "PALADIN", faction = "Alliance",
         quests = {
             {
-                id = 4485, name = "The Tome of Nobility", level = 40,
-                starts = { map = 1453, x = 0.387, y = 0.328, where = "Arthur the Faithful", npcId = 5491 },
-                ends = { map = 1453, x = 0.398, y = 0.298, where = "Duthorian Rall", npcId = 6171 },
-                note = "Speak to Duthorian Rall in Stormwind.",
-            },
-        },
-    },
-    {
-        name = "The Tome of Nobility", class = "PALADIN", faction = "Alliance",
-        quests = {
-            {
-                id = 4486, name = "The Tome of Nobility", level = 40,
-                starts = { map = 1455, x = 0.231, y = 0.061, where = "Brandur Ironhammer", npcId = 5149 },
+                id = 4485, ids = { 4485, 4486 }, name = "The Tome of Nobility", level = 40,
+                starts = {
+                    { map = 1453, x = 0.387, y = 0.328, where = "Arthur the Faithful", npcId = 5491 },
+                    { map = 1455, x = 0.231, y = 0.061, where = "Brandur Ironhammer", npcId = 5149 },
+                },
                 ends = { map = 1453, x = 0.398, y = 0.298, where = "Duthorian Rall", npcId = 6171 },
                 note = "Speak to Duthorian Rall in Stormwind.",
             },
@@ -2096,19 +2058,11 @@ JustLevelGuides.CLASS = {
         name = "Lord Grayson Shadowbreaker", class = "PALADIN", faction = "Alliance",
         quests = {
             {
-                id = 7638, name = "Lord Grayson Shadowbreaker", level = 60,
-                starts = { map = 1453, x = 0.398, y = 0.298, where = "Duthorian Rall", npcId = 6171 },
-                ends = { map = 1453, x = 0.372, y = 0.333, where = "Lord Grayson Shadowbreaker", npcId = 928 },
-                note = "Speak with Lord Grayson Shadowbreaker in Stormwind's Cathedral District.",
-            },
-        },
-    },
-    {
-        name = "Lord Grayson Shadowbreaker", class = "PALADIN", faction = "Alliance",
-        quests = {
-            {
-                id = 7670, name = "Lord Grayson Shadowbreaker", level = 60,
-                starts = { map = 1455, x = 0.231, y = 0.061, where = "Brandur Ironhammer", npcId = 5149 },
+                id = 7638, ids = { 7638, 7670 }, name = "Lord Grayson Shadowbreaker", level = 60,
+                starts = {
+                    { map = 1453, x = 0.398, y = 0.298, where = "Duthorian Rall", npcId = 6171 },
+                    { map = 1455, x = 0.231, y = 0.061, where = "Brandur Ironhammer", npcId = 5149 },
+                },
                 ends = { map = 1453, x = 0.372, y = 0.333, where = "Lord Grayson Shadowbreaker", npcId = 928 },
                 note = "Speak with Lord Grayson Shadowbreaker in Stormwind's Cathedral District.",
             },
@@ -3858,70 +3812,15 @@ JustLevelGuides.CLASS = {
         name = "Hex of Weakness", class = "PRIEST", faction = "Horde", races = { "Troll" },
         quests = {
             {
-                id = 5652, name = "Hex of Weakness", level = 10,
+                id = 5652, ids = { 5652, 5654, 5655, 5656, 5657 }, name = "Hex of Weakness", level = 10,
                 starts = {
                     { map = 1411, x = 0.419, y = 0.101, where = "Ur'kyo", npcId = 6018 },
                     { map = 1454, x = 0.356, y = 0.878, where = "Ur'kyo", npcId = 6018 },
-                },
-                ends = {
-                    { map = 1411, x = 0.419, y = 0.101, where = "Ur'kyo", npcId = 6018 },
-                    { map = 1454, x = 0.356, y = 0.878, where = "Ur'kyo", npcId = 6018 },
-                },
-            },
-        },
-    },
-    {
-        name = "Hex of Weakness", class = "PRIEST", faction = "Horde", races = { "Troll" },
-        quests = {
-            {
-                id = 5654, name = "Hex of Weakness", level = 10,
-                starts = { map = 1411, x = 0.543, y = 0.429, where = "Tai'jin", npcId = 3706 },
-                ends = {
-                    { map = 1411, x = 0.419, y = 0.101, where = "Ur'kyo", npcId = 6018 },
-                    { map = 1454, x = 0.356, y = 0.878, where = "Ur'kyo", npcId = 6018 },
-                },
-                note = "Speak to Ur'kyo in Orgrimmar.",
-            },
-        },
-    },
-    {
-        name = "Hex of Weakness", class = "PRIEST", faction = "Horde", races = { "Troll" },
-        quests = {
-            {
-                id = 5655, name = "Hex of Weakness", level = 10,
-                starts = { map = 1412, x = 0.470, y = 0.588, where = "Var'jun", npcId = 11407 },
-                ends = {
-                    { map = 1411, x = 0.419, y = 0.101, where = "Ur'kyo", npcId = 6018 },
-                    { map = 1454, x = 0.356, y = 0.878, where = "Ur'kyo", npcId = 6018 },
-                },
-                note = "Speak to Ur'kyo in Orgrimmar.",
-            },
-        },
-    },
-    {
-        name = "Hex of Weakness", class = "PRIEST", faction = "Horde", races = { "Troll" },
-        quests = {
-            {
-                id = 5656, name = "Hex of Weakness", level = 10,
-                starts = {
+                    { map = 1411, x = 0.543, y = 0.429, where = "Tai'jin", npcId = 3706 },
+                    { map = 1412, x = 0.470, y = 0.588, where = "Var'jun", npcId = 11407 },
                     { map = 1412, x = 0.349, y = 0.200, where = "Miles Welsh", npcId = 3044 },
                     { map = 1443, x = 0.885, y = 0.470, where = "Miles Welsh", npcId = 3044 },
                     { map = 1456, x = 0.253, y = 0.153, where = "Miles Welsh", npcId = 3044 },
-                },
-                ends = {
-                    { map = 1411, x = 0.419, y = 0.101, where = "Ur'kyo", npcId = 6018 },
-                    { map = 1454, x = 0.356, y = 0.878, where = "Ur'kyo", npcId = 6018 },
-                },
-                note = "Speak to Ur'kyo in Orgrimmar.",
-            },
-        },
-    },
-    {
-        name = "Hex of Weakness", class = "PRIEST", faction = "Horde", races = { "Troll" },
-        quests = {
-            {
-                id = 5657, name = "Hex of Weakness", level = 10,
-                starts = {
                     { map = 1420, x = 0.582, y = 0.689, where = "Aelthalyste", npcId = 4606 },
                     { map = 1458, x = 0.490, y = 0.183, where = "Aelthalyste", npcId = 4606 },
                 },
@@ -3937,78 +3836,15 @@ JustLevelGuides.CLASS = {
         name = "Returning Home", class = "PRIEST", faction = "Alliance", races = { "NightElf" },
         quests = {
             {
-                id = 5628, name = "Returning Home", level = 10,
-                starts = { map = 1429, x = 0.433, y = 0.657, where = "Priestess Josetta", npcId = 377 },
-                ends = {
-                    { map = 1438, x = 0.254, y = 0.638, where = "Priestess Alathea", npcId = 11401 },
-                    { map = 1457, x = 0.395, y = 0.812, where = "Priestess Alathea", npcId = 11401 },
+                id = 5631, ids = { 5628, 5629, 5630, 5631, 5632, 5633 }, name = "Returning Home", level = 10,
+                starts = {
+                    { map = 1429, x = 0.433, y = 0.657, where = "Priestess Josetta", npcId = 377 },
+                    { map = 1438, x = 0.556, y = 0.567, where = "Laurna Morninglight", npcId = 3600 },
+                    { map = 1426, x = 0.473, y = 0.522, where = "Maxan Anvol", npcId = 1226 },
+                    { map = 1453, x = 0.385, y = 0.269, where = "Brother Joshua", npcId = 5489 },
+                    { map = 1453, x = 0.207, y = 0.501, where = "Nara Meideros", npcId = 11397 },
+                    { map = 1455, x = 0.244, y = 0.092, where = "Braenna Flintcrag", npcId = 5142 },
                 },
-                note = "Speak to Priestess Alathea in Darnassus.",
-            },
-        },
-    },
-    {
-        name = "Returning Home", class = "PRIEST", faction = "Alliance", races = { "NightElf" },
-        quests = {
-            {
-                id = 5629, name = "Returning Home", level = 10,
-                starts = { map = 1438, x = 0.556, y = 0.567, where = "Laurna Morninglight", npcId = 3600 },
-                ends = {
-                    { map = 1438, x = 0.254, y = 0.638, where = "Priestess Alathea", npcId = 11401 },
-                    { map = 1457, x = 0.395, y = 0.812, where = "Priestess Alathea", npcId = 11401 },
-                },
-                note = "Speak to Priestess Alathea in Darnassus.",
-            },
-        },
-    },
-    {
-        name = "Returning Home", class = "PRIEST", faction = "Alliance", races = { "NightElf" },
-        quests = {
-            {
-                id = 5630, name = "Returning Home", level = 10,
-                starts = { map = 1426, x = 0.473, y = 0.522, where = "Maxan Anvol", npcId = 1226 },
-                ends = {
-                    { map = 1438, x = 0.254, y = 0.638, where = "Priestess Alathea", npcId = 11401 },
-                    { map = 1457, x = 0.395, y = 0.812, where = "Priestess Alathea", npcId = 11401 },
-                },
-                note = "Speak to Priestess Alathea in Darnassus.",
-            },
-        },
-    },
-    {
-        name = "Returning Home", class = "PRIEST", faction = "Alliance", races = { "NightElf" },
-        quests = {
-            {
-                id = 5631, name = "Returning Home", level = 10,
-                starts = { map = 1453, x = 0.385, y = 0.269, where = "Brother Joshua", npcId = 5489 },
-                ends = {
-                    { map = 1438, x = 0.254, y = 0.638, where = "Priestess Alathea", npcId = 11401 },
-                    { map = 1457, x = 0.395, y = 0.812, where = "Priestess Alathea", npcId = 11401 },
-                },
-                note = "Speak to Priestess Alathea in Darnassus.",
-            },
-        },
-    },
-    {
-        name = "Returning Home", class = "PRIEST", faction = "Alliance", races = { "NightElf" },
-        quests = {
-            {
-                id = 5632, name = "Returning Home", level = 10,
-                starts = { map = 1453, x = 0.207, y = 0.501, where = "Nara Meideros", npcId = 11397 },
-                ends = {
-                    { map = 1438, x = 0.254, y = 0.638, where = "Priestess Alathea", npcId = 11401 },
-                    { map = 1457, x = 0.395, y = 0.812, where = "Priestess Alathea", npcId = 11401 },
-                },
-                note = "Speak to Priestess Alathea in Darnassus.",
-            },
-        },
-    },
-    {
-        name = "Returning Home", class = "PRIEST", faction = "Alliance", races = { "NightElf" },
-        quests = {
-            {
-                id = 5633, name = "Returning Home", level = 10,
-                starts = { map = 1455, x = 0.244, y = 0.092, where = "Braenna Flintcrag", npcId = 5142 },
                 ends = {
                     { map = 1438, x = 0.254, y = 0.638, where = "Priestess Alathea", npcId = 11401 },
                     { map = 1457, x = 0.395, y = 0.812, where = "Priestess Alathea", npcId = 11401 },
@@ -4037,69 +3873,14 @@ JustLevelGuides.CLASS = {
         name = "Touch of Weakness", class = "PRIEST", faction = "Horde", races = { "Scourge" },
         quests = {
             {
-                id = 5658, name = "Touch of Weakness", level = 10,
+                id = 5658, ids = { 5658, 5660, 5661, 5662, 5663 }, name = "Touch of Weakness", level = 10,
                 starts = {
                     { map = 1420, x = 0.582, y = 0.689, where = "Aelthalyste", npcId = 4606 },
                     { map = 1458, x = 0.490, y = 0.183, where = "Aelthalyste", npcId = 4606 },
-                },
-                ends = {
-                    { map = 1420, x = 0.582, y = 0.689, where = "Aelthalyste", npcId = 4606 },
-                    { map = 1458, x = 0.490, y = 0.183, where = "Aelthalyste", npcId = 4606 },
-                },
-            },
-        },
-    },
-    {
-        name = "Touch of Weakness", class = "PRIEST", faction = "Horde", races = { "Scourge" },
-        quests = {
-            {
-                id = 5660, name = "Touch of Weakness", level = 10,
-                starts = { map = 1411, x = 0.543, y = 0.429, where = "Tai'jin", npcId = 3706 },
-                ends = {
-                    { map = 1420, x = 0.582, y = 0.689, where = "Aelthalyste", npcId = 4606 },
-                    { map = 1458, x = 0.490, y = 0.183, where = "Aelthalyste", npcId = 4606 },
-                },
-                note = "Speak to Aelthalyste in the Undercity.",
-            },
-        },
-    },
-    {
-        name = "Touch of Weakness", class = "PRIEST", faction = "Horde", races = { "Scourge" },
-        quests = {
-            {
-                id = 5661, name = "Touch of Weakness", level = 10,
-                starts = { map = 1412, x = 0.470, y = 0.588, where = "Var'jun", npcId = 11407 },
-                ends = {
-                    { map = 1420, x = 0.582, y = 0.689, where = "Aelthalyste", npcId = 4606 },
-                    { map = 1458, x = 0.490, y = 0.183, where = "Aelthalyste", npcId = 4606 },
-                },
-                note = "Speak to Aelthalyste in the Undercity.",
-            },
-        },
-    },
-    {
-        name = "Touch of Weakness", class = "PRIEST", faction = "Horde", races = { "Scourge" },
-        quests = {
-            {
-                id = 5662, name = "Touch of Weakness", level = 10,
-                starts = {
+                    { map = 1411, x = 0.543, y = 0.429, where = "Tai'jin", npcId = 3706 },
+                    { map = 1412, x = 0.470, y = 0.588, where = "Var'jun", npcId = 11407 },
                     { map = 1411, x = 0.419, y = 0.101, where = "Ur'kyo", npcId = 6018 },
                     { map = 1454, x = 0.356, y = 0.878, where = "Ur'kyo", npcId = 6018 },
-                },
-                ends = {
-                    { map = 1420, x = 0.582, y = 0.689, where = "Aelthalyste", npcId = 4606 },
-                    { map = 1458, x = 0.490, y = 0.183, where = "Aelthalyste", npcId = 4606 },
-                },
-                note = "Speak to Aelthalyste in the Undercity.",
-            },
-        },
-    },
-    {
-        name = "Touch of Weakness", class = "PRIEST", faction = "Horde", races = { "Scourge" },
-        quests = {
-            {
-                id = 5663, name = "Touch of Weakness", level = 10,
-                starts = {
                     { map = 1412, x = 0.349, y = 0.200, where = "Miles Welsh", npcId = 3044 },
                     { map = 1443, x = 0.885, y = 0.470, where = "Miles Welsh", npcId = 3044 },
                     { map = 1456, x = 0.253, y = 0.153, where = "Miles Welsh", npcId = 3044 },
@@ -4116,29 +3897,10 @@ JustLevelGuides.CLASS = {
         name = "A Lack of Fear", class = "PRIEST", faction = "Alliance", races = { "Dwarf" },
         quests = {
             {
-                id = 5641, name = "A Lack of Fear", level = 20,
-                starts = { map = 1455, x = 0.247, y = 0.082, where = "High Priest Rohan", npcId = 11406 },
-                ends = { map = 1455, x = 0.247, y = 0.082, where = "High Priest Rohan", npcId = 11406 },
-            },
-        },
-    },
-    {
-        name = "A Lack of Fear", class = "PRIEST", faction = "Alliance", races = { "Dwarf" },
-        quests = {
-            {
-                id = 5645, name = "A Lack of Fear", level = 20,
-                starts = { map = 1453, x = 0.386, y = 0.261, where = "High Priestess Laurena", npcId = 376 },
-                ends = { map = 1455, x = 0.247, y = 0.082, where = "High Priest Rohan", npcId = 11406 },
-                note = "Speak to High Priest Rohan in Ironforge.",
-            },
-        },
-    },
-    {
-        name = "A Lack of Fear", class = "PRIEST", faction = "Alliance", races = { "Dwarf" },
-        quests = {
-            {
-                id = 5647, name = "A Lack of Fear", level = 20,
+                id = 5641, ids = { 5641, 5645, 5647 }, name = "A Lack of Fear", level = 20,
                 starts = {
+                    { map = 1455, x = 0.247, y = 0.082, where = "High Priest Rohan", npcId = 11406 },
+                    { map = 1453, x = 0.386, y = 0.261, where = "High Priestess Laurena", npcId = 376 },
                     { map = 1438, x = 0.254, y = 0.638, where = "Priestess Alathea", npcId = 11401 },
                     { map = 1457, x = 0.395, y = 0.812, where = "Priestess Alathea", npcId = 11401 },
                 },
@@ -4151,29 +3913,10 @@ JustLevelGuides.CLASS = {
         name = "Arcane Feedback", class = "PRIEST", faction = "Alliance", races = { "Human" },
         quests = {
             {
-                id = 5676, name = "Arcane Feedback", level = 20,
-                starts = { map = 1453, x = 0.386, y = 0.261, where = "High Priestess Laurena", npcId = 376 },
-                ends = { map = 1453, x = 0.386, y = 0.261, where = "High Priestess Laurena", npcId = 376 },
-            },
-        },
-    },
-    {
-        name = "Arcane Feedback", class = "PRIEST", faction = "Alliance", races = { "Human" },
-        quests = {
-            {
-                id = 5677, name = "Arcane Feedback", level = 20,
-                starts = { map = 1455, x = 0.247, y = 0.082, where = "High Priest Rohan", npcId = 11406 },
-                ends = { map = 1453, x = 0.386, y = 0.261, where = "High Priestess Laurena", npcId = 376 },
-                note = "Speak to High Priestess Laurena in Stormwind.",
-            },
-        },
-    },
-    {
-        name = "Arcane Feedback", class = "PRIEST", faction = "Alliance", races = { "Human" },
-        quests = {
-            {
-                id = 5678, name = "Arcane Feedback", level = 20,
+                id = 5676, ids = { 5676, 5677, 5678 }, name = "Arcane Feedback", level = 20,
                 starts = {
+                    { map = 1453, x = 0.386, y = 0.261, where = "High Priestess Laurena", npcId = 376 },
+                    { map = 1455, x = 0.247, y = 0.082, where = "High Priest Rohan", npcId = 11406 },
                     { map = 1438, x = 0.254, y = 0.638, where = "Priestess Alathea", npcId = 11401 },
                     { map = 1457, x = 0.395, y = 0.812, where = "Priestess Alathea", npcId = 11401 },
                 },
@@ -4186,11 +3929,15 @@ JustLevelGuides.CLASS = {
         name = "Devouring Plague", class = "PRIEST", faction = "Horde", races = { "Scourge" },
         quests = {
             {
-                id = 5644, name = "Devouring Plague", level = 20,
+                id = 5644, ids = { 5644, 5646, 5679 }, name = "Devouring Plague", level = 20,
                 starts = {
                     { map = 1412, x = 0.349, y = 0.200, where = "Miles Welsh", npcId = 3044 },
                     { map = 1443, x = 0.885, y = 0.470, where = "Miles Welsh", npcId = 3044 },
                     { map = 1456, x = 0.253, y = 0.153, where = "Miles Welsh", npcId = 3044 },
+                    { map = 1411, x = 0.419, y = 0.101, where = "Ur'kyo", npcId = 6018 },
+                    { map = 1454, x = 0.356, y = 0.878, where = "Ur'kyo", npcId = 6018 },
+                    { map = 1420, x = 0.582, y = 0.689, where = "Aelthalyste", npcId = 4606 },
+                    { map = 1458, x = 0.490, y = 0.183, where = "Aelthalyste", npcId = 4606 },
                 },
                 ends = {
                     { map = 1420, x = 0.582, y = 0.689, where = "Aelthalyste", npcId = 4606 },
@@ -4201,88 +3948,17 @@ JustLevelGuides.CLASS = {
         },
     },
     {
-        name = "Devouring Plague", class = "PRIEST", faction = "Horde", races = { "Scourge" },
-        quests = {
-            {
-                id = 5646, name = "Devouring Plague", level = 20,
-                starts = {
-                    { map = 1411, x = 0.419, y = 0.101, where = "Ur'kyo", npcId = 6018 },
-                    { map = 1454, x = 0.356, y = 0.878, where = "Ur'kyo", npcId = 6018 },
-                },
-                ends = {
-                    { map = 1420, x = 0.582, y = 0.689, where = "Aelthalyste", npcId = 4606 },
-                    { map = 1458, x = 0.490, y = 0.183, where = "Aelthalyste", npcId = 4606 },
-                },
-                note = "Speak to Aelthalyste in the Undercity.",
-            },
-        },
-    },
-    {
-        name = "Devouring Plague", class = "PRIEST", faction = "Horde", races = { "Scourge" },
-        quests = {
-            {
-                id = 5679, name = "Devouring Plague", level = 20,
-                starts = {
-                    { map = 1420, x = 0.582, y = 0.689, where = "Aelthalyste", npcId = 4606 },
-                    { map = 1458, x = 0.490, y = 0.183, where = "Aelthalyste", npcId = 4606 },
-                },
-                ends = {
-                    { map = 1420, x = 0.582, y = 0.689, where = "Aelthalyste", npcId = 4606 },
-                    { map = 1458, x = 0.490, y = 0.183, where = "Aelthalyste", npcId = 4606 },
-                },
-            },
-        },
-    },
-    {
         name = "Elune's Grace", class = "PRIEST", faction = "Alliance", races = { "NightElf" },
         quests = {
             {
-                id = 5672, name = "Elune's Grace", level = 20,
+                id = 5672, ids = { 5672, 5673, 5674, 5675 }, name = "Elune's Grace", level = 20,
                 starts = {
                     { map = 1438, x = 0.254, y = 0.638, where = "Priestess Alathea", npcId = 11401 },
                     { map = 1457, x = 0.395, y = 0.812, where = "Priestess Alathea", npcId = 11401 },
+                    { map = 1453, x = 0.386, y = 0.261, where = "High Priestess Laurena", npcId = 376 },
+                    { map = 1438, x = 0.556, y = 0.567, where = "Laurna Morninglight", npcId = 3600 },
+                    { map = 1455, x = 0.247, y = 0.082, where = "High Priest Rohan", npcId = 11406 },
                 },
-                ends = {
-                    { map = 1438, x = 0.254, y = 0.638, where = "Priestess Alathea", npcId = 11401 },
-                    { map = 1457, x = 0.395, y = 0.812, where = "Priestess Alathea", npcId = 11401 },
-                },
-            },
-        },
-    },
-    {
-        name = "Elune's Grace", class = "PRIEST", faction = "Alliance", races = { "NightElf" },
-        quests = {
-            {
-                id = 5673, name = "Elune's Grace", level = 20,
-                starts = { map = 1453, x = 0.386, y = 0.261, where = "High Priestess Laurena", npcId = 376 },
-                ends = {
-                    { map = 1438, x = 0.254, y = 0.638, where = "Priestess Alathea", npcId = 11401 },
-                    { map = 1457, x = 0.395, y = 0.812, where = "Priestess Alathea", npcId = 11401 },
-                },
-                note = "Speak to Priestess Alathea in Darnassus.",
-            },
-        },
-    },
-    {
-        name = "Elune's Grace", class = "PRIEST", faction = "Alliance", races = { "NightElf" },
-        quests = {
-            {
-                id = 5674, name = "Elune's Grace", level = 20,
-                starts = { map = 1438, x = 0.556, y = 0.567, where = "Laurna Morninglight", npcId = 3600 },
-                ends = {
-                    { map = 1438, x = 0.254, y = 0.638, where = "Priestess Alathea", npcId = 11401 },
-                    { map = 1457, x = 0.395, y = 0.812, where = "Priestess Alathea", npcId = 11401 },
-                },
-                note = "Speak to Priestess Alathea in Darnassus.",
-            },
-        },
-    },
-    {
-        name = "Elune's Grace", class = "PRIEST", faction = "Alliance", races = { "NightElf" },
-        quests = {
-            {
-                id = 5675, name = "Elune's Grace", level = 20,
-                starts = { map = 1455, x = 0.247, y = 0.082, where = "High Priest Rohan", npcId = 11406 },
                 ends = {
                     { map = 1438, x = 0.254, y = 0.638, where = "Priestess Alathea", npcId = 11401 },
                     { map = 1457, x = 0.395, y = 0.812, where = "Priestess Alathea", npcId = 11401 },
@@ -4295,50 +3971,21 @@ JustLevelGuides.CLASS = {
         name = "Shadowguard", class = "PRIEST", faction = "Horde", races = { "Troll" },
         quests = {
             {
-                id = 5642, name = "Shadowguard", level = 20,
+                id = 5642, ids = { 5642, 5643, 5680 }, name = "Shadowguard", level = 20,
                 starts = {
                     { map = 1412, x = 0.349, y = 0.200, where = "Miles Welsh", npcId = 3044 },
                     { map = 1443, x = 0.885, y = 0.470, where = "Miles Welsh", npcId = 3044 },
                     { map = 1456, x = 0.253, y = 0.153, where = "Miles Welsh", npcId = 3044 },
-                },
-                ends = {
-                    { map = 1411, x = 0.419, y = 0.101, where = "Ur'kyo", npcId = 6018 },
-                    { map = 1454, x = 0.356, y = 0.878, where = "Ur'kyo", npcId = 6018 },
-                },
-                note = "Speak to Ur'kyo in Orgrimmar.",
-            },
-        },
-    },
-    {
-        name = "Shadowguard", class = "PRIEST", faction = "Horde", races = { "Troll" },
-        quests = {
-            {
-                id = 5643, name = "Shadowguard", level = 20,
-                starts = {
                     { map = 1420, x = 0.582, y = 0.689, where = "Aelthalyste", npcId = 4606 },
                     { map = 1458, x = 0.490, y = 0.183, where = "Aelthalyste", npcId = 4606 },
+                    { map = 1411, x = 0.419, y = 0.101, where = "Ur'kyo", npcId = 6018 },
+                    { map = 1454, x = 0.356, y = 0.878, where = "Ur'kyo", npcId = 6018 },
                 },
                 ends = {
                     { map = 1411, x = 0.419, y = 0.101, where = "Ur'kyo", npcId = 6018 },
                     { map = 1454, x = 0.356, y = 0.878, where = "Ur'kyo", npcId = 6018 },
                 },
                 note = "Speak to Ur'kyo in Orgrimmar.",
-            },
-        },
-    },
-    {
-        name = "Shadowguard", class = "PRIEST", faction = "Horde", races = { "Troll" },
-        quests = {
-            {
-                id = 5680, name = "Shadowguard", level = 20,
-                starts = {
-                    { map = 1411, x = 0.419, y = 0.101, where = "Ur'kyo", npcId = 6018 },
-                    { map = 1454, x = 0.356, y = 0.878, where = "Ur'kyo", npcId = 6018 },
-                },
-                ends = {
-                    { map = 1411, x = 0.419, y = 0.101, where = "Ur'kyo", npcId = 6018 },
-                    { map = 1454, x = 0.356, y = 0.878, where = "Ur'kyo", npcId = 6018 },
-                },
             },
         },
     },
@@ -5095,19 +4742,9 @@ JustLevelGuides.CLASS = {
         name = "Call of Air", class = "SHAMAN", faction = "Horde",
         quests = {
             {
-                id = 1531, name = "Call of Air", level = 30,
-                starts = { map = 1454, x = 0.380, y = 0.377, where = "Searn Firewarder", npcId = 5892 },
-                ends = { map = 1441, x = 0.535, y = 0.426, where = "Prate Cloudseer", npcId = 5905 },
-                note = "Find Prate Cloudseer in Thousand Needles.",
-            },
-        },
-    },
-    {
-        name = "Call of Air", class = "SHAMAN", faction = "Horde",
-        quests = {
-            {
-                id = 1532, name = "Call of Air", level = 30,
+                id = 1531, ids = { 1531, 1532 }, name = "Call of Air", level = 30,
                 starts = {
+                    { map = 1454, x = 0.380, y = 0.377, where = "Searn Firewarder", npcId = 5892 },
                     { map = 1412, x = 0.349, y = 0.210, where = "Xanis Flameweaver", npcId = 5906 },
                     { map = 1443, x = 0.885, y = 0.482, where = "Xanis Flameweaver", npcId = 5906 },
                     { map = 1456, x = 0.252, y = 0.205, where = "Xanis Flameweaver", npcId = 5906 },
@@ -8284,6 +7921,7 @@ local CHAIN_EXCL = {
     [5675] = 5672,
     [5676] = 5676,
     [5677] = 5676,
+    [5678] = 5676,
     [5679] = 5644,
     [5680] = 5642,
     [5923] = 5923,
@@ -8307,6 +7945,7 @@ local CHAIN_EXCL = {
     [6721] = 6071,
     [6722] = 6071,
     [7638] = 7638,
+    [7670] = 7638,
     [97174] = 97174,
     [8419] = 8419,
     [8420] = 8419,
@@ -8439,7 +8078,8 @@ local CHAIN_REWARD = {
     [5674] = { kind = "spell", id = 19357, icon = "Interface\\Icons\\spell_holy_elunesgrace" },
     [5675] = { kind = "spell", id = 19357, icon = "Interface\\Icons\\spell_holy_elunesgrace" },
     [5676] = { kind = "spell", id = 19345, icon = "Interface\\Icons\\spell_shadow_ritualofsacrifice" },
-    [5677] = { kind = "spell", id = 19338, icon = "Interface\\Icons\\spell_holy_restoration" },
+    [5677] = { kind = "spell", id = 19345, icon = "Interface\\Icons\\spell_shadow_ritualofsacrifice" },
+    [5678] = { kind = "spell", id = 19345, icon = "Interface\\Icons\\spell_shadow_ritualofsacrifice" },
     [5679] = { kind = "spell", id = 2946, icon = "Interface\\Icons\\spell_shadow_blackplague" },
     [5680] = { kind = "spell", id = 19331, icon = "Interface\\Icons\\spell_nature_lightningshield" },
     [6001] = { kind = "spell", id = 19179, icon = "Interface\\Icons\\ability_racial_bearform" },
