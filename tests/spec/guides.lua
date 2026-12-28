@@ -190,7 +190,8 @@ check("login restores character session views before warm paint",
     and mainWarmText:find("restoringSession", 1, true) ~= nil)
 check("session restore prunes completed quests before warm paint",
     mainWarmText:find("pruneStepList", 1, true) ~= nil
-    and mainWarmText:find("PruneFinishedQuests", 1, true) ~= nil)
+    and mainWarmText:find("PruneFinishedQuests", 1, true) ~= nil
+    and mainWarmText:find("QuestLogReady()", 1, true) ~= nil)
 local logoutAt = mainWarmText:find('if event == "PLAYER_LOGOUT" then', 1, true)
 local logoutBody = logoutAt and mainWarmText:sub(logoutAt, logoutAt + 400)
 check("logout persists session views instead of wiping SavedVariables",

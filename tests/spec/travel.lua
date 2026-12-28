@@ -1195,6 +1195,8 @@ local function checkPublishYield()
                 and mainText:find("persistGuideViews()", 1, true) ~= nil
                 and mainText:find("forgetGuideViews()", 1, true) ~= nil
                 and mainText:find("warmLoadGuide()", 1, true) ~= nil
+                and mainText:find("JustLevel.RoutingPaused() and not dungeonOpen", 1, true) ~= nil
+                and mainText:find("QuestLogReady()", 1, true) ~= nil
         end)())
     check("turned-in quests prune every guide view before the hub pause",
         mainText:find("JustLevelData.PruneFinishedQuests", 1, true) ~= nil

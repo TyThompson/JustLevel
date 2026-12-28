@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.60] - 2026-12-27
+
+headline: Dungeon guide returns after reload
+
+### Fixed
+
+- Reloading the interface inside a dungeon keeps the open dungeon guide and lists the quests the character still has. The pane no longer drops those quests while the quest log is still loading.
+
 ## [2.0.59] - 2026-12-27
 
 headline: Dungeon pickup splice stays in budget

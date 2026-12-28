@@ -1292,7 +1292,10 @@ local function pruneStepList(steps)
         return steps, false
     end
     local changed = false
-    if JustLevelData.PruneFinishedQuests then
+    -- Reload paints the saved list before the quest log is readable. Pruning
+    -- then treats every logged dungeon quest as gone and leaves one pickup.
+    local logReady = not JustLevelData.QuestLogReady or JustLevelData.QuestLogReady()
+    if logReady and JustLevelData.PruneFinishedQuests then
         local pruned, did = JustLevelData.PruneFinishedQuests(steps)
         if did then
             steps = pruned
@@ -1674,8 +1677,10 @@ local function continueRebuild()
     routeContinue = true
     C_Timer.After(0, function()
         routeContinue = false
+        local dungeonOpen = JustLevelDB and JustLevelGuides and JustLevelGuides.DungeonById
+            and JustLevelGuides.DungeonById(JustLevelDB.guide)
         if (JustLevel.InFlight() and not airborneRebuild)
-            or JustLevel.RoutingPaused()
+            or (JustLevel.RoutingPaused() and not dungeonOpen)
             or JustLevel.HubPaused() then
             if JustLevelData.Invalidate then
                 JustLevelData.Invalidate()
@@ -5969,6 +5974,13 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
         -- inside one still builds that list, without asking the pathing addon.
         local enteredInstance = noteInstancePause()
         if enteredInstance and event == "PLAYER_ENTERING_WORLD" then
+            -- The saved dungeon list can be short until the quest log is back.
+            -- Rebuild it from the log the character still has. Pathing stays paused.
+            if JustLevelDB and JustLevelGuides and JustLevelGuides.DungeonById
+                and JustLevelGuides.DungeonById(JustLevelDB.guide) then
+                invalidateGuideData()
+                JustLevel.Refresh(true)
+            end
             return
         end
         -- PEW without a prior LOGIN (or a zone change) still needs the
