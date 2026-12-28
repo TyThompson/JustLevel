@@ -15,14 +15,14 @@ local releases = {
                 ["type"] = "fixed",
             },
             {
-                ["text"] = "Class, dungeon, and Extra guides shade the experience bar with the turn-in XP of quests you already have from that guide. If those turn-ins would level you, the overflow shows on the next level and the bar marks how many levels they cover.",
+                ["text"] = "Class, dungeon, and Extra guides shade the experience bar after your current XP with the turn-in XP of quests you already have from that guide. If those turn-ins would level you, the shade runs to the end of the bar and marks how many levels they cover.",
                 ["type"] = "added",
             },
         },
         ["date"] = "2026-12-27",
         ["headline"] = "Guide progress and turn-in XP",
-        ["id"] = 2000054,
-        ["version"] = "2.0.54",
+        ["id"] = 2000055,
+        ["version"] = "2.0.55",
     },
     {
         ["changes"] = {

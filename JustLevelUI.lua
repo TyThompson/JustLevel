@@ -1909,18 +1909,9 @@ function JustLevelUI.RefreshTurnInShade()
     shade.fill:SetPoint("TOPLEFT", parent, "TOPLEFT", layout.fillFrom * width, 0)
     shade.fill:SetSize(fillWidth, height)
     shade.fill:Show()
-    if layout.overflow and layout.overflowTo > 0 then
-        local overWidth = layout.overflowTo * width
-        if overWidth < 1 then
-            overWidth = 1
-        end
-        shade.overflow:ClearAllPoints()
-        shade.overflow:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, 0)
-        shade.overflow:SetSize(overWidth, height)
-        shade.overflow:Show()
-    else
-        shade.overflow:Hide()
-    end
+    -- Added XP sits after the current fill. A level-up shades through the
+    -- end of this bar, and the label marks the levels those turn-ins cover.
+    shade.overflow:Hide()
     local label = JustLevelUI.TurnInShadeLabel(layout)
     if label then
         shade.label:SetText(label)

@@ -1105,9 +1105,10 @@ check("turn-in XP that stays on this level shades after the current fill", (func
         and math.abs(layout.fillTo - 1400 / 2800) < 0.0001
         and JustLevelUI.TurnInShadeLabel(layout) == nil
 end)())
-check("turn-in XP that crosses a level shades the rest of this bar and the overflow", (function()
+check("turn-in XP that crosses a level shades from the current fill to the end of this bar", (function()
     local layout = JustLevelUI.TurnInShadeLayout(2500, 2800, 900, 5)
     return layout and layout.overflow and layout.levelsGained == 1
+        and math.abs(layout.fillFrom - 2500 / 2800) < 0.0001
         and layout.fillTo == 1
         and math.abs(layout.overflowTo - 600 / 3600) < 0.0001
         and JustLevelUI.TurnInShadeLabel(layout) == "+1 level"
