@@ -6703,3 +6703,22 @@ do
     check("a skipped Extra quest stays out of the shade", skipped == 0)
     GetQuestLogRewardXP = previousReward
 end
+
+do
+    local previousLog = C_QuestLog
+    local previousCount = GetNumQuestLogEntries
+    C_QuestLog = {
+        GetNumQuestLogEntries = function()
+            return 0
+        end,
+    }
+    check("an empty quest log after reload is not ready to prune",
+        JustLevelData.QuestLogReady() == false)
+    C_QuestLog.GetNumQuestLogEntries = function()
+        return 4
+    end
+    check("a populated quest log is ready to prune finished dungeon quests",
+        JustLevelData.QuestLogReady() == true)
+    C_QuestLog = previousLog
+    GetNumQuestLogEntries = previousCount
+end

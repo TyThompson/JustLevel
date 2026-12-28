@@ -22,11 +22,15 @@ local releases = {
                 ["text"] = "That same quest-log refresh still lists dungeon pickups that unlock after a turn-in. The client no longer stalls while the refresh reads every quest in the database.",
                 ["type"] = "fixed",
             },
+            {
+                ["text"] = "Reloading the interface inside a dungeon brings the open dungeon guide back with the quests you still have. The step count stays with that list.",
+                ["type"] = "fixed",
+            },
         },
         ["date"] = "2026-12-27",
         ["headline"] = "Dungeon Share finish and quest refresh",
-        ["id"] = 2000059,
-        ["version"] = "2.0.59",
+        ["id"] = 2000060,
+        ["version"] = "2.0.60",
     },
     {
         ["changes"] = {

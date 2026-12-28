@@ -7736,6 +7736,20 @@ function JustLevelData.PruneKnownFlights(steps, cache)
     return current, true, droppedIds
 end
 
+-- False while the quest log is still empty after login or /reload.
+-- An empty read is not proof that logged dungeon quests left the log.
+function JustLevelData.QuestLogReady()
+    if C_QuestLog and C_QuestLog.GetNumQuestLogEntries then
+        local ok, count = pcall(C_QuestLog.GetNumQuestLogEntries)
+        return ok and type(count) == "number" and count > 0
+    end
+    if GetNumQuestLogEntries then
+        local ok, count = pcall(GetNumQuestLogEntries)
+        return ok and type(count) == "number" and count > 0
+    end
+    return false
+end
+
 -- Drop turned-in quests and in-log rows that left the quest log. Works for
 -- every guide so a dungeon or class pane does not wait on a full Build.
 -- Returns the kept steps, whether anything left, and the quest ids removed.
