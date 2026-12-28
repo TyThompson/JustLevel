@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.59] - 2026-12-27
+
+headline: Dungeon pickup splice stays in budget
+
+### Fixed
+
+- A quest-log refresh on a dungeon guide adds newly offered pickups from the cached follow-up quests. The client no longer drops the script while that refresh reads every Questie quest.
+
 ## [2.0.58] - 2026-12-27
 
 headline: Dungeon progress refresh stays in budget
