@@ -1872,6 +1872,20 @@ function JustLevelGuides.DefineDungeon(def)
             outsideQuests[#outsideQuests + 1] = questId
         end
     end
+    -- Deliveries that follow a dungeon quest. They belong to this guide like
+    -- the outdoor chain, and each one names its turn-in.
+    local followups = {}
+    for i = 1, #(def.followups or {}) do
+        local row = def.followups[i]
+        local questId = row and row.quest
+        if type(questId) == "number" and questId > 0 then
+            followups[questId] = row
+            if not outsideSet[questId] then
+                outsideSet[questId] = true
+                outsideQuests[#outsideQuests + 1] = questId
+            end
+        end
+    end
     local record = {
         id = def.id,
         name = def.name,
@@ -1883,6 +1897,7 @@ function JustLevelGuides.DefineDungeon(def)
         entrances = entrances,
         outside = outsideSet,
         outsideQuests = outsideQuests,
+        followups = followups,
         prep = def.prep,
     }
     JustLevelGuides.BY_DUNGEON[def.id] = record
@@ -1936,6 +1951,11 @@ function JustLevelGuides.EntranceStep(dungeon, entrance)
     }
 end
 
+-- Walking into an instance stays on the list and is not a counted step.
+function JustLevelGuides.IsInstanceEntry(step)
+    return type(step) == "table" and (step.kind == "enter" or step.instanceEntry == true)
+end
+
 local function appendSteps(path, list)
     for i = 1, #list do
         path[#path + 1] = list[i]
@@ -1946,16 +1966,19 @@ end
 -- accepts that quest. Outdoor steps you can do now, including the chain that
 -- leads in, turn-ins, and dungeon quests, are nearest first. The closest
 -- entrance follows. Quests you finish inside are that entrance: they are
--- listed after it and are not separate places to path to.
+-- listed after it and are not separate places to path to. A follow-up that
+-- still waits on a dungeon quest comes last.
 -- skip[key] drops a step until reload, the same as the other guides.
 -- omitEntrance is set once the player is already inside.
 function JustLevelGuides.DungeonRoute(dungeon, pickups, origin, travel, skip, omitEntrance)
-    local outdoor, inside, activate = {}, {}, {}
+    local outdoor, inside, activate, later = {}, {}, {}, {}
     for i = 1, #pickups do
         local step = pickups[i]
         if not JustLevelFilter.IsSkipped(step, skip) then
             if step.activateItem then
                 activate[#activate + 1] = step
+            elseif step.afterRun then
+                later[#later + 1] = step
             elseif step.insideDungeon then
                 inside[#inside + 1] = step
             else
@@ -1974,6 +1997,7 @@ function JustLevelGuides.DungeonRoute(dungeon, pickups, origin, travel, skip, om
     if omitEntrance then
         local from = appendNearest(inside, origin)
         appendNearest(outdoor, from)
+        appendSteps(path, later)
         return path
     end
     local from = appendNearest(outdoor, origin)
@@ -1985,6 +2009,7 @@ function JustLevelGuides.DungeonRoute(dungeon, pickups, origin, travel, skip, om
         end
     end
     appendSteps(path, inside)
+    appendSteps(path, later)
     return path
 end
 
@@ -2836,8 +2861,12 @@ local function appendQuestSteps(steps, guide, quest, player, logged, ready, done
                     place.y = fallback.y
                 end
                 local detail = obj.detail or obj.where or "Do the objective"
-                steps[#steps + 1] = classStep(guide, quest, questId, quest.id .. ":obj:" .. o, quest.name,
+                local step = classStep(guide, quest, questId, quest.id .. ":obj:" .. o, quest.name,
                     detail, obj.kind or "kill", place)
+                if obj.instanceEntry then
+                    step.instanceEntry = true
+                end
+                steps[#steps + 1] = step
             end
         end
         if not (inLog and not isReady and quest.gather) and endPlace and (inLog or isReady or #objectives > 0 or not sameGiver(startPlace, endPlace)) then
@@ -3296,8 +3325,13 @@ function JustLevelGuides.CountChainProgress(guideId, player, done, logged, ready
             if not closed then
                 local steps = {}
                 appendQuestSteps(steps, guide, quest, player, {}, {}, {})
-                local n = #steps
-                if n < 1 then
+                local n = 0
+                for s = 1, #steps do
+                    if not JustLevelGuides.IsInstanceEntry(steps[s]) then
+                        n = n + 1
+                    end
+                end
+                if #steps < 1 then
                     n = 1
                 end
                 total = total + n

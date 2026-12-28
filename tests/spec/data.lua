@@ -6722,3 +6722,282 @@ do
     C_QuestLog = previousLog
     GetNumQuestLogEntries = previousCount
 end
+
+function checkWailingNightmares()
+    local previousLib = ns.LibQuestieDB
+    local previousQuestie = Questie
+    local previousLoader = QuestieLoader
+    local previousLog = C_QuestLog
+    local previousLevel = UnitLevel
+    local previousFaction = UnitFactionGroup
+    local previousRace = UnitRace
+    local previousFlagged = IsQuestFlaggedCompleted
+    local previousInside = IsInInstance
+    local previousInfo = GetInstanceInfo
+    local previousBoards = GetNumQuestLeaderBoards
+    local previousBoard = GetQuestLogLeaderBoard
+    local previousComplete = IsQuestComplete
+    IsInInstance = function()
+        return false
+    end
+    GetInstanceInfo = function()
+        return "The Barrens"
+    end
+    GetNumQuestLeaderBoards = nil
+    GetQuestLogLeaderBoard = nil
+    IsQuestComplete = nil
+    local rows = {
+        [6981] = {
+            name = "The Glowing Shard",
+            level = 26,
+            requiredLevel = 15,
+            zone = 718,
+            startedBy = { { 8418 } },
+            finishedBy = { { 8418 } },
+        },
+        [3369] = {
+            name = "In Nightmares",
+            level = 25,
+            requiredLevel = 15,
+            zone = 17,
+            races = 178,
+            preQuestSingle = { 6981 },
+            startedBy = { { 8418 } },
+            finishedBy = { { 5769 } },
+        },
+        [3370] = {
+            name = "In Nightmares",
+            level = 25,
+            requiredLevel = 15,
+            zone = 17,
+            races = 77,
+            preQuestSingle = { 6981 },
+            startedBy = { { 8418 } },
+            -- A stale Classic turn-in must not move the guide's pin.
+            finishedBy = { { 3516 } },
+        },
+    }
+    local npcs = {
+        [8418] = { name = "Falla Sagewind", area = 17, x = 48.2, y = 32.8 },
+        [3516] = { name = "Arch Druid Fandral Staghelm", area = 1657, x = 34.8, y = 9.3 },
+    }
+    local maps = { [17] = 1413, [718] = 1413, [1657] = 1457, [1638] = 1456 }
+    local function field(id, key)
+        local row = rows[id]
+        return row and row[key]
+    end
+    ns.LibQuestieDB = {
+        Support = {
+            Get = function(name)
+                if name ~= "ZoneDB" then
+                    return nil
+                end
+                return {
+                    private = {
+                        areaIdToUiMapId = "return { [17] = 1413, [718] = 1413, [1657] = 1457, [1638] = 1456 }",
+                        areaIdToUiMapIdOverride = "return {}",
+                        subZoneToParentZone = "return {}",
+                        subZoneToParentZoneOverride = "return {}",
+                    },
+                }
+            end,
+        },
+        Quest = {
+            GetAllIds = function()
+                return { 3369, 3370, 6981 }
+            end,
+            name = function(id) return field(id, "name") end,
+            questLevel = function(id) return field(id, "level") end,
+            requiredLevel = function(id) return field(id, "requiredLevel") end,
+            zoneOrSort = function(id) return field(id, "zone") or 0 end,
+            requiredRaces = function(id) return field(id, "races") end,
+            preQuestSingle = function(id) return field(id, "preQuestSingle") end,
+            startedBy = function(id) return field(id, "startedBy") end,
+            finishedBy = function(id) return field(id, "finishedBy") end,
+        },
+        Npc = {
+            name = function(id)
+                return npcs[id] and npcs[id].name
+            end,
+            spawns = function(id)
+                local npc = npcs[id]
+                return npc and { [npc.area] = { { npc.x, npc.y } } } or nil
+            end,
+        },
+        Object = {},
+        Item = {
+            GetAllIds = function()
+                return {}
+            end,
+        },
+    }
+    QuestieLoader = {
+        ImportModule = function(_, name)
+            if name ~= "ZoneDB" then
+                return nil
+            end
+            return {
+                IsDungeonZone = function(areaId)
+                    return areaId == 718
+                end,
+                GetUiMapIdByAreaId = function(_, id)
+                    return maps[id]
+                end,
+            }
+        end,
+    }
+    Questie = nil
+    JustLevelData.uiMapMemo = nil
+    JustLevelData.spawnPlaceMemo = nil
+    JustLevelData.spawnLocalMemo = nil
+    local done, logged = {}, {}
+    C_QuestLog = {
+        GetNumQuestLogEntries = function()
+            local n = 0
+            for _ in pairs(logged) do
+                n = n + 1
+            end
+            return n
+        end,
+        GetInfo = function(index)
+            local seen = 0
+            for questId in pairs(logged) do
+                seen = seen + 1
+                if seen == index then
+                    return { questID = questId, title = field(questId, "name"), level = field(questId, "level"), isHeader = false }
+                end
+            end
+        end,
+        IsQuestFlaggedCompleted = function(id)
+            return done[id] and true or false
+        end,
+    }
+    IsQuestFlaggedCompleted = C_QuestLog.IsQuestFlaggedCompleted
+    local function build(level, faction)
+        UnitLevel = function()
+            return level
+        end
+        UnitFactionGroup = function()
+            return faction
+        end
+        UnitRace = function()
+            if faction == "Horde" then
+                return "Orc", "Orc"
+            end
+            return "Human", "Human"
+        end
+        JustLevelGuides.ForgetQuestCache()
+        JustLevelData.Invalidate()
+        JustLevelData.dungeonProgressQuestIds = nil
+        JustLevelData.dungeonProgressQuestFresh = nil
+        local steps, meta
+        for _ = 1, 8 do
+            steps, meta = JustLevelData.Build({ guide = "wc", levelsBelow = 4, levelsAbove = 2 })
+            if not (meta and meta.routing) then
+                break
+            end
+        end
+        return steps or {}, meta or {}
+    end
+    local function indexOf(steps, kind, questId)
+        for i = 1, #steps do
+            if steps[i].kind == kind and (not questId or steps[i].questId == questId) then
+                return i
+            end
+        end
+    end
+    local sides = {
+        { faction = "Alliance", quest = 3370, other = 3369, npc = 4217, who = "Mathrengyl Bearwalker", map = 1457, x = 0.354, y = 0.084 },
+        { faction = "Horde", quest = 3369, other = 3370, npc = 5769, who = "Arch Druid Hamuul Runetotem", map = 1456, x = 0.786, y = 0.286 },
+    }
+    for s = 1, #sides do
+        local side = sides[s]
+        done, logged = {}, {}
+        local early = build(24, side.faction)
+        local door = indexOf(early, "enter")
+        local waiting = indexOf(early, "pickup", side.quest)
+        check(side.faction .. " Wailing Caverns lists In Nightmares after the entrance",
+            door ~= nil and waiting ~= nil and waiting > door)
+        check(side.faction .. " Wailing Caverns leaves out the other faction's In Nightmares",
+            findStep(early, side.other) == nil)
+
+        done[6981] = true
+        local offered = build(18, side.faction)
+        local pickup = findStep(offered, side.quest, "pickup")
+        check(side.faction .. " Wailing Caverns offers In Nightmares from Falla Sagewind after The Glowing Shard",
+            pickup ~= nil and pickup.map == 1413 and pickup.targets[1] and pickup.targets[1].npcId == 8418)
+        check(side.faction .. " In Nightmares pickup does not send the player back inside",
+            indexOf(offered, "enter") == nil)
+        check(side.faction .. " Wailing Caverns auto-grabs In Nightmares above the instance band",
+            JustLevelData.AllowAutoGrab({ questId = side.quest, title = "In Nightmares", questLevel = 25 }, {
+                guide = "wc", levelsBelow = 4, levelsAbove = 2, playerLevel = 18,
+                instancePickups = {}, attunePickups = {},
+            }) == true)
+
+        logged[side.quest] = true
+        local held, heldMeta = build(18, side.faction)
+        local turnin = findStep(held, side.quest, "turnin")
+        check(side.faction .. " In Nightmares turns in to " .. side.who,
+            turnin ~= nil and turnin.detail == "Turn in to " .. side.who
+            and turnin.targets[1] and turnin.targets[1].npcId == side.npc
+            and turnin.map == side.map and turnin.x == side.x and turnin.y == side.y)
+        check(side.faction .. " In Nightmares turn-in is the only step for that quest",
+            findStep(held, side.quest, "explore") == nil and findStep(held, side.quest, "pickup") == nil
+            and indexOf(held, "enter") == nil)
+        check(side.faction .. " Wailing Caverns owns In Nightmares",
+            JustLevelData.DungeonOwnsQuest("wc", side.quest))
+        logged[side.quest] = nil
+        done[side.quest] = true
+        local finished, finishedMeta = build(18, side.faction)
+        check(side.faction .. " Wailing Caverns finishes after In Nightmares",
+            #finished == 0 and finishedMeta.finished == true
+            and finishedMeta.stepTotal == heldMeta.stepTotal and finishedMeta.stepDone == finishedMeta.stepTotal)
+    end
+
+    done, logged = {}, {}
+    local steps, meta = build(24, "Alliance")
+    local withoutDoor = {}
+    for i = 1, #steps do
+        if steps[i].kind ~= "enter" then
+            withoutDoor[#withoutDoor + 1] = steps[i]
+        end
+    end
+    local bare = { guide = "wc", playerLevel = 24 }
+    JustLevelData.StampGuideProgress(withoutDoor, bare)
+    check("the visible entrance is left out of the dungeon step count",
+        indexOf(steps, "enter") ~= nil and meta.stepTotal == bare.stepTotal and meta.stepDone == bare.stepDone)
+    IsInInstance = function()
+        return true
+    end
+    GetInstanceInfo = function()
+        return "Wailing Caverns"
+    end
+    local inside = { guide = "wc", playerLevel = 24 }
+    JustLevelData.StampGuideProgress(withoutDoor, inside)
+    check("being inside the instance adds no dungeon step",
+        inside.stepTotal == bare.stepTotal and inside.stepDone == bare.stepDone)
+    local entry = JustLevelGuides.EntranceStep(JustLevelGuides.DungeonById("wc"), { map = 1413, x = 0.46, y = 0.365 })
+    check("an instance entrance has no counted step key", JustLevelData.GuideStepKey(entry) == nil)
+    local _, fallbackTotal = JustLevelData.MeasureGuideProgress({ entry, { key = "work", kind = "kill" } }, { guide = "no-such-guide" })
+    check("a plain step list leaves out the instance entrance", fallbackTotal == 1)
+
+    ns.LibQuestieDB = previousLib
+    Questie = previousQuestie
+    QuestieLoader = previousLoader
+    C_QuestLog = previousLog
+    UnitLevel = previousLevel
+    UnitFactionGroup = previousFaction
+    UnitRace = previousRace
+    IsQuestFlaggedCompleted = previousFlagged
+    IsInInstance = previousInside
+    GetInstanceInfo = previousInfo
+    GetNumQuestLeaderBoards = previousBoards
+    GetQuestLogLeaderBoard = previousBoard
+    IsQuestComplete = previousComplete
+    JustLevelGuides.ForgetQuestCache()
+    JustLevelData.uiMapMemo = nil
+    JustLevelData.spawnPlaceMemo = nil
+    JustLevelData.spawnLocalMemo = nil
+    JustLevelData.Invalidate()
+end
+checkWailingNightmares()

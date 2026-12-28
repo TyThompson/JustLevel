@@ -188,6 +188,17 @@ check("the 30-39 bracket is the mid dungeons", sameList(bracketIds(JustLevelGuid
     check("ragefire chasm is 13-18 in 1-19", dungeonRange("rfc", 13, 18, "1-19"))
     check("ruins of lordaeron is 15-20 in 1-19", dungeonRange("ruins-of-lordaeron", 15, 20, "1-19"))
     check("wailing caverns is 17-24 in 1-19", dungeonRange("wc", 17, 24, "1-19"))
+    check("wailing caverns lists In Nightmares for both factions", (function()
+        local wc = JustLevelGuides.DungeonById("wc")
+        local alliance, horde = wc.followups[3370], wc.followups[3369]
+        return alliance and horde and wc.outside[3370] and wc.outside[3369]
+            and alliance.faction == "Alliance" and alliance.after == 6981
+            and alliance.npcId == 4217 and alliance.map == 1457 and alliance.x == 0.354 and alliance.y == 0.084
+            and horde.faction == "Horde" and horde.after == 6981
+            and horde.npcId == 5769 and horde.map == 1456 and horde.x == 0.786 and horde.y == 0.286
+            and JustLevelGuides.DungeonsForQuest(3370, 17)[1] == "wc"
+            and JustLevelGuides.DungeonsForQuest(3369, 17)[1] == "wc"
+    end)())
     check("the deadmines is 17-26 in 1-19", dungeonRange("deadmines", 17, 26, "1-19"))
     check("shadowfang keep is 22-30 in 20-29", dungeonRange("sfk", 22, 30, "20-29"))
     check("blackfathom deeps is 24-32 in 20-29", dungeonRange("bfd", 24, 32, "20-29"))
@@ -524,6 +535,21 @@ already = JustLevelGuides.DungeonRoute(rfc, {
     { key = "near", map = 1454, x = 0.2, y = 0.5, kind = "pickup" },
 }, { map = 2437, x = 0.4, y = 0.4 }, hop, nil, true)
 check("inside, the drop leads and the entrance is gone", already[1].key == "loot" and already[2].key == "near" and #already == 2)
+
+route = JustLevelGuides.DungeonRoute(rfc, {
+    { key = "later", map = 1454, x = 0.1, y = 0.5, kind = "pickup", afterRun = true },
+    { key = "loot", map = 2437, x = 0.4, y = 0.4, kind = "item", insideDungeon = true },
+    { key = "near", map = 1454, x = 0.2, y = 0.5, kind = "pickup" },
+}, origin, hop, nil)
+check("a follow-up waiting on a dungeon quest comes after the run",
+    route[1].key == "near" and route[2].kind == "enter" and route[3].key == "loot" and route[4].key == "later")
+already = JustLevelGuides.DungeonRoute(rfc, {
+    { key = "later", map = 1454, x = 0.1, y = 0.5, kind = "pickup", afterRun = true },
+    { key = "near", map = 1454, x = 0.2, y = 0.5, kind = "pickup" },
+}, origin, hop, nil, true)
+check("inside, a waiting follow-up stays last", already[1].key == "near" and already[2].key == "later")
+check("the entrance is an instance entry", JustLevelGuides.IsInstanceEntry(route[2])
+    and not JustLevelGuides.IsInstanceEntry(route[1]))
 
 local brd = JustLevelGuides.DungeonById("brd")
 local gorge = JustLevelGuides.DungeonRoute(brd, {}, { map = 1427, x = 0.3, y = 0.8 }, hop, nil)

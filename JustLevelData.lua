@@ -4446,6 +4446,10 @@ function JustLevelData.AllowAutoGrab(step, settings)
         if openDungeon.outside and openDungeon.outside[questId] and dbLevel <= maxLevel then
             return true
         end
+        -- In Nightmares is level 25, one above the Wailing Caverns band.
+        if openDungeon.followups and openDungeon.followups[questId] then
+            return true
+        end
         return false
     end
     if not JustLevelFilter.IncludeQuest(false, dbLevel, playerLevel, settings.levelsBelow, settings.levelsAbove) then
@@ -5691,6 +5695,31 @@ end
 -- One table, not six locals. This file is at Lua 5.1's limit of 200.
 JustLevelData.dungeonGuide = {}
 
+-- The delivery that follows a dungeon quest, when this guide lists one.
+function JustLevelData.dungeonGuide.followup(dungeon, questId)
+    local rows = dungeon and dungeon.followups
+    return type(rows) == "table" and rows[questId] or nil
+end
+
+function JustLevelData.dungeonGuide.followupFits(row)
+    if not row or not row.faction then
+        return true
+    end
+    local faction = UnitFactionGroup and UnitFactionGroup("player") or nil
+    return not faction or faction == row.faction
+end
+
+-- The turn-in this guide names for a follow-up delivery.
+function JustLevelData.dungeonGuide.followupTurnin(row, name, level)
+    local who = row.where or npcName(row.npcId)
+    local step = newStep(row.quest, name, level, "turnin", "Turn in to " .. who)
+    step.targets = { { npcId = row.npcId, name = who } }
+    local place = { map = row.map, x = row.x, y = row.y, npcId = row.npcId }
+    applyPlace(step, place, false)
+    keepPlaces(step, { place })
+    return finishStep(step, 1)
+end
+
 -- Pickups this guide adds: quests found for the instance, then the chain
 -- steps finished outside it.
 -- `onStep` yields through discoverPickups (keep → addNpc) and while
@@ -5709,6 +5738,17 @@ function JustLevelData.dungeonGuide.pickups(dungeon, settings, origin, playerLev
         end
         if type(questId) ~= "number" or picked[questId] or inLog[questId] or isCompleted(questId) then
             return
+        end
+        local follow = JustLevelData.dungeonGuide.followup(dungeon, questId)
+        if follow then
+            if not JustLevelData.dungeonGuide.followupFits(follow) then
+                return
+            end
+            -- Wait until the dungeon quest that leads here is on this guide.
+            local after = follow.after
+            if after and not (isCompleted(after) or inLog[after] or picked[after]) then
+                return
+            end
         end
         local name = questName(questId)
         if questAvoided(settings, questId, name) then
@@ -5752,6 +5792,13 @@ function JustLevelData.dungeonGuide.pickups(dungeon, settings, origin, playerLev
             end
             step.insideDungeon = false
             step.beforeDungeon = true
+            if follow then
+                step.beforeDungeon = nil
+                step.afterDungeon = true
+                if follow.after and not isCompleted(follow.after) then
+                    step.afterRun = true
+                end
+            end
         else
             step = dropStep(questId, name, level, origin, dungeon)
             if not (step and step.map) then
@@ -5805,7 +5852,11 @@ function JustLevelData.dungeonGuide.pickups(dungeon, settings, origin, playerLev
         local name = call(dbQuest().name, questId)
         local preludeLevel = questLevelOf(questId)
         local preludeOk = passesLevel(questId, preludeLevel, playerLevel, settings, true, dungeon)
-        if not preludeOk then
+        if JustLevelData.dungeonGuide.followup(dungeon, questId) then
+            -- A follow-up can sit above the instance band. The acceptance
+            -- check below still applies the required level.
+            preludeOk = true
+        elseif not preludeOk then
             local req = call(dbQuest().requiredLevel, questId) or 0
             local cap = call(dbQuest().requiredMaxLevel, questId) or 0
             local bandMax = tonumber(dungeon.maxLevel) or 60
@@ -5867,16 +5918,17 @@ function JustLevelData.SpliceDungeonPickups(steps, settings)
             have[id] = true
         end
     end
-    local added = {}
+    local added, later = {}, {}
     for i = 1, #picks do
         local step = picks[i]
         local id = type(step) == "table" and step.questId or nil
         if type(id) == "number" and step.kind == "pickup" and not have[id] then
-            added[#added + 1] = step
+            local list = step.afterRun and later or added
+            list[#list + 1] = step
             have[id] = true
         end
     end
-    if #added == 0 then
+    if #added == 0 and #later == 0 then
         return nil, false
     end
     local nextSteps = {}
@@ -5895,6 +5947,9 @@ function JustLevelData.SpliceDungeonPickups(steps, settings)
         for a = 1, #added do
             nextSteps[#nextSteps + 1] = added[a]
         end
+    end
+    for a = 1, #later do
+        nextSteps[#nextSteps + 1] = later[a]
     end
     return nextSteps, true
 end
@@ -5961,6 +6016,15 @@ function JustLevelData.dungeonGuide.logSteps(dungeon, settings, origin, playerLe
             return
         end
         local level = questLevelOf(questId, info and info.level)
+        local follow = JustLevelData.dungeonGuide.followup(dungeon, questId)
+        if follow then
+            -- A delivery has nothing to do but the turn-in.
+            local step = JustLevelData.dungeonGuide.followupTurnin(follow, name, level)
+            rememberStep(step, questId)
+            step.beforeDungeon = nil
+            step.afterDungeon = true
+            return
+        end
         local boards = leaderboardOpen(questId, name, level, origin, logIndex)
         local ready = isReady(info, questId, logIndex) or objectivesDone(questId)
             or (boards and #boards == 0)
@@ -6239,11 +6303,16 @@ function JustLevelData.dungeonGuide.workLeft(picks, settings, pendingInside)
         for i = 1, #picks do
             local step = picks[i]
             if not JustLevelFilter.IsSkipped(step, settings.skip) then
-                if step.kind == "turnin" and not step.insideDungeon then
+                if step.afterDungeon then
+                    -- A follow-up delivery happens after the run.
                     readyTurnin = true
-                end
-                if step.insideDungeon or step.kind ~= "turnin" then
-                    hasInsideWork = true
+                else
+                    if step.kind == "turnin" and not step.insideDungeon then
+                        readyTurnin = true
+                    end
+                    if step.insideDungeon or step.kind ~= "turnin" then
+                        hasInsideWork = true
+                    end
                 end
             end
         end
@@ -6844,9 +6913,9 @@ function JustLevelData.WithTravelRide(steps, origin, ctx)
     return out
 end
 
--- Travel rides are routing, not guide steps.
+-- Travel rides and instance entrances are routing, not guide steps.
 function JustLevelData.GuideStepKey(step)
-    if type(step) ~= "table" or step.ride then
+    if type(step) ~= "table" or step.ride or JustLevelGuides.IsInstanceEntry(step) then
         return nil
     end
     if type(step.key) == "string" and step.key ~= "" then
@@ -6976,6 +7045,10 @@ end
 
 function JustLevelData.DungeonProgressQuest(dungeon, questId, listed, logged)
     if type(questId) ~= "number" or questId <= 0 then
+        return false
+    end
+    local follow = JustLevelData.dungeonGuide.followup(dungeon, questId)
+    if follow and not JustLevelData.dungeonGuide.followupFits(follow) then
         return false
     end
     local finished = isCompleted(questId)
@@ -7136,7 +7209,7 @@ function JustLevelData.ContinueDungeonProgressFill(maxRows)
 end
 
 -- Dungeon guides drop a quest once it is turned in. The total still counts
--- the instance quests and the outdoor chain that leads in.
+-- the instance quests and the outdoor chain. Entering the instance is not counted.
 function JustLevelData.CountDungeonProgress(guideId, steps, meta)
     local dungeon = JustLevelGuides.DungeonById and JustLevelGuides.DungeonById(guideId)
     if not dungeon then
@@ -7148,17 +7221,9 @@ function JustLevelData.CountDungeonProgress(guideId, steps, meta)
     end)
     local listed = {}
     local listedTurnin = {}
-    local entranceListed = false
-    local entranceDone = false
     for i = 1, #(steps or {}) do
         local step = steps[i]
-        if type(step) == "table" and not step.ride then
-            if step.kind == "enter" then
-                entranceListed = true
-                if step.objectiveDone and not step.skipped then
-                    entranceDone = true
-                end
-            end
+        if type(step) == "table" and not step.ride and not JustLevelGuides.IsInstanceEntry(step) then
             local questId = tonumber(step.questId)
             if questId and questId > 0 then
                 listed[questId] = true
@@ -7231,13 +7296,6 @@ function JustLevelData.CountDungeonProgress(guideId, steps, meta)
         local questId = order[i]
         total = total + 1
         if isCompleted(questId) or listedTurnin[questId] then
-            completed = completed + 1
-        end
-    end
-    local inside = playerInsideDungeon(dungeon)
-    if entranceListed or inside then
-        total = total + 1
-        if entranceDone or inside then
             completed = completed + 1
         end
     end
