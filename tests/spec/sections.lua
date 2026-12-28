@@ -1070,7 +1070,50 @@ check("a skill banner sits above the profession list",
     and JustLevelUI.SkillBannerText({ skillBanner = "Not learned" }) == "Not learned"
     and JustLevelUI.SkillBannerText({ guide = "deadmines" }) == nil
     and JustLevelUI.GuideListTop({ skillBanner = "96 / 150" }) == -65
-    and JustLevelUI.GuideListTop({ guide = "deadmines" }) == -32)
+    and JustLevelUI.GuideListTop({ guide = "prof-alchemy", skillBanner = "96 / 150" }) == -65
+    and JustLevelUI.GuideListTop({ guide = "dynamic" }) == -32
+    and JustLevelUI.GuideListTop({ guide = "deadmines" }) == -52
+    and JustLevelUI.GuideListTop({ guide = "lockpicking", skillBanner = "96 / 150" }) == -85)
+check("the step bar stays off leveling and profession guides",
+    not JustLevelGuides.ShowsStepBar("dynamic")
+    and not JustLevelGuides.ShowsStepBar("prof-alchemy")
+    and not JustLevelUI.GuideShowsStepBar({ guide = "prof-cooking", skillBanner = "40 / 75" })
+    and JustLevelGuides.ShowsStepBar("deadmines")
+    and JustLevelGuides.ShowsStepBar("lockpicking")
+    and JustLevelGuides.ShowsStepBar("redbag")
+    and JustLevelGuides.ShowsStepBar("onyxia-alliance")
+    and JustLevelUI.StepProgressText(4, 10) == "Step Progress: 4/10"
+    and JustLevelUI.StepBarPercent(4, 10) == 40
+    and JustLevelUI.StepBarPercent(1, 3) == 33
+    and JustLevelUI.StepBarRatio(4, 10) == 0.4
+    and JustLevelUI.StepBarPercent(0, 0) == 0)
+check("the step bar uses the experience bar colors", (function()
+    local previous = GetRestState
+    GetRestState = function()
+        return 2
+    end
+    local r, g, b = JustLevelUI.StepBarColor()
+    local purple = r == 0.58 and g == 0 and b == 0.55
+    GetRestState = function()
+        return 1
+    end
+    r, g, b = JustLevelUI.StepBarColor()
+    local rested = r == 0 and g == 0.39 and b == 0.88
+    GetRestState = previous
+    return purple and rested
+end)())
+check("the step bar sits under the tabs and shows the percent on hover", (function()
+    local uiFile = io.open("JustLevelUI.lua", "r")
+    local ui = uiFile:read("*a")
+    uiFile:close()
+    return ui:find("card.stepBar = CreateFrame", 1, true) ~= nil
+        and ui:find("card.paintStepBar()", 1, true) ~= nil
+        and ui:find("Step Progress: ", 1, true) ~= nil
+        and ui:find("JustLevelUI.StepBarPercent(done, total)", 1, true) ~= nil
+        and ui:find("card.stepBar.hover = true", 1, true) ~= nil
+        and ui:find("JustLevelUI.SyncGuideStepProgress(shown, shownMeta)", 1, true) ~= nil
+        and ui:find("0.58, 0.0, 0.55", 1, true) ~= nil
+end)())
 check("the skill bar fills by current skill against the max",
     JustLevelUI.SkillBarRatio(96, 150) == 96 / 150
     and JustLevelUI.SkillBarRatio(150, 150) == 1
