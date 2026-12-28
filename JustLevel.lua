@@ -5588,6 +5588,8 @@ frame:RegisterEvent("ADDON_LOADED")
 frame:RegisterEvent("PLAYER_LOGIN")
 frame:RegisterEvent("PLAYER_LOGOUT")
 frame:RegisterEvent("PLAYER_ENTERING_WORLD")
+frame:RegisterEvent("PLAYER_XP_UPDATE")
+frame:RegisterEvent("PLAYER_LEVEL_UP")
 frame:RegisterEvent("QUEST_ACCEPTED")
 frame:RegisterEvent("QUEST_REMOVED")
 frame:RegisterEvent("QUEST_TURNED_IN")
@@ -5885,6 +5887,9 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
             JustLevelFilter.ResetPlayerSpot()
         end
         JustLevel.Refresh(enteredInstance)
+        if JustLevelUI and JustLevelUI.RefreshTurnInShade then
+            JustLevelUI.RefreshTurnInShade()
+        end
         if event == "PLAYER_ENTERING_WORLD" and C_Timer and C_Timer.After then
             -- Shortest Path resumes a kept journey two seconds after the
             -- loading screen. Send again after that, unless the arrow is
@@ -5956,6 +5961,12 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
     end
     if event == "PLAYER_TARGET_CHANGED" then
         JustLevelUI.RefreshTargetState()
+        return
+    end
+    if event == "PLAYER_XP_UPDATE" or event == "PLAYER_LEVEL_UP" then
+        if JustLevelUI and JustLevelUI.RefreshTurnInShade then
+            JustLevelUI.RefreshTurnInShade()
+        end
         return
     end
     if event == "QUEST_LOG_UPDATE" or event == "QUEST_WATCH_UPDATE"

@@ -2961,6 +2961,27 @@ local function fallbackXp(questLevel, playerLevel)
 end
 
 local function questXp(questId, questLevel, playerLevel)
+    local known = JustLevelData.KnownQuestTurnInXP(questId)
+    if known then
+        return known
+    end
+    return fallbackXp(questLevel, playerLevel)
+end
+
+-- Turn-in XP the client or Questie already knows. A missing or zero reward
+-- stays unknown. The route score may still estimate with fallbackXp; the
+-- experience-bar shade does not.
+function JustLevelData.KnownQuestTurnInXP(questId)
+    questId = tonumber(questId)
+    if not questId or questId <= 0 then
+        return nil
+    end
+    if type(GetQuestLogRewardXP) == "function" then
+        local ok, xp = pcall(GetQuestLogRewardXP, questId)
+        if ok and type(xp) == "number" and xp > 0 then
+            return xp
+        end
+    end
     local xpMod = QuestXP()
     if xpMod and xpMod.GetQuestLogRewardXP then
         local ok, xp = pcall(function()
@@ -2970,7 +2991,105 @@ local function questXp(questId, questLevel, playerLevel)
             return xp
         end
     end
-    return fallbackXp(questLevel, playerLevel)
+    return nil
+end
+
+function JustLevelData.PlayerOnQuest(questId)
+    questId = tonumber(questId)
+    if not questId or questId <= 0 then
+        return false
+    end
+    if C_QuestLog and type(C_QuestLog.IsOnQuest) == "function" then
+        local ok, on = pcall(C_QuestLog.IsOnQuest, questId)
+        if ok then
+            return on and true or false
+        end
+    end
+    local found = false
+    eachLog(function(id)
+        if id == questId then
+            found = true
+        end
+    end)
+    return found
+end
+
+-- Quests the player is already working on for the open class, dungeon, or
+-- Extra guide. Pickups that are not in the log stay out. Unknown XP is
+-- dropped later, not here.
+function JustLevelData.GuideTurnInQuestIds(guideId, steps, skip, onQuest)
+    local out, seen = {}, {}
+    if not (JustLevelGuides and JustLevelGuides.ShowsTurnInShade and JustLevelGuides.ShowsTurnInShade(guideId)) then
+        return out
+    end
+    local function take(questId)
+        questId = tonumber(questId)
+        if not questId or questId <= 0 or seen[questId] then
+            return
+        end
+        if type(skip) == "table" and (skip[questId] or skip[tostring(questId)]) then
+            return
+        end
+        if type(onQuest) == "function" then
+            if not onQuest(questId) then
+                return
+            end
+        elseif not JustLevelData.PlayerOnQuest(questId) then
+            return
+        end
+        seen[questId] = true
+        out[#out + 1] = questId
+    end
+    local function takeList(list)
+        if type(list) ~= "table" then
+            return
+        end
+        for i = 1, #list do
+            local row = list[i]
+            if type(row) == "table" then
+                local ids = row.ids
+                if type(ids) == "table" and ids[1] then
+                    for n = 1, #ids do
+                        take(ids[n])
+                    end
+                else
+                    take(row.id)
+                end
+            else
+                take(row)
+            end
+        end
+    end
+    guideId = JustLevelGuides.Canonical and JustLevelGuides.Canonical(guideId) or guideId
+    local guide = JustLevelGuides.ById and JustLevelGuides.ById(guideId)
+    if type(guide) == "table" and guide.id == guideId then
+        takeList(guide.quests)
+    end
+    takeList(JustLevelGuides.QUESTS and JustLevelGuides.QUESTS[guideId])
+    if type(steps) == "table" then
+        for i = 1, #steps do
+            local step = steps[i]
+            if type(step) == "table" and not (JustLevelFilter and JustLevelFilter.IsSkipped and JustLevelFilter.IsSkipped(step, skip)) then
+                take(step.questId)
+            end
+        end
+    end
+    return out
+end
+
+function JustLevelData.GuideTurnInXP(guideId, steps, skip, onQuest)
+    local ids = JustLevelData.GuideTurnInQuestIds(guideId, steps, skip, onQuest)
+    local total, known, missing = 0, 0, 0
+    for i = 1, #ids do
+        local xp = JustLevelData.KnownQuestTurnInXP(ids[i])
+        if xp then
+            total = total + xp
+            known = known + 1
+        else
+            missing = missing + 1
+        end
+    end
+    return total, known, missing, ids
 end
 
 local function questLevelOf(questId, logLevel)

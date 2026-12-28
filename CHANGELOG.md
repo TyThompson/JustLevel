@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.54] - 2026-12-27
+
+headline: Class, dungeon, and Extra guides shade turn-in XP
+
+### Added
+
+- Class, dungeon, and Extra guides shade the Blizzard experience bar with the known turn-in XP of quests you already have from that guide. If those turn-ins would level you, the overflow shows on the next level and the bar marks how many levels they cover.
+
 ## [2.0.53] - 2026-12-27
 
 headline: Step progress counts the whole guide

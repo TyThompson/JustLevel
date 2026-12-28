@@ -1087,6 +1087,41 @@ check("the step bar stays off leveling and profession guides",
     and JustLevelUI.StepBarPercent(1, 3) == 33
     and JustLevelUI.StepBarRatio(4, 10) == 0.4
     and JustLevelUI.StepBarPercent(0, 0) == 0)
+check("the turn-in XP shade stays on class, dungeon, and Extra guides",
+    JustLevelGuides.ShowsTurnInShade("deadmines")
+    and JustLevelGuides.ShowsTurnInShade("lockpicking")
+    and JustLevelGuides.ShowsTurnInShade("redbag")
+    and JustLevelGuides.ShowsTurnInShade("sleepingbag")
+    and JustLevelGuides.ShowsTurnInShade("eluvitor")
+    and JustLevelGuides.ShowsTurnInShade("class-3100-1")
+    and not JustLevelGuides.ShowsTurnInShade("dynamic")
+    and not JustLevelGuides.ShowsTurnInShade("prof-alchemy")
+    and not JustLevelGuides.ShowsTurnInShade("onyxia-alliance")
+    and not JustLevelGuides.ShowsTurnInShade("workshop-key"))
+check("turn-in XP that stays on this level shades after the current fill", (function()
+    local layout = JustLevelUI.TurnInShadeLayout(1000, 2800, 400, 5)
+    return layout and not layout.overflow and layout.levelsGained == 0
+        and math.abs(layout.fillFrom - 1000 / 2800) < 0.0001
+        and math.abs(layout.fillTo - 1400 / 2800) < 0.0001
+        and JustLevelUI.TurnInShadeLabel(layout) == nil
+end)())
+check("turn-in XP that crosses a level shades the rest of this bar and the overflow", (function()
+    local layout = JustLevelUI.TurnInShadeLayout(2500, 2800, 900, 5)
+    return layout and layout.overflow and layout.levelsGained == 1
+        and layout.fillTo == 1
+        and math.abs(layout.overflowTo - 600 / 3600) < 0.0001
+        and JustLevelUI.TurnInShadeLabel(layout) == "+1 level"
+end)())
+check("turn-in XP that covers two levels marks both and the leftover", (function()
+    local layout = JustLevelUI.TurnInShadeLayout(2500, 2800, 4200, 5)
+    -- 300 to finish level 5, 3600 for level 6, leftover 300 of 4500 on level 7
+    return layout and layout.overflow and layout.levelsGained == 2
+        and math.abs(layout.overflowTo - 300 / 4500) < 0.0001
+        and JustLevelUI.TurnInShadeLabel(layout) == "+2 levels"
+end)())
+check("unknown or empty turn-in XP draws no shade",
+    JustLevelUI.TurnInShadeLayout(100, 400, 0, 1) == nil
+    and JustLevelUI.TurnInShadeLayout(100, 0, 50, 1) == nil)
 check("the step bar uses the experience bar colors", (function()
     local previous = GetRestState
     GetRestState = function()
