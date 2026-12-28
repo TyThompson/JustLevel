@@ -4831,6 +4831,7 @@ do
     check("an extra guide stamps step progress", type(bagMeta.stepTotal) == "number" and bagMeta.stepTotal >= 1 and type(bagSteps) == "table" and #bagSteps > 0)
     local _, mineMeta = JustLevelData.Build({ guide = "deadmines", levelsBelow = 10, levelsAbove = 10 })
     check("a dungeon guide stamps step progress", type(mineMeta.stepTotal) == "number" and mineMeta.stepTotal >= 1)
+    check("a built extra guide total is the whole chain", bagMeta.stepTotal >= #bagSteps)
     local _, levelMeta = JustLevelData.Build({ guide = "dynamic", levelsBelow = 4, levelsAbove = 2 })
     check("the leveling guide has no step count", levelMeta.stepTotal == nil and levelMeta.stepDone == nil)
     local _, alchemyMeta = JustLevelData.Build({ guide = "prof-alchemy", levelsBelow = 4, levelsAbove = 2 })
@@ -6384,20 +6385,114 @@ end
 checkUnendingTormentVendors()
 
 do
-    JustLevelData.guideStepLedger = {}
-    local meta = { guide = "deadmines" }
-    JustLevelData.StampGuideProgress({
-        { key = "mine-a", kind = "pickup" },
-        { key = "mine-b", kind = "turnin" },
-        { key = "ride:flight", ride = true, kind = "flight" },
-    }, meta)
-    check("a dungeon guide counts its steps and skips the ride", meta.stepDone == 0 and meta.stepTotal == 2)
-    JustLevelData.StampGuideProgress({
-        { key = "mine-b", kind = "turnin" },
-    }, meta)
-    check("finishing a guide step advances the count", meta.stepDone == 1 and meta.stepTotal == 2)
-    JustLevelData.NoteGuideStepsDone({
-        { key = "mine-b", kind = "turnin", objectiveDone = true },
-    }, meta)
-    check("a finished step still on the list counts before it leaves", meta.stepDone == 2 and meta.stepTotal == 2)
+    local previousFlagged = IsQuestFlaggedCompleted
+    local previousLogFlag = C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted
+    local previousFaction = UnitFactionGroup
+    local previousClass = UnitClass
+    local previousRace = UnitRace
+    UnitFactionGroup = function()
+        return "Alliance"
+    end
+    UnitClass = function()
+        return "Rogue", "ROGUE"
+    end
+    UnitRace = function()
+        return "Human", "Human"
+    end
+    IsQuestFlaggedCompleted = function()
+        return false
+    end
+    if C_QuestLog then
+        C_QuestLog.IsQuestFlaggedCompleted = function()
+            return false
+        end
+    end
+    JustLevelGuides.ForgetQuestCache()
+    local freshMeta = { guide = "redbag" }
+    JustLevelData.StampGuideProgress({}, freshMeta)
+    local freshTotal = freshMeta.stepTotal
+    check("an extra guide counts the whole chain before any step is done", type(freshTotal) == "number" and freshTotal >= 4 and freshMeta.stepDone == 0)
+    IsQuestFlaggedCompleted = function(id)
+        return id == 84137
+    end
+    if C_QuestLog then
+        C_QuestLog.IsQuestFlaggedCompleted = function(id)
+            return id == 84137
+        end
+    end
+    JustLevelGuides.ForgetQuestCache()
+    local bagMeta = { guide = "redbag" }
+    JustLevelData.StampGuideProgress({ { key = "red-nami", kind = "turnin" } }, bagMeta)
+    check("a finished extra step stays in the total after it leaves the pane",
+        bagMeta.stepTotal == freshTotal and bagMeta.stepDone >= 1)
+    local windowMeta = { guide = "redbag", stepWindow = true }
+    JustLevelData.StampGuideProgress({ { key = "red-bag", kind = "turnin" } }, windowMeta)
+    check("the pane window does not shrink the extra guide total", windowMeta.stepTotal == freshTotal and windowMeta.stepDone == bagMeta.stepDone)
+
+    IsQuestFlaggedCompleted = function()
+        return false
+    end
+    if C_QuestLog then
+        C_QuestLog.IsQuestFlaggedCompleted = function()
+            return false
+        end
+    end
+    JustLevelGuides.ForgetQuestCache()
+    local lockFresh = { guide = "lockpicking" }
+    JustLevelData.StampGuideProgress({}, lockFresh)
+    IsQuestFlaggedCompleted = function(id)
+        return id == 2300
+    end
+    if C_QuestLog then
+        C_QuestLog.IsQuestFlaggedCompleted = function(id)
+            return id == 2300
+        end
+    end
+    JustLevelGuides.ForgetQuestCache()
+    local lockMeta = { guide = "lockpicking" }
+    JustLevelData.StampGuideProgress({ { key = "lock-only", kind = "pickup" } }, lockMeta)
+    check("lockpicking counts finished class quests and steps the pane is not showing",
+        type(lockFresh.stepTotal) == "number" and lockFresh.stepTotal > 1
+        and lockMeta.stepTotal == lockFresh.stepTotal and lockMeta.stepDone > 0)
+
+    local mine = JustLevelGuides.DungeonById("deadmines")
+    local prelude = mine and mine.outsideQuests and mine.outsideQuests[1]
+    IsQuestFlaggedCompleted = function()
+        return false
+    end
+    if C_QuestLog then
+        C_QuestLog.IsQuestFlaggedCompleted = function()
+            return false
+        end
+    end
+    JustLevelGuides.ForgetQuestCache()
+    local mineFresh = { guide = "deadmines", playerLevel = 20 }
+    JustLevelData.StampGuideProgress({ { key = "mine-visible", questId = 999001, kind = "pickup" } }, mineFresh)
+    IsQuestFlaggedCompleted = function(id)
+        return id == prelude
+    end
+    if C_QuestLog then
+        C_QuestLog.IsQuestFlaggedCompleted = function(id)
+            return id == prelude
+        end
+    end
+    JustLevelGuides.ForgetQuestCache()
+    local mineMeta = { guide = "deadmines", playerLevel = 20 }
+    JustLevelData.StampGuideProgress({ { key = "mine-visible", questId = 999001, kind = "pickup" } }, mineMeta)
+    check("a dungeon guide counts a finished prerequisite the pane no longer lists",
+        type(prelude) == "number" and mineMeta.stepDone >= 1 and mineMeta.stepTotal == mineFresh.stepTotal and mineMeta.stepTotal > 1)
+    local mineWindow = { guide = "deadmines", playerLevel = 20 }
+    JustLevelData.StampGuideProgress({ { key = "mine-visible", questId = 999001, kind = "pickup" } }, mineWindow)
+    check("a dungeon recount from the visible rows keeps the whole guide",
+        mineWindow.stepTotal == mineMeta.stepTotal and mineWindow.stepDone == mineMeta.stepDone)
+
+    IsQuestFlaggedCompleted = previousFlagged
+    if C_QuestLog then
+        C_QuestLog.IsQuestFlaggedCompleted = previousLogFlag
+    end
+    UnitFactionGroup = previousFaction
+    UnitClass = previousClass
+    UnitRace = previousRace
+    JustLevelGuides.ForgetQuestCache()
+    JustLevelData.Invalidate()
 end
