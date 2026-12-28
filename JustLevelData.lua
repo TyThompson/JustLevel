@@ -6125,7 +6125,9 @@ local function buildDungeonGuide(dungeon, settings, origin, travel, playerLevel,
     end
     local note, finished
     steps, note, finished = JustLevelData.dungeonGuide.note(dungeon, steps, cleared, inside)
-    return steps, metaFor(dungeon.id, nil, note, playerLevel, finished)
+    local meta = metaFor(dungeon.id, nil, note, playerLevel, finished)
+    JustLevelData.StampGuideProgress(steps, meta)
+    return steps, meta
 end
 
 function metaFor(guideId, rate, note, playerLevel, finished)
@@ -6187,6 +6189,7 @@ local function chainGuide(guideId, faction, playerLevel, skip)
         end
     end
     local steps = JustLevelGuides.Steps(guideId, faction, done, logged)
+    steps = JustLevelFilter.WithSkipped(steps, skip)
     local shown, active = presentSteps(steps, skip, playerLevel, 8)
     if shown[1] and not shown[1].skipped then
         attachItem(shown[1], logIndex[shown[1].questId], shown[1].questId)
@@ -6196,7 +6199,12 @@ local function chainGuide(guideId, faction, playerLevel, skip)
         remaining = #shown
     end
     local note = JustLevelGuides.Note(guideId, faction, playerLevel, done, logged, remaining)
-    return shown, metaFor(guideId, nil, note, playerLevel)
+    local meta = metaFor(guideId, nil, note, playerLevel)
+    JustLevelData.StampGuideProgress(steps, meta)
+    if active > 8 then
+        meta.stepWindow = true
+    end
+    return shown, meta
 end
 
 local function classWho(guide)
@@ -6362,6 +6370,7 @@ local function classGuideSteps(guide, player, playerLevel, skip)
     if guide.class or guide.classes or guide.lockpick then
         limit = nil
     end
+    steps = JustLevelFilter.WithSkipped(steps, skip)
     local kept, active = presentSteps(steps, skip, playerLevel, limit)
     local note
     local started = false
@@ -6392,7 +6401,12 @@ local function classGuideSteps(guide, player, playerLevel, skip)
     if kept[1] and not kept[1].skipped then
         attachItem(kept[1], logIndex[kept[1].questId], kept[1].questId)
     end
-    return kept, metaFor(guide.id, nil, note, playerLevel)
+    local meta = metaFor(guide.id, nil, note, playerLevel)
+    JustLevelData.StampGuideProgress(steps, meta)
+    if limit and active > limit then
+        meta.stepWindow = true
+    end
+    return kept, meta
 end
 
 local function copySteps(steps)
@@ -6592,9 +6606,113 @@ function JustLevelData.WithTravelRide(steps, origin, ctx)
     return out
 end
 
+-- Full guide list, including steps the eight-row window hides. Travel rides
+-- are routing, not guide steps. A key that leaves the list counts as done.
+function JustLevelData.GuideStepKey(step)
+    if type(step) ~= "table" or step.ride then
+        return nil
+    end
+    if type(step.key) == "string" and step.key ~= "" then
+        return step.key
+    end
+    return tostring(step.questId or 0) .. "\n" .. tostring(step.kind or "") .. "\n" .. tostring(step.title or "") .. "\n" .. tostring(step.detail or "")
+end
+
+function JustLevelData.StampGuideProgress(steps, meta)
+    if type(meta) ~= "table" or not JustLevelGuides.ShowsStepBar(meta.guide) then
+        return meta
+    end
+    local ledgers = JustLevelData.guideStepLedger
+    if type(ledgers) ~= "table" then
+        ledgers = {}
+        JustLevelData.guideStepLedger = ledgers
+    end
+    local guideId = meta.guide
+    local ledger = ledgers[guideId]
+    if type(ledger) ~= "table" then
+        ledger = { seen = {}, done = {}, keys = {}, total = 0, completed = 0 }
+        ledgers[guideId] = ledger
+    end
+    local current = {}
+    for i = 1, #(steps or {}) do
+        local step = steps[i]
+        local key = JustLevelData.GuideStepKey(step)
+        if key then
+            current[key] = true
+            if not ledger.seen[key] then
+                ledger.seen[key] = true
+                ledger.total = ledger.total + 1
+            end
+            if step.objectiveDone and not step.skipped and not ledger.done[key] then
+                ledger.done[key] = true
+                ledger.completed = ledger.completed + 1
+            end
+        end
+    end
+    for key in pairs(ledger.keys) do
+        if not current[key] and not ledger.done[key] then
+            ledger.done[key] = true
+            ledger.completed = ledger.completed + 1
+        end
+    end
+    ledger.keys = current
+    if meta.finished then
+        if ledger.total < 1 then
+            ledger.total = 1
+        end
+        ledger.completed = ledger.total
+        for key in pairs(ledger.seen) do
+            ledger.done[key] = true
+        end
+    end
+    if ledger.completed > ledger.total then
+        ledger.completed = ledger.total
+    end
+    meta.stepDone = ledger.completed
+    meta.stepTotal = ledger.total
+    return meta
+end
+
+-- A windowed list cannot treat a hidden step as finished. Mark only the
+-- steps still on screen that have already completed.
+function JustLevelData.NoteGuideStepsDone(steps, meta)
+    if type(meta) ~= "table" or not JustLevelGuides.ShowsStepBar(meta.guide) then
+        return meta
+    end
+    if meta.stepTotal == nil then
+        return JustLevelData.StampGuideProgress(steps, meta)
+    end
+    local ledgers = JustLevelData.guideStepLedger
+    local ledger = type(ledgers) == "table" and ledgers[meta.guide] or nil
+    if type(ledger) ~= "table" then
+        return meta
+    end
+    for i = 1, #(steps or {}) do
+        local step = steps[i]
+        local key = JustLevelData.GuideStepKey(step)
+        if key and step.objectiveDone and not step.skipped and not ledger.done[key] then
+            if not ledger.seen[key] then
+                ledger.seen[key] = true
+                ledger.total = ledger.total + 1
+            end
+            ledger.done[key] = true
+            ledger.completed = ledger.completed + 1
+        end
+    end
+    if ledger.completed > ledger.total then
+        ledger.completed = ledger.total
+    end
+    meta.stepDone = ledger.completed
+    meta.stepTotal = ledger.total
+    return meta
+end
+
 local function finishGuide(key, steps, meta)
     if not (meta and (meta.waiting or meta.routing)) then
         steps = JustLevelData.WithTravelRide(steps)
+    end
+    if type(meta) == "table" and meta.stepDone == nil and not meta.waiting then
+        JustLevelData.StampGuideProgress(steps, meta)
     end
     if key and not (meta and (meta.waiting or meta.routing)) then
         if not guideCache[key] then

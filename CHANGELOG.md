@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.52] - 2026-12-27
+
+headline: Guides show step progress
+
+### Added
+
+- Dungeon, class, Lockpicking, and other guides that are not Leveling or a profession show a step bar under the tabs. The bar fills as steps finish, hover shows the percent, and the right side reads Step Progress with the completed and total counts.
+
 ## [2.0.51] - 2026-12-27
 
 headline: Class guides list exclusive trainer quests once

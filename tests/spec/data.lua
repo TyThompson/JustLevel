@@ -4826,6 +4826,15 @@ do
     local lockSteps, lockMeta = JustLevelData.Build({ guide = "lockpicking", levelsBelow = 4, levelsAbove = 2 })
     check("lockpicking banner includes skill-pane bonuses", lockMeta.skillBanner == "96 / 150" and lockMeta.skillRank == 96 and lockMeta.skillMax == 150 and lockMeta.skillKit == nil)
     check("lockpicking guide still lists practice steps", type(lockSteps) == "table" and #lockSteps > 0)
+    check("lockpicking stamps step progress beside its skill banner", type(lockMeta.stepTotal) == "number" and lockMeta.stepTotal >= 1 and lockMeta.stepDone ~= nil)
+    local bagSteps, bagMeta = JustLevelData.Build({ guide = "redbag", levelsBelow = 10, levelsAbove = 10 })
+    check("an extra guide stamps step progress", type(bagMeta.stepTotal) == "number" and bagMeta.stepTotal >= 1 and type(bagSteps) == "table" and #bagSteps > 0)
+    local _, mineMeta = JustLevelData.Build({ guide = "deadmines", levelsBelow = 10, levelsAbove = 10 })
+    check("a dungeon guide stamps step progress", type(mineMeta.stepTotal) == "number" and mineMeta.stepTotal >= 1)
+    local _, levelMeta = JustLevelData.Build({ guide = "dynamic", levelsBelow = 4, levelsAbove = 2 })
+    check("the leveling guide has no step count", levelMeta.stepTotal == nil and levelMeta.stepDone == nil)
+    local _, alchemyMeta = JustLevelData.Build({ guide = "prof-alchemy", levelsBelow = 4, levelsAbove = 2 })
+    check("a profession guide has no step count", alchemyMeta.stepTotal == nil)
     C_SkillInfo = {
         GetSkillLineInfoByID = function(id)
             if id == JustLevelGuides.LOCKPICKING_SKILL_ID then
@@ -6373,3 +6382,22 @@ function checkUnendingTormentVendors()
     JustLevelData.Invalidate()
 end
 checkUnendingTormentVendors()
+
+do
+    JustLevelData.guideStepLedger = {}
+    local meta = { guide = "deadmines" }
+    JustLevelData.StampGuideProgress({
+        { key = "mine-a", kind = "pickup" },
+        { key = "mine-b", kind = "turnin" },
+        { key = "ride:flight", ride = true, kind = "flight" },
+    }, meta)
+    check("a dungeon guide counts its steps and skips the ride", meta.stepDone == 0 and meta.stepTotal == 2)
+    JustLevelData.StampGuideProgress({
+        { key = "mine-b", kind = "turnin" },
+    }, meta)
+    check("finishing a guide step advances the count", meta.stepDone == 1 and meta.stepTotal == 2)
+    JustLevelData.NoteGuideStepsDone({
+        { key = "mine-b", kind = "turnin", objectiveDone = true },
+    }, meta)
+    check("a finished step still on the list counts before it leaves", meta.stepDone == 2 and meta.stepTotal == 2)
+end

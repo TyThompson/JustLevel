@@ -121,6 +121,26 @@ function JustLevelGuides.Canonical(id)
     return id
 end
 
+-- Step bar sits on every open guide except Leveling and the profession guides.
+-- Lockpicking is a rogue class guide, so it keeps the bar.
+function JustLevelGuides.ShowsStepBar(id)
+    if type(id) ~= "string" or id == "" or id == JustLevelGuides.DYNAMIC then
+        return false
+    end
+    id = JustLevelGuides.Canonical(id)
+    if id == JustLevelGuides.DYNAMIC then
+        return false
+    end
+    local guide = JustLevelGuides.ById(id)
+    if type(guide) ~= "table" or guide.id ~= id then
+        return false
+    end
+    if guide.profession or guide.group == "Professions" then
+        return false
+    end
+    return true
+end
+
 function JustLevelGuides.ById(id)
     id = JustLevelGuides.Canonical(id)
     for i = 1, #JustLevelGuides.LIST do

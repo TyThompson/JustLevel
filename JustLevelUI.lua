@@ -1588,13 +1588,97 @@ function card.playSkillFill(banner, rows)
     end
 end
 
--- Quest list top. A skill banner sits where the list used to start.
+-- Quest list top. A skill banner, then a step bar, sit where the list used to start.
 function JustLevelUI.GuideListTop(meta)
     local top = (JustLevelUI.FestiveQuestTop and JustLevelUI.FestiveQuestTop()) or -32
     if JustLevelUI.SkillBannerText(meta) then
-        return top - (card.skillBannerHeight + card.skillBannerGap)
+        top = top - (card.skillBannerHeight + card.skillBannerGap)
+    end
+    if JustLevelUI.GuideShowsStepBar(meta) then
+        top = top - (card.stepBarHeight + card.stepBarGap)
     end
     return top
+end
+
+function JustLevelUI.GuideShowsStepBar(meta)
+    local id = meta
+    if type(meta) == "table" then
+        id = meta.guide
+    end
+    return JustLevelGuides and JustLevelGuides.ShowsStepBar and JustLevelGuides.ShowsStepBar(id) and true or false
+end
+
+-- Same fill as the experience bar: purple normally, blue while rested.
+card.stepBarHeight = 16
+card.stepBarGap = 4
+card.stepBarLabelGap = 8
+card.stepBarPurple = { 0.58, 0.0, 0.55 }
+card.stepBarRested = { 0.0, 0.39, 0.88 }
+card.stepBarTexture = "Interface\\TargetingFrame\\UI-StatusBar"
+
+function JustLevelUI.StepBarColor()
+    local state = GetRestState and GetRestState()
+    if state == 1 then
+        local rested = card.stepBarRested
+        return rested[1], rested[2], rested[3]
+    end
+    local purple = card.stepBarPurple
+    return purple[1], purple[2], purple[3]
+end
+
+function JustLevelUI.StepBarRatio(done, total)
+    done = tonumber(done) or 0
+    total = tonumber(total) or 0
+    if total <= 0 then
+        return 0
+    end
+    if done < 0 then
+        done = 0
+    end
+    if done > total then
+        done = total
+    end
+    return done / total
+end
+
+function JustLevelUI.StepBarPercent(done, total)
+    local ratio = JustLevelUI.StepBarRatio(done, total)
+    local pct = math.floor(ratio * 100 + 0.5)
+    if pct > 100 then
+        pct = 100
+    end
+    return pct
+end
+
+function JustLevelUI.StepProgressText(done, total)
+    done = math.floor(tonumber(done) or 0)
+    total = math.floor(tonumber(total) or 0)
+    if done < 0 then
+        done = 0
+    end
+    if total < 0 then
+        total = 0
+    end
+    if done > total then
+        done = total
+    end
+    return "Step Progress: " .. tostring(done) .. "/" .. tostring(total)
+end
+
+function JustLevelUI.SyncGuideStepProgress(steps, meta)
+    if type(meta) ~= "table" or not JustLevelUI.GuideShowsStepBar(meta) then
+        return meta
+    end
+    if not JustLevelData then
+        return meta
+    end
+    if meta.stepWindow and JustLevelData.NoteGuideStepsDone then
+        return JustLevelData.NoteGuideStepsDone(steps, meta)
+    end
+    if JustLevelData.StampGuideProgress then
+        return JustLevelData.StampGuideProgress(steps, meta)
+    end
+    return meta
 end
 
 function card.paintSkillBanner()
@@ -1706,6 +1790,73 @@ function card.paintSkillBanner()
         banner:SetFrameLevel((questScroll:GetFrameLevel() or 0) + 1)
     end
     banner:Show()
+end
+
+function card.paintStepBar()
+    local bar = card.stepBar
+    if not bar then
+        return
+    end
+    if not JustLevelUI.GuideShowsStepBar(shownMeta) or not pane then
+        bar:Hide()
+        return
+    end
+    local top = (JustLevelUI.FestiveQuestTop and JustLevelUI.FestiveQuestTop()) or -32
+    if JustLevelUI.SkillBannerText(shownMeta) then
+        top = top - (card.skillBannerHeight + card.skillBannerGap)
+    end
+    bar:ClearAllPoints()
+    bar:SetPoint("TOPLEFT", pane, "TOPLEFT", 8, top)
+    bar:SetPoint("TOPRIGHT", pane, "TOPRIGHT", -26, top)
+    bar:SetHeight(card.stepBarHeight)
+    local done = tonumber(shownMeta.stepDone) or 0
+    local total = tonumber(shownMeta.stepTotal) or 0
+    if bar.label then
+        bar.label:SetText(JustLevelUI.StepProgressText(done, total))
+    end
+    local labelWidth = 0
+    if bar.label and bar.label.GetStringWidth then
+        labelWidth = bar.label:GetStringWidth() or 0
+    end
+    if labelWidth < 1 then
+        labelWidth = 118
+    end
+    local width = (bar:GetWidth() or 0) - labelWidth - card.stepBarLabelGap
+    if width < 8 then
+        width = 8
+    end
+    if bar.track then
+        bar.track:ClearAllPoints()
+        bar.track:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, 0)
+        bar.track:SetPoint("BOTTOMLEFT", bar, "BOTTOMLEFT", 0, 0)
+        bar.track:SetWidth(width)
+    end
+    local ratio = JustLevelUI.StepBarRatio(done, total)
+    if bar.fill then
+        local fillWidth = width * ratio
+        if fillWidth < 1 then
+            bar.fill:Hide()
+        else
+            bar.fill:Show()
+            bar.fill:SetWidth(fillWidth)
+            local r, g, b = JustLevelUI.StepBarColor()
+            if bar.fill.SetVertexColor then
+                bar.fill:SetVertexColor(r, g, b, 1)
+            end
+        end
+    end
+    if bar.percent then
+        bar.percent:SetText(tostring(JustLevelUI.StepBarPercent(done, total)) .. "%")
+        if bar.hover then
+            bar.percent:Show()
+        else
+            bar.percent:Hide()
+        end
+    end
+    if questScroll and bar.SetFrameLevel and questScroll.GetFrameLevel then
+        bar:SetFrameLevel((questScroll:GetFrameLevel() or 0) + 1)
+    end
+    bar:Show()
 end
 
 -- Scalloped wire Y offset matching the mockup Q-curve (high at posts, low mid-bay).
@@ -4328,6 +4479,9 @@ local function layout()
     if card.paintSkillBanner then
         card.paintSkillBanner()
     end
+    if card.paintStepBar then
+        card.paintStepBar()
+    end
     local anchorY = JustLevelUI.GuideListTop and JustLevelUI.GuideListTop(shownMeta) or -32
     if JustLevelUI.SyncDungeonShare then
         JustLevelUI.SyncDungeonShare(true)
@@ -4448,6 +4602,9 @@ function JustLevelUI.CheapPaneReflow()
     end
     if card.paintSkillBanner then
         card.paintSkillBanner()
+    end
+    if card.paintStepBar then
+        card.paintStepBar()
     end
     local anchorY = JustLevelUI.GuideListTop and JustLevelUI.GuideListTop(shownMeta) or -32
     local bottom = 20
@@ -6939,6 +7096,12 @@ function JustLevelUI.RefreshProgress(changedIndexes, completedIndexes)
     end
     killSigCache = nil
     JustLevelUI.RefreshKillWindow()
+    if JustLevelUI.SyncGuideStepProgress then
+        JustLevelUI.SyncGuideStepProgress(shown, shownMeta)
+    end
+    if card.paintStepBar then
+        card.paintStepBar()
+    end
     return true
 end
 
@@ -10197,6 +10360,41 @@ function JustLevelUI.Init(saved, callbacks)
     card.skillBanner.text:SetJustifyH("CENTER")
     card.skillBanner:Hide()
 
+    -- Step bar under the tabs, same slot as the profession skill bar.
+    -- Hover shows the percent on the bar. The count stays on the right.
+    card.stepBar = CreateFrame("Frame", nil, pane)
+    card.stepBar:SetHeight(card.stepBarHeight)
+    card.stepBar.track = card.stepBar:CreateTexture(nil, "ARTWORK")
+    card.stepBar.track:SetPoint("TOPLEFT", card.stepBar, "TOPLEFT", 0, 0)
+    card.stepBar.track:SetPoint("BOTTOMLEFT", card.stepBar, "BOTTOMLEFT", 0, 0)
+    card.stepBar.track:SetColorTexture(0.05, 0.05, 0.05, 0.85)
+    card.stepBar.fill = card.stepBar:CreateTexture(nil, "ARTWORK", nil, 1)
+    card.stepBar.fill:SetPoint("TOPLEFT", card.stepBar.track, "TOPLEFT", 0, 0)
+    card.stepBar.fill:SetPoint("BOTTOMLEFT", card.stepBar.track, "BOTTOMLEFT", 0, 0)
+    if card.stepBar.fill.SetTexture then
+        card.stepBar.fill:SetTexture(card.stepBarTexture)
+    end
+    card.stepBar.percent = card.stepBar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    card.stepBar.percent:SetPoint("CENTER", card.stepBar.track, "CENTER", 0, 0)
+    card.stepBar.percent:Hide()
+    card.stepBar.label = card.stepBar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    card.stepBar.label:SetPoint("RIGHT", card.stepBar, "RIGHT", 0, 0)
+    card.stepBar.label:SetJustifyH("RIGHT")
+    card.stepBar:EnableMouse(true)
+    card.stepBar:SetScript("OnEnter", function()
+        card.stepBar.hover = true
+        if card.paintStepBar then
+            card.paintStepBar()
+        end
+    end)
+    card.stepBar:SetScript("OnLeave", function()
+        card.stepBar.hover = nil
+        if card.stepBar.percent then
+            card.stepBar.percent:Hide()
+        end
+    end)
+    card.stepBar:Hide()
+
     -- Bottom-left TOC version for screenshots. Hidden until Options Debug turns it on.
     pane.versionText = pane:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     pane.versionText:SetPoint("BOTTOMLEFT", pane, "BOTTOMLEFT", 8, 4)
@@ -10412,6 +10610,9 @@ function JustLevelUI.Show(steps, meta, paintFrom, stop)
     else
         shown = steps
         shownMeta = meta or {}
+        if JustLevelUI.SyncGuideStepProgress then
+            JustLevelUI.SyncGuideStepProgress(shown, shownMeta)
+        end
         local panel, hidden = JustLevelFilter.SplitSkipped(
             shown,
             skip.playerMap(),
