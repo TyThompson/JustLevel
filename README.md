@@ -29,7 +29,7 @@ The leveling pane opens on a **dynamic** path: every quest in your log, ordered 
 ## Guides and tabs
 
 - Open guides sit in tabs along the top of the pane for this character, and you switch them the way you switch browser tabs.
-- Dungeon, class, Lockpicking, and other guides that are not Leveling or a profession show a step bar under the tabs. The bar fills as steps finish. Hover it for the percent. The right side reads Step Progress with the completed count and the total.
+- Dungeon, class, Lockpicking, and other guides that are not Leveling or a profession show a step bar under the tabs. The bar fills as steps finish, including steps already done and prerequisite chains the Quest Pane is no longer listing. Hover it for the percent. The right side reads Step Progress with the completed count and the total.
 - Drag a tab to reorder those guides. The order is kept for this character.
 - **+** opens the guide window.
 - Each section is a folder: `-` is open, `+` is closed, and a click toggles it.

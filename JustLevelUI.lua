@@ -1672,9 +1672,6 @@ function JustLevelUI.SyncGuideStepProgress(steps, meta)
     if not JustLevelData then
         return meta
     end
-    if meta.stepWindow and JustLevelData.NoteGuideStepsDone then
-        return JustLevelData.NoteGuideStepsDone(steps, meta)
-    end
     if JustLevelData.StampGuideProgress then
         return JustLevelData.StampGuideProgress(steps, meta)
     end

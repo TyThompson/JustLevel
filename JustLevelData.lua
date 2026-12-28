@@ -101,6 +101,7 @@ local dropCache = {}
 local workCache = {}
 local claimMemo = {}
 local pickupCache = {}
+local factCache = {}
 local finishedDungeons = {}
 local itemStartByQuest
 local itemQuestByItem
@@ -121,6 +122,7 @@ local function clearSpawnResults()
     workCache = {}
     claimMemo = {}
     pickupCache = {}
+    JustLevelData.dungeonProgressQuestIds = nil
 end
 
 function JustLevelData.Invalidate()
@@ -638,6 +640,9 @@ clearQuestFacts = function()
     tagCache = {}
     logFactCache = nil
     eliteByQuest = {}
+    for questId in pairs(factCache) do
+        factCache[questId] = nil
+    end
 end
 
 local function isCompleted(questId)
@@ -4000,7 +4005,6 @@ local function numberField(quest, questId, field)
     return value
 end
 
-local factCache = {}
 local function acceptFacts(questId)
     local cached = factCache[questId]
     if cached then
@@ -6606,8 +6610,7 @@ function JustLevelData.WithTravelRide(steps, origin, ctx)
     return out
 end
 
--- Full guide list, including steps the eight-row window hides. Travel rides
--- are routing, not guide steps. A key that leaves the list counts as done.
+-- Travel rides are routing, not guide steps.
 function JustLevelData.GuideStepKey(step)
     if type(step) ~= "table" or step.ride then
         return nil
@@ -6618,93 +6621,331 @@ function JustLevelData.GuideStepKey(step)
     return tostring(step.questId or 0) .. "\n" .. tostring(step.kind or "") .. "\n" .. tostring(step.title or "") .. "\n" .. tostring(step.detail or "")
 end
 
+-- Race and class only. Level, prereqs, and a completed flag do not drop a
+-- quest the guide already includes.
+function JustLevelData.GuideQuestFitsCharacter(questId)
+    questId = tonumber(questId)
+    if not questId or questId <= 0 then
+        return true
+    end
+    if JustLevelGuides.QuestFitsClass and not JustLevelGuides.QuestFitsClass(questId) then
+        return false
+    end
+    if not dbQuest() or not JustLevelFilter or not JustLevelFilter.QuestAcceptable then
+        return true
+    end
+    local facts = acceptFacts(questId)
+    local open = {}
+    for key, value in pairs(facts) do
+        open[key] = value
+    end
+    open.preGroup = nil
+    open.preSingle = nil
+    open.requiredLevel = 0
+    open.requiredMaxLevel = 0
+    open.untilDone = nil
+    open.disabledBy = nil
+    open.exclusive = nil
+    open.skill = false
+    local level = 60
+    if UnitLevel then
+        local ok, now = pcall(UnitLevel, "player")
+        if ok and type(now) == "number" and now > level then
+            level = now
+        end
+    end
+    return JustLevelFilter.QuestAcceptable(open, acceptContext(level, {})) and true or false
+end
+
+function JustLevelData.ChainCompletionSets()
+    local done, logged, ready = {}, {}, {}
+    eachLog(function(questId, info, index)
+        logged[questId] = true
+        if isReady(info, questId, index) then
+            ready[questId] = true
+        end
+    end)
+    return done, logged, ready
+end
+
+function JustLevelData.MarkChainCompleted(guide, done)
+    if type(guide) ~= "table" or type(guide.quests) ~= "table" or type(done) ~= "table" then
+        return done
+    end
+    for q = 1, #guide.quests do
+        local quest = guide.quests[q]
+        local ids = quest.ids or { quest.id }
+        for i = 1, #ids do
+            if type(ids[i]) == "number" and isCompleted(ids[i]) then
+                done[ids[i]] = true
+            end
+        end
+        if JustLevelGuides.QuestItemDone and JustLevelGuides.QuestItemDone(quest) then
+            for i = 1, #ids do
+                done[ids[i]] = true
+            end
+        end
+    end
+    return done
+end
+
+-- Extra chains keep a fixed step list. The start of the chain is the total.
+-- A step that has left the remaining list is done.
+function JustLevelData.CountExtraProgress(guideId, steps)
+    local faction = UnitFactionGroup and UnitFactionGroup("player") or "Alliance"
+    local done, logged = {}, {}
+    local ids = JustLevelGuides.QUESTS and JustLevelGuides.QUESTS[guideId] or {}
+    for i = 1, #ids do
+        if isCompleted(ids[i]) then
+            done[ids[i]] = true
+        end
+    end
+    eachLog(function(questId)
+        logged[questId] = true
+    end)
+    local full = JustLevelGuides.Steps(guideId, faction, {}, {})
+    local remaining = JustLevelGuides.Steps(guideId, faction, done, logged)
+    if type(full) ~= "table" or #full == 0 then
+        return nil
+    end
+    local remain = {}
+    for i = 1, #remaining do
+        local key = JustLevelData.GuideStepKey(remaining[i])
+        if key then
+            remain[key] = remaining[i]
+        end
+    end
+    local listedDone = {}
+    for i = 1, #(steps or {}) do
+        local step = steps[i]
+        local key = JustLevelData.GuideStepKey(step)
+        if key and step.objectiveDone and not step.skipped then
+            listedDone[key] = true
+        end
+    end
+    local total, completed = 0, 0
+    for i = 1, #full do
+        local step = full[i]
+        local key = JustLevelData.GuideStepKey(step)
+        if key then
+            total = total + 1
+            if not remain[key] or listedDone[key] then
+                completed = completed + 1
+            end
+        end
+    end
+    if completed > total then
+        completed = total
+    end
+    return completed, total
+end
+
+function JustLevelData.DungeonProgressQuest(dungeon, questId, listed, logged)
+    if type(questId) ~= "number" or questId <= 0 then
+        return false
+    end
+    local finished = isCompleted(questId)
+    if finished or logged[questId] or listed[questId] then
+        if JustLevelGuides.QuestFitsClass and not JustLevelGuides.QuestFitsClass(questId) then
+            return false
+        end
+        return true
+    end
+    if not JustLevelData.GuideQuestFitsCharacter(questId) then
+        return false
+    end
+    if dungeon.outside and dungeon.outside[questId] then
+        return true
+    end
+    return claimsDungeon(questId, dungeon) and true or false
+end
+
+-- Dungeon guides drop a quest once it is turned in. The total still counts
+-- the instance quests and the outdoor chain that leads in.
+function JustLevelData.CountDungeonProgress(guideId, steps, meta)
+    local dungeon = JustLevelGuides.DungeonById and JustLevelGuides.DungeonById(guideId)
+    if not dungeon then
+        return nil
+    end
+    local logged = {}
+    eachLog(function(questId)
+        logged[questId] = true
+    end)
+    local listed = {}
+    local listedTurnin = {}
+    local entranceListed = false
+    local entranceDone = false
+    for i = 1, #(steps or {}) do
+        local step = steps[i]
+        if type(step) == "table" and not step.ride then
+            if step.kind == "enter" then
+                entranceListed = true
+                if step.objectiveDone and not step.skipped then
+                    entranceDone = true
+                end
+            end
+            local questId = tonumber(step.questId)
+            if questId and questId > 0 then
+                listed[questId] = true
+                if step.kind == "turnin" and step.objectiveDone and not step.skipped then
+                    listedTurnin[questId] = true
+                end
+            end
+        end
+    end
+    local seen = {}
+    local order = {}
+    local function remember(questId)
+        if type(questId) == "number" and questId > 0 and not seen[questId]
+            and JustLevelData.DungeonProgressQuest(dungeon, questId, listed, logged) then
+            seen[questId] = true
+            order[#order + 1] = questId
+        end
+    end
+    local preludes = dungeon.outsideQuests or {}
+    for i = 1, #preludes do
+        remember(preludes[i])
+    end
+    for questId in pairs(listed) do
+        remember(questId)
+    end
+    for questId in pairs(logged) do
+        if (dungeon.outside and dungeon.outside[questId]) or claimsDungeon(questId, dungeon) then
+            remember(questId)
+        end
+    end
+    local settings = JustLevelData.progressSettings or {}
+    local playerLevel = tonumber(meta and meta.playerLevel) or tonumber(settings.playerLevel) or 1
+    if JustLevelData.Ready and JustLevelData.Ready() then
+        local discovered = discoverPickups(dungeon, settings, playerLevel, questieAvailable())
+        for i = 1, #(discovered or {}) do
+            remember(discovered[i])
+        end
+        local cache = JustLevelData.dungeonProgressQuestIds
+        if type(cache) ~= "table" then
+            cache = {}
+            JustLevelData.dungeonProgressQuestIds = cache
+        end
+        local cached = cache[dungeon.id]
+        if type(cached) ~= "table" then
+            cached = {}
+            local rows = questIndex()
+            local bandMax = tonumber(dungeon.maxLevel) or 60
+            local bandMin = tonumber(dungeon.minLevel) or 1
+            for i = 1, #(rows or {}) do
+                local questId = rows[i].id
+                local level = catalogLevel(rows[i])
+                local inBand = level <= 0 or (level <= bandMax and level >= math.max(1, bandMin - 10))
+                if (isCompleted(questId) or inBand) and claimsDungeon(questId, dungeon) then
+                    cached[#cached + 1] = questId
+                end
+            end
+            cache[dungeon.id] = cached
+        end
+        for i = 1, #cached do
+            remember(cached[i])
+        end
+    end
+    local memo = claimMemo[dungeon.id]
+    if type(memo) == "table" then
+        for questId, owns in pairs(memo) do
+            if owns and isCompleted(questId) then
+                remember(questId)
+            end
+        end
+    end
+    local total, completed = 0, 0
+    for i = 1, #order do
+        local questId = order[i]
+        total = total + 1
+        if isCompleted(questId) or listedTurnin[questId] then
+            completed = completed + 1
+        end
+    end
+    local inside = playerInsideDungeon(dungeon)
+    if entranceListed or inside then
+        total = total + 1
+        if entranceDone or inside then
+            completed = completed + 1
+        end
+    end
+    if total < 1 then
+        for i = 1, #(steps or {}) do
+            local step = steps[i]
+            if JustLevelData.GuideStepKey(step) then
+                total = total + 1
+                if step.objectiveDone and not step.skipped then
+                    completed = completed + 1
+                end
+            end
+        end
+    end
+    return completed, total
+end
+
+-- Completed and total cover the whole open guide: finished steps, the
+-- prerequisite chain, and steps the eight-row window is not showing.
+function JustLevelData.MeasureGuideProgress(steps, meta)
+    local guideId = meta.guide
+    local guide = JustLevelGuides.ById(guideId)
+    if type(guide) == "table" and guide.id == guideId and type(guide.quests) == "table" and JustLevelGuides.CountChainProgress then
+        local player = JustLevelGuides.Player and JustLevelGuides.Player() or {}
+        if not player.faction and UnitFactionGroup then
+            player.faction = UnitFactionGroup("player")
+        end
+        local done, logged, ready = JustLevelData.ChainCompletionSets()
+        JustLevelData.MarkChainCompleted(guide, done)
+        return JustLevelGuides.CountChainProgress(guideId, player, done, logged, ready)
+    end
+    if JustLevelGuides.QUESTS and JustLevelGuides.QUESTS[guideId] then
+        local completed, total = JustLevelData.CountExtraProgress(guideId, steps)
+        if total then
+            return completed, total
+        end
+    end
+    if JustLevelGuides.DungeonById and JustLevelGuides.DungeonById(guideId) then
+        return JustLevelData.CountDungeonProgress(guideId, steps, meta)
+    end
+    local total, completed = 0, 0
+    for i = 1, #(steps or {}) do
+        local step = steps[i]
+        if JustLevelData.GuideStepKey(step) then
+            total = total + 1
+            if step.objectiveDone and not step.skipped then
+                completed = completed + 1
+            end
+        end
+    end
+    return completed, total
+end
+
 function JustLevelData.StampGuideProgress(steps, meta)
     if type(meta) ~= "table" or not JustLevelGuides.ShowsStepBar(meta.guide) then
         return meta
     end
-    local ledgers = JustLevelData.guideStepLedger
-    if type(ledgers) ~= "table" then
-        ledgers = {}
-        JustLevelData.guideStepLedger = ledgers
-    end
-    local guideId = meta.guide
-    local ledger = ledgers[guideId]
-    if type(ledger) ~= "table" then
-        ledger = { seen = {}, done = {}, keys = {}, total = 0, completed = 0 }
-        ledgers[guideId] = ledger
-    end
-    local current = {}
-    for i = 1, #(steps or {}) do
-        local step = steps[i]
-        local key = JustLevelData.GuideStepKey(step)
-        if key then
-            current[key] = true
-            if not ledger.seen[key] then
-                ledger.seen[key] = true
-                ledger.total = ledger.total + 1
-            end
-            if step.objectiveDone and not step.skipped and not ledger.done[key] then
-                ledger.done[key] = true
-                ledger.completed = ledger.completed + 1
-            end
-        end
-    end
-    for key in pairs(ledger.keys) do
-        if not current[key] and not ledger.done[key] then
-            ledger.done[key] = true
-            ledger.completed = ledger.completed + 1
-        end
-    end
-    ledger.keys = current
+    local completed, total = JustLevelData.MeasureGuideProgress(steps, meta)
+    completed = tonumber(completed) or 0
+    total = tonumber(total) or 0
     if meta.finished then
-        if ledger.total < 1 then
-            ledger.total = 1
+        if total < 1 then
+            total = 1
         end
-        ledger.completed = ledger.total
-        for key in pairs(ledger.seen) do
-            ledger.done[key] = true
-        end
+        completed = total
     end
-    if ledger.completed > ledger.total then
-        ledger.completed = ledger.total
+    if completed > total then
+        completed = total
     end
-    meta.stepDone = ledger.completed
-    meta.stepTotal = ledger.total
+    if completed < 0 then
+        completed = 0
+    end
+    meta.stepDone = completed
+    meta.stepTotal = total
     return meta
 end
 
--- A windowed list cannot treat a hidden step as finished. Mark only the
--- steps still on screen that have already completed.
+-- The pane may be holding a windowed list. Recount the whole guide.
 function JustLevelData.NoteGuideStepsDone(steps, meta)
-    if type(meta) ~= "table" or not JustLevelGuides.ShowsStepBar(meta.guide) then
-        return meta
-    end
-    if meta.stepTotal == nil then
-        return JustLevelData.StampGuideProgress(steps, meta)
-    end
-    local ledgers = JustLevelData.guideStepLedger
-    local ledger = type(ledgers) == "table" and ledgers[meta.guide] or nil
-    if type(ledger) ~= "table" then
-        return meta
-    end
-    for i = 1, #(steps or {}) do
-        local step = steps[i]
-        local key = JustLevelData.GuideStepKey(step)
-        if key and step.objectiveDone and not step.skipped and not ledger.done[key] then
-            if not ledger.seen[key] then
-                ledger.seen[key] = true
-                ledger.total = ledger.total + 1
-            end
-            ledger.done[key] = true
-            ledger.completed = ledger.completed + 1
-        end
-    end
-    if ledger.completed > ledger.total then
-        ledger.completed = ledger.total
-    end
-    meta.stepDone = ledger.completed
-    meta.stepTotal = ledger.total
-    return meta
+    return JustLevelData.StampGuideProgress(steps, meta)
 end
 
 local function finishGuide(key, steps, meta)
@@ -7309,6 +7550,7 @@ end
 
 function JustLevelData.Build(settings, sliceAt)
     settings = settings or {}
+    JustLevelData.progressSettings = settings
     local playerLevel = 1
     if UnitLevel then
         local ok, level = pcall(UnitLevel, "player")

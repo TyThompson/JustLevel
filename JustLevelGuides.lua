@@ -3176,6 +3176,128 @@ function JustLevelGuides.QuestItemDone(quest)
     return JustLevelGuides.HasItem(quest.doneItem, quest.doneCount)
 end
 
+-- Faction, race, class, and profession decide whether a chain quest is this
+-- character's. Skill windows only hide a practice row for now.
+function JustLevelGuides.QuestBelongs(quest, player)
+    if type(quest) ~= "table" then
+        return false
+    end
+    player = player or {}
+    if quest.faction and player.faction and quest.faction ~= player.faction then
+        return false
+    end
+    if quest.races and player.race and not raceListed(quest.races, player.race) then
+        return false
+    end
+    local class = player.class
+    if quest.class and class and quest.class ~= class then
+        return false
+    end
+    if quest.classes and class then
+        local ok = false
+        for i = 1, #quest.classes do
+            if quest.classes[i] == class then
+                ok = true
+                break
+            end
+        end
+        if not ok then
+            return false
+        end
+    end
+    if quest.profession and type(player.professions) == "table" and type(player.professions[quest.profession]) ~= "table" then
+        return false
+    end
+    return true
+end
+
+-- A practice band the guide has already moved past counts as finished.
+function JustLevelGuides.QuestPracticeDone(quest, player)
+    if type(quest) ~= "table" or type(player) ~= "table" then
+        return false
+    end
+    if quest.needLearned and type(player.lockpickingMax) == "number" and player.lockpickingMax > 0 then
+        return true
+    end
+    local skill = player.lockpicking
+    if type(skill) == "number" and quest.skillBelow and skill >= quest.skillBelow then
+        return true
+    end
+    if player.zoramStrand and (quest.starterPractice or quest.awayPractice) then
+        return true
+    end
+    return false
+end
+
+-- Whole-chain step count. Completed quests, practice already passed, and the
+-- pickup or objectives already behind the player stay in the total.
+-- done, logged, and ready are quest-id sets. Nil asks the caller to fill them.
+function JustLevelGuides.CountChainProgress(guideId, player, done, logged, ready)
+    guideId = JustLevelGuides.Canonical(guideId)
+    local guide = JustLevelGuides.ById(guideId)
+    if type(guide) ~= "table" or guide.id ~= guideId or type(guide.quests) ~= "table" then
+        return nil
+    end
+    player = player or (JustLevelGuides.Player and JustLevelGuides.Player()) or {}
+    if not JustLevelGuides.Matches(guide, player) then
+        return 0, 0
+    end
+    if guide.faction and player.faction and guide.faction ~= player.faction then
+        return 0, 0
+    end
+    done = done or {}
+    logged = logged or {}
+    ready = ready or {}
+    local guideDone = false
+    if JustLevelGuides.SpellFinished and JustLevelGuides.SpellFinished(guide) then
+        guideDone = true
+    elseif guide.item and (guide.key or guide.itemFinishes) and JustLevelGuides.HasItem and JustLevelGuides.HasItem(guide.item) then
+        guideDone = true
+    elseif guide.lockpick and type(player.lockpicking) == "number" and player.lockpicking >= 300 then
+        guideDone = true
+    end
+    local total, completed = 0, 0
+    for q = 1, #guide.quests do
+        local quest = guide.quests[q]
+        if JustLevelGuides.QuestBelongs(quest, player) then
+            local ids = chainIds(quest)
+            local closed = false
+            if type(quest.closedBy) == "table" and not flagged(done, ids) then
+                for c = 1, #quest.closedBy do
+                    if done[quest.closedBy[c]] then
+                        closed = true
+                        break
+                    end
+                end
+            end
+            if not closed then
+                local steps = {}
+                appendQuestSteps(steps, guide, quest, player, {}, {}, {})
+                local n = #steps
+                if n < 1 then
+                    n = 1
+                end
+                total = total + n
+                local questDone = guideDone or flagged(done, ids) or JustLevelGuides.QuestItemDone(quest)
+                    or JustLevelGuides.QuestPracticeDone(quest, player)
+                if questDone then
+                    completed = completed + n
+                elseif flagged(ready, ids) then
+                    if n > 1 then
+                        completed = completed + (n - 1)
+                    end
+                elseif flagged(logged, ids) and n > 1 then
+                    completed = completed + 1
+                end
+            end
+        end
+    end
+    if completed > total then
+        completed = total
+    end
+    return completed, total
+end
+
 -- A chain is finished when every quest the character has to turn in is turned in.
 -- A class card is also finished when the character already knows the spell it
 -- teaches. A key card finishes when the key item is already in bags or bank.

@@ -11,18 +11,14 @@ local releases = {
     {
         ["changes"] = {
             {
-                ["text"] = "Priest class guides list each racial spell quest once, including Shadowguard, and send you to the closest trainer. Shaman Call of Air and matching paladin trainer breadcrumbs also list once.",
+                ["text"] = "Class guides list each exclusive trainer quest once, and dungeon, class, Lockpicking, and other guides that are not Leveling or a profession show step progress for the whole guide, including finished steps and prerequisite chains. Hover the bar for the percent, and the right side shows Step Progress with the completed and total steps.",
                 ["type"] = "fixed",
-            },
-            {
-                ["text"] = "Dungeon, class, Lockpicking, and other guides that are not Leveling or a profession show step progress under the tabs. Hover the bar for the percent, and the right side shows Step Progress with the completed and total steps.",
-                ["type"] = "added",
             },
         },
         ["date"] = "2026-12-27",
-        ["headline"] = "Guides show step progress",
-        ["id"] = 2000052,
-        ["version"] = "2.0.52",
+        ["headline"] = "Guides count the whole step list",
+        ["id"] = 2000053,
+        ["version"] = "2.0.53",
     },
     {
         ["changes"] = {

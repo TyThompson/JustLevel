@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.53] - 2026-12-27
+
+headline: Step progress counts the whole guide
+
+### Fixed
+
+- The step bar on dungeon, class, Lockpicking, and other non-profession guides counts finished steps, prerequisite chains, and steps the Quest Pane is not showing. The total stays with the whole guide.
+
 ## [2.0.52] - 2026-12-27
 
 headline: Guides show step progress
