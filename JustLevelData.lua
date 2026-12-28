@@ -122,7 +122,10 @@ local function clearSpawnResults()
     workCache = {}
     claimMemo = {}
     pickupCache = {}
-    JustLevelData.dungeonProgressQuestIds = nil
+    -- Keep the last dungeon progress ids so a quest-log refresh can count
+    -- from that list. Clearing them made RefreshProgress rescan the catalog
+    -- and run workOwns until the client dropped the script.
+    JustLevelData.dungeonProgressQuestFresh = nil
 end
 
 function JustLevelData.Invalidate()
@@ -5115,6 +5118,9 @@ local function claimsDungeon(questId, dungeon, onStep)
     if known ~= nil then
         return known
     end
+    if JustLevelFilter.NoteTickWork then
+        JustLevelFilter.NoteTickWork("claims", 1)
+    end
     if JustLevelFilter.IsClothDonation(questName(questId)) then
         memo[questId] = false
         return false
@@ -6249,6 +6255,11 @@ local function buildDungeonGuide(dungeon, settings, origin, travel, playerLevel,
     local note, finished
     steps, note, finished = JustLevelData.dungeonGuide.note(dungeon, steps, cleared, inside)
     local meta = metaFor(dungeon.id, nil, note, playerLevel, finished)
+    -- Fill membership on this budgeted build. A later quest-log refresh
+    -- only reads the cached ids.
+    if JustLevelData.FillDungeonProgressIds then
+        JustLevelData.FillDungeonProgressIds(dungeon.id, onStep)
+    end
     JustLevelData.StampGuideProgress(steps, meta)
     return steps, meta
 end
@@ -6879,6 +6890,147 @@ function JustLevelData.DungeonProgressQuest(dungeon, questId, listed, logged)
     return claimsDungeon(questId, dungeon) and true or false
 end
 
+-- Catalog membership for one dungeon. `onStep` yields on the budgeted
+-- guide build. A quest-log refresh must not run this scan.
+function JustLevelData.FillDungeonProgressIds(guideId, onStep)
+    local dungeon = JustLevelGuides.DungeonById and JustLevelGuides.DungeonById(guideId)
+    if not dungeon or not (JustLevelData.Ready and JustLevelData.Ready()) then
+        return nil
+    end
+    local cache = JustLevelData.dungeonProgressQuestIds
+    if type(cache) ~= "table" then
+        cache = {}
+        JustLevelData.dungeonProgressQuestIds = cache
+    end
+    local cached = cache[dungeon.id]
+    local fresh = JustLevelData.dungeonProgressQuestFresh
+    if type(cached) == "table" and type(fresh) == "table" and fresh[dungeon.id] then
+        return cached
+    end
+    if JustLevelData.dungeonProgressFill and JustLevelData.dungeonProgressFill.id == dungeon.id then
+        JustLevelData.dungeonProgressFill = nil
+    end
+    cached = {}
+    local rows = questIndex(onStep)
+    local bandMax = tonumber(dungeon.maxLevel) or 60
+    local bandMin = tonumber(dungeon.minLevel) or 1
+    for i = 1, #(rows or {}) do
+        if type(onStep) == "function" then
+            onStep()
+        end
+        local questId = rows[i].id
+        local level = catalogLevel(rows[i])
+        local inBand = level <= 0 or (level <= bandMax and level >= math.max(1, bandMin - 10))
+        if (isCompleted(questId) or inBand) and claimsDungeon(questId, dungeon, onStep) then
+            cached[#cached + 1] = questId
+        end
+    end
+    cache[dungeon.id] = cached
+    fresh = JustLevelData.dungeonProgressQuestFresh
+    if type(fresh) ~= "table" then
+        fresh = {}
+        JustLevelData.dungeonProgressQuestFresh = fresh
+    end
+    fresh[dungeon.id] = true
+    if JustLevelData.dungeonProgressFillId == dungeon.id then
+        JustLevelData.dungeonProgressFillId = nil
+    end
+    return cached
+end
+
+function JustLevelData.RequestDungeonProgressFill(guideId)
+    if type(guideId) ~= "string" or guideId == "" then
+        return false
+    end
+    local fresh = JustLevelData.dungeonProgressQuestFresh
+    local cache = JustLevelData.dungeonProgressQuestIds
+    if type(fresh) == "table" and fresh[guideId] and type(cache) == "table" and type(cache[guideId]) == "table" then
+        return false
+    end
+    JustLevelData.dungeonProgressFillId = guideId
+    return true
+end
+
+function JustLevelData.DungeonProgressFillPending()
+    return type(JustLevelData.dungeonProgressFillId) == "string"
+        or type(JustLevelData.dungeonProgressFill) == "table"
+end
+
+-- One idle slice of the catalog scan. RefreshProgress asks for this when
+-- the cached ids are missing or stale, then reads whatever is already known.
+function JustLevelData.ContinueDungeonProgressFill(maxRows)
+    local job = JustLevelData.dungeonProgressFill
+    if type(job) ~= "table" then
+        local guideId = JustLevelData.dungeonProgressFillId
+        local dungeon = guideId and JustLevelGuides.DungeonById and JustLevelGuides.DungeonById(guideId)
+        if not dungeon or not (JustLevelData.Ready and JustLevelData.Ready()) then
+            JustLevelData.dungeonProgressFillId = nil
+            return true
+        end
+        local fresh = JustLevelData.dungeonProgressQuestFresh
+        local cache = JustLevelData.dungeonProgressQuestIds
+        if type(fresh) == "table" and fresh[dungeon.id] and type(cache) == "table" and type(cache[dungeon.id]) == "table" then
+            JustLevelData.dungeonProgressFillId = nil
+            return true
+        end
+        job = {
+            id = dungeon.id,
+            dungeon = dungeon,
+            bandMax = tonumber(dungeon.maxLevel) or 60,
+            bandMin = tonumber(dungeon.minLevel) or 1,
+            cached = {},
+        }
+        JustLevelData.dungeonProgressFill = job
+    end
+    if type(job.rows) ~= "table" then
+        job.rows = questIndex() or {}
+        job.index = 1
+        return false
+    end
+    maxRows = math.floor(tonumber(maxRows) or 4)
+    if maxRows < 1 then
+        maxRows = 1
+    end
+    local clock = debugprofilestop
+    local started = type(clock) == "function" and clock() or nil
+    local budget = tonumber(JustLevelFilter.FRAME_BUDGET_MS) or 4
+    local processed = 0
+    while job.index <= #job.rows and processed < maxRows do
+        local row = job.rows[job.index]
+        job.index = job.index + 1
+        processed = processed + 1
+        if type(row) == "table" then
+            local questId = row.id
+            local level = catalogLevel(row)
+            local inBand = level <= 0 or (level <= job.bandMax and level >= math.max(1, job.bandMin - 10))
+            if (isCompleted(questId) or inBand) and claimsDungeon(questId, job.dungeon) then
+                job.cached[#job.cached + 1] = questId
+            end
+        end
+        if type(started) == "number" and (clock() - started) >= budget then
+            break
+        end
+    end
+    if job.index <= #job.rows then
+        return false
+    end
+    local cache = JustLevelData.dungeonProgressQuestIds
+    if type(cache) ~= "table" then
+        cache = {}
+        JustLevelData.dungeonProgressQuestIds = cache
+    end
+    cache[job.id] = job.cached
+    local fresh = JustLevelData.dungeonProgressQuestFresh
+    if type(fresh) ~= "table" then
+        fresh = {}
+        JustLevelData.dungeonProgressQuestFresh = fresh
+    end
+    fresh[job.id] = true
+    JustLevelData.dungeonProgressFill = nil
+    JustLevelData.dungeonProgressFillId = nil
+    return true
+end
+
 -- Dungeon guides drop a quest once it is turned in. The total still counts
 -- the instance quests and the outdoor chain that leads in.
 function JustLevelData.CountDungeonProgress(guideId, steps, meta)
@@ -6936,33 +7088,30 @@ function JustLevelData.CountDungeonProgress(guideId, steps, meta)
     local settings = JustLevelData.progressSettings or {}
     local playerLevel = tonumber(meta and meta.playerLevel) or tonumber(settings.playerLevel) or 1
     if JustLevelData.Ready and JustLevelData.Ready() then
-        local discovered = discoverPickups(dungeon, settings, playerLevel, questieAvailable())
+        -- A cold pickup scan walks claimsDungeon with no yield. Use the list
+        -- the guide build already kept.
+        local set = questieAvailable()
+        local stamp = set and setStamp(set) or "index"
+        local discovered = pickupCache[table.concat({
+            dungeon.id,
+            tostring(playerLevel),
+            tostring(settings.levelsBelow),
+            tostring(settings.levelsAbove),
+            stamp,
+        }, "|")]
         for i = 1, #(discovered or {}) do
             remember(discovered[i])
         end
         local cache = JustLevelData.dungeonProgressQuestIds
-        if type(cache) ~= "table" then
-            cache = {}
-            JustLevelData.dungeonProgressQuestIds = cache
-        end
-        local cached = cache[dungeon.id]
-        if type(cached) ~= "table" then
-            cached = {}
-            local rows = questIndex()
-            local bandMax = tonumber(dungeon.maxLevel) or 60
-            local bandMin = tonumber(dungeon.minLevel) or 1
-            for i = 1, #(rows or {}) do
-                local questId = rows[i].id
-                local level = catalogLevel(rows[i])
-                local inBand = level <= 0 or (level <= bandMax and level >= math.max(1, bandMin - 10))
-                if (isCompleted(questId) or inBand) and claimsDungeon(questId, dungeon) then
-                    cached[#cached + 1] = questId
-                end
+        local cached = type(cache) == "table" and cache[dungeon.id] or nil
+        if type(cached) == "table" then
+            for i = 1, #cached do
+                remember(cached[i])
             end
-            cache[dungeon.id] = cached
         end
-        for i = 1, #cached do
-            remember(cached[i])
+        local fresh = JustLevelData.dungeonProgressQuestFresh
+        if type(cached) ~= "table" or not (type(fresh) == "table" and fresh[dungeon.id]) then
+            JustLevelData.RequestDungeonProgressFill(dungeon.id)
         end
     end
     local memo = claimMemo[dungeon.id]

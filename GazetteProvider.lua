@@ -14,11 +14,15 @@ local releases = {
                 ["text"] = "After dungeon Share finishes sending the open dungeon's quests, your chat frame prints that sharing finished. Each shared quest still prints Sharing and that quest's clickable link, and those lines stay on your chat frame.",
                 ["type"] = "added",
             },
+            {
+                ["text"] = "A quest-log refresh on a dungeon guide keeps the step bar current without stalling the client. The bar still counts finished steps and the chain that leads in.",
+                ["type"] = "fixed",
+            },
         },
         ["date"] = "2026-12-27",
-        ["headline"] = "Dungeon Share finish message",
-        ["id"] = 2000057,
-        ["version"] = "2.0.57",
+        ["headline"] = "Dungeon Share finish and quest progress",
+        ["id"] = 2000058,
+        ["version"] = "2.0.58",
     },
     {
         ["changes"] = {

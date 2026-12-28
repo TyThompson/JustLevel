@@ -4418,6 +4418,7 @@ JustLevelFilter.tickWork = JustLevelFilter.tickWork or {
     yards = 0,
     rawSpawns = 0,
     spawns = 0,
+    claims = 0,
     matrix = 0,
     nearest = 0,
     flight = 0,
@@ -4466,6 +4467,7 @@ JustLevelFilter.sliceLoad = JustLevelFilter.sliceLoad or {
     yards = 0,
     rawSpawns = 0,
     spawns = 0,
+    claims = 0,
     matrix = 0,
     nearest = 0,
     flight = 0,
@@ -4484,6 +4486,7 @@ function JustLevelFilter.ResetSliceLoad()
     load.yards = 0
     load.rawSpawns = 0
     load.spawns = 0
+    load.claims = 0
     load.matrix = 0
     load.nearest = 0
     load.flight = 0
@@ -4539,6 +4542,7 @@ function JustLevelFilter.BeginTickWork()
     work.yards = 0
     work.rawSpawns = 0
     work.spawns = 0
+    work.claims = 0
     work.matrix = 0
     work.nearest = 0
     work.flight = 0
@@ -4557,6 +4561,7 @@ function JustLevelFilter.EndTickWork()
     work.yards = 0
     work.rawSpawns = 0
     work.spawns = 0
+    work.claims = 0
     work.matrix = 0
     work.nearest = 0
     work.flight = 0
@@ -4608,6 +4613,7 @@ function JustLevelFilter.TickWorkLine(work)
     add("yards", work.yards)
     add("rawSpawns", work.rawSpawns)
     add("spawns", work.spawns)
+    add("claims", work.claims)
     add("matrix", work.matrix)
     add("nearest", work.nearest)
     add("flight", work.flight)

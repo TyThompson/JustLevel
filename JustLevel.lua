@@ -1594,6 +1594,42 @@ local function scheduleSpawnPrefetch()
     end)
 end
 
+-- Finish a cold dungeon progress scan off the quest-log refresh. Each
+-- resume stays near the frame budget, then the step bar recounts.
+-- The armed flag lives on JustLevel so this file stays under Lua 5.1's
+-- 200 locals.
+function JustLevel.ScheduleDungeonProgressFill()
+    if JustLevel.progressFillArmed or not (C_Timer and C_Timer.After) then
+        return
+    end
+    if not (JustLevelData and JustLevelData.DungeonProgressFillPending and JustLevelData.DungeonProgressFillPending()) then
+        return
+    end
+    JustLevel.progressFillArmed = true
+    C_Timer.After(0, function()
+        JustLevel.progressFillArmed = false
+        if JustLevelData.coldSpawnDeferActive
+            or (JustLevelData.RouteJobActive and JustLevelData.RouteJobActive())
+            or publishJob then
+            JustLevel.ScheduleDungeonProgressFill()
+            return
+        end
+        if JustLevelData.ContinueDungeonProgressFill then
+            JustLevelData.ContinueDungeonProgressFill()
+        end
+        if JustLevelData.DungeonProgressFillPending and JustLevelData.DungeonProgressFillPending() then
+            JustLevel.ScheduleDungeonProgressFill()
+            return
+        end
+        if JustLevel.steps and JustLevel.meta and JustLevelUI and JustLevelUI.SyncGuideStepProgress then
+            JustLevelUI.SyncGuideStepProgress(JustLevel.steps, JustLevel.meta)
+            if JustLevelUI.RefreshProgress then
+                JustLevelUI.RefreshProgress()
+            end
+        end
+    end)
+end
+
 local function continueRebuild()
     if not (C_Timer and C_Timer.After) or routeContinue then
         return
@@ -2797,6 +2833,9 @@ function JustLevel.SyncQuestProgress(opts)
     local painted = false
     if (changed or completed) and JustLevelUI and JustLevelUI.RefreshProgress then
         painted = JustLevelUI.RefreshProgress(changed, completed) and true or false
+    end
+    if JustLevel.ScheduleDungeonProgressFill then
+        JustLevel.ScheduleDungeonProgressFill()
     end
     if gatherMoved then
         if JustLevelUI and JustLevelUI.Show then

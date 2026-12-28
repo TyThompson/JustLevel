@@ -6498,6 +6498,74 @@ do
 end
 
 do
+    local previousLib = ns.LibQuestieDB
+    local objectiveReads = 0
+    local ids = {}
+    for i = 1, 240 do
+        ids[i] = 800000 + i
+    end
+    ns.LibQuestieDB = {
+        Quest = {
+            GetAllIds = function()
+                return ids
+            end,
+            questLevel = function()
+                return 20
+            end,
+            zoneOrSort = function()
+                return 12
+            end,
+            name = function(id)
+                return "Catalog " .. tostring(id)
+            end,
+            objectives = function()
+                objectiveReads = objectiveReads + 1
+                return {}
+            end,
+        },
+        Npc = {
+            spawns = function()
+                return nil
+            end,
+        },
+        Object = {
+            spawns = function()
+                return nil
+            end,
+        },
+        Item = {},
+    }
+    JustLevelData.Invalidate()
+    JustLevelData.dungeonProgressQuestIds = nil
+    JustLevelData.dungeonProgressQuestFresh = nil
+    JustLevelData.dungeonProgressFill = nil
+    JustLevelData.dungeonProgressFillId = nil
+    local coldMeta = { guide = "deadmines", playerLevel = 20 }
+    JustLevelData.StampGuideProgress({ { key = "mine-visible", questId = 999001, kind = "pickup" } }, coldMeta)
+    check("a cold dungeon progress stamp does not scan the quest catalog",
+        objectiveReads == 0 and JustLevelData.DungeonProgressFillPending())
+    local guard = 0
+    while JustLevelData.DungeonProgressFillPending() and guard < 400 do
+        JustLevelData.ContinueDungeonProgressFill(8)
+        guard = guard + 1
+    end
+    check("the sliced dungeon progress fill finishes",
+        not JustLevelData.DungeonProgressFillPending()
+        and type(JustLevelData.dungeonProgressQuestIds) == "table"
+        and type(JustLevelData.dungeonProgressQuestIds.deadmines) == "table")
+    local readsAfterFill = objectiveReads
+    JustLevelData.Invalidate()
+    objectiveReads = 0
+    local warmMeta = { guide = "deadmines", playerLevel = 20 }
+    JustLevelData.StampGuideProgress({ { key = "mine-visible", questId = 999001, kind = "pickup" } }, warmMeta)
+    check("a quest-log progress stamp reuses cached dungeon quests",
+        objectiveReads == 0 and warmMeta.stepTotal == coldMeta.stepTotal)
+    check("the sliced fill is what reads the catalog objectives", readsAfterFill > 0)
+    ns.LibQuestieDB = previousLib
+    JustLevelData.Invalidate()
+end
+
+do
     local previousReward = GetQuestLogRewardXP
     GetQuestLogRewardXP = function(id)
         if id == 84135 then
