@@ -145,6 +145,69 @@ check("desperate prayer prefers Josetta when you are in Elwynn",
 check("any desperate prayer id finishes the card",
     #JustLevelGuides.ClassChain(prayer[1].id, priest, { [5639] = true }, {}, {}) == 0)
 
+local trollPriest = { class = "PRIEST", race = "Troll", faction = "Horde" }
+local shadow = classGuides(trollPriest, "shadowguard")
+check("shadowguard is one troll priest chain", #shadow == 1 and shadow[1].id == "class-5642-128")
+check("shadowguard is one card for every starter",
+    JustLevelGuides.ById("class-5642-128").id == "class-5642-128"
+    and JustLevelGuides.ById("class-5643-128").id ~= "class-5643-128"
+    and JustLevelGuides.ById("class-5680-128").id ~= "class-5680-128"
+    and JustLevelGuides.ById("class-5642-128").quests[1].id == 5642
+    and #JustLevelGuides.ById("class-5642-128").quests[1].ids == 3)
+local atUrkyo = { class = "PRIEST", race = "Troll", faction = "Horde", map = 1454, x = 0.356, y = 0.878 }
+local urkyoShadow = JustLevelGuides.ClassChain(shadow[1].id, atUrkyo, {}, {}, {})
+check("shadowguard talks to Ur'kyo when you are standing there",
+    urkyoShadow[1] and urkyoShadow[1].npcId == 6018
+    and urkyoShadow[1].detail == "Speak to Ur'kyo in Orgrimmar.")
+local atWelsh = { class = "PRIEST", race = "Troll", faction = "Horde", map = 1456, x = 0.253, y = 0.153 }
+local welshShadow = JustLevelGuides.ClassChain(shadow[1].id, atWelsh, {}, {}, {})
+check("shadowguard routes to Miles Welsh when you are in Thunder Bluff",
+    welshShadow[1] and welshShadow[1].npcId == 3044 and welshShadow[1].kind == "pickup")
+check("any shadowguard id finishes the card",
+    #JustLevelGuides.ClassChain(shadow[1].id, trollPriest, { [5680] = true }, {}, {}) == 0)
+check("hex of weakness is one troll priest chain", #classGuides(trollPriest, "hex of weakness") == 1)
+local undeadPriest = { class = "PRIEST", race = "Scourge", faction = "Horde" }
+check("touch of weakness is one undead priest chain", #classGuides(undeadPriest, "touch of weakness") == 1)
+check("devouring plague is one undead priest chain", #classGuides(undeadPriest, "devouring plague") == 1)
+local nightPriest = { class = "PRIEST", race = "NightElf", faction = "Alliance" }
+check("returning home is one night elf priest chain", #classGuides(nightPriest, "returning home") == 1)
+check("elune's grace is one night elf priest chain", #classGuides(nightPriest, "elune's grace") == 1)
+check("stars of elune stays its own night elf priest chain", #classGuides(nightPriest, "stars of elune") == 1)
+local humanPriest = { class = "PRIEST", race = "Human", faction = "Alliance" }
+check("arcane feedback is one human priest chain", #classGuides(humanPriest, "arcane feedback") == 1)
+check("arcane feedback shows feedback",
+    JustLevelGuides.ById("class-5676-1").reward and JustLevelGuides.ById("class-5676-1").reward.id == 19345)
+local dwarfPriest = { class = "PRIEST", race = "Dwarf", faction = "Alliance" }
+check("a lack of fear is one dwarf priest chain", #classGuides(dwarfPriest, "a lack of fear") == 1)
+local orcShaman = { class = "SHAMAN", race = "Orc", faction = "Horde" }
+check("call of air is one shaman chain", #classGuides(orcShaman, "call of air") == 1
+    and JustLevelGuides.ById("class-1531-all").id == "class-1531-all"
+    and #JustLevelGuides.ById("class-1531-all").quests[1].ids == 2)
+local paladinA = { class = "PALADIN", race = "Human", faction = "Alliance" }
+local valorPickup = classGuides(paladinA, "the tome of valor")
+local valorCards = 0
+for i = 1, #valorPickup do
+    if valorPickup[i].name == "The Tome of Valor" then
+        valorCards = valorCards + 1
+    end
+end
+check("the tome of valor pickup is one paladin chain", valorCards == 1
+    and JustLevelGuides.ById("class-1793-all").id == "class-1793-all"
+    and #JustLevelGuides.ById("class-1793-all").quests[1].ids == 2)
+local divinity = classGuides(paladinA, "tome of divinity")
+local divinityBreadcrumbs = 0
+for i = 1, #divinity do
+    if divinity[i].name == "Tome of Divinity" then
+        divinityBreadcrumbs = divinityBreadcrumbs + 1
+    end
+end
+check("tome of divinity breadcrumbs are one human paladin chain", divinityBreadcrumbs == 1
+    and #JustLevelGuides.ById("class-2998-1").quests[1].ids == 2)
+check("lord grayson is one paladin chain", #classGuides(paladinA, "lord grayson") == 1)
+check("tome of nobility keeps the reward step after the breadcrumbs",
+    #classGuides(paladinA, "the tome of nobility") == 2
+    and #JustLevelGuides.ById("class-4485-all").quests[1].ids == 2)
+
 local affray = classGuides(orc, "the affray")
 check("the affray is a warrior chain", #affray >= 1 and affray[1].class == "WARRIOR")
 local orcAffray = JustLevelGuides.ClassChain(affray[1].id, orc, {}, {}, {})
