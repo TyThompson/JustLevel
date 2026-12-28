@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.57] - 2026-12-27
+
+headline: Dungeon Share says when sharing finished
+
+### Added
+
+- After dungeon Share finishes sending the open dungeon's quests, your chat frame prints that sharing finished. Each shared quest still prints Sharing and its clickable link.
+
 ## [2.0.56] - 2026-12-27
 
 headline: Turn-in XP label sits beside the bar

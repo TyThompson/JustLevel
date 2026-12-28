@@ -864,8 +864,9 @@ do
         and #shared == 1
         and shared[1] == 153
         and #sent == 0
-        and #printed == 1
-        and printed[1] == "Sharing |cff40c040|Hquest:153:15|h[Red Silk Bandanas]|h|r")
+        and #printed == 2
+        and printed[1] == "Sharing |cff40c040|Hquest:153:15|h[Red Silk Bandanas]|h|r"
+        and printed[2] == "JustLevel: finished sharing quests.")
     check("dungeon share leaves the rest of the quest log out",
         JustLevel.DungeonShareLogIds("deadmines")[1] == 153
         and JustLevel.DungeonShareLogIds("deadmines")[2] == nil)
@@ -879,17 +880,20 @@ do
         local main = mainFile:read("*a")
         mainFile:close()
         local printAt = main:find("function JustLevel.PrintDungeonShare(questId)", 1, true)
+        local finishAt = main:find("function JustLevel.PrintDungeonShareFinished()", 1, true)
         local shareAt = main:find("function JustLevel.ShareDungeonQuests(guideId)", 1, true)
         local nextAt = main:find("\nlocal frame = CreateFrame(\"Frame\")", shareAt or 1, true)
-        if not printAt or not shareAt or not nextAt or printAt > shareAt then
+        if not printAt or not finishAt or not shareAt or not nextAt or printAt > finishAt or finishAt > shareAt then
             return false
         end
         local printBody = main:sub(printAt, shareAt - 1)
+        local finishBody = main:sub(finishAt, shareAt - 1)
         local body = main:sub(shareAt, nextAt - 1)
         return body:find("QuestUtil.ShareQuest", 1, true) ~= nil
             and body:find("C_Timer.After(2", 1, true) ~= nil
             and body:find("DungeonSharePartyAlreadyHas", 1, true) ~= nil
             and body:find("PrintDungeonShare", 1, true) ~= nil
+            and body:find("PrintDungeonShareFinished", 1, true) ~= nil
             and body:find("SendChatMessage", 1, true) == nil
             and body:find("C_ChatInfo", 1, true) == nil
             and printBody:find('"Sharing " .. link', 1, true) ~= nil
@@ -899,6 +903,13 @@ do
             and printBody:find('"PARTY"', 1, true) == nil
             and printBody:find('"RAID"', 1, true) == nil
             and printBody:find('"INSTANCE_CHAT"', 1, true) == nil
+            and finishBody:find('"JustLevel: finished sharing quests."', 1, true) ~= nil
+            and finishBody:find("DEFAULT_CHAT_FRAME:AddMessage", 1, true) ~= nil
+            and finishBody:find("SendChatMessage", 1, true) == nil
+            and finishBody:find("C_ChatInfo", 1, true) == nil
+            and finishBody:find('"PARTY"', 1, true) == nil
+            and finishBody:find('"RAID"', 1, true) == nil
+            and finishBody:find('"INSTANCE_CHAT"', 1, true) == nil
     end)())
     check("the quest-log party count excludes the local player", (function()
         local mainFile = io.open("JustLevel.lua", "r")
@@ -993,8 +1004,9 @@ do
         #shared == 2
         and shared[2] == 65
         and #sent == 0
-        and #printed == 2
-        and printed[2] == "Sharing |cff40c040|Hquest:65:18|h[The Defias Brotherhood]|h|r")
+        and #printed == 3
+        and printed[2] == "Sharing |cff40c040|Hquest:65:18|h[The Defias Brotherhood]|h|r"
+        and printed[3] == "JustLevel: finished sharing quests.")
 
     JustLevel._dungeonShare = nil
     sent = {}
@@ -1013,8 +1025,9 @@ do
             and #shared == 1
             and shared[1] == 65
             and #sent == 0
-            and #printed == 1
+            and #printed == 2
             and printed[1] == "Sharing |cff40c040|Hquest:65:18|h[The Defias Brotherhood]|h|r"
+            and printed[2] == "JustLevel: finished sharing quests."
     end)())
 
     JustLevel._dungeonShare = nil
@@ -1034,8 +1047,9 @@ do
             and #shared == 1
             and shared[1] == 65
             and #sent == 0
-            and #printed == 1
+            and #printed == 2
             and printed[1] == "Sharing |cff40c040|Hquest:65:18|h[The Defias Brotherhood]|h|r"
+            and printed[2] == "JustLevel: finished sharing quests."
     end)())
 
     JustLevel._dungeonShare = nil
@@ -1083,8 +1097,9 @@ do
         and shared[1] == 65
         and #timers == 0
         and #sent == 0
-        and #printed == 1
-        and printed[1] == "Sharing |cff40c040|Hquest:65:18|h[The Defias Brotherhood]|h|r")
+        and #printed == 2
+        and printed[1] == "Sharing |cff40c040|Hquest:65:18|h[The Defias Brotherhood]|h|r"
+        and printed[2] == "JustLevel: finished sharing quests.")
 
     QuestUtils_GetNumPartyMembersOnQuest = function()
         return 1
@@ -1116,8 +1131,9 @@ do
         and #shared == 1
         and shared[1] == 153
         and #sent == 0
-        and #printed == 1
-        and printed[1] == "Sharing |cff40c040|Hquest:153:15|h[Red Silk Bandanas]|h|r")
+        and #printed == 2
+        and printed[1] == "Sharing |cff40c040|Hquest:153:15|h[Red Silk Bandanas]|h|r"
+        and printed[2] == "JustLevel: finished sharing quests.")
 
     QuestUtils_GetNumPartyMembersOnQuest = nil
     C_QuestLog.IsUnitOnQuest = function(unit, questId)
@@ -1135,8 +1151,9 @@ do
         and #shared == 1
         and shared[1] == 65
         and #sent == 0
-        and #printed == 1
-        and printed[1] == "Sharing |cff40c040|Hquest:65:18|h[The Defias Brotherhood]|h|r")
+        and #printed == 2
+        and printed[1] == "Sharing |cff40c040|Hquest:65:18|h[The Defias Brotherhood]|h|r"
+        and printed[2] == "JustLevel: finished sharing quests.")
 
     GetNumSubgroupMembers = function()
         return 2
@@ -1177,13 +1194,17 @@ do
         return #shared == 1
             and shared[1] == 153
             and #sent == 0
-            and #printed == 1
+            and #printed == 2
             and printed[1] == "Sharing |cff40c040|Hquest:153:15|h[Red Silk Bandanas]|h|r"
+            and printed[2] == "JustLevel: finished sharing quests."
     end)())
 
     local previousShareQuest = QuestUtil.ShareQuest
     QuestUtil.ShareQuest = function()
         error("share failed")
+    end
+    QuestUtils_GetNumPartyMembersOnQuest = function()
+        return 0
     end
     JustLevel._dungeonShare = nil
     sent = {}
@@ -1194,8 +1215,34 @@ do
         JustLevel.ShareDungeonQuests("deadmines") == true
         and #shared == 0
         and #sent == 0
-        and #printed == 0)
+        and #printed == 0
+        and #timers == 1)
+    timers[1].fn()
+    check("a dungeon Share pass prints that sharing finished after the last quest",
+        #shared == 0
+        and #sent == 0
+        and #printed == 1
+        and printed[1] == "JustLevel: finished sharing quests.")
     QuestUtil.ShareQuest = previousShareQuest
+
+    JustLevel._dungeonShare = nil
+    sent = {}
+    shared = {}
+    printed = {}
+    timers = {}
+    JustLevel.ShareDungeonQuests("deadmines")
+    IsInGroup = function()
+        return false
+    end
+    timers[1].fn()
+    check("leaving the party mid-share does not print that sharing finished",
+        #shared == 1
+        and #sent == 0
+        and #printed == 1
+        and printed[1] == "Sharing |cff40c040|Hquest:153:15|h[Red Silk Bandanas]|h|r")
+    IsInGroup = function()
+        return true
+    end
 
     GetNumSubgroupMembers = previousSubgroup
     GetNumPartyMembers = previousParty
