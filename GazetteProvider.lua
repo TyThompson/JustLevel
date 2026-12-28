@@ -14,11 +14,15 @@ local releases = {
                 ["text"] = "Class guides list each exclusive trainer quest once, and dungeon, class, Lockpicking, and other guides that are not Leveling or a profession show step progress for the whole guide, including finished steps and prerequisite chains. Hover the bar for the percent, and the right side shows Step Progress with the completed and total steps.",
                 ["type"] = "fixed",
             },
+            {
+                ["text"] = "Class, dungeon, and Extra guides shade the experience bar with the turn-in XP of quests you already have from that guide. If those turn-ins would level you, the overflow shows on the next level and the bar marks how many levels they cover.",
+                ["type"] = "added",
+            },
         },
         ["date"] = "2026-12-27",
-        ["headline"] = "Guides count the whole step list",
-        ["id"] = 2000053,
-        ["version"] = "2.0.53",
+        ["headline"] = "Guide progress and turn-in XP",
+        ["id"] = 2000054,
+        ["version"] = "2.0.54",
     },
     {
         ["changes"] = {

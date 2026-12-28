@@ -1665,6 +1665,292 @@ function JustLevelUI.StepProgressText(done, total)
     return "Step Progress: " .. tostring(done) .. "/" .. tostring(total)
 end
 
+-- Forever XP needed to leave this level. Current level still uses UnitXPMax.
+card.xpToNext = {
+    [1] = 400, [2] = 900, [3] = 1400, [4] = 2100, [5] = 2800,
+    [6] = 3600, [7] = 4500, [8] = 5400, [9] = 6500, [10] = 7600,
+    [11] = 8800, [12] = 10100, [13] = 11400, [14] = 12900, [15] = 14400,
+    [16] = 16000, [17] = 17700, [18] = 19400, [19] = 21300, [20] = 23200,
+    [21] = 25200, [22] = 27300, [23] = 29400, [24] = 31700, [25] = 34000,
+    [26] = 36400, [27] = 38900, [28] = 41400, [29] = 44300, [30] = 47400,
+    [31] = 50800, [32] = 54500, [33] = 58600, [34] = 62800, [35] = 67100,
+    [36] = 71600, [37] = 76100, [38] = 80800, [39] = 85700, [40] = 90700,
+    [41] = 95800, [42] = 101000, [43] = 106300, [44] = 111800, [45] = 117500,
+    [46] = 123200, [47] = 129100, [48] = 135100, [49] = 141200, [50] = 147500,
+    [51] = 153900, [52] = 160400, [53] = 167100, [54] = 173900, [55] = 180800,
+    [56] = 187900, [57] = 195000, [58] = 202300, [59] = 209800,
+}
+card.turnInShade = { 0.95, 0.78, 0.28, 0.42 }
+card.turnInOverflow = { 0.98, 0.90, 0.55, 0.55 }
+
+function JustLevelUI.XpToNext(level)
+    level = math.floor(tonumber(level) or 0)
+    return card.xpToNext[level]
+end
+
+-- Projected turn-in XP on the current bar, plus overflow onto later levels.
+-- levelsGained is how many level-ups those turn-ins would cover.
+function JustLevelUI.TurnInShadeLayout(currXP, maxXP, projected, level)
+    currXP = tonumber(currXP) or 0
+    maxXP = tonumber(maxXP) or 0
+    projected = tonumber(projected) or 0
+    level = math.floor(tonumber(level) or 0)
+    if currXP < 0 then
+        currXP = 0
+    end
+    if projected < 0 then
+        projected = 0
+    end
+    if maxXP <= 0 or projected <= 0 or level < 1 then
+        return nil
+    end
+    if currXP > maxXP then
+        currXP = maxXP
+    end
+    local room = maxXP - currXP
+    local layout = {
+        fillFrom = currXP / maxXP,
+        fillTo = currXP / maxXP,
+        overflow = false,
+        overflowFrom = 0,
+        overflowTo = 0,
+        overflowLevel = level + 1,
+        levelsGained = 0,
+        projected = projected,
+        leftover = 0,
+    }
+    if projected <= room then
+        layout.fillTo = (currXP + projected) / maxXP
+        return layout
+    end
+    layout.fillTo = 1
+    layout.overflow = true
+    local remain = projected - room
+    local at = level
+    while remain > 0 and at < 60 do
+        at = at + 1
+        local need = JustLevelUI.XpToNext(at)
+        if at == level + 1 and type(need) ~= "number" then
+            need = maxXP
+        end
+        if type(need) ~= "number" or need <= 0 then
+            layout.overflowTo = 1
+            layout.leftover = remain
+            layout.levelsGained = at - level
+            layout.overflowLevel = at
+            return layout
+        end
+        if remain < need then
+            layout.overflowTo = remain / need
+            layout.leftover = remain
+            layout.levelsGained = at - level
+            layout.overflowLevel = at
+            return layout
+        end
+        remain = remain - need
+        layout.levelsGained = at - level
+        layout.overflowLevel = at
+        layout.overflowTo = 1
+        layout.leftover = 0
+    end
+    if remain > 0 then
+        layout.overflowTo = 1
+        layout.leftover = remain
+    end
+    return layout
+end
+
+function JustLevelUI.TurnInShadeLabel(layout)
+    if type(layout) ~= "table" or not layout.overflow then
+        return nil
+    end
+    local gained = math.floor(tonumber(layout.levelsGained) or 0)
+    if gained < 1 then
+        return nil
+    end
+    if gained == 1 then
+        return "+1 level"
+    end
+    return "+" .. tostring(gained) .. " levels"
+end
+
+function card.hideTurnInShade()
+    local shade = card.xpShade
+    if not shade then
+        return
+    end
+    if shade.fill then
+        shade.fill:Hide()
+    end
+    if shade.overflow then
+        shade.overflow:Hide()
+    end
+    if shade.label then
+        shade.label:Hide()
+    end
+end
+
+function card.ensureTurnInShade(bar)
+    if not bar or not bar.StatusBar or not CreateFrame then
+        return nil
+    end
+    local shade = card.xpShade
+    if shade and shade.bar == bar and shade.fill then
+        return shade
+    end
+    shade = shade or {}
+    card.xpShade = shade
+    shade.bar = bar
+    local parent = bar.StatusBar
+    if not shade.fill then
+        shade.fill = parent:CreateTexture(nil, "ARTWORK", nil, 2)
+        shade.fill:SetTexture("Interface\\TargetingFrame\\UI-StatusBar")
+    else
+        shade.fill:SetParent(parent)
+    end
+    if not shade.overflow then
+        shade.overflow = parent:CreateTexture(nil, "ARTWORK", nil, 3)
+        shade.overflow:SetTexture("Interface\\TargetingFrame\\UI-StatusBar")
+    else
+        shade.overflow:SetParent(parent)
+    end
+    if not shade.label then
+        shade.label = parent:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        shade.label:SetPoint("BOTTOM", parent, "TOP", 0, 1)
+    else
+        shade.label:SetParent(parent)
+        shade.label:ClearAllPoints()
+        shade.label:SetPoint("BOTTOM", parent, "TOP", 0, 1)
+    end
+    local fill = card.turnInShade
+    local over = card.turnInOverflow
+    shade.fill:SetVertexColor(fill[1], fill[2], fill[3], fill[4])
+    shade.overflow:SetVertexColor(over[1], over[2], over[3], over[4])
+    if shade.label.SetTextColor then
+        shade.label:SetTextColor(over[1], over[2], over[3])
+    end
+    if not shade.sized and parent.HookScript then
+        parent:HookScript("OnSizeChanged", function()
+            if JustLevelUI.RefreshTurnInShade then
+                JustLevelUI.RefreshTurnInShade()
+            end
+        end)
+        shade.sized = true
+    end
+    return shade
+end
+
+function JustLevelUI.BlizzardExpBar()
+    local manager = StatusTrackingBarManager
+    if type(manager) ~= "table" or type(manager.barContainers) ~= "table" then
+        return nil
+    end
+    for i = 1, #manager.barContainers do
+        local container = manager.barContainers[i]
+        local shownBar = container and container.GetShownBar and container:GetShownBar()
+        if shownBar and shownBar.isExpBar and shownBar.StatusBar then
+            if not shownBar.IsShown or shownBar:IsShown() then
+                return shownBar
+            end
+        end
+    end
+    return nil
+end
+
+function JustLevelUI.RefreshTurnInShade()
+    card.InstallTurnInShade()
+    local guideId = JustLevelUI.CurrentGuideId and JustLevelUI.CurrentGuideId()
+    if not (JustLevelGuides and JustLevelGuides.ShowsTurnInShade and JustLevelGuides.ShowsTurnInShade(guideId)) then
+        card.hideTurnInShade()
+        return false
+    end
+    local bar = JustLevelUI.BlizzardExpBar()
+    if not bar then
+        card.hideTurnInShade()
+        return false
+    end
+    local currXP = UnitXP and UnitXP("player") or 0
+    local maxXP = UnitXPMax and UnitXPMax("player") or 0
+    local level = UnitLevel and UnitLevel("player") or 0
+    local maxLevel = GetMaxPlayerLevel and GetMaxPlayerLevel() or 60
+    if type(level) ~= "number" or level >= maxLevel or type(maxXP) ~= "number" or maxXP <= 0 then
+        card.hideTurnInShade()
+        return false
+    end
+    local steps = JustLevel and JustLevel.steps
+    local skip = JustLevel and JustLevel.skip
+    local projected = 0
+    if JustLevelData and JustLevelData.GuideTurnInXP then
+        projected = JustLevelData.GuideTurnInXP(guideId, steps, skip) or 0
+    end
+    local layout = JustLevelUI.TurnInShadeLayout(currXP, maxXP, projected, level)
+    if not layout then
+        card.hideTurnInShade()
+        return false
+    end
+    local shade = card.ensureTurnInShade(bar)
+    if not shade then
+        return false
+    end
+    local parent = bar.StatusBar
+    local width = parent.GetWidth and parent:GetWidth() or 0
+    local height = parent.GetHeight and parent:GetHeight() or 0
+    if width < 1 then
+        width = 1
+    end
+    if height < 1 then
+        height = 1
+    end
+    local fillWidth = (layout.fillTo - layout.fillFrom) * width
+    if fillWidth < 1 and layout.fillTo > layout.fillFrom then
+        fillWidth = 1
+    end
+    shade.fill:ClearAllPoints()
+    shade.fill:SetPoint("TOPLEFT", parent, "TOPLEFT", layout.fillFrom * width, 0)
+    shade.fill:SetSize(fillWidth, height)
+    shade.fill:Show()
+    if layout.overflow and layout.overflowTo > 0 then
+        local overWidth = layout.overflowTo * width
+        if overWidth < 1 then
+            overWidth = 1
+        end
+        shade.overflow:ClearAllPoints()
+        shade.overflow:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, 0)
+        shade.overflow:SetSize(overWidth, height)
+        shade.overflow:Show()
+    else
+        shade.overflow:Hide()
+    end
+    local label = JustLevelUI.TurnInShadeLabel(layout)
+    if label then
+        shade.label:SetText(label)
+        shade.label:Show()
+    else
+        shade.label:Hide()
+    end
+    return true
+end
+
+function card.InstallTurnInShade()
+    if card.xpShadeWatch or not CreateFrame then
+        return
+    end
+    local watch = CreateFrame("Frame")
+    card.xpShadeWatch = watch
+    watch:RegisterEvent("PLAYER_XP_UPDATE")
+    watch:RegisterEvent("PLAYER_LEVEL_UP")
+    watch:RegisterEvent("PLAYER_ENTERING_WORLD")
+    watch:RegisterEvent("QUEST_ACCEPTED")
+    watch:RegisterEvent("QUEST_TURNED_IN")
+    watch:RegisterEvent("QUEST_REMOVED")
+    watch:RegisterEvent("QUEST_LOG_UPDATE")
+    watch:SetScript("OnEvent", function()
+        if JustLevelUI.RefreshTurnInShade then
+            JustLevelUI.RefreshTurnInShade()
+        end
+    end)
+end
+
 function JustLevelUI.SyncGuideStepProgress(steps, meta)
     if type(meta) ~= "table" or not JustLevelUI.GuideShowsStepBar(meta) then
         return meta
@@ -10248,7 +10534,13 @@ function JustLevelUI.Init(saved, callbacks)
     onGuide = callbacks.onGuide
     onSkip = callbacks.onSkip
     onChanged = callbacks.onChanged
+    if card.InstallTurnInShade then
+        card.InstallTurnInShade()
+    end
     if pane then
+        if JustLevelUI.RefreshTurnInShade then
+            JustLevelUI.RefreshTurnInShade()
+        end
         return
     end
 
@@ -10568,6 +10860,9 @@ end
 function JustLevelUI.Show(steps, meta, paintFrom, stop)
     if not pane or not db or not db.enabled then
         applyPaneVisibility()
+        if JustLevelUI.RefreshTurnInShade then
+            JustLevelUI.RefreshTurnInShade()
+        end
         return
     end
     if type(steps) ~= "table" then
@@ -10819,6 +11114,9 @@ function JustLevelUI.Show(steps, meta, paintFrom, stop)
     end
     if JustLevelGamepad and JustLevelGamepad.Refresh then
         JustLevelGamepad.Refresh(pane)
+    end
+    if JustLevelUI.RefreshTurnInShade then
+        JustLevelUI.RefreshTurnInShade()
     end
     endPass()
 end

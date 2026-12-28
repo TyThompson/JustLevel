@@ -6496,3 +6496,43 @@ do
     JustLevelGuides.ForgetQuestCache()
     JustLevelData.Invalidate()
 end
+
+do
+    local previousReward = GetQuestLogRewardXP
+    GetQuestLogRewardXP = function(id)
+        if id == 84135 then
+            return 180
+        end
+        if id == 3100 then
+            return 40
+        end
+        if id == 153 then
+            return 975
+        end
+        return 0
+    end
+    check("known turn-in XP comes from the client reward", JustLevelData.KnownQuestTurnInXP(84135) == 180)
+    check("a zero client reward stays unknown", JustLevelData.KnownQuestTurnInXP(84137) == nil)
+    local logged = { [84135] = true, [84137] = true, [3100] = true, [153] = true, [99901] = true }
+    local function onQuest(id)
+        return logged[id] and true or false
+    end
+    local extraTotal, extraKnown, extraMissing = JustLevelData.GuideTurnInXP("redbag", {
+        { questId = 99901, kind = "turnin" },
+    }, nil, onQuest)
+    check("an Extra guide sums known logged turn-in XP and drops unknown quests",
+        extraTotal == 180 and extraKnown == 1 and extraMissing == 2)
+    local classTotal = JustLevelData.GuideTurnInXP("class-3100-1", nil, nil, onQuest)
+    check("a class guide counts the logged chain quest", classTotal == 40)
+    local dungeonTotal = JustLevelData.GuideTurnInXP("deadmines", {
+        { questId = 153, kind = "turnin" },
+        { questId = 65, kind = "pickup" },
+    }, nil, onQuest)
+    check("a dungeon guide counts logged quests on its steps", dungeonTotal == 975)
+    check("the leveling guide adds no turn-in XP", JustLevelData.GuideTurnInXP("dynamic", {
+        { questId = 153, kind = "turnin" },
+    }, nil, onQuest) == 0)
+    local skipped = JustLevelData.GuideTurnInXP("redbag", nil, { [84135] = true }, onQuest)
+    check("a skipped Extra quest stays out of the shade", skipped == 0)
+    GetQuestLogRewardXP = previousReward
+end
