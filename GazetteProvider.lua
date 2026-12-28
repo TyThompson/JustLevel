@@ -11,6 +11,18 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "After dungeon Share finishes sending the open dungeon's quests, your chat frame prints that sharing finished. Each shared quest still prints Sharing and that quest's clickable link, and those lines stay on your chat frame.",
+                ["type"] = "added",
+            },
+        },
+        ["date"] = "2026-12-27",
+        ["headline"] = "Dungeon Share finish message",
+        ["id"] = 2000057,
+        ["version"] = "2.0.57",
+    },
+    {
+        ["changes"] = {
+            {
                 ["text"] = "Class guides list each exclusive trainer quest once, and dungeon, class, Lockpicking, and other guides that are not Leveling or a profession show step progress for the whole guide, including finished steps and prerequisite chains. Hover the bar for the percent, and the right side shows Step Progress with the completed and total steps.",
                 ["type"] = "fixed",
             },

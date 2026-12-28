@@ -5460,13 +5460,24 @@ function JustLevel.PrintDungeonShare(questId)
     return true
 end
 
+-- Local chat line after a dungeon Share pass has gone through its queue.
+-- Party, raid, and instance chat stay unused.
+function JustLevel.PrintDungeonShareFinished()
+    if not (DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.AddMessage) then
+        return false
+    end
+    DEFAULT_CHAT_FRAME:AddMessage("JustLevel: finished sharing quests.")
+    return true
+end
+
 -- Game quest share for each dungeon quest the player holds. Solo play
 -- and a raid share nothing. Quest filters do not drop a held quest.
 -- Forever Share is QuestUtil.ShareQuest, which looks up the quest-log
 -- index and calls QuestLogPushQuest. That push is party-wide. Quests
 -- go out one at a time, with a 2 second wait before the next quest.
 -- After a quest is shared, a local chat line names that quest. The
--- line stays in this player's chat frame. A held quest is skipped when
+-- line stays in this player's chat frame. When the pass finishes, a
+-- local chat line says sharing finished. A held quest is skipped when
 -- the quest-log party count already matches the other party members.
 function JustLevel.ShareDungeonQuests(guideId)
     local function shareHeldQuest(questId)
@@ -5541,13 +5552,17 @@ function JustLevel.ShareDungeonQuests(guideId)
     state.running = true
     state.serial = (tonumber(state.serial) or 0) + 1
     local serial = state.serial
+    local function finishShare(current)
+        current.running = false
+        JustLevel.PrintDungeonShareFinished()
+    end
     local function shareAt(index)
         local current = JustLevel.DungeonShareState()
         if current.serial ~= serial then
             return
         end
         if index > #queue then
-            current.running = false
+            finishShare(current)
             return
         end
         if not JustLevel.PlayerInPartyChat() then
@@ -5557,7 +5572,7 @@ function JustLevel.ShareDungeonQuests(guideId)
         local questId = queue[index]
         if JustLevel.DungeonSharePartyAlreadyHas(questId) then
             if index >= #queue then
-                current.running = false
+                finishShare(current)
                 return
             end
             shareAt(index + 1)
@@ -5568,7 +5583,7 @@ function JustLevel.ShareDungeonQuests(guideId)
             JustLevel.PrintDungeonShare(questId)
         end
         if index >= #queue then
-            current.running = false
+            finishShare(current)
             return
         end
         if C_Timer and type(C_Timer.After) == "function" then
