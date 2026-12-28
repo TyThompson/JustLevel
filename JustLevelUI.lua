@@ -1965,7 +1965,10 @@ function JustLevelUI.SyncGuideStepProgress(steps, meta)
         return meta
     end
     if JustLevelData.StampGuideProgress then
-        return JustLevelData.StampGuideProgress(steps, meta)
+        meta = JustLevelData.StampGuideProgress(steps, meta)
+    end
+    if JustLevel.ScheduleDungeonProgressFill then
+        JustLevel.ScheduleDungeonProgressFill()
     end
     return meta
 end

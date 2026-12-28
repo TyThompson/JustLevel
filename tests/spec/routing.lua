@@ -1115,6 +1115,9 @@ JustLevelFilter.NoteTickWork("flight", 1)
 JustLevelFilter.NoteTickWork("boat", 1)
 check("tick work names the hot helpers",
     JustLevelFilter.TickWorkLine() == "Last tick work: GetAllIds×1, giverStep×2, ClosestPlace×4, yards×2, rawSpawns×1, spawns×9, matrix×1, nearest×2, flight×1, boat×1")
+JustLevelFilter.NoteTickWork("claims", 3)
+check("tick work names dungeon claim scans",
+    JustLevelFilter.TickWorkLine() == "Last tick work: GetAllIds×1, giverStep×2, ClosestPlace×4, yards×2, rawSpawns×1, spawns×9, claims×3, matrix×1, nearest×2, flight×1, boat×1")
 check("slice load tracks helpers with debug off or on",
     JustLevelFilter.sliceLoad.giverStep == 2
     and JustLevelFilter.sliceLoad.closest == 4

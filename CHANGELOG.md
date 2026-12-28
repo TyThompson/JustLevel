@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.58] - 2026-12-27
+
+headline: Dungeon progress refresh stays in budget
+
+### Fixed
+
+- A quest-log refresh on a dungeon guide recounts step progress from the cached dungeon quests. The client no longer drops the script while that refresh checks which quests belong to the instance.
+
 ## [2.0.57] - 2026-12-27
 
 headline: Dungeon Share says when sharing finished
