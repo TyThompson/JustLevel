@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.56] - 2026-12-27
+
+headline: Turn-in XP label sits beside the bar
+
+### Fixed
+
+- The turn-in XP label sits to the right of the experience bar, clear of the action bars. When those turn-ins would level you, it shows the landing level and the percent into that level, such as +50% of level 22.
+
 ## [2.0.55] - 2026-12-27
 
 headline: Turn-in XP shade starts after current XP

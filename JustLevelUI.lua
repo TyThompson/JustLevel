@@ -1764,14 +1764,26 @@ function JustLevelUI.TurnInShadeLabel(layout)
     if type(layout) ~= "table" or not layout.overflow then
         return nil
     end
-    local gained = math.floor(tonumber(layout.levelsGained) or 0)
-    if gained < 1 then
+    local level = math.floor(tonumber(layout.overflowLevel) or 0)
+    local frac = tonumber(layout.overflowTo) or 0
+    local leftover = tonumber(layout.leftover) or 0
+    -- A finished level with nothing left means the character is at the
+    -- start of the following level.
+    if frac >= 1 and leftover <= 0 then
+        level = level + 1
+        frac = 0
+    end
+    if level < 1 then
         return nil
     end
-    if gained == 1 then
-        return "+1 level"
+    if frac < 0 then
+        frac = 0
     end
-    return "+" .. tostring(gained) .. " levels"
+    if frac > 1 then
+        frac = 1
+    end
+    local pct = math.floor(frac * 100 + 0.5)
+    return "+" .. tostring(pct) .. "% of level " .. tostring(level)
 end
 
 function card.hideTurnInShade()
@@ -1816,11 +1828,11 @@ function card.ensureTurnInShade(bar)
     end
     if not shade.label then
         shade.label = parent:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-        shade.label:SetPoint("BOTTOM", parent, "TOP", 0, 1)
+        shade.label:SetPoint("LEFT", parent, "RIGHT", 4, 0)
     else
         shade.label:SetParent(parent)
         shade.label:ClearAllPoints()
-        shade.label:SetPoint("BOTTOM", parent, "TOP", 0, 1)
+        shade.label:SetPoint("LEFT", parent, "RIGHT", 4, 0)
     end
     local fill = card.turnInShade
     local over = card.turnInOverflow
@@ -1910,10 +1922,13 @@ function JustLevelUI.RefreshTurnInShade()
     shade.fill:SetSize(fillWidth, height)
     shade.fill:Show()
     -- Added XP sits after the current fill. A level-up shades through the
-    -- end of this bar, and the label marks the levels those turn-ins cover.
+    -- end of this bar. The label sits to the right of the bar, clear of
+    -- the action bars above it.
     shade.overflow:Hide()
     local label = JustLevelUI.TurnInShadeLabel(layout)
     if label then
+        shade.label:ClearAllPoints()
+        shade.label:SetPoint("LEFT", parent, "RIGHT", 4, 0)
         shade.label:SetText(label)
         shade.label:Show()
     else

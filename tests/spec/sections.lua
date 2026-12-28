@@ -1111,14 +1111,21 @@ check("turn-in XP that crosses a level shades from the current fill to the end o
         and math.abs(layout.fillFrom - 2500 / 2800) < 0.0001
         and layout.fillTo == 1
         and math.abs(layout.overflowTo - 600 / 3600) < 0.0001
-        and JustLevelUI.TurnInShadeLabel(layout) == "+1 level"
+        and JustLevelUI.TurnInShadeLabel(layout) == "+17% of level 6"
 end)())
-check("turn-in XP that covers two levels marks both and the leftover", (function()
+check("turn-in XP that covers two levels marks the landing level and leftover percent", (function()
     local layout = JustLevelUI.TurnInShadeLayout(2500, 2800, 4200, 5)
     -- 300 to finish level 5, 3600 for level 6, leftover 300 of 4500 on level 7
     return layout and layout.overflow and layout.levelsGained == 2
         and math.abs(layout.overflowTo - 300 / 4500) < 0.0001
-        and JustLevelUI.TurnInShadeLabel(layout) == "+2 levels"
+        and JustLevelUI.TurnInShadeLabel(layout) == "+7% of level 7"
+end)())
+check("turn-in XP that finishes a level with nothing left marks the next level", (function()
+    local layout = JustLevelUI.TurnInShadeLayout(2500, 2800, 3900, 5)
+    -- 300 to finish level 5, then all 3600 of level 6
+    return layout and layout.overflow and layout.overflowLevel == 6
+        and layout.leftover == 0
+        and JustLevelUI.TurnInShadeLabel(layout) == "+0% of level 7"
 end)())
 check("unknown or empty turn-in XP draws no shade",
     JustLevelUI.TurnInShadeLayout(100, 400, 0, 1) == nil
