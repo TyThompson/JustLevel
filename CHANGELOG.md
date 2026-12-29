@@ -9,6 +9,15 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.69] - 2026-12-29
+
+headline: Quests from the other faction's capitals are hidden
+
+### Fixed
+
+- Quests whose givers all stand in the other faction's capital cities are left off the leveling route and dungeon guides. This hides In Search of Thaelrid and Important Heirlooms for Horde, and the opposite Darkmoon Faire errand for both factions.
+- Lunar Festival quests and quests already in the log still show.
+
 ## [2.0.68] - 2026-12-29
 
 headline: Prebuilt guides update in place on level-up

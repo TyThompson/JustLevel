@@ -665,6 +665,9 @@ clearQuestFacts = function(keepFacts)
     for questId in pairs(factCache) do
         factCache[questId] = nil
     end
+    if JustLevelData.capital then
+        JustLevelData.capital.memo = {}
+    end
 end
 
 local function isCompleted(questId)
@@ -4156,6 +4159,7 @@ local function acceptFacts(questId)
     local minRep = call(quest.requiredMinRep, questId)
     local maxRep = call(quest.requiredMaxRep, questId)
     local facts = {
+        questId = questId,
         requiredLevel = numberField(quest, questId, "requiredLevel"),
         requiredMaxLevel = numberField(quest, questId, "requiredMaxLevel"),
         races = numberField(quest, questId, "requiredRaces"),
@@ -4254,10 +4258,114 @@ local function questIndex(tick)
     return rows
 end
 
+-- Quests given only inside a capital city of the other faction.
+JustLevelData.capital = {
+    -- QuestieDB area ids, including the districts filed under each city.
+    areas = {
+        [1519] = "Alliance", [1617] = "Alliance", [4411] = "Alliance", [17203] = "Alliance",
+        [1537] = "Alliance", [4679] = "Alliance",
+        [1657] = "Alliance", [1658] = "Alliance", [1659] = "Alliance", [1660] = "Alliance",
+        [1661] = "Alliance", [1662] = "Alliance",
+        [1637] = "Horde",
+        [1638] = "Horde", [1639] = "Horde", [1640] = "Horde", [1641] = "Horde", [2197] = "Horde",
+        [1497] = "Horde", [4617] = "Horde",
+    },
+    -- Lunar Festival elders stand in every capital, and both factions visit them.
+    exemptSorts = { [-366] = true },
+    memo = {},
+}
+
+-- The faction whose capitals hold every spawn of this giver, or false.
+function JustLevelData.capital.giver(kind, db, id)
+    local areas = JustLevelData.capital.areas
+    local zone = db and call(db.zoneID, id)
+    local side = type(zone) == "number" and areas[zone]
+    if not side then
+        return false
+    end
+    -- zoneID is only the most common zone. A giver that also stands
+    -- elsewhere can be reached outside that capital.
+    local spawns = JustLevelData.RawSpawns(kind, id, nil, true)
+    if type(spawns) == "table" then
+        for areaId in pairs(spawns) do
+            if areas[tonumber(areaId) or 0] ~= side then
+                return false
+            end
+        end
+    end
+    return side
+end
+
+-- The faction whose capitals hold every giver of this quest, or false.
+function JustLevelData.capital.faction(questId)
+    local capital = JustLevelData.capital
+    local quest = dbQuest()
+    if not quest then
+        return false
+    end
+    if capital.source ~= quest then
+        capital.source = quest
+        capital.memo = {}
+    end
+    local cached = capital.memo[questId]
+    if cached ~= nil then
+        return cached
+    end
+    local side = false
+    local givers = call(quest.startedBy, questId)
+    if type(givers) == "table" and #idsOf(givers, 3) == 0 then
+        local npcs, objects = idsOf(givers, 1), idsOf(givers, 2)
+        local found
+        local function take(kind, db, list)
+            for i = 1, #list do
+                local here = capital.giver(kind, db, list[i])
+                if not here or (found and found ~= here) then
+                    return false
+                end
+                found = here
+            end
+            return true
+        end
+        if take("npc", dbNpc(), npcs) and take("object", dbObject(), objects) and found
+            and not capital.exemptSorts[call(quest.zoneOrSort, questId) or 0] then
+            side = found
+        end
+    end
+    capital.memo[questId] = side
+    return side
+end
+
+-- True when this quest is given only in the other faction's capitals.
+function JustLevelData.OtherCapitalQuest(questId, faction)
+    faction = faction or (UnitFactionGroup and UnitFactionGroup("player"))
+    if faction ~= "Alliance" and faction ~= "Horde" then
+        return false
+    end
+    local side = JustLevelData.capital.faction(questId)
+    if not side or side == faction then
+        return false
+    end
+    -- A quest QuestieDB limits to this faction's races is meant for it.
+    local races = numberField(dbQuest(), questId, "requiredRaces")
+    if races > 0 then
+        local enum = ns.LibQuestieDB.Enum
+        local masks = enum and enum.factionRaceMasks
+        local other = type(masks) == "table" and tonumber(masks[side]) or 0
+        if other > 0 and not JustLevelFilter.MasksOverlap(races, other) then
+            return false
+        end
+    end
+    return true
+end
+
 local function acceptContext(playerLevel, inLog)
     local raceMask, classMask, factionMask = playerMasks()
+    local faction = UnitFactionGroup and UnitFactionGroup("player") or nil
     return {
         playerLevel = playerLevel,
+        otherCapital = function(questId)
+            return faction ~= nil and JustLevelData.OtherCapitalQuest(questId, faction)
+        end,
         raceMask = raceMask,
         classMask = classMask,
         factionMask = factionMask,

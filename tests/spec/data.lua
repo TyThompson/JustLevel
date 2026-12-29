@@ -7753,3 +7753,188 @@ function checkDungeonStages()
     forget()
 end
 checkDungeonStages()
+
+function checkCapitalQuests()
+    local globals = { "Questie", "QuestieLoader", "C_QuestLog", "UnitLevel", "UnitFactionGroup", "UnitRace",
+        "UnitClass", "IsQuestFlaggedCompleted", "IsInInstance", "GetInstanceInfo", "GetNumQuestLeaderBoards",
+        "GetQuestLogLeaderBoard", "IsQuestComplete", "debugprofilestop" }
+    local saved = {}
+    for _, key in ipairs(globals) do
+        saved[key] = _G[key]
+    end
+    local previousLib = ns.LibQuestieDB
+    IsInInstance = function() return false end
+    GetInstanceInfo = function() return "Tirisfal Glades" end
+    GetNumQuestLeaderBoards, GetQuestLogLeaderBoard, IsQuestComplete, debugprofilestop = nil, nil, nil, nil
+    UnitLevel = function() return 20 end
+    UnitClass = function() return "WARRIOR", "WARRIOR" end
+    local faction = "Horde"
+    UnitFactionGroup = function() return faction end
+    UnitRace = function()
+        local race = faction == "Horde" and "Orc" or "Human"
+        return race, race
+    end
+    local rows = {
+        [881001] = { name = "Local Errand", startedBy = { { 7201 } }, nextChain = 881003 },
+        [881002] = { name = "Capital Errand", startedBy = { { 7202 } } },
+        [881003] = { name = "Capital Follow-up", startedBy = { { 7202 } }, pre = { 881001 } },
+        [881004] = { name = "Two Capitals", startedBy = { { 7202, 7203 } } },
+        [881005] = { name = "Wandering Giver", startedBy = { { 7204 } } },
+        [881006] = { name = "Elder", startedBy = { { 7202 } }, zone = -366 },
+        [881007] = { name = "Capital Board", startedBy = { nil, { 7301 } } },
+        [881008] = { name = "Item Start", startedBy = { { 7202 }, nil, { 7401 } } },
+        [881009] = { name = "Horde Only", startedBy = { { 7202 } }, races = 178 },
+    }
+    local npcs = {
+        [7201] = { name = "Local", area = 85 },
+        [7202] = { name = "Dawnwatcher", area = 1657 },
+        [7203] = { name = "Grunt", area = 1637 },
+        [7204] = { name = "Wanderer", area = 1537, also = 85 },
+    }
+    local function field(id, key)
+        return rows[id] and rows[id][key]
+    end
+    ns.LibQuestieDB = {
+        Enum = { factionRaceMasks = { Alliance = 77, Horde = 178 } },
+        Support = {
+            Get = function(name)
+                if name ~= "ZoneDB" then
+                    return nil
+                end
+                return {
+                    private = {
+                        areaIdToUiMapId = "return { [85] = 1420, [1657] = 1457, [1637] = 1454, [1537] = 1455 }",
+                        areaIdToUiMapIdOverride = "return {}",
+                        subZoneToParentZone = "return {}",
+                        subZoneToParentZoneOverride = "return {}",
+                    },
+                }
+            end,
+        },
+        Quest = {
+            GetAllIds = function() return { 881001, 881002, 881003, 881004, 881005 } end,
+            name = function(id) return field(id, "name") end,
+            questLevel = function(id) return rows[id] and 20 or nil end,
+            requiredLevel = function(id) return rows[id] and 15 or nil end,
+            requiredRaces = function(id) return field(id, "races") end,
+            zoneOrSort = function(id) return rows[id] and (rows[id].zone or 16611) or 0 end,
+            startedBy = function(id) return field(id, "startedBy") end,
+            finishedBy = function(id) return rows[id] and { { 7201 } } or nil end,
+            preQuestSingle = function(id) return field(id, "pre") end,
+            nextQuestInChain = function(id) return field(id, "nextChain") end,
+        },
+        Npc = {
+            name = function(id) return npcs[id] and npcs[id].name end,
+            zoneID = function(id) return npcs[id] and npcs[id].area end,
+            spawns = function(id)
+                local npc = npcs[id]
+                if not npc then
+                    return nil
+                end
+                local spawns = { [npc.area] = { { 50, 50 } } }
+                if npc.also then
+                    spawns[npc.also] = { { 40, 40 } }
+                end
+                return spawns
+            end,
+        },
+        Object = {
+            zoneID = function(id) return id == 7301 and 1519 or nil end,
+            spawns = function(id) return id == 7301 and { [1519] = { { 50, 50 } } } or nil end,
+        },
+        Item = { GetAllIds = function() return {} end },
+    }
+    Questie = nil
+    QuestieLoader = {
+        ImportModule = function(_, name)
+            if name == "ZoneDB" then
+                return {
+                    IsDungeonZone = function(areaId) return areaId == 16611 end,
+                    GetUiMapIdByAreaId = function(_, id)
+                        return ({ [85] = 1420, [1657] = 1457, [1637] = 1454, [1537] = 1455 })[id]
+                    end,
+                }
+            end
+        end,
+    }
+    local logged = {}
+    C_QuestLog = {
+        GetNumQuestLogEntries = function() return #logged end,
+        GetInfo = function(index)
+            local questId = logged[index]
+            return questId and { questID = questId, title = field(questId, "name"), level = 20, isHeader = false,
+                isComplete = 1 }
+        end,
+        IsQuestFlaggedCompleted = function() return false end,
+    }
+    IsQuestFlaggedCompleted = C_QuestLog.IsQuestFlaggedCompleted
+    local function forget()
+        JustLevelGuides.ForgetQuestCache()
+        JustLevelData.uiMapMemo = nil
+        JustLevelData.spawnPlaceMemo = nil
+        JustLevelData.spawnLocalMemo = nil
+        JustLevelData.spawnRawMemo = nil
+        JustLevelData.dungeonZoneMemo = nil
+        JustLevelData.dungeonProgressQuestIds = nil
+        JustLevelData.dungeonProgressQuestFresh = nil
+        JustLevelData.Invalidate()
+    end
+    local guide = "ruins-of-lordaeron"
+    local function build()
+        forget()
+        local steps, meta
+        for _ = 1, 8 do
+            steps, meta = JustLevelData.Build({ guide = guide, levelsBelow = 4, levelsAbove = 2 })
+            if not (meta and meta.routing) then
+                break
+            end
+        end
+        return steps
+    end
+
+    forget()
+    local other = JustLevelData.OtherCapitalQuest
+    check("a quest given in the other faction's capital is hidden", other(881002) and other(881007))
+    check("a quest given outside a capital stays", not other(881001))
+    check("a quest with a giver in each faction's capital stays", not other(881004))
+    check("a giver that also stands outside the capital keeps its quest", not other(881005))
+    check("Lunar Festival quests stay in the other faction's capital", not other(881006))
+    check("a quest that can start from an item stays", not other(881008))
+    check("a quest limited to this faction's races stays", not other(881009))
+    check("the capital's own faction keeps its quests", not other(881002, "Alliance"))
+    check("the acceptance check refuses a quest from the other faction's capital",
+        not JustLevelFilter.QuestAcceptable({ questId = 881002 }, { otherCapital = other }))
+    check("a held quest from the other faction's capital passes the acceptance check",
+        JustLevelFilter.QuestAcceptable({ questId = 881002 }, { otherCapital = other, active = function(id) return id == 881002 end }))
+
+    local horde = build()
+    check("a Horde dungeon guide leaves out a quest given in an Alliance capital",
+        findStep(horde, 881001, "pickup") ~= nil and findStep(horde, 881002) == nil and findStep(horde, 881003) == nil)
+    local slices = 0
+    while JustLevelData.ContinueDungeonStages(guide) and slices < 500 do
+        slices = slices + 1
+    end
+    local plan = JustLevelData.dungeonGuide.stages.planFor(guide)
+    local offered = false
+    if plan then
+        local wanted = JustLevelData.dungeonGuide.stages.wanted(plan, plan.log)
+        offered = wanted[881002] ~= nil or wanted[881003] ~= nil
+    end
+    check("prepared dungeon stages and follow-ups leave out those quests", plan ~= nil and plan.ready and not offered)
+
+    logged = { 881002 }
+    check("a held quest from the other faction's capital stays on the guide", findStep(build(), 881002) ~= nil)
+    logged = {}
+
+    faction = "Alliance"
+    local alliance = build()
+    check("an Alliance dungeon guide lists a quest given in an Alliance capital",
+        findStep(alliance, 881002, "pickup") ~= nil and findStep(alliance, 881003, "pickup") ~= nil)
+
+    ns.LibQuestieDB = previousLib
+    for _, key in ipairs(globals) do
+        _G[key] = saved[key]
+    end
+    forget()
+end
+checkCapitalQuests()

@@ -11,6 +11,10 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "Quests given only in the other faction's capital cities, such as In Search of Thaelrid for Horde, are left off the leveling route and dungeon guides. Lunar Festival quests and any of these quests already in your log still show.",
+                ["type"] = "fixed",
+            },
+            {
                 ["text"] = "Dungeon guides move to the next step as soon as you accept, progress, complete, or turn in a quest. The next steps are prepared ahead of time, so the arrow and list no longer wait for the guide to recalculate.",
                 ["type"] = "changed",
             },
@@ -29,8 +33,8 @@ local releases = {
         },
         ["date"] = "2026-12-29",
         ["headline"] = "Instant dungeon guide steps and Excavation Site relic quests",
-        ["id"] = 2000068,
-        ["version"] = "2.0.68",
+        ["id"] = 2000069,
+        ["version"] = "2.0.69",
     },
     {
         ["changes"] = {
