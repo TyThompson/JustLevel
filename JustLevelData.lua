@@ -5125,6 +5125,10 @@ local function claimsDungeon(questId, dungeon, onStep)
     if JustLevelFilter.NoteTickWork then
         JustLevelFilter.NoteTickWork("claims", 1)
     end
+    if type(dungeon.insideFinds) == "table" and dungeon.insideFinds[questId] then
+        memo[questId] = true
+        return true
+    end
     if JustLevelFilter.IsClothDonation(questName(questId)) then
         memo[questId] = false
         return false
@@ -5495,6 +5499,16 @@ local function discoverPickups(dungeon, settings, playerLevel, set, onStep)
             end
         end
     end
+    -- Named instance drops are offered even when Questie's available set
+    -- and the item-start index leave them out.
+    if type(dungeon.insideFinds) == "table" then
+        for questId in pairs(dungeon.insideFinds) do
+            local name = call(dbQuest().name, questId)
+            if not seen[questId] and type(name) == "string" and name ~= "" and inWindow(questId) then
+                keep(questId)
+            end
+        end
+    end
     ensureItemStarts(onStep)
     if type(itemStartByQuest) == "table" then
         for questId in pairs(itemStartByQuest) do
@@ -5720,6 +5734,28 @@ function JustLevelData.dungeonGuide.followupTurnin(row, name, level)
     return finishStep(step, 1)
 end
 
+-- An item looted inside the instance starts this quest. The step waits
+-- after the entrance, and the door is its walkable pin.
+function JustLevelData.dungeonGuide.insideFind(dungeon, row, name, level, origin)
+    local who = row.where or npcName(row.npcId)
+    local detail = "Loot " .. (row.itemName or "the quest item")
+    if who then
+        detail = detail .. " from " .. who .. " inside " .. dungeon.name
+    end
+    local step = newStep(row.quest, name, level, "pickup", detail)
+    local door = JustLevelGuides.ClosestEntrance(dungeon, origin or {}, yardsApart)
+    if door then
+        step.map = door.map
+        step.x = door.x
+        step.y = door.y
+    end
+    step.targets = { { npcId = row.npcId, name = who } }
+    step.insideDungeon = true
+    step.dungeonPickup = true
+    step.key = row.quest .. ":dungeon"
+    return finishStep(step, 1)
+end
+
 -- Pickups this guide adds: quests found for the instance, then the chain
 -- steps finished outside it.
 -- `onStep` yields through discoverPickups (keep → addNpc) and while
@@ -5757,12 +5793,18 @@ function JustLevelData.dungeonGuide.pickups(dungeon, settings, origin, playerLev
         local level = questLevelOf(questId)
         local item = held[questId]
         local prelude = dungeon.outside and dungeon.outside[questId]
+        local find = type(dungeon.insideFinds) == "table" and dungeon.insideFinds[questId] or nil
+        if find and not JustLevelData.dungeonGuide.followupFits(find) then
+            return
+        end
         local step
         if item then
             step = useStarterStep(questId, name, level, item, true)
             if prelude then
                 step.beforeDungeon = true
             end
+        elseif find then
+            step = JustLevelData.dungeonGuide.insideFind(dungeon, find, name, level, origin)
         elseif prelude then
             -- Finished in the world. Never send the player inside to start it.
             step = outsideDropStep(questId, name, level, origin, dungeon)

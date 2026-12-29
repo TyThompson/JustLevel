@@ -11,6 +11,18 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "The Excavation Site: Wetlands guide lists Elder Knowledge as a quest found from the Relic Guardian's Titan Relic inside the instance, and lists Earthen Echo after it. Alliance gets the same order for Lost Relic Carry and Prehistoric Prism.",
+                ["type"] = "fixed",
+            },
+        },
+        ["date"] = "2026-12-28",
+        ["headline"] = "Excavation Site relic quests in order",
+        ["id"] = 2000064,
+        ["version"] = "2.0.64",
+    },
+    {
+        ["changes"] = {
+            {
                 ["text"] = "The Wailing Caverns guide lists In Nightmares after The Glowing Shard. Alliance turns it in to Mathrengyl Bearwalker in Darnassus, and Horde turns it in to Arch Druid Hamuul Runetotem in Thunder Bluff.",
                 ["type"] = "added",
             },

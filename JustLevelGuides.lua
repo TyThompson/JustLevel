@@ -1886,6 +1886,15 @@ function JustLevelGuides.DefineDungeon(def)
             end
         end
     end
+    -- Quest-starting items looted inside the instance.
+    local insideFinds = {}
+    for i = 1, #(def.insideFinds or {}) do
+        local row = def.insideFinds[i]
+        local questId = row and row.quest
+        if type(questId) == "number" and questId > 0 then
+            insideFinds[questId] = row
+        end
+    end
     local record = {
         id = def.id,
         name = def.name,
@@ -1898,6 +1907,7 @@ function JustLevelGuides.DefineDungeon(def)
         outside = outsideSet,
         outsideQuests = outsideQuests,
         followups = followups,
+        insideFinds = insideFinds,
         prep = def.prep,
     }
     JustLevelGuides.BY_DUNGEON[def.id] = record

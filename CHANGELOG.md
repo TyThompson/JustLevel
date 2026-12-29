@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.64] - 2026-12-28
+
+headline: Excavation Site relic quests in order
+
+### Fixed
+
+- The Excavation Site: Wetlands guide lists Elder Knowledge as a quest found from the Relic Guardian's Titan Relic inside the instance, and lists Earthen Echo after it. Alliance gets the same order for Lost Relic Carry and Prehistoric Prism.
+
 ## [2.0.63] - 2026-12-28
 
 headline: Dungeon guides find their quests again

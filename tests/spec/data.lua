@@ -7222,3 +7222,220 @@ function checkDungeonDatabaseAreas()
     JustLevelData.Invalidate()
 end
 checkDungeonDatabaseAreas()
+
+function checkExcavationRelics()
+    local globals = { "Questie", "QuestieLoader", "C_QuestLog", "UnitLevel", "UnitFactionGroup", "UnitRace",
+        "IsQuestFlaggedCompleted", "IsInInstance", "GetInstanceInfo", "GetNumQuestLeaderBoards",
+        "GetQuestLogLeaderBoard", "IsQuestComplete" }
+    local saved = {}
+    for _, key in ipairs(globals) do
+        saved[key] = _G[key]
+    end
+    local previousLib = ns.LibQuestieDB
+    IsInInstance = function()
+        return false
+    end
+    GetInstanceInfo = function()
+        return "Wetlands"
+    end
+    GetNumQuestLeaderBoards = nil
+    GetQuestLogLeaderBoard = nil
+    IsQuestComplete = nil
+    UnitLevel = function()
+        return 26
+    end
+    local rows = {
+        [95664] = { name = "Elder Knowledge", races = 178, startedBy = { nil, nil, { 270866 } }, finishedBy = { { 9087 } },
+            nextChain = 98823, objectives = { nil, nil, { { 270866 } } } },
+        [98823] = { name = "Earthen Echo", races = 178, startedBy = { { 9087 } }, finishedBy = { { 259118 } }, pre = { 95664 } },
+        [95810] = { name = "Lost Relic Carry", races = 77, startedBy = { nil, nil, { 270865 } }, finishedBy = { { 1077 } },
+            nextChain = 98824, objectives = { nil, nil, { { 270865 } } } },
+        [98824] = { name = "Prehistoric Prism", races = 77, startedBy = { { 1077 } }, finishedBy = { { 5387 } }, pre = { 95810 },
+            objectives = { nil, nil, { { 270865 } } } },
+    }
+    local npcs = {
+        [9087] = { name = "Bashana Runetotem", area = 1638, x = 71.06, y = 34.19 },
+        [259118] = { name = "Muln Earthfury", area = 215, x = 33.4, y = 22.58 },
+        [1077] = { name = "Prospector Whelgar", area = 11, x = 38.81, y = 52.39 },
+        [5387] = { name = "High Explorer Magellas", area = 1537, x = 69.93, y = 18.55 },
+        [260326] = { name = "Relic Guardian", area = 16732, x = -1, y = -1 },
+    }
+    local maps = { [11] = 1437, [215] = 1412, [1537] = 1455, [1638] = 1456 }
+    local starts = { [270865] = 95810, [270866] = 95664 }
+    local function field(id, key)
+        local row = rows[id]
+        return row and row[key]
+    end
+    ns.LibQuestieDB = {
+        Support = {
+            Get = function(name)
+                if name ~= "ZoneDB" then
+                    return nil
+                end
+                return {
+                    private = {
+                        areaIdToUiMapId = "return { [11] = 1437, [215] = 1412, [1537] = 1455, [1638] = 1456 }",
+                        areaIdToUiMapIdOverride = "return {}",
+                        subZoneToParentZone = "return {}",
+                        subZoneToParentZoneOverride = "return {}",
+                    },
+                }
+            end,
+        },
+        Quest = {
+            GetAllIds = function()
+                return { 95664, 95810, 98823, 98824 }
+            end,
+            name = function(id) return field(id, "name") end,
+            questLevel = function(id) return rows[id] and 31 or nil end,
+            requiredLevel = function(id) return rows[id] and 24 or nil end,
+            zoneOrSort = function(id) return rows[id] and 16732 or 0 end,
+            requiredRaces = function(id) return field(id, "races") end,
+            startedBy = function(id) return field(id, "startedBy") end,
+            finishedBy = function(id) return field(id, "finishedBy") end,
+            preQuestSingle = function(id) return field(id, "pre") end,
+            nextQuestInChain = function(id) return field(id, "nextChain") end,
+            objectives = function(id) return field(id, "objectives") end,
+        },
+        Npc = {
+            name = function(id)
+                return npcs[id] and npcs[id].name
+            end,
+            spawns = function(id)
+                local npc = npcs[id]
+                return npc and { [npc.area] = { { npc.x, npc.y } } } or nil
+            end,
+        },
+        Object = {},
+        Item = {
+            GetAllIds = function()
+                return { 270865, 270866 }
+            end,
+            name = function(id) return starts[id] and "Titan Relic" or nil end,
+            startQuest = function(id) return starts[id] end,
+            npcDrops = function(id) return starts[id] and { 260326 } or nil end,
+        },
+    }
+    local available
+    QuestieLoader = {
+        ImportModule = function(_, name)
+            if name == "AvailableQuests" and available then
+                return { __availableQuests = available }
+            end
+            if name ~= "ZoneDB" then
+                return nil
+            end
+            return {
+                IsDungeonZone = function(areaId)
+                    return areaId == 16732
+                end,
+                GetUiMapIdByAreaId = function(_, id)
+                    return maps[id]
+                end,
+            }
+        end,
+    }
+    local function forget()
+        JustLevelGuides.ForgetQuestCache()
+        JustLevelData.uiMapMemo = nil
+        JustLevelData.spawnPlaceMemo = nil
+        JustLevelData.spawnLocalMemo = nil
+        JustLevelData.dungeonZoneMemo = nil
+        JustLevelData.dungeonProgressQuestIds = nil
+        JustLevelData.dungeonProgressQuestFresh = nil
+        JustLevelData.Invalidate()
+    end
+    local done, logged = {}, {}
+    C_QuestLog = {
+        GetNumQuestLogEntries = function()
+            return #logged
+        end,
+        GetInfo = function(index)
+            local questId = logged[index]
+            return questId and { questID = questId, title = field(questId, "name"), level = 31, isHeader = false, isComplete = 1 }
+        end,
+        IsQuestFlaggedCompleted = function(id)
+            return done[id] and true or false
+        end,
+    }
+    IsQuestFlaggedCompleted = C_QuestLog.IsQuestFlaggedCompleted
+    local function build(faction)
+        UnitFactionGroup = function()
+            return faction
+        end
+        UnitRace = function()
+            local race = faction == "Horde" and "Orc" or "Human"
+            return race, race
+        end
+        forget()
+        local steps, meta
+        for _ = 1, 8 do
+            steps, meta = JustLevelData.Build({ guide = "excavation-site", levelsBelow = 4, levelsAbove = 2 })
+            if not (meta and meta.routing) then
+                break
+            end
+        end
+        return steps or {}, meta or {}
+    end
+    local function at(steps, questId)
+        for i = 1, #steps do
+            if (questId and steps[i].questId == questId) or (not questId and steps[i].kind == "enter") then
+                return i, steps[i]
+            end
+        end
+    end
+    local sides = {
+        { faction = "Horde", found = 95664, follow = 98823, other = 98824, giver = 9087, keepAt = 1456,
+            npc = 259118, who = "Muln Earthfury", map = 1412 },
+        { faction = "Alliance", found = 95810, follow = 98824, other = 98823, giver = 1077, keepAt = 1437,
+            npc = 5387, who = "High Explorer Magellas", map = 1455 },
+    }
+    for s = 1, #sides do
+        local side = sides[s]
+        local foundName, followName = rows[side.found].name, rows[side.follow].name
+        for pass = 1, 2 do
+            Questie = pass == 2 and { API = { isReady = true } } or nil
+            available = pass == 2 and {} or nil
+            done, logged = {}, {}
+            local steps = build(side.faction)
+            local door = at(steps)
+            local foundAt, found = at(steps, side.found)
+            local followAt = at(steps, side.follow)
+            local label = side.faction .. (pass == 2 and " with Questie" or "")
+            check(label .. " Excavation Site finds " .. foundName .. " inside the instance",
+                found ~= nil and found.insideDungeon == true and door ~= nil and foundAt > door
+                and found.detail == "Loot Titan Relic from Relic Guardian inside Excavation Site: Wetlands"
+                and found.targets[1].npcId == 260326)
+            check(label .. " Excavation Site lists " .. followName .. " after " .. foundName,
+                followAt ~= nil and foundAt ~= nil and followAt > foundAt and at(steps, side.other) == nil)
+        end
+        Questie, available = nil, nil
+
+        logged = { side.found }
+        local held = build(side.faction)
+        local handAt, hand = at(held, side.found)
+        local followAt, follow = at(held, side.follow)
+        check(followName .. " waits behind the " .. foundName .. " turn-in",
+            hand ~= nil and hand.kind == "turnin" and hand.targets[1].npcId == side.giver
+            and follow ~= nil and follow.kind == "pickup" and follow.map == side.keepAt and followAt > handAt
+            and at(held) == nil)
+
+        done[side.found], logged = true, { side.follow }
+        local delivery = findStep(build(side.faction), side.follow)
+        check(followName .. " is delivered to " .. side.who,
+            delivery ~= nil and delivery.kind == "turnin" and delivery.map == side.map
+            and delivery.targets[1].npcId == side.npc and delivery.detail == "Turn in to " .. side.who)
+
+        done[side.follow], logged = true, {}
+        local finished, finishedMeta = build(side.faction)
+        check(side.faction .. " Excavation Site finishes after " .. followName,
+            #finished == 0 and finishedMeta.finished == true)
+    end
+
+    ns.LibQuestieDB = previousLib
+    for _, key in ipairs(globals) do
+        _G[key] = saved[key]
+    end
+    forget()
+end
+checkExcavationRelics()
