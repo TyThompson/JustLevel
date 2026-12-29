@@ -12837,12 +12837,41 @@ end
 
 function JustLevelUI.SkippedRowText(row)
     if row.kind == "skip" then
-        return row.capital and "Skipped by you, and starts in the other faction's capital" or "Skipped by you", "Unskip"
+        return row.capital and "Other faction's capital" or nil, "Unskip"
     end
     if row.shown then
-        return "Shown again, although it starts in the other faction's capital", "Skip"
+        return "Shown again (other faction's capital)", "Skip"
     end
-    return "Starts in the other faction's capital", "Unskip"
+    return "Other faction's capital", "Unskip"
+end
+
+function JustLevelUI.SkippedMoneyText(copper)
+    copper = math.floor(tonumber(copper) or 0)
+    if copper <= 0 then
+        return "No money"
+    end
+    local gold, silver, coins = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
+    local parts = {}
+    if gold > 0 then parts[#parts + 1] = gold .. "g" end
+    if silver > 0 then parts[#parts + 1] = silver .. "s" end
+    if coins > 0 then parts[#parts + 1] = coins .. "c" end
+    return table.concat(parts, " ")
+end
+
+-- The start line and the level and rewards line for one quest.
+function JustLevelUI.SkippedFactsText(info)
+    if type(info) ~= "table" then
+        return "Loading quest details...", ""
+    end
+    local start = "Start unknown"
+    if info.giver or info.zone then
+        start = "Starts: " .. (info.giver or "Unknown giver") .. ", " .. (info.zone or "Unknown zone")
+    end
+    local level = info.level and ("Level " .. info.level) or "Level unknown"
+    local xp = info.xp and (info.xp .. " XP") or (info.loading and "XP loading..." or "XP unknown")
+    local money = info.money and JustLevelUI.SkippedMoneyText(info.money)
+        or (info.loading and "Money loading..." or "Money unknown")
+    return start, level .. "   ·   " .. xp .. "   ·   " .. money
 end
 
 function JustLevelUI.SkippedRowFrame(tabs, index)
@@ -12852,20 +12881,25 @@ function JustLevelUI.SkippedRowFrame(tabs, index)
     end
     frame = CreateFrame("Frame", nil, tabs.page)
     frame:SetSize(540, 38)
-    frame:SetPoint("TOPLEFT", tabs.page, "TOPLEFT", 16, -96 - (index - 1) * 42)
     frame.button = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
     frame.button:SetSize(90, 22)
     frame.button:SetPoint("RIGHT", frame, "RIGHT", 0, 0)
-    frame.title = frame:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-    frame.title:SetPoint("TOPLEFT", 0, -4)
-    frame.title:SetPoint("RIGHT", frame.button, "LEFT", -12, 0)
-    frame.title:SetJustifyH("LEFT")
-    frame.title:SetWordWrap(false)
-    frame.detail = frame:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-    frame.detail:SetPoint("TOPLEFT", frame.title, "BOTTOMLEFT", 0, -4)
-    frame.detail:SetPoint("RIGHT", frame.button, "LEFT", -12, 0)
-    frame.detail:SetJustifyH("LEFT")
-    frame.detail:SetWordWrap(false)
+    local function line(font, above)
+        local text = frame:CreateFontString(nil, "ARTWORK", font)
+        if above then
+            text:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -3)
+        else
+            text:SetPoint("TOPLEFT", 0, -4)
+        end
+        text:SetPoint("RIGHT", frame.button, "LEFT", -12, 0)
+        text:SetJustifyH("LEFT")
+        text:SetWordWrap(false)
+        return text
+    end
+    frame.title = line("GameFontHighlight")
+    frame.start = line("GameFontNormalSmall", frame.title)
+    frame.rewards = line("GameFontHighlightSmall", frame.start)
+    frame.detail = line("GameFontDisableSmall", frame.rewards)
     frame.button:SetScript("OnClick", function()
         if frame.row and JustLevelUI.onSkippedRow then
             JustLevelUI.onSkippedRow(frame.row)
@@ -12874,6 +12908,67 @@ function JustLevelUI.SkippedRowFrame(tabs, index)
     end)
     tabs.rows[index] = frame
     return frame
+end
+
+function JustLevelUI.PaintSkippedFacts(frame, info)
+    local start, rewards = JustLevelUI.SkippedFactsText(info)
+    frame.start:SetText(start)
+    frame.rewards:SetText(rewards)
+end
+
+-- Fill a few rows per frame, then wait for rewards the client is loading.
+function JustLevelUI.StepSkippedFacts(page, elapsed)
+    local tabs = JustLevelUI.optionsTabs
+    local facts = JustLevelData.questFacts
+    local queue, waiting = tabs.queue, tabs.waiting
+    if tabs.queueAt <= #queue then
+        local clock = type(debugprofilestop) == "function" and debugprofilestop or nil
+        local started = clock and clock()
+        local budget = tonumber(JustLevelFilter.FRAME_BUDGET_MS) or 4
+        local done, asked = 0, 0
+        facts.decoded = nil
+        while tabs.queueAt <= #queue and done < 4 and asked < 2 do
+            local frame = queue[tabs.queueAt]
+            tabs.queueAt = tabs.queueAt + 1
+            local id = frame.row.questId
+            local before = facts.asked[id]
+            local info = JustLevelData.QuestFacts(id)
+            JustLevelUI.PaintSkippedFacts(frame, info)
+            if info and info.loading then
+                waiting[#waiting + 1] = frame
+                if not before then
+                    asked = asked + 1
+                end
+            end
+            done = done + 1
+            if facts.decoded or (started and clock() - started >= budget) then
+                break
+            end
+        end
+        return
+    end
+    tabs.waited = (tabs.waited or 0) + (tonumber(elapsed) or 0)
+    if #waiting > 0 and tabs.waited < 0.25 then
+        return
+    end
+    tabs.waited = 0
+    local kept = 0
+    for i = 1, #waiting do
+        local frame = waiting[i]
+        local info = JustLevelData.QuestFacts(frame.row.questId)
+        if info and info.loading then
+            kept = kept + 1
+            waiting[kept] = frame
+        else
+            JustLevelUI.PaintSkippedFacts(frame, info)
+        end
+    end
+    for i = kept + 1, #waiting do
+        waiting[i] = nil
+    end
+    if kept == 0 then
+        page:SetScript("OnUpdate", nil)
+    end
 end
 
 function JustLevelUI.RefreshSkippedQuests()
@@ -12904,18 +12999,43 @@ function JustLevelUI.RefreshSkippedQuests()
     else
         tabs.status:Hide()
     end
+    local queue = {}
+    tabs.queue, tabs.queueAt, tabs.waiting, tabs.waited = queue, 1, {}, 0
+    local top = 96
     for i = 1, #rows do
+        local row = rows[i]
         local frame = JustLevelUI.SkippedRowFrame(tabs, i)
-        local detail, action = JustLevelUI.SkippedRowText(rows[i])
-        frame.row = rows[i]
-        frame.title:SetText(rows[i].title)
-        frame.detail:SetText(detail)
+        local detail, action = JustLevelUI.SkippedRowText(row)
+        frame.row = row
+        frame.title:SetText(row.title)
+        frame.detail:SetText(detail or "")
         frame.button:SetText(action)
+        local height = 30
+        if row.questId and JustLevelData and JustLevelData.QuestFacts then
+            frame.start:Show()
+            frame.rewards:Show()
+            local cached = JustLevelData.CachedQuestFacts(row.questId)
+            JustLevelUI.PaintSkippedFacts(frame, cached)
+            queue[#queue + 1] = frame
+            height = detail and 66 or 52
+        else
+            frame.start:SetText("")
+            frame.rewards:SetText("")
+            frame.start:Hide()
+            frame.rewards:Hide()
+        end
+        frame:SetHeight(height)
+        frame:ClearAllPoints()
+        frame:SetPoint("TOPLEFT", tabs.page, "TOPLEFT", 16, -top)
+        top = top + height + 6
         frame:Show()
     end
     for i = #rows + 1, #tabs.rows do
         tabs.rows[i].row = nil
         tabs.rows[i]:Hide()
     end
-    tabs.page:SetHeight(math.max(200, 112 + #rows * 42))
+    tabs.page:SetHeight(math.max(200, top + 16))
+    if #queue > 0 then
+        tabs.page:SetScript("OnUpdate", JustLevelUI.StepSkippedFacts)
+    end
 end

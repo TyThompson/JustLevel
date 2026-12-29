@@ -7964,6 +7964,59 @@ function checkCapitalQuests()
     JustLevelData.capital.shown = nil
     JustLevelGuides.UseCharacterGuides({}, "Main")
 
+    do
+        local prevMap, prevMemo, prevXp = C_Map, JustLevelFilter.mapInfoMemo, GetQuestLogRewardXP
+        local prevMoney, prevHave = GetQuestLogRewardMoney, HaveQuestRewardData
+        local names = { [1420] = "Tirisfal Glades", [1457] = "Darnassus", [1454] = "Orgrimmar" }
+        C_Map = { GetMapInfo = function(id) return names[id] and { name = names[id], mapType = 3 } end }
+        JustLevelFilter.mapInfoMemo = nil
+        forget()
+        local lib = ns.LibQuestieDB
+        local get = lib.Support.Get
+        lib.Support.Get = function(name)
+            if name == "QuestXP" then
+                return { db = { [881002] = { 20, 1000 }, [881003] = { 13, 1000 } } }
+            end
+            return get(name)
+        end
+        GetQuestLogRewardXP = function() return 0 end
+        local loaded, asked = {}, {}
+        HaveQuestRewardData = function(id) return loaded[id] == true end
+        GetQuestLogRewardMoney = function(id) return (loaded[id] and id == 881002) and 12345 or 0 end
+        C_QuestLog.RequestLoadQuestByID = function(id) asked[#asked + 1] = id end
+        lib.Npc.friendlyToFaction = function(id) return id == 7203 and "H" or "A" end
+        local info = JustLevelData.QuestFacts(881002)
+        check("skipped quest details name the level, giver, and giver's zone",
+            info.level == 20 and info.giver == "Dawnwatcher" and info.zone == "Darnassus")
+        check("skipped quest details read the giver's zone without decoding spawns",
+            not (JustLevelData.spawnRawMemo and JustLevelData.spawnRawMemo.npc[7202]))
+        check("skipped quest XP falls back to QuestieDB's XP table", info.xp == 1000)
+        check("that XP is scaled for the player's level", JustLevelData.QuestFacts(881003).xp == 600)
+        check("money waits for the client to load the quest", info.money == nil and info.loading and asked[1] == 881002)
+        JustLevelData.QuestFacts(881002)
+        check("each quest's rewards are asked for once", #asked == 2)
+        loaded[881002], loaded[881003] = true, true
+        info = JustLevelData.QuestFacts(881002)
+        check("loaded money is read from the client", info.money == 12345 and not info.loading)
+        check("a loaded quest with no money reads zero", JustLevelData.QuestFacts(881003).money == 0)
+        check("a giver friendly to the player is preferred", JustLevelData.QuestFacts(881004).giver == "Grunt")
+        local missing = JustLevelData.QuestFacts(889999)
+        check("an unknown quest leaves its details empty",
+            missing.level == nil and missing.giver == nil and missing.zone == nil and missing.xp == nil)
+        lib.Item.name = function(id) return id == 7401 and "Old Letter" or nil end
+        lib.Item.npcDrops = function(id) return id == 7401 and { 7201 } or nil end
+        rows[881010] = { name = "Letter", startedBy = { nil, nil, { 7401 } } }
+        local letter = JustLevelData.QuestFacts(881010)
+        check("an item start names the item and where it drops", letter.giver == "Old Letter" and letter.zone == "Tirisfal Glades")
+        lib.Npc.zoneID = function() return 0 end
+        JustLevelData.questFacts.decoded = nil
+        local cold = JustLevelData.QuestFacts(881001)
+        check("a giver without a zone falls back to its spawns", cold.zone == "Tirisfal Glades" and JustLevelData.questFacts.decoded)
+        JustLevelData.questFacts.money, JustLevelData.questFacts.asked = {}, {}
+        C_Map, JustLevelFilter.mapInfoMemo, GetQuestLogRewardXP = prevMap, prevMemo, prevXp
+        GetQuestLogRewardMoney, HaveQuestRewardData = prevMoney, prevHave
+    end
+
     ns.LibQuestieDB = previousLib
     for _, key in ipairs(globals) do
         _G[key] = saved[key]
@@ -8020,7 +8073,20 @@ function checkSkippedQuestsTab()
     local prevFrame, prevLevel, prevTabs, prevCb = CreateFrame, JustLevel, JustLevelUI.optionsTabs, JustLevelUI.onSkippedRow
     CreateFrame = function() return widget() end
     local list = { { kind = "skip", questId = 1, title = "One", keys = { 1 } },
-        { kind = "capital", questId = 2, title = "Two", keys = {}, capital = true } }
+        { kind = "capital", questId = 2, title = "Two", keys = {}, capital = true },
+        { kind = "skip", title = "Flight path", keys = { "flight:1" } } }
+    local prevFacts, prevCached, prevClock = JustLevelData.QuestFacts, JustLevelData.CachedQuestFacts, debugprofilestop
+    local read, loaded = 0, false
+    debugprofilestop = nil
+    JustLevelData.CachedQuestFacts = function() return nil end
+    JustLevelData.QuestFacts = function(id)
+        read = read + 1
+        if id == 1 then
+            return { level = 24, giver = "Dawnwatcher", zone = "Darnassus", xp = 1950,
+                money = loaded and 10205 or nil, loading = not loaded }
+        end
+        return {}
+    end
     JustLevel = { SkippedRows = function() return list, true end }
     JustLevelUI.onSkippedRow = function(row)
         for i = 1, #list do
@@ -8034,13 +8100,31 @@ function checkSkippedQuestsTab()
     tabs.skippedButton.scripts.OnClick()
     check("the Skipped quests tab lists each quest with an Unskip button",
         tabs.skipped.shown and not general.shown and tabs.rows[1].title.text == "One"
-        and tabs.rows[2].button.text == "Unskip" and tabs.rows[2].detail.text == "Starts in the other faction's capital")
+        and tabs.rows[2].button.text == "Unskip" and tabs.rows[2].detail.text == "Other faction's capital")
+    check("a quest the player skipped has no skipped label", tabs.rows[1].detail.text == "")
+    check("a quest both skipped and hidden keeps the capital marker",
+        JustLevelUI.SkippedRowText({ kind = "skip", capital = true }) == "Other faction's capital")
+    check("quest details wait for the next frame", read == 0 and tabs.rows[1].start.text == "Loading quest details...")
+    check("rows without a quest leave out quest details", not tabs.rows[3].start.shown and not tabs.rows[3].rewards.shown)
+    tabs.page.scripts.OnUpdate(tabs.page, 0.016)
+    check("the next frame fills in the start, level, and XP",
+        tabs.rows[1].start.text == "Starts: Dawnwatcher, Darnassus"
+        and tabs.rows[1].rewards.text == "Level 24   ·   1950 XP   ·   Money loading...")
+    check("missing quest details say so", tabs.rows[2].start.text == "Start unknown"
+        and tabs.rows[2].rewards.text == "Level unknown   ·   XP unknown   ·   Money unknown")
+    loaded = true
+    tabs.page.scripts.OnUpdate(tabs.page, 0.5)
+    check("money fills in once the client has it", tabs.rows[1].rewards.text == "Level 24   ·   1950 XP   ·   1g 2s 5c"
+        and tabs.page.scripts.OnUpdate == nil)
+    check("a quest with no money says so", JustLevelUI.SkippedMoneyText(0) == "No money")
+    table.remove(list, 3)
     tabs.rows[1].button.scripts.OnClick()
     check("clicking Unskip removes that quest from the list", tabs.rows[1].title.text == "Two" and not tabs.rows[2].shown)
     tabs.rows[1].button.scripts.OnClick()
     check("an empty list says so", tabs.status.shown and tabs.status.text == "No skipped quests.")
     tabs.generalButton.scripts.OnClick()
     check("the General tab comes back", general.shown and not tabs.skipped.shown)
+    JustLevelData.QuestFacts, JustLevelData.CachedQuestFacts, debugprofilestop = prevFacts, prevCached, prevClock
     CreateFrame, JustLevel, JustLevelUI.optionsTabs, JustLevelUI.onSkippedRow = prevFrame, prevLevel, prevTabs, prevCb
 end
 checkSkippedQuestsTab()

@@ -4659,6 +4659,299 @@ local function areaParent(areaId)
     return nil
 end
 
+-- Level, start, and rewards for the Skipped quests settings tab.
+JustLevelData.questFacts = { memo = {}, zones = {}, money = {}, asked = {} }
+
+function JustLevelData.questFacts.plain(value)
+    if type(issecretvalue) == "function" then
+        local ok, secret = pcall(issecretvalue, value)
+        if not ok or secret then
+            return nil
+        end
+    end
+    return value
+end
+
+function JustLevelData.questFacts.read(fn, id)
+    return JustLevelData.questFacts.plain(call(fn, id))
+end
+
+function JustLevelData.questFacts.sync()
+    local facts = JustLevelData.questFacts
+    local quest = dbQuest()
+    local faction = UnitFactionGroup and UnitFactionGroup("player") or nil
+    if facts.source ~= quest or facts.faction ~= faction then
+        facts.source, facts.faction = quest, faction
+        facts.memo, facts.zones, facts.dungeons = {}, {}, nil
+    end
+    local level = facts.read(UnitLevel, "player")
+    if facts.playerLevel ~= level then
+        facts.playerLevel = level
+        facts.money = {}
+    end
+    return facts
+end
+
+function JustLevelData.questFacts.dungeon(areaId)
+    local facts = JustLevelData.questFacts
+    if not facts.dungeons then
+        facts.dungeons = {}
+        local private = zonePrivate()
+        local list = private and loadDataTable(private.dungeons)
+        if type(list) == "table" then
+            for id, entry in pairs(list) do
+                local name = type(entry) == "table" and entry[1]
+                if type(name) == "string" and name ~= "" then
+                    facts.dungeons[id] = name
+                    if type(entry[2]) == "table" then
+                        for _, other in ipairs(entry[2]) do
+                            facts.dungeons[other] = name
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return facts.dungeons[areaId]
+end
+
+-- The zone or dungeon that holds a QuestieDB area.
+function JustLevelData.questFacts.zone(areaId)
+    areaId = tonumber(areaId)
+    if not areaId or areaId <= 0 then
+        return nil
+    end
+    local facts = JustLevelData.questFacts
+    local cached = facts.zones[areaId]
+    if cached ~= nil then
+        return cached or nil
+    end
+    local name = facts.dungeon(areaId)
+    if not name then
+        local uiMap = uiMapForArea(areaId)
+        local zoneMap = uiMap and JustLevelFilter.ZoneMap(uiMap)
+        local info = zoneMap and JustLevelFilter.MapInfo(zoneMap)
+        name = type(info) == "table" and facts.plain(info.name) or nil
+    end
+    if (type(name) ~= "string" or name == "") and C_Map and type(C_Map.GetAreaInfo) == "function" then
+        name = facts.read(C_Map.GetAreaInfo, areaParent(areaId) or areaId)
+    end
+    if type(name) ~= "string" or name == "" then
+        name = nil
+    end
+    facts.zones[areaId] = name or false
+    return name
+end
+
+-- Where one giver stands. zoneID is a plain number; the spawn table is only
+-- decoded for the few givers that have none.
+function JustLevelData.questFacts.giverArea(kind, db, id)
+    local facts = JustLevelData.questFacts
+    local area = db and call(db.zoneID, id)
+    if type(area) == "number" and area > 0 then
+        return area
+    end
+    local root = JustLevelData.spawnRawMemo
+    if not (root and root[kind] and root[kind][id] ~= nil) then
+        facts.decoded = true
+    end
+    local spawns = JustLevelData.RawSpawns(kind, id, nil, true)
+    local best, most
+    if type(spawns) == "table" then
+        for key, coords in pairs(spawns) do
+            local candidate = tonumber(key)
+            local count = type(coords) == "table" and #coords or 0
+            if candidate and candidate > 0 and (not best or count > most or (count == most and candidate < best)) then
+                best, most = candidate, count
+            end
+        end
+    end
+    return best
+end
+
+function JustLevelData.questFacts.start(questId)
+    local facts = JustLevelData.questFacts
+    local quest = dbQuest()
+    local givers = call(quest.startedBy, questId)
+    local npcs, objects = idsOf(givers, 1), idsOf(givers, 2)
+    if #npcs > 0 then
+        local npc = dbNpc()
+        local pick = npcs[1]
+        local other = facts.faction == "Horde" and "A" or facts.faction == "Alliance" and "H" or nil
+        if other and #npcs > 1 and npc then
+            for i = 1, #npcs do
+                local friendly = call(npc.friendlyToFaction, npcs[i])
+                if friendly and friendly ~= other then
+                    pick = npcs[i]
+                    break
+                end
+            end
+        end
+        local name = npc and call(npc.name, pick)
+        return (type(name) == "string" and name ~= "") and name or nil, facts.zone(facts.giverArea("npc", npc, pick))
+    end
+    if #objects > 0 then
+        local name = JustLevelData.ObjectName(objects[1])
+        if name == "Object " .. tostring(objects[1]) then
+            name = nil
+        end
+        return name, facts.zone(facts.giverArea("object", dbObject(), objects[1]))
+    end
+    local item = dbItem()
+    local itemId = idsOf(givers, 3)[1] or (itemStartByQuest and itemStartByQuest[questId] and itemStartByQuest[questId][1])
+    if not itemId and item then
+        local source = call(quest.sourceItemId, questId)
+        if type(source) == "number" and source > 0 and call(item.startQuest, source) == questId then
+            itemId = source
+        end
+    end
+    if not itemId or not item then
+        return nil, nil
+    end
+    local name = itemNameOfId(itemId)
+    local drops = collectDropNpcIds(call(item.npcDrops, itemId), 8)
+    local kind, db = "npc", dbNpc()
+    if #drops == 0 then
+        drops, kind, db = collectDropNpcIds(call(item.objectDrops, itemId), 8), "object", dbObject()
+    end
+    local zone
+    for i = 1, #drops do
+        local area = db and call(db.zoneID, drops[i])
+        zone = facts.zone(area)
+        if zone then
+            break
+        end
+    end
+    if not zone and drops[1] then
+        zone = facts.zone(facts.giverArea(kind, db, drops[1]))
+    end
+    return name, zone
+end
+
+-- Whether the client holds this quest's rewards.
+function JustLevelData.questFacts.rewardsLoaded(questId)
+    local facts = JustLevelData.questFacts
+    local has = type(HaveQuestRewardData) == "function" and HaveQuestRewardData or HaveQuestData
+    return facts.read(has, questId) and true or false
+end
+
+function JustLevelData.questFacts.xp(questId)
+    local facts = JustLevelData.questFacts
+    local known = facts.plain(JustLevelData.KnownQuestTurnInXP(questId))
+    if type(known) == "number" and known > 0 then
+        return known
+    end
+    local lib = ns.LibQuestieDB
+    local support = lib and lib.Support and call(lib.Support.Get, "QuestXP")
+    local entry = type(support) == "table" and type(support.db) == "table" and support.db[questId]
+    local level, base = type(entry) == "table" and tonumber(entry[1]), type(entry) == "table" and tonumber(entry[2])
+    local player = facts.read(UnitLevel, "player")
+    if level and base and level > 0 and base > 0 and type(player) == "number" and player > 0 then
+        local maxLevel = type(GetMaxPlayerLevel) == "function" and facts.plain(GetMaxPlayerLevel()) or 60
+        if type(maxLevel) == "number" and player >= maxLevel then
+            return 0
+        end
+        -- Questie's Forever scaling, for when Questie itself is not loaded.
+        local share = math.max(5, math.min(10, 2 * (level - player) + 20))
+        local xp = base * share / 10
+        if xp <= 100 then
+            return 5 * math.floor((xp + 2) / 5)
+        elseif xp <= 500 then
+            return 10 * math.floor((xp + 5) / 10)
+        elseif xp <= 1000 then
+            return 25 * math.floor((xp + 12) / 25)
+        end
+        return 50 * math.floor((xp + 25) / 50)
+    end
+    if type(GetQuestLogRewardXP) == "function" and facts.rewardsLoaded(questId) then
+        local xp = facts.read(GetQuestLogRewardXP, questId)
+        if type(xp) == "number" and xp >= 0 then
+            return xp
+        end
+    end
+    return nil
+end
+
+-- Copper the quest pays, or nil until the client has loaded its rewards.
+function JustLevelData.questFacts.copper(questId)
+    local facts = JustLevelData.questFacts
+    if facts.money[questId] then
+        return facts.money[questId]
+    end
+    if type(GetQuestLogRewardMoney) ~= "function" then
+        return nil
+    end
+    local money = facts.read(GetQuestLogRewardMoney, questId)
+    if type(money) ~= "number" then
+        return nil
+    end
+    if money > 0 or facts.rewardsLoaded(questId) then
+        money = math.max(0, money)
+        facts.money[questId] = money
+        return money
+    end
+    return nil
+end
+
+function JustLevelData.questFacts.now()
+    return type(GetTime) == "function" and GetTime() or 0
+end
+
+-- Ask the client for one quest's rewards. True while an answer may still come.
+function JustLevelData.questFacts.request(questId)
+    local facts = JustLevelData.questFacts
+    local asked = facts.asked[questId]
+    if asked then
+        if not asked.preload and type(HaveQuestData) == "function" and facts.read(HaveQuestData, questId)
+            and C_TaskQuest and type(C_TaskQuest.RequestPreloadRewardData) == "function" then
+            asked.preload = true
+            pcall(C_TaskQuest.RequestPreloadRewardData, questId)
+        end
+        return facts.now() - asked.at < 10
+    end
+    if type(GetQuestLogRewardMoney) ~= "function" or not (C_QuestLog and type(C_QuestLog.RequestLoadQuestByID) == "function") then
+        return false
+    end
+    facts.asked[questId] = { at = facts.now() }
+    if not pcall(C_QuestLog.RequestLoadQuestByID, questId) then
+        facts.asked[questId].at = -math.huge
+        return false
+    end
+    return true
+end
+
+-- Fill in rewards that change with level or arrive from the client later.
+function JustLevelData.questFacts.rewards(questId, info)
+    local facts = JustLevelData.questFacts
+    info.money = facts.copper(questId)
+    info.loading = info.money == nil and facts.request(questId) or false
+    info.xp = facts.xp(questId)
+    return info
+end
+
+function JustLevelData.CachedQuestFacts(questId)
+    return JustLevelData.questFacts.sync().memo[questId]
+end
+
+-- Level, giver, zone, XP, and money for one quest. Missing values stay nil.
+function JustLevelData.QuestFacts(questId)
+    questId = tonumber(questId)
+    if not questId or questId <= 0 then
+        return nil
+    end
+    local facts = JustLevelData.questFacts.sync()
+    local info = facts.memo[questId]
+    if not info then
+        info = {}
+        if facts.source then
+            info.level = JustLevelData.QuestieQuestLevel(questId)
+            info.giver, info.zone = facts.start(questId)
+        end
+        facts.memo[questId] = info
+    end
+    return facts.rewards(questId, info)
+end
+
 -- itemId -> quests that item starts. Nil until ItemDB can answer. A quest
 -- record often leaves startedBy empty when the start is the drop itself.
 -- Checking pickups no longer builds this; held bag items call startQuest
