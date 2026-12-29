@@ -12971,6 +12971,60 @@ function JustLevelUI.StepSkippedFacts(page, elapsed)
     end
 end
 
+function JustLevelUI.SkippedZoneHeader(tabs, index)
+    tabs.headers = tabs.headers or {}
+    local header = tabs.headers[index]
+    if not header then
+        header = tabs.page:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+        header:SetWidth(540)
+        header:SetJustifyH("LEFT")
+        header:SetWordWrap(false)
+        tabs.headers[index] = header
+    end
+    return header
+end
+
+function JustLevelUI.HideSkippedRows(tabs)
+    for i = 1, #tabs.rows do
+        tabs.rows[i]:Hide()
+    end
+    for i = 1, #(tabs.headers or {}) do
+        tabs.headers[i]:Hide()
+    end
+end
+
+-- Read the starting zone and level of each row, a slice at a time.
+-- True once every row has been read.
+function JustLevelUI.ReadSkippedZones(tabs)
+    local rows = tabs.pending
+    local facts = JustLevelData.questFacts
+    local clock = type(debugprofilestop) == "function" and debugprofilestop or nil
+    local started = clock and clock()
+    local budget = tonumber(JustLevelFilter.FRAME_BUDGET_MS) or 4
+    local done = 0
+    facts.decoded = nil
+    while tabs.pendingAt <= #rows do
+        local id = rows[tabs.pendingAt].questId
+        tabs.pendingAt = tabs.pendingAt + 1
+        if id and not JustLevelData.CachedQuestFacts(id) then
+            JustLevelData.QuestStartFacts(id)
+            done = done + 1
+            if facts.decoded or done >= 25 or (started and clock() - started >= budget) then
+                break
+            end
+        end
+    end
+    return tabs.pendingAt > #rows
+end
+
+function JustLevelUI.StepSkippedZones(page)
+    local tabs = JustLevelUI.optionsTabs
+    if JustLevelUI.ReadSkippedZones(tabs) then
+        page:SetScript("OnUpdate", nil)
+        JustLevelUI.PaintSkippedQuests(tabs, tabs.pending)
+    end
+end
+
 function JustLevelUI.RefreshSkippedQuests()
     local tabs = JustLevelUI.optionsTabs
     if not tabs or tabs.active ~= "skipped" or not (JustLevel and JustLevel.SkippedRows) then
@@ -12980,9 +13034,7 @@ function JustLevelUI.RefreshSkippedQuests()
     if not finished then
         tabs.status:SetText("Looking for hidden quests...")
         tabs.status:Show()
-        for i = 1, #tabs.rows do
-            tabs.rows[i]:Hide()
-        end
+        JustLevelUI.HideSkippedRows(tabs)
         tabs.page:SetScript("OnUpdate", function(self)
             local _, done = JustLevelData.CapitalQuestScan(200)
             if done then
@@ -12993,46 +13045,84 @@ function JustLevelUI.RefreshSkippedQuests()
         return
     end
     tabs.page:SetScript("OnUpdate", nil)
+    tabs.pending, tabs.pendingAt = rows, 1
+    if JustLevelData and JustLevelData.QuestStartFacts and not JustLevelUI.ReadSkippedZones(tabs) then
+        tabs.status:SetText("Sorting quests by zone...")
+        tabs.status:Show()
+        JustLevelUI.HideSkippedRows(tabs)
+        tabs.page:SetScript("OnUpdate", JustLevelUI.StepSkippedZones)
+        return
+    end
+    JustLevelUI.PaintSkippedQuests(tabs, rows)
+end
+
+function JustLevelUI.PaintSkippedQuests(tabs, rows)
+    tabs.pending = nil
     if #rows == 0 then
         tabs.status:SetText("No skipped quests.")
         tabs.status:Show()
     else
         tabs.status:Hide()
     end
+    local hasFacts = JustLevelData and JustLevelData.QuestFacts and true or false
+    local groups = JustLevelGuides.Skipped.Groups(rows, hasFacts and JustLevelData.CachedQuestFacts or nil)
     local queue = {}
     tabs.queue, tabs.queueAt, tabs.waiting, tabs.waited = queue, 1, {}, 0
-    local top = 96
-    for i = 1, #rows do
-        local row = rows[i]
-        local frame = JustLevelUI.SkippedRowFrame(tabs, i)
-        local detail, action = JustLevelUI.SkippedRowText(row)
-        frame.row = row
-        frame.title:SetText(row.title)
-        frame.detail:SetText(detail or "")
-        frame.button:SetText(action)
-        local height = 30
-        if row.questId and JustLevelData and JustLevelData.QuestFacts then
-            frame.start:Show()
-            frame.rewards:Show()
-            local cached = JustLevelData.CachedQuestFacts(row.questId)
-            JustLevelUI.PaintSkippedFacts(frame, cached)
-            queue[#queue + 1] = frame
-            height = detail and 66 or 52
-        else
-            frame.start:SetText("")
-            frame.rewards:SetText("")
-            frame.start:Hide()
-            frame.rewards:Hide()
+    local top, count = 96, 0
+    for g = 1, #groups do
+        local group = groups[g]
+        local header = JustLevelUI.SkippedZoneHeader(tabs, g)
+        if g > 1 then
+            top = top + 8
         end
-        frame:SetHeight(height)
-        frame:ClearAllPoints()
-        frame:SetPoint("TOPLEFT", tabs.page, "TOPLEFT", 16, -top)
-        top = top + height + 6
-        frame:Show()
+        header:ClearAllPoints()
+        header:SetPoint("TOPLEFT", tabs.page, "TOPLEFT", 16, -top)
+        header:SetText(group.name)
+        header:Show()
+        top = top + 24
+        for i = 1, #group.rows do
+            local row = group.rows[i]
+            count = count + 1
+            local frame = JustLevelUI.SkippedRowFrame(tabs, count)
+            local detail, action = JustLevelUI.SkippedRowText(row)
+            frame.row = row
+            frame.title:SetText(row.title)
+            frame.detail:SetText(detail or "")
+            frame.button:SetText(action)
+            local height = 30
+            if row.questId and hasFacts then
+                frame.start:Show()
+                frame.rewards:Show()
+                local cached = JustLevelData.CachedQuestFacts(row.questId)
+                if cached and cached.loading == nil then
+                    local start = JustLevelUI.SkippedFactsText(cached)
+                    frame.start:SetText(start)
+                    frame.rewards:SetText((cached.level and ("Level " .. cached.level) or "Level unknown")
+                        .. "   ·   Loading rewards...")
+                else
+                    JustLevelUI.PaintSkippedFacts(frame, cached)
+                end
+                queue[#queue + 1] = frame
+                height = detail and 66 or 52
+            else
+                frame.start:SetText("")
+                frame.rewards:SetText("")
+                frame.start:Hide()
+                frame.rewards:Hide()
+            end
+            frame:SetHeight(height)
+            frame:ClearAllPoints()
+            frame:SetPoint("TOPLEFT", tabs.page, "TOPLEFT", 16, -top)
+            top = top + height + 6
+            frame:Show()
+        end
     end
-    for i = #rows + 1, #tabs.rows do
+    for i = count + 1, #tabs.rows do
         tabs.rows[i].row = nil
         tabs.rows[i]:Hide()
+    end
+    for i = #groups + 1, #(tabs.headers or {}) do
+        tabs.headers[i]:Hide()
     end
     tabs.page:SetHeight(math.max(200, top + 16))
     if #queue > 0 then

@@ -8074,18 +8074,25 @@ function checkSkippedQuestsTab()
     CreateFrame = function() return widget() end
     local list = { { kind = "skip", questId = 1, title = "One", keys = { 1 } },
         { kind = "capital", questId = 2, title = "Two", keys = {}, capital = true },
-        { kind = "skip", title = "Flight path", keys = { "flight:1" } } }
+        { kind = "skip", title = "Zeppelin", keys = { "flight:1" } } }
     local prevFacts, prevCached, prevClock = JustLevelData.QuestFacts, JustLevelData.CachedQuestFacts, debugprofilestop
-    local read, loaded = 0, false
+    local prevStart = JustLevelData.QuestStartFacts
+    local read, loaded, cache = 0, false, {}
     debugprofilestop = nil
-    JustLevelData.CachedQuestFacts = function() return nil end
+    JustLevelData.CachedQuestFacts = function(id) return cache[id] end
+    JustLevelData.QuestStartFacts = function(id)
+        cache[id] = cache[id] or (id == 1 and { level = 24, giver = "Dawnwatcher", zone = "Darnassus" } or {})
+        return cache[id]
+    end
     JustLevelData.QuestFacts = function(id)
         read = read + 1
+        local info = JustLevelData.QuestStartFacts(id)
         if id == 1 then
-            return { level = 24, giver = "Dawnwatcher", zone = "Darnassus", xp = 1950,
-                money = loaded and 10205 or nil, loading = not loaded }
+            info.xp, info.money, info.loading = 1950, loaded and 10205 or nil, not loaded
+        else
+            info.loading = false
         end
-        return {}
+        return info
     end
     JustLevel = { SkippedRows = function() return list, true end }
     JustLevelUI.onSkippedRow = function(row)
@@ -8104,7 +8111,10 @@ function checkSkippedQuestsTab()
     check("a quest the player skipped has no skipped label", tabs.rows[1].detail.text == "")
     check("a quest both skipped and hidden keeps the capital marker",
         JustLevelUI.SkippedRowText({ kind = "skip", capital = true }) == "Other faction's capital")
-    check("quest details wait for the next frame", read == 0 and tabs.rows[1].start.text == "Loading quest details...")
+    check("skipped quests sit under their starting zone, with unknown zones last",
+        tabs.headers[1].text == "Darnassus" and tabs.headers[2].text == "Unknown zone")
+    check("rewards wait for the next frame", read == 0 and tabs.rows[1].start.text == "Starts: Dawnwatcher, Darnassus"
+        and tabs.rows[1].rewards.text == "Level 24   ·   Loading rewards...")
     check("rows without a quest leave out quest details", not tabs.rows[3].start.shown and not tabs.rows[3].rewards.shown)
     tabs.page.scripts.OnUpdate(tabs.page, 0.016)
     check("the next frame fills in the start, level, and XP",
@@ -8121,10 +8131,36 @@ function checkSkippedQuestsTab()
     tabs.rows[1].button.scripts.OnClick()
     check("clicking Unskip removes that quest from the list", tabs.rows[1].title.text == "Two" and not tabs.rows[2].shown)
     tabs.rows[1].button.scripts.OnClick()
-    check("an empty list says so", tabs.status.shown and tabs.status.text == "No skipped quests.")
+    check("an empty list says so", tabs.status.shown and tabs.status.text == "No skipped quests." and not tabs.headers[1].shown)
+    cache = {}
+    for i = 1, 30 do list[i] = { kind = "skip", questId = 100 + i, title = "Q" .. i, keys = { 100 + i } } end
+    JustLevelUI.RefreshSkippedQuests()
+    check("reading many starting zones is spread over frames",
+        tabs.status.text == "Sorting quests by zone..." and not tabs.rows[1].shown)
+    tabs.page.scripts.OnUpdate(tabs.page, 0.016)
+    check("the grouped list appears once the zones are read", tabs.rows[30].shown and tabs.headers[1].shown)
     tabs.generalButton.scripts.OnClick()
     check("the General tab comes back", general.shown and not tabs.skipped.shown)
+    JustLevelData.QuestStartFacts = prevStart
     JustLevelData.QuestFacts, JustLevelData.CachedQuestFacts, debugprofilestop = prevFacts, prevCached, prevClock
+    local facts = { [1] = { zone = "Westfall", level = 12 }, [2] = { zone = "Durotar", level = 8 },
+        [3] = { zone = "Westfall", level = 10 }, [4] = { zone = "Westfall", level = 12 },
+        [5] = { level = 5 }, [6] = { zone = "Durotar" } }
+    local groups = S.Groups({
+        { questId = 1, title = "B" }, { questId = 2, title = "C" }, { questId = 3, title = "Z" },
+        { questId = 4, title = "a" }, { questId = 5, title = "E" }, { questId = 6, title = "A" },
+        { title = "Flight path", keys = { "flight:1" } },
+    }, function(id) return facts[id] end)
+    local function titles(group)
+        local out = {}
+        for i = 1, #group.rows do out[i] = group.rows[i].title end
+        return table.concat(out, ",")
+    end
+    check("skipped quest zones run alphabetically with unknown last",
+        #groups == 3 and groups[1].name == "Durotar" and groups[2].name == "Westfall" and groups[3].unknown)
+    check("quests in a zone run from the lowest level, then by name", titles(groups[2]) == "Z,a,B")
+    check("quests without a level follow the rest of their zone", titles(groups[1]) == "C,A")
+    check("rows with no zone or no quest share the last group", titles(groups[3]) == "E,Flight path")
     CreateFrame, JustLevel, JustLevelUI.optionsTabs, JustLevelUI.onSkippedRow = prevFrame, prevLevel, prevTabs, prevCb
 end
 checkSkippedQuestsTab()

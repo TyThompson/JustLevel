@@ -4933,8 +4933,8 @@ function JustLevelData.CachedQuestFacts(questId)
     return JustLevelData.questFacts.sync().memo[questId]
 end
 
--- Level, giver, zone, XP, and money for one quest. Missing values stay nil.
-function JustLevelData.QuestFacts(questId)
+-- Level, giver, and zone for one quest, without asking for its rewards.
+function JustLevelData.QuestStartFacts(questId)
     questId = tonumber(questId)
     if not questId or questId <= 0 then
         return nil
@@ -4949,7 +4949,13 @@ function JustLevelData.QuestFacts(questId)
         end
         facts.memo[questId] = info
     end
-    return facts.rewards(questId, info)
+    return info
+end
+
+-- Level, giver, zone, XP, and money for one quest. Missing values stay nil.
+function JustLevelData.QuestFacts(questId)
+    local info = JustLevelData.QuestStartFacts(questId)
+    return info and JustLevelData.questFacts.rewards(tonumber(questId), info)
 end
 
 -- itemId -> quests that item starts. Nil until ItemDB can answer. A quest

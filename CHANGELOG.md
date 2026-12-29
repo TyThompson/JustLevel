@@ -9,6 +9,15 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.72] - 2026-12-29
+
+headline: Skipped quests grouped by zone
+
+### Changed
+
+- The Skipped quests tab groups quests under the zone they start in, with zones in alphabetical order and quests with no known zone last.
+- Within each zone, quests run from the lowest level to the highest, then by name.
+
 ## [2.0.71] - 2026-12-29
 
 headline: Details on skipped quests
