@@ -26,6 +26,24 @@ function checkGamepad()
             and gamepadSource:find("ActivateBindingGroup", 1, true) == nil)
     check("Ignore marks frames through securecall",
         gamepadSource:find("callSecure(SmartNavigation_MarkFrameIgnored, frame)", 1, true) ~= nil)
+    check("Ignore waits for combat to end", (function()
+        local savedMark, savedLock, savedCreate = SmartNavigation_MarkFrameIgnored, InCombatLockdown, CreateFrame
+        local marked, locked, wait = 0, true, {}
+        SmartNavigation_MarkFrameIgnored = function() marked = marked + 1 end
+        InCombatLockdown = function() return locked end
+        CreateFrame = function()
+            wait.SetScript = function(self, _, fn) self.fn = fn end
+            wait.RegisterEvent = function(self, event) self.event = event end
+            wait.UnregisterEvent = function() end
+            return wait
+        end
+        JustLevelGamepad.Ignore({})
+        local held = marked == 0 and wait.event == "PLAYER_REGEN_ENABLED"
+        locked = false
+        if wait.fn then wait.fn(wait) end
+        SmartNavigation_MarkFrameIgnored, InCombatLockdown, CreateFrame = savedMark, savedLock, savedCreate
+        return held and marked == 1
+    end)())
     check("file docs the Hide/DeactivateBinding stack",
         gamepadSource:find("SetPreferredGamepadInteractTarget", 1, true) ~= nil
             and gamepadSource:find("DeactivateBinding", 1, true) ~= nil
@@ -157,9 +175,8 @@ function checkGamepad()
         ui:find("function gamepadUiOn()", 1, true) ~= nil
             and ui:find("if gamepadUiOn() then", 1, true) ~= nil
             and ui:find("stepChoice()", 1, true) ~= nil)
-    check("legacy settings dropdown replaces button OnClick under gamepad",
-        ui:find('local legacyButton = dropdown.Button', 1, true) ~= nil
-            and ui:find("clickTarget:SetScript(\"OnClick\"", 1, true) ~= nil
+    check("settings dropdowns do not fall back to shared legacy lists",
+        ui:find("UIDropDownMenu", 1, true) == nil
             and ui:find('dropdown:HookScript("OnClick"', 1, true) == nil)
     check("UnfocusGamepad does not call scroll-bar hint Hide",
         gamepadSource:find("GamepadScrollBarHint.Hide", 1, true) == nil

@@ -17,6 +17,38 @@ end
 CreateFrame = previousFrame
 SlashCmdList = previousSlash
 
+check("debug links never replace Blizzard's SetItemRef", (function()
+    local savedUtil, savedRef, savedHook = LinkUtil, SetItemRef, hooksecurefunc
+    local savedOpen = JustLevel.OpenDebugDump
+    local opened = {}
+    JustLevel.OpenDebugDump = function(id) opened[#opened + 1] = id end
+    local handlers, hooks = {}, {}
+    local blizzard = function() end
+    LinkUtil = {
+        IsLinkHandlerRegistered = function(kind) return handlers[kind] ~= nil end,
+        RegisterLinkHandler = function(kind, fn) handlers[kind] = fn end,
+    }
+    SetItemRef = blizzard
+    hooksecurefunc = function(name, fn) hooks[name] = fn end
+    local mode = JustLevel.ClaimDebugLinks()
+    local unchanged = SetItemRef == blizzard and hooks.SetItemRef == nil
+    local handled = false
+    if handlers.justlevel then
+        handled = handlers.justlevel("justlevel:12", "|cff88ccff|Hjustlevel:12|h[copy]|h|r", { type = "justlevel", options = "12" }) == nil
+            and opened[1] == 12
+    end
+    LinkUtil = nil
+    local legacy = JustLevel.ClaimDebugLinks()
+    local legacyOk = legacy == "hook" and SetItemRef == blizzard and type(hooks.SetItemRef) == "function"
+    if legacyOk then
+        hooks.SetItemRef("item:5", "item")
+        hooks.SetItemRef("justlevel:13", "[copy]")
+        legacyOk = #opened == 2 and opened[2] == 13
+    end
+    LinkUtil, SetItemRef, hooksecurefunc = savedUtil, savedRef, savedHook
+    JustLevel.OpenDebugDump = savedOpen
+    return mode == "linkutil" and unchanged and handled and legacyOk
+end)())
 local previousQuestie = Questie
 local previousDb = JustLevelDB
 

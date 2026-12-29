@@ -310,8 +310,8 @@ do
         end,
     }
 
-    check("a listed faction can take the experience bar",
-        JustLevelReps.ShowAsExperienceBar(576) and watched == 576 and setCalls == 1 and barUpdates == 1)
+    check("a listed faction can take the experience bar without touching Blizzard bar state",
+        JustLevelReps.ShowAsExperienceBar(576) and watched == 576 and setCalls == 1 and barUpdates == 0)
     check("opening timbermaw shows Timbermaw Hold on the bar",
         JustLevelReps.ShowGuideBar(JustLevelGuides.ById("timbermaw-hold"), alliancePlayer) and watched == 576)
     check("switching to argent dawn shows Argent Dawn on the bar",

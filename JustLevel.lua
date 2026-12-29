@@ -258,13 +258,12 @@ function JustLevel.OpenLatestDebugDump()
     JustLevel.OpenDebugDump(nil)
 end
 
--- Forever routes clicks through LinkUtil when the type is registered; older
--- clients still call SetItemRef. Claim both so the id in the href is used.
-local function hookDebugLinks()
-    if debugReports.hooked then
-        return
-    end
-    debugReports.hooked = true
+-- Forever routes clicks through LinkUtil when the type is registered.
+-- Never replace the global SetItemRef. Every chat link would then run under
+-- JustLevel taint, and a world map ping or event link would open the map and
+-- write WorldMapFrame.mapID tainted. The next AREA_POIS_UPDATED then blocks
+-- Frame:SetPropagateMouseClicks on Blizzard's map pins.
+function JustLevel.ClaimDebugLinks()
     local function openFromLink(link, text, linkData)
         local id = JustLevelFilter and JustLevelFilter.DebugLinkId and JustLevelFilter.DebugLinkId(link)
         if not id and JustLevelFilter and JustLevelFilter.DebugLinkId then
@@ -289,19 +288,25 @@ local function hookDebugLinks()
                 openFromLink(link, text, linkData)
             end)
         end
+        return "linkutil"
     end
-    if type(SetItemRef) ~= "function" then
+    -- Older clients have only SetItemRef. A secure post-hook leaves Blizzard's
+    -- own link handling untainted.
+    if type(SetItemRef) == "function" and type(hooksecurefunc) == "function" then
+        hooksecurefunc("SetItemRef", function(link, text)
+            openFromLink(link, text)
+        end)
+        return "hook"
+    end
+    return "none"
+end
+
+local function hookDebugLinks()
+    if debugReports.hooked then
         return
     end
-    local previous = SetItemRef
-    function SetItemRef(link, text, button, chatFrame)
-        if openFromLink(link, text) then
-            return
-        end
-        if previous then
-            return previous(link, text, button, chatFrame)
-        end
-    end
+    debugReports.hooked = true
+    JustLevel.ClaimDebugLinks()
 end
 
 -- Timing / Trace helpers hang on JustLevel* tables (not file locals) so this

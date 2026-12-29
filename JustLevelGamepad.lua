@@ -48,8 +48,43 @@ function JustLevelGamepad.Available()
         or false
 end
 
+local pendingIgnore = {}
+local ignoreWait
+
+local function ignoreBlocked()
+    local actions = C_RestrictedActions
+    local kind = Enum and Enum.AddOnRestrictionType and Enum.AddOnRestrictionType.Combat
+    if actions and actions.IsAddOnRestrictionActive and kind then
+        local ok, active = pcall(actions.IsAddOnRestrictionActive, kind)
+        if ok and active then
+            return true
+        end
+    end
+    return InCombatLockdown and InCombatLockdown() and true or false
+end
+
+-- Smart Navigation's secure helper refuses this mark during combat and prints
+-- an interface action blocked line. Hold the mark until combat ends.
 function JustLevelGamepad.Ignore(frame)
     if frame and SmartNavigation_MarkFrameIgnored then
+        if ignoreBlocked() then
+            pendingIgnore[frame] = true
+            if not ignoreWait and type(CreateFrame) == "function" then
+                ignoreWait = CreateFrame("Frame")
+                ignoreWait:SetScript("OnEvent", function(self)
+                    self:UnregisterEvent("PLAYER_REGEN_ENABLED")
+                    local waiting = pendingIgnore
+                    pendingIgnore = {}
+                    for each in pairs(waiting) do
+                        JustLevelGamepad.Ignore(each)
+                    end
+                end)
+            end
+            if ignoreWait then
+                ignoreWait:RegisterEvent("PLAYER_REGEN_ENABLED")
+            end
+            return
+        end
         callSecure(SmartNavigation_MarkFrameIgnored, frame)
     end
 end

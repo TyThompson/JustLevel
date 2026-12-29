@@ -103,7 +103,7 @@ do
     check("pathing options grey the closed dropdown for a missing addon",
         ui:find("setDropdownMuted(dropdown, currentMuted())", 1, true) ~= nil)
     check("pathing options grey missing rows in the open menu",
-        ui:find('info.colorCode = "|cff8c8c8c"', 1, true) ~= nil
+        ui:find('local muted = entry.muted', 1, true) ~= nil
             and ui:find("paintMutedLabel(menuButton)", 1, true) ~= nil)
     check("pathing options clear the prior provider on switch",
         ui:find("JustLevel.SetPathing(nextId)", 1, true) ~= nil)

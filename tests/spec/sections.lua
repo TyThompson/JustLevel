@@ -1281,27 +1281,6 @@ check("the color block sits beside the name", swatchPoint
     and swatchPoint[1] == "LEFT" and swatchPoint[2] == swatchTextures[1] and swatchPoint[4] == 6)
 check("the row grows to fit the color block", swatchWidth == (16 - 3) + 4 + 14 + 6 + 40 + 2 and swatchHeight == 20)
 check("a row without a color is left alone", JustLevelUI.AttachThemeSwatch(swatchButton) == nil and #swatchTextures == 2)
-local legacyButton = { width = 80 }
-function legacyButton:CreateTexture()
-    return {
-        shown = false,
-        SetSize = function() end,
-        SetPoint = function() end,
-        SetColorTexture = function(self, r, g, b) self.color = { r, g, b } end,
-        Show = function(self) self.shown = true end,
-        Hide = function(self) self.shown = false end,
-    }
-end
-function legacyButton:GetWidth() return self.width end
-function legacyButton:SetWidth(width) self.width = width end
-check("a classic theme row keeps a color block", JustLevelUI.LegacyThemeSwatch(legacyButton, 1, 0.82, 0)
-    and legacyButton.justLevelSwatch.shown
-    and legacyButton.justLevelSwatch.color[1] == 1
-    and legacyButton.justLevelSwatch.color[2] == 0.82
-    and legacyButton.justLevelSwatch.color[3] == 0)
-check("the classic row makes room for the block", legacyButton.width == 98)
-check("a classic row without a color hides the block", JustLevelUI.LegacyThemeSwatch(legacyButton) == false
-    and not legacyButton.justLevelSwatch.shown)
 local plainSwatch = {}
 function plainSwatch:SetTexture(path) self.path = path end
 function plainSwatch:SetVertexColor(r, g, b, a) self.vertex = { r, g, b, a } end
