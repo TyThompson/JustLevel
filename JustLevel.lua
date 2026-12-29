@@ -1665,6 +1665,9 @@ function JustLevel.ScheduleFollowUpFill()
             JustLevel.ScheduleFollowUpFill()
             return
         end
+        if JustLevel.SwapDungeonStages and JustLevel.SwapDungeonStages() then
+            return
+        end
         if JustLevel.steps and JustLevelData.SpliceDungeonPickups and JustLevelDB
             and JustLevelDB.guide ~= JustLevelGuides.DYNAMIC then
             local spliced, didSplice = JustLevelData.SpliceDungeonPickups(JustLevel.steps, routeSettings())
@@ -1848,6 +1851,9 @@ runPublish = function()
         publishJob = nil
         airborneRebuild = false
         sayRecalc(job.debugStarted, job.pauseNote, job.label)
+        if JustLevel.ScheduleDungeonStages then
+            JustLevel.ScheduleDungeonStages()
+        end
         if pending and C_Timer and C_Timer.After then
             C_Timer.After(0, function()
                 if publishSerial ~= serial then
@@ -2069,6 +2075,118 @@ invalidateGuideData = function()
     end
 end
 
+function JustLevel.DungeonGuideOpen()
+    local guide = JustLevelDB and JustLevelDB.guide
+    return guide and JustLevelGuides and JustLevelGuides.DungeonById and JustLevelGuides.DungeonById(guide) and true or false
+end
+
+-- A quest-log change on a dungeon guide keeps the caches that do not depend
+-- on the log. Other guides drop everything as before.
+function JustLevel.InvalidateLogData()
+    if not (JustLevel.DungeonGuideOpen() and JustLevelData and JustLevelData.InvalidateLog) then
+        invalidateGuideData()
+        return
+    end
+    if JustLevelGuides.ForgetQuestCache then
+        JustLevelGuides.ForgetQuestCache()
+    end
+    JustLevelData.InvalidateLog()
+end
+
+-- Prepare the next dungeon stages one budgeted slice per frame.
+function JustLevel.ScheduleDungeonStages()
+    if JustLevel.dungeonStagesArmed or not (C_Timer and C_Timer.After) then
+        return
+    end
+    if not (JustLevel.DungeonGuideOpen() and JustLevelData and JustLevelData.ContinueDungeonStages) then
+        return
+    end
+    JustLevel.dungeonStagesArmed = true
+    C_Timer.After(0, function()
+        JustLevel.dungeonStagesArmed = false
+        if not JustLevel.DungeonGuideOpen() then
+            return
+        end
+        if JustLevelData.coldSpawnDeferActive
+            or (JustLevelData.RouteJobActive and JustLevelData.RouteJobActive())
+            or publishJob
+            or (JustLevelData.SpawnPrefetchPending and JustLevelData.SpawnPrefetchPending()) then
+            JustLevel.ScheduleDungeonStages()
+            return
+        end
+        local guide = JustLevelDB.guide
+        local wasReady = JustLevelData.DungeonStagesReady(guide)
+        local more = JustLevelData.ContinueDungeonStages(guide)
+        if not more and JustLevelData.DungeonStagesReady(guide) then
+            if not wasReady or JustLevel.dungeonStagesRefine then
+                JustLevel.dungeonStagesRefine = nil
+                JustLevel.SwapDungeonStages()
+            end
+            return
+        end
+        if more then
+            JustLevel.ScheduleDungeonStages()
+        end
+    end)
+end
+
+-- Swap the prepared dungeon stages in now. True when they covered the event.
+function JustLevel.SwapDungeonStages(accepted, turnedIn)
+    if not (JustLevel.DungeonGuideOpen() and JustLevelData and JustLevelData.SwapDungeonStages) then
+        return false
+    end
+    if type(JustLevel.steps) ~= "table" or type(JustLevel.meta) ~= "table" then
+        return false
+    end
+    local steps, meta = JustLevel.steps, JustLevel.meta
+    if publishJob and not publishJob.listed then
+        steps, meta = publishJob.steps, publishJob.meta
+    end
+    if JustLevelGuides.ForgetQuestCache then
+        JustLevelGuides.ForgetQuestCache()
+    end
+    local ok, swapped, covered = pcall(JustLevelData.SwapDungeonStages, steps, routeSettings(), meta, accepted, turnedIn)
+    if not ok or not covered then
+        return false
+    end
+    if swapped then
+        -- An older score must not publish over the swapped list.
+        publishSerial = publishSerial + 1
+        publishJob = nil
+        if JustLevelData.InvalidateLog then
+            JustLevelData.InvalidateLog()
+        end
+        if meta.routing then
+            local saved = guideView[meta.guide]
+            meta = (saved and saved.meta and not saved.meta.routing) and saved.meta or meta
+            if meta.routing then
+                meta.routing = nil
+                meta.scanning = nil
+            end
+        end
+        JustLevel.meta = meta
+        if JustLevelData.SyncProgress then
+            JustLevelData.SyncProgress(swapped)
+        end
+        if JustLevel.RoutingPaused() then
+            JustLevel.steps = swapped
+            rememberGuide(swapped, meta)
+            if JustLevelUI and JustLevelUI.Show then
+                JustLevelUI.Show(swapped, meta)
+            end
+            if JustLevelArrow and JustLevelArrow.Refresh then
+                JustLevelArrow.Refresh()
+            end
+        else
+            routeKey = nil
+            pushLogRoute(swapped)
+        end
+        JustLevel.dungeonStagesRefine = true
+        JustLevel.ScheduleDungeonStages()
+    end
+    return true
+end
+
 -- True while this slice has not published a finished route. Relocation must
 -- leave that score alone; the spot it would compare against is the previous one.
 local function scoreStillRunning()
@@ -2096,7 +2214,7 @@ scheduleRecalcResume = function()
         if scoreStillRunning() and not scoreQueued then
             return
         end
-        invalidateGuideData()
+        JustLevel.InvalidateLogData()
         JustLevel.Refresh()
         return
     end
@@ -2125,7 +2243,7 @@ scheduleRecalcResume = function()
         if scoreStillRunning() and not scoreQueued then
             return
         end
-        invalidateGuideData()
+        JustLevel.InvalidateLogData()
         JustLevel.Refresh()
     end)
 end
@@ -2186,6 +2304,11 @@ local function hookQuestie()
             if JustLevel.SyncQuestProgress then
                 JustLevel.SyncQuestProgress()
             end
+            if JustLevel.DungeonGuideOpen and JustLevel.DungeonGuideOpen() and JustLevel.SwapDungeonStages() then
+                logQuiet()
+                logSignature = JustLevelData.LogSignature and JustLevelData.LogSignature() or logSignature
+                return
+            end
             if logQuiet() then
                 return
             end
@@ -2205,7 +2328,7 @@ local function hookQuestie()
             if signature then
                 logSignature = signature
             end
-            invalidateGuideData()
+            JustLevel.InvalidateLogData()
             JustLevel.Refresh()
         end)
     end
@@ -2892,6 +3015,14 @@ function JustLevel.SyncQuestProgress(opts)
             JustLevelArrow.Refresh()
         end
     end
+    if (finished or changed) and not (type(opts) == "table" and opts.unloggedOnly)
+        and JustLevel.DungeonGuideOpen and JustLevel.DungeonGuideOpen() then
+        -- A dungeon guide moves to the prepared next stage at once.
+        if JustLevel.SwapDungeonStages() then
+            completionSerial = completionSerial + 1
+            return true
+        end
+    end
     if finished then
         local routingPaused = JustLevel.RoutingPaused and JustLevel.RoutingPaused()
         completionSerial = completionSerial + 1
@@ -2913,7 +3044,7 @@ function JustLevel.SyncQuestProgress(opts)
                 return
             end
             routeKey = nil
-            invalidateGuideData()
+            JustLevel.InvalidateLogData()
             JustLevel.Refresh()
         end
         -- finished is only set for whole-quest ready; wait for fade+slide.
@@ -5013,6 +5144,14 @@ local function patchQuestPane(turnedInId)
     if turnedInId and turnedInId > 0 and JustLevelGuides.NoteQuestCompleted then
         JustLevelGuides.NoteQuestCompleted(turnedInId)
     end
+    JustLevel.dungeonSwapped = false
+    if JustLevel.SwapDungeonStages and JustLevel.SwapDungeonStages(JustLevel.dungeonAccepted, turnedInId) then
+        JustLevel.dungeonSwapped = true
+        if turnedInId and turnedInId > 0 then
+            pruneGuideViews({ turnedInId })
+        end
+        return true
+    end
     if type(JustLevel.steps) == "table" and JustLevelData and JustLevelData.PruneFinishedQuests then
         local pruned, didPrune, droppedIds = JustLevelData.PruneFinishedQuests(JustLevel.steps)
         if didPrune then
@@ -5064,7 +5203,7 @@ end
 
 local function enqueueScore()
     scoreQueued = true
-    invalidateGuideData()
+    JustLevel.InvalidateLogData()
     if JustLevel.RecalcBlocked() then
         if scheduleRecalcResume then
             scheduleRecalcResume()
@@ -6119,7 +6258,7 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
         if signature then
             logSignature = signature
         end
-        if patchQuestPane() and not JustLevel.HubPaused() and not JustLevel.RoutingPaused() then
+        if patchQuestPane() and not JustLevel.dungeonSwapped and not JustLevel.HubPaused() and not JustLevel.RoutingPaused() then
             scoreFarPending = true
             enqueueScore()
         end
@@ -6131,7 +6270,7 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
         -- does not sit on the pane until the next full scan.
         patchQuestPane(arg1)
         JustLevel.ForgetQuestObjectiveAnnounce(arg1)
-        if inside then
+        if inside or JustLevel.dungeonSwapped then
             return
         end
         enqueueScore()
@@ -6142,21 +6281,23 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
         -- The pane drops the hand-in (or shows new objectives) now. The route
         -- score waits out the hub handoff, then runs one slice at a time.
         -- QUEST_TURNED_IN passes the quest id so every guideView entry clears.
+        JustLevel.dungeonAccepted = event == "QUEST_ACCEPTED" and (tonumber(arg2) or tonumber(arg1)) or nil
         patchQuestPane(event == "QUEST_TURNED_IN" and arg1 or nil)
+        JustLevel.dungeonAccepted = nil
         if event == "QUEST_TURNED_IN" then
             JustLevel.AnnounceQuestComplete(arg1)
             JustLevel.ForgetQuestObjectiveAnnounce(arg1)
         elseif event == "QUEST_ACCEPTED" then
             JustLevel.WatchQuestObjectiveAnnounce()
         end
-        if inside then
+        if inside or JustLevel.dungeonSwapped then
             return
         end
         if event == "QUEST_ACCEPTED" then
             scoreFarPending = true
         end
         scoreQueued = true
-        invalidateGuideData()
+        JustLevel.InvalidateLogData()
         pauseHubRouting(JustLevelFilter.HUB_PAUSE_SECONDS)
         return
     end
@@ -6266,6 +6407,9 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
         return
     end
     if noteInstancePause() then
+        return
+    end
+    if event == "UNIT_QUEST_LOG_CHANGED" and JustLevel.DungeonGuideOpen() then
         return
     end
     if JustLevel.RecalcBlocked() then

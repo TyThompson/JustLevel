@@ -1560,6 +1560,161 @@ checkRebuildTrace()
 checkRebuildTrace(9001)
 checkRebuildTrace(9002)
 
+-- Quest events on a dungeon guide swap prepared stages without a rebuild.
+local function checkDungeonStageEvents()
+    local queue, onEvent = {}
+    local logged, done, objectives, ready = {}, {}, {}, {}
+    local aims = 0
+    local rows = {
+        [881001] = { name = "Clear the Ruins", next = 881002 },
+        [881002] = { name = "Report the Ruins", pre = { 881001 } },
+    }
+    local function field(id, key)
+        return rows[id] and rows[id][key]
+    end
+    local zone = {
+        GetUiMapIdByAreaId = function(_, id) return id == 85 and 1420 or nil end,
+        IsDungeonZone = function(area) return area == 16611 end,
+    }
+    local env = setmetatable({
+        JustLevel = {}, JustLevelData = {}, JustLevelFilter = {}, JustLevelGuides = {},
+        JustLevelDB = { guide = "ruins-of-lordaeron", enabled = true, levelsBelow = 4, levelsAbove = 2 },
+        JustLevelTraceDB = {},
+        JustLevelFlights = false, JustLevelTravel = false,
+        JustLevelArrow = { Refresh = function() aims = aims + 1 end },
+        JustLevelProfessions = { Audit = function() end },
+        JustLevelPath = {
+            Normalize = function() return "builtin" end, OnCleared = function() end,
+            Ready = function() return true end, MissingText = function() return "" end,
+        },
+        JustLevelUI = { Show = function() end, RefreshProgress = function() return true end,
+            CompleteSequenceDuration = function() return 1.71 end },
+        SlashCmdList = {},
+        CreateFrame = function()
+            return { RegisterEvent = function() end, SetScript = function(_, _, f) onEvent = f end }
+        end,
+        C_Timer = { After = function(_, f) queue[#queue + 1] = f end },
+        GetTime = function() return 100 end,
+        UnitLevel = function() return 20 end,
+        UnitClass = function() return "WARRIOR", "WARRIOR" end,
+        UnitFactionGroup = function() return "Horde" end,
+        UnitRace = function() return "Orc", "Orc" end,
+        IsInInstance = function() return false end,
+        GetInstanceInfo = function() return "Tirisfal Glades" end,
+        IsQuestComplete = false, GetNumQuestLeaderBoards = false, GetQuestLogLeaderBoard = false,
+        C_QuestLog = {
+            GetNumQuestLogEntries = function() return #logged end,
+            GetInfo = function(i)
+                local id = logged[i]
+                return id and { questID = id, title = field(id, "name"), level = 20, isComplete = ready[id] and 1 or 0 }
+            end,
+            GetQuestObjectives = function(id) return objectives[id] end,
+            IsQuestFlaggedCompleted = function(id) return done[id] and true or false end,
+        },
+        IsQuestFlaggedCompleted = function(id) return done[id] and true or false end,
+        Questie = false, GetLibQuestieDB = false,
+        QuestieLoader = { ImportModule = function(_, name) return name == "ZoneDB" and zone or nil end },
+        LibQuestieDB = {
+            Quest = {
+                GetAllIds = function() return { 881001, 881002 } end,
+                name = function(id) return field(id, "name") end,
+                questLevel = function(id) return rows[id] and 20 or nil end,
+                requiredLevel = function(id) return rows[id] and 15 or nil end,
+                zoneOrSort = function(id) return rows[id] and 16611 or 0 end,
+                startedBy = function(id) return rows[id] and { { 7001 } } or nil end,
+                finishedBy = function(id) return rows[id] and { { 7001 } } or nil end,
+                preQuestSingle = function(id) return field(id, "pre") end,
+                nextQuestInChain = function(id) return field(id, "next") end,
+                objectives = function(id) return rows[id] and { { { 7101 }, { 7102 } } } or nil end,
+                objectivesText = function(id) return rows[id] and { "Ghoul slain", "Wraith slain" } or nil end,
+            },
+            Npc = {
+                name = function(id) return ({ [7001] = "Giver", [7101] = "Ghoul", [7102] = "Wraith" })[id] end,
+                spawns = function(id)
+                    local at = ({ [7001] = { 60, 50 }, [7101] = { 20, 20 }, [7102] = { 80, 80 } })[id]
+                    return at and { [85] = { at } } or nil
+                end,
+            },
+            Object = {},
+            Item = { GetAllIds = function() return {} end },
+        },
+    }, { __index = _G })
+    env._G = env
+    local ns = {}
+    for _, file in ipairs({ "JustLevelFilter.lua", "JustLevelGuides.lua", "Dungeons/1-19/RuinsOfLordaeron.lua",
+        "JustLevelData.lua", "JustLevel.lua" }) do
+        local chunk = assert(loadfile(file, "t", env))
+        if setfenv then setfenv(chunk, env) end
+        chunk("JustLevel", ns)
+    end
+    env.JustLevelFilter.PlayerSpot = function() return { map = 1420, x = 0.5, y = 0.5 } end
+    env.JustLevelFilter.LivePlayerSpot = env.JustLevelFilter.PlayerSpot
+    local function drain()
+        for _ = 1, 2000 do
+            if not queue[1] then return end
+            table.remove(queue, 1)()
+        end
+        error("dungeon stages did not finish")
+    end
+    local function count(id, kind)
+        local n = 0
+        for _, step in ipairs(env.JustLevel.steps or {}) do
+            if step.questId == id and (not kind or step.kind == kind) then n = n + 1 end
+        end
+        return n
+    end
+    env.JustLevel.Rebuild()
+    drain()
+    check("a published dungeon guide prepares its stages in the background",
+        env.JustLevelData.DungeonStagesReady("ruins-of-lordaeron") and count(881001, "pickup") == 1)
+    local builds, fullDrops = 0, 0
+    local build, invalidate = env.JustLevelData.Build, env.JustLevelData.Invalidate
+    env.JustLevelData.Build = function(...) builds = builds + 1; return build(...) end
+    env.JustLevelData.Invalidate = function() fullDrops = fullDrops + 1; return invalidate() end
+    aims = 0
+
+    logged = { 881001 }
+    objectives[881001] = {
+        { text = "Ghoul slain: 0/2", type = "monster", numFulfilled = 0, numRequired = 2, finished = false },
+        { text = "Wraith slain: 0/2", type = "monster", numFulfilled = 0, numRequired = 2, finished = false },
+    }
+    onEvent(nil, "QUEST_ACCEPTED", 881001)
+    check("QUEST_ACCEPTED swaps to the dungeon objectives at once",
+        count(881001, "kill") == 2 and aims > 0 and not env.JustLevel.HubPaused())
+    onEvent(nil, "QUEST_LOG_UPDATE")
+    drain()
+
+    objectives[881001][1].numFulfilled = 2
+    objectives[881001][1].text = "Ghoul slain: 2/2"
+    objectives[881001][1].finished = true
+    onEvent(nil, "QUEST_LOG_UPDATE")
+    check("a finished dungeon objective leaves the list at once", count(881001, "kill") == 1)
+    drain()
+
+    objectives[881001][2].numFulfilled = 2
+    objectives[881001][2].text = "Wraith slain: 2/2"
+    objectives[881001][2].finished = true
+    ready[881001] = true
+    onEvent(nil, "QUEST_LOG_UPDATE")
+    check("a completed dungeon quest shows its turn-in at once", count(881001, "turnin") == 1)
+    drain()
+
+    done[881001], logged = true, {}
+    onEvent(nil, "QUEST_TURNED_IN", 881001)
+    check("QUEST_TURNED_IN drops the dungeon quest and keeps the follow-up",
+        count(881001) == 0 and count(881002, "pickup") == 1 and not env.JustLevel.HubPaused())
+    onEvent(nil, "QUEST_REMOVED", 881001)
+    drain()
+    check("ordinary dungeon quest events do not rebuild the guide", builds == 0 and fullDrops == 0)
+
+    env.JustLevelDB.levelsAbove = 5
+    logged = { 881002 }
+    onEvent(nil, "QUEST_ACCEPTED", 881002)
+    check("an uncovered dungeon quest event falls back without dropping static caches",
+        env.JustLevel.HubPaused() and fullDrops == 0)
+end
+checkDungeonStageEvents()
+
 local function checkGuideRides()
     JustLevelTravel.Reset()
     local previousFind = EasyFind
