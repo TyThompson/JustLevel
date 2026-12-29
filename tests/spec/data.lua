@@ -7931,6 +7931,39 @@ function checkCapitalQuests()
     check("an Alliance dungeon guide lists a quest given in an Alliance capital",
         findStep(alliance, 881002, "pickup") ~= nil and findStep(alliance, 881003, "pickup") ~= nil)
 
+    faction = "Horde"
+    forget()
+    local found, finished = JustLevelData.CapitalQuestScan(1)
+    check("the hidden capital quest scan runs in slices", not finished)
+    while not finished do
+        found, finished = JustLevelData.CapitalQuestScan(1)
+    end
+    check("the hidden capital quest scan finds the quests the rule hides",
+        #found == 2 and found[1] == 881002 and found[2] == 881003)
+
+    local savedDb = {}
+    JustLevelGuides.UseCharacterGuides(savedDb, "Skipper")
+    local shown = JustLevelGuides.CharacterShownCapital(savedDb)
+    JustLevelData.capital.shown = shown
+    local rowsNow = JustLevelGuides.Skipped.Rows({ skip = {}, capital = found, shown = shown,
+        nameOf = JustLevelData.QuestTitle })
+    check("hidden capital quests are listed by name",
+        #rowsNow == 2 and rowsNow[1].title == "Capital Errand" and rowsNow[1].kind == "capital")
+    check("unskipping a capital quest records the choice",
+        JustLevelGuides.Skipped.Toggle(rowsNow[1], { shown = shown }) and savedDb.characters.Skipper.shownCapital[881002])
+    check("an unskipped capital quest is back on the guide", findStep(build(), 881002, "pickup") ~= nil)
+    JustLevelGuides.UseCharacterGuides(savedDb, "Other")
+    check("the choice belongs to that character", not JustLevelGuides.CharacterShownCapital(savedDb)[881002])
+    JustLevelGuides.UseCharacterGuides(savedDb, "Skipper")
+    check("the choice survives a reload", JustLevelGuides.CharacterShownCapital(savedDb)[881002] == true)
+    rowsNow = JustLevelGuides.Skipped.Rows({ skip = {}, capital = found, shown = shown,
+        nameOf = JustLevelData.QuestTitle })
+    check("a restored capital quest can be hidden again",
+        rowsNow[1].shown and JustLevelGuides.Skipped.Toggle(rowsNow[1], { shown = shown })
+        and findStep(build(), 881002) == nil)
+    JustLevelData.capital.shown = nil
+    JustLevelGuides.UseCharacterGuides({}, "Main")
+
     ns.LibQuestieDB = previousLib
     for _, key in ipairs(globals) do
         _G[key] = saved[key]
@@ -7938,3 +7971,76 @@ function checkCapitalQuests()
     forget()
 end
 checkCapitalQuests()
+
+function checkSkippedQuestsTab()
+    local S = JustLevelGuides.Skipped
+    local skip = {}
+    local nextOf = function(id) return id == 500 and 501 or nil end
+    JustLevelFilter.SetQuestSkipped(skip, 500, "500:pickup", true, nextOf)
+    JustLevelFilter.SetQuestSkipped(skip, 600, "custom-step", true)
+    JustLevelFilter.SetQuestSkipped(skip, nil, "flight:12", true)
+    JustLevelFilter.SetQuestSkipped(skip, 700, "700:pickup", true)
+    local notes = {}
+    S.Note(notes, { key = "custom-step", questId = 600, title = "Six" }, true)
+    S.Note(notes, { key = "flight:12", title = "Crossroads" }, true)
+    local opts = { skip = skip, notes = notes, nextOf = nextOf, faction = "Horde", shown = {},
+        nameOf = function(id) return "Q" .. id end, done = function(id) return id == 700 end }
+    local rows = S.Rows(opts)
+    local titles = {}
+    for i = 1, #rows do titles[i] = rows[i].title end
+    check("skipped quests are listed once each, without finished ones",
+        table.concat(titles, ",") == "Crossroads,Q500,Q501,Q600")
+    check("unskipping a player skip leaves the capital choices alone", S.Toggle(rows[2], opts) == false)
+    check("unskipping clears the quest, its step, and the chain skipped with it",
+        not skip[500] and not skip["500:pickup"] and not skip[501])
+    S.Toggle(rows[4], opts)
+    S.Toggle(rows[1], opts)
+    check("unskipping clears noted step keys",
+        not skip[600] and not skip["custom-step"] and not skip["flight:12"] and next(notes) == nil)
+    check("class guide step keys map to their quest",
+        S.Owner(JustLevelGuides.CLASS[1].id .. ":123:pickup", {}) == 123)
+    local both = S.Rows({ skip = { [800] = true }, capital = { 800 }, shown = {} })
+    check("a quest both skipped and hidden is one row", #both == 1 and both[1].capital and both[1].kind == "skip")
+    local bothOpts = { skip = { [800] = true }, shown = {} }
+    check("unskipping that row clears both", S.Toggle(both[1], bothOpts) and not bothOpts.skip[800] and bothOpts.shown[800])
+
+    local function widget()
+        local w = { scripts = {}, shown = true }
+        return setmetatable(w, { __index = function(_, name)
+            if name == "CreateFontString" then return function() return widget() end end
+            if name == "SetScript" then return function(self, k, f) self.scripts[k] = f end end
+            if name == "SetText" then return function(self, t) self.text = t end end
+            if name == "Show" then return function(self) self.shown = true end end
+            if name == "Hide" then return function(self) self.shown = false end end
+            if name == "Enable" then return function(self) self.enabled = true end end
+            if name == "Disable" then return function(self) self.enabled = false end end
+            return function() end
+        end })
+    end
+    local prevFrame, prevLevel, prevTabs, prevCb = CreateFrame, JustLevel, JustLevelUI.optionsTabs, JustLevelUI.onSkippedRow
+    CreateFrame = function() return widget() end
+    local list = { { kind = "skip", questId = 1, title = "One", keys = { 1 } },
+        { kind = "capital", questId = 2, title = "Two", keys = {}, capital = true } }
+    JustLevel = { SkippedRows = function() return list, true end }
+    JustLevelUI.onSkippedRow = function(row)
+        for i = 1, #list do
+            if list[i] == row then table.remove(list, i) return end
+        end
+    end
+    local general = widget()
+    JustLevelUI.BuildOptionsTabs(widget(), general)
+    local tabs = JustLevelUI.optionsTabs
+    check("options open on the General tab", general.shown and not tabs.skipped.shown and tabs.skippedButton.text == "Skipped quests")
+    tabs.skippedButton.scripts.OnClick()
+    check("the Skipped quests tab lists each quest with an Unskip button",
+        tabs.skipped.shown and not general.shown and tabs.rows[1].title.text == "One"
+        and tabs.rows[2].button.text == "Unskip" and tabs.rows[2].detail.text == "Starts in the other faction's capital")
+    tabs.rows[1].button.scripts.OnClick()
+    check("clicking Unskip removes that quest from the list", tabs.rows[1].title.text == "Two" and not tabs.rows[2].shown)
+    tabs.rows[1].button.scripts.OnClick()
+    check("an empty list says so", tabs.status.shown and tabs.status.text == "No skipped quests.")
+    tabs.generalButton.scripts.OnClick()
+    check("the General tab comes back", general.shown and not tabs.skipped.shown)
+    CreateFrame, JustLevel, JustLevelUI.optionsTabs, JustLevelUI.onSkippedRow = prevFrame, prevLevel, prevTabs, prevCb
+end
+checkSkippedQuestsTab()

@@ -10594,6 +10594,7 @@ function JustLevelUI.Init(saved, callbacks)
     onGuide = callbacks.onGuide
     onSkip = callbacks.onSkip
     onChanged = callbacks.onChanged
+    JustLevelUI.onSkippedRow = callbacks.onSkippedRow
     if card.InstallTurnInShade then
         card.InstallTurnInShade()
     end
@@ -12603,7 +12604,7 @@ do
         -- The AddOns canvas is shorter than this page. Put the controls in a
         -- scroll child so the later sections stay inside the window.
         local scroll = CreateFrame("ScrollFrame", "JustLevelOptionsScroll", panel, "UIPanelScrollFrameTemplate")
-        scroll:SetPoint("TOPLEFT", 0, -2)
+        scroll:SetPoint("TOPLEFT", 0, -34)
         scroll:SetPoint("BOTTOMRIGHT", -28, 4)
         local page = CreateFrame("Frame", "JustLevelOptionsPage", scroll)
         page:SetSize(620, JustLevelUI.OptionsContentHeight())
@@ -12639,8 +12640,11 @@ do
         local fadeHint = Section.transparency(kit, levelHint)
         Section.debug(kit, fadeHint)
 
+        JustLevelUI.BuildOptionsTabs(panel, scroll)
+
         panel:SetScript("OnShow", function()
             JustLevelUI.SyncOptions()
+            JustLevelUI.RefreshSkippedQuests()
         end)
 
         local category = Settings.RegisterCanvasLayoutCategory(panel, panel.name)
@@ -12764,4 +12768,154 @@ function JustLevelUI.OpenOptions()
         securecallfunction(clientOpen, optionsCategoryID())
         return
     end
+end
+
+-- General and Skipped quests tabs on the options page.
+function JustLevelUI.BuildOptionsTabs(panel, general)
+    local tabs = { rows = {}, active = "general" }
+    JustLevelUI.optionsTabs = tabs
+
+    local scroll = CreateFrame("ScrollFrame", "JustLevelSkippedScroll", panel, "UIPanelScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", 0, -34)
+    scroll:SetPoint("BOTTOMRIGHT", -28, 4)
+    local page = CreateFrame("Frame", "JustLevelSkippedPage", scroll)
+    page:SetSize(620, 200)
+    scroll:SetScrollChild(page)
+    scroll:Hide()
+    tabs.general, tabs.skipped, tabs.page = general, scroll, page
+
+    local title = page:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+    title:SetPoint("TOPLEFT", 16, -16)
+    title:SetText("Skipped quests")
+    local intro = page:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    intro:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
+    intro:SetWidth(480)
+    intro:SetJustifyH("LEFT")
+    intro:SetText("Quests you skipped and quests hidden because they start in the other faction's capital. Unskip one to bring it back.")
+    local status = page:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+    status:SetPoint("TOPLEFT", page, "TOPLEFT", 16, -96)
+    status:SetJustifyH("LEFT")
+    tabs.status = status
+
+    local function tabButton(key, text, x)
+        local button = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+        button:SetSize(130, 22)
+        button:SetPoint("TOPLEFT", 16 + x, -6)
+        button:SetText(text)
+        button:SetScript("OnClick", function()
+            JustLevelUI.ShowOptionsTab(key)
+        end)
+        tabs[key .. "Button"] = button
+    end
+    tabButton("general", "General", 0)
+    tabButton("skipped", "Skipped quests", 136)
+    JustLevelUI.ShowOptionsTab("general")
+end
+
+function JustLevelUI.ShowOptionsTab(key)
+    local tabs = JustLevelUI.optionsTabs
+    if not tabs then
+        return
+    end
+    tabs.active = key == "skipped" and "skipped" or "general"
+    for _, name in ipairs({ "general", "skipped" }) do
+        local on = tabs.active == name
+        if on then
+            tabs[name]:Show()
+            tabs[name .. "Button"]:Disable()
+        else
+            tabs[name]:Hide()
+            tabs[name .. "Button"]:Enable()
+        end
+    end
+    if tabs.active == "skipped" then
+        JustLevelUI.RefreshSkippedQuests()
+    else
+        tabs.page:SetScript("OnUpdate", nil)
+    end
+end
+
+function JustLevelUI.SkippedRowText(row)
+    if row.kind == "skip" then
+        return row.capital and "Skipped by you, and starts in the other faction's capital" or "Skipped by you", "Unskip"
+    end
+    if row.shown then
+        return "Shown again, although it starts in the other faction's capital", "Skip"
+    end
+    return "Starts in the other faction's capital", "Unskip"
+end
+
+function JustLevelUI.SkippedRowFrame(tabs, index)
+    local frame = tabs.rows[index]
+    if frame then
+        return frame
+    end
+    frame = CreateFrame("Frame", nil, tabs.page)
+    frame:SetSize(540, 38)
+    frame:SetPoint("TOPLEFT", tabs.page, "TOPLEFT", 16, -96 - (index - 1) * 42)
+    frame.button = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+    frame.button:SetSize(90, 22)
+    frame.button:SetPoint("RIGHT", frame, "RIGHT", 0, 0)
+    frame.title = frame:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    frame.title:SetPoint("TOPLEFT", 0, -4)
+    frame.title:SetPoint("RIGHT", frame.button, "LEFT", -12, 0)
+    frame.title:SetJustifyH("LEFT")
+    frame.title:SetWordWrap(false)
+    frame.detail = frame:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+    frame.detail:SetPoint("TOPLEFT", frame.title, "BOTTOMLEFT", 0, -4)
+    frame.detail:SetPoint("RIGHT", frame.button, "LEFT", -12, 0)
+    frame.detail:SetJustifyH("LEFT")
+    frame.detail:SetWordWrap(false)
+    frame.button:SetScript("OnClick", function()
+        if frame.row and JustLevelUI.onSkippedRow then
+            JustLevelUI.onSkippedRow(frame.row)
+        end
+        JustLevelUI.RefreshSkippedQuests()
+    end)
+    tabs.rows[index] = frame
+    return frame
+end
+
+function JustLevelUI.RefreshSkippedQuests()
+    local tabs = JustLevelUI.optionsTabs
+    if not tabs or tabs.active ~= "skipped" or not (JustLevel and JustLevel.SkippedRows) then
+        return
+    end
+    local rows, finished = JustLevel.SkippedRows(200)
+    if not finished then
+        tabs.status:SetText("Looking for hidden quests...")
+        tabs.status:Show()
+        for i = 1, #tabs.rows do
+            tabs.rows[i]:Hide()
+        end
+        tabs.page:SetScript("OnUpdate", function(self)
+            local _, done = JustLevelData.CapitalQuestScan(200)
+            if done then
+                self:SetScript("OnUpdate", nil)
+                JustLevelUI.RefreshSkippedQuests()
+            end
+        end)
+        return
+    end
+    tabs.page:SetScript("OnUpdate", nil)
+    if #rows == 0 then
+        tabs.status:SetText("No skipped quests.")
+        tabs.status:Show()
+    else
+        tabs.status:Hide()
+    end
+    for i = 1, #rows do
+        local frame = JustLevelUI.SkippedRowFrame(tabs, i)
+        local detail, action = JustLevelUI.SkippedRowText(rows[i])
+        frame.row = rows[i]
+        frame.title:SetText(rows[i].title)
+        frame.detail:SetText(detail)
+        frame.button:SetText(action)
+        frame:Show()
+    end
+    for i = #rows + 1, #tabs.rows do
+        tabs.rows[i].row = nil
+        tabs.rows[i]:Hide()
+    end
+    tabs.page:SetHeight(math.max(200, 112 + #rows * 42))
 end

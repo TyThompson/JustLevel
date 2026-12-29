@@ -9,6 +9,15 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.70] - 2026-12-29
+
+headline: Skipped quests tab in options
+
+### Added
+
+- The options page has a Skipped quests tab that lists quests you skipped and quests hidden by the capital-city rule. Each row has an Unskip button.
+- Unskipping a capital-city quest is saved for that character and brings the quest back into guides. A restored quest stays on the list so it can be hidden again.
+
 ## [2.0.69] - 2026-12-29
 
 headline: Quests from the other faction's capitals are hidden

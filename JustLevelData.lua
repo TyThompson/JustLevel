@@ -4358,12 +4358,72 @@ function JustLevelData.OtherCapitalQuest(questId, faction)
     return true
 end
 
+-- Whether this character could be offered the quest apart from the capital rule.
+function JustLevelData.capital.listable(questId, ctx)
+    local facts = acceptFacts(questId)
+    return JustLevelFilter.QuestAcceptable({ races = facts.races, classes = facts.classes, flags = facts.flags }, ctx)
+end
+
+-- Walk the catalog for quests the capital rule hides from this character.
+-- Returns the ids found so far and whether the walk has finished.
+function JustLevelData.CapitalQuestScan(maxRows)
+    local capital = JustLevelData.capital
+    local quest = dbQuest()
+    if not quest or not JustLevelData.Ready() then
+        return {}, true
+    end
+    local faction = UnitFactionGroup and UnitFactionGroup("player") or nil
+    local scan = capital.scan
+    if not scan or scan.source ~= quest or scan.faction ~= faction then
+        local ok, ids = false, nil
+        if type(quest.GetAllIds) == "function" then
+            ok, ids = pcall(quest.GetAllIds)
+        end
+        local raceMask, classMask, factionMask = playerMasks()
+        scan = {
+            source = quest,
+            faction = faction,
+            ids = (ok and type(ids) == "table") and ids or {},
+            index = 1,
+            found = {},
+            ctx = { playerLevel = 60, raceMask = raceMask, classMask = classMask, factionMask = factionMask },
+        }
+        capital.scan = scan
+    end
+    local stop = math.min(#scan.ids, scan.index + (tonumber(maxRows) or #scan.ids) - 1)
+    local clock = debugprofilestop
+    local started = maxRows and type(clock) == "function" and clock() or nil
+    while scan.index <= stop do
+        local questId = scan.ids[scan.index]
+        scan.index = scan.index + 1
+        if type(questId) == "number" and questId > 0 and JustLevelData.OtherCapitalQuest(questId, faction)
+            and capital.listable(questId, scan.ctx) then
+            scan.found[#scan.found + 1] = questId
+        end
+        if started and clock() - started >= (tonumber(JustLevelFilter.FRAME_BUDGET_MS) or 4) then
+            break
+        end
+    end
+    return scan.found, scan.index > #scan.ids
+end
+
+function JustLevelData.QuestTitle(questId)
+    if not dbQuest() then
+        return "Quest " .. tostring(questId)
+    end
+    return questName(questId)
+end
+
 local function acceptContext(playerLevel, inLog)
     local raceMask, classMask, factionMask = playerMasks()
     local faction = UnitFactionGroup and UnitFactionGroup("player") or nil
     return {
         playerLevel = playerLevel,
         otherCapital = function(questId)
+            local shown = JustLevelData.capital.shown
+            if shown and shown[questId] then
+                return false
+            end
             return faction ~= nil and JustLevelData.OtherCapitalQuest(questId, faction)
         end,
         raceMask = raceMask,
