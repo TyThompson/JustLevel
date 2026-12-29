@@ -19,14 +19,18 @@ local releases = {
                 ["type"] = "changed",
             },
             {
+                ["text"] = "Entering or leaving an instance updates the dungeon guide right away, adding or removing the entrance step.",
+                ["type"] = "changed",
+            },
+            {
                 ["text"] = "The Excavation Site: Wetlands guide lists Elder Knowledge as a quest found from the Relic Guardian's Titan Relic inside the instance, and lists Earthen Echo after it. Alliance gets the same order for Lost Relic Carry and Prehistoric Prism.",
                 ["type"] = "fixed",
             },
         },
         ["date"] = "2026-12-29",
         ["headline"] = "Instant dungeon guide steps and Excavation Site relic quests",
-        ["id"] = 2000066,
-        ["version"] = "2.0.66",
+        ["id"] = 2000067,
+        ["version"] = "2.0.67",
     },
     {
         ["changes"] = {

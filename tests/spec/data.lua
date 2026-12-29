@@ -1356,7 +1356,7 @@ function checkDungeonDrops()
     local oneQuest = JustLevelData.Build(settings)
     local head = at(oneQuest, 7000)
     local doorAt = kindAt(oneQuest, "enter")
-    check("a quest done in the instance is the door, not its own path",
+    check("an instance objective without a location is listed after the door",
         head and head.insideDungeon and not head.map and doorAt and doorAt < indexOf(oneQuest, 7000))
     local oneStops = JustLevelFilter.RouteStops(oneQuest, 8)
     local routedHead = false
@@ -7485,7 +7485,7 @@ function checkDungeonStages()
         [7002] = { name = "Captain", area = 85, x = 40, y = 40 },
         [7101] = { name = "Ghoul", area = 85, x = 20, y = 20 },
         [7102] = { name = "Wraith", area = 85, x = 80, y = 80 },
-        [7103] = { name = "Banshee", area = 85, x = 30, y = 70 },
+        [7103] = { name = "Banshee", area = 16919, x = 30, y = 70 },
     }
     local function field(id, key)
         local row = rows[id]
@@ -7499,7 +7499,7 @@ function checkDungeonStages()
                 end
                 return {
                     private = {
-                        areaIdToUiMapId = "return { [85] = 1420 }",
+                        areaIdToUiMapId = "return { [85] = 1420, [16919] = 16919 }",
                         areaIdToUiMapIdOverride = "return {}",
                         subZoneToParentZone = "return {}",
                         subZoneToParentZoneOverride = "return {}",
@@ -7543,10 +7543,10 @@ function checkDungeonStages()
             if name == "ZoneDB" then
                 return {
                     IsDungeonZone = function(areaId)
-                        return areaId == 16611
+                        return areaId == 16611 or areaId == 16919
                     end,
                     GetUiMapIdByAreaId = function(_, id)
-                        return id == 85 and 1420 or nil
+                        return (id == 85 and 1420) or (id == 16919 and 16919) or nil
                     end,
                 }
             end
@@ -7701,6 +7701,38 @@ function checkDungeonStages()
     local later, laterOk = swap()
     check("a later level-up prepares the quest it unlocks in the background",
         jumpOk and laterOk and later ~= nil and count(880004, "pickup") == 1 and count(880003, "pickup") == 1)
+
+    local function door()
+        for i = 1, #steps do
+            if steps[i].kind == "enter" then
+                return i
+            end
+        end
+    end
+    check("an interior objective keeps its coordinates outside the instance",
+        banshee.insideDungeon == true and banshee.map == 16919 and type(banshee.x) == "number" and door() ~= nil)
+    IsInInstance = function()
+        return true, "party"
+    end
+    GetInstanceInfo = function()
+        return "Ruins of Lordaeron", "party"
+    end
+    JustLevelData.NoteDungeonPortal(guide)
+    local entered, enteredOk = swap()
+    local insideBanshee = findStep(steps, 880002, "kill")
+    check("entering the instance re-presents the prepared stages without the entrance",
+        enteredOk and entered ~= nil and door() == nil and insideBanshee ~= nil and insideBanshee.map == 16919
+        and steps[1].insideDungeon == true)
+    IsInInstance = function()
+        return false
+    end
+    GetInstanceInfo = function()
+        return "Tirisfal Glades"
+    end
+    JustLevelData.NoteDungeonPortal(guide)
+    local left, leftOk = swap()
+    check("leaving the instance puts the entrance back",
+        leftOk and left ~= nil and door() ~= nil and findStep(steps, 880002, "kill").map == 16919)
 
     local changedSettings = settings()
     changedSettings.levelsAbove = 5
