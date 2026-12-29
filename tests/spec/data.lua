@@ -7439,3 +7439,266 @@ function checkExcavationRelics()
     forget()
 end
 checkExcavationRelics()
+
+function checkDungeonStages()
+    local globals = { "Questie", "QuestieLoader", "C_QuestLog", "UnitLevel", "UnitFactionGroup", "UnitRace",
+        "UnitClass", "IsQuestFlaggedCompleted", "IsInInstance", "GetInstanceInfo", "GetNumQuestLeaderBoards",
+        "GetQuestLogLeaderBoard", "IsQuestComplete", "debugprofilestop" }
+    local saved = {}
+    for _, key in ipairs(globals) do
+        saved[key] = _G[key]
+    end
+    local previousLib = ns.LibQuestieDB
+    IsInInstance = function()
+        return false
+    end
+    GetInstanceInfo = function()
+        return "Tirisfal Glades"
+    end
+    GetNumQuestLeaderBoards = nil
+    GetQuestLogLeaderBoard = nil
+    IsQuestComplete = nil
+    UnitLevel = function()
+        return 20
+    end
+    UnitClass = function()
+        return "WARRIOR", "WARRIOR"
+    end
+    UnitFactionGroup = function()
+        return "Horde"
+    end
+    UnitRace = function()
+        return "Orc", "Orc"
+    end
+    local rows = {
+        [880001] = { name = "Clear the Ruins", startedBy = { { 7001 } }, finishedBy = { { 7001 } },
+            nextChain = 880002, objectives = { { { 7101 }, { 7102 } } },
+            text = { "Ghoul slain", "Wraith slain" } },
+        [880002] = { name = "Report the Ruins", startedBy = { { 7001 } }, finishedBy = { { 7002 } }, pre = { 880001 },
+            objectives = { { { 7103 } } }, text = { "Banshee slain" } },
+    }
+    local npcs = {
+        [7001] = { name = "Giver", area = 85, x = 60, y = 50 },
+        [7002] = { name = "Captain", area = 85, x = 40, y = 40 },
+        [7101] = { name = "Ghoul", area = 85, x = 20, y = 20 },
+        [7102] = { name = "Wraith", area = 85, x = 80, y = 80 },
+        [7103] = { name = "Banshee", area = 85, x = 30, y = 70 },
+    }
+    local function field(id, key)
+        local row = rows[id]
+        return row and row[key]
+    end
+    ns.LibQuestieDB = {
+        Support = {
+            Get = function(name)
+                if name ~= "ZoneDB" then
+                    return nil
+                end
+                return {
+                    private = {
+                        areaIdToUiMapId = "return { [85] = 1420 }",
+                        areaIdToUiMapIdOverride = "return {}",
+                        subZoneToParentZone = "return {}",
+                        subZoneToParentZoneOverride = "return {}",
+                    },
+                }
+            end,
+        },
+        Quest = {
+            GetAllIds = function()
+                return { 880001, 880002 }
+            end,
+            name = function(id) return field(id, "name") end,
+            questLevel = function(id) return rows[id] and 20 or nil end,
+            requiredLevel = function(id) return rows[id] and 15 or nil end,
+            zoneOrSort = function(id) return rows[id] and 16611 or 0 end,
+            startedBy = function(id) return field(id, "startedBy") end,
+            finishedBy = function(id) return field(id, "finishedBy") end,
+            preQuestSingle = function(id) return field(id, "pre") end,
+            nextQuestInChain = function(id) return field(id, "nextChain") end,
+            objectives = function(id) return field(id, "objectives") end,
+            objectivesText = function(id) return field(id, "text") end,
+        },
+        Npc = {
+            name = function(id)
+                return npcs[id] and npcs[id].name
+            end,
+            spawns = function(id)
+                local npc = npcs[id]
+                return npc and { [npc.area] = { { npc.x, npc.y } } } or nil
+            end,
+        },
+        Object = {},
+        Item = { GetAllIds = function() return {} end },
+    }
+    Questie = { API = { isReady = true } }
+    QuestieLoader = {
+        ImportModule = function(_, name)
+            if name == "AvailableQuests" then
+                return { __availableQuests = { [880001] = true } }
+            end
+            if name == "ZoneDB" then
+                return {
+                    IsDungeonZone = function(areaId)
+                        return areaId == 16611
+                    end,
+                    GetUiMapIdByAreaId = function(_, id)
+                        return id == 85 and 1420 or nil
+                    end,
+                }
+            end
+        end,
+    }
+    local function forget()
+        JustLevelGuides.ForgetQuestCache()
+        JustLevelData.uiMapMemo = nil
+        JustLevelData.spawnPlaceMemo = nil
+        JustLevelData.spawnLocalMemo = nil
+        JustLevelData.spawnRawMemo = nil
+        JustLevelData.dungeonZoneMemo = nil
+        JustLevelData.dungeonProgressQuestIds = nil
+        JustLevelData.dungeonProgressQuestFresh = nil
+        JustLevelData.Invalidate()
+    end
+    local done, logged, ready, objectives = {}, {}, {}, {}
+    C_QuestLog = {
+        GetNumQuestLogEntries = function()
+            return #logged
+        end,
+        GetInfo = function(index)
+            local questId = logged[index]
+            return questId and { questID = questId, title = field(questId, "name"), level = 20, isHeader = false,
+                isComplete = ready[questId] and 1 or 0 }
+        end,
+        GetQuestObjectives = function(id)
+            return objectives[id]
+        end,
+        IsQuestFlaggedCompleted = function(id)
+            return done[id] and true or false
+        end,
+    }
+    IsQuestFlaggedCompleted = C_QuestLog.IsQuestFlaggedCompleted
+    local guide = "ruins-of-lordaeron"
+    local function settings()
+        return { guide = guide, levelsBelow = 4, levelsAbove = 2 }
+    end
+    forget()
+    debugprofilestop = nil
+    local steps, meta
+    for _ = 1, 8 do
+        steps, meta = JustLevelData.Build(settings())
+        if not (meta and meta.routing) then
+            break
+        end
+    end
+    check("the dungeon stage fixture starts with a pickup", findStep(steps, 880001, "pickup") ~= nil)
+    local _, early = JustLevelData.SwapDungeonStages(steps, settings(), meta)
+    check("a quest event before the stages are ready falls back to a rebuild", early == false)
+
+    local clock = 0
+    debugprofilestop = function()
+        clock = clock + 1
+        return clock
+    end
+    local slices = 0
+    while JustLevelData.ContinueDungeonStages(guide) and slices < 500 do
+        slices = slices + 1
+    end
+    debugprofilestop = nil
+    check("dungeon stages are prepared over several budgeted slices",
+        slices > 1 and JustLevelData.DungeonStagesReady(guide))
+    local plan = JustLevelData.dungeonGuide.stages.planFor(guide)
+    local record = plan and plan.records[880001]
+    check("a dungeon quest has its pickup, objectives, turn-in, and follow-up prepared",
+        record ~= nil and record.pickup ~= nil and record.objectives ~= nil and #record.objectives == 2
+        and record.turnin ~= nil and record.next[1] == 880002 and plan.records[880002] ~= nil)
+
+    local same, covered = JustLevelData.SwapDungeonStages(steps, settings(), meta)
+    check("an unchanged log is covered without a new list", same == nil and covered == true)
+
+    local function swap(accepted, turnedIn)
+        JustLevelGuides.ForgetQuestCache()
+        local nextSteps, ok = JustLevelData.SwapDungeonStages(steps, settings(), meta, accepted, turnedIn)
+        if nextSteps then
+            steps = nextSteps
+        end
+        return nextSteps, ok
+    end
+    local function count(questId, kind)
+        local n = 0
+        for i = 1, #steps do
+            if steps[i].questId == questId and (not kind or steps[i].kind == kind) then
+                n = n + 1
+            end
+        end
+        return n
+    end
+
+    logged = { 880001 }
+    objectives[880001] = {
+        { text = "Ghoul slain: 0/3", type = "monster", numFulfilled = 0, numRequired = 3, finished = false },
+        { text = "Wraith slain: 0/2", type = "monster", numFulfilled = 0, numRequired = 2, finished = false },
+    }
+    local accepted, ok = swap(880001)
+    local kill = findStep(steps, 880001, "kill")
+    check("accepting a dungeon quest swaps in its prepared objectives",
+        ok and accepted ~= nil and count(880001, "pickup") == 0 and count(880001, "kill") == 2
+        and kill.inLog == true and kill.progress and kill.progress.max > 0)
+
+    objectives[880001][1].numFulfilled = 1
+    objectives[880001][1].text = "Ghoul slain: 1/3"
+    local partial, partialOk = swap()
+    check("partial progress keeps the prepared objectives", partial == nil and partialOk)
+
+    objectives[880001][1].numFulfilled = 3
+    objectives[880001][1].text = "Ghoul slain: 3/3"
+    objectives[880001][1].finished = true
+    local moved, movedOk = swap()
+    local left = findStep(steps, 880001, "kill")
+    check("a finished dungeon objective moves on to the next one",
+        movedOk and moved ~= nil and count(880001, "kill") == 1 and left.targets[1].npcId == 7102)
+
+    objectives[880001][2].numFulfilled = 2
+    objectives[880001][2].finished = true
+    ready[880001] = true
+    local finished, finishedOk = swap()
+    check("completing a dungeon quest swaps in its prepared turn-in",
+        finishedOk and finished ~= nil and count(880001, "kill") == 0 and count(880001, "turnin") == 1)
+
+    done[880001] = true
+    logged = {}
+    local handed, handedOk = swap(nil, 880001)
+    check("turning in a dungeon quest drops it and offers the follow-up",
+        handedOk and handed ~= nil and count(880001) == 0 and count(880002, "pickup") == 1)
+
+    local follow, followOk = swap(880002)
+    check("an accepted follow-up swaps to its objectives before the log catches up",
+        followOk and follow ~= nil and count(880002, "kill") == 1)
+    logged = { 880002 }
+    objectives[880002] = {
+        { text = "Banshee slain: 0/1", type = "monster", numFulfilled = 0, numRequired = 1, finished = false },
+    }
+    local _, lateOk = swap()
+    local banshee = findStep(steps, 880002, "kill")
+    check("late log objectives bind onto the prepared stage",
+        lateOk and banshee ~= nil and banshee.detail == "Banshee slain: 0/1")
+
+    local changedSettings = settings()
+    changedSettings.levelsAbove = 5
+    local _, settingsOk = JustLevelData.SwapDungeonStages(steps, changedSettings, meta)
+    check("changed guide settings fall back to a rebuild", settingsOk == false)
+
+    local fresh = JustLevelData.dungeonProgressQuestFresh
+    JustLevelData.InvalidateLog()
+    check("a quest-log change keeps the static dungeon caches and stages",
+        JustLevelData.DungeonStagesReady(guide) and fresh ~= nil and JustLevelData.dungeonProgressQuestFresh == fresh)
+    JustLevelData.Invalidate()
+    check("a full invalidation drops the prepared dungeon stages", not JustLevelData.DungeonStagesReady(guide))
+
+    ns.LibQuestieDB = previousLib
+    for _, key in ipairs(globals) do
+        _G[key] = saved[key]
+    end
+    forget()
+end
+checkDungeonStages()

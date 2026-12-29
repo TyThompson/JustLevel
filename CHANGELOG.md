@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.65] - 2026-12-29
+
+headline: Instant dungeon guide steps
+
+### Changed
+
+- Dungeon guides move to the next step as soon as you accept, progress, complete, or turn in a quest. The next steps are prepared ahead of time, so the arrow and list no longer wait for the guide to recalculate.
+
 ## [2.0.64] - 2026-12-28
 
 headline: Excavation Site relic quests in order

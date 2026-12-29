@@ -126,6 +126,9 @@ local function clearSpawnResults()
     -- from that list. Clearing them made RefreshProgress rescan the catalog
     -- and run workOwns until the client dropped the script.
     JustLevelData.dungeonProgressQuestFresh = nil
+    if JustLevelData.dungeonGuide and JustLevelData.dungeonGuide.stages then
+        JustLevelData.dungeonGuide.stages.plans = {}
+    end
 end
 
 function JustLevelData.Invalidate()
@@ -147,6 +150,19 @@ function JustLevelData.Invalidate()
     JustLevelData.spawnLocalMemo = nil
     if clearQuestFacts then
         clearQuestFacts()
+    end
+end
+
+-- A quest-log change on a dungeon guide. Which quests belong to an instance,
+-- their acceptance facts, and where their givers stand do not change with the
+-- log, so those stay. Only the built list and the log facts are dropped.
+function JustLevelData.InvalidateLog()
+    guideGeneration = guideGeneration + 1
+    guideCache = {}
+    guideCacheCount = 0
+    routeJob = nil
+    if clearQuestFacts then
+        clearQuestFacts(true)
     end
 end
 
@@ -639,10 +655,13 @@ local function questTag(questId)
     return tagId, tagName, elite and true or false
 end
 
-clearQuestFacts = function()
+clearQuestFacts = function(keepFacts)
     tagCache = {}
     logFactCache = nil
     eliteByQuest = {}
+    if keepFacts then
+        return
+    end
     for questId in pairs(factCache) do
         factCache[questId] = nil
     end
@@ -4780,7 +4799,7 @@ end
 -- gives the quest and no item starts it, or when the item has no drop.
 -- An item start still counts when an NPC is also listed. zones are the spawn
 -- areas plus their parents, so a subzone still claims the instance.
-local function starterDrop(questId)
+local function starterDrop(questId, onStep)
     local cached = dropCache[questId]
     if cached ~= nil then
         return cached or nil
@@ -4843,8 +4862,8 @@ local function starterDrop(questId)
         dropCache[questId] = false
         return nil
     end
-    local places = npcPlaces(npcIds)
-    local objects = objectPlaces(objectIds)
+    local places = npcPlaces(npcIds, onStep)
+    local objects = objectPlaces(objectIds, onStep)
     for i = 1, #objects do
         places[#places + 1] = objects[i]
     end
@@ -4894,8 +4913,8 @@ end
 
 -- A loot step for the item that starts the quest. Inside drops stay behind
 -- the door. A drop out in the world is gathered before the entrance.
-local function starterLootStep(questId, name, level, origin, dungeon, wantInside)
-    local info = starterDrop(questId)
+local function starterLootStep(questId, name, level, origin, dungeon, wantInside, onStep)
+    local info = starterDrop(questId, onStep)
     if not info then
         return nil
     end
@@ -4909,7 +4928,7 @@ local function starterLootStep(questId, name, level, origin, dungeon, wantInside
     if #mine == 0 then
         return nil
     end
-    local place = choosePlace(mine, origin)
+    local place = choosePlace(mine, origin, onStep)
     if not place then
         return nil
     end
@@ -4929,12 +4948,12 @@ local function starterLootStep(questId, name, level, origin, dungeon, wantInside
     return finishStep(step, 1)
 end
 
-local function dropStep(questId, name, level, origin, dungeon)
-    return starterLootStep(questId, name, level, origin, dungeon, true)
+local function dropStep(questId, name, level, origin, dungeon, onStep)
+    return starterLootStep(questId, name, level, origin, dungeon, true, onStep)
 end
 
-local function outsideDropStep(questId, name, level, origin, dungeon)
-    return starterLootStep(questId, name, level, origin, dungeon, false)
+local function outsideDropStep(questId, name, level, origin, dungeon, onStep)
+    return starterLootStep(questId, name, level, origin, dungeon, false, onStep)
 end
 
 -- Use a quest item you already hold. It has no pin: you do it where you stand,
@@ -5190,7 +5209,7 @@ local function claimsDungeon(questId, dungeon, onStep)
         return inside
     end
     local function starterOwns()
-        local info = starterDrop(questId)
+        local info = starterDrop(questId, onStep)
         local places = info and info.places
         if type(places) ~= "table" or #places == 0 then
             return false
@@ -5536,7 +5555,7 @@ end
 
 -- Open quest-log objectives, or an empty list when every one is finished.
 -- Nil when the log cannot answer. Live progress wins over the database.
-local function leaderboardOpen(questId, name, level, origin, logIndex)
+local function leaderboardOpen(questId, name, level, origin, logIndex, onStep)
     if type(logIndex) ~= "number" or type(GetNumQuestLeaderBoards) ~= "function"
         or type(GetQuestLogLeaderBoard) ~= "function" then
         return nil
@@ -5585,13 +5604,13 @@ local function leaderboardOpen(questId, name, level, origin, logIndex)
                 local count = (progress and progress.max) or 1
                 local places, targets = {}, {}
                 if itemId then
-                    places, targets = itemSource(itemId, nil, origin)
+                    places, targets = itemSource(itemId, onStep, origin)
                 end
                 local step = newStep(questId, name, level, "item", detail)
                 step.targets = targets or {}
                 step.progress = progress
                 JustLevelData.NoteCollectItem(step, itemId)
-                local place, inside = choosePlace(places, origin)
+                local place, inside = choosePlace(places, origin, onStep)
                 applyPlace(step, place, inside)
                 keepPlaces(step, places)
                 JustLevelData.ApplyVendorBuy(step)
@@ -5602,11 +5621,11 @@ local function leaderboardOpen(questId, name, level, origin, logIndex)
                 local ids = row and row.ids or {}
                 local progress = JustLevelFilter.ObjectiveProgress(nil, nil, detail)
                 local count = (progress and progress.max) or 1
-                local places = objectPlaces(ids, nil, origin)
+                local places = objectPlaces(ids, onStep, origin)
                 local step = newStep(questId, name, level, "object", detail)
                 step.targets = JustLevelData.ObjectTargets(ids)
                 step.progress = progress
-                local place, inside = choosePlace(places, origin)
+                local place, inside = choosePlace(places, origin, onStep)
                 applyPlace(step, place, inside)
                 keepPlaces(step, places)
                 step.key = questId .. ":object:" .. i
@@ -5624,8 +5643,8 @@ local function leaderboardOpen(questId, name, level, origin, logIndex)
                     if #ids == 0 and who then
                         ids = npcIdsByName(who)
                     end
-                    local places = npcPlaces(ids)
-                    local place, inside = choosePlace(places, origin)
+                    local places = npcPlaces(ids, onStep)
+                    local place, inside = choosePlace(places, origin, onStep)
                     applyPlace(step, place, inside)
                     keepPlaces(step, places)
                     step.targets = (#ids > 0) and targetsFrom(ids) or (who and { { name = who } } or {})
@@ -5635,7 +5654,7 @@ local function leaderboardOpen(questId, name, level, origin, logIndex)
             end
         end
     end
-    prependRequiredSources(steps, questId, name, level, origin, nil, logged)
+    prependRequiredSources(steps, questId, name, level, origin, onStep, logged)
     if #steps == 1 then
         steps[1].key = questId .. ":" .. steps[1].kind
     elseif #steps > 1 then
@@ -5786,87 +5805,11 @@ function JustLevelData.dungeonGuide.pickups(dungeon, settings, origin, playerLev
                 return
             end
         end
-        local name = questName(questId)
-        if questAvoided(settings, questId, name) then
+        local step = JustLevelData.dungeonGuide.pickupStep(dungeon, settings, origin, playerLevel, questId, held[questId], onStep)
+        if not step then
             return
-        end
-        local level = questLevelOf(questId)
-        local item = held[questId]
-        local prelude = dungeon.outside and dungeon.outside[questId]
-        local find = type(dungeon.insideFinds) == "table" and dungeon.insideFinds[questId] or nil
-        if find and not JustLevelData.dungeonGuide.followupFits(find) then
-            return
-        end
-        local step
-        if item then
-            step = useStarterStep(questId, name, level, item, true)
-            if prelude then
-                step.beforeDungeon = true
-            end
-        elseif find then
-            step = JustLevelData.dungeonGuide.insideFind(dungeon, find, name, level, origin)
-        elseif prelude then
-            -- Finished in the world. Never send the player inside to start it.
-            step = outsideDropStep(questId, name, level, origin, dungeon)
-            if not (step and step.map) then
-                step = giverStep(questId, name, level, "pickup", origin, onStep)
-                if step and step.insideDungeon then
-                    step = nil
-                end
-            end
-            if not (step and step.map) then
-                -- Tunk drops Krol'dok Moulding inside, and Questie has no pin.
-                -- Walk to the entrance instead of listing a card with nowhere to go.
-                local door = JustLevelData.ItemStartEntrance(questId, origin)
-                if door then
-                    step = newStep(questId, name, level, "pickup", "Pick up " .. (name or "the quest"))
-                    step.map = door.map
-                    step.x = door.x
-                    step.y = door.y
-                else
-                    step = newStep(questId, name, level, "pickup", "Pick up " .. (name or "the quest"))
-                end
-                step.dungeonPickup = true
-                step.key = questId .. ":dungeon"
-            else
-                step.dungeonPickup = true
-                step.key = questId .. ":dungeon"
-            end
-            step.insideDungeon = false
-            step.beforeDungeon = true
-            if follow then
-                step.beforeDungeon = nil
-                step.afterDungeon = true
-                if follow.after and not isCompleted(follow.after) then
-                    step.afterRun = true
-                end
-            end
-        else
-            step = dropStep(questId, name, level, origin, dungeon)
-            if not (step and step.map) then
-                step = outsideDropStep(questId, name, level, origin, dungeon)
-            end
-            if not (step and step.map) then
-                step = giverStep(questId, name, level, "pickup", origin, onStep)
-                if not (step and step.map and not step.insideDungeon) then
-                    -- Tunk drops Krol'dok Moulding inside, and Questie has no pin.
-                    -- List that pickup at the door, after the outdoor steps.
-                    local door = JustLevelData.ItemStartEntrance(questId, origin)
-                    if not door then
-                        return
-                    end
-                    step = newStep(questId, name, level, "pickup", "Pick up " .. (name or "the quest"))
-                    step.map = door.map
-                    step.x = door.x
-                    step.y = door.y
-                    step.insideDungeon = true
-                end
-            end
-            step.dungeonPickup = true
-            step.key = questId .. ":dungeon"
         end
         picked[questId] = true
-        step.xp = questXp(questId, level, playerLevel)
         picks[#picks + 1] = step
     end
     local set = questieAvailable()
@@ -5891,33 +5834,122 @@ function JustLevelData.dungeonGuide.pickups(dungeon, settings, origin, playerLev
     local preludes = dungeon.outsideQuests or {}
     for i = 1, #preludes do
         local questId = preludes[i]
-        local name = call(dbQuest().name, questId)
-        local preludeLevel = questLevelOf(questId)
-        local preludeOk = passesLevel(questId, preludeLevel, playerLevel, settings, true, dungeon)
-        if JustLevelData.dungeonGuide.followup(dungeon, questId) then
-            -- A follow-up can sit above the instance band. The acceptance
-            -- check below still applies the required level.
-            preludeOk = true
-        elseif not preludeOk then
-            local req = call(dbQuest().requiredLevel, questId) or 0
-            local cap = call(dbQuest().requiredMaxLevel, questId) or 0
-            local bandMax = tonumber(dungeon.maxLevel) or 60
-            if preludeLevel <= 0 then
-                preludeLevel = tonumber(req) or 0
-            end
-            preludeOk = (type(req) ~= "number" or req <= 0 or req <= playerLevel)
-                and not (type(cap) == "number" and cap > 0 and playerLevel > cap)
-                and preludeLevel > 0 and preludeLevel <= bandMax
-        end
-        if type(name) == "string" and name ~= "" and not JustLevelFilter.IsClothDonation(name)
+        if JustLevelData.dungeonGuide.preludeOk(dungeon, settings, playerLevel, questId)
             and not inLog[questId] and not isCompleted(questId)
-            and preludeOk
             and JustLevelFilter.QuestListedBeforeTurnIn(acceptFacts(questId), ctx)
             and (not JustLevelGuides.QuestFitsClass or JustLevelGuides.QuestFitsClass(questId)) then
             addPick(questId)
         end
     end
     return picks, picked, discovered, preludes
+end
+
+function JustLevelData.dungeonGuide.preludeOk(dungeon, settings, playerLevel, questId)
+    local name = call(dbQuest().name, questId)
+    local preludeLevel = questLevelOf(questId)
+    local preludeOk = passesLevel(questId, preludeLevel, playerLevel, settings, true, dungeon)
+    if JustLevelData.dungeonGuide.followup(dungeon, questId) then
+        -- A follow-up can sit above the instance band. The acceptance
+        -- check below still applies the required level.
+        preludeOk = true
+    elseif not preludeOk then
+        local req = call(dbQuest().requiredLevel, questId) or 0
+        local cap = call(dbQuest().requiredMaxLevel, questId) or 0
+        local bandMax = tonumber(dungeon.maxLevel) or 60
+        if preludeLevel <= 0 then
+            preludeLevel = tonumber(req) or 0
+        end
+        preludeOk = (type(req) ~= "number" or req <= 0 or req <= playerLevel)
+            and not (type(cap) == "number" and cap > 0 and playerLevel > cap)
+            and preludeLevel > 0 and preludeLevel <= bandMax
+    end
+    return type(name) == "string" and name ~= "" and not JustLevelFilter.IsClothDonation(name)
+        and preludeOk and true or false
+end
+
+-- The pickup card for one dungeon quest, whether or not it is offered now.
+function JustLevelData.dungeonGuide.pickupStep(dungeon, settings, origin, playerLevel, questId, item, onStep)
+    local follow = JustLevelData.dungeonGuide.followup(dungeon, questId)
+    local name = questName(questId)
+    if questAvoided(settings, questId, name) then
+        return
+    end
+    local level = questLevelOf(questId)
+    local prelude = dungeon.outside and dungeon.outside[questId]
+    local find = type(dungeon.insideFinds) == "table" and dungeon.insideFinds[questId] or nil
+    if find and not JustLevelData.dungeonGuide.followupFits(find) then
+        return
+    end
+    local step
+    if item then
+        step = useStarterStep(questId, name, level, item, true)
+        if prelude then
+            step.beforeDungeon = true
+        end
+    elseif find then
+        step = JustLevelData.dungeonGuide.insideFind(dungeon, find, name, level, origin)
+    elseif prelude then
+        -- Finished in the world. Never send the player inside to start it.
+        step = outsideDropStep(questId, name, level, origin, dungeon, onStep)
+        if not (step and step.map) then
+            step = giverStep(questId, name, level, "pickup", origin, onStep)
+            if step and step.insideDungeon then
+                step = nil
+            end
+        end
+        if not (step and step.map) then
+            -- Tunk drops Krol'dok Moulding inside, and Questie has no pin.
+            -- Walk to the entrance instead of listing a card with nowhere to go.
+            local door = JustLevelData.ItemStartEntrance(questId, origin)
+            if door then
+                step = newStep(questId, name, level, "pickup", "Pick up " .. (name or "the quest"))
+                step.map = door.map
+                step.x = door.x
+                step.y = door.y
+            else
+                step = newStep(questId, name, level, "pickup", "Pick up " .. (name or "the quest"))
+            end
+            step.dungeonPickup = true
+            step.key = questId .. ":dungeon"
+        else
+            step.dungeonPickup = true
+            step.key = questId .. ":dungeon"
+        end
+        step.insideDungeon = false
+        step.beforeDungeon = true
+        if follow then
+            step.beforeDungeon = nil
+            step.afterDungeon = true
+            if follow.after and not isCompleted(follow.after) then
+                step.afterRun = true
+            end
+        end
+    else
+        step = dropStep(questId, name, level, origin, dungeon, onStep)
+        if not (step and step.map) then
+            step = outsideDropStep(questId, name, level, origin, dungeon, onStep)
+        end
+        if not (step and step.map) then
+            step = giverStep(questId, name, level, "pickup", origin, onStep)
+            if not (step and step.map and not step.insideDungeon) then
+                -- Tunk drops Krol'dok Moulding inside, and Questie has no pin.
+                -- List that pickup at the door, after the outdoor steps.
+                local door = JustLevelData.ItemStartEntrance(questId, origin)
+                if not door then
+                    return
+                end
+                step = newStep(questId, name, level, "pickup", "Pick up " .. (name or "the quest"))
+                step.map = door.map
+                step.x = door.x
+                step.y = door.y
+                step.insideDungeon = true
+            end
+        end
+        step.dungeonPickup = true
+        step.key = questId .. ":dungeon"
+    end
+    step.xp = questXp(questId, level, playerLevel)
+    return step
 end
 
 -- Dungeon guides prune a turn-in immediately, then wait out the hub pause
@@ -6476,7 +6508,1054 @@ local function buildDungeonGuide(dungeon, settings, origin, travel, playerLevel,
         JustLevelData.FillDungeonProgressIds(dungeon.id, onStep)
     end
     JustLevelData.StampGuideProgress(steps, meta)
+    JustLevelData.dungeonGuide.planStages(dungeon, settings, origin, travel, playerLevel, picks, discovered, inside)
     return steps, meta
+end
+
+-- Dungeon stages. After a dungeon guide is built, every quest on it gets its
+-- pickup, objectives, turn-in, and follow-ups prepared ahead of time. A quest
+-- event then swaps in the prepared stage and reorders the cards.
+JustLevelData.dungeonGuide.stages = { plans = {} }
+
+function JustLevelData.dungeonGuide.stages.copy(step)
+    local out = {}
+    for key, value in pairs(step) do
+        out[key] = value
+    end
+    if type(step.targets) == "table" then
+        local targets = {}
+        for i = 1, #step.targets do
+            targets[i] = step.targets[i]
+        end
+        out.targets = targets
+    end
+    out.objectiveDone = nil
+    out.readySequence = nil
+    out.skipped = nil
+    out.clusterNames = nil
+    return out
+end
+
+function JustLevelData.dungeonGuide.stages.settingsKey(settings, guide)
+    settings = settings or {}
+    local skipped = {}
+    if type(settings.skip) == "table" then
+        for key, on in pairs(settings.skip) do
+            if on then
+                skipped[#skipped + 1] = tostring(key)
+            end
+        end
+        table.sort(skipped)
+    end
+    return table.concat({
+        tostring(guide),
+        tostring(settings.levelsBelow),
+        tostring(settings.levelsAbove),
+        settings.hideEscorts and "1" or "0",
+        settings.hideRepeatable and "1" or "0",
+        settings.hidePvp and "1" or "0",
+        settings.hideElite and "1" or "0",
+        tostring(JustLevelFilter.InstancePickupStamp(settings.instancePickups, settings.attunePickups)),
+        table.concat(skipped, ","),
+    }, "|")
+end
+
+function JustLevelData.dungeonGuide.stages.remember(plan, questId, step)
+    local dungeon = plan.dungeon
+    if dungeon.outside and dungeon.outside[questId] then
+        step.insideDungeon = false
+        step.beforeDungeon = true
+    end
+    step.inLog = true
+    step.xp = questXp(questId, step.questLevel, plan.level)
+    return step
+end
+
+function JustLevelData.dungeonGuide.stages.objectives(plan, questId, logIndex, tick)
+    local stages = JustLevelData.dungeonGuide.stages
+    local dungeon, origin = plan.dungeon, plan.origin
+    local name, level = questName(questId), questLevelOf(questId)
+    local boards = logIndex and leaderboardOpen(questId, name, level, origin, logIndex, tick) or nil
+    local steps = (boards and #boards > 0) and boards
+        or objectiveSteps(questId, name, level, origin, logIndex, tick)
+    steps = steps or {}
+    if #steps == 0 then
+        steps[1] = newStep(questId, name, level, "explore", "Finish " .. (name or "the quest"))
+    end
+    local outside = dungeon.outside and dungeon.outside[questId]
+    for i = 1, #steps do
+        local step = steps[i]
+        if not plan.inside and not outside and not step.beforeDungeon and not step.activateItem
+            and not (step.map and not step.insideDungeon) then
+            step.insideDungeon = true
+            step.map, step.x, step.y = nil, nil, nil
+        end
+        stages.remember(plan, questId, step)
+    end
+    return steps
+end
+
+function JustLevelData.dungeonGuide.stages.turnin(plan, questId, tick)
+    local guide = JustLevelData.dungeonGuide
+    local name, level = questName(questId), questLevelOf(questId)
+    local follow = guide.followup(plan.dungeon, questId)
+    local step
+    if follow then
+        step = guide.stages.remember(plan, questId, guide.followupTurnin(follow, name, level))
+        step.beforeDungeon = nil
+        step.afterDungeon = true
+        return step
+    end
+    step = giverStep(questId, name, level, "turnin", plan.origin, tick)
+    return step and guide.stages.remember(plan, questId, step) or nil
+end
+
+function JustLevelData.dungeonGuide.stages.queue(plan, questId)
+    questId = tonumber(questId)
+    if not questId or questId <= 0 or plan.records[questId] or plan.special[questId] then
+        return
+    end
+    plan.records[questId] = { id = questId }
+    plan.order[#plan.order + 1] = questId
+end
+
+function JustLevelData.dungeonGuide.stages.owns(plan, questId, tick)
+    local dungeon = plan.dungeon
+    if dungeon.outside and dungeon.outside[questId] then
+        return true
+    end
+    return claimsDungeon(questId, dungeon, tick) and true or false
+end
+
+-- Whether this character could ever be offered the quest on this guide.
+function JustLevelData.dungeonGuide.stages.fits(plan, questId)
+    local guide = JustLevelData.dungeonGuide
+    local dungeon = plan.dungeon
+    local name = call(dbQuest().name, questId)
+    if type(name) ~= "string" or name == "" then
+        return false
+    end
+    if JustLevelGuides.QuestFitsClass and not JustLevelGuides.QuestFitsClass(questId) then
+        return false
+    end
+    local follow = guide.followup(dungeon, questId)
+    if follow and not guide.followupFits(follow) then
+        return false
+    end
+    if questAvoided(plan.settings, questId, name) then
+        return false
+    end
+    local facts = acceptFacts(questId)
+    local open = {}
+    for key, value in pairs(facts) do
+        open[key] = value
+    end
+    open.preGroup, open.preSingle, open.exclusive = nil, nil, nil
+    open.parent, open.startingWith, open.nextChain, open.breadcrumb = nil, nil, nil, nil
+    open.untilDone, open.disabledBy = nil, nil
+    return JustLevelFilter.QuestAcceptable(open, acceptContext(plan.level, {})) and true or false
+end
+
+function JustLevelData.dungeonGuide.stages.prepare(plan, record, tick)
+    local guide = JustLevelData.dungeonGuide
+    local stages = guide.stages
+    local dungeon = plan.dungeon
+    local questId = record.id
+    local facts = acceptFacts(questId)
+    record.facts = facts
+    record.follow = guide.followup(dungeon, questId)
+    record.prelude = (dungeon.outside and dungeon.outside[questId]
+        and guide.preludeOk(dungeon, plan.settings, plan.level, questId)) and true or false
+    record.claimed = claimsDungeon(questId, dungeon, tick) and true or false
+    record.window = passesLevel(questId, questLevelOf(questId), plan.level, plan.settings, true, dungeon)
+    record.avoided = questAvoided(plan.settings, questId, questName(questId)) and true or false
+    local find = type(dungeon.insideFinds) == "table" and dungeon.insideFinds[questId]
+    record.always = record.window and ((find and true) or (type(itemStartByQuest) == "table" and itemStartByQuest[questId] ~= nil)) or false
+    local logIndex = plan.logIndex[questId]
+    if not record.avoided and (logIndex or not isCompleted(questId)) then
+        record.pickup = guide.pickupStep(dungeon, plan.settings, plan.origin, plan.level, questId, plan.held[questId], tick)
+        tick()
+        if not record.follow then
+            local live = clientObjectives(questId)
+            record.live = logIndex ~= nil and type(live) == "table" and #live > 0
+            record.objectives = stages.objectives(plan, questId, logIndex, tick)
+            tick()
+        end
+        record.turnin = stages.turnin(plan, questId, tick)
+        tick()
+    end
+    record.ready = true
+end
+
+function JustLevelData.dungeonGuide.stages.link(plan, before, after)
+    before, after = tonumber(before), tonumber(after)
+    if not before or not after or before <= 0 or after <= 0 or before == after then
+        return
+    end
+    local rows = plan.waiters[before]
+    if not rows then
+        rows = {}
+        plan.waiters[before] = rows
+    end
+    for i = 1, #rows do
+        if rows[i] == after then
+            return
+        end
+    end
+    rows[#rows + 1] = after
+end
+
+function JustLevelData.dungeonGuide.stages.candidate(plan, questId, tick)
+    local stages = JustLevelData.dungeonGuide.stages
+    questId = tonumber(questId)
+    if not questId or questId <= 0 or plan.seen[questId] then
+        return
+    end
+    plan.seen[questId] = true
+    tick()
+    if plan.special[questId] then
+        return
+    end
+    if not plan.records[questId] then
+        local dungeon = plan.dungeon
+        if isCompleted(questId) or not stages.fits(plan, questId) then
+            return
+        end
+        if dungeon.outside and dungeon.outside[questId] then
+            if not JustLevelData.dungeonGuide.preludeOk(dungeon, plan.settings, plan.level, questId) then
+                return
+            end
+        elseif not passesLevel(questId, questLevelOf(questId), plan.level, plan.settings, true, dungeon) then
+            return
+        end
+        if JustLevelGuides.DungeonGatherLabel and JustLevelGuides.DungeonGatherLabel(questId, dungeon.id) ~= nil then
+            plan.special[questId] = true
+            return
+        end
+    end
+    local facts = acceptFacts(questId)
+    for _, list in ipairs({ facts.preSingle or {}, facts.preGroup or {} }) do
+        for i = 1, #list do
+            stages.link(plan, list[i], questId)
+        end
+    end
+    stages.link(plan, facts.parent, questId)
+    stages.link(plan, facts.startingWith, questId)
+    local follow = JustLevelData.dungeonGuide.followup(plan.dungeon, questId)
+    if follow then
+        stages.link(plan, follow.after, questId)
+    end
+    plan.candidates[#plan.candidates + 1] = questId
+    plan.seen[questId] = "fit"
+end
+
+function JustLevelData.dungeonGuide.stages.work(plan, tick)
+    local stages = JustLevelData.dungeonGuide.stages
+    local dungeon = plan.dungeon
+    plan.held = {}
+    for questId, item in pairs(heldStarters(tick)) do
+        plan.held[questId] = item
+    end
+    -- Every logged quest is classified now, so a later event does not have to.
+    for questId in pairs(plan.logIndex) do
+        tick()
+        local owned = stages.owns(plan, questId, tick)
+        plan.owned[questId] = owned
+        if owned then
+            stages.queue(plan, questId)
+        end
+    end
+    local progress = type(JustLevelData.dungeonProgressQuestIds) == "table"
+        and JustLevelData.dungeonProgressQuestIds[dungeon.id] or {}
+    for i = 1, #progress do
+        stages.candidate(plan, progress[i], tick)
+    end
+    for i = 1, #(dungeon.outsideQuests or {}) do
+        stages.candidate(plan, dungeon.outsideQuests[i], tick)
+    end
+    for i = 1, #plan.order do
+        stages.candidate(plan, plan.order[i], tick)
+    end
+    local i = 1
+    local function drain()
+        while i <= #plan.order do
+            local record = plan.records[plan.order[i]]
+            if not record.ready then
+                stages.prepare(plan, record, tick)
+            end
+            local chain = tonumber(record.facts and record.facts.nextChain) or 0
+            if chain > 0 and not plan.seen[chain] and stages.owns(plan, chain, tick) then
+                stages.candidate(plan, chain, tick)
+            end
+            stages.link(plan, record.id, chain)
+            local nexts = {}
+            local rows = plan.waiters[record.id] or {}
+            for n = 1, #rows do
+                local after = rows[n]
+                if plan.records[after] or plan.seen[after] == "fit" then
+                    stages.queue(plan, after)
+                    nexts[#nexts + 1] = after
+                end
+            end
+            record.next = nexts
+            i = i + 1
+        end
+    end
+    drain()
+    -- Quests that are not offered yet but belong to this dungeon.
+    for c = 1, #plan.candidates do
+        stages.queue(plan, plan.candidates[c])
+    end
+    drain()
+    local log = plan.start
+    plan.start = nil
+    local wanted = stages.wanted(plan, log)
+    for n = 1, #plan.order do
+        local record = plan.records[plan.order[n]]
+        record.stage = wanted[record.id]
+    end
+    plan.log = log
+    plan.ready = true
+end
+
+function JustLevelData.dungeonGuide.planStages(dungeon, settings, origin, travel, playerLevel, picks, discovered, inside)
+    local stages = JustLevelData.dungeonGuide.stages
+    settings = settings or {}
+    local key = stages.settingsKey(settings, dungeon.id)
+    local plan = {
+        dungeon = dungeon,
+        settings = settings,
+        key = key,
+        origin = origin,
+        travel = travel,
+        level = playerLevel,
+        inside = inside and true or false,
+        records = {},
+        order = {},
+        candidates = {},
+        seen = {},
+        waiters = {},
+        owned = {},
+        offered = {},
+        discovered = discovered or {},
+        special = {},
+        logIndex = {},
+        held = {},
+    }
+    for i = 1, #(dungeon.prep or {}) do
+        local row = dungeon.prep[i]
+        if row and row.quest then
+            plan.special[row.quest] = true
+            if row.after then
+                plan.special[row.after] = true
+            end
+        end
+    end
+    plan.start = stages.readLog(plan, nil, nil, true)
+    plan.logIndex = plan.start.index
+    local function add(questId)
+        if type(questId) ~= "number" then
+            return
+        end
+        if JustLevelGuides.DungeonGatherLabel and JustLevelGuides.DungeonGatherLabel(questId, dungeon.id) ~= nil then
+            plan.special[questId] = true
+            return
+        end
+        stages.queue(plan, questId)
+    end
+    for i = 1, #(picks or {}) do
+        add(picks[i].questId)
+    end
+    for i = 1, #plan.discovered do
+        plan.offered[plan.discovered[i]] = true
+        add(plan.discovered[i])
+    end
+    for questId in pairs(plan.logIndex) do
+        if JustLevelGuides.DungeonGatherLabel and JustLevelGuides.DungeonGatherLabel(questId, dungeon.id) ~= nil then
+            plan.special[questId] = true
+        end
+    end
+    stages.plans[dungeon.id] = plan
+end
+
+function JustLevelData.dungeonGuide.stages.tick(plan)
+    if not plan.budget then
+        return
+    end
+    plan.ticks = plan.ticks + 1
+    local over = plan.ticks >= plan.tickCap
+    if not over and JustLevelFilter.SliceLoadOver and JustLevelFilter.SliceLoadOver() then
+        over = true
+    end
+    if not over and plan.clock then
+        over = plan.clock() - plan.started >= plan.budget
+    end
+    if over then
+        coroutine.yield()
+    end
+end
+
+-- One budgeted slice of stage preparation. Returns true while work remains.
+function JustLevelData.dungeonGuide.stages.planFor(guideId)
+    if guideId and JustLevelGuides.Canonical then
+        guideId = JustLevelGuides.Canonical(guideId)
+    end
+    return guideId and JustLevelData.dungeonGuide.stages.plans[guideId] or nil
+end
+
+function JustLevelData.ContinueDungeonStages(guideId)
+    local stages = JustLevelData.dungeonGuide.stages
+    local plan = stages.planFor(guideId)
+    if not plan or plan.failed then
+        return false
+    end
+    if routeJob then
+        return true
+    end
+    if not plan.co then
+        if plan.ready then
+            local refine = plan.refine
+            if not refine or #refine == 0 then
+                return false
+            end
+            plan.refine = {}
+            plan.co = coroutine.create(function()
+                for i = 1, #refine do
+                    local questId = refine[i]
+                    local record = plan.records[questId]
+                    local logIndex = stages.logIndexOf(questId)
+                    if record and logIndex then
+                        local steps = stages.objectives(plan, questId, logIndex, plan.tick)
+                        if stages.logIndexOf(questId) == logIndex then
+                            record.objectives = steps
+                            record.live = true
+                            plan.refined = plan.refined or {}
+                            plan.refined[questId] = true
+                        end
+                    end
+                    plan.tick()
+                end
+            end)
+        else
+            plan.co = coroutine.create(function()
+                stages.work(plan, plan.tick)
+            end)
+        end
+        plan.tick = function()
+            stages.tick(plan)
+        end
+    end
+    plan.clock = type(debugprofilestop) == "function" and debugprofilestop or nil
+    plan.budget = JustLevelFilter.SLICE_BUDGET_MS or 3.5
+    plan.started = plan.clock and plan.clock() or 0
+    plan.ticks = 0
+    plan.tickCap = plan.clock and 400 or 40
+    if JustLevelFilter.ResetSliceLoad then
+        JustLevelFilter.ResetSliceLoad()
+    end
+    local ok, err = coroutine.resume(plan.co)
+    if JustLevelFilter.ResetSliceLoad then
+        JustLevelFilter.ResetSliceLoad()
+    end
+    if not ok then
+        plan.failed = true
+        plan.co = nil
+        stages.lastError = err
+        return false
+    end
+    if coroutine.status(plan.co) == "dead" then
+        plan.co = nil
+        return plan.refine ~= nil and #plan.refine > 0
+    end
+    return true
+end
+
+function JustLevelData.DungeonStagesReady(guideId)
+    local plan = JustLevelData.dungeonGuide.stages.planFor(guideId)
+    return plan ~= nil and plan.ready == true and not plan.failed
+end
+
+function JustLevelData.dungeonGuide.stages.logIndexOf(questId)
+    local found
+    eachLog(function(id, info, index)
+        if id == questId then
+            found = (info and info.questLogIndex) or index
+        end
+    end)
+    return found
+end
+
+function JustLevelData.dungeonGuide.stages.objectivesOf(questId, logIndex)
+    local live = clientObjectives(questId)
+    if type(live) == "table" and #live > 0 then
+        return live
+    end
+    if type(logIndex) ~= "number" or type(GetNumQuestLeaderBoards) ~= "function"
+        or type(GetQuestLogLeaderBoard) ~= "function" then
+        return {}
+    end
+    local ok, num = pcall(GetNumQuestLeaderBoards, logIndex)
+    if not ok or type(num) ~= "number" or num <= 0 then
+        return {}
+    end
+    local rows = {}
+    for i = 1, num do
+        local boardOk, text, objType, done = pcall(GetQuestLogLeaderBoard, i, logIndex)
+        if not boardOk then
+            return {}
+        end
+        rows[i] = { text = text, type = objType, finished = done and true or false }
+    end
+    return rows
+end
+
+function JustLevelData.dungeonGuide.stages.readLog(plan, accepted, turnedIn, all)
+    local stages = JustLevelData.dungeonGuide.stages
+    local log = { index = {}, ready = {}, failed = {} }
+    eachLog(function(questId, info, index)
+        if questId == turnedIn then
+            return
+        end
+        local logIndex = (info and info.questLogIndex) or index
+        log.index[questId] = logIndex
+        if all or plan.records[questId] or plan.special[questId] then
+            if isFailed(info) or titleState(questId, logIndex) == -1 then
+                log.failed[questId] = true
+            elseif isReady(info, questId, logIndex) or objectivesDone(questId) then
+                log.ready[questId] = true
+            else
+                local rows = stages.objectivesOf(questId, logIndex)
+                if #rows > 0 then
+                    local open = false
+                    for i = 1, #rows do
+                        if type(rows[i]) == "table" and not rows[i].finished then
+                            open = true
+                            break
+                        end
+                    end
+                    if not open then
+                        log.ready[questId] = true
+                    end
+                end
+            end
+        end
+    end)
+    if accepted and plan.records[accepted] and not log.index[accepted] and not isCompleted(accepted) then
+        plan.early = { id = accepted, at = (GetTime and GetTime()) or 0 }
+    end
+    local early = plan.early
+    if early then
+        local now = (GetTime and GetTime()) or 0
+        if log.index[early.id] or isCompleted(early.id) or early.id == turnedIn or now - early.at > 2 then
+            plan.early = nil
+        else
+            log.index[early.id] = false
+        end
+    end
+    return log
+end
+
+-- Whether a quest that is not in the log is offered as a pickup now.
+function JustLevelData.dungeonGuide.stages.offers(plan, record, ctx, available)
+    local questId = record.id
+    if not record.pickup or isCompleted(questId) or ctx.active(questId) then
+        return false
+    end
+    local facts = record.facts
+    if not JustLevelFilter.QuestListedBeforeTurnIn(facts, ctx) then
+        return false
+    end
+    if JustLevelGuides.QuestFitsClass and not JustLevelGuides.QuestFitsClass(questId) then
+        return false
+    end
+    if record.prelude or plan.offered[questId] then
+        return true
+    end
+    if not record.claimed then
+        return false
+    end
+    if record.always then
+        return true
+    end
+    if not available then
+        return record.window and true or false
+    end
+    if available[questId] then
+        return true
+    end
+    local waits = (facts.preSingle and #facts.preSingle > 0) or (facts.preGroup and #facts.preGroup > 0)
+    if waits and not JustLevelFilter.QuestAcceptable(facts, ctx) then
+        return true
+    end
+    -- Questie can lag a turn-in. A follow-up of a quest on this guide is
+    -- offered as soon as that prerequisite is done.
+    if record.unlocked then
+        return true
+    end
+    return false
+end
+
+function JustLevelData.dungeonGuide.stages.wanted(plan, log)
+    local stages = JustLevelData.dungeonGuide.stages
+    local inLog = {}
+    for questId in pairs(log.index) do
+        inLog[questId] = true
+    end
+    local ctx = acceptContext(plan.level, inLog)
+    local available = questieAvailable()
+    local wanted = {}
+    for i = 1, #plan.order do
+        local questId = plan.order[i]
+        local record = plan.records[questId]
+        if record.ready and not record.avoided then
+            if log.index[questId] ~= nil then
+                if not log.failed[questId] then
+                    if record.follow or log.ready[questId] then
+                        wanted[questId] = record.turnin and "turnin" or nil
+                    else
+                        wanted[questId] = "objectives"
+                    end
+                end
+            elseif stages.offers(plan, record, ctx, available) then
+                wanted[questId] = "pickup"
+            end
+        end
+    end
+    -- A follow-up pickup waits until the quest that leads to it is listed.
+    for i = 1, #plan.order do
+        local questId = plan.order[i]
+        local follow = plan.records[questId].follow
+        local after = follow and follow.after
+        if after and wanted[questId] == "pickup" and not (isCompleted(after) or inLog[after] or wanted[after]) then
+            wanted[questId] = nil
+        end
+    end
+    return wanted
+end
+
+function JustLevelData.dungeonGuide.stages.label(text)
+    return JustLevelFilter.KillTargetName(text) or JustLevelFilter.ObjectiveLabel(text)
+end
+
+function JustLevelData.dungeonGuide.stages.bind(plan, record, logIndex)
+    local stages = JustLevelData.dungeonGuide.stages
+    local prepared = record.objectives or {}
+    local live = stages.objectivesOf(record.id, logIndex or nil)
+    local out = {}
+    if record.live or #live == 0 then
+        for i = 1, #prepared do
+            local step = stages.copy(prepared[i])
+            if logIndex and not record.live then
+                attachItem(step, logIndex, record.id)
+            end
+            out[i] = step
+        end
+        return out
+    end
+    local used = {}
+    for i = 1, #prepared do
+        local step = prepared[i]
+        if step.requiredSource then
+            used[i] = true
+            local have = JustLevelFilter.ItemCount and JustLevelFilter.ItemCount(step.requiredSource, false) or 0
+            if not have or have <= 0 then
+                out[#out + 1] = stages.copy(step)
+            end
+        end
+    end
+    local function take(row)
+        local label = stages.label(row.text)
+        local kind = normType(row.type)
+        local same, any
+        for i = 1, #prepared do
+            local step = prepared[i]
+            if not used[i] then
+                local have = step.collectItemName or stages.label(step.detail)
+                local target = step.targets and step.targets[1] and step.targets[1].name
+                if label and (label == have or label == target) then
+                    used[i] = true
+                    return step
+                end
+                if not same and (normType(step.kind) == kind or (kind == "event" and (step.kind == "explore" or step.kind == "use"))) then
+                    same = i
+                end
+                any = any or i
+            end
+        end
+        local pick = same or any
+        if pick then
+            used[pick] = true
+            return prepared[pick]
+        end
+        return prepared[#prepared]
+    end
+    local lines = JustLevelFilter.FormatObjectiveLines(live)
+    for i = 1, #live do
+        local row = live[i]
+        if type(row) == "table" then
+            local base = take(row)
+            if base and not row.finished then
+                local step = stages.copy(base)
+                step.dungeonObjective = i
+                if type(row.text) == "string" and row.text ~= "" and not step.buyFrom and step.kind ~= "talk" then
+                    local progress = JustLevelFilter.ObjectiveProgress(row.numFulfilled, row.numRequired, row.text)
+                    step.progress = progress or step.progress
+                    step.detail = row.text
+                    if step.kind == "item" then
+                        step.collectItemName = JustLevelFilter.ObjectiveLabel(row.text) or step.collectItemName
+                    end
+                end
+                if lines and #lines >= 2 then
+                    step.questObjectives = lines
+                end
+                if logIndex then
+                    attachItem(step, logIndex, record.id)
+                end
+                out[#out + 1] = step
+            end
+        end
+    end
+    for i = 1, #out do
+        out[i].key = #out == 1 and (record.id .. ":" .. out[i].kind) or (record.id .. ":" .. out[i].kind .. ":" .. i)
+    end
+    return out
+end
+
+-- The database objectives line up with the log for most quests. When they do
+-- not, that one quest is read again from the log in the background.
+function JustLevelData.dungeonGuide.stages.needsRefine(record, logIndex)
+    local live = JustLevelData.dungeonGuide.stages.objectivesOf(record.id, logIndex)
+    if #live == 0 then
+        return false
+    end
+    local count = 0
+    for i = 1, #(record.objectives or {}) do
+        local step = record.objectives[i]
+        if not step.requiredSource then
+            count = count + 1
+            if not step.map and not step.insideDungeon then
+                return true
+            end
+        end
+    end
+    return count ~= #live
+end
+
+-- Drop the objective cards the player has already finished.
+function JustLevelData.dungeonGuide.stages.openObjectives(questId, cards, logIndex)
+    local stages = JustLevelData.dungeonGuide.stages
+    local live = stages.objectivesOf(questId, logIndex or nil)
+    local kept, dropped = {}, false
+    local used, rows = {}, {}
+    for i = 1, #cards do
+        local step = cards[i]
+        if not step.requiredSource then
+            local at = step.dungeonObjective
+            if not (at and live[at]) then
+                at = nil
+                local want = step.collectItemName or stages.label(step.detail)
+                local target = step.targets and step.targets[1] and step.targets[1].name
+                for n = 1, #live do
+                    local row = live[n]
+                    if not used[n] and type(row) == "table" then
+                        local have = stages.label(row.text)
+                        if have and (have == want or have == target or have == JustLevelFilter.ObjectiveLabel(step.detail)) then
+                            at = n
+                            break
+                        end
+                    end
+                end
+            end
+            if at and not used[at] then
+                used[at] = true
+                rows[i] = at
+            end
+        end
+    end
+    -- Unmatched cards take the remaining lines in order, counting lines whose
+    -- cards already left the list.
+    local spare = {}
+    for n = 1, #live do
+        if not used[n] and type(live[n]) == "table" then
+            spare[#spare + 1] = n
+        end
+    end
+    local loose = {}
+    for i = 1, #cards do
+        if not rows[i] and not cards[i].requiredSource then
+            loose[#loose + 1] = i
+        end
+    end
+    if #loose > 0 then
+        local pick = {}
+        if #spare == #loose then
+            pick = spare
+        else
+            for n = 1, #spare do
+                if not live[spare[n]].finished then
+                    pick[#pick + 1] = spare[n]
+                end
+            end
+        end
+        for n = 1, math.min(#loose, #pick) do
+            rows[loose[n]] = pick[n]
+        end
+    end
+    for i = 1, #cards do
+        local step = cards[i]
+        local done = step.objectiveDone
+        if step.requiredSource then
+            local have = JustLevelFilter.ItemCount and JustLevelFilter.ItemCount(step.requiredSource, false) or 0
+            done = done or (have and have > 0)
+        elseif rows[i] then
+            step.dungeonObjective = rows[i]
+            done = done or (live[rows[i]].finished and true or false)
+        end
+        if done and JustLevelFilter.ClusterStillOpen(step, live) then
+            done = false
+        end
+        if done and not step.skipped then
+            dropped = true
+        else
+            kept[#kept + 1] = step
+        end
+    end
+    if #kept == 0 then
+        return cards, false
+    end
+    return kept, dropped
+end
+
+function JustLevelData.dungeonGuide.stages.stageOf(step)
+    if not step.inLog then
+        return "pickup"
+    end
+    if step.kind == "turnin" then
+        return "turnin"
+    end
+    return "objectives"
+end
+
+-- Swap the prepared stages into the current dungeon list. Returns the new
+-- list when it changed, and whether the prepared stages covered the event.
+function JustLevelData.SwapDungeonStages(steps, settings, meta, accepted, turnedIn)
+    local guide = JustLevelData.dungeonGuide
+    local stages = guide.stages
+    local guideId = type(settings) == "table" and settings.guide or nil
+    if guideId and JustLevelGuides.Canonical then
+        guideId = JustLevelGuides.Canonical(guideId)
+    end
+    local plan = guideId and stages.plans[guideId]
+    if not plan or not plan.ready or plan.failed or type(steps) ~= "table" then
+        return nil, false
+    end
+    if type(meta) == "table" and meta.guide ~= guideId then
+        return nil, false
+    end
+    if stages.settingsKey(settings, guideId) ~= plan.key then
+        return nil, false
+    end
+    local level = 1
+    if UnitLevel then
+        local ok, value = pcall(UnitLevel, "player")
+        if ok and type(value) == "number" and value > 0 then
+            level = value
+        end
+    end
+    if level ~= plan.level then
+        return nil, false
+    end
+    local dungeon = plan.dungeon
+    local inside = playerInsideDungeon(dungeon) and true or false
+    if inside ~= plan.inside then
+        return nil, false
+    end
+    accepted, turnedIn = tonumber(accepted), tonumber(turnedIn)
+    local log = stages.readLog(plan, accepted, turnedIn)
+    local before = plan.log
+    for questId in pairs(plan.special) do
+        if (before.index[questId] ~= nil) ~= (log.index[questId] ~= nil)
+            or before.ready[questId] ~= log.ready[questId] then
+            return nil, false
+        end
+    end
+    local classified = false
+    for questId in pairs(log.index) do
+        if not plan.records[questId] and not plan.special[questId] then
+            local owned = plan.owned[questId]
+            if owned == nil then
+                local memo = claimMemo[dungeon.id]
+                owned = memo and memo[questId]
+                if dungeon.outside and dungeon.outside[questId] then
+                    owned = true
+                elseif owned == nil then
+                    -- One newly logged quest is classified here. More than
+                    -- that goes back to the budgeted build.
+                    if classified then
+                        return nil, false
+                    end
+                    classified = true
+                    owned = claimsDungeon(questId, dungeon) and true or false
+                end
+                plan.owned[questId] = owned
+            end
+            if owned and not questAvoided(settings, questId, questName(questId)) then
+                return nil, false
+            end
+        elseif log.failed[questId] then
+            return nil, false
+        end
+    end
+
+    -- Follow-ups of a quest that just left the log are offered now.
+    for i = 1, #plan.order do
+        local questId = plan.order[i]
+        local record = plan.records[questId]
+        if before.index[questId] ~= nil and log.index[questId] == nil and isCompleted(questId) then
+            for n = 1, #(record.next or {}) do
+                local after = plan.records[record.next[n]]
+                if after and (after.window or after.prelude) then
+                    after.unlocked = true
+                end
+            end
+        end
+    end
+
+    local current, order, extras = {}, {}, {}
+    for i = 1, #steps do
+        local step = steps[i]
+        local questId = type(step) == "table" and tonumber(step.questId) or nil
+        if type(step) ~= "table" or step.kind == "enter" or step.ride then
+            -- Rebuilt from the swapped list below.
+        elseif questId and plan.records[questId] then
+            local cards = current[questId]
+            if not cards then
+                cards = {}
+                current[questId] = cards
+                order[#order + 1] = questId
+            end
+            cards[#cards + 1] = step
+        else
+            extras[#extras + 1] = step
+        end
+    end
+
+    local wanted = stages.wanted(plan, log)
+    local list = {}
+    for i = 1, #extras do
+        list[#list + 1] = extras[i]
+    end
+    local changed = false
+    local refined = plan.refined or {}
+    local function place(questId)
+        local record = plan.records[questId]
+        local cards = current[questId]
+        local now = cards and stages.stageOf(cards[1]) or nil
+        local want = wanted[questId]
+        local out = cards or {}
+        local logIndex = log.index[questId] or nil
+        local late = want == "objectives" and record.pendingLive and logIndex
+            and #stages.objectivesOf(questId, logIndex) > 0
+        if want ~= record.stage or (want == "objectives" and (refined[questId] or late)) then
+            if want ~= now or refined[questId] or late then
+                record.pendingLive = nil
+                changed = true
+                out = {}
+                if want == "pickup" then
+                    out[1] = stages.copy(record.pickup)
+                elseif want == "turnin" then
+                    out[1] = stages.copy(record.turnin)
+                elseif want == "objectives" then
+                    out = stages.bind(plan, record, logIndex)
+                    if #out == 0 and record.objectives and record.objectives[1] then
+                        out[1] = stages.copy(record.objectives[1])
+                    end
+                    if not record.live and #stages.objectivesOf(questId, logIndex) == 0 then
+                        record.pendingLive = true
+                    elseif not record.live and stages.needsRefine(record, logIndex) then
+                        plan.refine = plan.refine or {}
+                        plan.refine[#plan.refine + 1] = questId
+                    end
+                end
+            end
+        elseif want == nil and now ~= nil and isCompleted(questId) then
+            changed = true
+            out = {}
+        end
+        if want == "objectives" and #out > 0 then
+            local kept, dropped = stages.openObjectives(questId, out, logIndex)
+            if dropped then
+                changed = true
+                out = kept
+            end
+        end
+        if want == "pickup" and out[1] and record.follow and record.follow.after then
+            local afterRun = (not isCompleted(record.follow.after)) or nil
+            if out[1].afterRun ~= afterRun then
+                out[1].afterRun = afterRun
+                changed = true
+            end
+        end
+        record.stage = want
+        for j = 1, #out do
+            list[#list + 1] = out[j]
+        end
+    end
+    local placed = {}
+    for i = 1, #order do
+        placed[order[i]] = true
+        place(order[i])
+    end
+    for i = 1, #plan.order do
+        local questId = plan.order[i]
+        if not placed[questId] then
+            place(questId)
+        end
+    end
+    plan.refined = nil
+    plan.log = log
+    if not changed then
+        return nil, true
+    end
+    local origin = playerOrigin()
+    local live = JustLevelFilter.LivePlayerSpot and JustLevelFilter.LivePlayerSpot()
+    if type(live) == "table" and type(origin) == "table" and live.map == origin.map
+        and type(live.x) == "number" and type(live.y) == "number" then
+        origin = live
+    end
+    origin = origin or plan.origin
+    local pendingInside = false
+    for i = 1, #list do
+        local step = list[i]
+        if step.inLog and step.insideDungeon and step.kind ~= "turnin"
+            and not (dungeon.outside and dungeon.outside[step.questId]) then
+            pendingInside = true
+            break
+        end
+    end
+    local routed = guide.routeSteps(dungeon, list, origin, plan.travel or listTravel, settings, inside)
+    local hasInsideWork, readyTurnin = guide.workLeft(list, settings, pendingInside)
+    local cleared = guide.cleared(dungeon, plan.discovered, dungeon.outsideQuests or {})
+    if not inside and not hasInsideWork and (readyTurnin or cleared) then
+        local kept = {}
+        for i = 1, #routed do
+            if routed[i].kind ~= "enter" then
+                kept[#kept + 1] = routed[i]
+            end
+        end
+        routed = kept
+    end
+    local note, finished
+    routed, note, finished = guide.note(dungeon, routed, cleared, inside)
+    routed = JustLevelData.WithTravelRide(routed, origin)
+    if type(meta) == "table" then
+        meta.note = note
+        meta.finished = finished and true or nil
+        JustLevelData.StampGuideProgress(routed, meta)
+    end
+    guideCache = {}
+    guideCacheCount = 0
+    return routed, true
 end
 
 function metaFor(guideId, rate, note, playerLevel, finished)
