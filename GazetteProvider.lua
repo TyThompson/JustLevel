@@ -19,7 +19,7 @@ local releases = {
                 ["type"] = "added",
             },
             {
-                ["text"] = "Skipped quests are grouped under the zone they start in and sorted by level within each zone.",
+                ["text"] = "Skipped quests are grouped under the zone they start in and sorted by level within each zone. Click a zone to expand or collapse it.",
                 ["type"] = "added",
             },
             {
@@ -45,8 +45,8 @@ local releases = {
         },
         ["date"] = "2026-12-29",
         ["headline"] = "Instant dungeon guide steps and Excavation Site relic quests",
-        ["id"] = 2000072,
-        ["version"] = "2.0.72",
+        ["id"] = 2000073,
+        ["version"] = "2.0.73",
     },
     {
         ["changes"] = {

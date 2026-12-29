@@ -8105,6 +8105,14 @@ function checkSkippedQuestsTab()
     local tabs = JustLevelUI.optionsTabs
     check("options open on the General tab", general.shown and not tabs.skipped.shown and tabs.skippedButton.text == "Skipped quests")
     tabs.skippedButton.scripts.OnClick()
+    check("skipped quest zones start collapsed with their quest count",
+        tabs.headers[1].label.text == "Darnassus (1)" and tabs.headers[2].label.text == "Unknown zone (2)"
+        and tabs.headers[1].mark.text == "+  ")
+    check("collapsed zones load no rows or rewards", #tabs.rows == 0 and tabs.page.scripts.OnUpdate == nil and read == 0)
+    tabs.headers[1].scripts.OnClick()
+    check("clicking a zone header expands only that zone",
+        tabs.headers[1].mark.text == "-  " and #tabs.rows == 1 and #tabs.queue == 1)
+    tabs.headers[2].scripts.OnClick()
     check("the Skipped quests tab lists each quest with an Unskip button",
         tabs.skipped.shown and not general.shown and tabs.rows[1].title.text == "One"
         and tabs.rows[2].button.text == "Unskip" and tabs.rows[2].detail.text == "Other faction's capital")
@@ -8112,7 +8120,7 @@ function checkSkippedQuestsTab()
     check("a quest both skipped and hidden keeps the capital marker",
         JustLevelUI.SkippedRowText({ kind = "skip", capital = true }) == "Other faction's capital")
     check("skipped quests sit under their starting zone, with unknown zones last",
-        tabs.headers[1].text == "Darnassus" and tabs.headers[2].text == "Unknown zone")
+        tabs.headers[1].zone == "Darnassus" and tabs.headers[2].zone == "Unknown zone")
     check("rewards wait for the next frame", read == 0 and tabs.rows[1].start.text == "Starts: Dawnwatcher, Darnassus"
         and tabs.rows[1].rewards.text == "Level 24   ·   Loading rewards...")
     check("rows without a quest leave out quest details", not tabs.rows[3].start.shown and not tabs.rows[3].rewards.shown)
@@ -8130,6 +8138,11 @@ function checkSkippedQuestsTab()
     table.remove(list, 3)
     tabs.rows[1].button.scripts.OnClick()
     check("clicking Unskip removes that quest from the list", tabs.rows[1].title.text == "Two" and not tabs.rows[2].shown)
+    check("an open zone stays open after unskipping", tabs.headers[1].mark.text == "-  " and tabs.headers[1].label.text == "Unknown zone (1)")
+    tabs.headers[1].scripts.OnClick()
+    check("clicking the header again collapses the zone", tabs.headers[1].mark.text == "+  " and not tabs.rows[1].shown
+        and tabs.page.scripts.OnUpdate == nil)
+    tabs.headers[1].scripts.OnClick()
     tabs.rows[1].button.scripts.OnClick()
     check("an empty list says so", tabs.status.shown and tabs.status.text == "No skipped quests." and not tabs.headers[1].shown)
     cache = {}

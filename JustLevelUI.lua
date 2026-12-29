@@ -12880,7 +12880,7 @@ function JustLevelUI.SkippedRowFrame(tabs, index)
         return frame
     end
     frame = CreateFrame("Frame", nil, tabs.page)
-    frame:SetSize(540, 38)
+    frame:SetSize(524, 38)
     frame.button = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
     frame.button:SetSize(90, 22)
     frame.button:SetPoint("RIGHT", frame, "RIGHT", 0, 0)
@@ -12973,12 +12973,26 @@ end
 
 function JustLevelUI.SkippedZoneHeader(tabs, index)
     tabs.headers = tabs.headers or {}
+    tabs.openZones = tabs.openZones or {}
     local header = tabs.headers[index]
     if not header then
-        header = tabs.page:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-        header:SetWidth(540)
-        header:SetJustifyH("LEFT")
-        header:SetWordWrap(false)
+        header = CreateFrame("Button", nil, tabs.page)
+        header:SetSize(540, 20)
+        header.mark = header:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+        header.mark:SetPoint("LEFT", 0, 0)
+        header.mark:SetTextColor(0.82, 0.75, 0.5)
+        header.label = header:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+        header.label:SetPoint("LEFT", header.mark, "RIGHT", 0, 0)
+        header.label:SetPoint("RIGHT", header, "RIGHT", 0, 0)
+        header.label:SetJustifyH("LEFT")
+        header.label:SetWordWrap(false)
+        header.label:SetTextColor(0.82, 0.75, 0.5)
+        header:SetScript("OnClick", function()
+            tabs.openZones[header.zone] = not tabs.openZones[header.zone] or nil
+            if tabs.shownRows then
+                JustLevelUI.PaintSkippedQuests(tabs, tabs.shownRows)
+            end
+        end)
         tabs.headers[index] = header
     end
     return header
@@ -13058,6 +13072,8 @@ end
 
 function JustLevelUI.PaintSkippedQuests(tabs, rows)
     tabs.pending = nil
+    tabs.shownRows = rows
+    tabs.page:SetScript("OnUpdate", nil)
     if #rows == 0 then
         tabs.status:SetText("No skipped quests.")
         tabs.status:Show()
@@ -13072,15 +13088,15 @@ function JustLevelUI.PaintSkippedQuests(tabs, rows)
     for g = 1, #groups do
         local group = groups[g]
         local header = JustLevelUI.SkippedZoneHeader(tabs, g)
-        if g > 1 then
-            top = top + 8
-        end
+        local open = tabs.openZones[group.name] and true or false
+        header.zone = group.name
         header:ClearAllPoints()
         header:SetPoint("TOPLEFT", tabs.page, "TOPLEFT", 16, -top)
-        header:SetText(group.name)
+        header.mark:SetText(open and "-  " or "+  ")
+        header.label:SetText(group.name .. " (" .. #group.rows .. ")")
         header:Show()
         top = top + 24
-        for i = 1, #group.rows do
+        for i = 1, open and #group.rows or 0 do
             local row = group.rows[i]
             count = count + 1
             local frame = JustLevelUI.SkippedRowFrame(tabs, count)
@@ -13112,9 +13128,12 @@ function JustLevelUI.PaintSkippedQuests(tabs, rows)
             end
             frame:SetHeight(height)
             frame:ClearAllPoints()
-            frame:SetPoint("TOPLEFT", tabs.page, "TOPLEFT", 16, -top)
+            frame:SetPoint("TOPLEFT", tabs.page, "TOPLEFT", 32, -top)
             top = top + height + 6
             frame:Show()
+        end
+        if open then
+            top = top + 6
         end
     end
     for i = count + 1, #tabs.rows do
