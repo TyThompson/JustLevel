@@ -1199,6 +1199,85 @@ function JustLevelProfessions.Guide(name, skill, faction, playerLevel, origin, t
     return steps, note
 end
 
+-- Update a profession guide's cards for a new player level. Cards already
+-- listed stay; a rank quest the new level opens is added in its place.
+function JustLevelProfessions.Relevel(name, steps, skill, faction, before, playerLevel, origin, travel)
+    if not SOURCES[name] or type(steps) ~= "table" then
+        return steps, nil, false
+    end
+    faction = (faction == "Horde") and "Horde" or "Alliance"
+    before = tonumber(before) or 1
+    playerLevel = tonumber(playerLevel) or before
+    travel = travel or defaultTravel
+    origin = origin or {}
+    local rank = skill and tonumber(skill.rank) or 0
+    local maxRank = skill and tonumber(skill.maxRank) or 0
+    local prefix = "prof-" .. name .. "-"
+    local function capOf(step)
+        local key = type(step) == "table" and step.key
+        if type(key) ~= "string" or key:sub(1, #prefix) ~= prefix then
+            return nil
+        end
+        return tonumber(key:sub(#prefix + 1):match("^(%d+)"))
+    end
+    local have = {}
+    for i = 1, #steps do
+        local step = steps[i]
+        local cap = capOf(step)
+        if cap then
+            have[cap] = true
+        end
+        if type(step) == "table" and type(step.detail) == "string" then
+            local need = tonumber(step.detail:match("%. Requires level (%d+)$"))
+            if need and playerLevel >= need then
+                step.detail = step.detail:gsub("%. Requires level %d+$", "")
+            end
+        end
+    end
+    local added = false
+    local caps = capsAbove(maxRank)
+    for i = 1, #caps do
+        local cap = caps[i]
+        local gate = gateFor(name, cap)
+        if gate and gate.level and not have[cap] and before < gate.level and playerLevel >= gate.level then
+            local best, bestHop = nearestSource(name, cap, faction, origin, travel)
+            if best and best.questId and questReady(best, gate, rank, playerLevel) then
+                local fresh = {}
+                appendRankSteps(fresh, name, best, bracketFloor(cap), cap, playerLevel, gate.level, bestHop, gate.skill, rank)
+                local at = #steps + 1
+                for n = 1, #steps do
+                    local other = capOf(steps[n])
+                    if (other and other > cap) or (type(steps[n]) == "table" and steps[n].skipped) then
+                        at = n
+                        break
+                    end
+                end
+                for n = 1, #fresh do
+                    table.insert(steps, at + n - 1, fresh[n])
+                    added = true
+                end
+            end
+        end
+    end
+    local note
+    if maxRank > 0 and maxRank < 300 then
+        local cap = bracketCap(maxRank)
+        local gate = cap and gateFor(name, cap)
+        if gate and gate.skill and rank < gate.skill then
+            note = string.format("%s is %d / %d. The next rank opens at %d.", name, rank, maxRank, gate.skill)
+            if gate.level and playerLevel < gate.level then
+                note = note .. " Requires level " .. gate.level .. "."
+            end
+        elseif gate and gate.level and playerLevel < gate.level then
+            note = string.format("%s is %d / %d. Requires level %d.", name, rank, maxRank, gate.level)
+        end
+        if not note and #steps == 0 then
+            note = name .. " is " .. rank .. " / " .. maxRank .. "."
+        end
+    end
+    return steps, note, added
+end
+
 function JustLevelProfessions.Audit()
     local listed = {}
     for i = 1, #JustLevelGuides.LIST do

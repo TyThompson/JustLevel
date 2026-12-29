@@ -15,7 +15,7 @@ local releases = {
                 ["type"] = "changed",
             },
             {
-                ["text"] = "Leveling up keeps the dungeon guide's prepared steps and adds any dungeon quest the new level unlocks.",
+                ["text"] = "Leveling up updates dungeon, profession, class, reputation, and other prebuilt guides in place. Level colors, XP, and level notes refresh, and any quest the new level unlocks is added.",
                 ["type"] = "changed",
             },
             {
@@ -29,8 +29,8 @@ local releases = {
         },
         ["date"] = "2026-12-29",
         ["headline"] = "Instant dungeon guide steps and Excavation Site relic quests",
-        ["id"] = 2000067,
-        ["version"] = "2.0.67",
+        ["id"] = 2000068,
+        ["version"] = "2.0.68",
     },
     {
         ["changes"] = {
