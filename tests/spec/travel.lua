@@ -1705,6 +1705,16 @@ local function checkDungeonStageEvents()
         count(881001) == 0 and count(881002, "pickup") == 1 and not env.JustLevel.HubPaused())
     onEvent(nil, "QUEST_REMOVED", 881001)
     drain()
+    onEvent(nil, "PLAYER_LEVEL_UP", 21)
+    drain()
+    logged = { 881002 }
+    onEvent(nil, "QUEST_ACCEPTED", 881002)
+    check("a quest event after leveling up still swaps the prepared stage",
+        count(881002, "kill") == 2 and not env.JustLevel.HubPaused() and env.JustLevel.meta.playerLevel == 21)
+    drain()
+    logged = {}
+    onEvent(nil, "QUEST_LOG_UPDATE")
+    drain()
     check("ordinary dungeon quest events do not rebuild the guide", builds == 0 and fullDrops == 0)
 
     env.JustLevelDB.levelsAbove = 5

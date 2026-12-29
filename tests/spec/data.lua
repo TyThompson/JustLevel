@@ -7458,8 +7458,9 @@ function checkDungeonStages()
     GetNumQuestLeaderBoards = nil
     GetQuestLogLeaderBoard = nil
     IsQuestComplete = nil
+    local level = 20
     UnitLevel = function()
-        return 20
+        return level
     end
     UnitClass = function()
         return "WARRIOR", "WARRIOR"
@@ -7476,6 +7477,8 @@ function checkDungeonStages()
             text = { "Ghoul slain", "Wraith slain" } },
         [880002] = { name = "Report the Ruins", startedBy = { { 7001 } }, finishedBy = { { 7002 } }, pre = { 880001 },
             objectives = { { { 7103 } } }, text = { "Banshee slain" } },
+        [880003] = { name = "Next Level", req = 21, startedBy = { { 7001 } }, finishedBy = { { 7001 } } },
+        [880004] = { name = "Later Level", req = 23, startedBy = { { 7001 } }, finishedBy = { { 7001 } } },
     }
     local npcs = {
         [7001] = { name = "Giver", area = 85, x = 60, y = 50 },
@@ -7506,11 +7509,11 @@ function checkDungeonStages()
         },
         Quest = {
             GetAllIds = function()
-                return { 880001, 880002 }
+                return { 880001, 880002, 880003, 880004 }
             end,
             name = function(id) return field(id, "name") end,
             questLevel = function(id) return rows[id] and 20 or nil end,
-            requiredLevel = function(id) return rows[id] and 15 or nil end,
+            requiredLevel = function(id) return rows[id] and (rows[id].req or 15) or nil end,
             zoneOrSort = function(id) return rows[id] and 16611 or 0 end,
             startedBy = function(id) return field(id, "startedBy") end,
             finishedBy = function(id) return field(id, "finishedBy") end,
@@ -7682,6 +7685,22 @@ function checkDungeonStages()
     local banshee = findStep(steps, 880002, "kill")
     check("late log objectives bind onto the prepared stage",
         lateOk and banshee ~= nil and banshee.detail == "Banshee slain: 0/1")
+
+    check("a dungeon quest above the player's level waits",
+        count(880003) == 0 and count(880004) == 0 and plan.records[880003] ~= nil and plan.later[880004] == true)
+    JustLevelData.NoteDungeonLevel(guide, 21)
+    local up, upOk = swap()
+    check("leveling up offers the quest it unlocks without a rebuild",
+        upOk and up ~= nil and count(880003, "pickup") == 1 and meta.playerLevel == 21 and count(880002, "kill") == 1)
+    level = 23
+    local _, jumpOk = swap()
+    local unlockSlices = 0
+    while JustLevelData.ContinueDungeonStages(guide) and unlockSlices < 500 do
+        unlockSlices = unlockSlices + 1
+    end
+    local later, laterOk = swap()
+    check("a later level-up prepares the quest it unlocks in the background",
+        jumpOk and laterOk and later ~= nil and count(880004, "pickup") == 1 and count(880003, "pickup") == 1)
 
     local changedSettings = settings()
     changedSettings.levelsAbove = 5

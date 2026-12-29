@@ -6628,7 +6628,7 @@ function JustLevelData.dungeonGuide.stages.owns(plan, questId, tick)
 end
 
 -- Whether this character could ever be offered the quest on this guide.
-function JustLevelData.dungeonGuide.stages.fits(plan, questId)
+function JustLevelData.dungeonGuide.stages.fits(plan, questId, level)
     local guide = JustLevelData.dungeonGuide
     local dungeon = plan.dungeon
     local name = call(dbQuest().name, questId)
@@ -6653,7 +6653,27 @@ function JustLevelData.dungeonGuide.stages.fits(plan, questId)
     open.preGroup, open.preSingle, open.exclusive = nil, nil, nil
     open.parent, open.startingWith, open.nextChain, open.breadcrumb = nil, nil, nil, nil
     open.untilDone, open.disabledBy = nil, nil
-    return JustLevelFilter.QuestAcceptable(open, acceptContext(plan.level, {})) and true or false
+    return JustLevelFilter.QuestAcceptable(open, acceptContext(level or plan.level, {})) and true or false
+end
+
+-- Whether the quest's level lets this guide offer it at `level`.
+function JustLevelData.dungeonGuide.stages.inLevel(plan, questId, level)
+    local dungeon = plan.dungeon
+    level = level or plan.level
+    if dungeon.outside and dungeon.outside[questId] then
+        return JustLevelData.dungeonGuide.preludeOk(dungeon, plan.settings, level, questId) and true or false
+    end
+    return passesLevel(questId, questLevelOf(questId), level, plan.settings, true, dungeon) and true or false
+end
+
+function JustLevelData.dungeonGuide.stages.levelFlags(plan, record)
+    local dungeon = plan.dungeon
+    local questId = record.id
+    record.prelude = (dungeon.outside and dungeon.outside[questId]
+        and JustLevelData.dungeonGuide.preludeOk(dungeon, plan.settings, plan.level, questId)) and true or false
+    record.window = passesLevel(questId, questLevelOf(questId), plan.level, plan.settings, true, dungeon)
+    local find = type(dungeon.insideFinds) == "table" and dungeon.insideFinds[questId]
+    record.always = record.window and ((find and true) or (type(itemStartByQuest) == "table" and itemStartByQuest[questId] ~= nil)) or false
 end
 
 function JustLevelData.dungeonGuide.stages.prepare(plan, record, tick)
@@ -6664,13 +6684,9 @@ function JustLevelData.dungeonGuide.stages.prepare(plan, record, tick)
     local facts = acceptFacts(questId)
     record.facts = facts
     record.follow = guide.followup(dungeon, questId)
-    record.prelude = (dungeon.outside and dungeon.outside[questId]
-        and guide.preludeOk(dungeon, plan.settings, plan.level, questId)) and true or false
     record.claimed = claimsDungeon(questId, dungeon, tick) and true or false
-    record.window = passesLevel(questId, questLevelOf(questId), plan.level, plan.settings, true, dungeon)
+    stages.levelFlags(plan, record)
     record.avoided = questAvoided(plan.settings, questId, questName(questId)) and true or false
-    local find = type(dungeon.insideFinds) == "table" and dungeon.insideFinds[questId]
-    record.always = record.window and ((find and true) or (type(itemStartByQuest) == "table" and itemStartByQuest[questId] ~= nil)) or false
     local logIndex = plan.logIndex[questId]
     if not record.avoided and (logIndex or not isCompleted(questId)) then
         record.pickup = guide.pickupStep(dungeon, plan.settings, plan.origin, plan.level, questId, plan.held[questId], tick)
@@ -6718,15 +6734,22 @@ function JustLevelData.dungeonGuide.stages.candidate(plan, questId, tick)
     end
     if not plan.records[questId] then
         local dungeon = plan.dungeon
-        if isCompleted(questId) or not stages.fits(plan, questId) then
+        if isCompleted(questId) then
             return
         end
-        if dungeon.outside and dungeon.outside[questId] then
-            if not JustLevelData.dungeonGuide.preludeOk(dungeon, plan.settings, plan.level, questId) then
+        if not (stages.fits(plan, questId) and stages.inLevel(plan, questId)) then
+            -- The next level's unlocks are prepared ahead of time. Later ones
+            -- wait until a level-up reaches them.
+            local ahead = plan.level + 1
+            if not (stages.fits(plan, questId, ahead) and stages.inLevel(plan, questId, ahead)) then
+                local facts = acceptFacts(questId)
+                local req = tonumber(facts.requiredLevel) or 0
+                local questLevel = questLevelOf(questId)
+                if req > plan.level or (type(questLevel) == "number" and questLevel > plan.level) then
+                    plan.later[questId] = true
+                end
                 return
             end
-        elseif not passesLevel(questId, questLevelOf(questId), plan.level, plan.settings, true, dungeon) then
-            return
         end
         if JustLevelGuides.DungeonGatherLabel and JustLevelGuides.DungeonGatherLabel(questId, dungeon.id) ~= nil then
             plan.special[questId] = true
@@ -6818,6 +6841,104 @@ function JustLevelData.dungeonGuide.stages.work(plan, tick)
     plan.ready = true
 end
 
+-- Move the prepared stages to a new player level. The pins stay; only which
+-- quests are offered and their experience change.
+function JustLevelData.dungeonGuide.stages.relevel(plan, level)
+    local stages = JustLevelData.dungeonGuide.stages
+    local before = plan.level
+    if not level or level <= 0 or level == before then
+        return false
+    end
+    plan.level = level
+    local available = questieAvailable()
+    local function xp(step)
+        if step then
+            step.xp = questXp(step.questId, step.questLevel, level)
+        end
+    end
+    for i = 1, #plan.order do
+        local record = plan.records[plan.order[i]]
+        if record.ready then
+            local wasOpen = (record.prelude or record.window)
+                and (tonumber(record.facts.requiredLevel) or 0) <= before
+            stages.levelFlags(plan, record)
+            if not wasOpen and (record.prelude or record.window) then
+                record.unlocked = true
+            end
+            -- Without Questie's list, only quests in the level window are offered.
+            if not available and plan.offered[record.id] and not record.window then
+                plan.offered[record.id] = nil
+            end
+            xp(record.pickup)
+            xp(record.turnin)
+            for n = 1, #(record.objectives or {}) do
+                xp(record.objectives[n])
+            end
+        end
+    end
+    plan.unlock = true
+    plan.releveled = true
+    return true
+end
+
+-- Prepare the quests a level-up brought into reach.
+function JustLevelData.dungeonGuide.stages.unlock(plan, tick)
+    local stages = JustLevelData.dungeonGuide.stages
+    plan.logIndex = stages.readLog(plan).index
+    local pending = {}
+    for questId in pairs(plan.later) do
+        pending[#pending + 1] = questId
+    end
+    plan.later = {}
+    local first = #plan.order + 1
+    local function consider(questId)
+        stages.candidate(plan, questId, tick)
+        if plan.seen[questId] == "fit" then
+            stages.queue(plan, questId)
+        end
+    end
+    for i = 1, #pending do
+        plan.seen[pending[i]] = nil
+        consider(pending[i])
+    end
+    local available = questieAvailable()
+    local memo = claimMemo[plan.dungeon.id]
+    if type(available) == "table" and type(memo) == "table" then
+        for questId in pairs(available) do
+            if type(questId) == "number" and not plan.seen[questId] and memo[questId] then
+                consider(questId)
+            end
+        end
+    end
+    local i = first
+    while i <= #plan.order do
+        local record = plan.records[plan.order[i]]
+        stages.prepare(plan, record, tick)
+        if record.prelude or record.window then
+            record.unlocked = true
+        end
+        local chain = tonumber(record.facts.nextChain) or 0
+        if chain > 0 and not plan.seen[chain] and stages.owns(plan, chain, tick) then
+            consider(chain)
+        end
+        stages.link(plan, record.id, chain)
+        i = i + 1
+    end
+    for n = 1, #plan.order do
+        local record = plan.records[plan.order[n]]
+        local rows = plan.waiters[record.id]
+        if rows then
+            local nexts = {}
+            for r = 1, #rows do
+                if plan.records[rows[r]] then
+                    nexts[#nexts + 1] = rows[r]
+                end
+            end
+            record.next = nexts
+        end
+    end
+end
+
 function JustLevelData.dungeonGuide.planStages(dungeon, settings, origin, travel, playerLevel, picks, discovered, inside)
     local stages = JustLevelData.dungeonGuide.stages
     settings = settings or {}
@@ -6841,6 +6962,7 @@ function JustLevelData.dungeonGuide.planStages(dungeon, settings, origin, travel
         special = {},
         logIndex = {},
         held = {},
+        later = {},
     }
     for i = 1, #(dungeon.prep or {}) do
         local row = dungeon.prep[i]
@@ -6895,7 +7017,6 @@ function JustLevelData.dungeonGuide.stages.tick(plan)
     end
 end
 
--- One budgeted slice of stage preparation. Returns true while work remains.
 function JustLevelData.dungeonGuide.stages.planFor(guideId)
     if guideId and JustLevelGuides.Canonical then
         guideId = JustLevelGuides.Canonical(guideId)
@@ -6903,6 +7024,7 @@ function JustLevelData.dungeonGuide.stages.planFor(guideId)
     return guideId and JustLevelData.dungeonGuide.stages.plans[guideId] or nil
 end
 
+-- One budgeted slice of stage preparation. Returns true while work remains.
 function JustLevelData.ContinueDungeonStages(guideId)
     local stages = JustLevelData.dungeonGuide.stages
     local plan = stages.planFor(guideId)
@@ -6913,7 +7035,12 @@ function JustLevelData.ContinueDungeonStages(guideId)
         return true
     end
     if not plan.co then
-        if plan.ready then
+        if plan.ready and plan.unlock then
+            plan.unlock = nil
+            plan.co = coroutine.create(function()
+                stages.unlock(plan, plan.tick)
+            end)
+        elseif plan.ready then
             local refine = plan.refine
             if not refine or #refine == 0 then
                 return false
@@ -6965,9 +7092,26 @@ function JustLevelData.ContinueDungeonStages(guideId)
     end
     if coroutine.status(plan.co) == "dead" then
         plan.co = nil
-        return plan.refine ~= nil and #plan.refine > 0
+        return plan.unlock == true or (plan.refine ~= nil and #plan.refine > 0)
     end
     return true
+end
+
+-- Remember the level PLAYER_LEVEL_UP reports for the open dungeon guide.
+function JustLevelData.NoteDungeonLevel(guideId, level)
+    local plan = JustLevelData.dungeonGuide.stages.planFor(guideId)
+    level = tonumber(level)
+    if not plan or not level or level <= 0 then
+        return false
+    end
+    plan.levelUp = level
+    return true
+end
+
+function JustLevelData.DungeonStagesPending(guideId)
+    local plan = JustLevelData.dungeonGuide.stages.planFor(guideId)
+    return plan ~= nil and not plan.failed
+        and (plan.unlock == true or plan.co ~= nil or (plan.refine ~= nil and #plan.refine > 0))
 end
 
 function JustLevelData.DungeonStagesReady(guideId)
@@ -7362,14 +7506,16 @@ function JustLevelData.SwapDungeonStages(steps, settings, meta, accepted, turned
             level = value
         end
     end
-    if level ~= plan.level then
-        return nil, false
-    end
     local dungeon = plan.dungeon
     local inside = playerInsideDungeon(dungeon) and true or false
     if inside ~= plan.inside then
         return nil, false
     end
+    -- UnitLevel can still report the old level while PLAYER_LEVEL_UP runs.
+    if plan.levelUp and plan.levelUp > level then
+        level = plan.levelUp
+    end
+    stages.relevel(plan, level)
     accepted, turnedIn = tonumber(accepted), tonumber(turnedIn)
     local log = stages.readLog(plan, accepted, turnedIn)
     local before = plan.log
@@ -7402,7 +7548,7 @@ function JustLevelData.SwapDungeonStages(steps, settings, meta, accepted, turned
             if owned and not questAvoided(settings, questId, questName(questId)) then
                 return nil, false
             end
-        elseif log.failed[questId] then
+        elseif log.failed[questId] or (plan.records[questId] and not plan.records[questId].ready) then
             return nil, false
         end
     end
@@ -7514,6 +7660,21 @@ function JustLevelData.SwapDungeonStages(steps, settings, meta, accepted, turned
     end
     plan.refined = nil
     plan.log = log
+    if plan.releveled then
+        plan.releveled = nil
+        for i = 1, #list do
+            local step = list[i]
+            if type(step.questId) == "number" and plan.records[step.questId] then
+                step.xp = questXp(step.questId, step.questLevel, plan.level)
+            end
+        end
+        if type(meta) == "table" then
+            meta.playerLevel = plan.level
+            if not changed then
+                JustLevelData.StampGuideProgress(steps, meta)
+            end
+        end
+    end
     if not changed then
         return nil, true
     end

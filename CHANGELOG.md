@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.66] - 2026-12-29
+
+headline: Dungeon guides keep their steps on level-up
+
+### Changed
+
+- Leveling up keeps the dungeon guide's prepared steps and adds any dungeon quest the new level unlocks.
+
 ## [2.0.65] - 2026-12-29
 
 headline: Instant dungeon guide steps

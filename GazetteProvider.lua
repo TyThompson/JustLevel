@@ -15,14 +15,18 @@ local releases = {
                 ["type"] = "changed",
             },
             {
+                ["text"] = "Leveling up keeps the dungeon guide's prepared steps and adds any dungeon quest the new level unlocks.",
+                ["type"] = "changed",
+            },
+            {
                 ["text"] = "The Excavation Site: Wetlands guide lists Elder Knowledge as a quest found from the Relic Guardian's Titan Relic inside the instance, and lists Earthen Echo after it. Alliance gets the same order for Lost Relic Carry and Prehistoric Prism.",
                 ["type"] = "fixed",
             },
         },
         ["date"] = "2026-12-29",
         ["headline"] = "Instant dungeon guide steps and Excavation Site relic quests",
-        ["id"] = 2000065,
-        ["version"] = "2.0.65",
+        ["id"] = 2000066,
+        ["version"] = "2.0.66",
     },
     {
         ["changes"] = {

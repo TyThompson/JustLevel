@@ -2183,6 +2183,9 @@ function JustLevel.SwapDungeonStages(accepted, turnedIn)
         end
         JustLevel.dungeonStagesRefine = true
         JustLevel.ScheduleDungeonStages()
+    elseif JustLevelData.DungeonStagesPending and JustLevelData.DungeonStagesPending(JustLevelDB.guide) then
+        JustLevel.dungeonStagesRefine = true
+        JustLevel.ScheduleDungeonStages()
     end
     return true
 end
@@ -6214,6 +6217,14 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
         return
     end
     if event == "PLAYER_XP_UPDATE" or event == "PLAYER_LEVEL_UP" then
+        if event == "PLAYER_LEVEL_UP" and JustLevel.DungeonGuideOpen()
+            and JustLevelData and JustLevelData.NoteDungeonLevel then
+            JustLevelData.NoteDungeonLevel(JustLevelDB.guide, arg1)
+            local shown = JustLevel.steps
+            if JustLevel.SwapDungeonStages() and JustLevel.steps == shown and JustLevelUI and JustLevelUI.Show then
+                JustLevelUI.Show(JustLevel.steps, JustLevel.meta)
+            end
+        end
         if JustLevelUI and JustLevelUI.RefreshTurnInShade then
             JustLevelUI.RefreshTurnInShade()
         end
