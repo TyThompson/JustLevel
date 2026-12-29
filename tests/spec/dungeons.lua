@@ -366,18 +366,65 @@ check("scourge of the downs is finished inside", (function()
 end)())
 check("lost in the thicket is finished inside", (function()
     local dig = JustLevelGuides.DungeonById("excavation-site")
-    return dig.areaSet[17732] and dig.outside[95663] and not dig.outside[95647]
+    return dig.areaSet[16732] and dig.areaSet[17732] and dig.outside[95663] and not dig.outside[95647]
+        and not dig.outside[95697] and not dig.outside[95682]
 end)())
-check("forever dungeon zones match the game files", (function()
+check("forever dungeon guides keep their exterior and instance areas", (function()
     local ruins = JustLevelGuides.DungeonById("ruins-of-lordaeron")
     local krol = JustLevelGuides.DungeonById("kroldok")
     local hold = JustLevelGuides.DungeonById("blackmaw")
     local terrace = JustLevelGuides.DungeonById("shapers-terrace")
     return ruins.areaSet[153] and ruins.areaSet[16611] and ruins.areaSet[16612]
         and krol.areaSet[17780] and krol.areaSet[16842]
-        and hold.areaSet[1216] and hold.areaSet[17311] and not hold.areaSet[16554]
-        and terrace.areaSet[16985] and terrace.areaSet[16619] and not terrace.areaSet[16667]
+        and hold.areaSet[1216] and hold.areaSet[17311] and hold.areaSet[16554]
+        and terrace.areaSet[16985] and terrace.areaSet[16619] and terrace.areaSet[16667]
 end)())
+function checkQuestieDungeonAreas()
+    -- QuestieDB's Forever dungeon table: each instance and its alternate areas.
+    local areas = {
+        ["deadmines"] = { 1581, 10029 },
+        ["hall-of-thanes"] = { 16919 },
+        ["rfc"] = { 2437 },
+        ["ruins-of-lordaeron"] = { 16611 },
+        ["wc"] = { 718 },
+        ["bfd"] = { 719, 10020, 10021 },
+        ["dalaran"] = { 16544 },
+        ["excavation-site"] = { 16732, 16877, 16878, 16879, 16880 },
+        ["gnomeregan"] = { 721, 133, 10030, 10031, 10032 },
+        ["rfk"] = { 491, 1717 },
+        ["sfk"] = { 209, 10014, 10015, 10016, 10017, 10018, 10019 },
+        ["stockade"] = { 717 },
+        ["drowned-city"] = { 16550 },
+        ["rfd"] = { 722 },
+        ["sm"] = { 796, 6109, 6386, 10008, 10009, 10010 },
+        ["alcaz"] = { 16620 },
+        ["kroldok"] = { 16842 },
+        ["maraudon"] = { 2100, 10000 },
+        ["uldaman"] = { 1337, 1517, 10033 },
+        ["zf"] = { 1176, 978 },
+        ["blackmaw"] = { 16554 },
+        ["brd"] = { 1584, 1585 },
+        ["brs"] = { 1583, 10003, 10004, 10005, 10006, 10007 },
+        ["dire-maul"] = { 2557, 10022, 10023, 10024, 10025, 10026, 10027 },
+        ["scholomance"] = { 2057, 10011, 10012, 10013 },
+        ["shapers-terrace"] = { 16667 },
+        ["stratholme"] = { 2017, 10001 },
+        ["sunken-temple"] = { 1477, 1417 },
+    }
+    for i = 1, #JustLevelGuides.DUNGEON_LIST do
+        local dungeon = JustLevelGuides.DUNGEON_LIST[i]
+        local want = areas[dungeon.id]
+        local ok = type(want) == "table"
+        for a = 1, #(want or {}) do
+            local owners = JustLevelGuides.DungeonsForQuest(0, want[a])
+            if not JustLevelGuides.Owns(dungeon, want[a]) or #owners ~= 1 or owners[1] ~= dungeon.id then
+                ok = false
+            end
+        end
+        check(dungeon.name .. " claims the areas QuestieDB files its quests under", ok)
+    end
+end
+checkQuestieDungeonAreas()
 check("krol'dok lists the chains that unlock the dungeon quests", (function()
     local krol = JustLevelGuides.DungeonById("kroldok")
     return krol.outside[94877] and krol.outside[94879] and krol.outside[94881] and krol.outside[94907]

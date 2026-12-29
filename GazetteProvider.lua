@@ -26,11 +26,15 @@ local releases = {
                 ["text"] = "Abandon, Copy Wowhead URL, and reputation guides no longer leave JustLevel's mark on Blizzard's windows and bars. With the gamepad UI, this stops blocked-action errors after those dialogs.",
                 ["type"] = "fixed",
             },
+            {
+                ["text"] = "The Excavation Site: Wetlands, Blackmaw Hold, and Shaper's Terrace guides now list their dungeon quests. Those guides no longer say they are finished while quests such as Changing Tastes and Open the Maw are still in your log.",
+                ["type"] = "fixed",
+            },
         },
         ["date"] = "2026-12-28",
-        ["headline"] = "In Nightmares on Wailing Caverns, step counts, and world map pins",
-        ["id"] = 2000062,
-        ["version"] = "2.0.62",
+        ["headline"] = "Missing dungeon quests, In Nightmares, step counts, and world map pins",
+        ["id"] = 2000063,
+        ["version"] = "2.0.63",
     },
     {
         ["changes"] = {

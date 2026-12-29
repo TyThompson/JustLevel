@@ -5,8 +5,9 @@ JustLevelGuides.DefineDungeon({
     aliases = { "shaper's terrace", "shapers terrace", "shaper" },
     minLevel = 58,
     maxLevel = 60,
-    -- 16985 is The Shaper's Terrace. 16619 is the instance. The rest are rooms inside the terrace.
-    areas = { 16985, 16619, 16928, 16930, 16937 },
+    -- 16985 is the Un'Goro exterior. QuestieDB files the dungeon quests and
+    -- the interior spawns under 16667. 16619 is the instance. The rest are rooms inside the terrace.
+    areas = { 16667, 16985, 16619, 16928, 16930, 16937 },
     entrances = {
         { map = 1449, x = 0.48, y = 0.0603, where = "the hills above Marshal's Refuge" },
     },

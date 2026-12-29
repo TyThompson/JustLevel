@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.63] - 2026-12-28
+
+headline: Dungeon guides find their quests again
+
+### Fixed
+
+- The Excavation Site: Wetlands, Blackmaw Hold, and Shaper's Terrace guides now list their dungeon quests. Those guides no longer say they are finished while quests such as Changing Tastes and Open the Maw are still in your log.
+
 ## [2.0.62] - 2026-12-28
 
 headline: World map pins stay untainted

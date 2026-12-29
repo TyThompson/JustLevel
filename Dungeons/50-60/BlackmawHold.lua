@@ -5,8 +5,9 @@ JustLevelGuides.DefineDungeon({
     aliases = { "blackmaw", "blackmaw hold" },
     minLevel = 55,
     maxLevel = 60,
-    -- 1216 is Blackmaw Hold. The others are rooms inside it.
-    areas = { 1216, 17311, 17312 },
+    -- 1216 is the Azshara exterior. QuestieDB files the dungeon quests and
+    -- the interior spawns under 16554. The others are rooms inside it.
+    areas = { 16554, 1216, 17311, 17312 },
     outside = {
         -- Beneath Nordrassil unlocks Get to the Roots of It. The Timbermaw
         -- chain through Blackmaw Counter-Offensive unlocks Blackmaw
