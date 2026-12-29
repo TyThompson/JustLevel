@@ -2351,7 +2351,7 @@ local function noteFinished(step, index, animate)
     if max and max > 0 and (not cur or cur < max) then
         step.progress = { cur = max, max = max }
     end
-    if step.progress and type(step.detail) == "string" then
+    if step.progress and type(step.detail) == "string" and not step.instruction then
         local detail = JustLevelFilter.ObjectiveDetail(step.detail, step.progress)
         if detail then
             step.detail = detail
@@ -2593,7 +2593,7 @@ function JustLevelData.SyncProgress(steps, opts)
                                 syncAny = true
                             end
                         end
-                        if type(obj.text) == "string" and obj.text ~= "" and not step.buyFrom then
+                        if type(obj.text) == "string" and obj.text ~= "" and not step.buyFrom and not step.instruction then
                             local detail = JustLevelFilter.ObjectiveDetail(obj.text, step.progress or progress)
                             if detail then
                                 step.detail = detail
@@ -3422,6 +3422,14 @@ end
 
 local function attachItem(step, logIndex, questId)
     local item = specialItem(logIndex, questId)
+    if step.pinItem and type(step.item) == "table" then
+        if item and item.id == step.item.id then
+            step.item = item
+        else
+            step.item.held = true
+        end
+        return
+    end
     if not item then
         local quest = dbQuest()
         local source = call(quest.sourceItemId, questId)

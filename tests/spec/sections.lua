@@ -871,6 +871,12 @@ check("the quest log lists every objective", #provingText == 3
     and (provingText[3] or ""):find("15/15 Skeletal Warder", 1, true) ~= nil)
 check("a later stop keeps its own objective", #JustLevelUI.StepObjectiveLines(provingStep, false) == 1
     and JustLevelUI.StepObjectiveLines(provingStep, false)[1] == "0/15 Skeletal Raider")
+do
+    local instructed = { questId = 3962, kind = "kill", detail = "Use the totem on Blazerunner.",
+        instruction = true, keepDetail = true, progress = { cur = 0, max = 1 } }
+    check("a guide instruction card shows its own wording",
+        JustLevelUI.StepObjectiveText(instructed, JustLevelUI.ShowsAllObjectives(instructed, {})) == "Use the totem on Blazerunner.")
+end
 check("one objective stays one row tall", JustLevelUI.ObjectiveRowHeight(1) == 36)
 check("two objectives sit on the card without a blank row", JustLevelUI.ObjectiveRowHeight(2) == 48)
 check("three objectives make the row taller", JustLevelUI.ObjectiveRowHeight(3) == 60)

@@ -2889,6 +2889,7 @@ local function appendQuestSteps(steps, guide, quest, player, logged, ready, done
                     y = obj.y,
                     where = obj.where,
                     npcId = obj.npcId,
+                    target = obj.target,
                 }
                 if not place.map and fallback then
                     place.map = fallback.map
@@ -2901,12 +2902,23 @@ local function appendQuestSteps(steps, guide, quest, player, logged, ready, done
                 if obj.instanceEntry then
                     step.instanceEntry = true
                 end
+                -- An instruction explains how to do the objective. The log
+                -- count alone would hide it.
+                if obj.instruction then
+                    step.instruction = true
+                    step.keepDetail = true
+                end
+                -- A step's own tool wins over the item the quest handed out.
+                if obj.item then
+                    step.item = { id = obj.item.id, name = obj.item.name }
+                    step.pinItem = true
+                end
                 steps[#steps + 1] = step
             end
         end
         if not (inLog and not isReady and quest.gather) and endPlace and (inLog or isReady or #objectives > 0 or not sameGiver(startPlace, endPlace)) then
             local who = endPlace.where or "the quest giver"
-            local detail = (#objectives == 0 and quest.note) or ("Turn it in to " .. who)
+            local detail = quest.turninNote or (#objectives == 0 and quest.note) or ("Turn it in to " .. who)
             steps[#steps + 1] = classStep(guide, quest, questId, quest.id .. ":turnin", quest.name,
                 detail, "turnin", endPlace)
         end

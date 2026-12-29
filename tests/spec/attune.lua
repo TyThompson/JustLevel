@@ -363,6 +363,35 @@ do
         and text:find("level 53+", 1, true)
         and text:find("Spirit of Aquementas", 1, true))
 
+    local raftReady = JustLevelGuides.ClassChain("linkens-sword", warrior, {}, { [3844] = true }, { [3844] = true })
+    check("the raft quest names A Small Pack once it is ready",
+        raftReady[1] and raftReady[1].kind == "turnin" and raftReady[1].detail:find("A Small Pack", 1, true))
+
+    local grave = findStep(chain, 3912, "use")
+    check("Meet at the Grave offers the Videre Elixir",
+        grave and grave.item and grave.item.id == 11243 and grave.pinItem and not grave.targets)
+    local ghost = JustLevelGuides.ClassChain("linkens-sword", warrior,
+        { [3844] = true, [3845] = true, [3908] = true, [3909] = true }, { [3912] = true }, { [3912] = true })
+    check("after the elixir, Meet at the Grave says to stay a ghost",
+        ghost[1] and ghost[1].questId == 3912 and ghost[1].kind == "turnin"
+        and ghost[1].detail:find("Stay a ghost", 1, true))
+
+    local gregan = findStep(chain, 3909, "use")
+    check("The Videre Elixir offers Bait", gregan and gregan.item and gregan.item.id == 11141)
+    local summon = findStep(chain, 4005, "use")
+    local aquementas = findStep(chain, 4005, "kill")
+    check("Aquementas offers the Book of Aquor and keeps the player in the circle",
+        summon and summon.item and summon.item.id == 11169
+        and summon.detail:find("Silvery Claws", 1, true) and summon.detail:find("Irontree Heart", 1, true)
+        and aquementas and aquementas.detail:find("Stay inside the circle", 1, true))
+    local blaze = findStep(chain, 3962, "kill")
+    local finale = findStep(chain, 3962, "turnin")
+    check("It's Dangerous to Go Alone keeps the Blazerunner instructions and reward choice",
+        blaze and blaze.instruction and blaze.keepDetail and blaze.item and blaze.item.id == 11522
+        and finale and finale.detail:find("Spirit of Aquementas", 1, true))
+    local claws = findStep(chain, 4084, "kill")
+    check("Silver Heart keeps its quest log counts", claws and not claws.instruction)
+
     local hordeChain = JustLevelGuides.ClassChain("linkens-sword", mage, {}, {}, {})
     check("horde Linken's Sword uses the same raft start",
         hordeChain[1] and hordeChain[1].questId == 3844 and hordeChain[1].map == 1449)
