@@ -1663,6 +1663,11 @@ local function checkDungeonStageEvents()
         end
         return n
     end
+    env.JustLevelPath.SyncArrow = function() end
+    env.JustLevelUI.NormalizeTheme = function(theme) return theme end
+    env.JustLevelProfessions.Invalidate = function() end
+    env.JustLevelGuides.UseCharacterGuides = function() return true end
+    onEvent(nil, "PLAYER_ENTERING_WORLD", true, false)
     env.JustLevel.Rebuild()
     drain()
     check("a published dungeon guide prepares its stages in the background",
@@ -1717,11 +1722,38 @@ local function checkDungeonStageEvents()
     drain()
     check("ordinary dungeon quest events do not rebuild the guide", builds == 0 and fullDrops == 0)
 
+    local function hasDoor()
+        for _, step in ipairs(env.JustLevel.steps or {}) do
+            if step.kind == "enter" then return true end
+        end
+        return false
+    end
+    env.IsInInstance = function() return true, "party" end
+    env.GetInstanceInfo = function() return "Ruins of Lordaeron", "party" end
+    onEvent(nil, "QUEST_LOG_UPDATE")
+    onEvent(nil, "PLAYER_ENTERING_WORLD", false, false)
+    drain()
+    check("entering an instance keeps the dungeon stages and drops the entrance",
+        builds == 0 and fullDrops == 0 and not hasDoor() and env.JustLevelData.DungeonStagesReady("ruins-of-lordaeron"))
+    env.IsInInstance = function() return false end
+    env.GetInstanceInfo = function() return "Tirisfal Glades" end
+    onEvent(nil, "PLAYER_ENTERING_WORLD", false, false)
+    onEvent(nil, "ZONE_CHANGED_NEW_AREA")
+    drain()
+    check("leaving an instance keeps the dungeon stages and restores the entrance",
+        builds == 0 and fullDrops == 0 and hasDoor() and env.JustLevelData.DungeonStagesReady("ruins-of-lordaeron"))
+
     env.JustLevelDB.levelsAbove = 5
     logged = { 881002 }
     onEvent(nil, "QUEST_ACCEPTED", 881002)
     check("an uncovered dungeon quest event falls back without dropping static caches",
         env.JustLevel.HubPaused() and fullDrops == 0)
+
+    env.JustLevelDB.levelsAbove = 2
+    env.IsInInstance = function() return true, "party" end
+    env.GetInstanceInfo = function() return "Ruins of Lordaeron", "party" end
+    onEvent(nil, "PLAYER_ENTERING_WORLD", false, true)
+    check("a reload inside an instance still rebuilds the dungeon guide", fullDrops > 0)
 end
 checkDungeonStageEvents()
 

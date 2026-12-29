@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.67] - 2026-12-29
+
+headline: Dungeon guides keep their steps across instance portals
+
+### Changed
+
+- Entering or leaving an instance updates the dungeon guide right away, adding or removing the entrance step.
+
 ## [2.0.66] - 2026-12-29
 
 headline: Dungeon guides keep their steps on level-up

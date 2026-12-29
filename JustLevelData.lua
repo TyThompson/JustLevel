@@ -6031,12 +6031,12 @@ end
 function JustLevelData.dungeonGuide.logSteps(dungeon, settings, origin, playerLevel, picks, picked, onStep)
     -- A quest in the log is not turned in yet. Outside work is finished before
     -- the door. A finished quest is handed to its NPC instead of walked back inside.
-    -- Work that happens in the instance is the entrance: the route is the player
-    -- and that door, not a path to each interior pin.
+    -- Work that happens in the instance is listed after the entrance. Its pins
+    -- stay on the card so crossing the portal can reuse it.
     local pendingInside = false
     local alreadyInside = playerInsideDungeon(dungeon)
     local function asInstance(step, questId)
-        if alreadyInside or step.kind == "turnin" or step.beforeDungeon or step.activateItem then
+        if step.kind == "turnin" or step.beforeDungeon or step.activateItem then
             return false
         end
         if dungeon.outside and dungeon.outside[questId] then
@@ -6052,7 +6052,6 @@ function JustLevelData.dungeonGuide.logSteps(dungeon, settings, origin, playerLe
             return false
         end
         step.insideDungeon = true
-        step.map, step.x, step.y = nil, nil, nil
         return true
     end
     local function ownsQuest(questId)
@@ -6585,10 +6584,9 @@ function JustLevelData.dungeonGuide.stages.objectives(plan, questId, logIndex, t
     local outside = dungeon.outside and dungeon.outside[questId]
     for i = 1, #steps do
         local step = steps[i]
-        if not plan.inside and not outside and not step.beforeDungeon and not step.activateItem
+        if not outside and not step.beforeDungeon and not step.activateItem
             and not (step.map and not step.insideDungeon) then
             step.insideDungeon = true
-            step.map, step.x, step.y = nil, nil, nil
         end
         stages.remember(plan, questId, step)
     end
@@ -7108,6 +7106,17 @@ function JustLevelData.NoteDungeonLevel(guideId, level)
     return true
 end
 
+-- Crossing an instance portal keeps the prepared stages and presents the
+-- list again for the side the player is on.
+function JustLevelData.NoteDungeonPortal(guideId)
+    local plan = JustLevelData.dungeonGuide.stages.planFor(guideId)
+    if not plan or not plan.ready or plan.failed then
+        return false
+    end
+    plan.crossed = true
+    return true
+end
+
 function JustLevelData.DungeonStagesPending(guideId)
     local plan = JustLevelData.dungeonGuide.stages.planFor(guideId)
     return plan ~= nil and not plan.failed
@@ -7508,9 +7517,6 @@ function JustLevelData.SwapDungeonStages(steps, settings, meta, accepted, turned
     end
     local dungeon = plan.dungeon
     local inside = playerInsideDungeon(dungeon) and true or false
-    if inside ~= plan.inside then
-        return nil, false
-    end
     -- UnitLevel can still report the old level while PLAYER_LEVEL_UP runs.
     if plan.levelUp and plan.levelUp > level then
         level = plan.levelUp
@@ -7674,6 +7680,11 @@ function JustLevelData.SwapDungeonStages(steps, settings, meta, accepted, turned
                 JustLevelData.StampGuideProgress(steps, meta)
             end
         end
+    end
+    if inside ~= plan.inside or plan.crossed then
+        plan.inside = inside
+        plan.crossed = nil
+        changed = true
     end
     if not changed then
         return nil, true

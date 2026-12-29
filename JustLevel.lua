@@ -1135,11 +1135,18 @@ local function noteInstancePause()
         return paused
     end
     instancePaused = paused
+    local keepStages = JustLevel.DungeonGuideOpen and JustLevel.DungeonGuideOpen()
+        and JustLevelData and JustLevelData.DungeonStagesReady and JustLevelData.DungeonStagesReady(JustLevelDB.guide)
+    if keepStages then
+        JustLevel.portalCrossed = (GetTime and GetTime()) or 0
+    end
     if not paused then
         return false
     end
     -- A best-path slice in progress would keep asking the pathing addon.
-    if JustLevelData and JustLevelData.Invalidate then
+    if keepStages and JustLevelData.DropBuiltGuides then
+        JustLevelData.DropBuiltGuides()
+    elseif JustLevelData and JustLevelData.Invalidate then
         JustLevelData.Invalidate()
     end
     clearPathProvider(selectedPath())
@@ -2186,6 +2193,27 @@ function JustLevel.SwapDungeonStages(accepted, turnedIn)
     elseif JustLevelData.DungeonStagesPending and JustLevelData.DungeonStagesPending(JustLevelDB.guide) then
         JustLevel.dungeonStagesRefine = true
         JustLevel.ScheduleDungeonStages()
+    end
+    return true
+end
+
+-- Entering or leaving an instance re-presents the prepared dungeon stages.
+function JustLevel.CrossDungeonPortal(entered)
+    if not (JustLevel.DungeonGuideOpen() and JustLevelData.NoteDungeonPortal
+        and JustLevelData.NoteDungeonPortal(JustLevelDB.guide)) then
+        return false
+    end
+    if not entered and JustLevelFilter and JustLevelFilter.ResetPlayerSpot then
+        JustLevelFilter.ResetPlayerSpot()
+    end
+    if not JustLevel.SwapDungeonStages() then
+        return false
+    end
+    JustLevel.portalAt = (GetTime and GetTime()) or 0
+    if not entered then
+        if noteRouteOrigin then
+            noteRouteOrigin()
+        end
     end
     return true
 end
@@ -6120,6 +6148,13 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
         -- Zoning into an instance keeps the list already on screen. A reload
         -- inside one still builds that list, without asking the pathing addon.
         local enteredInstance = noteInstancePause()
+        local crossed = JustLevel.portalCrossed
+        JustLevel.portalCrossed = nil
+        local portal = crossed and event == "PLAYER_ENTERING_WORLD" and not arg1 and not arg2
+            and JustLevel.CrossDungeonPortal(enteredInstance)
+        if portal and enteredInstance then
+            return
+        end
         if enteredInstance and event == "PLAYER_ENTERING_WORLD" then
             -- The saved dungeon list can be short until the quest log is back.
             -- Rebuild it from the log the character still has. Pathing stays paused.
@@ -6135,11 +6170,13 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
         if event == "PLAYER_ENTERING_WORLD" then
             hydrateKnownFlights()
         end
-        invalidateGuideData()
-        if JustLevelFilter and JustLevelFilter.ResetPlayerSpot then
-            JustLevelFilter.ResetPlayerSpot()
+        if not portal then
+            invalidateGuideData()
+            if JustLevelFilter and JustLevelFilter.ResetPlayerSpot then
+                JustLevelFilter.ResetPlayerSpot()
+            end
+            JustLevel.Refresh(enteredInstance)
         end
-        JustLevel.Refresh(enteredInstance)
         if JustLevelUI and JustLevelUI.RefreshTurnInShade then
             JustLevelUI.RefreshTurnInShade()
         end
@@ -6344,6 +6381,15 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
     end
     if event == "ZONE_CHANGED_NEW_AREA" then
         if noteInstancePause() then
+            return
+        end
+        -- The zone change that comes with leaving an instance belongs to that crossing.
+        if JustLevel.portalCrossed and ((GetTime and GetTime()) or 0) - JustLevel.portalCrossed < 30 then
+            return
+        end
+        if JustLevel.portalAt and ((GetTime and GetTime()) or 0) - JustLevel.portalAt < 5
+            and JustLevel.DungeonGuideOpen() then
+            JustLevel.portalAt = nil
             return
         end
         if JustLevel.InFlight() then
