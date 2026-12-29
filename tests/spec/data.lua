@@ -7001,3 +7001,224 @@ function checkWailingNightmares()
     JustLevelData.Invalidate()
 end
 checkWailingNightmares()
+
+function checkDungeonDatabaseAreas()
+    local saved = {
+        Questie = Questie,
+        QuestieLoader = QuestieLoader,
+        C_QuestLog = C_QuestLog,
+        UnitLevel = UnitLevel,
+        UnitFactionGroup = UnitFactionGroup,
+        UnitRace = UnitRace,
+        IsQuestFlaggedCompleted = IsQuestFlaggedCompleted,
+        IsInInstance = IsInInstance,
+        GetInstanceInfo = GetInstanceInfo,
+        GetNumQuestLeaderBoards = GetNumQuestLeaderBoards,
+        GetQuestLogLeaderBoard = GetQuestLogLeaderBoard,
+        IsQuestComplete = IsQuestComplete,
+    }
+    local previousLib = ns.LibQuestieDB
+    Questie = nil
+    IsInInstance = function()
+        return false
+    end
+    GetInstanceInfo = function()
+        return "Wetlands"
+    end
+    GetNumQuestLeaderBoards = nil
+    GetQuestLogLeaderBoard = nil
+    IsQuestComplete = nil
+    UnitFactionGroup = function()
+        return "Horde"
+    end
+    UnitRace = function()
+        return "Orc", "Orc"
+    end
+    local function quest(name, level, zone, giver, kill)
+        return {
+            name = name,
+            level = level,
+            zone = zone,
+            startedBy = { { giver } },
+            finishedBy = { { giver } },
+            objectives = kill and { { { kill } } } or nil,
+        }
+    end
+    local rows = {
+        [95663] = quest("Dragonmaw Rumors", 31, 16732, 13155),
+        [95697] = quest("Changing Tastes", 31, 16732, 3368, 260801),
+        [95682] = quest("Open the Maw", 31, 16732, 13155, 275045),
+        [92343] = quest("Get to the Roots of It", 55, 16554, 5770, 900001),
+        [97049] = quest("Essence of Seeping Slimes", 60, 16667, 900002, 900003),
+    }
+    local npcs = {
+        [13155] = { name = "Deathstalker Agent", area = 11, x = 51.5, y = 59.3 },
+        [3368] = { name = "Borstan", area = 1637, x = 57.2, y = 53.3 },
+        [5770] = { name = "Nara Wildmane", area = 1638, x = 75.7, y = 31.6 },
+        [900002] = { name = "Terrace Giver", area = 1638, x = 70, y = 30 },
+        [260801] = { name = "Thicket Hunter", area = 16732, x = -1, y = -1 },
+        [275045] = { name = "Dragonmaw Saboteur", area = 16732, x = -1, y = -1 },
+        [900001] = { name = "Blackmaw Target", area = 16554, x = -1, y = -1 },
+        [900003] = { name = "Seeping Slime", area = 16667, x = -1, y = -1 },
+    }
+    local maps = { [11] = 1437, [1637] = 1454, [1638] = 1456 }
+    local function field(id, key)
+        local row = rows[id]
+        return row and row[key]
+    end
+    ns.LibQuestieDB = {
+        Support = {
+            Get = function(name)
+                if name ~= "ZoneDB" then
+                    return nil
+                end
+                return {
+                    private = {
+                        areaIdToUiMapId = "return { [11] = 1437, [1637] = 1454, [1638] = 1456 }",
+                        areaIdToUiMapIdOverride = "return {}",
+                        subZoneToParentZone = "return {}",
+                        subZoneToParentZoneOverride = "return {}",
+                    },
+                }
+            end,
+        },
+        Quest = {
+            GetAllIds = function()
+                return { 92343, 95663, 95682, 95697, 97049 }
+            end,
+            name = function(id) return field(id, "name") end,
+            questLevel = function(id) return field(id, "level") end,
+            requiredLevel = function(id) return rows[id] and 1 or nil end,
+            zoneOrSort = function(id) return field(id, "zone") or 0 end,
+            startedBy = function(id) return field(id, "startedBy") end,
+            finishedBy = function(id) return field(id, "finishedBy") end,
+            objectives = function(id) return field(id, "objectives") end,
+        },
+        Npc = {
+            name = function(id)
+                return npcs[id] and npcs[id].name
+            end,
+            spawns = function(id)
+                local npc = npcs[id]
+                return npc and { [npc.area] = { { npc.x, npc.y } } } or nil
+            end,
+        },
+        Object = {},
+        Item = {
+            GetAllIds = function()
+                return {}
+            end,
+        },
+    }
+    QuestieLoader = {
+        ImportModule = function(_, name)
+            if name ~= "ZoneDB" then
+                return nil
+            end
+            return {
+                IsDungeonZone = function(areaId)
+                    return areaId == 16732 or areaId == 16554 or areaId == 16667
+                end,
+                GetUiMapIdByAreaId = function(_, id)
+                    return maps[id]
+                end,
+            }
+        end,
+    }
+    JustLevelData.uiMapMemo = nil
+    JustLevelData.spawnPlaceMemo = nil
+    JustLevelData.spawnLocalMemo = nil
+    JustLevelData.dungeonZoneMemo = nil
+    local done, logged = {}, {}
+    C_QuestLog = {
+        GetNumQuestLogEntries = function()
+            return #logged
+        end,
+        GetInfo = function(index)
+            local questId = logged[index]
+            return questId and { questID = questId, title = field(questId, "name"), level = field(questId, "level"), isHeader = false }
+        end,
+        IsQuestFlaggedCompleted = function(id)
+            return done[id] and true or false
+        end,
+    }
+    IsQuestFlaggedCompleted = C_QuestLog.IsQuestFlaggedCompleted
+    local function build(guide, level)
+        UnitLevel = function()
+            return level
+        end
+        JustLevelGuides.ForgetQuestCache()
+        JustLevelData.Invalidate()
+        JustLevelData.dungeonProgressQuestIds = nil
+        JustLevelData.dungeonProgressQuestFresh = nil
+        local steps, meta
+        for _ = 1, 8 do
+            steps, meta = JustLevelData.Build({ guide = guide, levelsBelow = 4, levelsAbove = 2 })
+            if not (meta and meta.routing) then
+                break
+            end
+        end
+        return steps or {}, meta or {}
+    end
+    local function entranceAt(steps)
+        for i = 1, #steps do
+            if steps[i].kind == "enter" then
+                return i
+            end
+        end
+    end
+    local cases = {
+        { guide = "excavation-site", level = 26, prelude = 95663, quests = { 95697, 95682 } },
+        { guide = "blackmaw", level = 55, prelude = 92345, quests = { 92343 } },
+        { guide = "shapers-terrace", level = 60, quests = { 97049 } },
+    }
+    for c = 1, #cases do
+        local case = cases[c]
+        local name = JustLevelGuides.DungeonById(case.guide).name
+        done, logged = {}, {}
+        if case.prelude then
+            done[case.prelude] = true
+        end
+        local offered, offeredMeta = build(case.guide, case.level)
+        local pickups = not offeredMeta.finished
+        for q = 1, #case.quests do
+            pickups = pickups and findStep(offered, case.quests[q], "pickup") ~= nil
+        end
+        check(name .. " offers the quests QuestieDB files under it", pickups)
+
+        logged = case.quests
+        local held, heldMeta = build(case.guide, case.level)
+        local door = entranceAt(held)
+        local inside = door ~= nil and not heldMeta.finished and not JustLevelData.DungeonFinished(case.guide)
+        for q = 1, #case.quests do
+            local questId = case.quests[q]
+            local step = findStep(held, questId)
+            inside = inside and step ~= nil and step.insideDungeon == true and step.inLog == true
+                and JustLevelData.DungeonOwnsQuest(case.guide, questId)
+        end
+        check(name .. " stays open while its quests are in the log", inside)
+
+        logged = {}
+        for q = 1, #case.quests do
+            done[case.quests[q]] = true
+        end
+        local finished, finishedMeta = build(case.guide, case.level)
+        check(name .. " finishes once those quests are turned in", #finished == 0 and finishedMeta.finished == true)
+    end
+
+    ns.LibQuestieDB = previousLib
+    for _, key in ipairs({ "Questie", "QuestieLoader", "C_QuestLog", "UnitLevel", "UnitFactionGroup", "UnitRace",
+        "IsQuestFlaggedCompleted", "IsInInstance", "GetInstanceInfo", "GetNumQuestLeaderBoards",
+        "GetQuestLogLeaderBoard", "IsQuestComplete" }) do
+        _G[key] = saved[key]
+    end
+    JustLevelGuides.ForgetQuestCache()
+    JustLevelData.uiMapMemo = nil
+    JustLevelData.spawnPlaceMemo = nil
+    JustLevelData.spawnLocalMemo = nil
+    JustLevelData.dungeonZoneMemo = nil
+    JustLevelData.dungeonProgressQuestIds = nil
+    JustLevelData.dungeonProgressQuestFresh = nil
+    JustLevelData.Invalidate()
+end
+checkDungeonDatabaseAreas()
