@@ -174,6 +174,11 @@ local function copyDefaults()
     if savedSkip then
         JustLevel.skip = savedSkip
     end
+    JustLevel.skipNotes = JustLevelGuides.CharacterSkipNotes(JustLevelDB) or JustLevel.skipNotes or {}
+    if JustLevelData and JustLevelData.capital then
+        JustLevelData.capital.shown = JustLevelGuides.CharacterShownCapital(JustLevelDB)
+            or JustLevelData.capital.shown or {}
+    end
 end
 
 local function say(text)
@@ -2079,6 +2084,42 @@ invalidateGuideData = function()
     end
     if JustLevelData.Invalidate then
         JustLevelData.Invalidate()
+    end
+end
+
+-- Rows for the Skipped quests settings tab, and whether the capital-city
+-- scan has finished.
+function JustLevel.SkippedRows(maxRows)
+    local capital, finished = {}, true
+    if JustLevelData.CapitalQuestScan then
+        capital, finished = JustLevelData.CapitalQuestScan(maxRows)
+    end
+    local rows = JustLevelGuides.Skipped.Rows({
+        skip = JustLevel.skip,
+        notes = JustLevel.skipNotes,
+        steps = JustLevel.steps,
+        faction = UnitFactionGroup and UnitFactionGroup("player") or nil,
+        capital = capital,
+        shown = JustLevelData.capital and JustLevelData.capital.shown,
+        nameOf = JustLevelData.QuestTitle,
+        done = JustLevelGuides.QuestCompleted,
+    })
+    return rows, finished
+end
+
+-- Unskip a row, or hide a restored capital-city quest again.
+function JustLevel.ToggleSkippedRow(row)
+    local capital = JustLevelData.capital
+    capital.shown = capital.shown or {}
+    if JustLevelGuides.Skipped.Toggle(row, {
+        skip = JustLevel.skip,
+        notes = JustLevel.skipNotes,
+        steps = JustLevel.steps,
+        nextOf = JustLevelData.NextInChain,
+        faction = UnitFactionGroup and UnitFactionGroup("player") or nil,
+        shown = capital.shown,
+    }) then
+        invalidateGuideData()
     end
 end
 
@@ -6130,6 +6171,7 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
                         nextOf,
                         JustLevel.steps
                     )
+                    JustLevelGuides.Skipped.Note(JustLevel.skipNotes, step, on)
                     routeKey = nil
                     -- The score reads the whole quest list, so the pane would
                     -- sit still until that finished. Move this quest on the
@@ -6141,6 +6183,14 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
                 end,
                 onChanged = function()
                     routeKey = nil
+                    JustLevel.Refresh(true)
+                end,
+                onSkippedRow = function(row)
+                    JustLevel.ToggleSkippedRow(row)
+                    routeKey = nil
+                    if type(JustLevel.steps) == "table" then
+                        pushLogRoute(JustLevelFilter.WithSkipped(JustLevel.steps, JustLevel.skip))
+                    end
                     JustLevel.Refresh(true)
                 end,
             })

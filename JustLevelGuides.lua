@@ -486,6 +486,31 @@ local function characterRecord(db)
     return record
 end
 
+-- Capital-city quests this character chose to see again. The returned table
+-- is the saved one.
+function JustLevelGuides.CharacterShownCapital(db)
+    local record = characterRecord(db)
+    if not record then
+        return nil
+    end
+    if type(record.shownCapital) ~= "table" then
+        record.shownCapital = {}
+    end
+    return record.shownCapital
+end
+
+-- Which quest and title a saved skip key belonged to.
+function JustLevelGuides.CharacterSkipNotes(db)
+    local record = characterRecord(db)
+    if not record then
+        return nil
+    end
+    if type(record.skipNotes) ~= "table" then
+        record.skipNotes = {}
+    end
+    return record.skipNotes
+end
+
 local function copyPlain(value, depth)
     local valueType = type(value)
     if valueType == "string" or valueType == "number" or valueType == "boolean" then
@@ -3482,4 +3507,193 @@ function JustLevelGuides.Steps(id, faction, done, logged)
         return JustLevelGuides.Post(faction, done, logged)
     end
     return {}
+end
+
+-- Rows for the Skipped quests settings tab.
+JustLevelGuides.Skipped = {}
+
+function JustLevelGuides.Skipped.Note(notes, step, on)
+    if type(notes) ~= "table" or type(step) ~= "table" or type(step.key) ~= "string" or step.key == "" then
+        return
+    end
+    if on then
+        local id = tonumber(step.questId)
+        notes[step.key] = {
+            questId = (id and id > 0) and id or nil,
+            title = type(step.title) == "string" and step.title or nil,
+        }
+    else
+        notes[step.key] = nil
+    end
+end
+
+-- The quest a saved skip key belongs to, or nil for a step with no quest.
+function JustLevelGuides.Skipped.Owner(key, owners)
+    if type(key) == "number" then
+        return key
+    end
+    if type(key) ~= "string" then
+        return nil
+    end
+    local known = owners and owners[key]
+    if type(known) == "table" then
+        local id = tonumber(known.questId)
+        return (id and id > 0) and id or nil
+    end
+    local id = tonumber(key) or tonumber(key:match("^(%d+):"))
+    if id and id > 0 then
+        return id
+    end
+    local guideId, nested = key:match("^([^:]+):(%d+):")
+    if guideId and JustLevelGuides.ById(guideId).id == guideId then
+        return tonumber(nested)
+    end
+    return nil
+end
+
+function JustLevelGuides.Skipped.Owners(notes, steps, faction)
+    local owners = {}
+    for id in pairs(JustLevelGuides.QUESTS) do
+        local list = JustLevelGuides.Steps(id, faction or "Alliance", {}, {})
+        for i = 1, #list do
+            local step = list[i]
+            if type(step) == "table" and type(step.key) == "string" then
+                owners[step.key] = { questId = step.questId, title = step.title }
+            end
+        end
+    end
+    if type(notes) == "table" then
+        for key, note in pairs(notes) do
+            owners[key] = note
+        end
+    end
+    for i = 1, #(steps or {}) do
+        local step = steps[i]
+        if type(step) == "table" and type(step.key) == "string" then
+            owners[step.key] = { questId = step.questId, title = step.title }
+        end
+    end
+    return owners
+end
+
+function JustLevelGuides.Skipped.KeyTitle(key)
+    local dungeonId = key:match("^enter:(.+)$")
+    local dungeon = dungeonId and JustLevelGuides.DungeonById(dungeonId)
+    if dungeon then
+        return "Enter " .. dungeon.name
+    end
+    if key:match("^flight:") then
+        return "Flight path"
+    end
+    local profession = key:match("^prof%-([^%-]+)")
+    if profession then
+        return profession .. " step"
+    end
+    return key
+end
+
+-- One row per skipped quest, then one per capital-city quest the rule hides.
+-- `opts` holds skip, notes, steps, faction, capital (ids), shown, nameOf, done.
+function JustLevelGuides.Skipped.Rows(opts)
+    local skipped = JustLevelGuides.Skipped
+    local skip = type(opts.skip) == "table" and opts.skip or {}
+    local nameOf = opts.nameOf or function(id) return "Quest " .. id end
+    local done = opts.done or function() return false end
+    local owners = skipped.Owners(opts.notes, opts.steps, opts.faction)
+    local byId, rows = {}, {}
+    for key, on in pairs(skip) do
+        if on then
+            local id = skipped.Owner(key, owners)
+            if id then
+                local row = byId[id]
+                if not row then
+                    row = { kind = "skip", questId = id, title = nameOf(id), keys = {} }
+                    byId[id] = row
+                    if not done(id) then
+                        rows[#rows + 1] = row
+                    end
+                end
+                row.keys[#row.keys + 1] = key
+            elseif type(key) == "string" then
+                local note = owners[key]
+                local title = type(note) == "table" and note.title or nil
+                rows[#rows + 1] = { kind = "skip", title = title or skipped.KeyTitle(key), keys = { key } }
+            end
+        end
+    end
+    local shown = type(opts.shown) == "table" and opts.shown or {}
+    for i = 1, #(opts.capital or {}) do
+        local id = opts.capital[i]
+        if not done(id) then
+            local row = byId[id]
+            if row then
+                row.capital = true
+                row.shown = shown[id] and true or false
+            else
+                rows[#rows + 1] = { kind = "capital", questId = id, title = nameOf(id), keys = {},
+                    capital = true, shown = shown[id] and true or false }
+            end
+        end
+    end
+    table.sort(rows, function(a, b)
+        if a.kind ~= b.kind then
+            return a.kind == "skip"
+        end
+        if a.title ~= b.title then
+            return a.title < b.title
+        end
+        return tostring(a.questId or a.keys[1]) < tostring(b.questId or b.keys[1])
+    end)
+    return rows
+end
+
+-- Clear one skipped row and the chain steps that were skipped with it.
+function JustLevelGuides.Skipped.Unskip(row, skip, notes, nextOf, steps, faction)
+    if type(row) ~= "table" or type(skip) ~= "table" then
+        return
+    end
+    local cleared = {}
+    if row.questId then
+        cleared[row.questId] = true
+        local dependents = JustLevelFilter.DependentQuestIds(row.questId, nextOf, steps)
+        for i = 1, #dependents do
+            cleared[dependents[i]] = true
+        end
+    end
+    local owners = JustLevelGuides.Skipped.Owners(notes, steps, faction)
+    local drop = {}
+    for key in pairs(skip) do
+        local id = JustLevelGuides.Skipped.Owner(key, owners)
+        if id and cleared[id] then
+            drop[#drop + 1] = key
+        end
+    end
+    for i = 1, #(row.keys or {}) do
+        drop[#drop + 1] = row.keys[i]
+    end
+    for i = 1, #drop do
+        skip[drop[i]] = nil
+        if type(notes) == "table" then
+            notes[drop[i]] = nil
+        end
+    end
+end
+
+-- Apply a row's button. Returns true when the capital-city choices changed.
+function JustLevelGuides.Skipped.Toggle(row, opts)
+    if type(row) ~= "table" then
+        return false
+    end
+    if row.kind == "skip" then
+        JustLevelGuides.Skipped.Unskip(row, opts.skip, opts.notes, opts.nextOf, opts.steps, opts.faction)
+    end
+    if not (row.capital and row.questId and type(opts.shown) == "table") then
+        return false
+    end
+    if row.kind == "capital" and row.shown then
+        opts.shown[row.questId] = nil
+    else
+        opts.shown[row.questId] = true
+    end
+    return true
 end
