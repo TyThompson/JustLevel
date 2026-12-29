@@ -3697,3 +3697,53 @@ function JustLevelGuides.Skipped.Toggle(row, opts)
     end
     return true
 end
+
+-- Group skipped rows by starting zone. Zones run A to Z, and rows with no
+-- zone come last. Inside a zone, lower levels come first, then names.
+-- `factsOf` returns a table with zone and level for a quest id.
+function JustLevelGuides.Skipped.Groups(rows, factsOf)
+    local groups, byZone, unknown = {}, {}, { name = "Unknown zone", rows = {}, unknown = true }
+    for i = 1, #(rows or {}) do
+        local row = rows[i]
+        local info = row.questId and factsOf and factsOf(row.questId) or nil
+        local zone = type(info) == "table" and info.zone or nil
+        row.level = type(info) == "table" and tonumber(info.level) or nil
+        local group = unknown
+        if type(zone) == "string" and zone ~= "" then
+            group = byZone[zone]
+            if not group then
+                group = { name = zone, rows = {} }
+                byZone[zone] = group
+                groups[#groups + 1] = group
+            end
+        end
+        group.rows[#group.rows + 1] = row
+    end
+    table.sort(groups, function(a, b)
+        local x, y = a.name:lower(), b.name:lower()
+        if x ~= y then
+            return x < y
+        end
+        return a.name < b.name
+    end)
+    if #unknown.rows > 0 then
+        groups[#groups + 1] = unknown
+    end
+    local function order(a, b)
+        if a.level ~= b.level then
+            if not a.level or not b.level then
+                return a.level ~= nil
+            end
+            return a.level < b.level
+        end
+        local x, y = tostring(a.title or ""):lower(), tostring(b.title or ""):lower()
+        if x ~= y then
+            return x < y
+        end
+        return tostring(a.questId or (a.keys and a.keys[1])) < tostring(b.questId or (b.keys and b.keys[1]))
+    end
+    for i = 1, #groups do
+        table.sort(groups[i].rows, order)
+    end
+    return groups
+end
