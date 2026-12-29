@@ -9,6 +9,15 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.73] - 2026-12-29
+
+headline: Collapsible zones on the Skipped quests tab
+
+### Changed
+
+- Each zone on the Skipped quests tab starts collapsed and shows how many quests it holds. Click a zone to expand or collapse it.
+- An expanded zone stays open after you unskip a quest in it, and rewards load only for expanded zones.
+
 ## [2.0.72] - 2026-12-29
 
 headline: Skipped quests grouped by zone
