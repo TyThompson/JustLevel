@@ -22,6 +22,10 @@ local releases = {
                 ["text"] = "Chat links and left-clicking a held quest no longer leave the world map's pins to throw a blocked-action error. Left-clicking a held quest selects it and opens the world map on that quest's zone.",
                 ["type"] = "fixed",
             },
+            {
+                ["text"] = "Abandon, Copy Wowhead URL, and reputation guides no longer leave JustLevel's mark on Blizzard's windows and bars. With the gamepad UI, this stops blocked-action errors after those dialogs.",
+                ["type"] = "fixed",
+            },
         },
         ["date"] = "2026-12-28",
         ["headline"] = "In Nightmares on Wailing Caverns, step counts, and world map pins",

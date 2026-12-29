@@ -790,51 +790,6 @@ function JustLevelUI.AttachThemeSwatch(button, r, g, b)
     return (iconWidth - 3) + 4 + 14 + 6 + textWidth + 2, iconHeight
 end
 
--- Same block on a classic dropdown row, on the right. A row with no color
--- hides a block left behind by the theme menu. Call once after the row width
--- is set; the extra 18px is the block plus its margin.
-function JustLevelUI.LegacyThemeSwatch(button, r, g, b)
-    if not button then
-        return false
-    end
-    local edge = button.justLevelSwatchEdge
-    local swatch = button.justLevelSwatch
-    if r == nil then
-        if edge then
-            edge:Hide()
-        end
-        if swatch then
-            swatch:Hide()
-        end
-        return false
-    end
-    if not edge and button.CreateTexture then
-        edge = button:CreateTexture(nil, "ARTWORK")
-        edge:SetSize(14, 14)
-        edge:SetPoint("RIGHT", button, "RIGHT", -4, 0)
-        button.justLevelSwatchEdge = edge
-        swatch = button:CreateTexture(nil, "OVERLAY")
-        swatch:SetSize(10, 10)
-        swatch:SetPoint("CENTER", edge, "CENTER", 0, 0)
-        button.justLevelSwatch = swatch
-    end
-    if not edge or not swatch then
-        return false
-    end
-    JustLevelUI.FillSwatch(edge, 0.05, 0.04, 0.03, 1)
-    JustLevelUI.FillSwatch(swatch, r, g, b, 1)
-    edge:Show()
-    swatch:Show()
-    if button.GetWidth and button.SetWidth then
-        button:SetWidth((button:GetWidth() or 0) + 18)
-        local list = button.GetParent and button:GetParent()
-        if list and list.GetWidth and list.SetWidth and list:GetWidth() < button:GetWidth() then
-            list:SetWidth(button:GetWidth())
-        end
-    end
-    return true
-end
-
 function JustLevelUI.ThemeColor(id)
     local theme = JustLevelUI.ThemeById(id) or JustLevelUI.THEMES[1]
     return theme.r, theme.g, theme.b
@@ -9410,9 +9365,10 @@ local function selectQuest(questId)
     return classic or inLog
 end
 
--- Shift-click chat insert. Forever's live helper is ChatFrameUtil.InsertLink;
--- ChatEdit_InsertLink is the deprecated alias. Only an open chat edit box
--- counts: InsertLink can also write a focused macro or auction search.
+-- Shift-click chat insert writes straight into the open chat edit box.
+-- Blizzard's InsertLink helper can also write a macro, professions search,
+-- or auction house search, which would run that Blizzard Lua under JustLevel
+-- taint.
 function JustLevelUI.ChatEditBox()
     local get = ChatEdit_GetActiveWindow
     if type(get) ~= "function" and type(ChatFrameUtil) == "table" then
@@ -9445,19 +9401,14 @@ function JustLevelUI.InsertChatText(text)
     if not box then
         return false
     end
-    local insert = ChatEdit_InsertLink
-    if type(insert) ~= "function" and type(ChatFrameUtil) == "table" then
-        insert = ChatFrameUtil.InsertLink
+    if type(box.Insert) ~= "function" then
+        return false
     end
-    if type(insert) == "function" then
-        local ok, inserted = pcall(insert, text)
-        return ok and inserted ~= false
+    box:Insert(text)
+    if type(box.SetFocus) == "function" then
+        box:SetFocus()
     end
-    if type(box.Insert) == "function" then
-        box:Insert(text)
-        return true
-    end
-    return false
+    return true
 end
 
 function JustLevelUI.ShiftChatInsert(text)
@@ -9563,9 +9514,6 @@ function JustLevelUI.OpenQuestLogPlan(api)
     if api.combat then
         return "select"
     end
-    if api.questLogFrame and api.questLogSetSelection and api.classicIndex then
-        return "classic"
-    end
     if api.securecall and api.clientOpenMap then
         return "securemap"
     end
@@ -9609,7 +9557,6 @@ function card.openQuestInLog(questId)
         return false
     end
     hideQuestMenu()
-    local classic = classicIndexFor(questId)
     if combatLocked() then
         selectQuest(questId)
         return true
@@ -9618,29 +9565,11 @@ function card.openQuestInLog(questId)
     local plan = JustLevelUI.OpenQuestLogPlan({
         inLog = true,
         combat = false,
-        classicIndex = type(classic) == "number" and classic or nil,
-        questLogFrame = QuestLogFrame ~= nil,
-        questLogSetSelection = type(QuestLog_SetSelection) == "function",
         securecall = type(securecallfunction) == "function",
         clientOpenMap = type(clientOpenMap) == "function",
     })
     if plan == "none" then
         return false
-    end
-    if plan == "classic" and type(classic) == "number" and type(QuestLog_SetSelection) == "function" then
-        if ExpandQuestHeader then
-            JustLevelUI.SecureCall(ExpandQuestHeader, 0)
-        end
-        if ShowUIPanel then
-            JustLevelUI.SecureCall(ShowUIPanel, QuestLogFrame)
-        elseif QuestLogFrame and QuestLogFrame.Show then
-            JustLevelUI.SecureCall(QuestLogFrame.Show, QuestLogFrame)
-        end
-        JustLevelUI.SecureCall(QuestLog_SetSelection, classic)
-        if QuestLog_Update then
-            JustLevelUI.SecureCall(QuestLog_Update)
-        end
-        return true
     end
     if not selectQuest(questId) then
         return false
@@ -9668,13 +9597,218 @@ local function shareQuest(questId)
     end
 end
 
--- The quest map selects the quest, marks it for abandon, then opens the
--- game's confirm dialog with the quest name filled in. The dialog text is a
--- format string, so a missing name errors inside the popup and the click
--- looks like it did nothing. SelectQuestLogEntry uses a different index list
--- and is left out of this path.
+-- JustLevel's own confirm and copy dialog. Blizzard's StaticPopup writes its
+-- shared dialog frames and layout state under the caller's taint. With the
+-- gamepad UI that later blocks SetPreferredGamepadInteractTarget with
+-- JustLevel blamed.
+function JustLevelUI.EnsurePromptDialog()
+    if JustLevelUI.promptDialog then
+        return JustLevelUI.promptDialog
+    end
+    if type(CreateFrame) ~= "function" or not UIParent then
+        return nil
+    end
+    local frame = CreateFrame("Frame", "JustLevelPrompt", UIParent, "BackdropTemplate")
+    frame:SetSize(380, 110)
+    frame:SetPoint("TOP", UIParent, "TOP", 0, -135)
+    frame:SetFrameStrata("DIALOG")
+    frame:SetToplevel(true)
+    frame:SetClampedToScreen(true)
+    frame:EnableMouse(true)
+    paint(frame, 0.07, 0.07, 0.08, 0.97)
+    frame:Hide()
+    if UISpecialFrames then
+        UISpecialFrames[#UISpecialFrames + 1] = "JustLevelPrompt"
+    end
+    if JustLevelGamepad and JustLevelGamepad.Ignore then
+        JustLevelGamepad.Ignore(frame)
+    end
+
+    frame.text = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    frame.text:SetPoint("TOP", frame, "TOP", 0, -16)
+    frame.text:SetWidth(340)
+    frame.text:SetJustifyH("CENTER")
+
+    local field = CreateFrame("Frame", nil, frame, "BackdropTemplate")
+    field:SetSize(348, 26)
+    field:SetPoint("TOP", frame.text, "BOTTOM", 0, -10)
+    paint(field, 0.03, 0.03, 0.04, 1)
+    frame.field = field
+    local box = CreateFrame("EditBox", nil, field)
+    box:SetPoint("TOPLEFT", field, "TOPLEFT", 6, -4)
+    box:SetPoint("BOTTOMRIGHT", field, "BOTTOMRIGHT", -6, 4)
+    box:SetMultiLine(false)
+    box:SetAutoFocus(false)
+    box:SetFontObject("GameFontHighlight")
+    if box.SetMaxLetters then
+        box:SetMaxLetters(256)
+    end
+    local function dismiss(self)
+        self:ClearFocus()
+        frame:Hide()
+    end
+    box:SetScript("OnEscapePressed", dismiss)
+    box:SetScript("OnEnterPressed", dismiss)
+    frame.box = box
+
+    local function makeButton()
+        local button = CreateFrame("Button", nil, frame, "BackdropTemplate")
+        button:SetSize(110, 24)
+        paint(button, 0.14, 0.12, 0.08, 0.95)
+        button.label = button:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        button.label:SetPoint("CENTER", 0, 1)
+        button:SetScript("OnEnter", function(self)
+            paint(self, 0.22, 0.18, 0.09, 0.98)
+        end)
+        button:SetScript("OnLeave", function(self)
+            paint(self, 0.14, 0.12, 0.08, 0.95)
+        end)
+        return button
+    end
+    frame.accept = makeButton()
+    frame.accept:SetScript("OnClick", function()
+        local run = frame.onAccept
+        frame.onAccept = nil
+        frame:Hide()
+        if run then
+            run()
+        end
+    end)
+    frame.cancel = makeButton()
+    frame.cancel:SetPoint("BOTTOMLEFT", frame, "BOTTOM", 5, 14)
+    frame.cancel:SetScript("OnClick", function()
+        frame:Hide()
+    end)
+    frame:SetScript("OnHide", function(self)
+        self.onAccept = nil
+        self.box:ClearFocus()
+    end)
+    JustLevelUI.promptDialog = frame
+    return frame
+end
+
+-- opts: text, copy (edit box value), accept, cancel, onAccept.
+function JustLevelUI.ShowPromptDialog(opts)
+    local frame = JustLevelUI.EnsurePromptDialog()
+    if not frame then
+        return false
+    end
+    frame.text:SetText(opts.text or "")
+    local textHeight = frame.text:GetStringHeight() or 14
+    local copy = type(opts.copy) == "string" and opts.copy or nil
+    if copy then
+        frame.field:Show()
+        frame.box:SetText(copy)
+    else
+        frame.box:ClearFocus()
+        frame.box:SetText("")
+        frame.field:Hide()
+    end
+    frame.onAccept = opts.onAccept
+    frame.accept.label:SetText(opts.accept or OKAY or "Okay")
+    frame.accept:ClearAllPoints()
+    if opts.cancel then
+        frame.accept:SetPoint("BOTTOMRIGHT", frame, "BOTTOM", -5, 14)
+        frame.cancel.label:SetText(opts.cancel)
+        frame.cancel:Show()
+    else
+        frame.accept:SetPoint("BOTTOM", frame, "BOTTOM", 0, 14)
+        frame.cancel:Hide()
+    end
+    frame:SetHeight(16 + textHeight + (copy and 36 or 0) + 14 + 24 + 14)
+    frame:Show()
+    if frame.Raise then
+        frame:Raise()
+    end
+    if copy then
+        frame.box:SetFocus()
+        frame.box:HighlightText()
+    end
+    return true
+end
+
+-- Blizzard's own abandon dialog would drop whatever quest is marked, so leave
+-- that mark alone while one is open.
+function JustLevelUI.BlizzardAbandonOpen()
+    local find = StaticPopup_FindVisible or StaticPopup_Visible
+    if type(find) ~= "function" then
+        return false
+    end
+    local ok, plain = pcall(find, "ABANDON_QUEST")
+    if ok and plain then
+        return true
+    end
+    local okItems, items = pcall(find, "ABANDON_QUEST_WITH_ITEMS")
+    return okItems and items and true or false
+end
+
+function JustLevelUI.AbandonPromptText(title, items)
+    local pattern
+    if items then
+        pattern = type(ABANDON_QUEST_CONFIRM_WITH_ITEMS) == "string" and ABANDON_QUEST_CONFIRM_WITH_ITEMS
+            or "Abandon %s and destroy %s?"
+    else
+        pattern = type(ABANDON_QUEST_CONFIRM) == "string" and ABANDON_QUEST_CONFIRM or "Abandon %s?"
+    end
+    local ok, text = pcall(string.format, pattern, title, items)
+    if ok and type(text) == "string" then
+        return text
+    end
+    if items then
+        return "Abandon " .. tostring(title) .. " and destroy " .. tostring(items) .. "?"
+    end
+    return "Abandon " .. tostring(title) .. "?"
+end
+
+-- Yes on the abandon dialog marks this quest again right before dropping it,
+-- so a mark changed while the dialog was open cannot drop another quest.
+function JustLevelUI.ConfirmAbandonQuest(questId)
+    if type(questId) ~= "number" or questId <= 0 or JustLevelUI.BlizzardAbandonOpen() then
+        return false
+    end
+    local log = C_QuestLog
+    local dropped = false
+    if log and log.SetSelectedQuest and log.SetAbandonQuest and log.AbandonQuest then
+        if log.IsOnQuest then
+            local okOn, onQuest = pcall(log.IsOnQuest, questId)
+            if okOn and not onQuest then
+                return false
+            end
+        end
+        local previous
+        if log.GetSelectedQuest then
+            local okSel, selected = pcall(log.GetSelectedQuest)
+            if okSel and type(selected) == "number" then
+                previous = selected
+            end
+        end
+        if JustLevelUI.SecureCall(log.SetSelectedQuest, questId) and JustLevelUI.SecureCall(log.SetAbandonQuest) then
+            local marked = questId
+            if log.GetAbandonQuest then
+                local okMark, id = pcall(log.GetAbandonQuest)
+                marked = okMark and id or nil
+            end
+            if marked == questId then
+                dropped = JustLevelUI.SecureCall(log.AbandonQuest)
+            end
+        end
+        if previous and previous > 0 and previous ~= questId then
+            JustLevelUI.SecureCall(log.SetSelectedQuest, previous)
+        end
+    elseif SetAbandonQuest and AbandonQuest and selectQuest(questId) then
+        dropped = JustLevelUI.SecureCall(SetAbandonQuest) and JustLevelUI.SecureCall(AbandonQuest)
+    end
+    if dropped and PlaySound and SOUNDKIT and SOUNDKIT.IG_QUEST_LOG_ABANDON_QUEST then
+        PlaySound(SOUNDKIT.IG_QUEST_LOG_ABANDON_QUEST)
+    end
+    return dropped
+end
+
+-- Abandon selects the quest, marks it so the client lists the items it would
+-- destroy, then asks in JustLevel's own dialog. SelectQuestLogEntry uses a
+-- different index list and is left out of this path.
 local function abandonQuest(questId, fallbackTitle)
-    if type(questId) ~= "number" or questId <= 0 then
+    if type(questId) ~= "number" or questId <= 0 or JustLevelUI.BlizzardAbandonOpen() then
         return
     end
     local previous
@@ -9772,21 +9906,19 @@ local function abandonQuest(questId, fallbackTitle)
         end
     end
 
-    local which, promptTitle, extra = JustLevelFilter.AbandonPrompt(
+    local _, promptTitle, extra = JustLevelFilter.AbandonPrompt(
         title,
         JustLevelFilter.AbandonItemList(itemNames),
         hadItems
     )
-    if StaticPopup_Show then
-        if StaticPopup_Hide then
-            if which == "ABANDON_QUEST" then
-                StaticPopup_Hide("ABANDON_QUEST_WITH_ITEMS")
-            else
-                StaticPopup_Hide("ABANDON_QUEST")
-            end
-        end
-        pcall(StaticPopup_Show, which, promptTitle, extra)
-    end
+    JustLevelUI.ShowPromptDialog({
+        text = JustLevelUI.AbandonPromptText(promptTitle, extra),
+        accept = YES or "Yes",
+        cancel = NO or "No",
+        onAccept = function()
+            JustLevelUI.ConfirmAbandonQuest(questId)
+        end,
+    })
     if modern and type(previous) == "number" and previous > 0 and previous ~= questId then
         JustLevelUI.SecureCall(C_QuestLog.SetSelectedQuest, previous)
     end
@@ -9819,49 +9951,13 @@ local function copyWowheadUrl(step)
         return
     end
     local plan = JustLevelUI.WowheadCopyPlan({
-        popup = StaticPopupDialogs ~= nil and type(StaticPopup_Show) == "function",
+        popup = type(CreateFrame) == "function" and UIParent ~= nil,
     })
-    if plan == "popup" and not StaticPopupDialogs["JUSTLEVEL_WOWHEAD_URL"] then
-        StaticPopupDialogs["JUSTLEVEL_WOWHEAD_URL"] = {
-            text = "Press Ctrl+C to copy this Wowhead URL.",
-            button1 = CLOSE or OKAY or "Close",
-            hasEditBox = 1,
-            maxLetters = 256,
-            editBoxWidth = 360,
-            OnShow = function(dialog, data)
-                local box = dialog.GetEditBox and dialog:GetEditBox()
-                if not box then
-                    return
-                end
-                box:SetText(type(data) == "string" and data or "")
-                if box.HighlightText then
-                    box:HighlightText()
-                end
-                box:SetFocus()
-            end,
-            EditBoxOnEscapePressed = function(editBox)
-                local parent = editBox.GetParent and editBox:GetParent()
-                if parent and parent.Hide then
-                    parent:Hide()
-                end
-            end,
-            EditBoxOnEnterPressed = function(editBox)
-                local parent = editBox.GetParent and editBox:GetParent()
-                if parent and parent.Hide then
-                    parent:Hide()
-                end
-            end,
-            timeout = 0,
-            whileDead = 1,
-            hideOnEscape = 1,
-            preferredIndex = 3,
-        }
-    end
-    local shown = false
-    if StaticPopupDialogs and StaticPopupDialogs["JUSTLEVEL_WOWHEAD_URL"] and StaticPopup_Show then
-        local ok, dialog = pcall(StaticPopup_Show, "JUSTLEVEL_WOWHEAD_URL", nil, nil, url)
-        shown = ok and dialog ~= nil
-    end
+    local shown = plan == "popup" and JustLevelUI.ShowPromptDialog({
+        text = "Press Ctrl+C to copy this Wowhead URL.",
+        copy = url,
+        accept = CLOSE or OKAY or "Close",
+    })
     if not shown and DEFAULT_CHAT_FRAME then
         DEFAULT_CHAT_FRAME:AddMessage("|cffd4b44aJustLevel|r  " .. url)
     end
@@ -11280,10 +11376,6 @@ do
                 dropdown:OverrideText(text)
                 return
             end
-            if not dropdown.fallback and UIDropDownMenu_SetText then
-                UIDropDownMenu_SetText(dropdown, text)
-                return
-            end
             if dropdown.SetText then
                 dropdown:SetText(text)
             end
@@ -11338,10 +11430,6 @@ do
                 dropdown = CreateFrame("DropdownButton", frameName, row, "WowStyle1DropdownTemplate")
                 dropdown:SetPoint("RIGHT", row, "RIGHT", -2, 0)
                 dropdown:SetWidth(width)
-            elseif UIDropDownMenu_SetWidth then
-                dropdown = CreateFrame("Frame", frameName, row, "UIDropDownMenuTemplate")
-                dropdown:SetPoint("RIGHT", row, "RIGHT", 16, -2)
-                UIDropDownMenu_SetWidth(dropdown, width)
             else
                 dropdown = CreateFrame("Button", frameName, row, "UIPanelButtonTemplate")
                 dropdown:SetPoint("RIGHT", row, "RIGHT", -2, 0)
@@ -11376,8 +11464,6 @@ do
                 paintSelection()
                 if dropdown.CloseMenu then
                     dropdown:CloseMenu()
-                elseif CloseDropDownMenus then
-                    CloseDropDownMenus()
                 end
             end
             -- Under the native gamepad UI, Blizzard MenuProxy.OnShow runs FrameShown
@@ -11443,56 +11529,6 @@ do
                         self:ToggleMenu()
                     end
                 end)
-            else
-                UIDropDownMenu_Initialize(dropdown, function()
-                    if gamepadUiOn() then
-                        return
-                    end
-                    local entries = entriesFn()
-                    for i = 1, #entries do
-                        local entry = entries[i]
-                        local info = UIDropDownMenu_CreateInfo()
-                        info.text = entry.label
-                        info.checked = getValue() == entry.value
-                        info.func = function()
-                            choose(entry.value)
-                        end
-                        if entry.muted then
-                            info.colorCode = "|cff8c8c8c"
-                        end
-                        UIDropDownMenu_AddButton(info)
-                        local level = UIDROPDOWNMENU_MENU_LEVEL or 1
-                        local listName = "DropDownList" .. level
-                        local list = _G[listName]
-                        local menuButton = list and list.numButtons and _G[listName .. "Button" .. list.numButtons]
-                        JustLevelUI.LegacyThemeSwatch(menuButton, entry.r, entry.g, entry.b)
-                        if entry.muted then
-                            paintMutedLabel(menuButton)
-                        end
-                    end
-                end)
-                -- Forever's MenuProxy path is the modern dropdown. Legacy lists open
-                -- from the template button OnClick; HookScript runs after that open and
-                -- can still FrameShown under JustLevel taint. Replace the button click
-                -- (same gate as WowStyle1) so gamepad never opens the list.
-                local legacyButton = dropdown.Button
-                    or (dropdown.GetName and _G[dropdown:GetName() .. "Button"])
-                local clickTarget = (legacyButton and legacyButton.SetScript and legacyButton) or dropdown
-                local previousClick = clickTarget.GetScript and clickTarget:GetScript("OnClick")
-                if clickTarget.SetScript then
-                    clickTarget:SetScript("OnClick", function(self, ...)
-                        if gamepadUiOn() then
-                            stepChoice()
-                            if CloseDropDownMenus then
-                                CloseDropDownMenus()
-                            end
-                            return
-                        end
-                        if previousClick then
-                            previousClick(self, ...)
-                        end
-                    end)
-                end
             end
             row.Refresh = function()
                 paintSelection()
@@ -12557,8 +12593,7 @@ do
         if JustLevelUI.optionsReady or not db then
             return
         end
-        if not (Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory)
-            and not InterfaceOptions_AddCategory then
+        if not (Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory) then
             return
         end
         JustLevelUI.optionsReady = true
@@ -12608,17 +12643,9 @@ do
             JustLevelUI.SyncOptions()
         end)
 
-        local register = InterfaceOptions_AddCategory
-        if not register and Settings then
-            register = function(frame)
-                local category = Settings.RegisterCanvasLayoutCategory(frame, frame.name, frame.name)
-                Settings.RegisterAddOnCategory(category)
-                return category
-            end
-        end
-        if register then
-            JustLevelUI.optionsCategory = register(panel)
-        end
+        local category = Settings.RegisterCanvasLayoutCategory(panel, panel.name)
+        Settings.RegisterAddOnCategory(category)
+        JustLevelUI.optionsCategory = category
         JustLevelUI.optionsPanel = panel
     end
 end
@@ -12698,9 +12725,6 @@ function JustLevelUI.OptionsOpenPlan(api)
     if api.securecall and api.clientOpen then
         return "secure"
     end
-    if api.legacyOpen then
-        return "legacy"
-    end
     return nil
 end
 
@@ -12728,7 +12752,6 @@ function JustLevelUI.OpenOptions()
         inCombat = combatLocked(),
         securecall = type(securecallfunction) == "function",
         clientOpen = type(clientOpen) == "function",
-        legacyOpen = type(InterfaceOptionsFrame_OpenToCategory) == "function",
     })
     if plan == "defer" then
         optionsAfterCombat = true
@@ -12740,10 +12763,5 @@ function JustLevelUI.OpenOptions()
     if plan == "secure" then
         securecallfunction(clientOpen, optionsCategoryID())
         return
-    end
-    local panel = JustLevelUI.optionsPanel
-    if plan == "legacy" and panel then
-        InterfaceOptionsFrame_OpenToCategory(panel)
-        InterfaceOptionsFrame_OpenToCategory(panel)
     end
 end

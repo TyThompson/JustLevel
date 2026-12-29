@@ -112,9 +112,9 @@ check("options wait until combat ends", JustLevelUI.OptionsOpenPlan({
     securecall = true,
     clientOpen = true,
 }) == "defer")
-check("options use the old window when the client opener is missing", JustLevelUI.OptionsOpenPlan({
+check("options stay closed when only the old window opener exists", JustLevelUI.OptionsOpenPlan({
     legacyOpen = true,
-}) == "legacy")
+}) == nil)
 check("options have no opener when the client offers none", JustLevelUI.OptionsOpenPlan({}) == nil)
 check("a missing options plan stays closed", JustLevelUI.OptionsOpenPlan(nil) == nil)
 
@@ -539,8 +539,7 @@ do
     check("shift-click links a quest only while chat is open",
         ui:find("JustLevelUI.ShiftChatInsert(JustLevelUI.QuestChatLink(step.questId, step.title, step.questLevel))", 1, true) ~= nil
         and ui:find("function JustLevelUI.ChatEditBox()", 1, true) ~= nil
-        and ui:find("ChatFrameUtil.InsertLink", 1, true) ~= nil
-        and ui:find("ChatEdit_InsertLink", 1, true) ~= nil)
+        and ui:find("box:Insert(text)", 1, true) ~= nil)
     check("shift-click links a Targets item",
         ui:find("JustLevelUI.ShiftChatInsert(JustLevelUI.ItemChatLink(self.itemId, self.itemName", 1, true) ~= nil)
     check("shift-click types a Targets mob or NPC name",
@@ -556,10 +555,11 @@ do
         return true
     end
     ChatEdit_GetActiveWindow = function()
-        return { Insert = function() end }
+        return { Insert = function(_, text) inserted[#inserted + 1] = text end }
     end
-    ChatEdit_InsertLink = function(text)
-        inserted[#inserted + 1] = text
+    local helperCalls = 0
+    ChatEdit_InsertLink = function()
+        helperCalls = helperCalls + 1
         return true
     end
     ChatFrameUtil = nil
@@ -622,7 +622,7 @@ do
         and JustLevelUI.ShiftChatInsert(JustLevelUI.QuestChatLink(91858, "Diplomatic Incident", 22)) == false
         and #inserted == 4)
     ChatEdit_GetActiveWindow = function()
-        return { Insert = function() end }
+        return { Insert = function(_, text) inserted[#inserted + 1] = text end }
     end
     IsShiftKeyDown = function()
         return false
@@ -633,10 +633,10 @@ do
     ChatEdit_InsertLink = nil
     ChatFrameUtil = {
         GetActiveWindow = function()
-            return { Insert = function() end }
+            return { Insert = function(_, text) inserted[#inserted + 1] = text end }
         end,
-        InsertLink = function(text)
-            inserted[#inserted + 1] = text
+        InsertLink = function()
+            helperCalls = helperCalls + 1
             return true
         end,
     }
@@ -647,6 +647,7 @@ do
     check("Forever ChatFrameUtil inserts when ChatEdit_InsertLink is missing",
         JustLevelUI.ShiftChatInsert("Plain name")
         and inserted[5] == "Plain name")
+    check("chat insert never calls Blizzard's InsertLink helper", helperCalls == 0)
     IsShiftKeyDown = savedShift
     ChatEdit_GetActiveWindow = savedGet
     ChatEdit_InsertLink = savedInsert
@@ -679,9 +680,9 @@ do
         ui:find("QuestLogPopupDetailFrame", 1, true) == nil
         and ui:find("QuestInfo_Display", 1, true) == nil
         and ui:find("api.popupDetail", 1, true) == nil)
-    check("classic leftover still has QuestLogFrame with SetSelection",
-        ui:find("JustLevelUI.SecureCall(ShowUIPanel, QuestLogFrame)", 1, true) ~= nil
-        and ui:find("JustLevelUI.SecureCall(QuestLog_SetSelection, classic)", 1, true) ~= nil)
+    check("left-click never drives the classic quest log",
+        ui:find("ShowUIPanel", 1, true) == nil
+        and ui:find("QuestLog_SetSelection", 1, true) == nil)
     check("SetSelectedQuest uses SecureCall",
         ui:find("JustLevelUI.SecureCall(C_QuestLog.SetSelectedQuest, questId)", 1, true) ~= nil)
     check("the quest log open plan skips Forever map details",
@@ -730,14 +731,16 @@ check("Forever map details stay off even when the helper exists",
         classicIndex = 3,
         questLogFrame = true,
         questLogSetSelection = true,
-    }) == "classic")
-check("a held quest uses classic quest log chrome",
+        securecall = true,
+        clientOpenMap = true,
+    }) == "securemap")
+check("classic quest log chrome alone only selects the quest",
     JustLevelUI.OpenQuestLogPlan({
         inLog = true,
         classicIndex = 3,
         questLogFrame = true,
         questLogSetSelection = true,
-    }) == "classic")
+    }) == "select")
 check("combat only selects the quest",
     JustLevelUI.OpenQuestLogPlan({
         inLog = true,
@@ -777,6 +780,41 @@ check("the client map opener gets the quest's zone", (function()
     GetQuestUiMapID = previous
     return asked == 77 and zone == 1436 and none == nil and failed == nil and missing == nil
 end)())
+check("abandon confirm text names the quest and destroyed items", (function()
+    local plain, withItems = ABANDON_QUEST_CONFIRM, ABANDON_QUEST_CONFIRM_WITH_ITEMS
+    ABANDON_QUEST_CONFIRM, ABANDON_QUEST_CONFIRM_WITH_ITEMS = "Abandon %s?", "Abandon %s and destroy %s?"
+    local a = JustLevelUI.AbandonPromptText("The Hunt")
+    local b = JustLevelUI.AbandonPromptText("The Relics", "Crate")
+    ABANDON_QUEST_CONFIRM = "Abandon %d?"
+    local c = JustLevelUI.AbandonPromptText("Fallback")
+    ABANDON_QUEST_CONFIRM, ABANDON_QUEST_CONFIRM_WITH_ITEMS = plain, withItems
+    return a == "Abandon The Hunt?" and b == "Abandon The Relics and destroy Crate?" and c == "Abandon Fallback?"
+end)())
+do
+    local savedLog, savedFind = C_QuestLog, StaticPopup_FindVisible
+    local selected, marked, dropped = 5, 99, nil
+    local stuck = false
+    C_QuestLog = {
+        IsOnQuest = function(id) return id == 5 or id == 7 end,
+        GetSelectedQuest = function() return selected end,
+        SetSelectedQuest = function(id) selected = id end,
+        SetAbandonQuest = function() if not stuck then marked = selected end end,
+        GetAbandonQuest = function() return marked end,
+        AbandonQuest = function() dropped = marked end,
+    }
+    StaticPopup_FindVisible = function() return nil end
+    check("abandon confirm re-marks its own quest and keeps the selection",
+        JustLevelUI.ConfirmAbandonQuest(7) and dropped == 7 and selected == 5)
+    dropped, marked, stuck = nil, 99, true
+    check("abandon confirm refuses when another quest stays marked",
+        JustLevelUI.ConfirmAbandonQuest(7) == false and dropped == nil and selected == 5)
+    stuck = false
+    check("abandon confirm skips a quest no longer held", JustLevelUI.ConfirmAbandonQuest(8) == false and dropped == nil)
+    StaticPopup_FindVisible = function(which) return which == "ABANDON_QUEST_WITH_ITEMS" and {} or nil end
+    check("abandon confirm leaves Blizzard's open abandon dialog alone",
+        JustLevelUI.ConfirmAbandonQuest(7) == false and marked == 99 and dropped == nil)
+    C_QuestLog, StaticPopup_FindVisible = savedLog, savedFind
+end
 check("a quest not in the log stays closed",
     JustLevelUI.OpenQuestLogPlan({ inLog = false, questLogFrame = true }) == "none")
 

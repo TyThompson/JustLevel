@@ -119,7 +119,7 @@ function checkRecalcBinding()
 end
 checkRecalcBinding()
 
-check("shipped files leave Blizzard chat links and quest details alone", (function()
+check("shipped files leave Blizzard chat links, quest details, popups, and panels alone", (function()
     local scanned = 0
     for line in toc:gmatch("[^\r\n]+") do
         if not line:find("^#") and line:find("%.lua$") then
@@ -131,7 +131,10 @@ check("shipped files leave Blizzard chat links and quest details alone", (functi
                 return false
             end
             for _, name in ipairs({ "QuestLogPopupDetailFrame", "QuestMapFrame_OpenToQuestDetails",
-                "QuestMapFrame_ShowQuestDetails", "QuestInfo_Display", "ToggleWorldMap(", "OpenMapToUserWaypoint(" }) do
+                "QuestMapFrame_ShowQuestDetails", "QuestInfo_Display", "ToggleWorldMap(", "OpenMapToUserWaypoint(",
+                "StaticPopup_Show", "StaticPopup_Hide", "StaticPopupDialogs", "UpdateBarsShown,", ".UpdateBarsShown",
+                "ShowUIPanel", "HideUIPanel", "UIDropDownMenu_", "CloseDropDownMenus", "InterfaceOptionsFrame",
+                "InterfaceOptions_AddCategory", "ChatFrameUtil.InsertLink", "ChatEdit_InsertLink" }) do
                 if text:find(name, 1, true) then
                     return false
                 end

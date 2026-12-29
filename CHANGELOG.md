@@ -17,6 +17,8 @@ headline: World map pins stay untainted
 
 - Clicking a chat link no longer runs Blizzard's link handling under JustLevel, which could taint the world map and block `SetPropagateMouseClicks` on its pins. Debug copy links still open their dump.
 - Left-clicking a held quest no longer opens the quest popup from JustLevel, which spread taint to the world map. The quest is selected and the client opens the map on the quest's zone.
+- Abandon and Copy Wowhead URL now open a JustLevel dialog instead of Blizzard's shared popups. With the gamepad UI, those popups could block `SetPreferredGamepadInteractTarget`.
+- Opening a reputation guide still sets the experience bar's faction, but no longer refreshes Blizzard's status bars from JustLevel. Shift-click links go straight into the chat box, and gamepad ignore marks wait until combat ends.
 
 ## [2.0.61] - 2026-12-28
 

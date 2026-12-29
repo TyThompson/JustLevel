@@ -81,10 +81,9 @@ function JustLevelReps.ShowAsExperienceBar(factionId)
     if not ok then
         return false
     end
-    local bars = StatusTrackingBarManager
-    if bars and bars.UpdateBarsShown then
-        pcall(bars.UpdateBarsShown, bars)
-    end
+    -- Do not call StatusTrackingBarManager:UpdateBarsShown. It would write
+    -- the manager's shownBarIndices under JustLevel taint. Blizzard refreshes
+    -- the bars itself on the client events that follow.
     return true
 end
 
