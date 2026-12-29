@@ -392,6 +392,7 @@ do
         eluvitor = { icon = "Interface\\Icons\\trade_archaeology_engravedscimitarpommel", item = 284042 },
         ["coldflame-saber"] = { icon = "Interface\\Icons\\INV_Sword_05", item = 276631 },
         ["wits-edge"] = { icon = "Interface\\Icons\\INV_Sword_11", item = 276632 },
+        ["linkens-sword"] = { icon = "Interface\\Icons\\INV_Sword_39", item = 11902 },
     }
     local ok = true
     local count = 0
@@ -405,7 +406,7 @@ do
             end
         end
     end
-    check("every Extra guide carries its reward item icon", ok and count == 9)
+    check("every Extra guide carries its reward item icon", ok and count == 10)
     check("Extra icons are the reward item textures",
         JustLevelGuides.ById("sleepingbag").icon == expected.sleepingbag.icon
         and JustLevelGuides.ById("knapsack").icon == expected.knapsack.icon
@@ -415,7 +416,8 @@ do
         and JustLevelGuides.ById("post").icon == expected.post.icon
         and JustLevelGuides.ById("eluvitor").icon == expected.eluvitor.icon
         and JustLevelGuides.ById("coldflame-saber").icon == expected["coldflame-saber"].icon
-        and JustLevelGuides.ById("wits-edge").icon == expected["wits-edge"].icon)
+        and JustLevelGuides.ById("wits-edge").icon == expected["wits-edge"].icon
+        and JustLevelGuides.ById("linkens-sword").icon == expected["linkens-sword"].icon)
     check("Extra guides name the reward item for the icon tooltip",
         JustLevelGuides.ById("sleepingbag").item == 211527
         and JustLevelGuides.ById("knapsack").item == 11324
@@ -425,7 +427,8 @@ do
         and JustLevelGuides.ById("post").item == 260307
         and JustLevelGuides.ById("eluvitor").item == 284042
         and JustLevelGuides.ById("coldflame-saber").item == 276631
-        and JustLevelGuides.ById("wits-edge").item == 276632)
+        and JustLevelGuides.ById("wits-edge").item == 276632
+        and JustLevelGuides.ById("linkens-sword").item == 11902)
     check("an Extra tab keeps room beside its icon",
         JustLevelUI.TabWidth("Cozy Sleeping Bag", expected.sleepingbag.icon)
             == JustLevelUI.TabWidth("Cozy Sleeping Bag") + 18)

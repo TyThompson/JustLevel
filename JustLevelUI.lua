@@ -6010,7 +6010,7 @@ local function stepDetailText(step)
         return ""
     end
     local text
-    if step.progress then
+    if step.progress and not step.instruction then
         text = JustLevelFilter.ObjectiveDetail(step.detail, step.progress) or step.detail or ""
     else
         text = step.detail or ""

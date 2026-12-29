@@ -11,6 +11,22 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "Extra lists Linken's Sword of Mastery. The guide walks the level 47 Linken chain from It's a Secret to Everybody through It's Dangerous to Go Alone.",
+                ["type"] = "added",
+            },
+            {
+                ["text"] = "It's Dangerous to Go Alone is an elite group fight with Blazerunner. Choose Linken's Sword of Mastery or Spirit of Aquementas.",
+                ["type"] = "added",
+            },
+        },
+        ["date"] = "2026-12-29",
+        ["headline"] = "Linken's Sword of Mastery Extra guide",
+        ["id"] = 2000074,
+        ["version"] = "2.0.74",
+    },
+    {
+        ["changes"] = {
+            {
                 ["text"] = "A Skipped quests tab in the options lists the quests you skipped and the quests hidden for starting in the other faction's capital. Unskip any of them to bring it back, and that choice is saved for the character.",
                 ["type"] = "added",
             },

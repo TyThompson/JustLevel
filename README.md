@@ -55,7 +55,7 @@ The leveling pane opens on a **dynamic** path: every quest in your log, ordered 
 
 ### Extra
 
-Holds toys, quest chains for bags of 14 slots or more, the Eluvi'tor Dawn Waker sword chain, and the Mage melee swords Coldflame Saber and Wit's Edge. A far turn-in on these guides still starts with the flight or boat that makes the trip. A zone card names the destination when that trip leaves the zone you are in.
+Holds toys, quest chains for bags of 14 slots or more, the Eluvi'tor Dawn Waker sword chain, the Mage melee swords Coldflame Saber and Wit's Edge, and Linken's Sword of Mastery. A far turn-in on these guides still starts with the flight or boat that makes the trip. A zone card names the destination when that trip leaves the zone you are in.
 
 | Guide | Slots | Chain |
 | --- | --- | --- |
@@ -68,6 +68,7 @@ Holds toys, quest chains for bags of 14 slots or more, the Eluvi'tor Dawn Waker 
 | **Eluvi'tor** | sword | Dawn Waker for Warrior, Paladin, Rogue, Hunter. |
 | **Coldflame Saber** | sword | Level 21 Mage sword from Blade of Silverlaine and Scroll of the Saber. |
 | **Wit's Edge** | sword | Level 57 Mage sword from Witchblade and Scroll of Wit. |
+| **Linken's Sword of Mastery** | sword | Level 47 chain from It's a Secret to Everybody through It's Dangerous to Go Alone. Choose the sword or Spirit of Aquementas. |
 
 ### Class
 

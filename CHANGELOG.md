@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.74] - 2026-12-29
+
+headline: Extra guide for Linken's Sword of Mastery
+
+### Added
+
+- Extra lists Linken's Sword of Mastery, the level 47 Linken chain from It's a Secret to Everybody through It's Dangerous to Go Alone. The last quest is an elite group fight with Blazerunner. Choose the sword or Spirit of Aquementas; Linken's Boomerang is awarded either way.
+
 ## [2.0.73] - 2026-12-29
 
 headline: Collapsible zones on the Skipped quests tab

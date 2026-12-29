@@ -188,6 +188,20 @@ local function checkSyncProgress()
     check("a later item updates the card count", changed and changed[1] and partial[1].progress.cur == 5 and partial[1].detail == "5/6 Boar Meat")
     check("a later item is not the finished objective", not finished and not (completed and completed[1]) and not partial[1].objectiveDone)
 
+    quests[3962] = {
+        { text = "Blazerunner slain: 1/1", type = "monster", numFulfilled = 1, numRequired = 1, finished = true },
+        { text = "Golden Flame: 0/1", type = "item", numFulfilled = 0, numRequired = 1, finished = false },
+    }
+    local instructed = {
+        { questId = 3962, kind = "kill", detail = "Use the totem on Blazerunner.", instruction = true, keepDetail = true },
+        { questId = 3962, kind = "object", detail = "Loot the Ornate Chest.", instruction = true, keepDetail = true },
+    }
+    sync(instructed)
+    check("a guide instruction survives quest log progress",
+        instructed[1].detail == "Use the totem on Blazerunner." and instructed[1].objectiveDone
+        and instructed[2].detail == "Loot the Ornate Chest." and instructed[2].progress)
+    quests[3962] = nil
+
     -- Loot / BAG_UPDATE always SyncProgress. Guide wording → log wording with
     -- the same counts must refresh the card text without a green flash.
     quests[41] = {
@@ -4832,6 +4846,28 @@ do
     local _, mineMeta = JustLevelData.Build({ guide = "deadmines", levelsBelow = 10, levelsAbove = 10 })
     check("a dungeon guide stamps step progress", type(mineMeta.stepTotal) == "number" and mineMeta.stepTotal >= 1)
     check("a built extra guide total is the whole chain", bagMeta.stepTotal >= #bagSteps)
+    do
+        local savedChain, savedCount = JustLevelGuides.ClassChain, GetItemCount
+        ns.LibQuestieDB.Quest.sourceItemId = function()
+            return 11136
+        end
+        GetItemCount = function(id)
+            return id == 11136 and 1 or 0
+        end
+        JustLevelGuides.ClassChain = function()
+            return {
+                { key = "pin", questId = 3912, kind = "use", title = "Meet at the Grave", detail = "Drink",
+                    item = { id = 11243, name = "Videre Elixir" }, pinItem = true },
+            }
+        end
+        JustLevelData.Invalidate()
+        local pinned = JustLevelData.Build({ guide = "linkens-sword", levelsBelow = 4, levelsAbove = 2 })
+        check("a pinned guide tool is not replaced by the quest's source item",
+            pinned[1] and pinned[1].item and pinned[1].item.id == 11243 and pinned[1].item.held)
+        JustLevelGuides.ClassChain, GetItemCount = savedChain, savedCount
+        ns.LibQuestieDB.Quest.sourceItemId = nil
+        JustLevelData.Invalidate()
+    end
     local _, levelMeta = JustLevelData.Build({ guide = "dynamic", levelsBelow = 4, levelsAbove = 2 })
     check("the leveling guide has no step count", levelMeta.stepTotal == nil and levelMeta.stepDone == nil)
     local _, alchemyMeta = JustLevelData.Build({ guide = "prof-alchemy", levelsBelow = 4, levelsAbove = 2 })

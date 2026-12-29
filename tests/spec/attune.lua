@@ -17,10 +17,12 @@ do
     local eluvitorAt = toc:find("Extra/Eluvitor.lua", 1, true)
     local coldflameAt = toc:find("Extra/ColdflameSaber.lua", 1, true)
     local witsAt = toc:find("Extra/WitsEdge.lua", 1, true)
+    local linkenAt = toc:find("Extra/LinkensSword.lua", 1, true)
     local attuneFilesOk = #names == 3 and apiAt and onyxiaAt and coreAt and naxxAt
         and apiAt < onyxiaAt and onyxiaAt < coreAt and coreAt < naxxAt
         and eluvitorAt and naxxAt < eluvitorAt
-        and coldflameAt and witsAt and eluvitorAt < coldflameAt and coldflameAt < witsAt
+        and coldflameAt and witsAt and linkenAt
+        and eluvitorAt < coldflameAt and coldflameAt < witsAt and witsAt < linkenAt
     for i = 1, #names do
         local base = names[i]:match("^([%w_]+)%.lua$")
         local ids = attuneByFile[base]
@@ -279,6 +281,152 @@ do
         end
         check("owning Wit's Edge finishes the card",
             JustLevelGuides.IsFinished(wit, mageA, {}))
+        GetItemCount = saved
+    end
+end
+
+do
+    local guide = JustLevelGuides.ById("linkens-sword")
+    local warrior = { class = "WARRIOR", faction = "Alliance" }
+    local mage = { class = "MAGE", faction = "Horde" }
+    local priest = { class = "PRIEST", faction = "Alliance" }
+    check("Linken's Sword of Mastery is an Extra card for every class",
+        guide.group == "Extra" and not guide.attune and guide.item == 11902
+        and guide.itemFinishes and guide.level == 47
+        and guide.icon == "Interface\\Icons\\INV_Sword_39"
+        and not guide.classes and not guide.class)
+    check("warrior, mage, and priest can see Linken's Sword of Mastery",
+        JustLevelGuides.Matches(guide, warrior) and JustLevelGuides.Matches(guide, mage)
+        and JustLevelGuides.Matches(guide, priest))
+    check("slash finds Linken's Sword of Mastery",
+        JustLevelGuides.Find("linken").id == "linkens-sword"
+        and JustLevelGuides.Find("linken's sword").id == "linkens-sword"
+        and JustLevelGuides.Find("zelda sword").id == "linkens-sword"
+        and JustLevelGuides.Find("blazerunner").id == "linkens-sword"
+        and JustLevelGuides.Find("aquementas").id == "linkens-sword"
+        and JustLevelGuides.Find("secret to everybody").id == "linkens-sword"
+        and JustLevelGuides.Find("dangerous to go alone").id == "linkens-sword"
+        and JustLevelGuides.Find("linken's boomerang").id == "linkens-sword")
+
+    local chain = JustLevelGuides.ClassChain("linkens-sword", warrior, {}, {}, {})
+    check("Linken's Sword starts at A Wrecked Raft",
+        chain[1] and chain[1].questId == 3844 and chain[1].kind == "pickup"
+        and chain[1].map == 1449 and chain[1].npcId == 161505
+        and chain[1].detail == "Accept it from A Wrecked Raft")
+    local packTurnin = findStep(chain, 3844, "turnin")
+    check("the first raft quest turns in at A Small Pack",
+        packTurnin and packTurnin.map == 1449 and packTurnin.npcId == 161504)
+
+    local ids = {
+        3844, 3845, 3908, 3909, 3912, 3913, 3914, 3941, 3942, 4084, 4005, 3961, 3962,
+    }
+    local listed = {}
+    for i = 1, #guide.quests do
+        listed[guide.quests[i].id] = true
+    end
+    local allPresent = #guide.quests == 13
+    for i = 1, #ids do
+        if not listed[ids[i]] then
+            allPresent = false
+        end
+    end
+    check("Linken's Sword lists the 13 chain quests", allPresent)
+
+    local fakeHandin = false
+    local text = ""
+    for i = 1, #chain do
+        local step = chain[i]
+        text = text .. tostring(step.detail or "") .. "\n"
+        if step.kind ~= "pickup" and step.kind ~= "turnin" and step.kind ~= "talk" then
+            if type(step.detail) == "string" and (step.detail:find("^Accept it from ") or step.detail:find("^Turn it in to ")) then
+                fakeHandin = true
+            end
+        end
+    end
+    check("Linken work steps do not use pickup or turn-in lines", not fakeHandin)
+    check("Linken's Sword walks Donova, Gregan, Gaeriyan, Eridan, and Blazerunner",
+        text:find("Donova Snowden", 1, true)
+        and text:find("Gregan Brewspewer", 1, true)
+        and text:find("Miblon Snarltooth", 1, true)
+        and text:find("Videre Elixir", 1, true)
+        and text:find("Gaeriyan", 1, true)
+        and text:find("Linken's Tempered Sword", 1, true)
+        and text:find("J.D. Collie", 1, true)
+        and text:find("Eridan Bluewind", 1, true)
+        and text:find("Silvery Claws", 1, true)
+        and text:find("Irontree Heart", 1, true)
+        and text:find("Book of Aquor", 1, true)
+        and text:find("Silver Totem of Aquementas", 1, true)
+        and text:find("Blazerunner", 1, true)
+        and text:find("Golden Flame", 1, true)
+        and text:find("Elite group fight", 1, true)
+        and text:find("level 53+", 1, true)
+        and text:find("Spirit of Aquementas", 1, true))
+
+    local raftReady = JustLevelGuides.ClassChain("linkens-sword", warrior, {}, { [3844] = true }, { [3844] = true })
+    check("the raft quest names A Small Pack once it is ready",
+        raftReady[1] and raftReady[1].kind == "turnin" and raftReady[1].detail:find("A Small Pack", 1, true))
+
+    local grave = findStep(chain, 3912, "use")
+    check("Meet at the Grave offers the Videre Elixir",
+        grave and grave.item and grave.item.id == 11243 and grave.pinItem and not grave.targets)
+    local ghost = JustLevelGuides.ClassChain("linkens-sword", warrior,
+        { [3844] = true, [3845] = true, [3908] = true, [3909] = true }, { [3912] = true }, { [3912] = true })
+    check("after the elixir, Meet at the Grave says to stay a ghost",
+        ghost[1] and ghost[1].questId == 3912 and ghost[1].kind == "turnin"
+        and ghost[1].detail:find("Stay a ghost", 1, true))
+
+    local gregan = findStep(chain, 3909, "use")
+    check("The Videre Elixir offers Bait", gregan and gregan.item and gregan.item.id == 11141)
+    local summon = findStep(chain, 4005, "use")
+    local aquementas = findStep(chain, 4005, "kill")
+    check("Aquementas offers the Book of Aquor and keeps the player in the circle",
+        summon and summon.item and summon.item.id == 11169
+        and summon.detail:find("Silvery Claws", 1, true) and summon.detail:find("Irontree Heart", 1, true)
+        and aquementas and aquementas.detail:find("Stay inside the circle", 1, true))
+    local blaze = findStep(chain, 3962, "kill")
+    local finale = findStep(chain, 3962, "turnin")
+    check("It's Dangerous to Go Alone keeps the Blazerunner instructions and reward choice",
+        blaze and blaze.instruction and blaze.keepDetail and blaze.item and blaze.item.id == 11522
+        and finale and finale.detail:find("Spirit of Aquementas", 1, true))
+    local claws = findStep(chain, 4084, "kill")
+    check("Silver Heart keeps its quest log counts", claws and not claws.instruction)
+
+    local hordeChain = JustLevelGuides.ClassChain("linkens-sword", mage, {}, {}, {})
+    check("horde Linken's Sword uses the same raft start",
+        hordeChain[1] and hordeChain[1].questId == 3844 and hordeChain[1].map == 1449)
+
+    local afterRaft = JustLevelGuides.ClassChain("linkens-sword", warrior, { [3844] = true }, {}, {})
+    check("turning in the raft quest leads to A Small Pack",
+        afterRaft[1] and afterRaft[1].questId == 3845 and afterRaft[1].kind == "pickup"
+        and afterRaft[1].npcId == 161504)
+
+    local done = {}
+    for i = 1, #ids do
+        done[ids[i]] = true
+    end
+    check("finishing It's Dangerous to Go Alone empties the chain",
+        #JustLevelGuides.ClassChain("linkens-sword", warrior, done, {}, {}) == 0)
+    check("quest 3962 finishes Linken's Sword of Mastery",
+        JustLevelGuides.IsFinished(guide, warrior, done))
+
+    do
+        local saved = GetItemCount
+        GetItemCount = function(id)
+            return id == 11902 and 1 or 0
+        end
+        check("owning Linken's Sword of Mastery finishes the card",
+            JustLevelGuides.IsFinished(guide, warrior, {}))
+        GetItemCount = function(id)
+            return id == 11904 and 1 or 0
+        end
+        check("owning Spirit of Aquementas finishes the card",
+            JustLevelGuides.IsFinished(guide, mage, {}))
+        GetItemCount = function(id)
+            return id == 11905 and 1 or 0
+        end
+        check("owning only Linken's Boomerang does not finish the card",
+            not JustLevelGuides.IsFinished(guide, priest, {}))
         GetItemCount = saved
     end
 end
