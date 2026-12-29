@@ -162,6 +162,17 @@ check("Wit's Edge indexes melee mage search terms",
     and keywordBlob(witsGuide):find("melee mage", 1, true)
     and keywordBlob(witsGuide):find("comprehension", 1, true))
 
+local linkenGuide = firstNamed("Linken's Sword of Mastery")
+check("Linken's Sword of Mastery indexes Zelda chain search terms",
+    linkenGuide and hasKeyword(linkenGuide, "linken")
+    and hasKeyword(linkenGuide, "linken's sword")
+    and hasKeyword(linkenGuide, "zelda sword")
+    and hasKeyword(linkenGuide, "blazerunner")
+    and hasKeyword(linkenGuide, "aquementas")
+    and hasKeyword(linkenGuide, "secret to everybody")
+    and hasKeyword(linkenGuide, "dangerous to go alone")
+    and hasKeyword(linkenGuide, "linken's boomerang"))
+
 local jlOptions = firstNamed("/jl options")
 check("/jl options path says open filters", jlOptions and jlOptions.path:find("filters", 1, true) ~= nil)
 slashCalls = {}

@@ -5,8 +5,8 @@
 -- Reputation guides live in Reputations/. Transmog guides live in Transmogs/.
 -- Legendary guides live in Legendary/. Class extras live in Class/.
 -- Extra holds toys, bag chains of 14 slots or more, and ClassChain extras
--- such as Eluvi'tor, Coldflame Saber, and Wit's Edge. Lockpicking sits with
--- the Rogue class guides.
+-- such as Eluvi'tor, Coldflame Saber, Wit's Edge, and Linken's Sword of
+-- Mastery. Lockpicking sits with the Rogue class guides.
 -- Extra, Keys, and Onyxia each carry the reward item's icon and item id. The list
 -- and the tab draw the icon; hovering it shows the item tooltip.
 -- Professions lists the ones this character has. A profession at 300 sits in Completed.
@@ -3263,6 +3263,31 @@ function JustLevelGuides.QuestItemDone(quest)
     return JustLevelGuides.HasItem(quest.doneItem, quest.doneCount)
 end
 
+-- A key, or a card with itemFinishes, ends when the reward item is held.
+-- finishItems lists alternate rewards, such as Linken's Sword of Mastery or
+-- Spirit of Aquementas.
+function JustLevelGuides.HasFinishItem(guide)
+    if type(guide) ~= "table" or not (guide.key or guide.itemFinishes) then
+        return false
+    end
+    if not JustLevelGuides.HasItem then
+        return false
+    end
+    if guide.item and JustLevelGuides.HasItem(guide.item) then
+        return true
+    end
+    local extra = guide.finishItems
+    if type(extra) ~= "table" then
+        return false
+    end
+    for i = 1, #extra do
+        if JustLevelGuides.HasItem(extra[i]) then
+            return true
+        end
+    end
+    return false
+end
+
 -- Faction, race, class, and profession decide whether a chain quest is this
 -- character's. Skill windows only hide a practice row for now.
 function JustLevelGuides.QuestBelongs(quest, player)
@@ -3338,7 +3363,7 @@ function JustLevelGuides.CountChainProgress(guideId, player, done, logged, ready
     local guideDone = false
     if JustLevelGuides.SpellFinished and JustLevelGuides.SpellFinished(guide) then
         guideDone = true
-    elseif guide.item and (guide.key or guide.itemFinishes) and JustLevelGuides.HasItem and JustLevelGuides.HasItem(guide.item) then
+    elseif JustLevelGuides.HasFinishItem and JustLevelGuides.HasFinishItem(guide) then
         guideDone = true
     elseif guide.lockpick and type(player.lockpicking) == "number" and player.lockpicking >= 300 then
         guideDone = true
@@ -3417,7 +3442,7 @@ function JustLevelGuides.IsFinished(guide, player, done)
         end
         return (tonumber(skill.maxRank) or 0) >= 300
     end
-    if guide.item and (guide.key or guide.itemFinishes) and JustLevelGuides.HasItem(guide.item) then
+    if JustLevelGuides.HasFinishItem(guide) then
         return true
     end
     if type(guide.quests) == "table" and #guide.quests > 0 then

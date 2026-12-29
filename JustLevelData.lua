@@ -8391,8 +8391,7 @@ local function classGuideSteps(guide, player, playerLevel, skip)
     if (guide.attune or guide.key or guide.reputation) and guide.faction and type(player) == "table" and player.faction and player.faction ~= guide.faction then
         return {}, metaFor(guide.id, nil, "This chain is for the " .. guide.faction .. ".", playerLevel)
     end
-    if guide.item and (guide.key or guide.itemFinishes)
-        and JustLevelGuides.HasItem and JustLevelGuides.HasItem(guide.item) then
+    if JustLevelGuides.HasFinishItem and JustLevelGuides.HasFinishItem(guide) then
         return {}, metaFor(guide.id, nil, guide.name .. " is finished.", playerLevel)
     end
     if (guide.class or guide.classes) and not JustLevelGuides.Matches(guide, player) then

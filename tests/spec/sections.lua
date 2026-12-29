@@ -183,6 +183,10 @@ check("eluvitor stays in Extra until the sword is held",
 check("a warrior does not see the Mage melee swords",
     not hasId(sectionIds(human, everyQuest, "Extra"), "coldflame-saber")
     and not hasId(sectionIds(human, everyQuest, "Extra"), "wits-edge"))
+check("Linken's Sword of Mastery leaves Extra when the chain is done",
+    not hasId(sectionIds(human, everyQuest, "Extra"), "linkens-sword"))
+check("a warrior sees Linken's Sword of Mastery in Extra",
+    hasId(sectionIds(human, {}, "Extra"), "linkens-sword"))
 do
     local saved = GetItemCount
     GetItemCount = function(id)
