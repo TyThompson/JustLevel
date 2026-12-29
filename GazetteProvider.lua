@@ -15,6 +15,10 @@ local releases = {
                 ["type"] = "added",
             },
             {
+                ["text"] = "Each skipped quest shows its level, who gives it and in which zone, and its XP and money rewards. Quests hidden by the capital-city rule are marked.",
+                ["type"] = "added",
+            },
+            {
                 ["text"] = "Quests given only in the other faction's capital cities, such as In Search of Thaelrid for Horde, are left off the leveling route and dungeon guides. Lunar Festival quests and any of these quests already in your log still show.",
                 ["type"] = "fixed",
             },
@@ -37,8 +41,8 @@ local releases = {
         },
         ["date"] = "2026-12-29",
         ["headline"] = "Instant dungeon guide steps and Excavation Site relic quests",
-        ["id"] = 2000070,
-        ["version"] = "2.0.70",
+        ["id"] = 2000071,
+        ["version"] = "2.0.71",
     },
     {
         ["changes"] = {

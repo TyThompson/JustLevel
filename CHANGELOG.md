@@ -9,6 +9,18 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.71] - 2026-12-29
+
+headline: Details on skipped quests
+
+### Added
+
+- Each quest on the Skipped quests tab shows its level, its giver and zone, and its XP and money rewards. A value the game and QuestieDB do not have is shown as unknown.
+
+### Changed
+
+- Quests you skipped no longer say "Skipped by you". Only quests hidden by the capital-city rule carry a marker.
+
 ## [2.0.70] - 2026-12-29
 
 headline: Skipped quests tab in options
