@@ -9,6 +9,15 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.68] - 2026-12-29
+
+headline: Prebuilt guides update in place on level-up
+
+### Changed
+
+- Leveling up updates profession, class, Lockpicking, reputation, key, attunement, transmog, legendary, and Extra guides in place. Level colors, XP, and level notes refresh, and a profession rank quest the new level unlocks is added.
+- The weapon skill cap increase that comes with a level-up no longer rebuilds a prebuilt guide.
+
 ## [2.0.67] - 2026-12-29
 
 headline: Dungeon guides keep their steps across instance portals

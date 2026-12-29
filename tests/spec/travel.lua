@@ -2180,3 +2180,186 @@ local function checkHillsbradWetJob()
     JustLevelTravel.Reset()
 end
 checkHillsbradWetJob()
+
+-- Leveling up updates every prebuilt guide in place.
+local function checkPrebuiltLevelUp()
+    local queue, onEvent = {}, nil
+    local level, class, faction, race = 1, "WARRIOR", "Horde", "Orc"
+    local skills = { { "Cooking", 225, 225 }, { "Lockpicking", 80, 100 }, { "Swords", 50, 100 } }
+    local shown = 0
+    local env = setmetatable({
+        JustLevel = {}, JustLevelData = {}, JustLevelFilter = {}, JustLevelGuides = {},
+        JustLevelProfessions = {}, JustLevelClass = {}, JustLevelAttune = {}, JustLevelKeys = {}, JustLevelReps = {},
+        JustLevelDB = { guide = "prof-cooking", enabled = true, levelsBelow = 4, levelsAbove = 2 },
+        JustLevelTraceDB = {},
+        JustLevelFlights = false, JustLevelTravel = false, JustLevelLockboxes = false, JustLevelTooltips = false,
+        JustLevelArrow = { Refresh = function() end },
+        JustLevelPath = {
+            Normalize = function() return "builtin" end, OnCleared = function() end,
+            Ready = function() return true end, MissingText = function() return "" end,
+            SyncArrow = function() end,
+        },
+        JustLevelUI = { Show = function() shown = shown + 1 end, RefreshProgress = function() return true end,
+            CompleteSequenceDuration = function() return 1.71 end, NormalizeTheme = function(theme) return theme end },
+        SlashCmdList = {},
+        CreateFrame = function()
+            return { RegisterEvent = function() end, SetScript = function(_, _, f) onEvent = f end }
+        end,
+        C_Timer = { After = function(_, f) queue[#queue + 1] = f end },
+        GetTime = function() return 100 end,
+        UnitLevel = function() return level end,
+        UnitClass = function() return class, class end,
+        UnitFactionGroup = function() return faction end,
+        UnitRace = function() return race, race end,
+        IsInInstance = function() return false end,
+        GetInstanceInfo = function() return "Tirisfal Glades" end,
+        C_SkillInfo = false, GetProfessions = false, GetProfessionInfo = false,
+        GetNumSkillLines = function() return #skills end,
+        GetSkillLineInfo = function(i)
+            local s = skills[i]
+            return s[1], false, false, s[2], 0, 0, s[3]
+        end,
+        IsQuestComplete = false, GetNumQuestLeaderBoards = false, GetQuestLogLeaderBoard = false,
+        GetQuestLogRewardXP = false, GetItemCount = function() return 0 end, C_Item = false,
+        C_QuestLog = {
+            GetNumQuestLogEntries = function() return 0 end,
+            GetInfo = function() return nil end,
+            GetQuestObjectives = function() return {} end,
+            IsQuestFlaggedCompleted = function() return false end,
+        },
+        IsQuestFlaggedCompleted = function() return false end,
+        Questie = false, GetLibQuestieDB = false,
+        QuestieLoader = { ImportModule = function() return nil end },
+        LibQuestieDB = {
+            Quest = { GetAllIds = function() return {} end, name = function() return nil end,
+                questLevel = function() return nil end },
+            Npc = {}, Object = {}, Item = { GetAllIds = function() return {} end },
+        },
+    }, { __index = _G })
+    env._G = env
+    local ns = {}
+    local function load(file)
+        local chunk = assert(loadfile(file, "t", env))
+        if setfenv then setfenv(chunk, env) end
+        chunk("JustLevel", ns)
+    end
+    for line in io.lines("JustLevel.toc") do
+        line = line:gsub("%s+$", "")
+        if line == "JustLevelPath.lua" then break end
+        if line:match("%.lua$") and line ~= "GazetteProvider.lua" then load(line) end
+    end
+    load("JustLevelData.lua")
+    load("JustLevel.lua")
+    env.JustLevelFilter.PlayerSpot = function() return { map = 1420, x = 0.5, y = 0.5 } end
+    env.JustLevelFilter.LivePlayerSpot = env.JustLevelFilter.PlayerSpot
+    env.JustLevelGuides.UseCharacterGuides = function() return true end
+    local function drain()
+        for _ = 1, 2000 do
+            if not queue[1] then return end
+            table.remove(queue, 1)()
+        end
+        error("prebuilt guide did not settle")
+    end
+    local function open(id, at)
+        level = at
+        env.JustLevelData.Invalidate()
+        env.JustLevelDB.guide = id
+        env.JustLevel.Rebuild()
+        drain()
+    end
+    local function snapshot(steps, meta)
+        local parts = { tostring(meta.playerLevel), tostring(meta.note), tostring(meta.emptyTitle) }
+        for _, step in ipairs(steps) do
+            parts[#parts + 1] = tostring(step.key) .. "|" .. tostring(step.detail) .. "|" .. tostring(step.xp)
+        end
+        return table.concat(parts, "\n")
+    end
+    onEvent(nil, "PLAYER_ENTERING_WORLD", true, false)
+    drain()
+
+    local guides = {}
+    for _, g in ipairs(env.JustLevelGuides.LIST) do guides[#guides + 1] = g end
+    for _, g in ipairs(env.JustLevelGuides.CLASS or {}) do guides[#guides + 1] = g end
+    local seen, mismatch, rebuilt = {}, nil, nil
+    local build = env.JustLevelData.Build
+    for _, g in ipairs(guides) do
+        local kind = g.lockpick and "Lockpicking" or (g.class and "Class") or g.group
+        if g.id ~= "dynamic" and not env.JustLevelGuides.DungeonById(g.id) and (seen[kind] or 0) < 12 then
+            seen[kind] = (seen[kind] or 0) + 1
+            class = g.class or (g.classes and g.classes[1]) or "WARRIOR"
+            faction = g.faction or "Horde"
+            race = (g.races and g.races[1]) or "Orc"
+            local target = g.level or 35
+            if g.profession == "Alchemy" then
+                skills[#skills + 1] = { "Alchemy", 60, 75 }
+                env.JustLevelProfessions.Invalidate()
+                target = 10
+            end
+            if g.early then
+                target = 1
+                while g.early(faction, target) and target < 60 do target = target + 1 end
+            end
+            if target < 2 then target = 20 end
+            open(g.id, target - 1)
+            local before = env.JustLevel.steps
+            local builds = 0
+            env.JustLevelData.Build = function(...) builds = builds + 1; return build(...) end
+            shown = 0
+            onEvent(nil, "PLAYER_LEVEL_UP", target)
+            onEvent(nil, "SKILL_LINES_CHANGED")
+            drain()
+            env.JustLevelData.Build = build
+            if builds > 0 or shown == 0 or env.JustLevel.meta.playerLevel ~= target then
+                rebuilt = rebuilt or g.id
+            end
+            if not g.profession and env.JustLevel.steps ~= before then
+                rebuilt = rebuilt or g.id
+            end
+            local updated = snapshot(env.JustLevel.steps, env.JustLevel.meta)
+            level = target
+            env.JustLevelData.Invalidate()
+            local fresh, freshMeta = build({ guide = g.id, levelsBelow = 4, levelsAbove = 2, skip = env.JustLevel.skip })
+            if updated ~= snapshot(fresh, freshMeta) then
+                mismatch = mismatch or (g.id .. "\n" .. updated .. "\n---\n" .. snapshot(fresh, freshMeta))
+            end
+        end
+    end
+    if mismatch then io.write(mismatch, "\n") end
+    if rebuilt then io.write(rebuilt, "\n") end
+    check("every prebuilt guide type updates on level-up without a rebuild", rebuilt == nil
+        and seen.Professions and seen.Class and seen.Reputations and seen.Extra and seen.Keys
+        and seen.Attunements and seen.Transmogs and seen.Legendary and seen.Lockpicking)
+    check("an in-place level-up matches a fresh build of each prebuilt guide", mismatch == nil)
+
+    class, faction, race = "WARRIOR", "Horde", "Orc"
+    open("prof-cooking", 34)
+    check("Cooking waits for level 35 before Clamlette Surprise",
+        #env.JustLevel.steps == 0 and env.JustLevel.meta.emptyTitle == "Reach level 35")
+    onEvent(nil, "PLAYER_LEVEL_UP", 35)
+    drain()
+    check("reaching level 35 adds Clamlette Surprise in place",
+        env.JustLevel.steps[1] and env.JustLevel.steps[1].questId == 6610 and env.JustLevel.meta.emptyTitle == nil)
+
+    class = "ROGUE"
+    open("lockpicking", 20)
+    local builds = 0
+    env.JustLevelData.Build = function(...) builds = builds + 1; return build(...) end
+    skills[2][3] = 105
+    skills[3][3] = 105
+    onEvent(nil, "SKILL_LINES_CHANGED")
+    onEvent(nil, "PLAYER_LEVEL_UP", 21)
+    drain()
+    check("a higher Lockpicking cap updates the rank bar in place",
+        builds == 0 and env.JustLevel.meta.skillMax == 105 and env.JustLevel.meta.skillBanner == "80 / 105")
+    skills[2][2] = 81
+    onEvent(nil, "SKILL_LINES_CHANGED")
+    drain()
+    check("a Lockpicking skill-up still rebuilds the guide", builds > 0 and env.JustLevel.meta.skillRank == 81)
+    env.JustLevelData.Build = build
+
+    local meta = { guide = "dynamic", playerLevel = 20 }
+    check("the Leveling guide is left out of the in-place level-up",
+        env.JustLevelData.RelevelGuide({}, meta, 21) == nil and meta.playerLevel == 20
+        and not env.JustLevelData.GuideSkillsUnchanged("dynamic", meta))
+end
+checkPrebuiltLevelUp()

@@ -436,6 +436,8 @@ local function ridingRank()
     return 0
 end
 
+JustLevelTravel.RidingRank = ridingRank
+
 local function mountSpeed(rank)
     if type(rank) ~= "number" then
         return nil

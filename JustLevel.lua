@@ -2218,6 +2218,82 @@ function JustLevel.CrossDungeonPortal(entered)
     return true
 end
 
+-- A level-up updates the open prebuilt guide's level colors, XP, notes, and
+-- rank unlocks in place.
+function JustLevel.RelevelGuide(level)
+    if not (JustLevelDB and JustLevelData and JustLevelData.RelevelGuide) then
+        return false
+    end
+    local guide = JustLevelData.PrebuiltGuide(JustLevelDB.guide)
+    if not guide then
+        return false
+    end
+    local steps, meta = JustLevel.steps, JustLevel.meta
+    local job = publishJob
+    if job and not job.listed then
+        steps, meta = job.steps, job.meta
+    end
+    if type(meta) ~= "table" or meta.guide ~= guide.id then
+        return false
+    end
+    local ok, updated, added = pcall(JustLevelData.RelevelGuide, steps, meta, level, JustLevel.skip)
+    if not ok or not updated then
+        return false
+    end
+    if job and job.meta == meta then
+        job.steps = updated
+    end
+    JustLevel.steps = updated
+    JustLevel.meta = meta
+    rememberGuide(updated, meta)
+    if added and not job then
+        if JustLevel.RoutingPaused() or JustLevel.InFlight() then
+            if JustLevelUI and JustLevelUI.Show then
+                JustLevelUI.Show(updated, meta)
+            end
+            if JustLevelArrow and JustLevelArrow.Refresh then
+                JustLevelArrow.Refresh()
+            end
+        else
+            routeKey = nil
+            pushLogRoute(updated)
+        end
+        return true
+    end
+    if added then
+        routeKey = nil
+    end
+    if JustLevelUI and JustLevelUI.Show then
+        JustLevelUI.Show(updated, meta)
+    end
+    return true
+end
+
+-- Leveling up raises weapon skill caps. A prebuilt guide that reads none of
+-- the changed skills keeps its list.
+function JustLevel.KeepGuideOnSkillChange()
+    if not (JustLevelDB and JustLevelData and JustLevelData.GuideSkillsUnchanged) then
+        return false
+    end
+    local steps, meta = JustLevel.steps, JustLevel.meta
+    if publishJob and not publishJob.listed then
+        steps, meta = publishJob.steps, publishJob.meta
+    end
+    local cap = type(meta) == "table" and meta.skillMax or nil
+    local ok, same = pcall(JustLevelData.GuideSkillsUnchanged, JustLevelDB.guide, meta)
+    if not ok or not same then
+        return false
+    end
+    if type(meta) == "table" and meta.skillMax ~= cap and JustLevelUI and JustLevelUI.Show then
+        rememberGuide(steps, meta)
+        JustLevelUI.Show(steps, meta)
+    end
+    if JustLevel.PaintLockboxes then
+        JustLevel.PaintLockboxes()
+    end
+    return true
+end
+
 -- True while this slice has not published a finished route. Relocation must
 -- leave that score alone; the spot it would compare against is the previous one.
 local function scoreStillRunning()
@@ -6261,6 +6337,8 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
             if JustLevel.SwapDungeonStages() and JustLevel.steps == shown and JustLevelUI and JustLevelUI.Show then
                 JustLevelUI.Show(JustLevel.steps, JustLevel.meta)
             end
+        elseif event == "PLAYER_LEVEL_UP" then
+            JustLevel.RelevelGuide(arg1)
         end
         if JustLevelUI and JustLevelUI.RefreshTurnInShade then
             JustLevelUI.RefreshTurnInShade()
@@ -6449,6 +6527,9 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
         -- enough to rescore. The relocate gate must not leave the skill bar
         -- and the open Lockpicking or profession guide on the old rank.
         if noteInstancePause() then
+            return
+        end
+        if JustLevel.KeepGuideOnSkillChange() then
             return
         end
         if JustLevelData and JustLevelData.DropBuiltGuides then

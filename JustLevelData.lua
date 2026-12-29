@@ -8005,6 +8005,10 @@ local function classGuideSteps(guide, player, playerLevel, skip)
     JustLevelData.StampGuideProgress(steps, meta)
     if limit and active > limit then
         meta.stepWindow = true
+        if playerLevel < (guide.level or 1) and not started then
+            local extra = active - limit
+            meta.unlockedNote = extra == 1 and "1 more step follows these." or (extra .. " more steps follow these.")
+        end
     end
     return kept, meta
 end
@@ -9285,6 +9289,156 @@ function JustLevelData.PatchLog(steps, settings)
     return current, pending
 end
 
+-- The prebuilt guide definition for an id, or nil for Leveling.
+function JustLevelData.PrebuiltGuide(guideId)
+    if type(guideId) ~= "string" or guideId == "" then
+        return nil
+    end
+    if JustLevelGuides.Canonical then
+        guideId = JustLevelGuides.Canonical(guideId)
+    end
+    if guideId == JustLevelGuides.DYNAMIC then
+        return nil
+    end
+    local guide = JustLevelGuides.ById(guideId)
+    if type(guide) ~= "table" or guide.id ~= guideId then
+        return nil
+    end
+    if guide.profession or guide.quests or JustLevelGuides.QUESTS[guideId]
+        or (JustLevelGuides.DungeonById and JustLevelGuides.DungeonById(guideId)) then
+        return guide
+    end
+    return nil
+end
+
+-- Bring a built profession, class, reputation, key, attunement, or Extra
+-- guide up to a new player level in place. Returns the list and whether
+-- cards were added.
+function JustLevelData.RelevelGuide(steps, meta, level, skip)
+    if type(steps) ~= "table" or type(meta) ~= "table" or meta.waiting or meta.routing then
+        return nil, false
+    end
+    local guide = JustLevelData.PrebuiltGuide(meta.guide)
+    if not guide or (JustLevelGuides.DungeonById and JustLevelGuides.DungeonById(guide.id)) then
+        return nil, false
+    end
+    level = tonumber(level)
+    if UnitLevel then
+        local ok, now = pcall(UnitLevel, "player")
+        if ok and type(now) == "number" and now > (level or 0) then
+            level = now
+        end
+    end
+    local before = tonumber(meta.playerLevel) or 1
+    if not level or level <= before then
+        return nil, false
+    end
+    local faction = UnitFactionGroup and UnitFactionGroup("player") or "Alliance"
+    meta.playerLevel = level
+    if guide.profession then
+        local skill = { rank = tonumber(meta.skillRank) or 0, maxRank = tonumber(meta.skillMax) or 0 }
+        local front
+        for i = 1, #steps do
+            local step = steps[i]
+            if type(step) == "table" and not step.ride and not step.skipped then
+                front = step
+                break
+            end
+        end
+        local list, note, added = JustLevelProfessions.Relevel(guide.profession, copySteps(steps), skill, faction,
+            before, level, playerOrigin(), JustLevelProfessions.LandSeconds)
+        if skill.maxRank > 0 and skill.maxRank < 300 then
+            meta.note = note
+        end
+        if added then
+            list = JustLevelFilter.WithSkipped(list, skip)
+            for i = 1, #list do
+                local step = list[i]
+                if type(step) == "table" and not step.ride and not step.skipped then
+                    if step ~= front then
+                        list = JustLevelData.WithTravelRide(list)
+                    end
+                    break
+                end
+            end
+        end
+        if #list == 0 and JustLevelProfessions.WaitingHeader then
+            meta.emptyTitle = JustLevelProfessions.WaitingHeader(guide.profession, skill, level)
+        else
+            meta.emptyTitle = nil
+        end
+        return list, added
+    end
+    for i = 1, #steps do
+        local step = steps[i]
+        if type(step) == "table" and not step.ride then
+            local xp = questXp(step.questId, step.questLevel, level)
+            if xp > 0 then
+                step.xp = xp
+            end
+        end
+    end
+    if JustLevelGuides.QUESTS[guide.id] then
+        if guide.early and meta.note ~= nil and meta.note == guide.early(faction, before) then
+            meta.note = guide.early(faction, level)
+        end
+    elseif guide.level and meta.note == "Starts at level " .. guide.level .. "." and level >= guide.level then
+        meta.note = meta.unlockedNote
+        meta.unlockedNote = nil
+    end
+    if guide.lockpick and JustLevelGuides.LockpickingSkill then
+        local rank, maxRank = JustLevelGuides.LockpickingSkill()
+        if rank then
+            meta.skillBanner = JustLevelGuides.SkillRankText(rank, maxRank)
+            meta.skillRank = tonumber(rank) or 0
+            meta.skillMax = tonumber(maxRank) or 0
+        end
+    end
+    return steps, false
+end
+
+-- The skills a prebuilt guide reads. Weapon and armor skill caps rise with
+-- each level and do not change any of them.
+function JustLevelData.GuideSkills()
+    local parts = {}
+    if JustLevelProfessions and JustLevelProfessions.Scan then
+        local skills = JustLevelProfessions.Scan()
+        for i = 1, #skills do
+            local skill = skills[i]
+            parts[#parts + 1] = tostring(skill.name) .. ":" .. tostring(skill.rank) .. "/" .. tostring(skill.maxRank)
+                .. (skill.active == false and "-" or "")
+        end
+    end
+    local lock, lockMax
+    if JustLevelGuides.LockpickingSkill then
+        lock, lockMax = JustLevelGuides.LockpickingSkill()
+    end
+    parts[#parts + 1] = "lock:" .. tostring(lock) .. ((tonumber(lockMax) or 0) > 0 and "+" or "")
+    if JustLevelTravel and JustLevelTravel.RidingRank then
+        parts[#parts + 1] = "ride:" .. tostring(JustLevelTravel.RidingRank())
+    end
+    return table.concat(parts, ","), lock, lockMax
+end
+
+-- True when a skill change left everything the open prebuilt guide reads
+-- as it was. A higher Lockpicking cap only updates its rank bar.
+function JustLevelData.GuideSkillsUnchanged(guideId, meta)
+    local guide = JustLevelData.PrebuiltGuide(guideId)
+    if not guide or JustLevelData.guideSkills == nil then
+        return false
+    end
+    local now, lock, lockMax = JustLevelData.GuideSkills()
+    if now ~= JustLevelData.guideSkills then
+        return false
+    end
+    if guide.lockpick and lock and type(meta) == "table" and meta.guide == guide.id then
+        meta.skillBanner = JustLevelGuides.SkillRankText(lock, lockMax)
+        meta.skillRank = tonumber(lock) or 0
+        meta.skillMax = tonumber(lockMax) or 0
+    end
+    return true
+end
+
 function JustLevelData.Build(settings, sliceAt)
     settings = settings or {}
     JustLevelData.progressSettings = settings
@@ -9308,6 +9462,13 @@ function JustLevelData.Build(settings, sliceAt)
         questGuide = nil
     end
 
+    if JustLevelData.PrebuiltGuide(guide) then
+        if not (routeJob and routeJob.guide == guide) then
+            JustLevelData.guideSkills = JustLevelData.GuideSkills()
+        end
+    else
+        JustLevelData.guideSkills = nil
+    end
     local spot = playerOrigin()
     local skillStamp = ""
     if selected.profession and JustLevelProfessions and JustLevelProfessions.Scan then
