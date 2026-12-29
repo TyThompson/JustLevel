@@ -9377,13 +9377,10 @@ local function questIsPushable(questId)
     return JustLevelFilter.CanShareQuest(livePushable(questId), playerInGroup())
 end
 
--- Blizzard quest / settings helpers that MarkDirty ObjectiveTracker schedule
--- DirtiableMixin's callback with RunNextFrame. That keeps this addon's taint
--- onto the next tracker Update, where ScenarioObjectiveTracker:LayoutContents
--- calls ShouldShowMawBuffs → C_UnitAuras.GetAuraDataByIndex and Forever
--- refuses secret aura reads while tainted. securecallfunction clears taint
--- for the Blizzard work (and any MarkDirty it queues). Same pattern as
--- OpenOptions / OpenWorldMap.
+-- Calls a Blizzard helper through securecallfunction. That restores this
+-- addon's taint state after the call. It does not make Blizzard Lua
+-- untainted, so prefer C APIs here over Lua helpers that write map or quest
+-- frame state.
 function JustLevelUI.SecureCall(fn, ...)
     if type(fn) ~= "function" then
         return false
@@ -9412,18 +9409,6 @@ local function selectQuest(questId)
     end
     return classic or inLog
 end
-
--- Left-click opens Blizzard quest chrome for a held quest.
--- Never open Forever's map-side quest details from addon code: that writes
--- the details frame's quest id (and related tracker fields) tainted, and the
--- next TOGGLEWORLDMAP QuestDataProvider AcquirePin then blocks
--- Button:SetPassThroughButtons with JustLevel blamed (Forever client-limits;
--- Adventure Guide Forever #534). Popup ShowQuest, classic ShowUIPanel, and
--- SetSelectedQuest also MarkDirty the objective tracker under addon taint;
--- Forever then blocks GetAuraDataByIndex in ShouldShowMawBuffs on the next
--- DirtiableMixin RunNextFrame. Run those helpers through SecureCall. When
--- only Forever's map-side log exists, select the quest and open the map
--- through C_Map.OpenWorldMap via SecureCall so pin setup stays untainted.
 
 -- Shift-click chat insert. Forever's live helper is ChatFrameUtil.InsertLink;
 -- ChatEdit_InsertLink is the deprecated alias. Only an open chat edit box
@@ -9562,16 +9547,14 @@ function JustLevelUI.TargetChatName(button)
 end
 
 -- Left-click opens Blizzard quest chrome for a held quest.
--- Never open Forever's map-side quest details from addon code: that writes
--- the details frame's quest id (and related tracker fields) tainted, and the
--- next TOGGLEWORLDMAP QuestDataProvider AcquirePin then blocks
--- Button:SetPassThroughButtons with JustLevel blamed (Forever client-limits;
--- Adventure Guide Forever #534). Popup ShowQuest, classic ShowUIPanel, and
--- SetSelectedQuest also MarkDirty the objective tracker under addon taint;
--- Forever then blocks GetAuraDataByIndex in ShouldShowMawBuffs on the next
--- DirtiableMixin RunNextFrame. Run those helpers through SecureCall. When
--- only Forever's map-side log exists, select the quest and open the map
--- through C_Map.OpenWorldMap via SecureCall so pin setup stays untainted.
+-- Never open Forever's map-side quest details or its quest popup from addon
+-- code. Both run Blizzard Lua under JustLevel taint, and securecallfunction
+-- does not clear that taint. The popup's ShowQuest stores questID and fills
+-- the shared QuestInfo state. The map's details pane reads that state and
+-- then writes WorldMapFrame.mapID tainted. Blizzard pin setup later blocks
+-- SetPassThroughButtons or SetPropagateMouseClicks in combat with JustLevel
+-- blamed. On Forever, select the quest and ask the client to open the map
+-- on the quest's zone through C_Map.OpenWorldMap.
 function JustLevelUI.OpenQuestLogPlan(api)
     api = type(api) == "table" and api or {}
     if not api.inLog then
@@ -9579,10 +9562,6 @@ function JustLevelUI.OpenQuestLogPlan(api)
     end
     if api.combat then
         return "select"
-    end
-    -- Standalone popup only. The map-side details helper is the taint path.
-    if api.popupDetail then
-        return "popup"
     end
     if api.questLogFrame and api.questLogSetSelection and api.classicIndex then
         return "classic"
@@ -9593,34 +9572,17 @@ function JustLevelUI.OpenQuestLogPlan(api)
     return "select"
 end
 
-function card.loadQuestLogAddOn(name)
-    if type(name) ~= "string" or name == "" then
-        return false
+-- The zone Blizzard's own quest details would show. Nil lets the client
+-- open the map where the player is.
+function JustLevelUI.QuestMapID(questId)
+    if type(GetQuestUiMapID) ~= "function" then
+        return nil
     end
-    local addons = C_AddOns
-    local isLoaded = (addons and addons.IsAddOnLoaded) or IsAddOnLoaded
-    if type(isLoaded) == "function" then
-        local ok, loaded = pcall(isLoaded, name)
-        if ok and loaded then
-            return true
-        end
+    local ok, mapId = pcall(GetQuestUiMapID, questId)
+    if not ok or type(mapId) ~= "number" or mapId <= 0 then
+        return nil
     end
-    local load = (addons and addons.LoadAddOn) or LoadAddOn
-    if type(load) ~= "function" then
-        return false
-    end
-    local ok, loaded = pcall(load, name)
-    return ok and loaded and true or false
-end
-
-function card.ensureQuestLogUI()
-    if (QuestLogPopupDetailFrame and type(QuestLogPopupDetailFrame.ShowQuest) == "function")
-        or type(QuestLog_SetSelection) == "function" then
-        return
-    end
-    -- Load classic / popup chrome only. Never force-load the world map LoD:
-    -- that is the same taint class as opening map-side quest details here.
-    card.loadQuestLogAddOn("Blizzard_UIPanels_Game")
+    return mapId
 end
 
 function card.questIsHeld(questId)
@@ -9652,7 +9614,6 @@ function card.openQuestInLog(questId)
         selectQuest(questId)
         return true
     end
-    card.ensureQuestLogUI()
     local clientOpenMap = C_Map and C_Map.OpenWorldMap
     local plan = JustLevelUI.OpenQuestLogPlan({
         inLog = true,
@@ -9660,22 +9621,11 @@ function card.openQuestInLog(questId)
         classicIndex = type(classic) == "number" and classic or nil,
         questLogFrame = QuestLogFrame ~= nil,
         questLogSetSelection = type(QuestLog_SetSelection) == "function",
-        popupDetail = QuestLogPopupDetailFrame and type(QuestLogPopupDetailFrame.ShowQuest) == "function",
         securecall = type(securecallfunction) == "function",
         clientOpenMap = type(clientOpenMap) == "function",
     })
     if plan == "none" then
         return false
-    end
-    if plan == "popup" then
-        if QuestLogPopupDetailFrame and type(QuestLogPopupDetailFrame.ShowQuest) == "function" then
-            -- ShowQuest SetSelectedQuest + ShowUIPanel can MarkDirty the
-            -- objective tracker; SecureCall keeps that RunNextFrame clean.
-            if JustLevelUI.SecureCall(QuestLogPopupDetailFrame.ShowQuest, QuestLogPopupDetailFrame, questId) then
-                return true
-            end
-        end
-        plan = "classic"
     end
     if plan == "classic" and type(classic) == "number" and type(QuestLog_SetSelection) == "function" then
         if ExpandQuestHeader then
@@ -9696,9 +9646,14 @@ function card.openQuestInLog(questId)
         return false
     end
     if plan == "securemap" and type(clientOpenMap) == "function" then
-        -- Same pattern as OpenOptions: the C opener runs through SecureCall
-        -- so WorldMap pin AcquirePin stays untainted.
-        JustLevelUI.SecureCall(clientOpenMap)
+        -- Same pattern as OpenOptions: the client C opener raises
+        -- WORLD_MAP_OPEN, so Blizzard opens the map and acquires pins itself.
+        local mapId = JustLevelUI.QuestMapID(questId)
+        if mapId then
+            JustLevelUI.SecureCall(clientOpenMap, mapId)
+        else
+            JustLevelUI.SecureCall(clientOpenMap)
+        end
         return true
     end
     return true

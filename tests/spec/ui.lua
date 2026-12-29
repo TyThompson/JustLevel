@@ -667,13 +667,18 @@ do
         ui:find("QuestMapFrame_OpenToQuestDetails", 1, true) == nil
         and ui:find("QuestMapFrame_ShowQuestDetails", 1, true) == nil
         and ui:find("QuestUtil.OpenQuestDetails", 1, true) == nil)
-    check("left-click never force-loads Blizzard_WorldMap",
-        ui:find('loadQuestLogAddOn("Blizzard_WorldMap")', 1, true) == nil)
+    check("left-click never force-loads Blizzard quest or map UI",
+        ui:find('"Blizzard_WorldMap"', 1, true) == nil
+        and ui:find('"Blizzard_UIPanels_Game"', 1, true) == nil)
     check("Forever opens the map through the client C opener",
         ui:find('return "securemap"', 1, true) ~= nil
-        and ui:find("JustLevelUI.SecureCall(clientOpenMap)", 1, true) ~= nil)
-    check("popup ShowQuest runs through SecureCall so tracker MarkDirty stays clean",
-        ui:find("JustLevelUI.SecureCall(QuestLogPopupDetailFrame.ShowQuest, QuestLogPopupDetailFrame, questId)", 1, true) ~= nil)
+        and ui:find("JustLevelUI.SecureCall(clientOpenMap)", 1, true) ~= nil
+        and ui:find("JustLevelUI.SecureCall(clientOpenMap, mapId)", 1, true) ~= nil
+        and ui:find("local mapId = JustLevelUI.QuestMapID(questId)", 1, true) ~= nil)
+    check("left-click never opens the Forever quest popup from addon code",
+        ui:find("QuestLogPopupDetailFrame", 1, true) == nil
+        and ui:find("QuestInfo_Display", 1, true) == nil
+        and ui:find("api.popupDetail", 1, true) == nil)
     check("classic leftover still has QuestLogFrame with SetSelection",
         ui:find("JustLevelUI.SecureCall(ShowUIPanel, QuestLogFrame)", 1, true) ~= nil
         and ui:find("JustLevelUI.SecureCall(QuestLog_SetSelection, classic)", 1, true) ~= nil)
@@ -750,13 +755,28 @@ check("Forever opens the map through the client when classic chrome is missing",
         securecall = true,
         clientOpenMap = true,
     }) == "securemap")
-check("the popup details path is used without the map helper",
+check("the Forever quest popup yields to the client map opener",
     JustLevelUI.OpenQuestLogPlan({
         inLog = true,
         popupDetail = true,
         securecall = true,
         clientOpenMap = true,
-    }) == "popup")
+    }) == "securemap"
+    and JustLevelUI.OpenQuestLogPlan({ inLog = true, popupDetail = true }) == "select")
+check("the client map opener gets the quest's zone", (function()
+    local previous = GetQuestUiMapID
+    local asked
+    GetQuestUiMapID = function(id) asked = id; return 1436 end
+    local zone = JustLevelUI.QuestMapID(77)
+    GetQuestUiMapID = function() return 0 end
+    local none = JustLevelUI.QuestMapID(77)
+    GetQuestUiMapID = function() error("no map") end
+    local failed = JustLevelUI.QuestMapID(77)
+    GetQuestUiMapID = nil
+    local missing = JustLevelUI.QuestMapID(77)
+    GetQuestUiMapID = previous
+    return asked == 77 and zone == 1436 and none == nil and failed == nil and missing == nil
+end)())
 check("a quest not in the log stays closed",
     JustLevelUI.OpenQuestLogPlan({ inLog = false, questLogFrame = true }) == "none")
 

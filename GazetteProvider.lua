@@ -18,11 +18,15 @@ local releases = {
                 ["text"] = "Entering an instance no longer counts toward a guide's step progress. The entrance step stays on the list.",
                 ["type"] = "changed",
             },
+            {
+                ["text"] = "Chat links and left-clicking a held quest no longer leave the world map's pins to throw a blocked-action error. Left-clicking a held quest selects it and opens the world map on that quest's zone.",
+                ["type"] = "fixed",
+            },
         },
         ["date"] = "2026-12-28",
-        ["headline"] = "In Nightmares on Wailing Caverns and entrance-free step counts",
-        ["id"] = 2000061,
-        ["version"] = "2.0.61",
+        ["headline"] = "In Nightmares on Wailing Caverns, step counts, and world map pins",
+        ["id"] = 2000062,
+        ["version"] = "2.0.62",
     },
     {
         ["changes"] = {

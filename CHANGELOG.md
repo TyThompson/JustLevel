@@ -9,6 +9,15 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.62] - 2026-12-28
+
+headline: World map pins stay untainted
+
+### Fixed
+
+- Clicking a chat link no longer runs Blizzard's link handling under JustLevel, which could taint the world map and block `SetPropagateMouseClicks` on its pins. Debug copy links still open their dump.
+- Left-clicking a held quest no longer opens the quest popup from JustLevel, which spread taint to the world map. The quest is selected and the client opens the map on the quest's zone.
+
 ## [2.0.61] - 2026-12-28
 
 headline: In Nightmares on Wailing Caverns and entrance-free step counts
