@@ -1302,6 +1302,8 @@ local function masksOverlap(required, faction)
     return false
 end
 
+JustLevelFilter.MasksOverlap = masksOverlap
+
 local function raceAllows(required, raceMask, factionMask)
     required = tonumber(required) or 0
     if required == 0 then
@@ -1426,6 +1428,11 @@ function JustLevelFilter.QuestAcceptable(facts, ctx)
         return have > need
     end
     if reputationFails(facts.minRep, true) or reputationFails(facts.maxRep, false) then
+        return false
+    end
+    -- Checked last: finding where the giver stands costs more than the masks.
+    if type(ctx.otherCapital) == "function" and facts.questId and not active(facts.questId)
+        and ctx.otherCapital(facts.questId) then
         return false
     end
     return true
