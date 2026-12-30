@@ -5915,9 +5915,66 @@ function JustLevelFilter.TravelMatrix(nodes, travel)
     return matrix
 end
 
+-- Same-quest kills folded into one stop still have to name every creature.
+-- The later card leaves the route; Targets reads the kept stop.
+local function absorbClusterKill(anchor, step)
+    local function remember(name)
+        if type(name) ~= "string" or name == "" then
+            return
+        end
+        anchor.clusterNames = anchor.clusterNames or {}
+        for i = 1, #anchor.clusterNames do
+            if anchor.clusterNames[i] == name then
+                return
+            end
+        end
+        anchor.clusterNames[#anchor.clusterNames + 1] = name
+    end
+    remember(JustLevelFilter.KillTargetName(anchor.detail) or JustLevelFilter.ObjectiveLabel(anchor.detail))
+    remember(JustLevelFilter.KillTargetName(step.detail) or JustLevelFilter.ObjectiveLabel(step.detail))
+    anchor.targets = anchor.targets or {}
+    local seen = {}
+    for i = 1, #anchor.targets do
+        local target = anchor.targets[i]
+        local key = target and (target.npcId or target.name)
+        if key then
+            seen[key] = true
+        end
+    end
+    for i = 1, #(step.targets or {}) do
+        local target = step.targets[i]
+        local key = target and (target.npcId or target.name)
+        if key and not seen[key] then
+            seen[key] = true
+            anchor.targets[#anchor.targets + 1] = target
+        end
+    end
+    if type(step.places) == "table" and #step.places > 0 then
+        anchor.places = anchor.places or {}
+        local placed = {}
+        for i = 1, #anchor.places do
+            local place = anchor.places[i]
+            if type(place) == "table" then
+                placed[tostring(place.map) .. ":" .. tostring(place.x) .. ":" .. tostring(place.y)] = true
+            end
+        end
+        for i = 1, #step.places do
+            local place = step.places[i]
+            if type(place) == "table" then
+                local key = tostring(place.map) .. ":" .. tostring(place.x) .. ":" .. tostring(place.y)
+                if not placed[key] then
+                    placed[key] = true
+                    anchor.places[#anchor.places + 1] = place
+                end
+            end
+        end
+    end
+end
+
 -- Collapse objective stops that sit inside CLUSTER_SECONDS of each other.
 -- The first stop in each cluster keeps the pin; later ones are dropped and
 -- listed on `clustered` so the step label can still name them.
+-- A later kill of the same quest stays on the kept stop's target list.
 function JustLevelFilter.ClusterObjectives(steps, travel, limitSeconds)
     if type(steps) ~= "table" then
         return {}
@@ -5943,6 +6000,10 @@ function JustLevelFilter.ClusterObjectives(steps, travel, limitSeconds)
                         if type(step.workSeconds) == "number" then
                             anchor.workSeconds = (tonumber(anchor.workSeconds) or 60)
                                 + step.workSeconds
+                        end
+                        if anchor.kind == "kill" and step.kind == "kill"
+                            and anchor.questId and anchor.questId == step.questId then
+                            absorbClusterKill(anchor, step)
                         end
                         merged = true
                         break

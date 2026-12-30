@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.82] - 2026-12-30
+
+headline: Targets follow the kill still open
+
+### Fixed
+
+- Targets drops a finished kill and offers the creature still short on that quest, including when both camps share the same field. Leveling, dungeon, and prebuilt guides do this.
+
 ## [2.0.81] - 2026-12-30
 
 headline: Selected guide tab is easier to see
