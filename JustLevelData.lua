@@ -3203,10 +3203,181 @@ function JustLevelData.KeepNeededDropTargets(step)
     return changed
 end
 
+-- A finished kill leaves Targets. A card that still covers another open
+-- kill of the same quest, such as Elemental Slave after Dalaran Summoner,
+-- names that remaining creature instead.
+function JustLevelData.KeepNeededKillTargets(step)
+    if type(step) ~= "table" or step.kind ~= "kill" or step.objectiveDone or step.skipped then
+        return false
+    end
+    local questId = tonumber(step.questId)
+    if not questId or questId <= 0 then
+        return false
+    end
+    local objectives = clientObjectives(questId)
+    if type(objectives) ~= "table" or #objectives == 0 then
+        return false
+    end
+    local function killName(text)
+        return JustLevelFilter.KillTargetName(text) or JustLevelFilter.ObjectiveLabel(text)
+    end
+    local function sameName(left, right)
+        if type(left) ~= "string" or type(right) ~= "string" or left == "" or right == "" then
+            return false
+        end
+        if left == right then
+            return true
+        end
+        return left .. "s" == right or right .. "s" == left
+    end
+    local doneName, openName, openObj = {}, {}, nil
+    local sawKill = false
+    for i = 1, #objectives do
+        local obj = objectives[i]
+        if type(obj) == "table" then
+            local name = killName(obj.text)
+            local kind = obj.type
+            if name and (kind == nil or kind == "monster" or kind == "kill" or JustLevelFilter.KillTargetName(obj.text)) then
+                sawKill = true
+                if JustLevelFilter.ObjectiveLineDone(obj) then
+                    doneName[name] = true
+                else
+                    openName[name] = obj
+                    if not openObj then
+                        openObj = obj
+                    end
+                end
+            end
+        end
+    end
+    if not sawKill then
+        return false
+    end
+    local function nameDone(name)
+        if type(name) ~= "string" then
+            return false
+        end
+        for finished in pairs(doneName) do
+            if sameName(name, finished) then
+                return true
+            end
+        end
+        return false
+    end
+    local function nameOpen(name)
+        if type(name) ~= "string" then
+            return nil
+        end
+        for open, obj in pairs(openName) do
+            if sameName(name, open) then
+                return obj, open
+            end
+        end
+        return nil
+    end
+    local targets = step.targets
+    if type(targets) ~= "table" then
+        targets = {}
+        step.targets = targets
+    end
+    local kept, changed = {}, false
+    local have = {}
+    for i = 1, #targets do
+        local target = targets[i]
+        local name = target and target.name
+        if nameDone(name) then
+            changed = true
+        else
+            kept[#kept + 1] = target
+            if type(name) == "string" then
+                have[name] = true
+            end
+        end
+    end
+    local own = killName(step.detail)
+    local ownDone = own and nameDone(own)
+    -- The kept stop of a nearby pair, or the one card left for the quest,
+    -- still has to offer a kill that is open. A dedicated stop whose own
+    -- line is done is marked objectiveDone and stays off this list.
+    if ownDone or (#kept == 0 and openObj) then
+        for open, obj in pairs(openName) do
+            local present = false
+            for name in pairs(have) do
+                if sameName(name, open) then
+                    present = true
+                    break
+                end
+            end
+            if not present then
+                local npcId = JustLevelData.NpcIdByName(open)
+                kept[#kept + 1] = { npcId = npcId, name = open }
+                have[open] = true
+                changed = true
+                if npcId then
+                    local places = JustLevelData.SpawnsFor("npc", npcId)
+                    if type(places) == "table" and #places > 0 then
+                        step.places = step.places or {}
+                        for p = 1, #places do
+                            step.places[#step.places + 1] = places[p]
+                        end
+                    end
+                end
+            end
+        end
+    end
+    if changed then
+        step.targets = kept
+    end
+    if type(step.clusterNames) == "table" and ownDone and openObj then
+        local progress = JustLevelFilter.ObjectiveProgress(openObj.numFulfilled, openObj.numRequired, openObj.text)
+        local detail = JustLevelFilter.ObjectiveDetail(openObj.text, progress)
+        if detail and step.detail ~= detail then
+            step.detail = detail
+            changed = true
+        end
+        if progress then
+            step.progress = progress
+        end
+    end
+    return changed
+end
+
+-- Prebuilt kill cards keep the authored pin. Spawn places still decide
+-- whether you are in that camp, so two kills whose creatures share a
+-- field both open Targets.
+function JustLevelData.AttachKillPlaces(steps)
+    if type(steps) ~= "table" then
+        return steps
+    end
+    for i = 1, #steps do
+        local step = steps[i]
+        if type(step) == "table" and step.kind == "kill"
+            and (type(step.places) ~= "table" or #step.places == 0) then
+            local places = {}
+            for t = 1, #(step.targets or {}) do
+                local npcId = step.targets[t] and tonumber(step.targets[t].npcId)
+                if npcId and npcId > 0 then
+                    local found = JustLevelData.SpawnsFor("npc", npcId)
+                    for p = 1, #found do
+                        places[#places + 1] = found[p]
+                    end
+                end
+            end
+            if #places > 0 then
+                step.places = places
+            end
+        end
+    end
+    return steps
+end
+
 function JustLevelData.FilterCollectSteps(steps)
     local changed = false
     for i = 1, #(steps or {}) do
         if JustLevelData.KeepNeededDropTargets(steps[i]) then
+            changed = true
+        end
+        if JustLevelData.KeepNeededKillTargets(steps[i]) then
             changed = true
         end
     end
@@ -8592,6 +8763,7 @@ local function chainGuide(guideId, faction, playerLevel, skip)
         end
     end
     local steps = JustLevelGuides.Steps(guideId, faction, done, logged)
+    JustLevelData.AttachKillPlaces(steps)
     steps = JustLevelFilter.WithSkipped(steps, skip)
     local shown, active = presentSteps(steps, skip, playerLevel, 8)
     if shown[1] and not shown[1].skipped then
@@ -8771,6 +8943,7 @@ local function classGuideSteps(guide, player, playerLevel, skip)
         JustLevelGuides.RetargetGather(steps, logged, ready, done)
     end
     steps = JustLevelData.FillGuideCollects(steps, logged, ready, logIndex, playerOrigin())
+    JustLevelData.AttachKillPlaces(steps)
     -- Class guides keep the follow-up on the list before the prior turn-in.
     -- The eight-step window would drop that later quest while the earlier one
     -- is still open. Reputation, key, and attunement cards keep the window.

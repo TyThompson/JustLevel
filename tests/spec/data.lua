@@ -8955,3 +8955,328 @@ function checkDalaranPatrolsBeforeBlood()
     JustLevelData.Invalidate()
 end
 checkDalaranPatrolsBeforeBlood()
+
+function checkRemainingKillTargets()
+    local saved = {
+        lib = ns.LibQuestieDB,
+        questie = Questie,
+        loader = QuestieLoader,
+        log = C_QuestLog,
+        level = UnitLevel,
+        faction = UnitFactionGroup,
+        race = UnitRace,
+        class = UnitClass,
+        map = C_Map,
+        vector = CreateVector2D,
+        flagged = IsQuestFlaggedCompleted,
+        yards = JustLevelTravel and JustLevelTravel.Yards,
+        frame = CreateFrame,
+        slash = SlashCmdList,
+    }
+    local hordeMask = 8589934770
+    local objectives = {
+        [545] = {
+            { text = "Dalaran Summoner slain: 2/6", type = "monster", numFulfilled = 2, numRequired = 6, finished = false },
+            { text = "Elemental Slave slain: 0/8", type = "monster", numFulfilled = 0, numRequired = 8, finished = false },
+        },
+        [226] = {
+            { text = "Starving Dire Wolf slain: 11/12", type = "monster", numFulfilled = 11, numRequired = 12, finished = false },
+            { text = "Rabid Dire Wolf slain: 6/8", type = "monster", numFulfilled = 6, numRequired = 8, finished = false },
+        },
+    }
+    ns.LibQuestieDB = {
+        Support = { Get = function(name)
+            if name ~= "ZoneDB" then
+                return nil
+            end
+            return { private = {
+                areaIdToUiMapId = "return { [36] = 1416, [267] = 1424 }",
+                areaIdToUiMapIdOverride = "return {}",
+                subZoneToParentZone = "return {}",
+                subZoneToParentZoneOverride = "return {}",
+            } }
+        end },
+        Quest = {
+            GetAllIds = function()
+                return { 544, 93680, 545, 226 }
+            end,
+            name = function(id)
+                return ({
+                    [544] = "Prison Break In",
+                    [93680] = "Key to the City",
+                    [545] = "Dalaran Patrols",
+                    [226] = "Wolves at Our Heels",
+                })[id]
+            end,
+            questLevel = function(id)
+                return id == 226 and 20 or 35
+            end,
+            requiredLevel = function()
+                return 1
+            end,
+            requiredRaces = function(id)
+                if id == 226 then
+                    return 0
+                end
+                return hordeMask
+            end,
+            zoneOrSort = function(id)
+                return id == 226 and 267 or 36
+            end,
+            preQuestGroup = function(id)
+                if id == 545 then
+                    return { 544, 93680 }
+                end
+            end,
+            startedBy = function()
+                return { { 2410 } }
+            end,
+            finishedBy = function()
+                return { { 2410 } }
+            end,
+            objectives = function(id)
+                if id == 545 then
+                    return { { { 2358 }, { 2359 } } }
+                end
+                if id == 226 then
+                    return { { { 2264 }, { 2265 } } }
+                end
+                return {}
+            end,
+        },
+        Npc = {
+            name = function(id)
+                return ({
+                    [2410] = "Magus Wordeen Voidglare",
+                    [2358] = "Dalaran Summoner",
+                    [2359] = "Elemental Slave",
+                    [2264] = "Starving Dire Wolf",
+                    [2265] = "Rabid Dire Wolf",
+                })[id]
+            end,
+            spawns = function(id)
+                if id == 2410 then
+                    return { [267] = { { 61.6, 20.85 } } }
+                end
+                if id == 2358 then
+                    return { [36] = { { 24.4, 57.1 }, { 25.6, 61.2 } } }
+                end
+                if id == 2359 then
+                    return { [36] = { { 23.3, 54.8 }, { 25.6, 61.4 } } }
+                end
+                if id == 2264 then
+                    return { [267] = { { 30.0, 40.0 }, { 30.2, 40.1 } } }
+                end
+                if id == 2265 then
+                    return { [267] = { { 30.1, 40.2 }, { 30.3, 40.0 } } }
+                end
+            end,
+            friendlyToFaction = function(id)
+                if id == 2410 then
+                    return "H"
+                end
+            end,
+            IdsByName = function(name)
+                local ids = {
+                    ["Dalaran Summoner"] = { 2358 },
+                    ["Elemental Slave"] = { 2359 },
+                    ["Starving Dire Wolf"] = { 2264 },
+                    ["Rabid Dire Wolf"] = { 2265 },
+                }
+                return ids[name]
+            end,
+        },
+    }
+    Questie = { API = { isReady = true } }
+    QuestieLoader = { ImportModule = function(_, name)
+        if name == "AvailableQuests" then
+            return { __availableQuests = {} }
+        end
+    end }
+    IsQuestFlaggedCompleted = function(id)
+        return id == 544 or id == 93680
+    end
+    C_QuestLog = {
+        IsQuestFlaggedCompleted = IsQuestFlaggedCompleted,
+        GetQuestObjectives = function(id)
+            return objectives[id]
+        end,
+        IsComplete = function()
+            return false
+        end,
+        GetNumQuestLogEntries = function()
+            return 1
+        end,
+        GetInfo = function()
+            local id = objectives._quest == 226 and 226 or 545
+            return {
+                questID = id,
+                title = id == 226 and "Wolves at Our Heels" or "Dalaran Patrols",
+                level = 35,
+                isHeader = false,
+            }
+        end,
+    }
+    UnitLevel = function()
+        return 35
+    end
+    UnitFactionGroup = function()
+        return "Horde"
+    end
+    UnitRace = function()
+        return "Orc", "Orc"
+    end
+    UnitClass = function()
+        return "MAGE", "MAGE"
+    end
+    CreateVector2D = function(x, y)
+        return { x = x, y = y }
+    end
+    C_Map = {
+        GetBestMapForUnit = function()
+            return objectives._quest == 226 and 1424 or 1416
+        end,
+        GetPlayerMapPosition = function()
+            local x, y = 0.256, 0.613
+            if objectives._quest == 226 then
+                x, y = 0.301, 0.401
+            end
+            return {
+                x = x,
+                y = y,
+                GetXY = function(self)
+                    return self.x, self.y
+                end,
+            }
+        end,
+        GetWorldPosFromMapPos = function(_, vec)
+            return 1, { x = (vec.x or 0) * 10000, y = (vec.y or 0) * 10000 }
+        end,
+    }
+    if JustLevelTravel then
+        JustLevelTravel.Yards = function(from, to)
+            if type(from) ~= "table" or type(to) ~= "table" then
+                return nil
+            end
+            local dx = ((from.x or 0) - (to.x or 0)) * 10000
+            local dy = ((from.y or 0) - (to.y or 0)) * 10000
+            return math.sqrt(dx * dx + dy * dy)
+        end
+    end
+    SlashCmdList = SlashCmdList or {}
+    CreateFrame = CreateFrame or function()
+        return { RegisterEvent = function() end, SetScript = function() end }
+    end
+    if not JustLevel or not JustLevel.CampTargetBoard then
+        dofile("JustLevel.lua")
+    end
+    if not (JustLevelGuides.DungeonById and JustLevelGuides.DungeonById("dalaran")) then
+        dofile("Dungeons/20-29/CityOfDalaran.lua")
+    end
+
+    local function namesOfBoard(board)
+        return board and table.concat(board.names or {}, ",") or ""
+    end
+    local function build(guide)
+        JustLevelGuides.ForgetQuestCache()
+        JustLevelData.uiMapMemo = nil
+        JustLevelData.spawnPlaceMemo = nil
+        JustLevelData.spawnLocalMemo = nil
+        JustLevelData.spawnRawMemo = nil
+        JustLevelData.Invalidate()
+        local steps
+        for _ = 1, 16 do
+            local meta
+            steps, meta = JustLevelData.Build({
+                guide = guide, levelsBelow = 10, levelsAbove = 10, playerLevel = 35,
+            })
+            if not (meta and (meta.routing or meta.pending)) then
+                break
+            end
+        end
+        return steps or {}
+    end
+    local function finishSummoners(steps)
+        JustLevelData.SyncProgress(steps)
+        JustLevel.CampTargetBoard(steps)
+        objectives[545] = {
+            { text = "Dalaran Summoner slain: 6/6", type = "monster", numFulfilled = 6, numRequired = 6, finished = true },
+            { text = "Elemental Slave slain: 5/8", type = "monster", numFulfilled = 5, numRequired = 8, finished = false },
+        }
+        JustLevelData.SyncProgress(steps)
+        return JustLevel.RefreshCampProgress(steps)
+    end
+
+    objectives._quest = 545
+    local leveling = build("dynamic")
+    JustLevelData.SyncProgress(leveling)
+    local openBoard = JustLevel.CampTargetBoard(leveling)
+    check("leveling Targets offer Elemental Slave while both patrol kills are open",
+        namesOfBoard(openBoard):find("Elemental Slave", 1, true) ~= nil
+        and namesOfBoard(openBoard):find("Dalaran Summoner", 1, true) ~= nil)
+    local after = finishSummoners(leveling)
+    check("leveling Targets drop finished Summoners and keep Elemental Slave",
+        namesOfBoard(after) == "Elemental Slave")
+
+    local dungeon = build("dalaran")
+    local dungeonAfter = finishSummoners(dungeon)
+    check("City of Dalaran Targets drop finished Summoners and keep Elemental Slave",
+        namesOfBoard(dungeonAfter) == "Elemental Slave")
+
+    local key = build("dalaran-sewer-key")
+    local keyAfter = finishSummoners(key)
+    check("the Dalaran Sewer Key guide offers Elemental Slave after the Summoners",
+        namesOfBoard(keyAfter) == "Elemental Slave")
+
+    objectives._quest = 226
+    objectives[545] = nil
+    local wolves = {
+        {
+            questId = 226,
+            kind = "kill",
+            detail = "11/12 Starving Dire Wolf",
+            progress = { cur = 11, max = 12 },
+            map = 1424,
+            x = 0.300,
+            y = 0.400,
+            targets = { { npcId = 2264, name = "Starving Dire Wolf" } },
+            places = { { map = 1424, x = 0.300, y = 0.400 } },
+            questObjectives = {
+                { detail = "11/12 Starving Dire Wolf", finished = false },
+                { detail = "6/8 Rabid Dire Wolf", finished = false },
+            },
+        },
+    }
+    objectives[226] = {
+        { text = "Starving Dire Wolf slain: 12/12", type = "monster", numFulfilled = 12, numRequired = 12, finished = true },
+        { text = "Rabid Dire Wolf slain: 6/8", type = "monster", numFulfilled = 6, numRequired = 8, finished = false },
+    }
+    JustLevelData.SyncProgress(wolves)
+    local wolfBoard = JustLevel.CampTargetBoard(wolves)
+    check("Wolves at Our Heels Targets offer Rabid Dire Wolf after the Starving kills",
+        namesOfBoard(wolfBoard) == "Rabid Dire Wolf")
+
+    ns.LibQuestieDB = saved.lib
+    Questie = saved.questie
+    QuestieLoader = saved.loader
+    C_QuestLog = saved.log
+    UnitLevel = saved.level
+    UnitFactionGroup = saved.faction
+    UnitRace = saved.race
+    UnitClass = saved.class
+    C_Map = saved.map
+    CreateVector2D = saved.vector
+    IsQuestFlaggedCompleted = saved.flagged
+    if JustLevelTravel then
+        JustLevelTravel.Yards = saved.yards
+    end
+    CreateFrame = saved.frame
+    SlashCmdList = saved.slash
+    JustLevelGuides.ForgetQuestCache()
+    JustLevelData.uiMapMemo = nil
+    JustLevelData.spawnPlaceMemo = nil
+    JustLevelData.spawnLocalMemo = nil
+    JustLevelData.spawnRawMemo = nil
+    JustLevelData.Invalidate()
+end
+checkRemainingKillTargets()

@@ -50,11 +50,15 @@ local releases = {
                 ["text"] = "The selected guide tab uses a brighter theme fill and a full theme-colored border, so the current guide stands out from the other open tabs.",
                 ["type"] = "changed",
             },
+            {
+                ["text"] = "Targets drops a finished kill and offers the creature still short on that quest, including when both camps share the same field. Leveling, dungeon, and prebuilt guides do this.",
+                ["type"] = "fixed",
+            },
         },
         ["date"] = "2026-12-30",
-        ["headline"] = "Selected guide tab is easier to see",
-        ["id"] = 2000081,
-        ["version"] = "2.0.81",
+        ["headline"] = "Targets follow the kill still open",
+        ["id"] = 2000082,
+        ["version"] = "2.0.82",
     },
     {
         ["changes"] = {

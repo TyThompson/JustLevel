@@ -3624,6 +3624,11 @@ function JustLevel.KillTargetState(step)
     if JustLevelData and JustLevelData.KeepNeededDropTargets then
         JustLevelData.KeepNeededDropTargets(step)
     end
+    -- A finished kill leaves the list. The creature still short on the same
+    -- quest stays, including when both camps share the field.
+    if JustLevelData and JustLevelData.KeepNeededKillTargets then
+        JustLevelData.KeepNeededKillTargets(step)
+    end
     if fillObjectiveNames(step) == 0 then
         return nil
     end
@@ -3869,32 +3874,27 @@ end
 -- republish. Nameplate membership stays until the next PrepareCamp.
 function JustLevel.RefreshCampProgress(steps)
     local list = steps or {}
-    local prepared = false
-    for i = 1, #list do
-        if campState[list[i]] then
-            prepared = true
-            break
-        end
-    end
-    if not prepared then
-        local board = JustLevel.CampTargetBoard(list)
-        JustLevel.PublishCamp(board, list)
-        return board
-    end
+    -- Counts and names both come from the live step. A kill that just
+    -- finished has to leave, and a camp that was never prepared has to
+    -- open when its creature is the one still short.
     for i = 1, #list do
         local step = list[i]
-        local state = campState[step]
-        if state then
-            if campStepWanted(list, step) then
-                if JustLevelFilter.StepPaneProgress then
-                    state.progress = JustLevelFilter.StepPaneProgress(step) or step.progress
+        if campStepWanted(list, step) then
+            local state = JustLevel.KillTargetState(step)
+            if state then
+                campState[step] = copyCampState(state)
+                if state.inArea then
+                    campInArea[step] = true
                 else
-                    state.progress = step.progress
+                    campInArea[step] = nil
                 end
             else
                 campState[step] = nil
                 campInArea[step] = nil
             end
+        else
+            campState[step] = nil
+            campInArea[step] = nil
         end
     end
     local board = JustLevel.MergeCamp(list)

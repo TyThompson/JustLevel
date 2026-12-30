@@ -477,6 +477,37 @@ check("a turn-in is never clustered away", clustered[3].kind == "turnin" and clu
 check("the kept kill remembers the clustered quest", clustered[1].clustered and clustered[1].clustered[1] == 2)
 
 do
+    local summoner = {
+        questId = 545,
+        kind = "kill",
+        detail = "Dalaran Summoner slain: 2/6",
+        map = 1416,
+        x = 0.256,
+        y = 0.612,
+        targets = { { npcId = 2358, name = "Dalaran Summoner" } },
+        places = { { map = 1416, x = 0.256, y = 0.612 } },
+    }
+    local slave = {
+        questId = 545,
+        kind = "kill",
+        detail = "Elemental Slave slain: 0/8",
+        map = 1416,
+        x = 0.256,
+        y = 0.614,
+        targets = { { npcId = 2359, name = "Elemental Slave" } },
+        places = { { map = 1416, x = 0.256, y = 0.614 } },
+    }
+    local patrol = JustLevelFilter.ClusterObjectives({ summoner, slave }, alongX, 25)
+    local names = {}
+    for i = 1, #(patrol[1] and patrol[1].targets or {}) do
+        names[patrol[1].targets[i].name] = true
+    end
+    check("nearby kills of one quest stay one stop", #patrol == 1 and patrol[1] == summoner)
+    check("the kept patrol stop still targets Elemental Slave",
+        names["Dalaran Summoner"] and names["Elemental Slave"])
+end
+
+do
     local whitemane = {
         questId = 1053,
         kind = "kill",
