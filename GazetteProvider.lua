@@ -14,11 +14,15 @@ local releases = {
                 ["text"] = "Guides offer the next quest in a chain only after the previous quests are turned in. A later chain quest is not the current step and is not offered as available until those prerequisites are complete.",
                 ["type"] = "fixed",
             },
+            {
+                ["text"] = "Dragging the Quest Pane corner keeps the top-left in place, so the pane follows the mouse and keeps the size and position you set.",
+                ["type"] = "fixed",
+            },
         },
         ["date"] = "2026-12-30",
-        ["headline"] = "Quest chains wait for the previous step",
-        ["id"] = 2000084,
-        ["version"] = "2.0.84",
+        ["headline"] = "Quest Pane follows a resize drag",
+        ["id"] = 2000085,
+        ["version"] = "2.0.85",
     },
     {
         ["changes"] = {

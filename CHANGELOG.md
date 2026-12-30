@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.85] - 2026-12-30
+
+headline: Quest Pane follows a resize drag
+
+### Fixed
+
+- Dragging the Quest Pane corner keeps the top-left where it is, so the pane follows the mouse and keeps the size and place you set.
+
 ## [2.0.84] - 2026-12-30
 
 headline: Quest chains wait for the previous step

@@ -197,6 +197,61 @@ check("a combat grip drag release holds", JustLevelUI.ResizeGripAction("up", tru
 check("a combat grip click cancels", JustLevelUI.ResizeGripAction("up", true, false, true, true) == "cancel")
 check("an unknown grip phase is ignored", JustLevelUI.ResizeGripAction("nope", true, true, false, true) == "ignore")
 
+check("a matching scale keeps the resize pin", JustLevelUI.ResizeScreenOffset(120, 1, 1) == 120)
+check("a pane scale converts the resize pin onto UIParent", JustLevelUI.ResizeScreenOffset(100, 0.8, 1) == 80)
+check("a missing resize pin coord stays empty", JustLevelUI.ResizeScreenOffset(nil, 1, 1) == nil)
+check("a zero parent scale does not divide the resize pin", JustLevelUI.ResizeScreenOffset(50, 1, 0) == 50)
+check("a missing frame cannot pin the resize corner", JustLevelUI.PinResizeTopLeft(nil) == false)
+do
+    local pinned
+    local frame = {
+        GetLeft = function()
+            return 40
+        end,
+        GetTop = function()
+            return 300
+        end,
+        GetEffectiveScale = function()
+            return 1
+        end,
+        ClearAllPoints = function()
+            pinned = {}
+        end,
+        SetPoint = function(_, point, _, relativePoint, x, y)
+            pinned = { point = point, relativePoint = relativePoint, x = x, y = y }
+        end,
+    }
+    check("a resize pins the top-left where the pane already sits",
+        JustLevelUI.PinResizeTopLeft(frame) == true
+        and pinned and pinned.point == "TOPLEFT" and pinned.relativePoint == "BOTTOMLEFT"
+        and pinned.x == 40 and pinned.y == 300)
+end
+check("the quest pane pins its top-left before and after a corner resize", (function()
+    local uiFile = io.open("JustLevelUI.lua", "r")
+    local ui = uiFile:read("*a")
+    uiFile:close()
+    local gripAt = ui:find("attachResizeGrip(pane, function()", 1, true)
+    local startAt = ui:find('pane:StartSizing("BOTTOMRIGHT")', gripAt or 1, true)
+    local pinBefore = ui:find("JustLevelUI.PinResizeTopLeft(pane)", gripAt or 1, true)
+    local finishAt = ui:find("JustLevelUI.PinResizeTopLeft(pane)", (startAt or 1) + 1, true)
+    local applyAt = ui:find("function JustLevelUI.ApplyPaneDrag()", 1, true)
+    local applyPin = ui:find("JustLevelUI.PinResizeTopLeft(pane)", applyAt or 1, true)
+    return gripAt and startAt and pinBefore and finishAt and applyAt and applyPin
+        and pinBefore < startAt
+        and finishAt > startAt
+        and applyPin > applyAt
+        and ui:find('picker:StartSizing("BOTTOMRIGHT")', 1, true) ~= nil
+        and ui:find("JustLevelUI.PinResizeTopLeft(picker)", 1, true) == nil
+        and ui:find('targetPane:StartSizing("BOTTOMRIGHT")', 1, true) ~= nil
+        and ui:find("JustLevelUI.PinResizeTopLeft(targetPane)", 1, true) == nil
+end)())
+check("the default quest pane stays top-anchored until a resize pins it", (function()
+    local uiFile = io.open("JustLevelUI.lua", "r")
+    local ui = uiFile:read("*a")
+    uiFile:close()
+    return ui:find('frame:SetPoint("TOP", UIParent, "TOP", 0, -80)', 1, true) ~= nil
+end)())
+
 check("a grip resize stays on the cheap path", JustLevelUI.PaneSizeChangedAction(true, false) == "cheap")
 check("a grip resize stays cheap even when a flush is pending", JustLevelUI.PaneSizeChangedAction(true, true) == "cheap")
 check("a pending pane size flush is skipped", JustLevelUI.PaneSizeChangedAction(false, true) == "skip")
