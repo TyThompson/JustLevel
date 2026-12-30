@@ -393,6 +393,33 @@ function checkSpawnProximity()
     local pinYards = JustLevel.StepYards({ kind = "kill", map = 1440, x = 0.786, y = 0.50 })
     local spawnYards = JustLevel.StepYards(nearSpawn)
     local spawnNear = JustLevel.StepWithin(nearSpawn, 132)
+    -- Player is at 0.80. The spawn pin is at 0.20, and a patrol point sits
+    -- under the player. Targets should count the patrol point, while the
+    -- route pin on the step stays at the spawn.
+    local patrol = {
+        kind = "item",
+        map = 1440,
+        x = 0.20,
+        y = 0.50,
+        places = {
+            { map = 1440, x = 0.20, y = 0.50 },
+        },
+        pathPlaces = {
+            { map = 1440, x = 0.80, y = 0.50 },
+        },
+    }
+    local spawnOnly = {
+        kind = "item",
+        map = 1440,
+        x = 0.20,
+        y = 0.50,
+        places = {
+            { map = 1440, x = 0.20, y = 0.50 },
+        },
+    }
+    local patrolNear = JustLevel.StepWithin(patrol, 132)
+    local spawnFar = JustLevel.StepWithin(spawnOnly, 132)
+    local patrolYards = JustLevel.StepYards(patrol)
     JustLevel.EndRangePass()
     CreateFrame = previousFrame
     SlashCmdList = previousSlash
@@ -406,6 +433,12 @@ function checkSpawnProximity()
     check("a waypoint-only step stays far", farPin == false)
     check("a far pin alone is beyond Targets range", type(pinYards) == "number" and pinYards > 132 and pinYards <= 150)
     check("a nearer spawn wins over an in-range pin", type(spawnYards) == "number" and spawnYards <= 132 and spawnNear == true)
+    check("Targets counts a patrol point away from the spawn", patrolNear == true)
+    check("a spawn-only patrol stays far from the path", spawnFar == false)
+    check("patrol yards follow the path point, not the spawn pin", type(patrolYards) == "number" and patrolYards <= 132)
+    check("the patrol step pin stays on the spawn", patrol.x == 0.20 and patrol.y == 0.50)
+    check("camp range measures stored patrol points",
+        rangeBody and rangeBody:find("step.pathPlaces", 1, true) ~= nil)
 end
 checkSpawnProximity()
 

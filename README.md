@@ -232,7 +232,7 @@ Options live under Options → AddOns → JustLevel, or `/jl options`. Scroll th
 
 - Targets live in their own window, separate from the quest list: drag it to move, right-click to reset.
 - When every Targets row is disabled or unwired and there are no Items rows either, the window hides instead of sitting as a dead shell.
-- The window also stays hidden until you are within 132 yards of a quest target on the current route — the GPS pin or any stored spawn for that step (same yard math as step ranges) — or among those mobs by nameplate.
+- The window also stays hidden until you are within 132 yards of a quest target on the current route — the GPS pin, any stored spawn, or a patrol point for that step (same yard math as step ranges) — or among those mobs by nameplate. The arrow and map pin stay on the spawn.
 - A talk step shows a target button. A turn-in shows one for the NPC you hand the quest to. Click it to target them and mark a friendly with a star.
 - On a kill or collect-from-mob step, once you are in the objective area, that goal moves to the front and a target row shows the mob and how far the quest is (2/10).
 - A rescue or locked-object quest that still needs a dropped key lists the mobs that drop that key. The Rescue shows Jailor Eston and Jailor Marlgen until Dull Iron Key and Burnished Gold Key are in bags or that rescue is done.

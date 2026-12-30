@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.76] - 2026-12-29
+
+headline: Targets opens along a patrol
+
+### Changed
+
+- The Targets window opens when you are within 132 yards of a roaming mob's patrol, not only its spawn. The arrow and map pin stay on the spawn.
+
 ## [2.0.75] - 2026-12-29
 
 headline: Dalaran Sewer Key guide
