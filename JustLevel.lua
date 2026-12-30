@@ -5263,6 +5263,16 @@ local function flushHeldStarters()
     if JustLevelUI and JustLevelUI.RefreshTargetItems then
         JustLevelUI.RefreshTargetItems()
     end
+    -- A key card finishes when the key arrives. Bag moves do not rebuild
+    -- other guides.
+    local meta = JustLevel.meta
+    local guide = meta and JustLevelGuides and JustLevelGuides.ById and JustLevelGuides.ById(meta.guide)
+    if type(guide) == "table" and guide.key and guide.item and JustLevelGuides.HasFinishItem
+        and JustLevelGuides.HasFinishItem(guide)
+        and (meta.stepDone ~= meta.stepTotal or #(JustLevel.steps or {}) > 0)
+        and JustLevel.Rebuild then
+        JustLevel.Rebuild()
+    end
 end
 
 local function considerAutomationSoon(event)

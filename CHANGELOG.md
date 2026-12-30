@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.83] - 2026-12-30
+
+headline: Dalaran Sewer Key finishes when the key is held
+
+### Fixed
+
+- Accepting Heart of Disruption gives the Dalaran Sewer Key. The guide finishes when that key is in your bags or on the keyring, and Step Progress then matches the finished chain.
+
 ## [2.0.82] - 2026-12-30
 
 headline: Targets follow the kill still open
