@@ -11,6 +11,18 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "Guides offer the next quest in a chain only after the previous quests are turned in. A later chain quest is not the current step and is not offered as available until those prerequisites are complete.",
+                ["type"] = "fixed",
+            },
+        },
+        ["date"] = "2026-12-30",
+        ["headline"] = "Quest chains wait for the previous step",
+        ["id"] = 2000084,
+        ["version"] = "2.0.84",
+    },
+    {
+        ["changes"] = {
+            {
                 ["text"] = "Extra lists Linken's Sword of Mastery. The guide walks the level 47 Linken chain from It's a Secret to Everybody through It's Dangerous to Go Alone.",
                 ["type"] = "added",
             },

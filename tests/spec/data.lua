@@ -1819,7 +1819,7 @@ function checkScarletChain()
     local open, openMeta = build(34)
     check("scarlet offers brother anton at 34", findStep(open, 6141, "pickup") ~= nil)
     check("scarlet offers the first scarlet path at 34", findStep(open, 261, "pickup") ~= nil)
-    check("the letter is listed before the ravagers are turned in", findStep(open, 1052, "pickup") ~= nil)
+    check("the letter stays off until the ravagers are turned in", findStep(open, 1052, "pickup") == nil)
     check("a quest above the monastery band stays off", findStep(open, 91053) == nil)
     check("a dungeon guide at the required level has no level warning",
         openMeta and openMeta.levelWarning == nil)
@@ -1828,7 +1828,7 @@ function checkScarletChain()
         findStep(early, 6141, "pickup") ~= nil and findStep(early, 261, "pickup") ~= nil)
     check("the scarlet guide warns that level 34 is needed",
         earlyMeta and earlyMeta.levelWarning
-            == "You need to be level 34 to grab these quests:\n- Brother Anton\n- Down the Scarlet Path\n- Down the Scarlet Path")
+            == "You need to be level 34 to grab these quests:\n- Brother Anton\n- Down the Scarlet Path")
     check("auto-grab still waits for level 34",
         JustLevelData.AllowAutoGrab(findStep(early, 261, "pickup"), {
             guide = "sm", levelsBelow = 4, levelsAbove = 2, playerLevel = 33,
@@ -1848,6 +1848,198 @@ function checkScarletChain()
     JustLevelData.Invalidate()
 end
 checkScarletChain()
+
+-- Standing in Undercity, a later Test of Lore step must not lead the Scarlet
+-- Monastery guide while Test of Faith is still open.
+function checkScarletLoreChainOrder()
+    local saved = {
+        lib = ns.LibQuestieDB, questie = Questie, loader = QuestieLoader, log = C_QuestLog,
+        level = UnitLevel, faction = UnitFactionGroup, race = UnitRace, class = UnitClass,
+        map = C_Map, vector = CreateVector2D, flagged = IsQuestFlaggedCompleted,
+    }
+    local horde = 178
+    local quests = {
+        [1149] = { name = "Test of Faith", level = 26, required = 26, next = 1150, zone = 400, starter = 2986 },
+        [1150] = { name = "Test of Endurance", level = 30, required = 25, pre = { 1149 }, next = 1151, zone = 400, starter = 2986 },
+        [1151] = { name = "Test of Strength", level = 30, required = 25, pre = { 1150 }, next = 1152, zone = 400, starter = 2986 },
+        [1152] = { name = "Test of Lore", level = 30, required = 25, pre = { 1151 }, next = 1154, zone = 400, starter = 2986 },
+        [1160] = { name = "Test of Lore", level = 36, required = 25, pre = { 1159 }, zone = 796, starter = 4488 },
+        [1113] = { name = "Hearts of Zeal", level = 33, required = 30, pre = { 1109 }, zone = 796, starter = 2055 },
+    }
+    local ids = { 1149, 1150, 1151, 1152, 1160, 1113 }
+    local spawns = {
+        [2986] = { 400, 54.0, 41.5 },
+        [4488] = { 1497, 57.8, 65.4 },
+        [2055] = { 1497, 48.8, 69.3 },
+    }
+    ns.LibQuestieDB = {
+        Support = {
+            Get = function(name)
+                if name ~= "ZoneDB" then
+                    return nil
+                end
+                return {
+                    private = {
+                        areaIdToUiMapId = "return { [400] = 1441, [796] = 1420, [1497] = 1458 }",
+                        areaIdToUiMapIdOverride = "return {}",
+                        subZoneToParentZone = "return {}",
+                        subZoneToParentZoneOverride = "return {}",
+                    },
+                }
+            end,
+        },
+        Quest = {
+            GetAllIds = function()
+                return ids
+            end,
+            name = function(id)
+                return quests[id] and quests[id].name
+            end,
+            questLevel = function(id)
+                return quests[id] and quests[id].level
+            end,
+            requiredLevel = function(id)
+                return quests[id] and quests[id].required
+            end,
+            requiredRaces = function()
+                return horde
+            end,
+            zoneOrSort = function(id)
+                return quests[id] and quests[id].zone or 0
+            end,
+            preQuestSingle = function(id)
+                return quests[id] and quests[id].pre
+            end,
+            nextQuestInChain = function(id)
+                return quests[id] and quests[id].next
+            end,
+            startedBy = function(id)
+                local row = quests[id]
+                return row and { { row.starter } }
+            end,
+            finishedBy = function(id)
+                local row = quests[id]
+                return row and { { row.starter } }
+            end,
+        },
+        Npc = {
+            name = function(id)
+                return spawns[id] and ("npc" .. id)
+            end,
+            spawns = function(id)
+                local s = spawns[id]
+                return s and { [s[1]] = { { s[2], s[3] } } }
+            end,
+            friendlyToFaction = function(id)
+                return spawns[id] and "H"
+            end,
+        },
+    }
+    Questie = { API = { isReady = true } }
+    local done, available = { [1109] = true }, { [1149] = true, [1113] = true, [1160] = true }
+    QuestieLoader = {
+        ImportModule = function(_, name)
+            if name == "AvailableQuests" then
+                return { __availableQuests = available }
+            end
+        end,
+    }
+    IsQuestFlaggedCompleted = function(id)
+        return done[id] and true or false
+    end
+    C_QuestLog = {
+        IsQuestFlaggedCompleted = IsQuestFlaggedCompleted,
+        GetNumQuestLogEntries = function()
+            return 0
+        end,
+        GetInfo = function()
+            return nil
+        end,
+    }
+    UnitLevel = function()
+        return 33
+    end
+    UnitClass = function()
+        return "PRIEST", "PRIEST"
+    end
+    UnitFactionGroup = function()
+        return "Horde"
+    end
+    UnitRace = function()
+        return "Troll", "Troll"
+    end
+    CreateVector2D = function(x, y)
+        return { x = x, y = y }
+    end
+    C_Map = {
+        GetBestMapForUnit = function()
+            return 1458
+        end,
+        GetPlayerMapPosition = function()
+            return { x = 0.578, y = 0.654, GetXY = function(self) return self.x, self.y end }
+        end,
+    }
+    JustLevelGuides.ForgetQuestCache()
+    JustLevelData.uiMapMemo = nil
+    JustLevelData.spawnPlaceMemo = nil
+    JustLevelData.spawnLocalMemo = nil
+    JustLevelData.spawnRawMemo = nil
+    JustLevelData.Invalidate()
+    local steps
+    for _ = 1, 12 do
+        local meta
+        steps, meta = JustLevelData.Build({
+            guide = "sm", levelsBelow = 4, levelsAbove = 2, playerLevel = 33,
+        })
+        if not (meta and (meta.routing or meta.pending)) then
+            break
+        end
+    end
+    steps = steps or {}
+    check("scarlet monastery keeps a later Test of Lore off while Test of Faith is open",
+        findStep(steps, 1160) == nil)
+    check("scarlet monastery recommends Test of Faith before the later lore step",
+        findStep(steps, 1149, "pickup") ~= nil and (not steps[1] or steps[1].questId ~= 1160))
+    check("scarlet monastery does not make a later lore step the current step",
+        not steps[1] or steps[1].questId ~= 1160)
+    done[1149] = true
+    done[1150] = true
+    done[1151] = true
+    done[1152] = true
+    done[1154] = true
+    done[6627] = true
+    done[1159] = true
+    available = { [1160] = true, [1113] = true }
+    JustLevelGuides.ForgetQuestCache()
+    JustLevelData.Invalidate()
+    local unlocked
+    for _ = 1, 12 do
+        local meta
+        unlocked, meta = JustLevelData.Build({
+            guide = "sm", levelsBelow = 4, levelsAbove = 2, playerLevel = 33,
+        })
+        if not (meta and (meta.routing or meta.pending)) then
+            break
+        end
+    end
+    check("scarlet monastery offers Test of Lore once the previous lore quest is turned in",
+        findStep(unlocked or {}, 1160, "pickup") ~= nil)
+
+    ns.LibQuestieDB = saved.lib
+    Questie = saved.questie
+    QuestieLoader = saved.loader
+    C_QuestLog = saved.log
+    UnitLevel = saved.level
+    UnitFactionGroup = saved.faction
+    UnitRace = saved.race
+    UnitClass = saved.class
+    C_Map = saved.map
+    CreateVector2D = saved.vector
+    IsQuestFlaggedCompleted = saved.flagged
+    JustLevelGuides.ForgetQuestCache()
+    JustLevelData.Invalidate()
+end
+checkScarletLoreChainOrder()
 
 function checkDungeonClassSteps()
     local previousLib = ns.LibQuestieDB
@@ -2297,11 +2489,11 @@ function checkDrownedCityRebellion()
         findStep(start, 203, "pickup") ~= nil)
     check("the drowned city recommends Bad Medicine with The Second Rebellion",
         findStep(start, 204, "pickup") ~= nil)
-    check("Kurzen's Mystery is listed before The Second Rebellion and Bad Medicine are turned in",
-        findStep(start, 207, "pickup") ~= nil)
-    check("later drowned city tablet quests are listed before the rebellion chain is turned in",
-        findStep(start, 205, "pickup") ~= nil and findStep(start, 95786, "pickup") ~= nil
-        and findStep(start, 95787, "pickup") ~= nil and findStep(start, 95788, "pickup") ~= nil)
+    check("Kurzen's Mystery stays off until The Second Rebellion and Bad Medicine are turned in",
+        findStep(start, 207, "pickup") == nil)
+    check("later drowned city tablet quests stay off until the rebellion chain is turned in",
+        findStep(start, 205, "pickup") == nil and findStep(start, 95786, "pickup") == nil
+        and findStep(start, 95787, "pickup") == nil and findStep(start, 95788, "pickup") == nil)
     check("the drowned city still recommends Shady Saltseers",
         findStep(start, 95789, "pickup") ~= nil)
     check("the drowned city still recommends Ancient Gurubashi Secrets",
@@ -2339,14 +2531,14 @@ function checkDrownedCityRebellion()
         }, grabSettings))
     done[203] = true
     local afterOne = build(36, "Alliance")
-    check("Kurzen's Mystery stays listed while Bad Medicine is unfinished",
-        findStep(afterOne, 207, "pickup") ~= nil and findStep(afterOne, 203) == nil)
+    check("Kurzen's Mystery stays off while Bad Medicine is unfinished",
+        findStep(afterOne, 207, "pickup") == nil and findStep(afterOne, 203) == nil)
     done[204] = true
     local mystery = build(36, "Alliance")
     check("the drowned city recommends Kurzen's Mystery after The Second Rebellion and Bad Medicine",
         findStep(mystery, 207, "pickup") ~= nil)
-    check("Troll Witchery stays listed before Kurzen's Mystery is turned in",
-        findStep(mystery, 205, "pickup") ~= nil)
+    check("Troll Witchery stays off until Kurzen's Mystery is turned in",
+        findStep(mystery, 205, "pickup") == nil)
     done[207] = true
     local witchery = build(36, "Alliance")
     check("the drowned city recommends Troll Witchery after Kurzen's Mystery",
@@ -2355,8 +2547,8 @@ function checkDrownedCityRebellion()
     local southshore = build(36, "Alliance")
     check("the drowned city recommends An Acquaintance in Southshore after Troll Witchery",
         findStep(southshore, 95786, "pickup") ~= nil)
-    check("Take Two With Water and Magics of the Drowned City stay listed before Southshore is turned in",
-        findStep(southshore, 95787, "pickup") ~= nil and findStep(southshore, 95788, "pickup") ~= nil)
+    check("Take Two With Water and Magics of the Drowned City stay off until Southshore is turned in",
+        findStep(southshore, 95787, "pickup") == nil and findStep(southshore, 95788, "pickup") == nil)
     done[95786] = true
     local later = build(36, "Alliance")
     check("the drowned city recommends Take Two With Water after the rebellion chain",
@@ -2375,8 +2567,8 @@ function checkDrownedCityRebellion()
         findStep(horde, 203) == nil and findStep(horde, 95787) == nil)
     check("the horde drowned city guide recommends The Vile Reef",
         findStep(horde, 629, "pickup") ~= nil)
-    check("the horde tablet quests are listed before Locating the Lost City is turned in",
-        findStep(horde, 95775, "pickup") ~= nil and findStep(horde, 95776, "pickup") ~= nil)
+    check("the horde tablet quests stay off until Locating the Lost City is turned in",
+        findStep(horde, 95775, "pickup") == nil and findStep(horde, 95776, "pickup") == nil)
     check("Split Bone Necklace stays off the drowned city guide",
         findStep(horde, 598) == nil)
     done[629] = true
@@ -2605,13 +2797,13 @@ function checkUldamanReagentChain()
     local open = build(45, "Alliance")
     check("uldaman offers Badlands Reagent Run before its follow-up",
         findStep(open, 2500, "pickup") ~= nil)
-    check("uldaman lists Uldaman Reagent Run before Badlands Reagent Run is turned in",
-        findStep(open, 17, "pickup") ~= nil)
+    check("uldaman keeps Uldaman Reagent Run off until Badlands Reagent Run is turned in",
+        findStep(open, 17, "pickup") == nil)
     local horde = build(45, "Horde")
     check("uldaman offers the Horde Badlands Reagent Run on the same chain",
         findStep(horde, 2258, "pickup") ~= nil)
-    check("uldaman lists the Horde Uldaman Reagent Run before its lead-in is turned in",
-        findStep(horde, 2202, "pickup") ~= nil)
+    check("uldaman keeps the Horde Uldaman Reagent Run off until its lead-in is turned in",
+        findStep(horde, 2202, "pickup") == nil)
     done[2500] = true
     local follow = build(45, "Alliance")
     check("uldaman offers Uldaman Reagent Run once Badlands Reagent Run is turned in",
@@ -3056,10 +3248,10 @@ function checkKroldokChain()
         sunny ~= nil and sunny.map == 2548 and math.abs((sunny.x or 0) - 0.667) < 0.001)
     check("krol'dok offers Scraps of Knowledge before the dungeon quests unlock",
         findStep(alliance, 94879, "pickup") ~= nil)
-    check("krol'dok lists Eye of Mugg before Bring Me His Head is turned in",
-        findStep(alliance, 94982, "pickup") ~= nil)
-    check("krol'dok lists Curios of Curiosity before its chain is turned in",
-        findStep(alliance, 94998, "pickup") ~= nil)
+    check("krol'dok keeps Eye of Mugg off until Bring Me His Head is turned in",
+        findStep(alliance, 94982, "pickup") == nil)
+    check("krol'dok keeps Curios of Curiosity off until its chain is turned in",
+        findStep(alliance, 94998, "pickup") == nil)
     local sawEnter = false
     for i = 1, #alliance do
         if alliance[i].kind == "enter" then
@@ -3148,8 +3340,8 @@ function checkKroldokChain()
         pinned(headStep, 0.2595, 0.4424))
     boards[94890][3] = true
     local turningIn = build(42, "Alliance")
-    check("krol'dok lists the Bring Me His Head turn-in and Twilight Mementos before that turn-in",
-        findStep(turningIn, 94890, "turnin") ~= nil and findStep(turningIn, 94983, "pickup") ~= nil)
+    check("krol'dok lists the Bring Me His Head turn-in and keeps Twilight Mementos off until that turn-in",
+        findStep(turningIn, 94890, "turnin") ~= nil and findStep(turningIn, 94983, "pickup") == nil)
     logged[94890] = nil
     boards[94890] = nil
     done[94890] = true
@@ -3157,16 +3349,15 @@ function checkKroldokChain()
     -- build cached the open flag, and that cache otherwise hides the turn-in.
     JustLevelGuides.NoteQuestCompleted(94890)
     local pruned = JustLevelData.PruneFinishedQuests(turningIn) or turningIn
-    check("pruning the Bring Me His Head turn-in keeps Twilight Mementos listed",
-        findStep(pruned, 94983, "pickup") ~= nil)
+    check("pruning the Bring Me His Head turn-in leaves Twilight Mementos for the splice",
+        findStep(pruned, 94983, "pickup") == nil)
     local spliced = JustLevelData.SpliceDungeonPickups(pruned, {
         guide = "kroldok",
         levelsBelow = 4,
         levelsAbove = 2,
         playerLevel = 42,
     })
-    -- The follow-up is already listed before the turn-in, so the splice has
-    -- nothing new to add. The pruned guide still carries the pickup.
+    -- The follow-up stays off until the turn-in, so the splice adds it.
     local listed = spliced or pruned
     local mementos = findStep(listed, 94983, "pickup")
     check("turning in Bring Me His Head lists Twilight Mementos before the hub pause rebuilds",
@@ -3252,8 +3443,8 @@ function checkKroldokChain()
             and math.abs((place.x or 0) - 0.3745) < 0.0001
             and math.abs((bare.y or 0) - 0.373) < 0.0001
     end)())
-    check("krol'dok lists Curios of Curiosity before Lingering Essence is turned in",
-        findStep(unlocked, 94998, "pickup") ~= nil)
+    check("krol'dok keeps Curios of Curiosity off until Lingering Essence is turned in",
+        findStep(unlocked, 94998, "pickup") == nil)
     done[94877] = true
     done[94879] = true
     done[94886] = true
@@ -3266,8 +3457,8 @@ function checkKroldokChain()
         findStep(curiosReady, 94998, "pickup") ~= nil)
     done[94877] = nil
     local curiosBlocked = build(42, "Alliance")
-    check("krol'dok lists Curios of Curiosity while Saving Sunnyglade is unfinished",
-        findStep(curiosBlocked, 94998, "pickup") ~= nil)
+    check("krol'dok keeps Curios of Curiosity off while Saving Sunnyglade is unfinished",
+        findStep(curiosBlocked, 94998, "pickup") == nil)
     done[94877] = true
     done[94980] = true
     local previousItems = C_Item
@@ -3352,8 +3543,8 @@ function checkKroldokChain()
     local horde = build(42, "Horde")
     check("krol'dok offers A Message in Blood on the horde chain",
         findStep(horde, 93786, "pickup") ~= nil)
-    check("krol'dok lists the horde Eye of Mugg before It Is Time, Brother is turned in",
-        findStep(horde, 94968, "pickup") ~= nil)
+    check("krol'dok keeps the horde Eye of Mugg off until It Is Time, Brother is turned in",
+        findStep(horde, 94968, "pickup") == nil)
     done[95278] = true
     local hordeOpen = build(42, "Horde")
     check("krol'dok offers the horde Eye of Mugg once It Is Time, Brother is turned in",
@@ -5402,8 +5593,8 @@ function checkJournalDungeonPickups()
     local hordeStart = build("sunken-temple", 52, "Horde")
     check("the sunken temple recommends Larion and Muigin",
         findStep(hordeStart, 4145, "pickup") ~= nil)
-    check("Zapper Fuel is listed before the Horde haze chain is turned in",
-        findStep(hordeStart, 4146, "pickup") ~= nil)
+    check("Zapper Fuel stays off until the Horde haze chain is turned in",
+        findStep(hordeStart, 4146, "pickup") == nil)
     done[4145] = true
     local workshop = build("sunken-temple", 52, "Horde")
     check("the sunken temple recommends Marvon's Workshop after Larion and Muigin",
@@ -5415,8 +5606,8 @@ function checkJournalDungeonPickups()
     local allianceStart = build("sunken-temple", 52, "Alliance")
     check("the sunken temple recommends Muigin and Larion",
         findStep(allianceStart, 4141, "pickup") ~= nil)
-    check("Haze of Evil is listed before the Alliance haze chain is turned in",
-        findStep(allianceStart, 4143, "pickup") ~= nil)
+    check("Haze of Evil stays off until the Alliance haze chain is turned in",
+        findStep(allianceStart, 4143, "pickup") == nil)
     done[4141] = true
     done[4142] = true
     local haze = build("sunken-temple", 52, "Alliance")
@@ -5425,8 +5616,8 @@ function checkJournalDungeonPickups()
     local maul = build("dire-maul", 56, "Alliance")
     check("Dire Maul recommends A Reliquary of Purity",
         findStep(maul, 5527, "pickup") ~= nil)
-    check("Shards of the Felvine is listed before A Reliquary of Purity is turned in",
-        findStep(maul, 5526, "pickup") ~= nil)
+    check("Shards of the Felvine stays off until A Reliquary of Purity is turned in",
+        findStep(maul, 5526, "pickup") == nil)
     done[5527] = true
     local felvine = build("dire-maul", 56, "Alliance")
     check("Dire Maul recommends Shards of the Felvine after the reliquary",
@@ -5439,8 +5630,8 @@ function checkJournalDungeonPickups()
         findStep(gnomer, 2927, "pickup") ~= nil)
     check("Gnomeregan recommends Gnogaine",
         findStep(gnomer, 2926, "pickup") ~= nil)
-    check("The Only Cure is More Green Glow is listed before Gnogaine is turned in",
-        findStep(gnomer, 2962, "pickup") ~= nil)
+    check("The Only Cure is More Green Glow stays off until Gnogaine is turned in",
+        findStep(gnomer, 2962, "pickup") == nil)
     done[2926] = true
     local glow = build("gnomeregan", 30, "Alliance")
     check("Gnomeregan recommends The Only Cure is More Green Glow after Gnogaine",
@@ -5825,10 +6016,10 @@ function checkRuinsFollowUpsBeforeTurnIn()
         return steps or {}, builtMeta
     end
     local hordeSteps = build("Horde", "Orc", 18)
-    check("a horde character sees The New Plague before A Recipe For Death is turned in",
-        findStep(hordeSteps, 95216, "pickup") ~= nil)
-    check("a horde character sees The Wrath of Rath'mael before Rear Guard Patrol is turned in",
-        findStep(hordeSteps, 92422, "pickup") ~= nil)
+    check("a horde character does not see The New Plague before A Recipe For Death is turned in",
+        findStep(hordeSteps, 95216, "pickup") == nil)
+    check("a horde character does not see The Wrath of Rath'mael before Rear Guard Patrol is turned in",
+        findStep(hordeSteps, 92422, "pickup") == nil)
     check("auto-grab waits to take The New Plague until A Recipe For Death is turned in",
         JustLevelData.AllowAutoGrab({
             questId = 95216,
@@ -5853,6 +6044,9 @@ function checkRuinsFollowUpsBeforeTurnIn()
             levelsAbove = 2,
             playerLevel = 18,
         }) == false)
+    C_QuestLog.IsQuestFlaggedCompleted = function(id)
+        return id == 451 or id == 99156
+    end
     local early, earlyMeta = build("Horde", "Orc", 14)
     check("The New Plague still shows before its required level",
         findStep(early, 95216, "pickup") ~= nil)
@@ -5870,6 +6064,9 @@ function checkRuinsFollowUpsBeforeTurnIn()
             levelsAbove = 2,
             playerLevel = 14,
         }) == false)
+    C_QuestLog.IsQuestFlaggedCompleted = function()
+        return false
+    end
     local alliance = build("Alliance", "Human", 18)
     check("an alliance character does not see The New Plague",
         findStep(alliance, 95216) == nil)
@@ -5989,8 +6186,8 @@ function checkGuideFollowUpsBeforeTurnIn()
 
     asPlayer("Warrior", "WARRIOR", "Human", "Alliance", 10)
     local defense = build("class-1667-all", 10)
-    check("the defensive guide lists Dead-tooth Jack before Marshal Haggard is turned in",
-        findStep(defense, 1667) ~= nil)
+    check("the defensive guide keeps Dead-tooth Jack off until Marshal Haggard is turned in",
+        findStep(defense, 1667) == nil and findStep(defense, 1639) == nil and findStep(defense, 1638) ~= nil)
     check("auto-grab waits to take Dead-tooth Jack until Marshal Haggard is turned in",
         JustLevelData.AllowAutoGrab({
             questId = 1667,
@@ -6010,11 +6207,12 @@ function checkGuideFollowUpsBeforeTurnIn()
         playerLevel = 9,
     })
     check("the defensive guide still names its start level before the chain opens",
-        earlyMeta and earlyMeta.note == "Starts at level 10." and findStep(earlyDefense or {}, 1667) ~= nil)
+        earlyMeta and earlyMeta.note == "Starts at level 10." and findStep(earlyDefense or {}, 1667) == nil
+        and findStep(earlyDefense or {}, 1639) == nil and findStep(earlyDefense or {}, 1638) ~= nil)
     asPlayer("Mage", "MAGE", "Human", "Alliance", 10)
     local mageDefense = build("class-1667-all", 10)
-    check("a mage does not see the warrior defensive follow-up",
-        findStep(mageDefense, 1667) == nil)
+    check("a mage does not see the warrior defensive chain",
+        findStep(mageDefense, 1667) == nil and findStep(mageDefense, 1639) == nil)
 
     C_SkillInfo = {
         GetSkillLineInfoByID = function(id)
@@ -6025,8 +6223,8 @@ function checkGuideFollowUpsBeforeTurnIn()
     }
     asPlayer("Rogue", "ROGUE", "Human", "Alliance", 16)
     local locks = build("lockpicking", 16)
-    check("the lockpicking guide lists Alther's Mill before Redridge Rendezvous is turned in",
-        findStep(locks, 2282) ~= nil)
+    check("the lockpicking guide keeps Alther's Mill off until Redridge Rendezvous is turned in",
+        findStep(locks, 2282) == nil and findStep(locks, 2300) ~= nil)
     check("auto-grab waits to take Alther's Mill until Redridge Rendezvous is turned in",
         JustLevelData.AllowAutoGrab({
             questId = 2282,
@@ -6042,8 +6240,8 @@ function checkGuideFollowUpsBeforeTurnIn()
     local dwarfLocks = build("lockpicking", 16)
     check("a dwarf lockpicking guide does not list the human SI:7 quest",
         findStep(dwarfLocks, 2300) == nil)
-    check("a dwarf lockpicking guide lists Kingly Shakedown before To Hulfdan is turned in",
-        findStep(dwarfLocks, 2298) ~= nil)
+    check("a dwarf lockpicking guide keeps Kingly Shakedown off until To Hulfdan is turned in",
+        findStep(dwarfLocks, 2298) == nil and findStep(dwarfLocks, 2299) ~= nil)
 
     JustLevelProfessions.Scan = function()
         return {
@@ -6060,8 +6258,8 @@ function checkGuideFollowUpsBeforeTurnIn()
     }
     asPlayer("Warrior", "WARRIOR", "Human", "Alliance", 35)
     local cooking = build("prof-cooking", 35)
-    check("the cooking guide lists Clamlette Surprise before its prerequisite is turned in",
-        findStep(cooking, 6610, "pickup") ~= nil)
+    check("the cooking guide keeps Clamlette Surprise off until its prerequisite is turned in",
+        findStep(cooking, 6610, "pickup") == nil)
     check("auto-grab waits to take Clamlette Surprise until its prerequisite is turned in",
         JustLevelData.AllowAutoGrab({
             questId = 6610,
@@ -6975,8 +7173,8 @@ function checkWailingNightmares()
         local early = build(24, side.faction)
         local door = indexOf(early, "enter")
         local waiting = indexOf(early, "pickup", side.quest)
-        check(side.faction .. " Wailing Caverns lists In Nightmares after the entrance",
-            door ~= nil and waiting ~= nil and waiting > door)
+        check(side.faction .. " Wailing Caverns keeps In Nightmares off until The Glowing Shard is turned in",
+            door ~= nil and waiting == nil)
         check(side.faction .. " Wailing Caverns leaves out the other faction's In Nightmares",
             findStep(early, side.other) == nil)
 
@@ -7465,8 +7663,8 @@ function checkExcavationRelics()
                 found ~= nil and found.insideDungeon == true and door ~= nil and foundAt > door
                 and found.detail == "Loot Titan Relic from Relic Guardian inside Excavation Site: Wetlands"
                 and found.targets[1].npcId == 260326)
-            check(label .. " Excavation Site lists " .. followName .. " after " .. foundName,
-                followAt ~= nil and foundAt ~= nil and followAt > foundAt and at(steps, side.other) == nil)
+            check(label .. " Excavation Site keeps " .. followName .. " off until " .. foundName .. " is turned in",
+                foundAt ~= nil and followAt == nil and at(steps, side.other) == nil)
         end
         Questie, available = nil, nil
 
@@ -7474,12 +7672,15 @@ function checkExcavationRelics()
         local held = build(side.faction)
         local handAt, hand = at(held, side.found)
         local followAt, follow = at(held, side.follow)
-        check(followName .. " waits behind the " .. foundName .. " turn-in",
+        check(followName .. " stays off while " .. foundName .. " is still in the log",
             hand ~= nil and hand.kind == "turnin" and hand.targets[1].npcId == side.giver
-            and follow ~= nil and follow.kind == "pickup" and follow.map == side.keepAt and followAt > handAt
-            and at(held) == nil)
+            and follow == nil and at(held) == nil)
 
-        done[side.found], logged = true, { side.follow }
+        done[side.found], logged = true, {}
+        local offeredFollow = findStep(build(side.faction), side.follow, "pickup")
+        check(followName .. " is offered once " .. foundName .. " is turned in",
+            offeredFollow ~= nil and offeredFollow.kind == "pickup")
+        logged = { side.follow }
         local delivery = findStep(build(side.faction), side.follow)
         check(followName .. " is delivered to " .. side.who,
             delivery ~= nil and delivery.kind == "turnin" and delivery.map == side.map
@@ -7928,7 +8129,7 @@ function checkCapitalQuests()
             end
         end,
     }
-    local logged = {}
+    local logged, done = {}, {}
     C_QuestLog = {
         GetNumQuestLogEntries = function() return #logged end,
         GetInfo = function(index)
@@ -7936,7 +8137,7 @@ function checkCapitalQuests()
             return questId and { questID = questId, title = field(questId, "name"), level = 20, isHeader = false,
                 isComplete = 1 }
         end,
-        IsQuestFlaggedCompleted = function() return false end,
+        IsQuestFlaggedCompleted = function(id) return done[id] and true or false end,
     }
     IsQuestFlaggedCompleted = C_QuestLog.IsQuestFlaggedCompleted
     local function forget()
@@ -8000,7 +8201,12 @@ function checkCapitalQuests()
     faction = "Alliance"
     local alliance = build()
     check("an Alliance dungeon guide lists a quest given in an Alliance capital",
-        findStep(alliance, 881002, "pickup") ~= nil and findStep(alliance, 881003, "pickup") ~= nil)
+        findStep(alliance, 881002, "pickup") ~= nil and findStep(alliance, 881003) == nil)
+    done[881001] = true
+    local allianceFollow = build()
+    check("an Alliance dungeon guide offers the capital follow-up once the previous quest is turned in",
+        findStep(allianceFollow, 881003, "pickup") ~= nil)
+    done[881001] = nil
 
     faction = "Horde"
     forget()
@@ -8992,16 +9198,16 @@ function checkDalaranPatrolsBeforeBlood()
     available = { [545] = true }
     log = {}
     local offered = build(1416, 0.24, 0.57)
-    check("dalaran lists Blood in the Streets behind the Dalaran Patrols pickup",
-        at(offered, 545) ~= nil and at(offered, 92434) ~= nil and at(offered, 545) < at(offered, 92434))
+    check("dalaran keeps Blood in the Streets off until Dalaran Patrols is turned in",
+        at(offered, 545) ~= nil and at(offered, 92434) == nil)
 
     available = {}
     log = { 545 }
     local nearModera = build(1421, 0.686, 0.451)
     local blood = findStep(nearModera, 92434, "pickup")
-    check("Blood in the Streets stays listed while Dalaran Patrols is in the log", blood ~= nil)
-    check("the dalaran guide turns in Dalaran Patrols before sending the player to Blood in the Streets",
-        nearModera[1] and nearModera[1].questId == 545 and at(nearModera, 545) < at(nearModera, 92434))
+    check("Blood in the Streets stays off while Dalaran Patrols is in the log", blood == nil)
+    check("the dalaran guide turns in Dalaran Patrols before Blood in the Streets is offered",
+        nearModera[1] and nearModera[1].questId == 545 and at(nearModera, 92434) == nil)
 
     log = { 545, 92434 }
     local both = build(1421, 0.686, 0.451)

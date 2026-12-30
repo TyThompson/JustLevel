@@ -266,6 +266,14 @@ check("a dungeon guide still lists a quest below its required level",
     JustLevelFilter.QuestListedOnDungeon({ requiredLevel = 25, races = 1, classes = 1 }, {
         playerLevel = 20, raceMask = 1, classMask = 1,
     }))
+check("a dungeon guide hides a later chain quest until its prerequisite is turned in",
+    not JustLevelFilter.QuestListedOnDungeon({ requiredLevel = 25, races = 1, classes = 1, preSingle = { 101 } }, {
+        playerLevel = 20, raceMask = 1, classMask = 1, done = function() return false end,
+    }))
+check("prerequisites are turned in when the grouped quests are done",
+    JustLevelFilter.PrerequisitesTurnedIn({ preGroup = { 100 } }, function(id) return id == 100 end))
+check("an unfinished grouped prerequisite stays locked",
+    not JustLevelFilter.PrerequisitesTurnedIn({ preGroup = { 100, 101 } }, function(id) return id == 100 end))
 check("a dungeon guide still hides a quest for the other faction",
     not JustLevelFilter.QuestListedOnDungeon({ requiredLevel = 25, races = 2, classes = 1 }, {
         playerLevel = 20, raceMask = 1, classMask = 1, factionMask = 1,

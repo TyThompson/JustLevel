@@ -1,8 +1,8 @@
 -- Turns QuestieDB and the quest log into steps the path planner can score.
 -- Quest facts come from QuestieDB. When Questie has finished its own scan, its
--- available set is used. A dungeon, class, or profession guide still lists a
--- follow-up that is only waiting on a prerequisite turn-in. Faction, class,
--- and level rules still apply. On the leveling route, a dungeon quest Questie left out
+-- available set is used. A later chain quest stays off every guide until its
+-- previous quests are turned in. Faction, class, and level rules still apply.
+-- On the leveling route, a dungeon quest Questie left out
 -- is kept only when you are already next to the giver. Until Questie is ready,
 -- the database picks the closest quest in range.
 -- Travel seconds come from world yards. The client map places the pin, so the
@@ -4626,6 +4626,17 @@ local function acceptFacts(questId)
     return facts
 end
 
+-- True when this quest's required previous quests are turned in. A quest
+-- already in the log is handled by the caller. Without QuestieDB the chain
+-- stays open, because the prerequisite data is not there yet.
+function JustLevelData.ChainPrerequisitesMet(questId)
+    questId = tonumber(questId) or 0
+    if questId <= 0 or not JustLevelData.Ready() then
+        return true
+    end
+    return JustLevelFilter.PrerequisitesTurnedIn(acceptFacts(questId), isCompleted)
+end
+
 -- nextQuestInChain for skip cascading. Nil when the quest has no follow-up.
 function JustLevelData.NextInChain(questId)
     questId = tonumber(questId) or 0
@@ -4985,8 +4996,8 @@ function JustLevelData.AllowAutoGrab(step, settings)
         playerLevel = 1
     end
 
-    -- Listing a follow-up before its prerequisite is turned in does not make
-    -- it acceptable. Auto-grab waits until the game will offer the quest.
+    -- A later chain quest is not offered until its previous quests are turned
+    -- in. Auto-grab waits until the game will offer the quest.
     if JustLevelData.Ready() then
         local inLog = {}
         eachLog(function(id)
@@ -6389,15 +6400,16 @@ local function discoverPickups(dungeon, settings, playerLevel, set, onStep)
         end
         -- Questie leaves a follow-up out until its prerequisite is turned in,
         -- and leaves a quest out while the player is below its required level.
-        -- The dungeon guide still lists those quests. Other omissions stay
-        -- with Questie's available set.
+        -- The dungeon guide still lists a quest the player is too low to take.
+        -- A later chain quest waits until its previous quests are turned in.
         local inLog = {}
         eachLog(function(questId)
             inLog[questId] = true
         end)
         local ctx = acceptContext(playerLevel, inLog)
-        -- Only quests with a prerequisite can be listed before that turn-in.
-        -- Walking the whole catalog here made SpliceDungeonPickups overrun.
+        -- Questie can lag a turn-in. A follow-up whose previous quests are
+        -- already turned in is added here. Walking the whole catalog made
+        -- SpliceDungeonPickups overrun.
         local candidates = JustLevelData.FollowUpQuestIds(onStep)
         if type(candidates) == "table" then
             for i = 1, #candidates do
@@ -6738,9 +6750,10 @@ function JustLevelData.dungeonGuide.pickups(dungeon, settings, origin, playerLev
             if not JustLevelData.dungeonGuide.followupFits(follow) then
                 return
             end
-            -- Wait until the dungeon quest that leads here is on this guide.
+            -- The follow-up stays off until the dungeon quest that leads here
+            -- is turned in. Accepting that quest is not enough.
             local after = follow.after
-            if after and not (isCompleted(after) or inLog[after] or picked[after]) then
+            if after and not isCompleted(after) then
                 return
             end
         end
@@ -7282,12 +7295,58 @@ function JustLevelData.PrepStamp()
     return table.concat(parts, ",")
 end
 
+-- Prerequisite waits for a quest already on the route. Authored dungeon.after
+-- stays, and Questie prequests fill any quest that list does not name.
+function JustLevelData.dungeonGuide.chainAfter(dungeon, steps)
+    local after = {}
+    local authored = type(dungeon) == "table" and dungeon.after
+    if type(authored) == "table" then
+        for questId, waits in pairs(authored) do
+            after[questId] = waits
+        end
+    end
+    if type(steps) ~= "table" or not JustLevelData.Ready() then
+        return { after = after }
+    end
+    for i = 1, #steps do
+        local questId = type(steps[i]) == "table" and tonumber(steps[i].questId) or nil
+        if questId and questId > 0 and type(after[questId]) ~= "table"
+            and not JustLevelData.ChainPrerequisitesMet(questId) then
+            local facts = acceptFacts(questId)
+            local waits = {}
+            local group = facts.preGroup or {}
+            for g = 1, #group do
+                if not isCompleted(group[g]) then
+                    waits[#waits + 1] = group[g]
+                end
+            end
+            local single = facts.preSingle or {}
+            local any = false
+            for s = 1, #single do
+                if isCompleted(single[s]) then
+                    any = true
+                    break
+                end
+            end
+            if not any then
+                for s = 1, #single do
+                    waits[#waits + 1] = single[s]
+                end
+            end
+            if #waits > 0 then
+                after[questId] = waits
+            end
+        end
+    end
+    return { after = after }
+end
+
 -- The route to the door, plus the steps you skipped.
 function JustLevelData.dungeonGuide.routeSteps(dungeon, picks, origin, travel, settings, inside)
     picks = JustLevelFilter.MergeNearbyKills(picks, settings and settings.skip)
     local steps = JustLevelGuides.DungeonRoute(dungeon, picks, origin, travel, settings.skip, inside)
     if JustLevelGuides.HoldAfterPrerequisites then
-        steps = JustLevelGuides.HoldAfterPrerequisites(dungeon, steps)
+        steps = JustLevelGuides.HoldAfterPrerequisites(JustLevelData.dungeonGuide.chainAfter(dungeon, steps), steps)
     end
     if settings.skip then
         for i = 1, #picks do
@@ -8202,10 +8261,6 @@ function JustLevelData.dungeonGuide.stages.offers(plan, record, ctx, available)
     if available[questId] then
         return true
     end
-    local waits = (facts.preSingle and #facts.preSingle > 0) or (facts.preGroup and #facts.preGroup > 0)
-    if waits and not JustLevelFilter.QuestAcceptable(facts, ctx) then
-        return true
-    end
     -- Questie can lag a turn-in. A follow-up of a quest on this guide is
     -- offered as soon as that prerequisite is done.
     if record.unlocked then
@@ -8763,6 +8818,7 @@ local function chainGuide(guideId, faction, playerLevel, skip)
         end
     end
     local steps = JustLevelGuides.Steps(guideId, faction, done, logged)
+    steps = JustLevelData.DropLockedChainSteps(steps, logged)
     JustLevelData.AttachKillPlaces(steps)
     steps = JustLevelFilter.WithSkipped(steps, skip)
     local shown, active = presentSteps(steps, skip, playerLevel, 8)
@@ -8901,6 +8957,34 @@ function JustLevelData.FillGuideCollects(steps, logged, ready, logIndex, origin)
     return out
 end
 
+-- Drop a later chain quest that is not in the log and whose previous quests
+-- are not turned in. A quest already accepted stays, so manual Accept still
+-- shows. Logged steps that still wait move behind the rest of the route.
+function JustLevelData.DropLockedChainSteps(steps, logged)
+    if type(steps) ~= "table" then
+        return steps
+    end
+    logged = logged or {}
+    local kept, held = {}, {}
+    for i = 1, #steps do
+        local step = steps[i]
+        local questId = type(step) == "table" and tonumber(step.questId) or nil
+        if type(questId) == "number" and questId > 0 and not logged[questId]
+            and not JustLevelData.ChainPrerequisitesMet(questId) then
+            -- Later chain step stays off until the previous quests are turned in.
+        elseif type(questId) == "number" and questId > 0 and logged[questId]
+            and not JustLevelData.ChainPrerequisitesMet(questId) then
+            held[#held + 1] = step
+        else
+            kept[#kept + 1] = step
+        end
+    end
+    for i = 1, #held do
+        kept[#kept + 1] = held[i]
+    end
+    return kept
+end
+
 local function classGuideSteps(guide, player, playerLevel, skip)
     if (guide.attune or guide.key or guide.reputation) and guide.faction and type(player) == "table" and player.faction and player.faction ~= guide.faction then
         return {}, metaFor(guide.id, nil, "This chain is for the " .. guide.faction .. ".", playerLevel)
@@ -8972,9 +9056,9 @@ local function classGuideSteps(guide, player, playerLevel, skip)
     end
     steps = JustLevelData.FillGuideCollects(steps, logged, ready, logIndex, playerOrigin())
     JustLevelData.AttachKillPlaces(steps)
-    -- Class guides keep the follow-up on the list before the prior turn-in.
-    -- The eight-step window would drop that later quest while the earlier one
-    -- is still open. Reputation, key, and attunement cards keep the window.
+    steps = JustLevelData.DropLockedChainSteps(steps, logged)
+    -- Class guides list the unlocked chain. Reputation, key, and attunement
+    -- cards keep the eight-step window.
     local limit = 8
     if guide.class or guide.classes or guide.lockpick then
         limit = nil

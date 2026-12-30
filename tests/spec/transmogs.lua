@@ -57,45 +57,68 @@ check("the ghost katana starts at the western pylon",
     chain[1] and chain[1].questId == 92914 and chain[1].kind == "pickup"
     and chain[1].map == 2652 and math.abs(chain[1].x - 0.437) < 0.001)
 
-check("the skipped pylon chain is on the guide",
-    hasQuest(chain, 92914) and hasQuest(chain, 96010) and hasQuest(chain, 96018)
-    and hasQuest(chain, 93016) and hasQuest(chain, 93394)
-    and hasQuest(chain, 93450) and hasQuest(chain, 93546) and hasQuest(chain, 96060))
+check("the skipped pylon chain stays on the card", (function()
+    local guide = JustLevelGuides.ById("spectral-magisters-commission")
+    local want = { 92914, 96010, 96018, 93016, 93394, 93450, 93546, 96060 }
+    if not guide or #guide.quests ~= #want then
+        return false
+    end
+    for i = 1, #want do
+        if guide.quests[i].id ~= want[i] then
+            return false
+        end
+    end
+    return hasQuest(chain, 92914) and not hasQuest(chain, 96010) and not hasQuest(chain, 96060)
+end)())
 
-local fragments = stepText(chain, 96010)
+local fragmentsChain = JustLevelGuides.ClassChain("spectral-magisters-commission", human, { [92914] = true }, {}, {})
+local fragments = stepText(fragmentsChain, 96010)
 check("fragments send the player to Desolace",
     fragments:find("Pylon Fragment", 1, true) and fragments:find("Pylon Shard", 1, true)
     and (function()
-        for i = 1, #chain do
-            if chain[i].questId == 96010 and chain[i].kind ~= "pickup" and chain[i].kind ~= "turnin" then
-                if chain[i].map ~= 1443 then
+        for i = 1, #fragmentsChain do
+            if fragmentsChain[i].questId == 96010 and fragmentsChain[i].kind ~= "pickup" and fragmentsChain[i].kind ~= "turnin" then
+                if fragmentsChain[i].map ~= 1443 then
                     return false
                 end
             end
         end
-        return true
+        return hasQuest(fragmentsChain, 96010) and not hasQuest(fragmentsChain, 96018)
     end)())
 
-local power = stepText(chain, 96018)
+local powerChain = JustLevelGuides.ClassChain("spectral-magisters-commission", human, {
+    [92914] = true, [96010] = true,
+}, {}, {})
+local power = stepText(powerChain, 96018)
 check("powering the pylons names the sieve, crystals, and both repairs",
     power:find("Mana Sieve", 1, true)
     and power:find("4 Coalesced Mana Crystals", 1, true)
     and power:find("Pile of Pylon Parts", 1, true))
 
-local death = stepText(chain, 93450)
+local deathChain = JustLevelGuides.ClassChain("spectral-magisters-commission", human, {
+    [92914] = true, [96010] = true, [96018] = true, [93016] = true, [93394] = true,
+}, {}, {})
+local death = stepText(deathChain, 93450)
 check("phantasmal problems loots the sword, jumps, and releases",
     death:find("Unfinished Masterwork Sword", 1, true)
     and death:find("jump down", 1, true)
     and death:find("Release Spirit", 1, true)
     and death:find("Phantasmal Blade", 1, true))
 
-local ore = stepText(chain, 93546)
+local oreChain = JustLevelGuides.ClassChain("spectral-magisters-commission", human, {
+    [92914] = true, [96010] = true, [96018] = true, [93016] = true, [93394] = true, [93450] = true,
+}, {}, {})
+local ore = stepText(oreChain, 93546)
 check("spectral iron ore gives the pickaxe and asks for 10 ore",
     ore:find("Vindael's Spectral Pickaxe", 1, true)
     and ore:find("10 Spectral Iron Ore", 1, true)
     and ore:find("Miners can track Spectral Iron Ore", 1, true))
 
-local temper = stepText(chain, 96060)
+local temperChain = JustLevelGuides.ClassChain("spectral-magisters-commission", human, {
+    [92914] = true, [96010] = true, [96018] = true, [93016] = true,
+    [93394] = true, [93450] = true, [93546] = true,
+}, {}, {})
+local temper = stepText(temperChain, 96060)
 check("tempered expectations uses the blade and names the sword reward",
     temper:find("Phantasmal Blade", 1, true)
     and temper:find("Spectral Magister's Commission", 1, true)
@@ -196,24 +219,39 @@ local function syntheticQuestLines(list, id)
     return false
 end
 
+local maerionChain = JustLevelGuides.ClassChain("quel-shalla", human, { [-269027] = true }, {}, {})
+local lydrosChain = JustLevelGuides.ClassChain("quel-shalla", human, {
+    [-269027] = true, [-267097] = true,
+}, {}, {})
 check("the glaive loot steps do not ask the player to accept or turn in a quest",
     not syntheticQuestLines(quelChain, -269027)
-    and not syntheticQuestLines(quelChain, -267097))
+    and not syntheticQuestLines(maerionChain, -267097))
 
 local lydrosPickup
-for i = 1, #quelChain do
-    if quelChain[i].questId == 97269 and quelChain[i].kind == "pickup" then
-        lydrosPickup = quelChain[i]
+for i = 1, #lydrosChain do
+    if lydrosChain[i].questId == 97269 and lydrosChain[i].kind == "pickup" then
+        lydrosPickup = lydrosChain[i]
         break
     end
 end
 check("the darkened glaive quest still starts with an accept",
     lydrosPickup and lydrosPickup.detail == "Accept it from Lorekeeper Lydros")
 
-check("the darkened glaive chain is on the guide",
-    hasQuest(quelChain, -269027) and hasQuest(quelChain, -267097)
-    and hasQuest(quelChain, 97269) and hasQuest(quelChain, 96769)
-    and hasQuest(quelChain, 97272) and hasQuest(quelChain, 97273))
+check("the darkened glaive chain stays on the card", (function()
+    local quel = JustLevelGuides.ById("quel-shalla")
+    local want = { -269027, -267097, 97269, 96769, 97272, 97273 }
+    if not quel or #quel.quests ~= #want then
+        return false
+    end
+    for i = 1, #want do
+        if quel.quests[i].id ~= want[i] then
+            return false
+        end
+    end
+    return hasQuest(quelChain, -269027) and not hasQuest(quelChain, -267097)
+        and not hasQuest(quelChain, 97269) and hasQuest(maerionChain, -267097)
+        and not hasQuest(maerionChain, 97269)
+end)())
 
 local loot = stepText(quelChain, -269027)
 check("the loot step names sonya, the cache, and the brooch",
@@ -239,14 +277,14 @@ do
         entries == 1 and total == counted - 1)
 end
 
-local maerion = stepText(quelChain, -267097)
+local maerion = stepText(maerionChain, -267097)
 check("maerion wants the glaive equipped at dae'gun",
     maerion:find("Equip Sonya's Darkened Glaive", 1, true)
     and maerion:find("Maerion Thaelemaches", 1, true)
     and maerion:find("63.3, 25.9", 1, true)
     and maerion:find("Dae'gun", 1, true))
 
-local lydros = stepText(quelChain, 97269)
+local lydros = stepText(lydrosChain, 97269)
 check("lydros inspects the glaive and names quel'shalla",
     lydros:find("Lorekeeper Lydros", 1, true)
     and lydros:find("Lydros' Inspection", 1, true)
@@ -254,17 +292,24 @@ check("lydros inspects the glaive and names quel'shalla",
     and lydros:find("Quel'Shalla", 1, true)
     and lydros:find("Dire Maul", 1, true))
 
-local back = stepText(quelChain, 96769)
+local backChain = JustLevelGuides.ClassChain("quel-shalla", human, { [97269] = true }, {}, {})
+local back = stepText(backChain, 96769)
 check("lydros sends the player back to maerion",
     back:find("Maerion Thaelemaches", 1, true)
     and back:find("63.3, 25.9", 1, true))
 
-local story = stepText(quelChain, 97272)
+local storyChain = JustLevelGuides.ClassChain("quel-shalla", human, {
+    [97269] = true, [96769] = true,
+}, {}, {})
+local story = stepText(storyChain, 97272)
 check("maerion sends the player after the pit lord",
     story:find("Pit Lord", 1, true)
     and story:find("Barrow Deeps", 1, true))
 
-local raid = stepText(quelChain, 97273)
+local raidChain = JustLevelGuides.ClassChain("quel-shalla", human, {
+    [97269] = true, [96769] = true, [97272] = true,
+}, {}, {})
+local raid = stepText(raidChain, 97273)
 check("umbrinoth needs a resurrection, the equipped glaive, and pit lord siphoned",
     raid:find("Resurrection", 1, true)
     and raid:find("Umbrinoth", 1, true)
