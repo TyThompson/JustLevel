@@ -1300,9 +1300,9 @@ function JustLevelGuides.DungeonIdList()
     return ids
 end
 
--- A dungeon can list a quest before its prerequisite is turned in. Its steps
--- stay listed, but they move behind the last step of each quest they wait on,
--- so the route finishes the prerequisite first.
+-- A quest already in the log can still wait on a previous quest. Its steps
+-- move behind the last step of each quest it waits on, so the route finishes
+-- the prerequisite first.
 function JustLevelGuides.HoldAfterPrerequisites(dungeon, steps)
     local after = type(dungeon) == "table" and dungeon.after
     if type(after) ~= "table" or type(steps) ~= "table" then
@@ -2553,9 +2553,10 @@ local function idFinished(guide, done, questId)
         return true
     end
     for q = 1, #guide.quests do
-        local ids = chainIds(guide.quests[q])
+        local quest = guide.quests[q]
+        local ids = chainIds(quest)
         for i = 1, #ids do
-            if ids[i] == questId and flagged(done, ids) then
+            if ids[i] == questId and (flagged(done, ids) or JustLevelGuides.QuestItemDone(quest)) then
                 return true
             end
         end
@@ -2563,9 +2564,9 @@ local function idFinished(guide, done, questId)
     return false
 end
 
--- A reputation quest stays hidden until its prerequisites are turned in,
+-- A chain quest stays hidden until its prerequisites are turned in,
 -- unless it is already in the log. afterAny means any one prerequisite is
--- enough. Class and lockpicking guides list the follow-up before that turn-in.
+-- enough. This applies to every guide that walks a quest card.
 local function afterReady(guide, quest, done, logged)
     if flagged(logged, chainIds(quest)) then
         return true
@@ -3035,7 +3036,7 @@ function JustLevelGuides.ClassChain(id, player, done, logged, ready)
         local korWaiting = quest.id == 95042 and not flagged(logged, ids) and not flagged(done, { 95036 })
             and not flagged(logged, { 95036 })
         if not closed and not korWaiting and questOpen(quest, player) and not flagged(done, ids) and not JustLevelGuides.QuestItemDone(quest)
-            and (not guide.reputation or afterReady(guide, quest, done, logged)) then
+            and afterReady(guide, quest, done, logged) then
             open[#open + 1] = quest
             -- Standing-gated and drop-started quests stay listed, but they do
             -- not hold the repeatable turn-ins the player can do now.

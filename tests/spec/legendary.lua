@@ -70,14 +70,38 @@ check("the legendary staff starts at Hyjal Summit",
     chain[1] and chain[1].questId == -266151
     and chain[1].map == 2482 and math.abs(chain[1].x - 0.896) < 0.001)
 
-check("the confirmed chain is on the guide",
-    hasQuest(chain, -266151) and hasQuest(chain, 94859) and hasQuest(chain, 94862)
-    and hasQuest(chain, 94874) and hasQuest(chain, 95073) and hasQuest(chain, 94916)
-    and hasQuest(chain, 94922) and hasQuest(chain, 95013) and hasQuest(chain, 95249)
-    and hasQuest(chain, 100246) and hasQuest(chain, -268605) and hasQuest(chain, -268610)
-    and hasQuest(chain, 94915) and hasQuest(chain, 95057) and hasQuest(chain, -266153))
+check("the confirmed chain stays on the card", (function()
+    local want = {
+        -266151, 94859, 94862, 94874, 95073, 94916, 94922, 95013, 95249,
+        100246, 94915, 95057, -266153,
+    }
+    local seen = {}
+    for i = 1, #guide.quests do
+        seen[guide.quests[i].id] = true
+    end
+    for i = 1, #want do
+        if not seen[want[i]] then
+            return false
+        end
+    end
+    return hasQuest(chain, -266151) and not hasQuest(chain, 94859) and not hasQuest(chain, -266153)
+end)())
 check("alliance does not list the Horde letter quests",
     not hasQuest(chain, 95256) and not hasQuest(chain, 95323))
+
+local function taldramirDone(extra)
+    local done = {
+        [-266151] = true, [94859] = true, [94862] = true, [94874] = true,
+        [95073] = true, [94916] = true, [94922] = true, [95013] = true,
+        [95249] = true, [100246] = true, [94915] = true, [95057] = true,
+    }
+    if extra then
+        for id, value in pairs(extra) do
+            done[id] = value
+        end
+    end
+    return done
+end
 
 local raid = stepText(chain, -266151)
 check("the raid step names Nythus and the twisted bough",
@@ -88,85 +112,112 @@ check("the raid drop does not ask to accept or turn in a quest",
     not raid:find("Accept it from", 1, true)
     and not raid:find("Turn it in to", 1, true))
 
-local seed = stepText(chain, 94859)
+local seedChain = JustLevelGuides.ClassChain("taldramir", priest, { [-266151] = true }, {}, {})
+local seed = stepText(seedChain, 94859)
 check("saturated power dives for the seed under Nordrassil",
     seed:find("Seed of the World Tree", 1, true)
     and seed:find("74.4, 36.4", 1, true)
     and seed:find("Well of Eternity", 1, true)
     and (function()
-        for i = 1, #chain do
-            if chain[i].questId == 94859 and chain[i].kind ~= "pickup" and chain[i].kind ~= "turnin" then
-                if chain[i].map ~= 2482 or math.abs(chain[i].x - 0.744) > 0.001 then
+        for i = 1, #seedChain do
+            if seedChain[i].questId == 94859 and seedChain[i].kind ~= "pickup" and seedChain[i].kind ~= "turnin" then
+                if seedChain[i].map ~= 2482 or math.abs(seedChain[i].x - 0.744) > 0.001 then
                     return false
                 end
             end
         end
-        return true
+        return hasQuest(seedChain, 94859) and not hasQuest(seedChain, 94862)
     end)())
 
-local commune = stepText(chain, 94874)
+local communeChain = JustLevelGuides.ClassChain("taldramir", priest, {
+    [-266151] = true, [94859] = true, [94862] = true,
+}, {}, {})
+local commune = stepText(communeChain, 94874)
 check("communing with dreamers uses Commune on slumbering druids",
     commune:find("Commune", 1, true)
     and commune:find("Slumbering Druid", 1, true)
     and commune:find("Stormrage Barrow Den", 1, true))
 
-local thief = stepText(chain, 95013)
+local thiefChain = JustLevelGuides.ClassChain("taldramir", priest, {
+    [-266151] = true, [94859] = true, [94862] = true, [94874] = true,
+    [95073] = true, [94916] = true, [94922] = true,
+}, {}, {})
+local thief = stepText(thiefChain, 95013)
 check("the book thief names the spores and the stolen book",
     thief:find("Wisp Rituals and You", 1, true)
     and thief:find("green is poison", 1, true)
     and thief:find("orange is disease", 1, true)
     and thief:find("purple is curse", 1, true))
 
-local deal = stepText(chain, 95249)
+local dealChain = JustLevelGuides.ClassChain("taldramir", priest, {
+    [-266151] = true, [94859] = true, [94862] = true, [94874] = true,
+    [95073] = true, [94916] = true, [94922] = true, [95013] = true,
+}, {}, {})
+local deal = stepText(dealChain, 95249)
 check("alliance make a deal goes to Redridge",
     deal:find("Elaren's Ritual Notes", 1, true)
     and deal:find("Azeroth Commerce Authority", 1, true)
     and (function()
-        for i = 1, #chain do
-            if chain[i].questId == 95249 and chain[i].kind ~= "pickup" then
-                if chain[i].map ~= 1433 then
+        for i = 1, #dealChain do
+            if dealChain[i].questId == 95249 and dealChain[i].kind ~= "pickup" then
+                if dealChain[i].map ~= 1433 then
                     return false
                 end
             end
         end
-        return true
+        return hasQuest(dealChain, 95249)
     end)())
 
-local hordeChain = JustLevelGuides.ClassChain("taldramir", shaman, {}, {}, {})
-local hordeDeal = stepText(hordeChain, 95249)
+local hordeDealChain = JustLevelGuides.ClassChain("taldramir", shaman, {
+    [-266151] = true, [94859] = true, [94862] = true, [94874] = true,
+    [95073] = true, [94916] = true, [94922] = true, [95013] = true,
+}, {}, {})
+local hordeDeal = stepText(hordeDealChain, 95249)
 check("horde make a deal goes to Jornah in the Barrens",
     hordeDeal:find("Jornah", 1, true)
     and hordeDeal:find("Durotar Supply and Logistics", 1, true)
     and (function()
-        for i = 1, #hordeChain do
-            if hordeChain[i].questId == 95249 and hordeChain[i].kind ~= "pickup" then
-                if hordeChain[i].map ~= 1413 then
+        for i = 1, #hordeDealChain do
+            if hordeDealChain[i].questId == 95249 and hordeDealChain[i].kind ~= "pickup" then
+                if hordeDealChain[i].map ~= 1413 then
                     return false
                 end
             end
         end
-        return true
+        return hasQuest(hordeDealChain, 95249)
     end)())
+local hordeLetters = JustLevelGuides.ClassChain("taldramir", shaman, {
+    [-266151] = true, [94859] = true, [94862] = true, [94874] = true,
+    [95073] = true, [94916] = true, [94922] = true, [95013] = true, [95249] = true,
+}, {}, {})
 check("horde letter quests name the Barrens crafters",
-    hasQuest(hordeChain, 100246) and hasQuest(hordeChain, 95256) and hasQuest(hordeChain, 95257)
-    and hasQuest(hordeChain, 95258) and hasQuest(hordeChain, 95310) and hasQuest(hordeChain, 95311)
-    and hasQuest(hordeChain, 95323)
-    and stepText(hordeChain, 95256):find("Apothecary Durelle", 1, true)
-    and stepText(hordeChain, 95256):find("Major Mana Potion", 1, true)
-    and stepText(hordeChain, 95323):find("Jim'bek", 1, true)
-    and not hasQuest(hordeChain, -268605))
+    hasQuest(hordeLetters, 100246) and hasQuest(hordeLetters, 95256) and hasQuest(hordeLetters, 95257)
+    and hasQuest(hordeLetters, 95258) and hasQuest(hordeLetters, 95310) and hasQuest(hordeLetters, 95311)
+    and hasQuest(hordeLetters, 95323)
+    and stepText(hordeLetters, 95256):find("Apothecary Durelle", 1, true)
+    and stepText(hordeLetters, 95256):find("Major Mana Potion", 1, true)
+    and stepText(hordeLetters, 95323):find("Jim'bek", 1, true)
+    and not hasQuest(hordeLetters, -268605))
+local allianceLetters = JustLevelGuides.ClassChain("taldramir", priest, {
+    [-266151] = true, [94859] = true, [94862] = true, [94874] = true,
+    [95073] = true, [94916] = true, [94922] = true, [95013] = true, [95249] = true,
+}, {}, {})
 check("alliance letter steps name the Redridge crafters",
-    stepText(chain, -268605):find("Nina Surefire", 1, true)
-    and stepText(chain, -268605):find("Check the quest log", 1, true)
-    and stepText(chain, 100246):find("Elaren Stargrove", 1, true)
-    and not stepText(chain, 100246):find("Accept it from", 1, true))
+    stepText(allianceLetters, -268605):find("Nina Surefire", 1, true)
+    and stepText(allianceLetters, -268605):find("Check the quest log", 1, true)
+    and stepText(allianceLetters, 100246):find("Elaren Stargrove", 1, true)
+    and not stepText(allianceLetters, 100246):find("Accept it from", 1, true))
 
-local leaves = stepText(chain, 94915)
+local leavesChain = JustLevelGuides.ClassChain("taldramir", priest, {
+    [-266151] = true, [94859] = true, [94862] = true, [94874] = true, [95073] = true,
+}, {}, {})
+local leaves = stepText(leavesChain, 94915)
 check("undying leaves asks for 25 from Hyjal Summit",
     leaves:find("25 Undying Leaf", 1, true)
     and leaves:find("Hyjal Summit", 1, true))
 
-local vessels = stepText(chain, 95057)
+local vesselsChain = JustLevelGuides.ClassChain("taldramir", priest, taldramirDone({ [95057] = false }), {}, {})
+local vessels = stepText(vesselsChain, 95057)
 check("necessary preparations names the six vessels and the staff cleanse",
     vessels:find("Blessed Moonwell Water", 1, true)
     and vessels:find("Dark Iron Brazier", 1, true)
@@ -177,7 +228,8 @@ check("necessary preparations names the six vessels and the staff cleanse",
     and vessels:find("Bough of the World Tree", 1, true)
     and vessels:find("Alchemy 300", 1, true))
 
-local ending = stepText(chain, -266153)
+local endingChain = JustLevelGuides.ClassChain("taldramir", priest, taldramirDone(), {}, {})
+local ending = stepText(endingChain, -266153)
 check("the last step marks Archimonde and the Wild King unconfirmed",
     ending:find("Unconfirmed WIP", 1, true)
     and ending:find("Archimonde's Fall", 1, true)

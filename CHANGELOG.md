@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.84] - 2026-12-30
+
+headline: Quest chains wait for the previous step
+
+### Fixed
+
+- Guides offer the next quest in a chain only after the previous quests are turned in. A later chain quest is not the current step and is not offered as available until those prerequisites are complete.
+
 ## [2.0.83] - 2026-12-30
 
 headline: Dalaran Sewer Key finishes when the key is held

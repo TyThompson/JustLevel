@@ -805,8 +805,9 @@ end
 
 -- Rank quests emit accept first, then the quest card (bag reagent lines). The
 -- Cooking guide shows both so Clamlette mats stay visible while traveling to Dirge.
--- A rank quest stays listed when it is only waiting on an earlier turn-in.
--- Skill and level gates still decide whether the rank is ready.
+-- A rank quest stays off until its previous quests are turned in, unless it
+-- is already in the log. Skill and level gates still decide whether the rank
+-- is ready. Manual Accept stays available.
 local function questRankSteps(profession, source, floor, cap, playerLevel, needLevel, hop, needSkill, rank)
     local out = {}
     local questId = source.questId
@@ -814,6 +815,10 @@ local function questRankSteps(profession, source, floor, cap, playerLevel, needL
         return out
     end
     local logged = questIsLogged(questId)
+    if not logged and JustLevelData and JustLevelData.ChainPrerequisitesMet
+        and not JustLevelData.ChainPrerequisitesMet(questId) then
+        return out
+    end
     if not logged then
         local pickup = makeStep(profession, source, floor, cap, playerLevel, needLevel, hop, needSkill, rank)
         pickup.kind = "pickup"

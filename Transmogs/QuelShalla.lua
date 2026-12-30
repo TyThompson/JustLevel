@@ -48,6 +48,7 @@ publish({
             step("talk", H, 0.633, 0.259, "Maerion Thaelemaches",
                 "Equip Sonya's Darkened Glaive and speak with Maerion Thaelemaches at Dae'gun in Mount Hyjal, 63.3, 25.9. He sends you to a scholar who knows kaldorei artifacts.", 267097),
         }, {
+            after = { -269027 },
             closedBy = { 97269, 96769, 97272, 97273 },
             note = "Maerion only talks about the glaive while it is equipped.",
         }),

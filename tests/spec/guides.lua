@@ -510,8 +510,8 @@ do
     check("human lockpicking takes SI:7 from Keryn Sylvius to Renzik",
         hasQuest(alliance, 2300) and hasQuest(alliance, 2300).map == 1429
         and not hasQuest(alliance, 2299) and not hasQuest(alliance, 2259))
-    check("Redridge Rendezvous stays listed before SI:7 is turned in",
-        hasQuest(alliance, 2281) and hasQuest(alliance, 2282)
+    check("Redridge Rendezvous stays off until SI:7 is turned in",
+        not hasQuest(alliance, 2281) and not hasQuest(alliance, 2282)
         and not hasQuest(alliance, 2298))
     local allianceMill = JustLevelGuides.ClassChain("lockpicking", rogueA, {
         [2300] = true, [2281] = true,
@@ -598,8 +598,8 @@ do
     local undeadSteps = JustLevelGuides.ClassChain("lockpicking", undead, {}, {}, {})
     check("undead lockpicking uses Find the Shattered Hand and Tools of the Trade",
         hasQuest(undeadSteps, 2378) and hasQuest(undeadSteps, 1998) and not hasQuest(undeadSteps, 2380))
-    check("Tools of the Trade stays listed before Fenwick Thatros is turned in",
-        hasQuest(undeadSteps, 1999))
+    check("Tools of the Trade stays off until Fenwick Thatros is turned in",
+        not hasQuest(undeadSteps, 1999) and hasQuest(undeadSteps, 1998))
     check("a finished lockpicking skill leaves the guide",
         JustLevelGuides.IsFinished(guide, {
             class = "ROGUE", race = "Human", faction = "Alliance", lockpicking = 300,

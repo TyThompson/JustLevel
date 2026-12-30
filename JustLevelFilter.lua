@@ -1438,28 +1438,46 @@ function JustLevelFilter.QuestAcceptable(facts, ctx)
     return true
 end
 
--- A guide still lists a follow-up whose only block is a prerequisite that has
--- not been turned in. Faction, class, required level, and the other acceptance
--- rules stay. The game still decides whether Accept is offered.
-function JustLevelFilter.QuestListedBeforeTurnIn(facts, ctx)
-    if JustLevelFilter.QuestAcceptable(facts, ctx) then
+-- Required previous quests are turned in. preGroup needs every id. preSingle
+-- needs any one id. A missing list is already met.
+function JustLevelFilter.PrerequisitesTurnedIn(facts, done)
+    if type(facts) ~= "table" then
         return true
     end
-    if type(facts) ~= "table" then
+    done = done or function()
         return false
     end
-    local open = {}
-    for key, value in pairs(facts) do
-        open[key] = value
+    local function finished(id)
+        id = tonumber(id) or 0
+        return id > 0 and done(id) and true or false
     end
-    open.preGroup = nil
-    open.preSingle = nil
-    return JustLevelFilter.QuestAcceptable(open, ctx)
+    local group = listed(facts.preGroup)
+    for i = 1, #group do
+        if not finished(group[i]) then
+            return false
+        end
+    end
+    local single = listed(facts.preSingle)
+    if #single > 0 then
+        local any = false
+        for i = 1, #single do
+            if finished(single[i]) then
+                any = true
+                break
+            end
+        end
+        if not any then
+            return false
+        end
+    end
+    return true
 end
 
 -- A dungeon guide still lists a quest the player is too low to accept.
+-- A later chain quest stays off until its previous quests are turned in.
 -- Faction, class, max level, and the other acceptance rules stay. Auto-grab
 -- still uses QuestAcceptable, so the required level keeps blocking the grab.
+-- Quest filters only block auto-grab; Accept stays available.
 function JustLevelFilter.QuestListedOnDungeon(facts, ctx)
     if type(facts) ~= "table" then
         return false
@@ -1469,7 +1487,7 @@ function JustLevelFilter.QuestListedOnDungeon(facts, ctx)
         open[key] = value
     end
     open.requiredLevel = 0
-    return JustLevelFilter.QuestListedBeforeTurnIn(open, ctx)
+    return JustLevelFilter.QuestAcceptable(open, ctx)
 end
 
 -- Warning at the top of a dungeon guide. `quests` is one row per listed quest
