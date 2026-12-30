@@ -18,11 +18,19 @@ local releases = {
                 ["text"] = "It's Dangerous to Go Alone is an elite group fight with Blazerunner. Choose Linken's Sword of Mastery or Spirit of Aquementas.",
                 ["type"] = "added",
             },
+            {
+                ["text"] = "Keys lists the Dalaran Sewer Key for the City of Dalaran. Alliance players follow An Alarming Request from Southshore, and Horde players follow Prison Break In, Key to the City, Dalaran Patrols, and Blood in the Streets from Tarren Mill.",
+                ["type"] = "added",
+            },
+            {
+                ["text"] = "Accepting Heart of Disruption from the Image of Archmage Modera gives the Dalaran Sewer Key and finishes the guide.",
+                ["type"] = "added",
+            },
         },
         ["date"] = "2026-12-29",
-        ["headline"] = "Linken's Sword of Mastery Extra guide",
-        ["id"] = 2000074,
-        ["version"] = "2.0.74",
+        ["headline"] = "Linken's Sword of Mastery and Dalaran Sewer Key guides",
+        ["id"] = 2000075,
+        ["version"] = "2.0.75",
     },
     {
         ["changes"] = {

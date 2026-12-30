@@ -15,7 +15,7 @@
 ## Category-zhCN: 任务
 ## Category-zhTW: 任務
 ## Author: Ty
-## Version: 2.0.74
+## Version: 2.0.75
 # Last commit time (POSIX seconds). The packager fills this in; settings shows the date.
 ## X-JustLevel-Updated: @project-timestamp@
 ## IconTexture: Interface\AddOns\JustLevel\JustLevel
@@ -87,6 +87,7 @@ Extra/LinkensSword.lua
 Class/Lockpicking.lua
 JustLevelKeys.lua
 Keys/WorkshopKey.lua
+Keys/DalaranSewerKey.lua
 Keys/Celebras.lua
 Keys/Shadowforge.lua
 Keys/CrescentKey.lua

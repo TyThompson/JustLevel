@@ -3,6 +3,7 @@
 do
     local keyByFile = {
         WorkshopKey = { "workshop-key" },
+        DalaranSewerKey = { "dalaran-sewer-key" },
         Celebras = { "celebras" },
         Shadowforge = { "shadowforge" },
         CrescentKey = { "crescent-key" },
@@ -15,7 +16,7 @@ do
         names[#names + 1] = name
     end
     local apiAt = toc:find("JustLevelKeys.lua", 1, true)
-    local keysOk = #names == 7 and apiAt ~= nil
+    local keysOk = #names == 8 and apiAt ~= nil
     for i = 1, #names do
         local base = names[i]:match("^([%w_]+)%.lua$")
         local ids = keyByFile[base]
@@ -109,6 +110,7 @@ check("celebras starts with Cavindra",
 do
     local expected = {
         ["workshop-key"] = 6893,
+        ["dalaran-sewer-key"] = 277507,
         celebras = 17191,
         shadowforge = 11000,
         ["crescent-key"] = 18249,
@@ -127,5 +129,73 @@ do
             end
         end
     end
-    check("every Keys guide carries its key item icon", ok and count == 8)
+    check("every Keys guide carries its key item icon", ok and count == 9)
+end
+
+do
+    local id = "dalaran-sewer-key"
+    local guide = JustLevelGuides.ById(id)
+    local function order(steps)
+        local out = {}
+        for i = 1, #steps do
+            out[i] = steps[i].questId .. ":" .. steps[i].kind
+        end
+        return table.concat(out, " ")
+    end
+
+    check("both factions see the dalaran sewer key",
+        hasId(allianceKeys, id) and hasId(hordeKeys, id))
+    check("slash finds the dalaran sewer key", JustLevelGuides.Find("dalaran key").id == id)
+
+    local alliance = JustLevelGuides.ClassChain(id, alliancePlayer, {}, {}, {})
+    check("alliance dalaran sewer key walks An Alarming Request to Heart of Disruption",
+        order(alliance) == "92432:pickup 92432:turnin 92458:pickup")
+    check("alliance dalaran sewer key starts with Emissary Jacques",
+        alliance[1].npcId == 247264 and alliance[1].map == 1424)
+    check("alliance dalaran sewer key ends at Modera",
+        alliance[2].npcId == 269127 and alliance[3].npcId == 269127 and alliance[3].map == 1421
+        and alliance[3].detail:find("Dalaran Sewer Key", 1, true) ~= nil)
+
+    local horde = JustLevelGuides.ClassChain(id, hordePlayer, {}, {}, {})
+    check("horde dalaran sewer key does Prison Break In and Key to the City on one trip",
+        order(horde) == "544:pickup 93680:pickup 544:kill 544:kill 544:kill 544:kill 93680:object "
+            .. "544:turnin 93680:turnin 545:pickup 545:kill 545:kill 545:turnin "
+            .. "92434:pickup 92434:turnin 96984:pickup")
+    check("horde dalaran sewer key starts with Magus Wordeen Voidglare",
+        horde[1].npcId == 2410 and horde[1].map == 1424)
+    local locker = findStep(horde, 93680, "object")
+    check("the grimy key comes from Warden's Footlocker",
+        locker and locker.map == 1416 and locker.instruction and locker.detail:find("Grimy Key", 1, true) ~= nil)
+    local blood = findStep(horde, 92434, "turnin")
+    check("blood in the streets goes to Modera", blood and blood.npcId == 269127 and blood.map == 1421)
+
+    local midway = JustLevelGuides.ClassChain(id, hordePlayer, {}, { [544] = true, [93680] = true }, { [544] = true })
+    check("a finished Prison Break In waits for the grimy key",
+        midway[1].questId == 93680 and midway[1].kind == "object"
+        and midway[2].questId == 544 and midway[2].kind == "turnin")
+    local alone = JustLevelGuides.ClassChain(id, hordePlayer, { [544] = true }, {}, {})
+    check("key to the city still leads once Prison Break In is done",
+        alone[1].questId == 93680 and alone[1].kind == "pickup" and alone[4].questId == 545)
+
+    local _, allianceTotal = JustLevelGuides.CountChainProgress(id, alliancePlayer, {}, {}, {})
+    local _, hordeTotal = JustLevelGuides.CountChainProgress(id, hordePlayer, {}, {}, {})
+    check("dalaran sewer key progress counts only this faction",
+        allianceTotal == #alliance and hordeTotal == #horde)
+
+    check("the dalaran sewer key stays open before Heart of Disruption",
+        not JustLevelGuides.IsFinished(guide, alliancePlayer, { [92432] = true }))
+    check("a turned-in Heart of Disruption finishes the alliance dalaran sewer key",
+        JustLevelGuides.IsFinished(guide, alliancePlayer, { [92432] = true, [92458] = true }))
+    check("a turned-in Heart of Disruption finishes the horde dalaran sewer key",
+        JustLevelGuides.IsFinished(guide, hordePlayer, {
+            [544] = true, [93680] = true, [545] = true, [92434] = true, [96984] = true,
+        }))
+
+    local saved = GetItemCount
+    GetItemCount = function(itemId)
+        return itemId == 277507 and 1 or 0
+    end
+    check("holding the dalaran sewer key finishes the card",
+        JustLevelGuides.IsFinished(guide, hordePlayer, {}))
+    GetItemCount = saved
 end
