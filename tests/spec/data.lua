@@ -1827,7 +1827,8 @@ function checkScarletChain()
     check("the scarlet chain still shows below level 34",
         findStep(early, 6141, "pickup") ~= nil and findStep(early, 261, "pickup") ~= nil)
     check("the scarlet guide warns that level 34 is needed",
-        earlyMeta and earlyMeta.levelWarning == "You need to be level 34 to grab 3 quests.")
+        earlyMeta and earlyMeta.levelWarning
+            == "You need to be level 34 to grab these quests:\n- Brother Anton\n- Down the Scarlet Path\n- Down the Scarlet Path")
     check("auto-grab still waits for level 34",
         JustLevelData.AllowAutoGrab(findStep(early, 261, "pickup"), {
             guide = "sm", levelsBelow = 4, levelsAbove = 2, playerLevel = 33,
@@ -5859,7 +5860,9 @@ function checkRuinsFollowUpsBeforeTurnIn()
         findStep(early, 92422, "pickup") ~= nil)
     check("the ruins guide warns that level 15 is needed",
         earlyMeta and type(earlyMeta.levelWarning) == "string"
-        and earlyMeta.levelWarning:find("You need to be level 15 to grab ", 1, true) == 1)
+        and earlyMeta.levelWarning:find("You need to be level 15 to grab these quests:\n", 1, true) == 1
+        and earlyMeta.levelWarning:find("\n- The New Plague", 1, true) ~= nil
+        and earlyMeta.levelWarning:find("\n- The Wrath of Rath'mael", 1, true) ~= nil)
     check("auto-grab still waits for The New Plague's required level",
         JustLevelData.AllowAutoGrab(findStep(early, 95216, "pickup"), {
             guide = "ruins-of-lordaeron",
@@ -7654,7 +7657,7 @@ function checkDungeonStages()
     check("the dungeon stage fixture lists quests the player is too low to grab",
         findStep(steps, 880003, "pickup") ~= nil and findStep(steps, 880004, "pickup") ~= nil
         and meta and meta.levelWarning
-            == "You need to be level 21 to grab 1 quest.\nYou need to be level 23 to grab 1 quest.")
+            == "You need to be level 23 to grab these quests:\n- Next Level\n- Later Level")
     local _, early = JustLevelData.SwapDungeonStages(steps, settings(), meta)
     check("a quest event before the stages are ready falls back to a rebuild", early == false)
 
@@ -7758,7 +7761,7 @@ function checkDungeonStages()
     check("leveling up updates the dungeon warning without a rebuild",
         upOk and count(880003, "pickup") == 1 and count(880004, "pickup") == 1
         and meta.playerLevel == 21 and count(880002, "kill") == 1
-        and meta.levelWarning == "You need to be level 23 to grab 1 quest.")
+        and meta.levelWarning == "You need to be level 23 to grab these quests:\n- Later Level")
     level = 23
     local _, jumpOk = swap()
     local unlockSlices = 0

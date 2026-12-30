@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.78] - 2026-12-30
+
+headline: One dungeon warning lists the locked quests
+
+### Changed
+
+- The dungeon level warning uses the highest level needed to grab the locked quests, then lists those quest names.
+
 ## [2.0.77] - 2026-12-30
 
 headline: Level-locked dungeon quests stay listed

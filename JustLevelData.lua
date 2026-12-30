@@ -7020,18 +7020,23 @@ end
 -- Listed pickups the player is still too low to accept.
 function JustLevelData.dungeonGuide.levelWarning(steps, playerLevel)
     playerLevel = tonumber(playerLevel) or 1
-    local needs = {}
+    local quests, seen = {}, {}
     for i = 1, #(steps or {}) do
         local step = steps[i]
+        local questId = type(step) == "table" and step.questId or nil
         if type(step) == "table" and step.kind == "pickup" and not step.skipped
-            and type(step.questId) == "number" then
-            local req = call(dbQuest().requiredLevel, step.questId) or 0
+            and type(questId) == "number" and not seen[questId] then
+            local req = call(dbQuest().requiredLevel, questId) or 0
             if type(req) == "number" and req > playerLevel then
-                needs[#needs + 1] = req
+                seen[questId] = true
+                local name = questName(questId, step.title)
+                if type(name) == "string" and name ~= "" then
+                    quests[#quests + 1] = { name = name, level = req }
+                end
             end
         end
     end
-    return JustLevelFilter.DungeonLevelWarning(needs)
+    return JustLevelFilter.DungeonLevelWarning(quests)
 end
 
 -- The note under the guide once nothing is left to list.
