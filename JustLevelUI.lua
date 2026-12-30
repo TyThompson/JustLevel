@@ -3838,6 +3838,48 @@ function JustLevelUI.PaneSizeChangedAction(sizing, pending)
     return "schedule"
 end
 
+-- GetLeft/GetTop are in the frame's scale. Pinning uses UIParent pixels.
+function JustLevelUI.ResizeScreenOffset(coord, frameScale, parentScale)
+    coord = tonumber(coord)
+    if not coord then
+        return nil
+    end
+    frameScale = tonumber(frameScale) or 1
+    parentScale = tonumber(parentScale) or 1
+    if frameScale == 0 then
+        frameScale = 1
+    end
+    if parentScale == 0 then
+        parentScale = 1
+    end
+    return coord * frameScale / parentScale
+end
+
+-- StartSizing("BOTTOMRIGHT") keeps the current anchor. A TOP or CENTER
+-- anchor then moves both side edges, so the pane jumps while the corner
+-- is still dragging. Pin TOPLEFT first so the opposite corner stays put.
+function JustLevelUI.PinResizeTopLeft(frame)
+    if not frame or not frame.GetLeft or not frame.GetTop or not frame.ClearAllPoints or not frame.SetPoint then
+        return false
+    end
+    local frameScale = 1
+    if frame.GetEffectiveScale then
+        frameScale = frame:GetEffectiveScale() or 1
+    end
+    local parentScale = 1
+    if UIParent and UIParent.GetEffectiveScale then
+        parentScale = UIParent:GetEffectiveScale() or 1
+    end
+    local x = JustLevelUI.ResizeScreenOffset(frame:GetLeft(), frameScale, parentScale)
+    local y = JustLevelUI.ResizeScreenOffset(frame:GetTop(), frameScale, parentScale)
+    if not x or not y then
+        return false
+    end
+    frame:ClearAllPoints()
+    frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x, y)
+    return true
+end
+
 -- Corner grip phases. Mouse-down only claims the corner so a parent move
 -- does not start. StartSizing waits for a real drag; a click alone must
 -- not jump the window size.
@@ -8907,6 +8949,7 @@ function JustLevelUI.ApplyPaneDrag()
     pane:StopMovingOrSizing()
     pane.justLevelStopSizing = nil
     pane.justLevelSizing = nil
+    JustLevelUI.PinResizeTopLeft(pane)
     saveSize()
     savePoint(pane)
     nudgeOnScreen(pane)
@@ -10554,9 +10597,11 @@ local function buildQuestScroll()
         pane.justLevelSizing = true
         hideOverflow()
         setResizeBounds()
+        JustLevelUI.PinResizeTopLeft(pane)
         pane:StartSizing("BOTTOMRIGHT")
     end, function()
         pane.justLevelSizing = nil
+        JustLevelUI.PinResizeTopLeft(pane)
         saveSize()
         savePoint(pane)
         nudgeOnScreen(pane)
