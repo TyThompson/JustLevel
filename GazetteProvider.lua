@@ -15,7 +15,7 @@ local releases = {
                 ["type"] = "fixed",
             },
             {
-                ["text"] = "Dragging the Quest Pane corner keeps the top-left in place, so the pane follows the mouse and keeps the size and position you set.",
+                ["text"] = "Dragging a JustLevel window corner resizes it as soon as the mouse moves. The Quest Pane keeps its top-left still and keeps the size and place you set.",
                 ["type"] = "fixed",
             },
             {
@@ -24,9 +24,9 @@ local releases = {
             },
         },
         ["date"] = "2026-12-30",
-        ["headline"] = "Targets hide instance mobs until you enter",
-        ["id"] = 2000086,
-        ["version"] = "2.0.86",
+        ["headline"] = "Windows resize as soon as the mouse moves",
+        ["id"] = 2000087,
+        ["version"] = "2.0.87",
     },
     {
         ["changes"] = {

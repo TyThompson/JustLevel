@@ -3880,15 +3880,15 @@ function JustLevelUI.PinResizeTopLeft(frame)
     return true
 end
 
--- Corner grip phases. Mouse-down only claims the corner so a parent move
--- does not start. StartSizing waits for a real drag; a click alone must
--- not jump the window size.
+-- Corner grip phases. Mouse-down claims the corner and starts sizing so
+-- the pane follows the first mouse movement. A later drag start is only a
+-- fallback when mouse-down did not begin the resize.
 function JustLevelUI.ResizeGripAction(phase, claimed, dragged, inCombat, holdInCombat)
     if phase == "down" then
-        return "claim"
+        return "start"
     end
     if phase == "drag" then
-        if not claimed then
+        if not claimed or dragged then
             return "ignore"
         end
         return "start"
@@ -3926,18 +3926,10 @@ local function attachResizeGrip(frame, onDown, onUp, holdInCombat)
     grip:SetScript("OnLeave", function()
         GameTooltip:Hide()
     end)
-    grip:SetScript("OnMouseDown", function(_, button)
-        if button ~= "LeftButton" then
+    local function beginSize()
+        if dragged then
             return
         end
-        if JustLevelUI.ResizeGripAction("down", false, false, false, holdInCombat) ~= "claim" then
-            return
-        end
-        dragged = false
-        -- Claim before any drag so the parent window does not StartMoving.
-        frame.justLevelSizing = true
-    end)
-    grip:SetScript("OnDragStart", function()
         if JustLevelUI.ResizeGripAction("drag", frame.justLevelSizing, dragged, false, holdInCombat) ~= "start" then
             return
         end
@@ -3946,6 +3938,23 @@ local function attachResizeGrip(frame, onDown, onUp, holdInCombat)
         end
         -- Combat can refuse StartSizing and clear the claim.
         dragged = frame.justLevelSizing and true or false
+    end
+    grip:SetScript("OnMouseDown", function(_, button)
+        if button ~= "LeftButton" then
+            return
+        end
+        if JustLevelUI.ResizeGripAction("down", false, false, false, holdInCombat) ~= "start" then
+            return
+        end
+        dragged = false
+        -- Claim before any drag so the parent window does not StartMoving.
+        -- Start sizing now. Waiting for OnDragStart leaves a mouse-move
+        -- dead zone before the pane follows.
+        frame.justLevelSizing = true
+        beginSize()
+    end)
+    grip:SetScript("OnDragStart", function()
+        beginSize()
     end)
     local function finish()
         local action = JustLevelUI.ResizeGripAction(

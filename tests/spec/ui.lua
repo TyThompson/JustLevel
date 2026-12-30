@@ -188,14 +188,30 @@ check("a quiet drop places the window", JustLevelUI.TargetDragAction("stop", fal
 check("combat ending places the window", JustLevelUI.TargetDragAction("apply", false) == "place")
 check("an unknown drag phase waits", JustLevelUI.TargetDragAction("nope", false) == "wait")
 check("a missing drag phase waits", JustLevelUI.TargetDragAction(nil, true) == "wait")
-check("a grip mouse-down claims the corner", JustLevelUI.ResizeGripAction("down", false, false, false, true) == "claim")
-check("a grip click without drag cancels", JustLevelUI.ResizeGripAction("up", true, false, false, true) == "cancel")
-check("a grip drag starts sizing", JustLevelUI.ResizeGripAction("drag", true, false, false, true) == "start")
+check("a grip mouse-down starts sizing", JustLevelUI.ResizeGripAction("down", false, false, false, true) == "start")
+check("a grip click that never started sizing cancels", JustLevelUI.ResizeGripAction("up", true, false, false, true) == "cancel")
+check("a grip drag starts sizing when mouse-down did not", JustLevelUI.ResizeGripAction("drag", true, false, false, true) == "start")
+check("a grip drag after sizing started is ignored", JustLevelUI.ResizeGripAction("drag", true, true, false, true) == "ignore")
 check("an unclaimed grip drag is ignored", JustLevelUI.ResizeGripAction("drag", false, false, false, true) == "ignore")
 check("a grip drag release finishes", JustLevelUI.ResizeGripAction("up", true, true, false, true) == "finish")
 check("a combat grip drag release holds", JustLevelUI.ResizeGripAction("up", true, true, true, true) == "hold")
 check("a combat grip click cancels", JustLevelUI.ResizeGripAction("up", true, false, true, true) == "cancel")
 check("an unknown grip phase is ignored", JustLevelUI.ResizeGripAction("nope", true, true, false, true) == "ignore")
+check("the shared grip starts sizing on mouse-down", (function()
+    local uiFile = io.open("JustLevelUI.lua", "r")
+    local ui = uiFile:read("*a")
+    uiFile:close()
+    local attachAt = ui:find("local function attachResizeGrip(frame, onDown, onUp, holdInCombat)", 1, true)
+    local downAt = ui:find('grip:SetScript("OnMouseDown"', attachAt or 1, true)
+    local beginAt = ui:find("beginSize()", downAt or 1, true)
+    local dragAt = ui:find('grip:SetScript("OnDragStart"', attachAt or 1, true)
+    return attachAt and downAt and beginAt and dragAt
+        and downAt < beginAt
+        and beginAt < dragAt
+        and ui:find("attachResizeGrip(pane, function()", 1, true) ~= nil
+        and ui:find("attachResizeGrip(picker, function()", 1, true) ~= nil
+        and ui:find("attachResizeGrip(targetPane, function()", 1, true) ~= nil
+end)())
 
 check("a matching scale keeps the resize pin", JustLevelUI.ResizeScreenOffset(120, 1, 1) == 120)
 check("a pane scale converts the resize pin onto UIParent", JustLevelUI.ResizeScreenOffset(100, 0.8, 1) == 80)

@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.87] - 2026-12-30
+
+headline: Windows resize as soon as the mouse moves
+
+### Fixed
+
+- Dragging a JustLevel window corner follows the mouse immediately. The Quest Pane still keeps its top-left still and keeps the size and place you set.
+
 ## [2.0.86] - 2026-12-30
 
 headline: Targets hide instance mobs until you enter
