@@ -270,13 +270,19 @@ check("a dungeon guide still hides a quest for the other faction",
     not JustLevelFilter.QuestListedOnDungeon({ requiredLevel = 25, races = 2, classes = 1 }, {
         playerLevel = 20, raceMask = 1, classMask = 1, factionMask = 1,
     }))
-check("one required level makes one dungeon warning line",
-    JustLevelFilter.DungeonLevelWarning({ 34, 34 }) == "You need to be level 34 to grab 2 quests.")
-check("one quest uses the singular warning",
-    JustLevelFilter.DungeonLevelWarning({ 21 }) == "You need to be level 21 to grab 1 quest.")
-check("different required levels each get a short warning line",
-    JustLevelFilter.DungeonLevelWarning({ 23, 21 })
-        == "You need to be level 21 to grab 1 quest.\nYou need to be level 23 to grab 1 quest.")
+check("one required level still names every locked quest",
+    JustLevelFilter.DungeonLevelWarning({
+        { name = "Brother Anton", level = 34 },
+        { name = "Down the Scarlet Path", level = 34 },
+    }) == "You need to be level 34 to grab these quests:\n- Brother Anton\n- Down the Scarlet Path")
+check("one quest uses the same warning format",
+    JustLevelFilter.DungeonLevelWarning({ { name = "Later Level", level = 23 } })
+        == "You need to be level 23 to grab these quests:\n- Later Level")
+check("the warning uses the highest required level and lists every locked quest",
+    JustLevelFilter.DungeonLevelWarning({
+        { name = "Next Level", level = 21 },
+        { name = "Later Level", level = 23 },
+    }) == "You need to be level 23 to grab these quests:\n- Next Level\n- Later Level")
 check("no blocked quests means no dungeon warning",
     JustLevelFilter.DungeonLevelWarning({}) == nil)
 check("max level blocks a pickup", not accept({ requiredMaxLevel = 15 }))

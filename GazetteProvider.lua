@@ -31,7 +31,7 @@ local releases = {
                 ["type"] = "changed",
             },
             {
-                ["text"] = "Dungeon guides list a quest even when your level is below its minimum. A warning at the top says the level needed to grab those quests.",
+                ["text"] = "Dungeon guides list a quest even when your level is below its minimum. One warning at the top uses the highest level needed to grab the locked quests and lists those quest names.",
                 ["type"] = "changed",
             },
             {
@@ -41,8 +41,8 @@ local releases = {
         },
         ["date"] = "2026-12-30",
         ["headline"] = "Dungeon quests listed before you can grab them",
-        ["id"] = 2000077,
-        ["version"] = "2.0.77",
+        ["id"] = 2000078,
+        ["version"] = "2.0.78",
     },
     {
         ["changes"] = {
