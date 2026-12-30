@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.81] - 2026-12-30
+
+headline: Selected guide tab is easier to see
+
+### Changed
+
+- The selected guide tab uses a brighter theme fill and a full theme-colored border, so the current guide stands out from the other open tabs.
+
 ## [2.0.80] - 2026-12-30
 
 headline: City of Dalaran finishes Dalaran Patrols first

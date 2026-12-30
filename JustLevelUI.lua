@@ -801,6 +801,18 @@ function JustLevelUI.ThemeWash(id)
     return 0.08 + r * 0.12, 0.07 + g * 0.11, 0.06 + b * 0.08
 end
 
+-- Selected guide tab. Brighter theme fill than the open-tab wash so the
+-- current guide stands apart from the idle tabs in the row.
+function JustLevelUI.ThemeTabWash(id)
+    local r, g, b = JustLevelUI.ThemeColor(id)
+    return 0.16 + r * 0.22, 0.13 + g * 0.18, 0.08 + b * 0.12
+end
+
+-- Full theme color on the selected tab border. Idle tabs keep the gold edge.
+function JustLevelUI.ThemeTabBorder(id)
+    return JustLevelUI.ThemeColor(id)
+end
+
 function JustLevelUI.ThemeButtonWash(id)
     local r, g, b = JustLevelUI.ThemeColor(id)
     return 0.06 + r * 0.08, 0.055 + g * 0.08, 0.045 + b * 0.05
@@ -3078,7 +3090,14 @@ local function wheelTabs(_, delta)
 end
 
 local function paintOverflowRow(button, active, hover)
-    if active or hover then
+    if active then
+        local br, bg, bb = JustLevelUI.ThemeTabBorder(themeKey())
+        button.justLevelBorder = { br, bg, bb }
+        local wr, wg, wb = JustLevelUI.ThemeTabWash(themeKey())
+        paint(button, wr, wg, wb, 0.98)
+        local r, g, b = chromeColor()
+        button.label:SetTextColor(r, g, b)
+    elseif hover then
         paintChrome(button, true)
         local r, g, b = chromeColor()
         button.label:SetTextColor(r, g, b)
@@ -3249,7 +3268,10 @@ paintTabButton = function(tab)
         return
     end
     if db and tab.guideId == db.guide then
-        paintChrome(tab, true)
+        local br, bg, bb = JustLevelUI.ThemeTabBorder(themeKey())
+        tab.justLevelBorder = { br, bg, bb }
+        local wr, wg, wb = JustLevelUI.ThemeTabWash(themeKey())
+        paint(tab, wr, wg, wb, 0.98)
         local r, g, b = chromeColor()
         tab.label:SetTextColor(r, g, b)
         tab.close.text:SetTextColor(r, g, b)

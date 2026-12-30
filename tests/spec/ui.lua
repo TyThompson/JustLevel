@@ -1,5 +1,17 @@
 -- Tab strip, tab arrows, and pane sizing.
 
+do
+    local uiFile = io.open("JustLevelUI.lua", "r")
+    local ui = uiFile:read("*a")
+    uiFile:close()
+    check("the selected guide tab uses the bright tab wash and full theme border",
+        ui:find("JustLevelUI.ThemeTabWash(themeKey())", 1, true) ~= nil
+        and ui:find("JustLevelUI.ThemeTabBorder(themeKey())", 1, true) ~= nil
+        and ui:find("paintChrome(tab, true)", 1, true) == nil)
+    check("an idle guide tab keeps the dark fill and hover stays on unselected tabs",
+        ui:find("paint(tab, 0.11, 0.11, 0.12, 0.92)", 1, true) ~= nil
+        and ui:find("if db and self.guideId ~= db.guide then", 1, true) ~= nil)
+end
 check("a short tab stays at the floor", JustLevelUI.TabWidth("Leveling") == 84)
 check("the leveling guide keeps its tab name", JustLevelGuides.ById("dynamic").name == "Leveling")
 check("a profession tab keeps room beside its icon", JustLevelUI.TabWidth("Leatherworking", "Interface\\Icons\\Trade_LeatherWorking") == JustLevelUI.TabWidth("Leatherworking") + 18)

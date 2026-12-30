@@ -46,11 +46,15 @@ local releases = {
                 ["text"] = "The City of Dalaran guide has Horde players turn in Dalaran Patrols before Blood in the Streets. If Blood in the Streets is already accepted, its steps wait until Dalaran Patrols is turned in.",
                 ["type"] = "fixed",
             },
+            {
+                ["text"] = "The selected guide tab uses a brighter theme fill and a full theme-colored border, so the current guide stands out from the other open tabs.",
+                ["type"] = "changed",
+            },
         },
         ["date"] = "2026-12-30",
-        ["headline"] = "City of Dalaran finishes Dalaran Patrols first",
-        ["id"] = 2000080,
-        ["version"] = "2.0.80",
+        ["headline"] = "Selected guide tab is easier to see",
+        ["id"] = 2000081,
+        ["version"] = "2.0.81",
     },
     {
         ["changes"] = {
