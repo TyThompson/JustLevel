@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.80] - 2026-12-30
+
+headline: City of Dalaran finishes Dalaran Patrols first
+
+### Fixed
+
+- The City of Dalaran guide has Horde players turn in Dalaran Patrols before Blood in the Streets. If Blood in the Streets is already accepted, its steps wait until Dalaran Patrols is turned in.
+
 ## [2.0.79] - 2026-12-30
 
 headline: Targets omit collected drops

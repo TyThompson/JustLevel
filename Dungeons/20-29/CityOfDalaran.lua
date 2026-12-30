@@ -16,6 +16,11 @@ JustLevelGuides.DefineDungeon({
         -- are outdoor turn-ins after Heart of Disruption.
         92432, 544, 93680, 545, 92434,
     },
+    -- Blood in the Streets needs Dalaran Patrols turned in. The guide lists
+    -- it early, but sends the player there only after the patrol turn-in.
+    after = {
+        [92434] = { 544, 93680, 545 },
+    },
     entrances = {
         { map = 1416, x = 0.0846, y = 0.5921, where = "the Dalaran sewer gate" },
     },

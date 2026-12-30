@@ -7115,6 +7115,9 @@ end
 function JustLevelData.dungeonGuide.routeSteps(dungeon, picks, origin, travel, settings, inside)
     picks = JustLevelFilter.MergeNearbyKills(picks, settings and settings.skip)
     local steps = JustLevelGuides.DungeonRoute(dungeon, picks, origin, travel, settings.skip, inside)
+    if JustLevelGuides.HoldAfterPrerequisites then
+        steps = JustLevelGuides.HoldAfterPrerequisites(dungeon, steps)
+    end
     if settings.skip then
         for i = 1, #picks do
             if JustLevelFilter.IsSkipped(picks[i], settings.skip) then

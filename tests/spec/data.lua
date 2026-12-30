@@ -8756,3 +8756,202 @@ function checkCollectDropTargets()
     JustLevelData.Invalidate()
 end
 checkCollectDropTargets()
+
+-- City of Dalaran, Horde: Blood in the Streets waits for Dalaran Patrols.
+function checkDalaranPatrolsBeforeBlood()
+    local saved = {
+        lib = ns.LibQuestieDB, questie = Questie, loader = QuestieLoader, log = C_QuestLog,
+        level = UnitLevel, faction = UnitFactionGroup, race = UnitRace, class = UnitClass,
+        map = C_Map, vector = CreateVector2D, flagged = IsQuestFlaggedCompleted,
+    }
+    local horde = 8589934770
+    local quests = {
+        [544] = { name = "Prison Break In", level = 33, group = nil },
+        [93680] = { name = "Key to the City", level = 33 },
+        [545] = { name = "Dalaran Patrols", level = 35, group = { 544, 93680 }, next = 92434 },
+        [92434] = { name = "Blood in the Streets", level = 34, pre = { 545 }, finish = 269127 },
+    }
+    local ids = { 544, 93680, 545, 92434 }
+    local spawns = { [2410] = { 267, 61.6, 20.85 }, [269127] = { 130, 68.62, 45.13 } }
+    ns.LibQuestieDB = {
+        Support = {
+            Get = function(name)
+                if name ~= "ZoneDB" then
+                    return nil
+                end
+                return {
+                    private = {
+                        areaIdToUiMapId = "return { [36] = 1416, [130] = 1421, [267] = 1424 }",
+                        areaIdToUiMapIdOverride = "return {}",
+                        subZoneToParentZone = "return {}",
+                        subZoneToParentZoneOverride = "return {}",
+                    },
+                }
+            end,
+        },
+        Quest = {
+            GetAllIds = function()
+                return ids
+            end,
+            name = function(id)
+                return quests[id] and quests[id].name
+            end,
+            questLevel = function(id)
+                return quests[id] and quests[id].level
+            end,
+            requiredLevel = function(id)
+                return quests[id] and 30
+            end,
+            requiredRaces = function(id)
+                return quests[id] and horde
+            end,
+            zoneOrSort = function(id)
+                return quests[id] and 36 or 0
+            end,
+            preQuestSingle = function(id)
+                return quests[id] and quests[id].pre
+            end,
+            preQuestGroup = function(id)
+                return quests[id] and quests[id].group
+            end,
+            nextQuestInChain = function(id)
+                return quests[id] and quests[id].next
+            end,
+            startedBy = function(id)
+                return quests[id] and { { 2410 } }
+            end,
+            finishedBy = function(id)
+                return quests[id] and { { quests[id].finish or 2410 } }
+            end,
+        },
+        Npc = {
+            name = function(id)
+                return spawns[id] and ("npc" .. id)
+            end,
+            spawns = function(id)
+                local s = spawns[id]
+                return s and { [s[1]] = { { s[2], s[3] } } }
+            end,
+            friendlyToFaction = function(id)
+                return spawns[id] and "AH"
+            end,
+        },
+    }
+    Questie = { API = { isReady = true } }
+    local done, log, available = {}, {}, {}
+    QuestieLoader = {
+        ImportModule = function(_, name)
+            if name == "AvailableQuests" then
+                return { __availableQuests = available }
+            end
+        end,
+    }
+    IsQuestFlaggedCompleted = function(id)
+        return done[id] and true or false
+    end
+    C_QuestLog = {
+        IsQuestFlaggedCompleted = IsQuestFlaggedCompleted,
+        GetNumQuestLogEntries = function()
+            return #log
+        end,
+        GetInfo = function(i)
+            local row = log[i]
+            return row and { questID = row, title = quests[row].name, level = quests[row].level, isHeader = false, isComplete = 0 }
+        end,
+    }
+    UnitLevel = function()
+        return 33
+    end
+    UnitClass = function()
+        return "PRIEST", "PRIEST"
+    end
+    UnitFactionGroup = function()
+        return "Horde"
+    end
+    UnitRace = function()
+        return "Troll", "Troll"
+    end
+    CreateVector2D = function(x, y)
+        return { x = x, y = y }
+    end
+    local function build(map, x, y)
+        C_Map = {
+            GetBestMapForUnit = function()
+                return map
+            end,
+            GetPlayerMapPosition = function()
+                return { x = x, y = y, GetXY = function(self) return self.x, self.y end }
+            end,
+        }
+        JustLevelGuides.ForgetQuestCache()
+        JustLevelData.uiMapMemo = nil
+        JustLevelData.spawnPlaceMemo = nil
+        JustLevelData.spawnLocalMemo = nil
+        JustLevelData.spawnRawMemo = nil
+        JustLevelData.Invalidate()
+        local steps
+        for _ = 1, 12 do
+            local meta
+            steps, meta = JustLevelData.Build({
+                guide = "dalaran", levelsBelow = 4, levelsAbove = 2, playerLevel = 33,
+            })
+            if not (meta and (meta.routing or meta.pending)) then
+                break
+            end
+        end
+        return steps or {}
+    end
+    local function at(steps, questId)
+        for i = 1, #steps do
+            if steps[i].questId == questId then
+                return i
+            end
+        end
+    end
+
+    done = { [544] = true, [93680] = true }
+    available = { [545] = true }
+    log = {}
+    local offered = build(1416, 0.24, 0.57)
+    check("dalaran lists Blood in the Streets behind the Dalaran Patrols pickup",
+        at(offered, 545) ~= nil and at(offered, 92434) ~= nil and at(offered, 545) < at(offered, 92434))
+
+    available = {}
+    log = { 545 }
+    local nearModera = build(1421, 0.686, 0.451)
+    local blood = findStep(nearModera, 92434, "pickup")
+    check("Blood in the Streets stays listed while Dalaran Patrols is in the log", blood ~= nil)
+    check("the dalaran guide turns in Dalaran Patrols before sending the player to Blood in the Streets",
+        nearModera[1] and nearModera[1].questId == 545 and at(nearModera, 545) < at(nearModera, 92434))
+
+    log = { 545, 92434 }
+    local both = build(1421, 0.686, 0.451)
+    check("an early Blood in the Streets waits behind the Dalaran Patrols turn-in",
+        at(both, 545) ~= nil and at(both, 92434) ~= nil and at(both, 545) < at(both, 92434))
+
+    done = { [544] = true, [93680] = true, [545] = true }
+    available = { [92434] = true }
+    log = {}
+    local after = build(1421, 0.686, 0.451)
+    check("Blood in the Streets leads once Dalaran Patrols is turned in",
+        after[1] and after[1].questId == 92434 and after[1].kind == "pickup")
+
+    ns.LibQuestieDB = saved.lib
+    Questie = saved.questie
+    QuestieLoader = saved.loader
+    C_QuestLog = saved.log
+    UnitLevel = saved.level
+    UnitFactionGroup = saved.faction
+    UnitRace = saved.race
+    UnitClass = saved.class
+    C_Map = saved.map
+    CreateVector2D = saved.vector
+    IsQuestFlaggedCompleted = saved.flagged
+    JustLevelGuides.ForgetQuestCache()
+    JustLevelData.uiMapMemo = nil
+    JustLevelData.spawnPlaceMemo = nil
+    JustLevelData.spawnLocalMemo = nil
+    JustLevelData.spawnRawMemo = nil
+    JustLevelData.Invalidate()
+end
+checkDalaranPatrolsBeforeBlood()
