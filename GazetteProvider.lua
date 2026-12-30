@@ -18,11 +18,15 @@ local releases = {
                 ["text"] = "Dragging the Quest Pane corner keeps the top-left in place, so the pane follows the mouse and keeps the size and position you set.",
                 ["type"] = "fixed",
             },
+            {
+                ["text"] = "While you are outside an instance, Targets does not list creatures that can only be killed inside it. Outdoor targets for the current step still show, and those instance targets appear once you are inside.",
+                ["type"] = "fixed",
+            },
         },
         ["date"] = "2026-12-30",
-        ["headline"] = "Quest Pane follows a resize drag",
-        ["id"] = 2000085,
-        ["version"] = "2.0.85",
+        ["headline"] = "Targets hide instance mobs until you enter",
+        ["id"] = 2000086,
+        ["version"] = "2.0.86",
     },
     {
         ["changes"] = {

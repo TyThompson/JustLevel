@@ -9565,3 +9565,278 @@ function checkRemainingKillTargets()
     JustLevelData.Invalidate()
 end
 checkRemainingKillTargets()
+
+-- Hearts of Zeal drops from outdoor Scarlets and from Scarlet Monastery bosses.
+-- Outside the instance, Targets must keep the outdoor droppers and leave the
+-- bosses off. Inside, those bosses can show. The same filter applies on every
+-- guide, including the leveling route.
+function checkOutsideInstanceTargets()
+    local previousLib = ns.LibQuestieDB
+    local previousLoader = QuestieLoader
+    local previousMap = C_Map
+    local previousVector = CreateVector2D
+    local previousInside = IsInInstance
+    local previousInfo = GetInstanceInfo
+    local previousFrame = CreateFrame
+    local previousSlash = SlashCmdList
+    local previousYards = JustLevelTravel and JustLevelTravel.Yards
+    local zoneDb = {
+        IsDungeonZone = function(areaId)
+            return areaId == 796 or areaId == 1581
+        end,
+        GetUiMapIdByAreaId = function(_, areaId)
+            if areaId == 796 then
+                return 796
+            end
+            if areaId == 1581 then
+                return 1581
+            end
+            if areaId == 85 then
+                return 1420
+            end
+        end,
+        private = {
+            areaIdToUiMapId = "return { [796] = 796, [1581] = 1581, [85] = 1420 }",
+            areaIdToUiMapIdOverride = "return {}",
+            subZoneToParentZone = "return {}",
+            subZoneToParentZoneOverride = "return {}",
+        },
+    }
+    QuestieLoader = {
+        ImportModule = function(_, name)
+            if name == "ZoneDB" then
+                return zoneDb
+            end
+        end,
+    }
+    ns.LibQuestieDB = {
+        Support = {
+            Get = function(name)
+                if name ~= "ZoneDB" then
+                    return nil
+                end
+                return zoneDb
+            end,
+        },
+        Npc = {
+            name = function(id)
+                local names = {
+                    [4281] = "Scarlet Scout",
+                    [3974] = "Houndmaster Loksey",
+                    [3975] = "Herod",
+                    [639] = "Edwin VanCleef",
+                }
+                return names[id]
+            end,
+            IdsByName = function(name)
+                local ids = {
+                    ["Scarlet Scout"] = { 4281 },
+                    ["Houndmaster Loksey"] = { 3974 },
+                    ["Herod"] = { 3975 },
+                    ["Edwin VanCleef"] = { 639 },
+                }
+                return ids[name]
+            end,
+            spawns = function(id)
+                if id == 4281 then
+                    return { [85] = { { 83.5, 34.5 } } }
+                end
+                if id == 3974 or id == 3975 then
+                    return { [796] = { { -1, -1 } } }
+                end
+                if id == 639 then
+                    return { [1581] = { { -1, -1 } } }
+                end
+            end,
+        },
+    }
+    JustLevelData.uiMapMemo = nil
+    JustLevelData.spawnPlaceMemo = nil
+    JustLevelData.spawnLocalMemo = nil
+    JustLevelData.spawnRawMemo = nil
+    JustLevelData.npcInsideMemo = nil
+    JustLevelData.dungeonZoneMemo = nil
+    JustLevelData.Invalidate()
+
+    check("an outdoor Scarlet Scout is not instance-only",
+        JustLevelData.NpcOnlyInsideInstance(4281) == false)
+    check("Houndmaster Loksey can only be killed inside Scarlet Monastery",
+        JustLevelData.NpcOnlyInsideInstance(3974) == true)
+    check("a Deadmines boss is instance-only",
+        JustLevelData.NpcOnlyInsideInstance(639) == true)
+
+    IsInInstance = function()
+        return false
+    end
+    GetInstanceInfo = function()
+        return "Tirisfal Glades"
+    end
+    C_Map = {
+        GetBestMapForUnit = function()
+            return 1420
+        end,
+        GetPlayerMapPosition = function()
+            return {
+                x = 0.830,
+                y = 0.338,
+                GetXY = function(self)
+                    return self.x, self.y
+                end,
+            }
+        end,
+        GetMapInfo = function(mapId)
+            if mapId == 1420 then
+                return { mapID = 1420, mapType = 3, name = "Tirisfal Glades" }
+            end
+            if mapId == 796 then
+                return { mapID = 796, mapType = 4, name = "Scarlet Monastery" }
+            end
+            if mapId == 1581 then
+                return { mapID = 1581, mapType = 4, name = "The Deadmines" }
+            end
+        end,
+        GetWorldPosFromMapPos = function(_, vec)
+            local x = vec and vec.x or 0
+            local y = vec and vec.y or 0
+            return 1, { x = x * 10000, y = y * 10000 }
+        end,
+    }
+    CreateVector2D = function(x, y)
+        return { x = x, y = y }
+    end
+    if JustLevelTravel then
+        JustLevelTravel.Yards = function(from, to)
+            if type(from) ~= "table" or type(to) ~= "table" then
+                return nil
+            end
+            local dx = ((from.x or 0) - (to.x or 0)) * 10000
+            local dy = ((from.y or 0) - (to.y or 0)) * 10000
+            return math.sqrt(dx * dx + dy * dy)
+        end
+    end
+    SlashCmdList = SlashCmdList or {}
+    CreateFrame = CreateFrame or function()
+        return { RegisterEvent = function() end, SetScript = function() end }
+    end
+    JustLevelPath = JustLevelPath or {}
+    JustLevelPath.OnCleared = JustLevelPath.OnCleared or function() end
+    if not JustLevel or not JustLevel.CampTargetBoard then
+        dofile("JustLevel.lua")
+    end
+
+    local zeal = {
+        questId = 1113,
+        kind = "item",
+        detail = "0/20 Heart of Zeal",
+        progress = { cur = 0, max = 20 },
+        map = 1420,
+        x = 0.835,
+        y = 0.345,
+        places = { { map = 1420, x = 0.835, y = 0.345 } },
+        targets = {
+            { npcId = 3974, name = "Houndmaster Loksey" },
+            { npcId = 3975, name = "Herod" },
+            { npcId = 4281, name = "Scarlet Scout" },
+            { npcId = 639, name = "Edwin VanCleef" },
+        },
+    }
+    check("outside Scarlet Monastery, Loksey is not a reachable Target",
+        JustLevelData.TargetReachableNow(zeal.targets[1], zeal) == false)
+    check("outside Scarlet Monastery, the outdoor Scarlet Scout stays reachable",
+        JustLevelData.TargetReachableNow(zeal.targets[3], zeal) == true)
+    check("outside any instance, a Deadmines boss stays off Targets",
+        JustLevelData.TargetReachableNow(zeal.targets[4], zeal) == false)
+
+    local function namesOfBoard(board)
+        if not board or type(board.names) ~= "table" then
+            return ""
+        end
+        return table.concat(board.names, ",")
+    end
+    local outsideBoard = JustLevel.CampTargetBoard({ zeal })
+    local outsideNames = namesOfBoard(outsideBoard)
+    check("outside the instance, Targets lists the outdoor Scarlet Scout",
+        outsideNames:find("Scarlet Scout", 1, true) ~= nil)
+    check("outside the instance, Targets omits Scarlet Monastery bosses",
+        outsideNames:find("Houndmaster Loksey", 1, true) == nil
+        and outsideNames:find("Herod", 1, true) == nil)
+    check("outside the instance, Targets omits a different instance boss",
+        outsideNames:find("Edwin VanCleef", 1, true) == nil)
+
+    IsInInstance = function()
+        return true, "party"
+    end
+    GetInstanceInfo = function()
+        return "Scarlet Monastery"
+    end
+    C_Map.GetBestMapForUnit = function()
+        return 796
+    end
+    C_Map.GetPlayerMapPosition = function()
+        return {
+            x = 0.50,
+            y = 0.50,
+            GetXY = function(self)
+                return self.x, self.y
+            end,
+        }
+    end
+    zeal.map = 796
+    zeal.x = 0.50
+    zeal.y = 0.50
+    zeal.places = { { map = 796, x = 0.50, y = 0.50 } }
+    check("inside Scarlet Monastery, Loksey is a reachable Target",
+        JustLevelData.TargetReachableNow(zeal.targets[1], zeal) == true)
+    check("inside Scarlet Monastery, a Deadmines boss stays unreachable",
+        JustLevelData.TargetReachableNow(zeal.targets[4], zeal) == false)
+    local insideBoard = JustLevel.CampTargetBoard({ zeal })
+    local insideNames = namesOfBoard(insideBoard)
+    check("inside Scarlet Monastery, Targets lists the instance bosses",
+        insideNames:find("Houndmaster Loksey", 1, true) ~= nil
+        and insideNames:find("Herod", 1, true) ~= nil)
+    check("inside Scarlet Monastery, Targets still omits a Deadmines boss",
+        insideNames:find("Edwin VanCleef", 1, true) == nil)
+
+    local cathedral = {
+        questId = 1053,
+        kind = "kill",
+        detail = "0/1 Houndmaster Loksey slain",
+        progress = { cur = 0, max = 1 },
+        insideDungeon = true,
+        map = 796,
+        x = 0.50,
+        y = 0.50,
+        targets = { { npcId = 3974, name = "Houndmaster Loksey" } },
+    }
+    IsInInstance = function()
+        return false
+    end
+    GetInstanceInfo = function()
+        return "Tirisfal Glades"
+    end
+    C_Map.GetBestMapForUnit = function()
+        return 1420
+    end
+    check("an instance kill step stays off Targets while the player is outside",
+        JustLevelData.TargetReachableNow(cathedral.targets[1], cathedral) == false)
+
+    ns.LibQuestieDB = previousLib
+    QuestieLoader = previousLoader
+    C_Map = previousMap
+    CreateVector2D = previousVector
+    IsInInstance = previousInside
+    GetInstanceInfo = previousInfo
+    CreateFrame = previousFrame
+    SlashCmdList = previousSlash
+    if JustLevelTravel then
+        JustLevelTravel.Yards = previousYards
+    end
+    JustLevelData.uiMapMemo = nil
+    JustLevelData.spawnPlaceMemo = nil
+    JustLevelData.spawnLocalMemo = nil
+    JustLevelData.spawnRawMemo = nil
+    JustLevelData.npcInsideMemo = nil
+    JustLevelData.dungeonZoneMemo = nil
+    JustLevelData.Invalidate()
+end
+checkOutsideInstanceTargets()

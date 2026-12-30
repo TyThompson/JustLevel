@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.86] - 2026-12-30
+
+headline: Targets hide instance mobs until you enter
+
+### Fixed
+
+- While you are outside an instance, Targets does not list creatures that can only be killed inside it. Outdoor targets for the current step still show, and the instance targets appear once you are inside.
+
 ## [2.0.85] - 2026-12-30
 
 headline: Quest Pane follows a resize drag

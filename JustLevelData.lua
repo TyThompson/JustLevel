@@ -149,6 +149,7 @@ function JustLevelData.Invalidate()
     -- and must drop so a moved giver is not stuck near.
     JustLevelData.spawnLocalMemo = nil
     JustLevelData.waypointPlaceMemo = nil
+    JustLevelData.npcInsideMemo = nil
     if clearQuestFacts then
         clearQuestFacts()
     end
@@ -5919,6 +5920,178 @@ local function playerInsideDungeon(dungeon)
     return inst == want
         or string.find(inst, want, 1, true) ~= nil
         or string.find(want, inst, 1, true) ~= nil
+end
+
+-- True when this dungeon area is the player's current instance map, or the
+-- instance / map name is this dungeon. Parent outdoor maps are ignored so
+-- standing in Tirisfal does not count as being inside Scarlet Monastery.
+function JustLevelData.PlayerInDungeon(dungeon)
+    if type(dungeon) ~= "table" then
+        return false
+    end
+    if playerInsideDungeon(dungeon) then
+        return true
+    end
+    if not IsInInstance then
+        return false
+    end
+    local okIn, inside = pcall(IsInInstance)
+    if not okIn or not inside then
+        return false
+    end
+    local map
+    if C_Map and C_Map.GetBestMapForUnit then
+        local okMap, got = pcall(C_Map.GetBestMapForUnit, "player")
+        if okMap then
+            map = tonumber(got)
+        end
+    end
+    if type(map) ~= "number" or map <= 0 then
+        return false
+    end
+    if dungeon.areaSet and dungeon.areaSet[map] then
+        return true
+    end
+    local zone = Zone()
+    local areas = dungeon.areas
+    if zone and zone.GetUiMapIdByAreaId and type(areas) == "table" then
+        for i = 1, #areas do
+            local okUi, uiMap = pcall(zone.GetUiMapIdByAreaId, zone, areas[i])
+            if okUi and tonumber(uiMap) == map then
+                return true
+            end
+        end
+    end
+    if C_Map and C_Map.GetMapInfo then
+        local okInfo, info = pcall(C_Map.GetMapInfo, map)
+        if okInfo and type(info) == "table" and type(info.name) == "string" then
+            local inst = normInstance(info.name)
+            local want = normInstance(dungeon.name)
+            if inst ~= "" and want ~= "" and (inst == want
+                or string.find(inst, want, 1, true) ~= nil
+                or string.find(want, inst, 1, true) ~= nil) then
+                return true
+            end
+        end
+    end
+    return false
+end
+
+-- The dungeon that owns this spawn area, if a guide lists it.
+function JustLevelData.DungeonForArea(areaId)
+    areaId = tonumber(areaId) or areaId
+    if type(areaId) ~= "number" or areaId <= 0 then
+        return nil
+    end
+    local parent = areaParent(areaId)
+    local list = JustLevelGuides and JustLevelGuides.DUNGEON_LIST
+    if type(list) ~= "table" then
+        return nil
+    end
+    for i = 1, #list do
+        local dungeon = list[i]
+        local set = dungeon and dungeon.areaSet
+        if set and (set[areaId] or (parent and set[parent])) then
+            return dungeon
+        end
+    end
+    return nil
+end
+
+-- True when every spawn of this creature is inside a dungeon. A collect that
+-- also drops outdoors, such as Heart of Zeal from Scarlet Scouts, is not.
+function JustLevelData.NpcOnlyInsideInstance(npcId)
+    npcId = tonumber(npcId)
+    if not npcId or npcId <= 0 then
+        return false
+    end
+    local memo = JustLevelData.npcInsideMemo
+    if not memo then
+        memo = {}
+        JustLevelData.npcInsideMemo = memo
+    end
+    local cached = memo[npcId]
+    if cached ~= nil then
+        return cached and true or false
+    end
+    local raw = JustLevelData.RawSpawns and JustLevelData.RawSpawns("npc", npcId, nil, true)
+    if type(raw) ~= "table" then
+        memo[npcId] = false
+        return false
+    end
+    local saw = false
+    for areaId in pairs(raw) do
+        local id = tonumber(areaId) or areaId
+        if type(id) == "number" and id > 0 then
+            saw = true
+            local parent = areaParent(id)
+            local inside = areaIsDungeon(id) or (parent and areaIsDungeon(parent))
+                or JustLevelData.DungeonForArea(id) ~= nil
+            if not inside then
+                memo[npcId] = false
+                return false
+            end
+        end
+    end
+    memo[npcId] = saw and true or false
+    return saw
+end
+
+-- While the player is outside, Targets leaves off a creature that can only
+-- be killed inside an instance. Once inside that instance, the same creature
+-- can show. Outdoor droppers of the current step stay listed.
+function JustLevelData.TargetReachableNow(target, step)
+    if type(target) ~= "table" then
+        return true
+    end
+    local npcId = tonumber(target.npcId)
+    if (not npcId or npcId <= 0) and type(target.name) == "string" and target.name ~= ""
+        and JustLevelData.NpcIdByName then
+        npcId = JustLevelData.NpcIdByName(target.name)
+    end
+    if type(npcId) == "number" and npcId > 0 and JustLevelData.NpcOnlyInsideInstance(npcId) then
+        local raw = JustLevelData.RawSpawns and JustLevelData.RawSpawns("npc", npcId, nil, true)
+        if type(raw) == "table" then
+            for areaId in pairs(raw) do
+                local dungeon = JustLevelData.DungeonForArea(areaId)
+                if dungeon and JustLevelData.PlayerInDungeon(dungeon) then
+                    return true
+                end
+            end
+        end
+        -- Instance-only, and the player is not in that instance.
+        if IsInInstance and C_Map and C_Map.GetBestMapForUnit and type(raw) == "table" then
+            local okIn, inside = pcall(IsInInstance)
+            local okMap, map = pcall(C_Map.GetBestMapForUnit, "player")
+            map = okMap and tonumber(map) or nil
+            if okIn and inside and type(map) == "number" then
+                local zone = Zone()
+                for areaId in pairs(raw) do
+                    local id = tonumber(areaId) or areaId
+                    if id == map then
+                        return true
+                    end
+                    if zone and zone.GetUiMapIdByAreaId then
+                        local okUi, uiMap = pcall(zone.GetUiMapIdByAreaId, zone, id)
+                        if okUi and tonumber(uiMap) == map then
+                            return true
+                        end
+                    end
+                end
+            end
+        end
+        return false
+    end
+    if type(step) == "table" and step.insideDungeon then
+        if IsInInstance then
+            local ok, inside = pcall(IsInInstance)
+            if ok and inside then
+                return true
+            end
+        end
+        return false
+    end
+    return true
 end
 
 -- Areas where the quest is completed: objective spawns, the trigger, and the

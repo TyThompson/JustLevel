@@ -3559,10 +3559,19 @@ local function fillObjectiveNames(step)
         return 0
     end
     for i = 1, #targets do
-        local name = targets[i] and targets[i].name
+        local target = targets[i]
+        local name = target and target.name
         if type(name) == "string" and name ~= "" and not scanSet[name] then
-            scanSet[name] = true
-            scanNames[#scanNames + 1] = name
+            -- Instance-only mobs stay off Targets until the player is inside
+            -- that instance. Outdoor targets for this step still list.
+            local reachable = true
+            if JustLevelData and JustLevelData.TargetReachableNow then
+                reachable = JustLevelData.TargetReachableNow(target, step)
+            end
+            if reachable then
+                scanSet[name] = true
+                scanNames[#scanNames + 1] = name
+            end
         end
     end
     return #scanNames
