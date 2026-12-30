@@ -8906,7 +8906,7 @@ local function classGuideSteps(guide, player, playerLevel, skip)
         return {}, metaFor(guide.id, nil, "This chain is for the " .. guide.faction .. ".", playerLevel)
     end
     if JustLevelGuides.HasFinishItem and JustLevelGuides.HasFinishItem(guide) then
-        return {}, metaFor(guide.id, nil, guide.name .. " is finished.", playerLevel)
+        return {}, metaFor(guide.id, nil, guide.name .. " is finished.", playerLevel, true)
     end
     if (guide.class or guide.classes) and not JustLevelGuides.Matches(guide, player) then
         local note = "This chain is for " .. classWho(guide) .. "."
@@ -8939,6 +8939,34 @@ local function classGuideSteps(guide, player, playerLevel, skip)
         end
     end
     local steps = JustLevelGuides.ClassChain(guide.id, player, done, logged, ready)
+    -- Heart of Disruption has no turn-in on this card. Once it is accepted the
+    -- chain is empty, but the guide is finished only when the key is held.
+    if guide.key and guide.item and #steps == 0
+        and not (JustLevelGuides.IsFinished and JustLevelGuides.IsFinished(guide, player, done)) then
+        local quest
+        for q = #guide.quests, 1, -1 do
+            if JustLevelGuides.QuestBelongs(guide.quests[q], player) then
+                quest = guide.quests[q]
+                break
+            end
+        end
+        if quest then
+            steps[1] = {
+                key = guide.id .. ":" .. quest.id .. ":key",
+                questId = quest.id,
+                title = guide.name,
+                detail = "Keep the " .. guide.name .. " in your bags or on the keyring.",
+                kind = "item",
+                questLevel = quest.questLevel or quest.level or guide.level,
+                xp = 0,
+                guide = guide.id,
+                item = { id = guide.item, name = guide.name },
+                hold = true,
+                radius = 45,
+                stopKind = "objective",
+            }
+        end
+    end
     if JustLevelGuides.RetargetGather then
         JustLevelGuides.RetargetGather(steps, logged, ready, done)
     end
@@ -8968,7 +8996,9 @@ local function classGuideSteps(guide, player, playerLevel, skip)
         end
     end
     if active == 0 and #kept == 0 then
-        note = guide.name .. " is finished."
+        if not guide.key or (JustLevelGuides.IsFinished and JustLevelGuides.IsFinished(guide, player, done)) then
+            note = guide.name .. " is finished."
+        end
     elseif playerLevel < (guide.level or 1) and not started then
         note = "Starts at level " .. guide.level .. "."
     elseif limit and active > limit then
@@ -8982,7 +9012,8 @@ local function classGuideSteps(guide, player, playerLevel, skip)
     if kept[1] and not kept[1].skipped then
         attachItem(kept[1], logIndex[kept[1].questId], kept[1].questId)
     end
-    local meta = metaFor(guide.id, nil, note, playerLevel)
+    local finished = note == guide.name .. " is finished."
+    local meta = metaFor(guide.id, nil, note, playerLevel, finished)
     JustLevelData.StampGuideProgress(steps, meta)
     if limit and active > limit then
         meta.stepWindow = true

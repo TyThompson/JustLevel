@@ -8660,6 +8660,85 @@ function checkCollectDropTargets()
     check("the Dalaran Sewer Key guide keeps Dermot and Kegan Darkmar on Prison Break In",
         table.concat(keyNames, ",") == "Dermot,Kegan Darkmar")
 
+    do
+        local previousLog = C_QuestLog
+        local previousFlag = IsQuestFlaggedCompleted
+        local previousFaction = UnitFactionGroup
+        local previousLevel = UnitLevel
+        local previousCount = GetItemCount
+        local previousCItem = C_Item
+        local previousContainer = C_Container
+        local turnedIn = { [544] = true, [93680] = true, [545] = true, [92434] = true }
+        UnitFactionGroup = function()
+            return "Horde"
+        end
+        UnitLevel = function()
+            return 31
+        end
+        IsQuestFlaggedCompleted = function(id)
+            return turnedIn[id] and true or false
+        end
+        C_QuestLog = {
+            GetNumQuestLogEntries = function()
+                return 1
+            end,
+            GetInfo = function()
+                return { questID = 96984, isHeader = false, isComplete = false }
+            end,
+            IsQuestFlaggedCompleted = function(id)
+                return turnedIn[id] and true or false
+            end,
+        }
+        GetItemCount = function()
+            return 0
+        end
+        C_Item = {
+            GetItemCount = function()
+                return 0
+            end,
+        }
+        C_Container = {
+            GetContainerNumSlots = function()
+                return 0
+            end,
+            GetContainerItemID = function()
+                return nil
+            end,
+        }
+        JustLevelData.Invalidate()
+        local openSteps, openMeta = JustLevelData.Build({ guide = "dalaran-sewer-key" })
+        check("an accepted Heart of Disruption does not finish the sewer key guide without the key",
+            openMeta.note ~= "Dalaran Sewer Key is finished." and not openMeta.finished
+            and #openSteps == 1 and openSteps[1].item and openSteps[1].item.id == 277507
+            and openMeta.stepDone == 15 and openMeta.stepTotal == 16)
+        C_Container = {
+            GetContainerNumSlots = function(bag)
+                if bag == -1 then
+                    return 2
+                end
+                return 0
+            end,
+            GetContainerItemID = function(bag, slot)
+                if bag == -1 and slot == 1 then
+                    return 277507
+                end
+            end,
+        }
+        JustLevelData.Invalidate()
+        local heldSteps, heldMeta = JustLevelData.Build({ guide = "dalaran-sewer-key" })
+        check("a keyring Dalaran Sewer Key finishes the guide at 16/16",
+            #heldSteps == 0 and heldMeta.note == "Dalaran Sewer Key is finished."
+            and heldMeta.finished and heldMeta.stepDone == 16 and heldMeta.stepTotal == 16)
+        C_QuestLog = previousLog
+        IsQuestFlaggedCompleted = previousFlag
+        UnitFactionGroup = previousFaction
+        UnitLevel = previousLevel
+        GetItemCount = previousCount
+        C_Item = previousCItem
+        C_Container = previousContainer
+        JustLevelData.Invalidate()
+    end
+
     local patrol = {
         {
             questId = 545,

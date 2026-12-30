@@ -202,4 +202,48 @@ do
     check("holding the dalaran sewer key finishes the card",
         JustLevelGuides.IsFinished(guide, hordePlayer, {}))
     GetItemCount = saved
+
+    local prior = { [544] = true, [93680] = true, [545] = true, [92434] = true }
+    local accepted, hordeTotal = JustLevelGuides.CountChainProgress(id, hordePlayer, prior, { [96984] = true }, {})
+    check("accepting Heart of Disruption leaves the horde sewer key one step short",
+        accepted == 15 and hordeTotal == 16
+        and #JustLevelGuides.ClassChain(id, hordePlayer, prior, { [96984] = true }, {}) == 0
+        and not JustLevelGuides.IsFinished(guide, hordePlayer, prior))
+    local allianceAccepted, allianceTotal = JustLevelGuides.CountChainProgress(id, alliancePlayer, { [92432] = true }, { [92458] = true }, {})
+    check("accepting Heart of Disruption leaves the alliance sewer key one step short",
+        allianceAccepted == 2 and allianceTotal == 3
+        and not JustLevelGuides.IsFinished(guide, alliancePlayer, { [92432] = true }))
+
+    local previousCount = GetItemCount
+    local previousCItem = C_Item
+    local previousContainer = C_Container
+    GetItemCount = function()
+        return 0
+    end
+    C_Item = {
+        GetItemCount = function()
+            return 0
+        end,
+    }
+    C_Container = {
+        GetContainerNumSlots = function(bag)
+            if bag == -1 then
+                return 4
+            end
+            return 0
+        end,
+        GetContainerItemID = function(bag, slot)
+            if bag == -1 and slot == 1 then
+                return 277507
+            end
+        end,
+    }
+    check("a dalaran sewer key on the keyring finishes the horde card",
+        JustLevelGuides.HasItem(277507) and JustLevelGuides.IsFinished(guide, hordePlayer, prior))
+    local held, heldTotal = JustLevelGuides.CountChainProgress(id, hordePlayer, prior, { [96984] = true }, {})
+    check("a keyring dalaran sewer key fills horde step progress",
+        held == 16 and heldTotal == 16)
+    GetItemCount = previousCount
+    C_Item = previousCItem
+    C_Container = previousContainer
 end

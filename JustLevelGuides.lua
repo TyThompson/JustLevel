@@ -3337,7 +3337,50 @@ function JustLevelGuides.SpellFinished(guide)
     return JustLevelGuides.KnowsSpell(reward.id)
 end
 
--- True when the character already holds this item id (bags or bank).
+-- Forever keys live on the keyring (bag -1). A count of zero still walks the
+-- backpack, equipped bags, and that keyring, because the key can sit there
+-- when the item count has not caught up.
+local function heldItemCount(itemId)
+    local slotsFn = (C_Container and C_Container.GetContainerNumSlots) or GetContainerNumSlots
+    local idFn = (C_Container and C_Container.GetContainerItemID) or GetContainerItemID
+    if type(slotsFn) ~= "function" or type(idFn) ~= "function" then
+        return 0
+    end
+    local keyring = -1
+    if Enum and Enum.BagIndex and type(Enum.BagIndex.Keyring) == "number" then
+        keyring = Enum.BagIndex.Keyring
+    elseif type(KEYRING_CONTAINER) == "number" then
+        keyring = KEYRING_CONTAINER
+    end
+    local bags = { 0, 1, 2, 3, 4, keyring }
+    local count = 0
+    for b = 1, #bags do
+        local bag = bags[b]
+        local okSlots, slots = pcall(slotsFn, bag)
+        slots = okSlots and tonumber(slots) or 0
+        if slots < 0 then
+            slots = 0
+        elseif slots > 40 then
+            slots = 40
+        end
+        for slot = 1, slots do
+            local ok, id = pcall(idFn, bag, slot)
+            local same = false
+            if ok then
+                local compared, equal = pcall(function()
+                    return id == itemId
+                end)
+                same = compared and equal
+            end
+            if same then
+                count = count + 1
+            end
+        end
+    end
+    return count
+end
+
+-- True when the character already holds this item id (bags, bank, or keyring).
 -- `need` defaults to 1; Tears of Anguish and similar stacks pass a higher count.
 function JustLevelGuides.HasItem(itemId, need)
     itemId = tonumber(itemId)
@@ -3346,7 +3389,10 @@ function JustLevelGuides.HasItem(itemId, need)
         return false
     end
     local count = JustLevelFilter.ItemCount and JustLevelFilter.ItemCount(itemId, true) or 0
-    return count >= need
+    if count >= need then
+        return true
+    end
+    return heldItemCount(itemId) >= need
 end
 
 -- A quest row can finish by inventory instead of (or as well as) a quest flag.

@@ -23,7 +23,7 @@ local releases = {
                 ["type"] = "added",
             },
             {
-                ["text"] = "Accepting Heart of Disruption from the Image of Archmage Modera gives the Dalaran Sewer Key and finishes the guide.",
+                ["text"] = "Accepting Heart of Disruption from the Image of Archmage Modera gives the Dalaran Sewer Key. The guide finishes when that key is in your bags or on the keyring, and Step Progress then matches the finished chain.",
                 ["type"] = "added",
             },
             {
@@ -56,9 +56,9 @@ local releases = {
             },
         },
         ["date"] = "2026-12-30",
-        ["headline"] = "Targets follow the kill still open",
-        ["id"] = 2000082,
-        ["version"] = "2.0.82",
+        ["headline"] = "Dalaran Sewer Key finishes when the key is held",
+        ["id"] = 2000083,
+        ["version"] = "2.0.83",
     },
     {
         ["changes"] = {
