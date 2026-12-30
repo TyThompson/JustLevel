@@ -26,11 +26,15 @@ local releases = {
                 ["text"] = "Accepting Heart of Disruption from the Image of Archmage Modera gives the Dalaran Sewer Key and finishes the guide.",
                 ["type"] = "added",
             },
+            {
+                ["text"] = "The Targets window opens when you are within 132 yards of a roaming quest mob's patrol, such as Steelsnap, not only its spawn. The arrow and map pin stay on the spawn.",
+                ["type"] = "changed",
+            },
         },
         ["date"] = "2026-12-29",
-        ["headline"] = "Linken's Sword of Mastery and Dalaran Sewer Key guides",
-        ["id"] = 2000075,
-        ["version"] = "2.0.75",
+        ["headline"] = "Linken's Sword, Dalaran Sewer Key, and patrol Targets",
+        ["id"] = 2000076,
+        ["version"] = "2.0.76",
     },
     {
         ["changes"] = {

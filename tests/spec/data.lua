@@ -8213,3 +8213,175 @@ function checkSkippedQuestsTab()
     CreateFrame, JustLevel, JustLevelUI.optionsTabs, JustLevelUI.onSkippedRow = prevFrame, prevLevel, prevTabs, prevCb
 end
 checkSkippedQuestsTab()
+
+function checkPatrolPlaces()
+    local ns = JustLevelNS
+    local previousLib = ns.LibQuestieDB
+    local previousLog = C_QuestLog
+    local previousMemo = JustLevelData.uiMapMemo
+    JustLevelData.Invalidate()
+    JustLevelData.uiMapMemo = nil
+    ns.LibQuestieDB = {
+        Support = {
+            Get = function(name)
+                if name ~= "ZoneDB" then
+                    return nil
+                end
+                return {
+                    private = {
+                        areaIdToUiMapId = "return { [400] = 1441 }",
+                        areaIdToUiMapIdOverride = "return {}",
+                        subZoneToParentZone = "return {}",
+                        subZoneToParentZoneOverride = "return {}",
+                    },
+                }
+            end,
+        },
+        Npc = {
+            name = function(id)
+                if id == 4548 then
+                    return "Steelsnap"
+                end
+                return nil
+            end,
+            spawns = function(id)
+                if id == 4548 then
+                    return { [400] = { { 17.79, 19.79 } } }
+                end
+                return nil
+            end,
+            waypoints = function(id)
+                if id == 4548 then
+                    return { [400] = { { { 17.68, 19.63 }, { 15.02, 31.62 }, { 18.74, 24.53 } } } }
+                end
+                return nil
+            end,
+        },
+        Item = {
+            name = function(id)
+                if id == 5837 then
+                    return "Steelsnap's Rib"
+                end
+                return nil
+            end,
+            npcDrops = function(id)
+                if id == 5837 then
+                    return { 4548 }
+                end
+                return nil
+            end,
+            objectDrops = function()
+                return nil
+            end,
+        },
+        Quest = {
+            name = function(id)
+                if id == 1131 then
+                    return "Steelsnap"
+                end
+                return nil
+            end,
+            questLevel = function()
+                return 30
+            end,
+            requiredLevel = function()
+                return 20
+            end,
+            objectives = function(id)
+                if id == 1131 then
+                    return { nil, nil, { { 5837, "Steelsnap's Rib" } } }
+                end
+                return {}
+            end,
+            objectivesText = function()
+                return { "Steelsnap's Rib" }
+            end,
+            finishedBy = function()
+                return nil
+            end,
+            startedBy = function()
+                return nil
+            end,
+        },
+    }
+    local flat = JustLevelData.WaypointsFor(4548)
+    check("waypoints flatten to one place per patrol point", #flat == 3 and flat[1].map == 1441)
+    check("a flattened patrol point keeps map percent", math.abs(flat[2].x - 0.1502) < 0.0001 and math.abs(flat[2].y - 0.3162) < 0.0001)
+    check("an NPC with no waypoints stays empty", #JustLevelData.WaypointsFor(1) == 0)
+
+    local logRows = {
+        { questID = 1131, title = "Steelsnap", isHeader = false, level = 30, isComplete = 0 },
+    }
+    C_QuestLog = {
+        GetNumQuestLogEntries = function()
+            return #logRows
+        end,
+        GetInfo = function(index)
+            return logRows[index]
+        end,
+        GetQuestObjectives = function()
+            return {
+                { text = "Steelsnap's Rib: 0/1", type = "item", numFulfilled = 0, numRequired = 1, finished = false },
+            }
+        end,
+        IsOnQuest = function(id)
+            return id == 1131
+        end,
+    }
+    JustLevelData.Invalidate()
+    JustLevelData.uiMapMemo = nil
+    local pane = JustLevelData.PatchLog({}, { guide = "dynamic", levelsBelow = 10, levelsAbove = 10, playerLevel = 30 })
+    local step
+    for i = 1, #(pane or {}) do
+        if pane[i].questId == 1131 and pane[i].kind == "item" then
+            step = pane[i]
+            break
+        end
+    end
+    check("Steelsnap's collect step keeps the spawn pin",
+        step and step.map == 1441 and math.abs(step.x - 0.1779) < 0.0001 and math.abs(step.y - 0.1979) < 0.0001)
+    check("Steelsnap's spawn list stays the spawn, not the patrol",
+        step and type(step.places) == "table" and #step.places == 1)
+    check("Steelsnap's patrol points are stored for Targets",
+        step and type(step.pathPlaces) == "table" and #step.pathPlaces == 3)
+    local dataFile = io.open("JustLevelData.lua", "r")
+    local data = dataFile:read("*a")
+    dataFile:close()
+    check("patrol points are not passed to ClosestPlace",
+        data:find("choosePlace(places", 1, true) ~= nil
+        and data:find("choosePlace(step.pathPlaces", 1, true) == nil
+        and data:find("ClosestPlace(step.pathPlaces", 1, true) == nil
+        and data:find("call(npc.waypoints", 1, true) ~= nil)
+    check("route pin stamping does not read patrol points", (function()
+        local filterFile = io.open("JustLevelFilter.lua", "r")
+        local filter = filterFile:read("*a")
+        filterFile:close()
+        return filter:find("function JustLevelFilter.VisitPins", 1, true) ~= nil
+            and filter:find("step.places", 1, true) ~= nil
+            and filter:find("pathPlaces", 1, true) == nil
+    end)())
+
+    ns.LibQuestieDB.Npc.waypoints = function()
+        return nil
+    end
+    JustLevelData.Invalidate()
+    JustLevelData.uiMapMemo = nil
+    pane = JustLevelData.PatchLog({}, { guide = "dynamic", levelsBelow = 10, levelsAbove = 10, playerLevel = 30 })
+    step = nil
+    for i = 1, #(pane or {}) do
+        if pane[i].questId == 1131 and pane[i].kind == "item" then
+            step = pane[i]
+            break
+        end
+    end
+    check("a patrol NPC with no waypoints stays spawn-only",
+        step and step.map == 1441 and math.abs(step.x - 0.1779) < 0.0001
+        and type(step.places) == "table" and #step.places == 1
+        and step.pathPlaces == nil)
+
+    ns.LibQuestieDB = previousLib
+    C_QuestLog = previousLog
+    JustLevelData.uiMapMemo = previousMemo
+    JustLevelData.Invalidate()
+end
+checkPatrolPlaces()

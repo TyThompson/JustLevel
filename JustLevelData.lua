@@ -148,6 +148,7 @@ function JustLevelData.Invalidate()
     -- again after each quest log change. Local-prefer pins are cheap to redo
     -- and must drop so a moved giver is not stuck near.
     JustLevelData.spawnLocalMemo = nil
+    JustLevelData.waypointPlaceMemo = nil
     if clearQuestFacts then
         clearQuestFacts()
     end
@@ -1379,6 +1380,92 @@ local function npcPlaces(ids, onStep, origin)
         end
     end
     return places
+end
+
+-- Cached patrol points for one NPC. Missing waypoints stay an empty list.
+-- QuestieDB waypoints are patrol polylines, one nesting level deeper than
+-- spawns: {[zoneId] = {{{x, y}, ...}, ...}}. A bare {{x, y}, ...} zone list
+-- is accepted too. These places stay off the GPS pin and ClosestPlace.
+-- Hung on JustLevelData so this file stays under Lua 5.1's 200 locals.
+function JustLevelData.WaypointsFor(id, onStep)
+    if type(id) ~= "number" or id <= 0 then
+        return {}
+    end
+    local memo = JustLevelData.waypointPlaceMemo
+    if not memo then
+        memo = {}
+        JustLevelData.waypointPlaceMemo = memo
+    end
+    local cached = memo[id]
+    if cached then
+        if type(onStep) == "function" then
+            onStep()
+        end
+        return cached
+    end
+    local npc = dbNpc()
+    local waypoints = npc and call(npc.waypoints, id)
+    local found = {}
+    if type(waypoints) == "table" then
+        for areaId, paths in pairs(waypoints) do
+            if type(onStep) == "function" then
+                onStep()
+            end
+            local zoneId = tonumber(areaId) or areaId
+            local uiMap = uiMapForArea(zoneId)
+            if uiMap and type(paths) == "table" then
+                local polylines = paths
+                local first = paths[1]
+                if type(first) == "table" and type(first[1]) == "number" then
+                    polylines = { paths }
+                end
+                for _, path in ipairs(polylines) do
+                    if type(onStep) == "function" then
+                        onStep()
+                    end
+                    if type(path) == "table" then
+                        for _, coord in ipairs(path) do
+                            if type(coord) == "table" then
+                                local x, y = normalizeXY(coord[1], coord[2])
+                                if x then
+                                    found[#found + 1] = { map = uiMap, x = x, y = y, areaId = zoneId, npcId = id }
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    memo[id] = found
+    return found
+end
+
+-- Patrol points for Targets and the camp check. The route pin stays on the
+-- spawn chosen by ClosestPlace; these points are not route places.
+function JustLevelData.KeepPathPlaces(step)
+    if type(step) ~= "table" or type(step.targets) ~= "table" then
+        return
+    end
+    local places = {}
+    local sawNpc = false
+    for i = 1, #step.targets do
+        local npcId = step.targets[i] and tonumber(step.targets[i].npcId)
+        if npcId and npcId > 0 then
+            sawNpc = true
+            local found = JustLevelData.WaypointsFor(npcId)
+            for j = 1, #found do
+                places[#places + 1] = found[j]
+            end
+        end
+    end
+    if sawNpc and #places > 0 then
+        step.pathPlaces = places
+    else
+        -- A later drop-source swap can replace a patrol mob with one that
+        -- has no waypoints. Spawn-only proximity must not keep the old path.
+        step.pathPlaces = nil
+    end
 end
 
 local function idsOf(givers, slot)
@@ -3330,6 +3417,7 @@ function JustLevelData.PlaceOf(step, origin)
 end
 
 local function finishStep(step, count)
+    JustLevelData.KeepPathPlaces(step)
     step.workSeconds = JustLevelFilter.WorkSeconds(step.kind, count)
     -- Object clicks (chests, crates, campfires) hold like kill/collect camps.
     if step.kind == "kill" or step.kind == "item" or step.kind == "object"
@@ -8369,6 +8457,9 @@ function JustLevelData.FillGuideCollects(steps, logged, ready, logIndex, origin)
         if #places > 0 then
             keepPlaces(step, places)
         end
+        -- Drop sources replaced after the step was finished still need the
+        -- patrol points of the creatures that actually drop the item.
+        JustLevelData.KeepPathPlaces(step)
     end
     local out = {}
     local expanded = {}

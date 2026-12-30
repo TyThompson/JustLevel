@@ -2980,6 +2980,18 @@ local function objectiveRange(step)
             end
         end
     end
+    -- Patrol points count for the 150 yard camp and the 132 yard Targets
+    -- check. They stay off step.places so route scoring and ClosestPlace
+    -- keep using the spawn pin.
+    local pathPlaces = step.pathPlaces
+    if type(pathPlaces) == "table" then
+        for i = 1, #pathPlaces do
+            local place = pathPlaces[i]
+            if type(place) == "table" then
+                addMeasure(player, place)
+            end
+        end
+    end
     local best, bestLimit = JustLevelFilter.ClosestCamp(scanMeasures, KILL_AREA_YARDS)
     if not best then
         return false, nil, nil
@@ -2995,9 +3007,10 @@ function JustLevel.StepYards(step)
     return yards
 end
 
--- True when the character is within `yardsLimit` of the step pin or any
--- stored spawn. World yards use that limit; when only a map fraction is
--- available, the same camp map-fraction radius as kill areas counts.
+-- True when the character is within `yardsLimit` of the step pin, any
+-- stored spawn, or a stored patrol point. World yards use that limit; when
+-- only a map fraction is available, the same camp map-fraction radius as
+-- kill areas counts.
 function JustLevel.StepWithin(step, yardsLimit)
     yardsLimit = tonumber(yardsLimit) or 132
     local known, distance, limit = objectiveRange(step)
