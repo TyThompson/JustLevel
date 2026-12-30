@@ -30,11 +30,19 @@ local releases = {
                 ["text"] = "The Targets window opens when you are within 132 yards of a roaming quest mob's patrol, such as Steelsnap, not only its spawn. The arrow and map pin stay on the spawn.",
                 ["type"] = "changed",
             },
+            {
+                ["text"] = "Dungeon guides list a quest even when your level is below its minimum. A warning at the top says the level needed to grab those quests.",
+                ["type"] = "changed",
+            },
+            {
+                ["text"] = "Auto-grab still waits until you can accept the quest. Leveling up updates that warning without rebuilding the guide.",
+                ["type"] = "changed",
+            },
         },
-        ["date"] = "2026-12-29",
-        ["headline"] = "Linken's Sword, Dalaran Sewer Key, and patrol Targets",
-        ["id"] = 2000076,
-        ["version"] = "2.0.76",
+        ["date"] = "2026-12-30",
+        ["headline"] = "Dungeon quests listed before you can grab them",
+        ["id"] = 2000077,
+        ["version"] = "2.0.77",
     },
     {
         ["changes"] = {

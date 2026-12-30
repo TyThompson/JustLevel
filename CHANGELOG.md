@@ -9,6 +9,15 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.77] - 2026-12-30
+
+headline: Level-locked dungeon quests stay listed
+
+### Changed
+
+- Dungeon guides list a quest even when your level is below its minimum. A warning at the top says the level needed to grab those quests.
+- Auto-grab still waits until you can accept the quest. Accept stays available, and leveling up updates the warning without rebuilding the guide.
+
 ## [2.0.76] - 2026-12-29
 
 headline: Targets opens along a patrol

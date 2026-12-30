@@ -1317,9 +1317,31 @@ function JustLevelUI.SkillBannerText(meta)
     return nil
 end
 
+-- Dungeon guide warning when a listed quest needs a higher level.
+function JustLevelUI.LevelWarningText(meta)
+    if type(meta) == "table" and type(meta.levelWarning) == "string" and meta.levelWarning ~= "" then
+        return meta.levelWarning
+    end
+    return nil
+end
+
+function JustLevelUI.LevelWarningHeight(meta)
+    local text = JustLevelUI.LevelWarningText(meta)
+    if not text then
+        return 0
+    end
+    local lines = 1
+    for _ in string.gmatch(text, "\n") do
+        lines = lines + 1
+    end
+    return lines * (card.levelWarningLine or 14)
+end
+
 -- Crafting page rank bar. The frame art is taller than the 18px bar.
 card.skillBannerHeight = 29
 card.skillBannerGap = 4
+card.levelWarningLine = 14
+card.levelWarningGap = 4
 card.skillBarHeight = 18
 card.skillBarBackground = "Professions-skillbar-bg"
 card.skillBarBorder = "Professions-skillbar-frame"
@@ -1543,9 +1565,13 @@ function card.playSkillFill(banner, rows)
     end
 end
 
--- Quest list top. A skill banner, then a step bar, sit where the list used to start.
+-- Quest list top. A level warning, a skill banner, then a step bar sit where the list used to start.
 function JustLevelUI.GuideListTop(meta)
     local top = (JustLevelUI.FestiveQuestTop and JustLevelUI.FestiveQuestTop()) or -32
+    local warningHeight = JustLevelUI.LevelWarningHeight(meta)
+    if warningHeight > 0 then
+        top = top - (warningHeight + (card.levelWarningGap or 4))
+    end
     if JustLevelUI.SkillBannerText(meta) then
         top = top - (card.skillBannerHeight + card.skillBannerGap)
     end
@@ -2039,6 +2065,28 @@ function card.paintSkillBanner()
     banner:Show()
 end
 
+function card.paintLevelWarning()
+    local banner = card.levelWarning
+    if not banner then
+        return
+    end
+    local text = JustLevelUI.LevelWarningText(shownMeta)
+    if not text or not pane then
+        banner:Hide()
+        return
+    end
+    local top = (JustLevelUI.FestiveQuestTop and JustLevelUI.FestiveQuestTop()) or -32
+    local height = JustLevelUI.LevelWarningHeight(shownMeta)
+    banner:ClearAllPoints()
+    banner:SetPoint("TOPLEFT", pane, "TOPLEFT", 8, top)
+    banner:SetPoint("TOPRIGHT", pane, "TOPRIGHT", -26, top)
+    banner:SetHeight(height)
+    if banner.text then
+        banner.text:SetText(text)
+    end
+    banner:Show()
+end
+
 function card.paintStepBar()
     local bar = card.stepBar
     if not bar then
@@ -2049,6 +2097,10 @@ function card.paintStepBar()
         return
     end
     local top = (JustLevelUI.FestiveQuestTop and JustLevelUI.FestiveQuestTop()) or -32
+    local warningHeight = JustLevelUI.LevelWarningHeight(shownMeta)
+    if warningHeight > 0 then
+        top = top - (warningHeight + card.levelWarningGap)
+    end
     if JustLevelUI.SkillBannerText(shownMeta) then
         top = top - (card.skillBannerHeight + card.skillBannerGap)
     end
@@ -2712,7 +2764,7 @@ function JustLevelUI.AddonVersionLabel()
     if type(getMetadata) == "function" then
         updated = getMetadata("JustLevel", "X-JustLevel-Updated")
     end
-    return JustLevelUI.VersionHeader(JustLevelUI.AddonVersion(), updated, date, "2026-12-29") -- justlevel-source-updated
+    return JustLevelUI.VersionHeader(JustLevelUI.AddonVersion(), updated, date, "2026-12-30") -- justlevel-source-updated
 end
 
 -- The checkbox frame sits a few pixels left of its section header so the
@@ -4724,6 +4776,9 @@ local function layout()
     if not pane then
         return
     end
+    if card.paintLevelWarning then
+        card.paintLevelWarning()
+    end
     if card.paintSkillBanner then
         card.paintSkillBanner()
     end
@@ -4847,6 +4902,9 @@ card.paneSizePending = false
 function JustLevelUI.CheapPaneReflow()
     if not pane or not questScroll then
         return
+    end
+    if card.paintLevelWarning then
+        card.paintLevelWarning()
     end
     if card.paintSkillBanner then
         card.paintSkillBanner()
@@ -10710,6 +10768,20 @@ function JustLevelUI.Init(saved, callbacks)
     card.skillBanner.text:SetPoint("CENTER", card.skillBanner.background, "CENTER", 0, card.skillBarFillTop)
     card.skillBanner.text:SetJustifyH("CENTER")
     card.skillBanner:Hide()
+
+    -- Level warning at the top of a dungeon guide. Hidden on every other guide.
+    card.levelWarning = CreateFrame("Frame", nil, pane)
+    card.levelWarning:SetHeight(card.levelWarningLine)
+    card.levelWarning.text = card.levelWarning:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    card.levelWarning.text:SetPoint("TOPLEFT", card.levelWarning, "TOPLEFT", 0, 0)
+    card.levelWarning.text:SetPoint("TOPRIGHT", card.levelWarning, "TOPRIGHT", 0, 0)
+    card.levelWarning.text:SetJustifyH("LEFT")
+    card.levelWarning.text:SetJustifyV("TOP")
+    if card.levelWarning.text.SetWordWrap then
+        card.levelWarning.text:SetWordWrap(true)
+    end
+    card.levelWarning.text:SetTextColor(1, 0.82, 0)
+    card.levelWarning:Hide()
 
     -- Step bar under the tabs, same slot as the profession skill bar.
     -- Hover shows the percent on the bar. The count stays on the right.
