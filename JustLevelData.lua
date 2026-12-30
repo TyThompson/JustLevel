@@ -4088,9 +4088,10 @@ local function fleshPickup(stub, origin, xp, onStep)
     return plan
 end
 
--- A dungeon guide offers a quest in that dungeon's level band once the
--- required level is met. In the Name of the Light is level 39 and available
--- from 34, inside Scarlet Monastery's 33-41 band.
+-- A dungeon guide offers a quest in that dungeon's level band even when the
+-- player is below the required level. The warning names the level still needed.
+-- In the Name of the Light is level 39 and available from 34, inside Scarlet
+-- Monastery's 33-41 band.
 -- The leveling route keeps a dungeon quest, and the chain that leads to its
 -- door, once that dungeon is checked and the required level is met. Down the
 -- Scarlet Path is level 39 and accepted from 34, while you are standing on
@@ -4099,7 +4100,9 @@ local function passesLevel(questId, level, playerLevel, settings, forPickup, dun
     if forPickup then
         local quest = dbQuest()
         local req = call(quest.requiredLevel, questId) or 0
-        if type(req) == "number" and req > playerLevel then
+        -- Dungeon guides still list the quest. The leveling route hides it
+        -- until the required level is met. Auto-grab stays blocked either way.
+        if type(req) == "number" and req > playerLevel and not dungeon then
             return false
         end
         local maxLevel = call(quest.requiredMaxLevel, questId) or 0
@@ -6040,9 +6043,10 @@ local function discoverPickups(dungeon, settings, playerLevel, set, onStep)
         for questId in pairs(set) do
             keep(questId)
         end
-        -- Questie leaves a follow-up out until its prerequisite is turned in.
-        -- The dungeon guide still lists that follow-up when the only block is
-        -- that turn-in. Other omissions stay with Questie's available set.
+        -- Questie leaves a follow-up out until its prerequisite is turned in,
+        -- and leaves a quest out while the player is below its required level.
+        -- The dungeon guide still lists those quests. Other omissions stay
+        -- with Questie's available set.
         local inLog = {}
         eachLog(function(questId)
             inLog[questId] = true
@@ -6057,7 +6061,7 @@ local function discoverPickups(dungeon, settings, playerLevel, set, onStep)
                 if not seen[questId] then
                     local facts = acceptFacts(questId)
                     if not JustLevelFilter.QuestAcceptable(facts, ctx)
-                        and JustLevelFilter.QuestListedBeforeTurnIn(facts, ctx) then
+                        and JustLevelFilter.QuestListedOnDungeon(facts, ctx) then
                         keep(questId)
                     end
                 end
@@ -6069,6 +6073,29 @@ local function discoverPickups(dungeon, settings, playerLevel, set, onStep)
             -- Leave this list uncached so the idle fill can add follow-ups
             -- without waiting for the available-set stamp to change.
             cacheable = false
+        end
+        -- Questie's available set omits a quest the player is too low to take.
+        -- The dungeon catalog already knows which quests belong here.
+        local progress = type(JustLevelData.dungeonProgressQuestIds) == "table"
+            and JustLevelData.dungeonProgressQuestIds[dungeon.id] or nil
+        if type(progress) ~= "table" and JustLevelData.FillDungeonProgressIds then
+            progress = JustLevelData.FillDungeonProgressIds(dungeon.id, onStep)
+        end
+        if type(progress) == "table" then
+            for i = 1, #progress do
+                local questId = progress[i]
+                if not seen[questId] then
+                    local facts = acceptFacts(questId)
+                    local req = tonumber(facts.requiredLevel) or 0
+                    if req > playerLevel and inWindow(questId)
+                        and JustLevelFilter.QuestListedOnDungeon(facts, ctx) then
+                        keep(questId)
+                    end
+                end
+                if type(onStep) == "function" then
+                    onStep()
+                end
+            end
         end
     else
         local rows = questIndex(onStep)
@@ -6382,7 +6409,7 @@ function JustLevelData.dungeonGuide.pickups(dungeon, settings, origin, playerLev
     local discovered = discoverPickups(dungeon, settings, playerLevel, set, onStep)
     for i = 1, #discovered do
         local questId = discovered[i]
-        if JustLevelFilter.QuestListedBeforeTurnIn(acceptFacts(questId), ctx)
+        if JustLevelFilter.QuestListedOnDungeon(acceptFacts(questId), ctx)
             and (not JustLevelGuides.QuestFitsClass or JustLevelGuides.QuestFitsClass(questId)) then
             addPick(questId)
         end
@@ -6392,14 +6419,14 @@ function JustLevelData.dungeonGuide.pickups(dungeon, settings, origin, playerLev
     -- Lead-in quests can sit below the instance band: Badlands Reagent Run is
     -- level 39, and Uldaman opens at 41. Once that quest leaves the level
     -- window, the dungeon band would drop it and the later reagent run would
-    -- stay locked. Keep the chain while the required level is met and the
-    -- quest is not above this dungeon's band.
+    -- stay locked. Keep the chain while the quest is not above this dungeon's
+    -- band, including when the player is still below the required level.
     local preludes = dungeon.outsideQuests or {}
     for i = 1, #preludes do
         local questId = preludes[i]
         if JustLevelData.dungeonGuide.preludeOk(dungeon, settings, playerLevel, questId)
             and not inLog[questId] and not isCompleted(questId)
-            and JustLevelFilter.QuestListedBeforeTurnIn(acceptFacts(questId), ctx)
+            and JustLevelFilter.QuestListedOnDungeon(acceptFacts(questId), ctx)
             and (not JustLevelGuides.QuestFitsClass or JustLevelGuides.QuestFitsClass(questId)) then
             addPick(questId)
         end
@@ -6412,8 +6439,8 @@ function JustLevelData.dungeonGuide.preludeOk(dungeon, settings, playerLevel, qu
     local preludeLevel = questLevelOf(questId)
     local preludeOk = passesLevel(questId, preludeLevel, playerLevel, settings, true, dungeon)
     if JustLevelData.dungeonGuide.followup(dungeon, questId) then
-        -- A follow-up can sit above the instance band. The acceptance
-        -- check below still applies the required level.
+        -- A follow-up can sit above the instance band. The dungeon guide
+        -- still lists it when the player is below the required level.
         preludeOk = true
     elseif not preludeOk then
         local req = call(dbQuest().requiredLevel, questId) or 0
@@ -6422,8 +6449,7 @@ function JustLevelData.dungeonGuide.preludeOk(dungeon, settings, playerLevel, qu
         if preludeLevel <= 0 then
             preludeLevel = tonumber(req) or 0
         end
-        preludeOk = (type(req) ~= "number" or req <= 0 or req <= playerLevel)
-            and not (type(cap) == "number" and cap > 0 and playerLevel > cap)
+        preludeOk = not (type(cap) == "number" and cap > 0 and playerLevel > cap)
             and preludeLevel > 0 and preludeLevel <= bandMax
     end
     return type(name) == "string" and name ~= "" and not JustLevelFilter.IsClothDonation(name)
@@ -6991,6 +7017,23 @@ function JustLevelData.dungeonGuide.cleared(dungeon, discovered, preludes)
     return cleared
 end
 
+-- Listed pickups the player is still too low to accept.
+function JustLevelData.dungeonGuide.levelWarning(steps, playerLevel)
+    playerLevel = tonumber(playerLevel) or 1
+    local needs = {}
+    for i = 1, #(steps or {}) do
+        local step = steps[i]
+        if type(step) == "table" and step.kind == "pickup" and not step.skipped
+            and type(step.questId) == "number" then
+            local req = call(dbQuest().requiredLevel, step.questId) or 0
+            if type(req) == "number" and req > playerLevel then
+                needs[#needs + 1] = req
+            end
+        end
+    end
+    return JustLevelFilter.DungeonLevelWarning(needs)
+end
+
 -- The note under the guide once nothing is left to list.
 function JustLevelData.dungeonGuide.note(dungeon, steps, cleared, inside)
     local note
@@ -7064,6 +7107,7 @@ local function buildDungeonGuide(dungeon, settings, origin, travel, playerLevel,
     local note, finished
     steps, note, finished = JustLevelData.dungeonGuide.note(dungeon, steps, cleared, inside)
     local meta = metaFor(dungeon.id, nil, note, playerLevel, finished)
+    meta.levelWarning = JustLevelData.dungeonGuide.levelWarning(steps, playerLevel)
     -- Fill membership on this budgeted build. A later quest-log refresh
     -- only reads the cached ids.
     if JustLevelData.FillDungeonProgressIds then
@@ -7214,6 +7258,8 @@ function JustLevelData.dungeonGuide.stages.fits(plan, questId, level)
     open.preGroup, open.preSingle, open.exclusive = nil, nil, nil
     open.parent, open.startingWith, open.nextChain, open.breadcrumb = nil, nil, nil, nil
     open.untilDone, open.disabledBy = nil, nil
+    -- Required level does not keep the quest off the prepared stages.
+    open.requiredLevel = 0
     return JustLevelFilter.QuestAcceptable(open, acceptContext(level or plan.level, {})) and true or false
 end
 
@@ -7778,7 +7824,7 @@ function JustLevelData.dungeonGuide.stages.offers(plan, record, ctx, available)
         return false
     end
     local facts = record.facts
-    if not JustLevelFilter.QuestListedBeforeTurnIn(facts, ctx) then
+    if not JustLevelFilter.QuestListedOnDungeon(facts, ctx) then
         return false
     end
     if JustLevelGuides.QuestFitsClass and not JustLevelGuides.QuestFitsClass(questId) then
@@ -8249,6 +8295,12 @@ function JustLevelData.SwapDungeonStages(steps, settings, meta, accepted, turned
         plan.crossed = nil
         changed = true
     end
+    if type(meta) == "table" then
+        local warning = guide.levelWarning(steps, plan.level)
+        if meta.levelWarning ~= warning then
+            meta.levelWarning = warning
+        end
+    end
     if not changed then
         return nil, true
     end
@@ -8286,6 +8338,7 @@ function JustLevelData.SwapDungeonStages(steps, settings, meta, accepted, turned
     if type(meta) == "table" then
         meta.note = note
         meta.finished = finished and true or nil
+        meta.levelWarning = guide.levelWarning(routed, plan.level)
         JustLevelData.StampGuideProgress(routed, meta)
     end
     guideCache = {}

@@ -1816,13 +1816,22 @@ function checkScarletChain()
         JustLevelData.Invalidate()
         return JustLevelData.Build({ guide = "sm", levelsBelow = 4, levelsAbove = 2 })
     end
-    local open = build(34)
+    local open, openMeta = build(34)
     check("scarlet offers brother anton at 34", findStep(open, 6141, "pickup") ~= nil)
     check("scarlet offers the first scarlet path at 34", findStep(open, 261, "pickup") ~= nil)
     check("the letter is listed before the ravagers are turned in", findStep(open, 1052, "pickup") ~= nil)
     check("a quest above the monastery band stays off", findStep(open, 91053) == nil)
-    local early = build(33)
-    check("the scarlet chain waits for level 34", findStep(early, 6141) == nil and findStep(early, 261) == nil)
+    check("a dungeon guide at the required level has no level warning",
+        openMeta and openMeta.levelWarning == nil)
+    local early, earlyMeta = build(33)
+    check("the scarlet chain still shows below level 34",
+        findStep(early, 6141, "pickup") ~= nil and findStep(early, 261, "pickup") ~= nil)
+    check("the scarlet guide warns that level 34 is needed",
+        earlyMeta and earlyMeta.levelWarning == "You need to be level 34 to grab 3 quests.")
+    check("auto-grab still waits for level 34",
+        JustLevelData.AllowAutoGrab(findStep(early, 261, "pickup"), {
+            guide = "sm", levelsBelow = 4, levelsAbove = 2, playerLevel = 33,
+        }) == false)
     done[261] = true
     local letter = build(34)
     check("the letter is offered once the ravagers are done", findStep(letter, 1052, "pickup") ~= nil)
@@ -5798,7 +5807,7 @@ function checkRuinsFollowUpsBeforeTurnIn()
         JustLevelData.spawnLocalMemo = nil
         JustLevelData.spawnRawMemo = nil
         JustLevelData.Invalidate()
-        local steps
+        local steps, builtMeta
         for _ = 1, 8 do
             local built, meta = JustLevelData.Build({
                 guide = "ruins-of-lordaeron",
@@ -5807,11 +5816,12 @@ function checkRuinsFollowUpsBeforeTurnIn()
                 playerLevel = level or 18,
             })
             steps = built
+            builtMeta = meta
             if not (meta and meta.routing) then
                 break
             end
         end
-        return steps or {}
+        return steps or {}, builtMeta
     end
     local hordeSteps = build("Horde", "Orc", 18)
     check("a horde character sees The New Plague before A Recipe For Death is turned in",
@@ -5842,11 +5852,21 @@ function checkRuinsFollowUpsBeforeTurnIn()
             levelsAbove = 2,
             playerLevel = 18,
         }) == false)
-    local early = build("Horde", "Orc", 14)
-    check("The New Plague stays off before its required level",
-        findStep(early, 95216) == nil)
-    check("The Wrath of Rath'mael stays off before its required level",
-        findStep(early, 92422) == nil)
+    local early, earlyMeta = build("Horde", "Orc", 14)
+    check("The New Plague still shows before its required level",
+        findStep(early, 95216, "pickup") ~= nil)
+    check("The Wrath of Rath'mael still shows before its required level",
+        findStep(early, 92422, "pickup") ~= nil)
+    check("the ruins guide warns that level 15 is needed",
+        earlyMeta and type(earlyMeta.levelWarning) == "string"
+        and earlyMeta.levelWarning:find("You need to be level 15 to grab ", 1, true) == 1)
+    check("auto-grab still waits for The New Plague's required level",
+        JustLevelData.AllowAutoGrab(findStep(early, 95216, "pickup"), {
+            guide = "ruins-of-lordaeron",
+            levelsBelow = 4,
+            levelsAbove = 2,
+            playerLevel = 14,
+        }) == false)
     local alliance = build("Alliance", "Human", 18)
     check("an alliance character does not see The New Plague",
         findStep(alliance, 95216) == nil)
@@ -7631,6 +7651,10 @@ function checkDungeonStages()
         end
     end
     check("the dungeon stage fixture starts with a pickup", findStep(steps, 880001, "pickup") ~= nil)
+    check("the dungeon stage fixture lists quests the player is too low to grab",
+        findStep(steps, 880003, "pickup") ~= nil and findStep(steps, 880004, "pickup") ~= nil
+        and meta and meta.levelWarning
+            == "You need to be level 21 to grab 1 quest.\nYou need to be level 23 to grab 1 quest.")
     local _, early = JustLevelData.SwapDungeonStages(steps, settings(), meta)
     check("a quest event before the stages are ready falls back to a rebuild", early == false)
 
@@ -7722,21 +7746,29 @@ function checkDungeonStages()
     check("late log objectives bind onto the prepared stage",
         lateOk and banshee ~= nil and banshee.detail == "Banshee slain: 0/1")
 
-    check("a dungeon quest above the player's level waits",
-        count(880003) == 0 and count(880004) == 0 and plan.records[880003] ~= nil and plan.later[880004] == true)
+    check("a dungeon quest above the player's level stays listed",
+        count(880003, "pickup") == 1 and count(880004, "pickup") == 1
+        and plan.records[880003] ~= nil and plan.records[880004] ~= nil)
+    check("auto-grab still refuses a listed dungeon quest below its required level",
+        JustLevelData.AllowAutoGrab(findStep(steps, 880003, "pickup"), {
+            guide = guide, levelsBelow = 4, levelsAbove = 2, playerLevel = 20,
+        }) == false)
     JustLevelData.NoteDungeonLevel(guide, 21)
-    local up, upOk = swap()
-    check("leveling up offers the quest it unlocks without a rebuild",
-        upOk and up ~= nil and count(880003, "pickup") == 1 and meta.playerLevel == 21 and count(880002, "kill") == 1)
+    local _, upOk = swap()
+    check("leveling up updates the dungeon warning without a rebuild",
+        upOk and count(880003, "pickup") == 1 and count(880004, "pickup") == 1
+        and meta.playerLevel == 21 and count(880002, "kill") == 1
+        and meta.levelWarning == "You need to be level 23 to grab 1 quest.")
     level = 23
     local _, jumpOk = swap()
     local unlockSlices = 0
     while JustLevelData.ContinueDungeonStages(guide) and unlockSlices < 500 do
         unlockSlices = unlockSlices + 1
     end
-    local later, laterOk = swap()
-    check("a later level-up prepares the quest it unlocks in the background",
-        jumpOk and laterOk and later ~= nil and count(880004, "pickup") == 1 and count(880003, "pickup") == 1)
+    local _, laterOk = swap()
+    check("a later level-up clears the dungeon warning without a rebuild",
+        jumpOk and laterOk and count(880004, "pickup") == 1 and count(880003, "pickup") == 1
+        and meta.levelWarning == nil)
 
     local function door()
         for i = 1, #steps do

@@ -262,6 +262,23 @@ end
 
 check("open quest in range is acceptable", accept({ requiredLevel = 18, races = 1, classes = 1 }))
 check("required level blocks a pickup", not accept({ requiredLevel = 25 }))
+check("a dungeon guide still lists a quest below its required level",
+    JustLevelFilter.QuestListedOnDungeon({ requiredLevel = 25, races = 1, classes = 1 }, {
+        playerLevel = 20, raceMask = 1, classMask = 1,
+    }))
+check("a dungeon guide still hides a quest for the other faction",
+    not JustLevelFilter.QuestListedOnDungeon({ requiredLevel = 25, races = 2, classes = 1 }, {
+        playerLevel = 20, raceMask = 1, classMask = 1, factionMask = 1,
+    }))
+check("one required level makes one dungeon warning line",
+    JustLevelFilter.DungeonLevelWarning({ 34, 34 }) == "You need to be level 34 to grab 2 quests.")
+check("one quest uses the singular warning",
+    JustLevelFilter.DungeonLevelWarning({ 21 }) == "You need to be level 21 to grab 1 quest.")
+check("different required levels each get a short warning line",
+    JustLevelFilter.DungeonLevelWarning({ 23, 21 })
+        == "You need to be level 21 to grab 1 quest.\nYou need to be level 23 to grab 1 quest.")
+check("no blocked quests means no dungeon warning",
+    JustLevelFilter.DungeonLevelWarning({}) == nil)
 check("max level blocks a pickup", not accept({ requiredMaxLevel = 15 }))
 check("other faction races are blocked", not accept({ races = 2 }))
 check("an unknown race still honors the faction mask", not accept({ races = 178 }, { raceMask = 0, factionMask = 77 }))

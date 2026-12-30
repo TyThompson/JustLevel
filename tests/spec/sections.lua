@@ -1083,7 +1083,17 @@ check("a skill banner sits above the profession list",
     and JustLevelUI.GuideListTop({ guide = "prof-alchemy", skillBanner = "96 / 150" }) == -65
     and JustLevelUI.GuideListTop({ guide = "dynamic" }) == -32
     and JustLevelUI.GuideListTop({ guide = "deadmines" }) == -52
-    and JustLevelUI.GuideListTop({ guide = "lockpicking", skillBanner = "96 / 150" }) == -85)
+    and JustLevelUI.GuideListTop({ guide = "lockpicking", skillBanner = "96 / 150" }) == -85
+    and JustLevelUI.LevelWarningText({ levelWarning = "You need to be level 21 to grab 1 quest." })
+        == "You need to be level 21 to grab 1 quest."
+    and JustLevelUI.GuideListTop({
+        guide = "deadmines",
+        levelWarning = "You need to be level 21 to grab 1 quest.",
+    }) == -70
+    and JustLevelUI.GuideListTop({
+        guide = "deadmines",
+        levelWarning = "You need to be level 21 to grab 1 quest.\nYou need to be level 23 to grab 1 quest.",
+    }) == -84)
 check("the step bar stays off leveling and profession guides",
     not JustLevelGuides.ShowsStepBar("dynamic")
     and not JustLevelGuides.ShowsStepBar("prof-alchemy")

@@ -1457,6 +1457,52 @@ function JustLevelFilter.QuestListedBeforeTurnIn(facts, ctx)
     return JustLevelFilter.QuestAcceptable(open, ctx)
 end
 
+-- A dungeon guide still lists a quest the player is too low to accept.
+-- Faction, class, max level, and the other acceptance rules stay. Auto-grab
+-- still uses QuestAcceptable, so the required level keeps blocking the grab.
+function JustLevelFilter.QuestListedOnDungeon(facts, ctx)
+    if type(facts) ~= "table" then
+        return false
+    end
+    local open = {}
+    for key, value in pairs(facts) do
+        open[key] = value
+    end
+    open.requiredLevel = 0
+    return JustLevelFilter.QuestListedBeforeTurnIn(open, ctx)
+end
+
+-- Warning at the top of a dungeon guide. `needs` is one required level per
+-- listed quest the player cannot pick up yet. Shared levels collapse to one line.
+function JustLevelFilter.DungeonLevelWarning(needs)
+    if type(needs) ~= "table" or #needs == 0 then
+        return nil
+    end
+    local counts, levels = {}, {}
+    for i = 1, #needs do
+        local level = tonumber(needs[i])
+        if level and level > 0 then
+            if not counts[level] then
+                counts[level] = 0
+                levels[#levels + 1] = level
+            end
+            counts[level] = counts[level] + 1
+        end
+    end
+    if #levels == 0 then
+        return nil
+    end
+    table.sort(levels)
+    local lines = {}
+    for i = 1, #levels do
+        local level = levels[i]
+        local count = counts[level]
+        local noun = count == 1 and "quest" or "quests"
+        lines[i] = "You need to be level " .. level .. " to grab " .. count .. " " .. noun .. "."
+    end
+    return table.concat(lines, "\n")
+end
+
 -- Prerequisites the game enforces and QuestieDB does not list.
 -- An Apple Treat is accepted only after Applejack Still is flagged complete.
 -- Curios of Curiosity also waits on Saving Sunnyglade. QuestieDB lists only
