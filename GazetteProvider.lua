@@ -38,11 +38,15 @@ local releases = {
                 ["text"] = "Auto-grab still waits until you can accept the quest. Leveling up updates that warning without rebuilding the guide.",
                 ["type"] = "changed",
             },
+            {
+                ["text"] = "Targets lists only the mobs that still drop a quest item you need. A creature that drops several items stays until every one of those items is collected.",
+                ["type"] = "fixed",
+            },
         },
         ["date"] = "2026-12-30",
-        ["headline"] = "Dungeon quests listed before you can grab them",
-        ["id"] = 2000078,
-        ["version"] = "2.0.78",
+        ["headline"] = "Targets lists only the drops you still need",
+        ["id"] = 2000079,
+        ["version"] = "2.0.79",
     },
     {
         ["changes"] = {

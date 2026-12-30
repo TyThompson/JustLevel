@@ -3619,6 +3619,11 @@ function JustLevel.KillTargetState(step)
     if not step or not JustLevelFilter.IsMobCamp or not JustLevelFilter.IsMobCamp(step.kind) then
         return nil
     end
+    -- Droppers of items already collected stay off Targets, even when this
+    -- card still lists every creature for the quest.
+    if JustLevelData and JustLevelData.KeepNeededDropTargets then
+        JustLevelData.KeepNeededDropTargets(step)
+    end
     if fillObjectiveNames(step) == 0 then
         return nil
     end

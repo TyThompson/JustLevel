@@ -8420,3 +8420,339 @@ function checkPatrolPlaces()
     JustLevelData.Invalidate()
 end
 checkPatrolPlaces()
+
+function checkCollectDropTargets()
+    local previousLib = ns.LibQuestieDB
+    local previousLog = C_QuestLog
+    local previousCount = GetItemCount
+    local previousCItem = C_Item
+    local objectives = {
+        [544] = {
+            { text = "Bloodstone Wedge: 0/1", type = "item", numFulfilled = 0, numRequired = 1, finished = false },
+            { text = "Bloodstone Marble: 1/1", type = "item", numFulfilled = 1, numRequired = 1, finished = true },
+            { text = "Bloodstone Shard: 1/1", type = "item", numFulfilled = 1, numRequired = 1, finished = true },
+            { text = "Bloodstone Oval: 0/1", type = "item", numFulfilled = 0, numRequired = 1, finished = false },
+        },
+        [92069] = {
+            { text = "Claws of the Great Bear: 1/1", type = "item", numFulfilled = 1, numRequired = 1, finished = true },
+            { text = "Tusks of the Unbroken: 0/1", type = "item", numFulfilled = 0, numRequired = 1, finished = false },
+        },
+        [451] = {
+            { text = "Lake Creeper Moss: 5/6", type = "item", numFulfilled = 5, numRequired = 6, finished = false },
+            { text = "Lake Skullker Moss: 0/6", type = "item", numFulfilled = 0, numRequired = 6, finished = false },
+            { text = "Hardened Tumor: 1/1", type = "item", numFulfilled = 1, numRequired = 1, finished = true },
+        },
+        [90001] = {
+            { text = "Bloodstone Wedge: 1/1", type = "item", numFulfilled = 1, numRequired = 1, finished = true },
+            { text = "Shared Relic: 0/1", type = "item", numFulfilled = 0, numRequired = 1, finished = false },
+        },
+        [90002] = {
+            { text = "Bloodstone Wedge: 0/1", type = "item", numFulfilled = 0, numRequired = 1 },
+            { text = "Bloodstone Marble: 1/1", type = "item", numFulfilled = 1, numRequired = 1 },
+            { text = "Bloodstone Shard: 1/1", type = "item", numFulfilled = 1, numRequired = 1 },
+            { text = "Bloodstone Oval: 0/1", type = "item", numFulfilled = 0, numRequired = 1 },
+        },
+    }
+    C_QuestLog = {
+        GetQuestObjectives = function(id)
+            return objectives[id]
+        end,
+        IsComplete = function()
+            return false
+        end,
+    }
+    GetItemCount = function()
+        return 0
+    end
+    C_Item = {
+        GetItemCount = function()
+            return 0
+        end,
+    }
+    ns.LibQuestieDB = {
+        Npc = {
+            name = function(id)
+                local names = {
+                    [2411] = "Ricter",
+                    [2412] = "Alina",
+                    [2413] = "Dermot",
+                    [2414] = "Kegan Darkmar",
+                    [1953] = "Lake Skullker",
+                    [1954] = "Elder Lake Skullker",
+                    [1955] = "Lake Creeper",
+                    [1956] = "Elder Lake Creeper",
+                    [1909] = "Vile Fin Lakestalker",
+                    [247195] = "Withermaw",
+                    [247198] = "Bonesnout the Unbroken",
+                    [2358] = "Dalaran Summoner",
+                }
+                return names[id]
+            end,
+            spawns = function()
+                return nil
+            end,
+        },
+        Item = {
+            name = function(id)
+                local names = {
+                    [3691] = "Bloodstone Wedge",
+                    [3689] = "Bloodstone Marble",
+                    [3690] = "Bloodstone Shard",
+                    [3688] = "Bloodstone Oval",
+                    [3256] = "Lake Skullker Moss",
+                    [3257] = "Lake Creeper Moss",
+                    [3258] = "Hardened Tumor",
+                    [249697] = "Claws of the Great Bear",
+                    [249696] = "Tusks of the Unbroken",
+                    [90011] = "Shared Relic",
+                }
+                return names[id]
+            end,
+            npcDrops = function(id)
+                if id == 3691 then return { 2413 } end
+                if id == 3689 then return { 2411 } end
+                if id == 3690 then return { 2412 } end
+                if id == 3688 then return { 2414 } end
+                if id == 3256 then return { 1953, 1954 } end
+                if id == 3257 then return { 1955, 1956 } end
+                if id == 3258 then return { 1909 } end
+                if id == 249697 then return { 247195 } end
+                if id == 249696 then return { 247198 } end
+                if id == 90011 then return { 2413, 2411 } end
+                return nil
+            end,
+        },
+        Quest = {
+            name = function(id)
+                local names = {
+                    [544] = "Prison Break In",
+                    [92069] = "Claws That Rend, Tusks that Gore",
+                    [451] = "A Recipe For Death",
+                    [90001] = "Shared Relics",
+                    [90002] = "Prison Break In",
+                    [545] = "Dalaran Patrols",
+                }
+                return names[id]
+            end,
+            objectives = function(id)
+                if id == 544 or id == 90002 then
+                    return { nil, nil, { { 3691 }, { 3689 }, { 3690 }, { 3688 } } }
+                end
+                if id == 92069 then
+                    return { nil, nil, { { 249697 }, { 249696 } } }
+                end
+                if id == 451 then
+                    return { nil, nil, { { 3257 }, { 3256 }, { 3258 } } }
+                end
+                if id == 90001 then
+                    return { nil, nil, { { 3691 }, { 90011 } } }
+                end
+                if id == 545 then
+                    return { { { 2358 }, { 2359 } } }
+                end
+                return {}
+            end,
+            questLevel = function()
+                return 33
+            end,
+            requiredLevel = function()
+                return 30
+            end,
+        },
+    }
+    JustLevelData.Invalidate()
+
+    local function namesOf(step)
+        local names = {}
+        for i = 1, #(step and step.targets or {}) do
+            names[#names + 1] = step.targets[i].name
+        end
+        return table.concat(names, ",")
+    end
+    local function namesOfSteps(steps)
+        local names = {}
+        for i = 1, #(steps or {}) do
+            local piece = namesOf(steps[i])
+            if piece ~= "" then
+                names[#names + 1] = piece
+            end
+        end
+        return table.concat(names, ",")
+    end
+
+    local plan = {
+        dungeon = { id = "dalaran", outside = { [544] = true, [451] = true, [90002] = true } },
+        origin = { map = 1416, x = 0.19, y = 0.85 },
+        level = 33,
+    }
+    local prison = JustLevelData.dungeonGuide.stages.objectives(plan, 544, 1, nil)
+    check("leveling Prison Break In drops Ricter and Alina after those bloodstones",
+        namesOfSteps(prison) == "Dermot,Kegan Darkmar")
+
+    local counted = JustLevelData.dungeonGuide.stages.objectives(plan, 90002, 1, nil)
+    check("a full collect count drops that mob even before the log marks finished",
+        namesOfSteps(counted) == "Dermot,Kegan Darkmar")
+
+    local recipe = JustLevelData.dungeonGuide.stages.objectives(plan, 451, 1, nil)
+    check("A Recipe For Death drops Vile Fin after the Hardened Tumor",
+        namesOfSteps(recipe) == "Lake Creeper,Elder Lake Creeper,Lake Skullker,Elder Lake Skullker")
+
+    local camp = {
+        {
+            questId = 544,
+            kind = "item",
+            detail = "Recover the traitors' artifacts",
+            title = "Prison Break In",
+            targets = {
+                { npcId = 2413, name = "Dermot" },
+                { npcId = 2411, name = "Ricter" },
+                { npcId = 2412, name = "Alina" },
+                { npcId = 2414, name = "Kegan Darkmar" },
+            },
+        },
+    }
+    JustLevelData.FilterCollectSteps(camp)
+    check("a merged Prison Break In card lists only the two remaining droppers",
+        namesOf(camp[1]) == "Dermot,Kegan Darkmar")
+
+    local timber = {
+        {
+            questId = 92069,
+            kind = "item",
+            detail = "Take the claws and tusks from the bosses inside Blackmaw Hold.",
+            title = "Claws That Rend, Tusks that Gore",
+            targets = {
+                { npcId = 247195, name = "Withermaw" },
+                { npcId = 247198, name = "Bonesnout the Unbroken" },
+            },
+        },
+    }
+    JustLevelData.FillGuideCollects(timber, { [92069] = true }, {}, { [92069] = 1 }, plan.origin)
+    check("Claws That Rend keeps Bonesnout and drops Withermaw after the claws",
+        namesOf(timber[1]) == "Bonesnout the Unbroken")
+
+    local shared = {
+        {
+            questId = 90001,
+            kind = "item",
+            detail = "Collect the relics",
+            targets = {
+                { npcId = 2413, name = "Dermot" },
+                { npcId = 2411, name = "Ricter" },
+            },
+        },
+    }
+    JustLevelData.FilterCollectSteps(shared)
+    check("a mob that still drops a needed item stays after its other drop is collected",
+        namesOf(shared[1]) == "Dermot,Ricter")
+
+    local horde = { faction = "Horde", race = "Orc", class = "Mage", level = 33 }
+    local keySteps = JustLevelGuides.ClassChain("dalaran-sewer-key", horde, {}, { [544] = true }, {})
+    JustLevelData.SyncProgress(keySteps)
+    JustLevelData.FilterCollectSteps(keySteps)
+    local keyNames = {}
+    for i = 1, #keySteps do
+        local step = keySteps[i]
+        if step.questId == 544 and step.kind == "kill" and JustLevelFilter.StepNeedsTarget(step) then
+            keyNames[#keyNames + 1] = namesOf(step)
+        end
+    end
+    check("the Dalaran Sewer Key guide keeps Dermot and Kegan Darkmar on Prison Break In",
+        table.concat(keyNames, ",") == "Dermot,Kegan Darkmar")
+
+    local patrol = {
+        {
+            questId = 545,
+            kind = "kill",
+            detail = "Kill 6 Dalaran Summoners on the east side of Dalaran.",
+            targets = { { npcId = 2358, name = "Dalaran Summoner" } },
+        },
+    }
+    objectives[545] = {
+        { text = "Dalaran Summoner slain: 2/6", type = "monster", numFulfilled = 2, numRequired = 6, finished = false },
+        { text = "Elemental Slave slain: 0/8", type = "monster", numFulfilled = 0, numRequired = 8, finished = false },
+    }
+    JustLevelData.FilterCollectSteps(patrol)
+    check("a kill objective keeps its mob when the quest has no item drops",
+        namesOf(patrol[1]) == "Dalaran Summoner")
+
+    local previousFrame = CreateFrame
+    local previousSlash = SlashCmdList
+    local previousMap = C_Map
+    local previousVector = CreateVector2D
+    SlashCmdList = SlashCmdList or {}
+    CreateFrame = CreateFrame or function()
+        return { RegisterEvent = function() end, SetScript = function() end }
+    end
+    JustLevelPath = JustLevelPath or {}
+    JustLevelPath.OnCleared = JustLevelPath.OnCleared or function() end
+    if not JustLevel or not JustLevel.CampTargetBoard then
+        dofile("JustLevel.lua")
+    end
+    local previousYards = JustLevelTravel and JustLevelTravel.Yards
+    C_Map = {
+        GetBestMapForUnit = function()
+            return 1416
+        end,
+        GetPlayerMapPosition = function()
+            return {
+                x = 0.19,
+                y = 0.85,
+                GetXY = function(self)
+                    return self.x, self.y
+                end,
+            }
+        end,
+        GetWorldPosFromMapPos = function(_, vec)
+            local x = vec and vec.x or 0
+            local y = vec and vec.y or 0
+            return 1, { x = x * 10000, y = y * 10000 }
+        end,
+    }
+    CreateVector2D = function(x, y)
+        return { x = x, y = y }
+    end
+    if JustLevelTravel then
+        JustLevelTravel.Yards = function(from, to)
+            if type(from) ~= "table" or type(to) ~= "table" then
+                return nil
+            end
+            local dx = ((from.x or 0) - (to.x or 0)) * 10000
+            local dy = ((from.y or 0) - (to.y or 0)) * 10000
+            return math.sqrt(dx * dx + dy * dy)
+        end
+    end
+    local merged = {
+        questId = 544,
+        kind = "item",
+        detail = "0/1 Bloodstone Wedge",
+        progress = { cur = 0, max = 1 },
+        map = 1416,
+        x = 0.19,
+        y = 0.85,
+        targets = {
+            { npcId = 2413, name = "Dermot" },
+            { npcId = 2411, name = "Ricter" },
+            { npcId = 2412, name = "Alina" },
+            { npcId = 2414, name = "Kegan Darkmar" },
+        },
+    }
+    local board = JustLevel.CampTargetBoard({ merged })
+    check("Targets omits Ricter and Alina after those Prison Break In drops",
+        board and board.names and board.names[1] == "Dermot" and board.names[2] == "Kegan Darkmar"
+        and board.names[3] == nil)
+    CreateFrame = previousFrame
+    SlashCmdList = previousSlash
+    C_Map = previousMap
+    CreateVector2D = previousVector
+    if JustLevelTravel then
+        JustLevelTravel.Yards = previousYards
+    end
+
+    ns.LibQuestieDB = previousLib
+    C_QuestLog = previousLog
+    GetItemCount = previousCount
+    C_Item = previousCItem
+    JustLevelData.Invalidate()
+end
+checkCollectDropTargets()
