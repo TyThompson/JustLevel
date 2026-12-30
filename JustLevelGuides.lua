@@ -1300,6 +1300,64 @@ function JustLevelGuides.DungeonIdList()
     return ids
 end
 
+-- A dungeon can list a quest before its prerequisite is turned in. Its steps
+-- stay listed, but they move behind the last step of each quest they wait on,
+-- so the route finishes the prerequisite first.
+function JustLevelGuides.HoldAfterPrerequisites(dungeon, steps)
+    local after = type(dungeon) == "table" and dungeon.after
+    if type(after) ~= "table" or type(steps) ~= "table" then
+        return steps
+    end
+    local out, held = {}, {}
+    local function needs(step, questId)
+        local waits = after[step.questId]
+        if type(waits) ~= "table" then
+            return false
+        end
+        for w = 1, #waits do
+            if waits[w] == questId then
+                return true
+            end
+        end
+        return false
+    end
+    for i = 1, #steps do
+        local step = steps[i]
+        if type(step) == "table" and not step.skipped and type(after[step.questId]) == "table" then
+            held[#held + 1] = step
+        else
+            out[#out + 1] = step
+        end
+        -- A held step joins the route once none of its prerequisites has a
+        -- later step. Inside the loop the check also sees held prerequisites,
+        -- which are placed before this step is released.
+        for h = #held, 1, -1 do
+            local waiting = held[h]
+            local blocked = false
+            for s = i + 1, #steps do
+                local later = steps[s]
+                if type(later) == "table" and not later.skipped and needs(waiting, later.questId) then
+                    blocked = true
+                    break
+                end
+            end
+            if not blocked then
+                for h2 = 1, #held do
+                    if held[h2] ~= waiting and needs(waiting, held[h2].questId) then
+                        blocked = true
+                        break
+                    end
+                end
+            end
+            if not blocked then
+                table.remove(held, h)
+                out[#out + 1] = waiting
+            end
+        end
+    end
+    return out
+end
+
 -- One row per dungeon for the Instances settings list, grouped by bracket.
 function JustLevelGuides.DungeonChoices()
     local list = JustLevelGuides.DUNGEON_LIST or {}
@@ -1932,6 +1990,7 @@ function JustLevelGuides.DefineDungeon(def)
         outside = outsideSet,
         outsideQuests = outsideQuests,
         followups = followups,
+        after = type(def.after) == "table" and def.after or nil,
         insideFinds = insideFinds,
         prep = def.prep,
     }

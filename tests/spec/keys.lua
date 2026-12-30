@@ -173,6 +173,10 @@ do
     check("a finished Prison Break In waits for the grimy key",
         midway[1].questId == 93680 and midway[1].kind == "object"
         and midway[2].questId == 544 and midway[2].kind == "turnin")
+    local patrolsOpen = JustLevelGuides.ClassChain(id, hordePlayer,
+        { [544] = true, [93680] = true }, { [545] = true, [92434] = true }, {})
+    check("the dalaran sewer key finishes Dalaran Patrols before an accepted Blood in the Streets",
+        order(patrolsOpen) == "545:kill 545:kill 545:turnin 92434:turnin 96984:pickup")
     local alone = JustLevelGuides.ClassChain(id, hordePlayer, { [544] = true }, {}, {})
     check("key to the city still leads once Prison Break In is done",
         alone[1].questId == 93680 and alone[1].kind == "pickup" and alone[4].questId == 545)

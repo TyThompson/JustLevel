@@ -42,11 +42,15 @@ local releases = {
                 ["text"] = "Targets lists only the mobs that still drop a quest item you need. A creature that drops several items stays until every one of those items is collected.",
                 ["type"] = "fixed",
             },
+            {
+                ["text"] = "The City of Dalaran guide has Horde players turn in Dalaran Patrols before Blood in the Streets. If Blood in the Streets is already accepted, its steps wait until Dalaran Patrols is turned in.",
+                ["type"] = "fixed",
+            },
         },
         ["date"] = "2026-12-30",
-        ["headline"] = "Targets lists only the drops you still need",
-        ["id"] = 2000079,
-        ["version"] = "2.0.79",
+        ["headline"] = "City of Dalaran finishes Dalaran Patrols first",
+        ["id"] = 2000080,
+        ["version"] = "2.0.80",
     },
     {
         ["changes"] = {
