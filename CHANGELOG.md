@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.79] - 2026-12-30
+
+headline: Targets omit collected drops
+
+### Fixed
+
+- Targets lists only the mobs that still drop a quest item you need. A creature that drops several items stays until every one of those items is collected.
+
 ## [2.0.78] - 2026-12-30
 
 headline: One dungeon warning lists the locked quests

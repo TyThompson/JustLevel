@@ -2388,6 +2388,18 @@ local function matchProgressObjective(step, objectives, used)
             end
         end
     end
+    -- Guide kill lines name the drop item ("Kill Ricter for the Bloodstone
+    -- Marble") even when the log line is the item, not the mob.
+    if type(step) == "table" and type(step.detail) == "string" then
+        for i = 1, #objectives do
+            if not used[i] and type(objectives[i]) == "table" then
+                local label = JustLevelFilter.ObjectiveLabel(objectives[i].text)
+                if type(label) == "string" and #label >= 4 and step.detail:find(label, 1, true) then
+                    return i, objectives[i]
+                end
+            end
+        end
+    end
     -- A collect camp already knows its item. Do not give it the next unused
     -- /N line: Lake Creeper Moss at 4/6 would otherwise keep that count after
     -- matching Lake Skullker Moss at 0/6, because both goals share a max of 6.
@@ -2814,6 +2826,9 @@ function JustLevelData.SyncProgress(steps, opts)
     if gatherMoved then
         syncAny = true
     end
+    if JustLevelData.FilterCollectSteps(steps) then
+        syncAny = true
+    end
     if not syncAny then
         return nil, syncFinished, nil
     end
@@ -3039,6 +3054,163 @@ local function itemSource(itemId, onStep, origin)
         end
     end
     return places, targets
+end
+
+-- Quest item ids still short on this quest, plus which NPCs and objects drop
+-- each of those items. Nil when the log or Questie cannot name the items.
+function JustLevelData.NeededCollectDrops(questId)
+    questId = tonumber(questId)
+    if not questId or questId <= 0 then
+        return nil
+    end
+    local objectives = clientObjectives(questId)
+    if type(objectives) ~= "table" or #objectives == 0 then
+        return nil
+    end
+    local buckets = bucketsFor(questId)
+    local rows = buckets and buckets.item or {}
+    if #rows == 0 then
+        return nil
+    end
+    local needed, questItems = {}, {}
+    for r = 1, #rows do
+        local ids = rows[r].ids or {}
+        for j = 1, #ids do
+            local itemId = tonumber(ids[j])
+            if itemId and itemId > 0 then
+                questItems[#questItems + 1] = itemId
+                needed[itemId] = true
+            end
+        end
+    end
+    if #questItems == 0 then
+        return nil
+    end
+    local used = {}
+    for i = 1, #objectives do
+        local obj = objectives[i]
+        if type(obj) == "table" then
+            local kind = normType(obj.type)
+            local label = JustLevelFilter.ObjectiveLabel(obj.text)
+            local slain = JustLevelFilter.KillTargetName(obj.text)
+            local itemId
+            if kind ~= "object" and kind ~= "monster" and not slain then
+                itemId = takeNamedItem(buckets, used, label)
+                if not itemId and kind == "item" then
+                    itemId = takeNextItem(buckets, used)
+                elseif not itemId and kind ~= "item" and JustLevelData.NamedItemWaiting(buckets, { itemUsed = used }, label) then
+                    itemId = takeNamedItem(buckets, used, label)
+                elseif not itemId and kind ~= "item" and not JustLevelData.UnusedMonster(buckets, { monster = 0 }) then
+                    itemId = takeNextItem(buckets, used)
+                end
+            end
+            if itemId then
+                local done = JustLevelFilter.ObjectiveLineDone(obj)
+                if not done then
+                    local progress = JustLevelFilter.ObjectiveProgress(obj.numFulfilled, obj.numRequired, obj.text)
+                    local have = JustLevelFilter.ItemCount and JustLevelFilter.ItemCount(itemId, false) or 0
+                    if progress and have and have >= progress.max then
+                        done = true
+                    end
+                end
+                if done then
+                    needed[itemId] = nil
+                end
+            end
+        end
+    end
+    local dropNpc, dropObject = {}, {}
+    local item = dbItem()
+    for i = 1, #questItems do
+        local itemId = questItems[i]
+        local npcIds = collectDropNpcIds(item and call(item.npcDrops, itemId), 0)
+        for n = 1, #npcIds do
+            local npcId = npcIds[n]
+            local set = dropNpc[npcId]
+            if not set then
+                set = {}
+                dropNpc[npcId] = set
+            end
+            set[itemId] = true
+        end
+        local objectIds = collectDropNpcIds(item and call(item.objectDrops, itemId), 0)
+        for n = 1, #objectIds do
+            local objectId = objectIds[n]
+            local set = dropObject[objectId]
+            if not set then
+                set = {}
+                dropObject[objectId] = set
+            end
+            set[itemId] = true
+        end
+    end
+    return needed, dropNpc, dropObject
+end
+
+-- Keep a collect or kill-for-item target while that creature still drops an
+-- item the quest needs. A mob that drops several needed items stays until
+-- every one of those items is in. Pure kill targets are left alone.
+function JustLevelData.KeepNeededDropTargets(step)
+    if type(step) ~= "table" or not JustLevelFilter.IsMobCamp or not JustLevelFilter.IsMobCamp(step.kind) then
+        return false
+    end
+    local targets = step.targets
+    if type(targets) ~= "table" or #targets == 0 then
+        return false
+    end
+    local needed, dropNpc, dropObject = JustLevelData.NeededCollectDrops(step.questId)
+    if not needed then
+        return false
+    end
+    local kept, changed = {}, false
+    for i = 1, #targets do
+        local target = targets[i]
+        local keep = true
+        if type(target) == "table" then
+            local drops
+            local npcId = tonumber(target.npcId)
+            if (not npcId or npcId <= 0) and type(target.name) == "string" and target.name ~= "" then
+                npcId = JustLevelData.NpcIdByName(target.name)
+            end
+            if npcId and npcId > 0 then
+                drops = dropNpc[npcId]
+            end
+            if not drops then
+                local objectId = tonumber(target.objectId)
+                if objectId and objectId > 0 then
+                    drops = dropObject[objectId]
+                end
+            end
+            if drops then
+                keep = false
+                for itemId in pairs(drops) do
+                    if needed[itemId] then
+                        keep = true
+                        break
+                    end
+                end
+            end
+        end
+        if keep then
+            kept[#kept + 1] = target
+        else
+            changed = true
+        end
+    end
+    if changed then
+        step.targets = kept
+    end
+    return changed
+end
+
+function JustLevelData.FilterCollectSteps(steps)
+    local changed = false
+    for i = 1, #(steps or {}) do
+        if JustLevelData.KeepNeededDropTargets(steps[i]) then
+            changed = true
+        end
+    end
+    return changed
 end
 
 local function objectPlaces(ids, onStep, origin)
@@ -3660,7 +3832,7 @@ local function stepFromClientObj(questId, name, level, origin, obj, buckets, cur
 end
 
 local function consumeFinished(obj, buckets, cursors)
-    if type(obj) ~= "table" or not obj.finished or speakName(obj.text) then
+    if type(obj) ~= "table" or not JustLevelFilter.ObjectiveLineDone(obj) or speakName(obj.text) then
         return
     end
     local kind = normType(obj.type)
@@ -3815,7 +3987,7 @@ local function objectiveSteps(questId, name, level, origin, logIndex, onStep)
         local cursors = { itemUsed = {} }
         for i = 1, #objectives do
             local obj = objectives[i]
-            if type(obj) == "table" and obj.finished then
+            if type(obj) == "table" and JustLevelFilter.ObjectiveLineDone(obj) then
                 consumeFinished(obj, buckets, cursors)
             elseif type(obj) == "table" then
                 local step = stepFromClientObj(questId, name, level, origin, obj, buckets, cursors, onStep)
@@ -3945,6 +4117,7 @@ local function objectiveSteps(questId, name, level, origin, logIndex, onStep)
             steps[i].questObjectives = lines
         end
     end
+    JustLevelData.FilterCollectSteps(steps)
     return steps
 end
 
@@ -6175,6 +6348,10 @@ local function leaderboardOpen(questId, name, level, origin, logIndex, onStep)
         local eventLine = kind ~= "monster" and kind ~= "item" and kind ~= "object"
         local creatureLine = kind == "monster" or slain
             or (eventLine and not JustLevelData.NamedItemWaiting(buckets, cursors, label) and JustLevelData.UnusedMonster(buckets, cursors))
+        local progressNow = JustLevelFilter.ObjectiveProgress(nil, nil, detail)
+        if not done and progressNow and progressNow.cur >= progressNow.max then
+            done = true
+        end
         if done then
             if kind == "object" then
                 take(buckets, cursors, "object")
@@ -6258,6 +6435,7 @@ local function leaderboardOpen(questId, name, level, origin, logIndex, onStep)
             steps[i].questObjectives = lines
         end
     end
+    JustLevelData.FilterCollectSteps(steps)
     return steps
 end
 
@@ -7961,7 +8139,7 @@ function JustLevelData.dungeonGuide.stages.bind(plan, record, logIndex)
         local row = live[i]
         if type(row) == "table" then
             local base = take(row)
-            if base and not row.finished then
+            if base and not JustLevelFilter.ObjectiveLineDone(row) then
                 local step = stages.copy(base)
                 step.dungeonObjective = i
                 if type(row.text) == "string" and row.text ~= "" and not step.buyFrom and step.kind ~= "talk" then
@@ -7985,6 +8163,7 @@ function JustLevelData.dungeonGuide.stages.bind(plan, record, logIndex)
     for i = 1, #out do
         out[i].key = #out == 1 and (record.id .. ":" .. out[i].kind) or (record.id .. ":" .. out[i].kind .. ":" .. i)
     end
+    JustLevelData.FilterCollectSteps(out)
     return out
 end
 
@@ -8076,7 +8255,7 @@ function JustLevelData.dungeonGuide.stages.openObjectives(questId, cards, logInd
             done = done or (have and have > 0)
         elseif rows[i] then
             step.dungeonObjective = rows[i]
-            done = done or (live[rows[i]].finished and true or false)
+            done = done or JustLevelFilter.ObjectiveLineDone(live[rows[i]])
         end
         if done and JustLevelFilter.ClusterStillOpen(step, live) then
             done = false
@@ -8538,6 +8717,9 @@ function JustLevelData.FillGuideCollects(steps, logged, ready, logIndex, origin)
         end
         if step and step.kind == "item" and questId and not ready[questId] then
             retarget(step)
+        end
+        if step then
+            JustLevelData.KeepNeededDropTargets(step)
         end
         out[#out + 1] = step
     end

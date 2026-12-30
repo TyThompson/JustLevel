@@ -2942,6 +2942,19 @@ function JustLevelFilter.ObjectiveProgress(cur, max, text)
     return { cur = math.floor(cur), max = math.floor(max) }
 end
 
+-- A log line is done when the client marks it finished or the count is full.
+-- Forever sometimes publishes 1/1 before finished=true.
+function JustLevelFilter.ObjectiveLineDone(obj)
+    if type(obj) ~= "table" then
+        return false
+    end
+    if obj.finished then
+        return true
+    end
+    local progress = JustLevelFilter.ObjectiveProgress(obj.numFulfilled, obj.numRequired, obj.text)
+    return progress and progress.cur >= progress.max or false
+end
+
 -- Every listed objective is done, so the quest is ready to hand to its NPC.
 -- An empty list is not done: the log may not have published objectives yet.
 function JustLevelFilter.ObjectivesComplete(list)
