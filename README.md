@@ -81,9 +81,10 @@ Holds toys, quest chains for bags of 14 slots or more, the Eluvi'tor Dawn Waker 
 
 ### Keys
 
-- Instance keys: Scholomance, Shadowforge (BRD), Crescent Key (Dire Maul), Seal of Ascension (UBRS), Key to the City (Stratholme), Workshop Key (Gnomeregan), and the Scepter of Celebras (Maraudon).
+- Instance keys: Scholomance, Shadowforge (BRD), Crescent Key (Dire Maul), Seal of Ascension (UBRS), Key to the City (Stratholme), Workshop Key (Gnomeregan), Dalaran Sewer Key (City of Dalaran), and the Scepter of Celebras (Maraudon).
 - Lower Blackrock Spire has no key; Upper uses the Seal of Ascension.
-- Drop keys finish once the item is in your bags. Quest keys finish when the chain is turned in.
+- Drop keys finish once the item is in your bags. Quest keys finish when the chain is turned in or the key is in your bags.
+- The Dalaran Sewer Key guide follows your faction's chain and finishes once accepting Heart of Disruption gives you the key.
 - `/jl shadowforge`, `/jl ubrs`, and `/jl scholo key` open them.
 
 ### Attunements

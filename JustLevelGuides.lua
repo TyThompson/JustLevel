@@ -2862,7 +2862,7 @@ local function appendQuestSteps(steps, guide, quest, player, logged, ready, done
         if not inLog and startPlace then
             local who = startPlace.where or "the quest giver"
             steps[#steps + 1] = classStep(guide, quest, questId, quest.id .. ":pickup", quest.name,
-                "Accept it from " .. who, "pickup", startPlace)
+                quest.pickupNote or ("Accept it from " .. who), "pickup", startPlace)
         end
         if inLog and not isReady and quest.gather then
             local place, kind = JustLevelGuides.GatherTarget(quest, logged, ready, done)
@@ -2925,6 +2925,8 @@ local function appendQuestSteps(steps, guide, quest, player, logged, ready, done
     end
 end
 
+local STEP_PHASES = { "pickup", "work", "turnin" }
+
 local function stepPhase(kind)
     if kind == "pickup" or kind == "talk" then
         return "pickup"
@@ -2985,8 +2987,29 @@ function JustLevelGuides.ClassChain(id, player, done, logged, ready)
     end
     local steps = {}
     if not guide.reputation then
-        for i = 1, #open do
-            appendQuestSteps(steps, guide, open[i], player, logged, ready, done)
+        local i = 1
+        while i <= #open do
+            local together = open[i].together
+            if together and open[i + 1] and open[i + 1].together == together then
+                -- Quests done on one trip: every pickup, then every
+                -- objective, then every turn-in.
+                local chunk = {}
+                while open[i] and open[i].together == together do
+                    appendQuestSteps(chunk, guide, open[i], player, logged, ready, done)
+                    i = i + 1
+                end
+                for p = 1, #STEP_PHASES do
+                    local phase = STEP_PHASES[p]
+                    for s = 1, #chunk do
+                        if stepPhase(chunk[s].kind) == phase then
+                            steps[#steps + 1] = chunk[s]
+                        end
+                    end
+                end
+            else
+                appendQuestSteps(steps, guide, open[i], player, logged, ready, done)
+                i = i + 1
+            end
         end
         -- The blade cannot be turned in until the Kor Gem quest is done. When
         -- the blade turn-in is on the list, the Kor Gem steps move in front of it.

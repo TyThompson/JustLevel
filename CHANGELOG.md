@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.75] - 2026-12-29
+
+headline: Dalaran Sewer Key guide
+
+### Added
+
+- Keys lists the Dalaran Sewer Key for the City of Dalaran. Alliance players follow An Alarming Request from Southshore. Horde players do Prison Break In and Key to the City on one trip, then Dalaran Patrols and Blood in the Streets. Accepting Heart of Disruption from the Image of Archmage Modera gives the key and finishes the guide.
+
 ## [2.0.74] - 2026-12-29
 
 headline: Extra guide for Linken's Sword of Mastery
