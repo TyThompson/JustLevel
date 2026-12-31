@@ -220,6 +220,25 @@ local travelOrder, _, travelTag = JustLevelFilter.PlanRoute({ nearTurn, farTurn 
 check("travel time saver still prefers the nearer turn-in",
     travelTag == "least" and travelOrder[1].questId == 11)
 
+local nearPickup = {
+    questId = 31,
+    start = spot(31, "pickup", 1),
+    turnin = spot(31, "turnin", 1),
+}
+nearPickup.turnin.xp = 40
+local farPickup = {
+    questId = 32,
+    start = spot(32, "pickup", 8),
+    turnin = spot(32, "turnin", 8),
+}
+farPickup.turnin.xp = 800
+local xpPickup, _, xpPickupTag = JustLevelFilter.PlanRoute({ nearPickup, farPickup }, here, alongX, "xpTravel")
+check("exp / travel prefers a richer quest before it is accepted",
+    xpPickupTag == "xpTravel" and xpPickup[1].questId == 32 and xpPickup[1].kind == "pickup")
+local nearPickupOrder = JustLevelFilter.PlanRoute({ nearPickup, farPickup }, here, alongX, "travel")
+check("travel time saver still grabs the nearer unaccepted quest first",
+    nearPickupOrder[1].questId == 31)
+
 local nearKill = logged(21, 2, 40, false)
 local farReady = logged(22, nil, 30, true)
 local nearestOrder, _, nearestTag = JustLevelFilter.PlanRoute({ farReady, nearKill }, here, alongX, "nearest")

@@ -26,11 +26,15 @@ local releases = {
                 ["text"] = "When you are in a questing hub, JustLevel suggests binding the hearth there once. A questing hub is the town or camp the current route is working from.",
                 ["type"] = "changed",
             },
+            {
+                ["text"] = "The leveling route uses Questie's XP for a nearby quest before you accept it. Exp / Travel Time can prefer and order those pickups from that reward.",
+                ["type"] = "changed",
+            },
         },
         ["date"] = "2026-12-31",
-        ["headline"] = "The route hearths when that saves five minutes",
-        ["id"] = 2000089,
-        ["version"] = "2.0.89",
+        ["headline"] = "Nearby quests count their Questie XP before pickup",
+        ["id"] = 2000090,
+        ["version"] = "2.0.90",
     },
     {
         ["changes"] = {

@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.90] - 2026-12-31
+
+headline: Nearby quests count their Questie XP before pickup
+
+### Changed
+
+- The leveling route uses Questie's XP for a nearby quest before you accept it. Exp / Travel Time can prefer and order those pickups from that reward. Travel Time Saver still walks to the nearer stop first.
+
 ## [2.0.89] - 2026-12-31
 
 headline: The route hearths when that saves five minutes
