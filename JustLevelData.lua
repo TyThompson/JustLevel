@@ -9181,20 +9181,7 @@ local function classGuideSteps(guide, player, playerLevel, skip)
             ready[questId] = true
         end
     end)
-    for q = 1, #guide.quests do
-        local quest = guide.quests[q]
-        local ids = quest.ids or { quest.id }
-        for i = 1, #ids do
-            if isCompleted(ids[i]) then
-                done[ids[i]] = true
-            end
-        end
-        if JustLevelGuides.QuestItemDone and JustLevelGuides.QuestItemDone(quest) then
-            for i = 1, #ids do
-                done[ids[i]] = true
-            end
-        end
-    end
+    JustLevelData.MarkChainCompleted(guide, done)
     local steps = JustLevelGuides.ClassChain(guide.id, player, done, logged, ready)
     -- Heart of Disruption has no turn-in on this card. Once it is accepted the
     -- chain is empty, but the guide is finished only when the key is held.
@@ -9552,6 +9539,17 @@ function JustLevelData.MarkChainCompleted(guide, done)
         if JustLevelGuides.QuestItemDone and JustLevelGuides.QuestItemDone(quest) then
             for i = 1, #ids do
                 done[ids[i]] = true
+            end
+        end
+        -- A later card can wait on a quest that lives on another guide.
+        -- Count that turn-in even when this card does not list the quest.
+        local after = quest.after
+        if type(after) == "table" then
+            for i = 1, #after do
+                local questId = after[i]
+                if type(questId) == "number" and questId > 0 and isCompleted(questId) then
+                    done[questId] = true
+                end
             end
         end
     end

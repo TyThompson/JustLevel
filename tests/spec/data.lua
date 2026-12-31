@@ -9840,3 +9840,78 @@ function checkOutsideInstanceTargets()
     JustLevelData.Invalidate()
 end
 checkOutsideInstanceTargets()
+
+do
+    local previousFlag = IsQuestFlaggedCompleted
+    local previousLog = C_QuestLog
+    local previousLevel = UnitLevel
+    local previousFaction = UnitFactionGroup
+    local previousLib = ns.LibQuestieDB
+    local turnedIn = {}
+    ns.LibQuestieDB = {
+        Quest = {
+            name = function()
+                return "quest"
+            end,
+            questLevel = function()
+                return 40
+            end,
+        },
+    }
+    IsQuestFlaggedCompleted = function(id)
+        return turnedIn[id] and true or false
+    end
+    C_QuestLog = {
+        IsQuestFlaggedCompleted = IsQuestFlaggedCompleted,
+        GetNumQuestLogEntries = function()
+            return 0
+        end,
+        GetInfo = function()
+            return nil
+        end,
+    }
+    UnitLevel = function()
+        return 40
+    end
+    UnitFactionGroup = function()
+        return "Alliance"
+    end
+    JustLevelGuides.ForgetQuestCache()
+    JustLevelData.Invalidate()
+    local locked = JustLevelData.Build({ guide = "magram-blade", levelsBelow = 10, levelsAbove = 10 })
+    check("a built Blade of the Magram Clan guide stays empty before A Conqueror's Crown",
+        findStep(locked, 92841) == nil)
+    turnedIn[92743] = true
+    JustLevelGuides.ForgetQuestCache()
+    JustLevelData.Invalidate()
+    local opened = JustLevelData.Build({ guide = "magram-blade", levelsBelow = 10, levelsAbove = 10 })
+    check("a built Blade of the Magram Clan guide offers Valley of Bones after A Conqueror's Crown",
+        findStep(opened, 92841, "pickup") ~= nil)
+    turnedIn[93224] = true
+    turnedIn[93226] = true
+    turnedIn[1385] = true
+    turnedIn[1386] = true
+    turnedIn[1369] = true
+    turnedIn[1371] = true
+    turnedIn[92754] = true
+    turnedIn[92818] = true
+    JustLevelGuides.ForgetQuestCache()
+    JustLevelData.Invalidate()
+    local magramWaiting = JustLevelData.Build({ guide = "magram-clan", levelsBelow = 10, levelsAbove = 10 })
+    check("a built Magram Clan guide holds later Honored quests until Proof of Concept",
+        findStep(magramWaiting, 92893) == nil and findStep(magramWaiting, 92894) == nil
+        and findStep(magramWaiting, 92841) == nil)
+    turnedIn[92873] = true
+    JustLevelGuides.ForgetQuestCache()
+    JustLevelData.Invalidate()
+    local magramLater = JustLevelData.Build({ guide = "magram-clan", levelsBelow = 10, levelsAbove = 10 })
+    check("a built Magram Clan guide offers later Honored quests after Proof of Concept",
+        findStep(magramLater, 92893, "pickup") ~= nil and findStep(magramLater, 92894, "pickup") ~= nil)
+    IsQuestFlaggedCompleted = previousFlag
+    C_QuestLog = previousLog
+    UnitLevel = previousLevel
+    UnitFactionGroup = previousFaction
+    ns.LibQuestieDB = previousLib
+    JustLevelGuides.ForgetQuestCache()
+    JustLevelData.Invalidate()
+end

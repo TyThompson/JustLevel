@@ -19,7 +19,7 @@ headline: Blade of the Magram Clan is its own Extra guide
 
 ### Changed
 
-- The Magram Clan reputation guide stays on the starter chain through A Conqueror's Crown and points to Blade of the Magram Clan for the Honored Valley of Bones work.
+- The Magram Clan reputation guide points to Blade of the Magram Clan after A Conqueror's Crown. Later Honored quests stay on the reputation guide and wait for Proof of Concept.
 
 ## [2.0.87] - 2026-12-30
 

@@ -458,6 +458,22 @@ do
         chain[1] and chain[1].questId == 92841 and chain[1].kind == "pickup")
     check("Blade of the Magram Clan waits for A Conqueror's Crown",
         #JustLevelGuides.ClassChain("magram-blade", warrior, {}, {}, {}) == 0)
+    local afterCrown = { [92743] = true, [92841] = true }
+    local bonesOpen = JustLevelGuides.ClassChain("magram-blade", warrior, afterCrown, {}, {})
+    check("Outcast Necromancers and Mountain of Bones open together after Valley of Bones",
+        findStep(bonesOpen, 92846, "pickup") ~= nil and findStep(bonesOpen, 92844, "pickup") ~= nil
+        and findStep(bonesOpen, 92847, "pickup") == nil)
+    check("Corrupting Tears waits for both bone quests",
+        findStep(JustLevelGuides.ClassChain("magram-blade", warrior,
+            { [92743] = true, [92841] = true, [92846] = true }, {}, {}), 92847, "pickup") == nil
+        and findStep(JustLevelGuides.ClassChain("magram-blade", warrior,
+            { [92743] = true, [92841] = true, [92844] = true }, {}, {}), 92847, "pickup") == nil)
+    check("Proof of Concept waits for Corrupting Tears",
+        findStep(JustLevelGuides.ClassChain("magram-blade", warrior,
+            { [92743] = true, [92841] = true, [92846] = true, [92844] = true }, {}, {}), 92873, "pickup") == nil
+        and findStep(JustLevelGuides.ClassChain("magram-blade", warrior,
+            { [92743] = true, [92841] = true, [92846] = true, [92844] = true, [92847] = true },
+            {}, {}), 92873, "pickup") ~= nil)
 
     local ids = { 92841, 92846, 92844, 92847, 92873 }
     local listed = {}

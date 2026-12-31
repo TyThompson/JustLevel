@@ -102,7 +102,7 @@ Holds toys, quest chains for bags of 14 slots or more, the Eluvi'tor Dawn Waker 
 - Each guide lists the steps you can do now, nearest first: a pickup, the objective of a quest already in the log, or a ready turn-in. A step that still waits on an earlier one follows. Repeatable hand-ins wait until the unique quests that are open now are done. The Argent Dawn Commission stays first so Scourgestones can drop.
 - Opening a reputation guide sets Show as Experience Bar to that faction. You can still change the bar afterward. Other guides leave the bar as it is. A faction this character cannot show stays off the bar.
 - Brotherhood of the Horse is Alliance only. Magram and Gelkis spend the other clan's standing.
-- The Magram Clan guide covers the starter chain through A Conqueror's Crown. Honored Valley of Bones work for Blade of the Magram Clan is the Extra guide.
+- The Magram Clan guide points to Blade of the Magram Clan after A Conqueror's Crown. Later Honored quests stay on the reputation guide and wait for Proof of Concept.
 - Hydraxian Waterlords keeps the Silithus kills going until they stop paying standing. A turn-in waits until that quest is ready, then it is ordered with the other steps you can do now. The early turn-ins pay no Waterlords standing, and the Silithus kills stop one point short of Honored.
 - `/jl timbermaw`, `/jl nightclaw`, `/jl hydraxian`, and `/jl argent` open those chains.
 

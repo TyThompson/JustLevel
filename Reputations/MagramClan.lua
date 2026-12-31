@@ -21,7 +21,7 @@ local HAGIAK = pin(S, 0.593, 0.539, "Hagiak", 253851)
 publish({
     id = "magram-clan",
     name = "Magram Clan",
-    blurb = "Level 30 · Desolace. Honored continues on Blade of the Magram Clan.",
+    blurb = "Level 30 · Desolace. The blade chain is Extra.",
     search = "Magram Clan Centaur reputation Desolace Gorhak Warug Buying Friendship",
     aliases = { "magram", "magram clan" },
     level = 30,
