@@ -11,6 +11,22 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "Extra lists Blade of the Magram Clan. The guide walks the Honored Valley of Bones chain from Valley of Bones through Proof of Concept. Choose Blade of the Magram Clan, Staff of Revelations, or Desperate Barrier.",
+                ["type"] = "added",
+            },
+            {
+                ["text"] = "The Magram Clan reputation guide stays on the starter chain through A Conqueror's Crown and points to Blade of the Magram Clan for the Honored Valley of Bones work.",
+                ["type"] = "changed",
+            },
+        },
+        ["date"] = "2026-12-31",
+        ["headline"] = "Blade of the Magram Clan is its own Extra guide",
+        ["id"] = 2000088,
+        ["version"] = "2.0.88",
+    },
+    {
+        ["changes"] = {
+            {
                 ["text"] = "Guides offer the next quest in a chain only after the previous quests are turned in. A later chain quest is not the current step and is not offered as available until those prerequisites are complete.",
                 ["type"] = "fixed",
             },

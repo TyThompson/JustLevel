@@ -187,6 +187,10 @@ check("Linken's Sword of Mastery leaves Extra when the chain is done",
     not hasId(sectionIds(human, everyQuest, "Extra"), "linkens-sword"))
 check("a warrior sees Linken's Sword of Mastery in Extra",
     hasId(sectionIds(human, {}, "Extra"), "linkens-sword"))
+check("Blade of the Magram Clan leaves Extra when the chain is done",
+    not hasId(sectionIds(human, everyQuest, "Extra"), "magram-blade"))
+check("a warrior sees Blade of the Magram Clan in Extra",
+    hasId(sectionIds(human, {}, "Extra"), "magram-blade"))
 do
     local saved = GetItemCount
     GetItemCount = function(id)

@@ -18,11 +18,13 @@ do
     local coldflameAt = toc:find("Extra/ColdflameSaber.lua", 1, true)
     local witsAt = toc:find("Extra/WitsEdge.lua", 1, true)
     local linkenAt = toc:find("Extra/LinkensSword.lua", 1, true)
+    local magramBladeAt = toc:find("Extra/BladeOfTheMagramClan.lua", 1, true)
     local attuneFilesOk = #names == 3 and apiAt and onyxiaAt and coreAt and naxxAt
         and apiAt < onyxiaAt and onyxiaAt < coreAt and coreAt < naxxAt
         and eluvitorAt and naxxAt < eluvitorAt
-        and coldflameAt and witsAt and linkenAt
+        and coldflameAt and witsAt and linkenAt and magramBladeAt
         and eluvitorAt < coldflameAt and coldflameAt < witsAt and witsAt < linkenAt
+        and linkenAt < magramBladeAt
     for i = 1, #names do
         local base = names[i]:match("^([%w_]+)%.lua$")
         local ids = attuneByFile[base]
@@ -427,6 +429,119 @@ do
         end
         check("owning only Linken's Boomerang does not finish the card",
             not JustLevelGuides.IsFinished(guide, priest, {}))
+        GetItemCount = saved
+    end
+end
+
+do
+    local guide = JustLevelGuides.ById("magram-blade")
+    local warrior = { class = "WARRIOR", faction = "Alliance" }
+    local mage = { class = "MAGE", faction = "Horde" }
+    local priest = { class = "PRIEST", faction = "Alliance" }
+    check("Blade of the Magram Clan is an Extra card for every class",
+        guide.group == "Extra" and not guide.attune and guide.item == 271796
+        and guide.itemFinishes and guide.level == 35
+        and guide.icon == "Interface\\Icons\\INV_Sword_07"
+        and not guide.classes and not guide.class)
+    check("warrior, mage, and priest can see Blade of the Magram Clan",
+        JustLevelGuides.Matches(guide, warrior) and JustLevelGuides.Matches(guide, mage)
+        and JustLevelGuides.Matches(guide, priest))
+    check("slash finds Blade of the Magram Clan",
+        JustLevelGuides.Find("blade of the magram clan").id == "magram-blade"
+        and JustLevelGuides.Find("magram blade").id == "magram-blade"
+        and JustLevelGuides.Find("magram sword").id == "magram-blade"
+        and JustLevelGuides.Find("valley of bones").id == "magram-blade"
+        and JustLevelGuides.Find("proof of concept").id == "magram-blade")
+
+    local chain = JustLevelGuides.ClassChain("magram-blade", warrior, { [92743] = true }, {}, {})
+    check("Blade of the Magram Clan starts at Valley of Bones",
+        chain[1] and chain[1].questId == 92841 and chain[1].kind == "pickup")
+    check("Blade of the Magram Clan waits for A Conqueror's Crown",
+        #JustLevelGuides.ClassChain("magram-blade", warrior, {}, {}, {}) == 0)
+
+    local ids = { 92841, 92846, 92844, 92847, 92873 }
+    local listed = {}
+    for i = 1, #guide.quests do
+        listed[guide.quests[i].id] = true
+    end
+    local allPresent = #guide.quests == 5
+    for i = 1, #ids do
+        if not listed[ids[i]] then
+            allPresent = false
+        end
+    end
+    check("Blade of the Magram Clan lists the Valley of Bones chain", allPresent)
+
+    local text = ""
+    for i = 1, #chain do
+        text = text .. tostring(chain[i].detail or "") .. "\n"
+    end
+    local bones = JustLevelGuides.ClassChain("magram-blade", warrior,
+        { [92743] = true, [92841] = true }, {}, {})
+    for i = 1, #bones do
+        text = text .. tostring(bones[i].detail or "") .. "\n"
+    end
+    local tears = JustLevelGuides.ClassChain("magram-blade", warrior,
+        { [92743] = true, [92841] = true, [92846] = true, [92844] = true }, { [92847] = true }, {})
+    for i = 1, #tears do
+        text = text .. tostring(tears[i].detail or "") .. "\n"
+    end
+    local proof = JustLevelGuides.ClassChain("magram-blade", warrior,
+        { [92743] = true, [92841] = true, [92846] = true, [92844] = true, [92847] = true },
+        { [92873] = true }, {})
+    for i = 1, #proof do
+        text = text .. tostring(proof[i].detail or "") .. "\n"
+    end
+    local finale = JustLevelGuides.ClassChain("magram-blade", warrior,
+        { [92743] = true, [92841] = true, [92846] = true, [92844] = true, [92847] = true },
+        { [92873] = true }, { [92873] = true })
+    local proofTurnin = findStep(finale, 92873, "turnin")
+    check("Blade of the Magram Clan walks bones, tears, the staff, and the reward choice",
+        text:find("Honored", 1, true)
+        and text:find("Magram Clan reputation guide", 1, true)
+        and text:find("426 Gently Cursed Bones", 1, true)
+        and text:find("Undead Ravagers", 1, true)
+        and text:find("Valley Bone", 1, true)
+        and text:find("6 Outcast Necromancers", 1, true)
+        and text:find("3 Petrified Bark", 1, true)
+        and text:find("45.2, 37.8", 1, true)
+        and text:find("Trade 5 Carved Centaur Totems", 1, true)
+        and text:find("3 Imbued Tears", 1, true)
+        and not text:find("Warug sells", 1, true)
+        and text:find("Rudimentary Necromancy Staff", 1, true)
+        and text:find("Two raised skeletons", 1, true)
+        and text:find("426 Well Cursed Bones", 1, true)
+        and proofTurnin and proofTurnin.detail:find("Blade of the Magram Clan", 1, true)
+        and proofTurnin.detail:find("Staff of Revelations", 1, true)
+        and proofTurnin.detail:find("Desperate Barrier", 1, true))
+
+    local staff = findStep(proof, 92873, "use")
+    check("Proof of Concept offers the Rudimentary Necromancy Staff",
+        staff and staff.instruction and staff.keepDetail and staff.item and staff.item.id == 254870)
+
+    local done = { [92841] = true, [92846] = true, [92844] = true, [92847] = true, [92873] = true }
+    check("finishing Proof of Concept empties the chain",
+        #JustLevelGuides.ClassChain("magram-blade", warrior, done, {}, {}) == 0)
+    check("quest 92873 finishes Blade of the Magram Clan",
+        JustLevelGuides.IsFinished(guide, warrior, done))
+
+    do
+        local saved = GetItemCount
+        GetItemCount = function(id)
+            return id == 271796 and 1 or 0
+        end
+        check("owning Blade of the Magram Clan finishes the card",
+            JustLevelGuides.IsFinished(guide, warrior, {}))
+        GetItemCount = function(id)
+            return id == 271797 and 1 or 0
+        end
+        check("owning Staff of Revelations finishes the card",
+            JustLevelGuides.IsFinished(guide, mage, {}))
+        GetItemCount = function(id)
+            return id == 271798 and 1 or 0
+        end
+        check("owning Desperate Barrier finishes the card",
+            JustLevelGuides.IsFinished(guide, priest, {}))
         GetItemCount = saved
     end
 end

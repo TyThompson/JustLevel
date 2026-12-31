@@ -80,8 +80,9 @@ local extraIds = {
     ColdflameSaber = "coldflame-saber",
     WitsEdge = "wits-edge",
     LinkensSword = "linkens-sword",
+    BladeOfTheMagramClan = "magram-blade",
 }
-local extraFilesOk = #extraFiles == 10
+local extraFilesOk = #extraFiles == 11
 for i = 1, #extraFiles do
     local base = extraFiles[i]:match("^([%w_]+)%.lua$")
     local id = extraIds[base]
