@@ -11,6 +11,10 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "Switching guides shows that guide's last saved list right away, then refreshes it in the background. A tab you opened earlier no longer keeps the previous guide on screen while the route rebuilds.",
+                ["type"] = "fixed",
+            },
+            {
                 ["text"] = "Extra lists Blade of the Magram Clan. The guide walks Valley of Bones through Proof of Concept and offers the blade, Staff of Revelations, or Desperate Barrier.",
                 ["type"] = "added",
             },
@@ -32,9 +36,9 @@ local releases = {
             },
         },
         ["date"] = "2026-12-31",
-        ["headline"] = "Nearby quests count their Questie XP before pickup",
-        ["id"] = 2000090,
-        ["version"] = "2.0.90",
+        ["headline"] = "Guide tabs paint the saved list immediately",
+        ["id"] = 2000091,
+        ["version"] = "2.0.91",
     },
     {
         ["changes"] = {

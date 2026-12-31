@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.91] - 2026-12-31
+
+headline: Guide tabs paint the saved list immediately
+
+### Fixed
+
+- Switching guides shows that guide's last saved list right away, then rebuilds it in the background. Finished quests, learned flight paths, and locked chain steps are pruned from the saved view before it paints. Pathing and the arrow wait for the fresh build. A prebuilt guide you leveled away from is releveled in place before paint when that is safe.
+
 ## [2.0.90] - 2026-12-31
 
 headline: Nearby quests count their Questie XP before pickup

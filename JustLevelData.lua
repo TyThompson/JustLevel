@@ -9209,6 +9209,34 @@ function JustLevelData.DropLockedChainSteps(steps, logged)
     return kept
 end
 
+-- Drop chain steps the quest log no longer allows before painting a saved view.
+function JustLevelData.PruneLockedChainSteps(steps)
+    if type(steps) ~= "table" then
+        return steps, false
+    end
+    if JustLevelData.QuestLogReady and not JustLevelData.QuestLogReady() then
+        return steps, false
+    end
+    local logged = {}
+    eachLog(function(questId)
+        logged[questId] = true
+    end)
+    local pruned = JustLevelData.DropLockedChainSteps(steps, logged)
+    if #pruned == #steps then
+        local same = true
+        for i = 1, #steps do
+            if pruned[i] ~= steps[i] then
+                same = false
+                break
+            end
+        end
+        if same then
+            return steps, false
+        end
+    end
+    return pruned, true
+end
+
 local function classGuideSteps(guide, player, playerLevel, skip)
     if (guide.attune or guide.key or guide.reputation) and guide.faction and type(player) == "table" and player.faction and player.faction ~= guide.faction then
         return {}, metaFor(guide.id, nil, "This chain is for the " .. guide.faction .. ".", playerLevel)

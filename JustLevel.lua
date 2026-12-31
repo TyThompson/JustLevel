@@ -63,6 +63,7 @@ local questieHooked = false
 local refreshSerial = 0
 local refreshArmed = false
 local refreshFirst = 0
+local switchPaintSerial = 0
 local routeContinue = false
 -- Set while a finished score is still publishing, so a pane tick does not
 -- paint the whole list again on top of that slice.
@@ -1478,10 +1479,111 @@ local function restoreGuideViews()
     end
 end
 
--- Paint the prior session's list for the open guide so the pane is not empty
--- while the first Build/scan runs. Does not call setGuide (no select SFX).
-local function warmLoadGuide()
-    local id = JustLevelDB and JustLevelDB.guide
+-- Finished quests, learned flights, and locked chain steps before cache paint.
+local function pruneSavedGuideSteps(steps)
+    if type(steps) ~= "table" then
+        return steps
+    end
+    local pruned = pruneStepList(steps)
+    if type(pruned) ~= "table" or not pruned[1] then
+        return pruned
+    end
+    if JustLevelData.PruneLockedChainSteps then
+        local chainPruned, changed = JustLevelData.PruneLockedChainSteps(pruned)
+        if changed and type(chainPruned) == "table" then
+            pruned = chainPruned
+        end
+    end
+    return pruned
+end
+
+local function playerLevelNow(fallback)
+    if UnitLevel then
+        local ok, level = pcall(UnitLevel, "player")
+        if ok and type(level) == "number" and level > 0 then
+            return level
+        end
+    end
+    return tonumber(fallback) or 1
+end
+
+-- Bring a saved prebuilt list up to the current level before switch paint.
+-- Returns steps, meta, and whether the list is safe to show.
+local function relevelSavedGuide(id, steps, meta)
+    if type(steps) ~= "table" or type(meta) ~= "table" then
+        return nil, nil, false
+    end
+    local level = playerLevelNow(meta.playerLevel)
+    local before = tonumber(meta.playerLevel) or 1
+    if level <= before then
+        return steps, meta, true
+    end
+    if JustLevelGuides.DungeonById and JustLevelGuides.DungeonById(id) then
+        if JustLevelData.NoteDungeonLevel then
+            JustLevelData.NoteDungeonLevel(id, level)
+        end
+        if not JustLevelData.SwapDungeonStages then
+            return nil, nil, false
+        end
+        local copiedMeta = copyMeta(meta)
+        copiedMeta.playerLevel = level
+        local settings = routeSettings()
+        settings.guide = id
+        local ok, swapped, covered = pcall(
+            JustLevelData.SwapDungeonStages,
+            copyStepList(steps),
+            settings,
+            copiedMeta
+        )
+        if not ok or not covered then
+            return nil, nil, false
+        end
+        if swapped then
+            if JustLevelData.SyncProgress then
+                JustLevelData.SyncProgress(swapped)
+            end
+            return swapped, copiedMeta, true
+        end
+        return steps, copiedMeta, true
+    end
+    if JustLevelData.PrebuiltGuide and JustLevelData.PrebuiltGuide(id) then
+        local copiedSteps = copyStepList(steps)
+        local copiedMeta = copyMeta(meta)
+        local ok, updated = pcall(JustLevelData.RelevelGuide, copiedSteps, copiedMeta, level, JustLevel.skip)
+        if ok and type(updated) == "table" then
+            copiedMeta.playerLevel = level
+            return updated, copiedMeta, true
+        end
+        return nil, nil, false
+    end
+    return steps, meta, true
+end
+
+local function switchPaintStop(sliceAt)
+    sliceAt = sliceAt or nowMs()
+    return function()
+        local now = nowMs()
+        return type(now) == "number" and type(sliceAt) == "number"
+            and (now - sliceAt) >= JustLevelFilter.SLICE_BUDGET_MS
+    end
+end
+
+local function continueSwitchPaint(serial, steps, meta, from)
+    if serial ~= switchPaintSerial or not (JustLevelUI and JustLevelUI.Show) then
+        return
+    end
+    local stop = switchPaintStop()
+    local nextRow = JustLevelUI.Show(steps, meta, from, stop)
+    if type(nextRow) == "number" and C_Timer and C_Timer.After then
+        C_Timer.After(0, function()
+            continueSwitchPaint(serial, steps, meta, nextRow)
+        end)
+    end
+end
+
+-- Paint a guide's saved list from guideView. sliceRows yields row paint across
+-- frames on a tab switch. Does not call setGuide or submitRoute.
+local function paintSavedGuide(id, sliceRows)
     if type(id) ~= "string" or id == "" then
         return false
     end
@@ -1492,24 +1594,58 @@ local function warmLoadGuide()
     if type(saved.meta) ~= "table" or saved.meta.guide ~= id then
         return false
     end
-    local steps = pruneStepList(saved.steps)
+    local steps = pruneSavedGuideSteps(saved.steps)
     if type(steps) ~= "table" or not steps[1] then
         guideView[id] = nil
         persistGuideViews()
         return false
     end
+    local meta = copyMeta(saved.meta)
+    local releveled, releveledMeta, ok = relevelSavedGuide(id, steps, meta)
+    if not ok then
+        return false
+    end
+    steps, meta = releveled, releveledMeta
     if steps ~= saved.steps then
-        saved.steps = copyStepList(steps)
+        guideView[id] = {
+            steps = copyStepList(steps),
+            meta = copyMeta(meta),
+        }
+        persistGuideViews()
+    elseif meta.playerLevel and saved.meta and meta.playerLevel ~= saved.meta.playerLevel then
+        saved.meta.playerLevel = meta.playerLevel
         persistGuideViews()
     end
-    restoringSession = true
+    switchPaintSerial = switchPaintSerial + 1
+    local serial = switchPaintSerial
     JustLevel.steps = copyStepList(steps)
-    JustLevel.meta = copyMeta(saved.meta)
+    JustLevel.meta = meta
     if JustLevelUI and JustLevelUI.Show then
-        JustLevelUI.Show(JustLevel.steps, JustLevel.meta)
+        if sliceRows then
+            local stop = switchPaintStop()
+            local nextRow = JustLevelUI.Show(JustLevel.steps, JustLevel.meta, nil, stop)
+            if type(nextRow) == "number" and C_Timer and C_Timer.After then
+                C_Timer.After(0, function()
+                    continueSwitchPaint(serial, JustLevel.steps, JustLevel.meta, nextRow)
+                end)
+            end
+        else
+            JustLevelUI.Show(JustLevel.steps, JustLevel.meta)
+        end
     end
-    restoringSession = false
     return true
+end
+
+-- Paint the prior session's list for the open guide so the pane is not empty
+-- while the first Build/scan runs. Does not call setGuide (no select SFX).
+local function warmLoadGuide()
+    if not (JustLevelDB and JustLevelDB.guide) then
+        return false
+    end
+    restoringSession = true
+    local painted = paintSavedGuide(JustLevelDB.guide, false)
+    restoringSession = false
+    return painted
 end
 
 -- The pane tick calls this so a kill or collect camp you walk into leads,
@@ -2032,7 +2168,7 @@ end
 -- and a stream of updates still rebuilds within half a second.
 -- force also unlocks guide switches while airborne (taxi); automatic refresh
 -- still waits out the flight.
-function JustLevel.Refresh(force)
+function JustLevel.Refresh(force, guideSwitch)
     if JustLevel.InFlight() and not force then
         return
     end
@@ -2048,13 +2184,17 @@ function JustLevel.Refresh(force)
     refreshSerial = refreshSerial + 1
     local serial = refreshSerial
     local now = (GetTime and GetTime()) or 0
-    if not refreshArmed then
-        refreshArmed = true
-        refreshFirst = now
-    end
     local delay = 0.2
-    if now - refreshFirst >= 0.4 then
+    if guideSwitch then
         delay = 0
+    else
+        if not refreshArmed then
+            refreshArmed = true
+            refreshFirst = now
+        end
+        if now - refreshFirst >= 0.4 then
+            delay = 0
+        end
     end
     local function run()
         if serial ~= refreshSerial then
@@ -3967,6 +4107,7 @@ local function setGuide(id, force, quiet)
     if not quiet and not restoringSession then
         playGuideSelect()
     end
+    rememberGuide(JustLevel.steps, JustLevel.meta)
     local tabs = JustLevelDB.tabs
     if type(tabs) ~= "table" then
         tabs = {}
@@ -3996,7 +4137,8 @@ local function setGuide(id, force, quiet)
     if JustLevelUI.RefreshChrome then
         JustLevelUI.RefreshChrome()
     end
-    JustLevel.Refresh(true)
+    paintSavedGuide(id, true)
+    JustLevel.Refresh(true, true)
     if JustLevelReps and JustLevelReps.ShowGuideBar then
         JustLevelReps.ShowGuideBar(JustLevelGuides.ById(id))
     end

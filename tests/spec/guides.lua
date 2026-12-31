@@ -192,6 +192,13 @@ check("session restore prunes completed quests before warm paint",
     mainWarmText:find("pruneStepList", 1, true) ~= nil
     and mainWarmText:find("PruneFinishedQuests", 1, true) ~= nil
     and mainWarmText:find("QuestLogReady()", 1, true) ~= nil)
+check("saved guide paint prunes locked chain steps",
+    mainWarmText:find("pruneSavedGuideSteps", 1, true) ~= nil
+    and mainWarmText:find("PruneLockedChainSteps", 1, true) ~= nil
+    and mainWarmText:find("paintSavedGuide", 1, true) ~= nil)
+check("switch paint relevels a saved prebuilt guide in place",
+    mainWarmText:find("relevelSavedGuide", 1, true) ~= nil
+    and mainWarmText:find("JustLevelData.RelevelGuide", 1, true) ~= nil)
 local logoutAt = mainWarmText:find('if event == "PLAYER_LOGOUT" then', 1, true)
 local logoutBody = logoutAt and mainWarmText:sub(logoutAt, logoutAt + 400)
 check("logout persists session views instead of wiping SavedVariables",
