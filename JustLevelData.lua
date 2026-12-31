@@ -353,6 +353,12 @@ local function uiMapForArea(areaId)
     return uiMap
 end
 
+-- Questie spawn tables key by area id. Hearth bind checks convert those pins
+-- after this file has loaded.
+function JustLevelData.UiMapForArea(areaId)
+    return uiMapForArea(areaId)
+end
+
 local function QuestXP()
     if not (QuestieLoader and QuestieLoader.ImportModule) then
         return nil

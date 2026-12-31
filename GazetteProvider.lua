@@ -27,7 +27,7 @@ local releases = {
                 ["type"] = "changed",
             },
             {
-                ["text"] = "When you are in a questing hub, JustLevel suggests binding the hearth there once. A questing hub is the town or camp the current route is working from.",
+                ["text"] = "When you are in a questing hub near an innkeeper, JustLevel suggests binding the hearth there once. A questing hub is the town or camp the current route is working from.",
                 ["type"] = "changed",
             },
             {
@@ -45,8 +45,8 @@ local releases = {
         },
         ["date"] = "2026-12-31",
         ["headline"] = "Party quests share once with a nearby member",
-        ["id"] = 2000093,
-        ["version"] = "2.0.93",
+        ["id"] = 2000094,
+        ["version"] = "2.0.94",
     },
     {
         ["changes"] = {
