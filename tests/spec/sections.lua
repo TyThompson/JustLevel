@@ -158,6 +158,8 @@ local function everyQuest()
     return true
 end
 check("dynamic stays in Leveling", hasId(sectionIds(human, everyQuest, "Leveling"), "dynamic"))
+check("quest turn in stays in Leveling", hasId(sectionIds(human, everyQuest, "Leveling"), "turnin"))
+check("quest turn in is not listed under Completed", not hasId(sectionIds(human, everyQuest, "Completed"), "turnin"))
 check("open professions stay put", hasId(sectionIds(human, everyQuest, "Professions"), "prof-alchemy"))
 check("a dungeon guide stays in its bracket", hasId(sectionIds(human, everyQuest, "1-19"), "rfc")
     and not hasId(sectionIds(human, everyQuest, "Completed"), "rfc"))
@@ -1129,6 +1131,7 @@ check("a skill banner sits above the profession list",
     }) == -98)
 check("the step bar stays off leveling and profession guides",
     not JustLevelGuides.ShowsStepBar("dynamic")
+    and not JustLevelGuides.ShowsStepBar("turnin")
     and not JustLevelGuides.ShowsStepBar("prof-alchemy")
     and not JustLevelUI.GuideShowsStepBar({ guide = "prof-cooking", skillBanner = "40 / 75" })
     and JustLevelGuides.ShowsStepBar("deadmines")

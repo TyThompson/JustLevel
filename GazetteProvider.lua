@@ -34,11 +34,15 @@ local releases = {
                 ["text"] = "The leveling route uses Questie's XP for a nearby quest before you accept it. Exp / Travel Time can prefer and order those pickups from that reward.",
                 ["type"] = "changed",
             },
+            {
+                ["text"] = "Leveling lists Quest Turn In. The guide shows quests ready to hand in, nearest turn-in first, and leaves unfinished objectives and new pickups off the list.",
+                ["type"] = "added",
+            },
         },
         ["date"] = "2026-12-31",
-        ["headline"] = "Guide tabs paint the saved list immediately",
-        ["id"] = 2000091,
-        ["version"] = "2.0.91",
+        ["headline"] = "Quest Turn In lists ready quests nearest first",
+        ["id"] = 2000092,
+        ["version"] = "2.0.92",
     },
     {
         ["changes"] = {

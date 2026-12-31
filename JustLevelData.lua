@@ -10648,7 +10648,69 @@ function JustLevelData.PatchLog(steps, settings)
     return current, pending
 end
 
--- The prebuilt guide definition for an id, or nil for Leveling.
+-- Ready quests only, nearest turn-in first. Unfinished objectives and new
+-- pickups stay off this list. Quest filters do not hide a quest already in
+-- the log. A later chain quest stays off until its previous quests are
+-- turned in. Hung on JustLevelData so this file stays under Lua 5.1's 200 locals.
+function JustLevelData.TurnInGuide(settings, playerLevel)
+    settings = settings or {}
+    playerLevel = tonumber(playerLevel) or 1
+    local origin = playerOrigin()
+    local steps = {}
+    eachLog(function(questId, info, index)
+        if isFailed(info) then
+            return
+        end
+        if not (isReady(info, questId, index) or objectivesDone(questId)) then
+            return
+        end
+        if not JustLevelData.ChainPrerequisitesMet(questId) then
+            return
+        end
+        local name = questName(questId, info.title)
+        local level = questLevelOf(questId, info.level)
+        local step = giverStep(questId, name, level, "turnin", origin)
+        step.inLog = true
+        step.yards = yardsApart(origin, step)
+        local xp = questXp(questId, level, playerLevel)
+        if type(xp) == "number" and xp > 0 then
+            step.xp = xp
+        end
+        steps[#steps + 1] = step
+    end)
+    table.sort(steps, function(a, b)
+        local ay = tonumber(a.yards)
+        local by = tonumber(b.yards)
+        if ay and by and ay ~= by then
+            return ay < by
+        end
+        if ay and not by then
+            return true
+        end
+        if by and not ay then
+            return false
+        end
+        return (tonumber(a.questId) or 0) < (tonumber(b.questId) or 0)
+    end)
+    local kept = JustLevelFilter.WithSkipped(steps, settings.skip)
+    local active = 0
+    for i = 1, #kept do
+        if type(kept[i]) == "table" and not kept[i].skipped then
+            active = active + 1
+        end
+    end
+    local note
+    if active == 0 then
+        note = "No quests are ready to turn in."
+    end
+    local meta = metaFor(JustLevelGuides.TURNIN, nil, note, playerLevel)
+    if active == 0 then
+        meta.emptyTitle = "No quests ready to turn in"
+    end
+    return kept, meta
+end
+
+-- The prebuilt guide definition for an id, or nil for Leveling and Quest Turn In.
 function JustLevelData.PrebuiltGuide(guideId)
     if type(guideId) ~= "string" or guideId == "" then
         return nil
@@ -10656,7 +10718,7 @@ function JustLevelData.PrebuiltGuide(guideId)
     if JustLevelGuides.Canonical then
         guideId = JustLevelGuides.Canonical(guideId)
     end
-    if guideId == JustLevelGuides.DYNAMIC then
+    if guideId == JustLevelGuides.DYNAMIC or guideId == JustLevelGuides.TURNIN then
         return nil
     end
     local guide = JustLevelGuides.ById(guideId)
@@ -10912,6 +10974,11 @@ function JustLevelData.Build(settings, sliceAt)
             missingPath = missing,
             missingPathText = missingText,
         })
+    end
+
+    if guide == JustLevelGuides.TURNIN then
+        local steps, meta = JustLevelData.TurnInGuide(settings, playerLevel)
+        return finishGuide(cacheKey, steps, meta)
     end
 
     if JustLevelGuides.QUESTS[guide] then

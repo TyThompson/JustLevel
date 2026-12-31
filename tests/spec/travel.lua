@@ -2317,6 +2317,7 @@ checkHillsbradWetJob()
 local function checkPrebuiltLevelUp()
     local queue, onEvent = {}, nil
     local level, class, faction, race = 1, "WARRIOR", "Horde", "Orc"
+    local clock = 100
     local skills = { { "Cooking", 225, 225 }, { "Lockpicking", 80, 100 }, { "Swords", 50, 100 } }
     local shown = 0
     local env = setmetatable({
@@ -2338,7 +2339,7 @@ local function checkPrebuiltLevelUp()
             return { RegisterEvent = function() end, SetScript = function(_, _, f) onEvent = f end }
         end,
         C_Timer = { After = function(_, f) queue[#queue + 1] = f end },
-        GetTime = function() return 100 end,
+        GetTime = function() return clock end,
         UnitLevel = function() return level end,
         UnitClass = function() return class, class end,
         UnitFactionGroup = function() return faction end,
@@ -2416,7 +2417,7 @@ local function checkPrebuiltLevelUp()
     local build = env.JustLevelData.Build
     for _, g in ipairs(guides) do
         local kind = g.lockpick and "Lockpicking" or (g.class and "Class") or g.group
-        if g.id ~= "dynamic" and not env.JustLevelGuides.DungeonById(g.id) and (seen[kind] or 0) < 12 then
+        if g.id ~= "dynamic" and g.id ~= "turnin" and not env.JustLevelGuides.DungeonById(g.id) and (seen[kind] or 0) < 12 then
             seen[kind] = (seen[kind] or 0) + 1
             class = g.class or (g.classes and g.classes[1]) or "WARRIOR"
             faction = g.faction or "Horde"
@@ -2493,5 +2494,30 @@ local function checkPrebuiltLevelUp()
     check("the Leveling guide is left out of the in-place level-up",
         env.JustLevelData.RelevelGuide({}, meta, 21) == nil and meta.playerLevel == 20
         and not env.JustLevelData.GuideSkillsUnchanged("dynamic", meta))
+
+    open("turnin", 20)
+    local turnBuilds = 0
+    env.JustLevelData.Build = function(...) turnBuilds = turnBuilds + 1; return build(...) end
+    onEvent(nil, "PLAYER_LEVEL_UP", 21)
+    drain()
+    env.JustLevelData.Build = build
+    check("leveling up does not rebuild the Quest Turn In guide", turnBuilds == 0)
+    check("Quest Turn In is left out of the in-place level-up",
+        env.JustLevelData.PrebuiltGuide("turnin") == nil)
+
+    open("turnin", 20)
+    local logBuilds = 0
+    env.JustLevelData.Build = function(...) logBuilds = logBuilds + 1; return build(...) end
+    env.C_QuestLog.GetNumQuestLogEntries = function()
+        return 1
+    end
+    env.C_QuestLog.GetInfo = function()
+        return { questID = 9001, title = "Ready Hand-in", isHeader = false, isComplete = 1, level = 12 }
+    end
+    onEvent(nil, "QUEST_LOG_UPDATE")
+    clock = clock + 20
+    drain()
+    env.JustLevelData.Build = build
+    check("a quest log change rebuilds the Quest Turn In guide", logBuilds > 0)
 end
 checkPrebuiltLevelUp()
