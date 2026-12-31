@@ -5,7 +5,7 @@ checkRouteStops()
 check("questie and pathing addons are optional", toc:find("## OptionalDeps: Questie, EasyFind, EasyFind_GPS, ShortestPathForever, PathLab, ZugZugGo, WaypointUI", 1, true) ~= nil)
 check("questiedb is required; trace companion is not", (toc:match("## Dependencies: ([^\r\n]+)") or "") == "QuestieDB")
 check("main toc does not list JustLevelTrace as a dependency", not toc:find("JustLevelTrace", 1, true))
-check("the toc carries a dotted development version", toc:find("## Version: 2.0.88", 1, true) ~= nil)
+check("the toc carries a dotted development version", toc:find("## Version: 2.0.89", 1, true) ~= nil)
 check("the addon list groups JustLevel under Quests", toc:find("## Category: Quests\n", 1, true) ~= nil)
 check("Quests category headers translate with Questie's locale lines", (function()
     local locales = {
@@ -38,7 +38,7 @@ check("trace companion depends on JustLevel and owns JustLevelTraceDB", (functio
     companion:close()
     return text:find("## Dependencies: JustLevel\n", 1, true) ~= nil
         and text:find("## SavedVariables: JustLevelTraceDB", 1, true) ~= nil
-        and text:find("## Version: 2.0.88", 1, true) ~= nil
+        and text:find("## Version: 2.0.89", 1, true) ~= nil
         and text:find("## Category:", 1, true) == nil
         and text:find("## Category-", 1, true) == nil
 end)())
@@ -72,8 +72,10 @@ check("flight paths load with the addon", toc:find("\nJustLevelFlights.lua\n", 1
 check("travel loads after flights and before the quest data", (function()
     local flightsAt = toc:find("\nJustLevelFlights.lua\n", 1, true)
     local travelAt = toc:find("\nJustLevelTravel.lua\n", 1, true)
+    local hearthAt = toc:find("\nJustLevelHearth.lua\n", 1, true)
     local dataAt = toc:find("\nJustLevelData.lua\n", 1, true)
-    return flightsAt and travelAt and dataAt and flightsAt < travelAt and travelAt < dataAt
+    return flightsAt and travelAt and hearthAt and dataAt
+        and flightsAt < travelAt and travelAt < hearthAt and hearthAt < dataAt
 end)())
 check("lockbox minimap dots load after the quest data", (function()
     local dataAt = toc:find("\nJustLevelData.lua\n", 1, true)

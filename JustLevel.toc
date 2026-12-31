@@ -15,7 +15,7 @@
 ## Category-zhCN: 任务
 ## Category-zhTW: 任務
 ## Author: Ty
-## Version: 2.0.88
+## Version: 2.0.89
 # Last commit time (POSIX seconds). The packager fills this in; settings shows the date.
 ## X-JustLevel-Updated: @project-timestamp@
 ## IconTexture: Interface\AddOns\JustLevel\JustLevel
@@ -112,6 +112,7 @@ JustLevelPath.lua
 JustLevelArrow.lua
 JustLevelFlights.lua
 JustLevelTravel.lua
+JustLevelHearth.lua
 JustLevelData.lua
 JustLevelLockboxes.lua
 JustLevelTooltips.lua

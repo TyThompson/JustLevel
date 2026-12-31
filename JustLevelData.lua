@@ -527,16 +527,19 @@ end
 
 -- World yards, then a known flight or an EasyFind boat when that is faster.
 -- The pathing addon is not asked. A few hundred pairs stay arithmetic.
-local function makeTravel()
+local function makeTravel(origin)
     local speed = JustLevelTravel and JustLevelTravel.RunSpeed and JustLevelTravel.RunSpeed()
     local faction = UnitFactionGroup and UnitFactionGroup("player") or nil
     local known = JustLevelFlights and JustLevelFlights.Saved and JustLevelFlights.Saved() or nil
+    local hearth = JustLevelHearth and JustLevelHearth.Live and JustLevelHearth.Live() or nil
     local seconds = JustLevelTravel and JustLevelTravel.Prepare and JustLevelTravel.Prepare({
         speed = speed,
         faction = faction,
         class = playerClass(),
         race = playerRace(),
         known = known,
+        origin = origin or playerOrigin(),
+        hearth = hearth,
     })
     local function raw(from, to)
         if not from or not to or not from.map or not to.map or not from.x or not to.x then
@@ -9356,8 +9359,15 @@ function JustLevelData.WithTravelRide(steps, origin, ctx)
         local destName = ride.titleDest or "there"
         local fromName = ride.titleFrom or "here"
         local kind = (ride.kind == "zeppelin" or ride.kind == "boat") and "boat" or "flight"
+        if ride.kind == "hearth" then
+            kind = "hearth"
+        end
         local title, detail, routeTitle
-        if kind == "flight" then
+        if kind == "hearth" then
+            title = "Hearth to " .. destName
+            detail = "Use your hearthstone to return to " .. destName
+            routeTitle = title
+        elseif kind == "flight" then
             title = "Fly to " .. destName
             detail = "Fly from " .. fromName .. " to " .. destName
             routeTitle = title
@@ -9439,6 +9449,12 @@ function JustLevelData.WithTravelRide(steps, origin, ctx)
     end
     if ctx.known == nil and JustLevelFlights and JustLevelFlights.Saved then
         ctx.known = JustLevelFlights.Saved()
+    end
+    if ctx.hearth == nil and JustLevelHearth and JustLevelHearth.Live then
+        ctx.hearth = JustLevelHearth.Live()
+    end
+    if ctx.origin == nil then
+        ctx.origin = origin
     end
     local rides
     if JustLevelTravel.SuggestRides then

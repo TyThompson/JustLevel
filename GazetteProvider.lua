@@ -18,11 +18,19 @@ local releases = {
                 ["text"] = "The Magram Clan reputation guide points to Blade of the Magram Clan after A Conqueror's Crown. Later Honored quests stay on the reputation guide and wait for Proof of Concept.",
                 ["type"] = "changed",
             },
+            {
+                ["text"] = "The route uses the hearthstone when that trip saves at least five minutes, counting cooldown and a known bind. A smaller saving keeps the walk, flight, or boat.",
+                ["type"] = "changed",
+            },
+            {
+                ["text"] = "When you are in a questing hub, JustLevel suggests binding the hearth there once. A questing hub is the town or camp the current route is working from.",
+                ["type"] = "changed",
+            },
         },
         ["date"] = "2026-12-31",
-        ["headline"] = "Blade of the Magram Clan is its own Extra guide",
-        ["id"] = 2000088,
-        ["version"] = "2.0.88",
+        ["headline"] = "The route hearths when that saves five minutes",
+        ["id"] = 2000089,
+        ["version"] = "2.0.89",
     },
     {
         ["changes"] = {

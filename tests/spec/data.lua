@@ -2,6 +2,7 @@
 
 dofile("JustLevelFlights.lua")
 dofile("JustLevelTravel.lua")
+dofile("JustLevelHearth.lua")
 -- Pass the addon table so JustLevelData can store GetLibQuestieDB(6) on ns.
 local ns = {}
 assert(loadfile("JustLevelData.lua"))("JustLevel", ns)

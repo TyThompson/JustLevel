@@ -47,6 +47,17 @@ JustLevelTravel.CROSS_SECONDS = 600
 JustLevelTravel.SAME_MAP_SCALE = 600
 -- Loading screen on a continent change, added once to a boat or zeppelin.
 JustLevelTravel.LOAD_SECONDS = 10
+-- Forever item 6948. The route spends it only when the saved trip is at
+-- least five minutes shorter, counting cooldown and the walk from the bind.
+JustLevelTravel.HEARTH_ITEM_ID = 6948
+JustLevelTravel.HEARTH_SAVE_SECONDS = 300
+-- Hearthstone's use is a 10 second cast. Astral Recall, which lands at the
+-- same bind, is also a 10 second cast in Forever's shaman text.
+JustLevelTravel.HEARTH_CAST_SECONDS = 10
+-- A questing hub is a town or camp the current route is working from: this
+-- many pickup or turn-in stops on the same map, within this many yards.
+JustLevelTravel.HUB_STOPS = 3
+JustLevelTravel.HUB_YARDS = 800
 
 local worldCache = {}
 
@@ -1245,6 +1256,107 @@ function JustLevelTravel.Prepare(ctx)
     end
 end
 
+-- Bind, cooldown, and the 5 minute floor sit on top of the walk/flight/boat
+-- price. The inner Prepare stays the no-hearth answer so a hop from the bind
+-- cannot spend the hearth a second time.
+local prepareLand = JustLevelTravel.Prepare
+
+local function hearthLive(ctx)
+    if type(ctx) == "table" and type(ctx.hearth) == "table" then
+        return ctx.hearth
+    end
+    if JustLevelHearth and JustLevelHearth.Live then
+        return JustLevelHearth.Live()
+    end
+    return nil
+end
+
+local function nearPlace(a, b, yards)
+    if type(a) ~= "table" or type(b) ~= "table" then
+        return false
+    end
+    local dist = JustLevelTravel.Yards(a, b)
+    if type(dist) == "number" then
+        return dist <= yards
+    end
+    if a.map and b.map and a.map == b.map and type(a.x) == "number" and type(b.x) == "number" then
+        local dx = a.x - b.x
+        local dy = (a.y or 0) - (b.y or 0)
+        return math.sqrt(dx * dx + dy * dy) * (JustLevelTravel.SAME_MAP_SCALE or 600) <= yards
+    end
+    return false
+end
+
+local function hearthFromHere(from, ctx)
+    local origin = type(ctx) == "table" and ctx.origin or nil
+    if type(origin) ~= "table" then
+        return true
+    end
+    return from == origin or nearPlace(from, origin, 40)
+end
+
+-- Seconds to hearth, then travel from the bind. Nil when the bind is unknown,
+-- the stone is missing, this hop is not the player's, or the saving is under
+-- five minutes.
+function JustLevelTravel.HearthSeconds(from, to, rival, ctx, land)
+    ctx = type(ctx) == "table" and ctx or {}
+    if ctx.skipHearth then
+        return nil
+    end
+    local live = hearthLive(ctx)
+    if type(live) ~= "table" or live.ready ~= true or type(live.bind) ~= "table" then
+        return nil
+    end
+    if not hearthFromHere(from, ctx) then
+        return nil
+    end
+    local bind = live.bind
+    if not bind.map or type(bind.x) ~= "number" then
+        return nil
+    end
+    if nearPlace(from, bind, 80) then
+        return nil
+    end
+    if type(rival) ~= "number" then
+        return nil
+    end
+    local wait = tonumber(live.cooldown) or 0
+    if wait < 0 then
+        wait = 0
+    end
+    local cast = tonumber(JustLevelTravel.HEARTH_CAST_SECONDS) or 10
+    land = land or prepareLand(ctx)
+    local after = land(bind, to)
+    if hopShouldStop() then
+        return nil
+    end
+    if type(after) ~= "number" then
+        return nil
+    end
+    local total = wait + cast + after
+    local floor = tonumber(JustLevelTravel.HEARTH_SAVE_SECONDS) or 300
+    if (rival - total) < floor then
+        return nil
+    end
+    return total
+end
+
+function JustLevelTravel.Prepare(ctx)
+    ctx = type(ctx) == "table" and ctx or {}
+    local land = prepareLand(ctx)
+    return function(from, to, cachedWalkOnly)
+        local best = land(from, to, cachedWalkOnly)
+        if cachedWalkOnly or type(best) ~= "number" then
+            return best
+        end
+        local hearthed = JustLevelTravel.HearthSeconds(from, to, best, ctx, land)
+        if hopShouldStop() then
+            return nil
+        end
+        return least(best, hearthed)
+    end
+end
+
 function JustLevelTravel.Seconds(from, to, ctx)
     return JustLevelTravel.Prepare(ctx)(from, to)
 end
@@ -1508,6 +1620,10 @@ local function rideFinished(origin, leg, walkYards)
         and landYards + 50 < departYards then
         return true
     end
+    -- A hearth is finished once the player is standing at the bind.
+    if leg.kind == "hearth" then
+        return type(landYards) == "number" and landYards <= near
+    end
     -- A zeppelin landing is the far continent, even when the tower map is not
     -- the city map the player is standing on.
     if leg.kind ~= "flight" then
@@ -1526,9 +1642,56 @@ local function rideFinished(origin, leg, walkYards)
     return false
 end
 
+-- True when this hop should spend the hearth. `rival` is the best trip
+-- without it. Used by the score and by the ride the pane shows.
+function JustLevelTravel.HearthWins(from, to, rival, ctx)
+    return type(JustLevelTravel.HearthSeconds(from, to, rival, ctx)) == "number"
+end
+
+-- A town or camp the current route is working from. Pickup and turn-in stops
+-- on the same map, clustered around the player, are that hub.
+function JustLevelTravel.QuestingHub(origin, steps)
+    if type(origin) ~= "table" or type(steps) ~= "table" then
+        return nil
+    end
+    local near = tonumber(JustLevelTravel.HUB_YARDS) or 800
+    local need = tonumber(JustLevelTravel.HUB_STOPS) or 3
+    local count = 0
+    local name
+    for i = 1, #steps do
+        local step = steps[i]
+        if type(step) == "table" and not step.skipped and not step.ride
+            and (step.kind == "pickup" or step.kind == "turnin" or step.kind == "talk")
+            and step.map and origin.map and step.map == origin.map then
+            local yards = JustLevelTravel.Yards(origin, step)
+            if type(yards) ~= "number" and type(origin.x) == "number" and type(step.x) == "number" then
+                local dx = origin.x - step.x
+                local dy = (origin.y or 0) - (step.y or 0)
+                yards = math.sqrt(dx * dx + dy * dy) * (JustLevelTravel.SAME_MAP_SCALE or 600)
+            end
+            if type(yards) == "number" and yards <= near then
+                count = count + 1
+                if not name then
+                    name = step.zone or step.hub or step.title
+                end
+            end
+        end
+    end
+    if count < need then
+        return nil
+    end
+    return {
+        map = origin.map,
+        name = name,
+        stops = count,
+        key = tostring(origin.map) .. ":" .. tostring(math.floor((origin.x or 0) * 20 + 0.5)),
+    }
+end
+
 -- Ordered rides of the cheapest trip from origin to dest.
 -- A continent hop can be a flight to the dock, then the boat or zeppelin,
--- then a flight on the far side. Finished rides are omitted.
+-- then a flight on the far side. A hearth that saves five minutes comes
+-- first. Finished rides are omitted.
 function JustLevelTravel.SuggestRides(origin, dest, ctx)
     ctx = type(ctx) == "table" and ctx or {}
     if type(origin) ~= "table" or type(dest) ~= "table" then
@@ -1578,16 +1741,76 @@ function JustLevelTravel.SuggestRides(origin, dest, ctx)
             end
         end
     end
+    local landBest = best
+    if not landBest and oi ~= nil and di ~= nil and oi ~= di then
+        landBest = JustLevelTravel.CROSS_SECONDS
+    end
+    local hearthCtx = ctx
+    if ctx.skipHearth then
+        hearthCtx = ctx
+    elseif ctx.origin == nil then
+        hearthCtx = {}
+        for key, value in pairs(ctx) do
+            hearthCtx[key] = value
+        end
+        hearthCtx.origin = origin
+    end
+    local hearthed = JustLevelTravel.HearthSeconds(origin, dest, landBest or walk, hearthCtx)
+    if type(hearthed) == "number" and (not landBest or hearthed < landBest) then
+        local live = hearthLive(hearthCtx)
+        local bind = live and live.bind
+        if type(bind) == "table" then
+            best = hearthed
+            legs = {
+                {
+                    kind = "hearth",
+                    depart = {
+                        map = origin.map,
+                        x = origin.x,
+                        y = origin.y,
+                        wx = origin.wx,
+                        wy = origin.wy,
+                        continent = origin.continent,
+                    },
+                    arrive = {
+                        map = bind.map,
+                        x = bind.x,
+                        y = bind.y,
+                        wx = bind.wx,
+                        wy = bind.wy,
+                        continent = bind.continent,
+                        name = bind.name,
+                    },
+                    seconds = (tonumber(live.cooldown) or 0) + (JustLevelTravel.HEARTH_CAST_SECONDS or 10),
+                    walkYards = walkYards,
+                },
+            }
+            local restCtx = {}
+            for key, value in pairs(hearthCtx) do
+                restCtx[key] = value
+            end
+            restCtx.skipHearth = true
+            restCtx.origin = bind
+            local rest = JustLevelTravel.SuggestRides(bind, dest, restCtx)
+            if type(rest) == "table" then
+                for i = 1, #rest do
+                    legs[#legs + 1] = rest[i]
+                end
+            end
+        end
+    end
     if not legs[1] then
         return nil
     end
     local save = savingsSeconds()
-    if type(walk) == "number" and type(best) == "number" and (walk - best) < save then
-        return nil
-    end
-    if type(walkYards) == "number" and walkYards < (JustLevelFlights and JustLevelFlights.SAVINGS_YARDS or 800)
-        and oi ~= nil and di ~= nil and oi == di then
-        return nil
+    if legs[1].kind ~= "hearth" then
+        if type(walk) == "number" and type(best) == "number" and (walk - best) < save then
+            return nil
+        end
+        if type(walkYards) == "number" and walkYards < (JustLevelFlights and JustLevelFlights.SAVINGS_YARDS or 800)
+            and oi ~= nil and di ~= nil and oi == di then
+            return nil
+        end
     end
     local kept = {}
     for i = 1, #legs do
