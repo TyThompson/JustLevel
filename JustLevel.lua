@@ -67,7 +67,7 @@ local questieHooked = false
 local refreshSerial = 0
 local refreshArmed = false
 local refreshFirst = 0
-local routeContinue = false
+local publishSerial = 0
 -- Set while a finished score is still publishing, so a pane tick does not
 -- paint the whole list again on top of that slice.
 local publishJob
@@ -1315,16 +1315,16 @@ local function copyMeta(meta)
 end
 
 -- Strip finished quests and learned flight paths before a list is cached or painted.
-local function pruneStepList(steps)
+local function pruneStepList(steps, logged)
     if type(steps) ~= "table" or not JustLevelData then
         return steps, false
     end
     local changed = false
     -- Reload paints the saved list before the quest log is readable. Pruning
     -- then treats every logged dungeon quest as gone and leaves one pickup.
-    local logReady = not JustLevelData.QuestLogReady or JustLevelData.QuestLogReady()
+    local logReady = logged or not JustLevelData.QuestLogReady or JustLevelData.QuestLogReady()
     if logReady and JustLevelData.PruneFinishedQuests then
-        local pruned, did = JustLevelData.PruneFinishedQuests(steps)
+        local pruned, did = JustLevelData.PruneFinishedQuests(steps, logged)
         if did then
             steps = pruned
             changed = true
@@ -1343,8 +1343,9 @@ end
 local persistGuideViews
 local pruneGuideViews
 local pruneFlightGuideViews
+local routeSettings
 
-local function rememberGuide(steps, meta)
+local function rememberGuide(steps, meta, logged)
     if type(meta) ~= "table" or type(meta.guide) ~= "string" or meta.guide == "" then
         return
     end
@@ -1358,7 +1359,7 @@ local function rememberGuide(steps, meta)
     if meta.routing and not steps[1] then
         return
     end
-    steps = pruneStepList(steps)
+    steps = pruneStepList(steps, logged)
     local savedMeta = copyMeta(meta)
     -- Store the presentation, not the in-flight score flags. ShownRoute puts
     -- routing/scanning back on while a fresh Build is still running.
@@ -1492,18 +1493,16 @@ end
 -- Guide-switch paint helpers compile in their own function so this file stays
 -- under Lua 5.1's 200-local limit on the main chunk.
 (function()
-    local switchPaintSerial = 0
-
-    local function pruneSavedGuideSteps(steps)
+    local function pruneSavedGuideSteps(steps, logged)
         if type(steps) ~= "table" then
             return steps
         end
-        local pruned = pruneStepList(steps)
+        local pruned = pruneStepList(steps, logged)
         if type(pruned) ~= "table" or not pruned[1] then
             return pruned
         end
         if JustLevelData.PruneLockedChainSteps then
-            local chainPruned, changed = JustLevelData.PruneLockedChainSteps(pruned)
+            local chainPruned, changed = JustLevelData.PruneLockedChainSteps(pruned, logged)
             if changed and type(chainPruned) == "table" then
                 pruned = chainPruned
             end
@@ -1571,29 +1570,25 @@ end
         return steps, meta, true
     end
 
-    local function switchPaintStop(sliceAt)
-        sliceAt = sliceAt or nowMs()
-        return function()
-            local now = nowMs()
-            return type(now) == "number" and type(sliceAt) == "number"
-                and (now - sliceAt) >= JustLevelFilter.SLICE_BUDGET_MS
-        end
-    end
-
-    local function continueSwitchPaint(serial, steps, meta, from)
-        if serial ~= switchPaintSerial or not (JustLevelUI and JustLevelUI.Show) then
+    local function paintSwitchRows(steps, meta, from)
+        -- A fresh publish (even for the same guide) owns the row pool now.
+        -- Resuming the saved list would restart both paints at row one.
+        if JustLevel.steps ~= steps or JustLevel.meta ~= meta or JustLevelDB.guide ~= meta.guide then
             return
         end
-        local stop = switchPaintStop()
+        local started = nowMs()
+        local function stop()
+            return nowMs() - started >= JustLevelFilter.SLICE_BUDGET_MS
+        end
         local nextRow = JustLevelUI.Show(steps, meta, from, stop)
-        if type(nextRow) == "number" and C_Timer and C_Timer.After then
+        if type(nextRow) == "number" then
             C_Timer.After(0, function()
-                continueSwitchPaint(serial, steps, meta, nextRow)
+                paintSwitchRows(steps, meta, nextRow)
             end)
         end
     end
 
-    function JustLevel.PaintSavedGuide(id, sliceRows)
+    function JustLevel.PaintSavedGuide(id, sliceRows, logged)
         if type(id) ~= "string" or id == "" then
             return false
         end
@@ -1604,10 +1599,9 @@ end
         if type(saved.meta) ~= "table" or saved.meta.guide ~= id then
             return false
         end
-        local steps = pruneSavedGuideSteps(saved.steps)
+        local steps = pruneSavedGuideSteps(saved.steps, logged)
         if type(steps) ~= "table" or not steps[1] then
             guideView[id] = nil
-            persistGuideViews()
             return false
         end
         local meta = copyMeta(saved.meta)
@@ -1616,29 +1610,19 @@ end
             return false
         end
         steps, meta = releveled, releveledMeta
+        -- PLAYER_LOGOUT writes the views. Don't deep-copy every guide's
+        -- spawn lists here just because one guide changed.
         if steps ~= saved.steps then
-            guideView[id] = {
-                steps = copyStepList(steps),
-                meta = copyMeta(meta),
-            }
-            persistGuideViews()
-        elseif meta.playerLevel and saved.meta and meta.playerLevel ~= saved.meta.playerLevel then
+            saved.steps = copyStepList(steps)
+            saved.meta = copyMeta(meta)
+        elseif meta.playerLevel and meta.playerLevel ~= saved.meta.playerLevel then
             saved.meta.playerLevel = meta.playerLevel
-            persistGuideViews()
         end
-        switchPaintSerial = switchPaintSerial + 1
-        local serial = switchPaintSerial
         JustLevel.steps = copyStepList(steps)
         JustLevel.meta = meta
         if JustLevelUI and JustLevelUI.Show then
-            if sliceRows then
-                local stop = switchPaintStop()
-                local nextRow = JustLevelUI.Show(JustLevel.steps, JustLevel.meta, nil, stop)
-                if type(nextRow) == "number" and C_Timer and C_Timer.After then
-                    C_Timer.After(0, function()
-                        continueSwitchPaint(serial, JustLevel.steps, JustLevel.meta, nextRow)
-                    end)
-                end
+            if sliceRows and C_Timer and C_Timer.After and type(debugprofilestop) == "function" then
+                paintSwitchRows(JustLevel.steps, meta)
             else
                 JustLevelUI.Show(JustLevel.steps, JustLevel.meta)
             end
@@ -1705,7 +1689,7 @@ local function pushLogRoute(steps)
     end
 end
 
-local function routeSettings()
+routeSettings = function()
     return {
         levelsBelow = JustLevelDB.levelsBelow,
         levelsAbove = JustLevelDB.levelsAbove,
@@ -1836,12 +1820,14 @@ function JustLevel.ScheduleFollowUpFill()
 end
 
 local function continueRebuild()
-    if not (C_Timer and C_Timer.After) or routeContinue then
+    if not (C_Timer and C_Timer.After) then
         return
     end
-    routeContinue = true
+    local serial = publishSerial
     C_Timer.After(0, function()
-        routeContinue = false
+        if serial ~= publishSerial then
+            return
+        end
         local dungeonOpen = JustLevelDB and JustLevelGuides and JustLevelGuides.DungeonById
             and JustLevelGuides.DungeonById(JustLevelDB.guide)
         if (JustLevel.InFlight() and not airborneRebuild)
@@ -1870,7 +1856,6 @@ local function publishOver(job)
     return type(now) == "number" and (now - job.sliceAt) >= JustLevelFilter.SLICE_BUDGET_MS
 end
 
-local publishSerial = 0
 local runPublish
 
 local function yieldPublish(job, note)
@@ -3019,7 +3004,7 @@ local measureCount = 0
 -- was asking the map again for every row and every spawn on it. An object
 -- step can carry dozens of spawns, so that second walk was the whole frame.
 -- The route already placed those pins. The yards come from that cache.
-local rangePass = { depth = 0 }
+local rangePass = { depth = 0, distances = {}, limits = {} }
 
 local function readRangePlayer()
     local map, x, y, pos = playerMapPosition()
@@ -3051,6 +3036,10 @@ function JustLevel.EndRangePass()
     end
     if rangePass.depth == 0 then
         rangePass.spot = nil
+        for step in pairs(rangePass.distances) do
+            rangePass.distances[step] = nil
+            rangePass.limits[step] = nil
+        end
     end
 end
 
@@ -3120,6 +3109,10 @@ local function objectiveRange(step)
     if not player then
         return false, nil, nil
     end
+    -- The row, its camp and Targets share a player position for this paint.
+    if rangePass.distances[step] then
+        return true, rangePass.distances[step], rangePass.limits[step]
+    end
     for i = #scanMeasures, 1, -1 do
         scanMeasures[i] = nil
     end
@@ -3149,6 +3142,10 @@ local function objectiveRange(step)
     local best, bestLimit = JustLevelFilter.ClosestCamp(scanMeasures, KILL_AREA_YARDS)
     if not best then
         return false, nil, nil
+    end
+    if rangePass.depth > 0 and (places or pathPlaces) then
+        rangePass.distances[step] = best
+        rangePass.limits[step] = bestLimit
     end
     return true, best, bestLimit
 end
@@ -3789,8 +3786,10 @@ function JustLevel.KillTargetState(step)
     end
     -- A finished kill leaves the list. The creature still short on the same
     -- quest stays, including when both camps share the field.
-    if JustLevelData and JustLevelData.KeepNeededKillTargets then
-        JustLevelData.KeepNeededKillTargets(step)
+    if JustLevelData and JustLevelData.KeepNeededKillTargets and JustLevelData.KeepNeededKillTargets(step) then
+        -- A newly uncovered target can append spawns during this same paint.
+        rangePass.distances[step] = nil
+        rangePass.limits[step] = nil
     end
     if fillObjectiveNames(step) == 0 then
         return nil
@@ -4116,10 +4115,19 @@ local function setGuide(id, force, quiet)
     if not force and appliedGuide == id and JustLevelDB and JustLevelDB.guide == id then
         return
     end
+    if JustLevelDB.trace and JustLevelDB.enabled and type(debugprofilestop) == "function" then
+        -- A newer click supersedes any destination that never reached the pane.
+        JustLevel.EnsureTraceSession().pendingTab = { guide = id, started = nowMs() }
+    end
     if not quiet and not restoringSession then
         playGuideSelect()
     end
-    rememberGuide(JustLevel.steps, JustLevel.meta)
+    -- Both views and the chain check see the same log, only for this click.
+    local logged
+    if guideView[id] and JustLevelData and JustLevelData.LoggedQuestIds and JustLevelData.QuestLogReady() then
+        logged = JustLevelData.LoggedQuestIds()
+    end
+    rememberGuide(JustLevel.steps, JustLevel.meta, logged)
     local tabs = JustLevelDB.tabs
     if type(tabs) ~= "table" then
         tabs = {}
@@ -4145,11 +4153,14 @@ local function setGuide(id, force, quiet)
     appliedGuide = id
     JustLevelDB.guide = id
     JustLevelGuides.StoreCharacter(JustLevelDB)
+    -- Cancel old scan, paint and path callbacks before the next frame's rebuild.
+    publishSerial = publishSerial + 1
+    publishJob = nil
     routeKey = nil
     if JustLevelUI.RefreshChrome then
         JustLevelUI.RefreshChrome()
     end
-    JustLevel.PaintSavedGuide(id, true)
+    JustLevel.PaintSavedGuide(id, true, logged)
     JustLevel.Refresh(true, true)
     if JustLevelReps and JustLevelReps.ShowGuideBar then
         JustLevelReps.ShowGuideBar(JustLevelGuides.ById(id))

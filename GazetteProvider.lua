@@ -11,8 +11,12 @@ local releases = {
     {
         ["changes"] = {
             {
-                ["text"] = "Switching guides shows that guide's last saved list right away, then refreshes it in the background. A tab you opened earlier no longer keeps the previous guide on screen while the route rebuilds.",
+                ["text"] = "Switching tabs shows the guide's saved steps while the route refreshes. Long lists no longer stall when the fresh route arrives before the saved list finishes drawing.",
                 ["type"] = "fixed",
+            },
+            {
+                ["text"] = "With Trace on, /jl trace copy reports how long it takes to show the selected guide's list.",
+                ["type"] = "added",
             },
             {
                 ["text"] = "Extra lists Blade of the Magram Clan. The guide walks Valley of Bones through Proof of Concept and offers the blade, Staff of Revelations, or Desperate Barrier.",
@@ -48,9 +52,9 @@ local releases = {
             },
         },
         ["date"] = "2026-12-31",
-        ["headline"] = "Turn-in waits 100 ms",
-        ["id"] = 2000096,
-        ["version"] = "2.0.96",
+        ["headline"] = "Faster guide tab switches",
+        ["id"] = 2000097,
+        ["version"] = "2.0.97",
     },
     {
         ["changes"] = {

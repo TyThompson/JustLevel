@@ -30,6 +30,9 @@ jobs:
       - name: Run filter_spec suite
         run: lua5.1 tests/filter_spec.lua
 
+      - name: Benchmark guide tab switches
+        run: lua5.1 tests/tab_switch.lua long
+
   gazette:
     runs-on: ubuntu-latest
     timeout-minutes: 5

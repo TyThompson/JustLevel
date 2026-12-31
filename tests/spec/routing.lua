@@ -1519,6 +1519,28 @@ function checkRouteStops()
 end
 
 do
+    local session = JustLevelFilter.TraceSessionNew()
+    local fitness = JustLevelFilter.Fitness.TabSwitch
+    session.pendingTab = { guide = "dynamic", started = 100 }
+    JustLevelFilter.TraceTabPaint(session, { {} }, { guide = "turnin" }, 101)
+    JustLevelFilter.TraceTabPaint(session, {}, { guide = "dynamic", waiting = true }, 102)
+    JustLevelFilter.TraceTabPaint(session, {}, { guide = "dynamic", routing = true }, 103)
+    check("a stale guide or empty scan preview cannot score a tab switch", fitness(session) == nil)
+    JustLevelFilter.TraceTabPaint(session, { {} }, { guide = "dynamic" }, 120)
+    JustLevelFilter.TraceTabPaint(session, { {} }, { guide = "dynamic" }, 190)
+    check("only the first complete paint counts and includes the wait", fitness(session) == 20)
+    for ms = 19, 1, -1 do
+        session.pendingTab = { guide = "turnin", started = 200 }
+        JustLevelFilter.TraceTabPaint(session, {}, { guide = "turnin" }, 200 + ms)
+    end
+    local p95, parts = fitness(session)
+    check("tab fitness measures the slow tail separately from route frames",
+        p95 == 19 and parts.samples == 20 and parts.medianMs == 10.5 and parts.worstMs == 20
+        and session.tabSwitches[1] == 20 and session.sampleCount == 0 and session.overrunCount == 0
+        and JustLevelFilter.TraceReport(session):find("Tab switch fitness: p95 19.000 ms", 1, true))
+end
+
+do
     local session = JustLevelFilter.TraceSessionNew({ version = "1.1.18", startedAt = 100 })
     JustLevelFilter.TraceRecord(session, {
         name = "Bramble",

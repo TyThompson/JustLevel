@@ -338,8 +338,10 @@ function checkSpawnProximity()
     CreateVector2D = function(x, y)
         return { x = x, y = y }
     end
+    local measures = 0
     if JustLevelTravel then
         JustLevelTravel.Yards = function(from, to)
+            measures = measures + 1
             if type(from) ~= "table" or type(to) ~= "table" then
                 return nil
             end
@@ -370,7 +372,12 @@ function checkSpawnProximity()
     }
     JustLevel.BeginRangePass()
     local yards = JustLevel.StepYards(step)
+    local rowMeasures = measures
+    JustLevel.BeginRangePass()
     local near = JustLevel.StepWithin(step, 132)
+    JustLevel.EndRangePass()
+    check("the Targets check reuses this paint's spawn measurements",
+        rowMeasures > 0 and measures == rowMeasures)
     local pinOnly = {
         kind = "kill",
         map = 1440,
@@ -420,6 +427,10 @@ function checkSpawnProximity()
     local patrolNear = JustLevel.StepWithin(patrol, 132)
     local spawnFar = JustLevel.StepWithin(spawnOnly, 132)
     local patrolYards = JustLevel.StepYards(patrol)
+    JustLevel.EndRangePass()
+    step.places = {}
+    JustLevel.BeginRangePass()
+    check("a new paint measures the current spawns again", not JustLevel.StepWithin(step, 132))
     JustLevel.EndRangePass()
     CreateFrame = previousFrame
     SlashCmdList = previousSlash

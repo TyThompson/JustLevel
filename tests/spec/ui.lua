@@ -974,7 +974,7 @@ check("guide rows paint zone cards with PaintZoneCard", (function()
     local ui = io.open("JustLevelUI.lua", "r")
     local text = ui:read("*a")
     ui:close()
-    return text:find("JustLevelUI.ListedGuideRows(shown, skip.playerMap(), skip.hide)", 1, true) ~= nil
+    return text:find("JustLevelUI.ListedGuideRows(shown, playerMap, skip.hide)", 1, true) ~= nil
         and text:find("JustLevelUI.PaintZoneCard(row, entry.title)", 1, true) ~= nil
 end)())
 
@@ -1072,7 +1072,7 @@ check("an arrived zone card uses the quest complete flash and fade", (function()
     local ui = io.open("JustLevelUI.lua", "r")
     local text = ui:read("*a")
     ui:close()
-    return text:find("card.holdArrivedZone(skip.playerMap())", 1, true) ~= nil
+    return text:find("card.holdArrivedZone(playerMap)", 1, true) ~= nil
         and text:find("card.paintDone(row)", 1, true) ~= nil
         and text:find("card.begin(row)", 1, true) ~= nil
         and text:find("if entry.arrive then", 1, true) ~= nil

@@ -1473,7 +1473,12 @@ local function addInstanceNeedle(list, seen, needle, token)
     list[#list + 1] = { needle = key, token = token, len = #key }
 end
 
+-- Every detail line uses the same longest-name-first search order.
+local cachedInstanceNeedles
 local function instanceNeedles()
+    if cachedInstanceNeedles then
+        return cachedInstanceNeedles
+    end
     local list = {}
     local seen = {}
     local dungeons = JustLevelGuides.LIST or {}
@@ -1512,6 +1517,7 @@ local function instanceNeedles()
         end
         return a.needle < b.needle
     end)
+    cachedInstanceNeedles = list
     return list
 end
 
@@ -2012,6 +2018,7 @@ function JustLevelGuides.DefineDungeon(def)
         aliases = def.aliases,
         dungeon = true,
     }
+    cachedInstanceNeedles = nil
     return record
 end
 
