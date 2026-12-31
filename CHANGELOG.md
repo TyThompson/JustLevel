@@ -9,6 +9,15 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.89] - 2026-12-31
+
+headline: The route hearths when that saves five minutes
+
+### Changed
+
+- The leveling route uses the hearthstone when that trip, including cooldown and a known bind, saves at least five minutes. A smaller saving keeps the walk, flight, or boat.
+- Standing in a questing hub, JustLevel suggests binding the hearth there once. A questing hub is the town or camp the current route is working from.
+
 ## [2.0.88] - 2026-12-31
 
 headline: Blade of the Magram Clan is its own Extra guide

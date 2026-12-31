@@ -9,6 +9,7 @@ dofile("JustLevelReps.lua")
 dofile("JustLevelProfessions.lua")
 dofile("JustLevelClass.lua")
 dofile("JustLevelTravel.lua")
+dofile("JustLevelHearth.lua")
 dofile("JustLevelGamepad.lua")
 dofile("JustLevelUI.lua")
 

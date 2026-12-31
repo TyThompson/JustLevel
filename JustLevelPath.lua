@@ -959,8 +959,11 @@ function JustLevelPath.Navigate(id, stops)
         if #list == 0 then
             return false
         end
-        -- The guide never spends the hearthstone. Flights and boats stay in.
-        local opts = { quiet = true, avoid = { hearth = true } }
+        -- EasyFind spends the hearth only when this trip already starts with
+        -- a JustLevel hearth step. A smaller EasyFind saving stays unused.
+        local first = stops and stops[1]
+        local plannedHearth = type(first) == "table" and (first.kind == "hearth" or first.hearth)
+        local opts = { quiet = true, avoid = { hearth = not plannedHearth } }
         local ok, result
         if #list > 1 and hasAction(api, "navigateTrip") then
             ok, result = callAction(api, "navigateTrip", list, opts)

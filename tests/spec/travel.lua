@@ -1824,6 +1824,138 @@ local function checkGuideRides()
     check("an Alliance Hillsbrad pickup list starts with the Sentinel Hill flight",
         allianceListed[1] and allianceListed[1].ride and allianceListed[1].title == "Fly to Sentinel Hill")
     check("a boat step labels Boat", JustLevelFilter.KindLabel("boat") == "Boat")
+    check("a hearth step labels Hearth", JustLevelFilter.KindLabel("hearth") == "Hearth")
+    check("using the hearth is the cast time", JustLevelFilter.WorkSeconds("hearth", 1) == 10)
+
+    local hearthHub = { map = 1429, x = 0.40, y = 0.60, wx = 0, wy = 0, continent = 0 }
+    local hearthFar = { map = 1436, x = 0.50, y = 0.50, wx = 7000, wy = 0, continent = 0 }
+    local hearthNear = { map = 1436, x = 0.51, y = 0.50, wx = 2100, wy = 0, continent = 0 }
+    local bound = {
+        ready = true,
+        cooldown = 0,
+        bind = { map = 1429, x = 0.40, y = 0.60, wx = 0, wy = 0, continent = 0, name = "Goldshire" },
+    }
+    local hearthWalk = JustLevelTravel.Seconds(hearthFar, hearthHub, { speed = 7 })
+    local hearthHop = JustLevelTravel.Seconds(hearthFar, hearthHub, {
+        speed = 7,
+        origin = hearthFar,
+        hearth = bound,
+    })
+    check("a far walk is long enough that the hearth can save five minutes",
+        hearthWalk and hearthWalk > 300)
+    check("the hearth is used when it saves at least five minutes",
+        hearthHop and hearthWalk and math.abs(hearthHop - (10 + 0)) < 0.05
+        and (hearthWalk - hearthHop) >= 300)
+    local cooled = JustLevelTravel.Seconds(hearthFar, hearthHub, {
+        speed = 7,
+        origin = hearthFar,
+        hearth = { ready = true, cooldown = 800, bind = bound.bind },
+    })
+    check("hearth cooldown counts against the five minute saving",
+        cooled and hearthWalk and math.abs(cooled - hearthWalk) < 0.05)
+    local unknown = JustLevelTravel.Seconds(hearthFar, hearthHub, {
+        speed = 7,
+        origin = hearthFar,
+        hearth = { ready = false, cooldown = 0 },
+    })
+    check("an unknown bind does not spend the hearth",
+        unknown and hearthWalk and math.abs(unknown - hearthWalk) < 0.05)
+    local shortWalk = JustLevelTravel.Seconds(hearthNear, hearthHub, { speed = 7 })
+    local shortHearth = JustLevelTravel.Seconds(hearthNear, hearthHub, {
+        speed = 7,
+        origin = hearthNear,
+        hearth = bound,
+    })
+    check("a saving under five minutes keeps the walk",
+        shortWalk and shortHearth and (shortWalk - 10) < 300
+        and math.abs(shortHearth - shortWalk) < 0.05)
+    local floorFrom = { map = 1436, x = 0.51, y = 0.50, wx = 2170, wy = 0, continent = 0 }
+    local floorWalk = JustLevelTravel.Seconds(floorFrom, hearthHub, { speed = 7 })
+    local floorHearth = JustLevelTravel.Seconds(floorFrom, hearthHub, {
+        speed = 7,
+        origin = floorFrom,
+        hearth = bound,
+    })
+    check("a saving of exactly five minutes spends the hearth",
+        floorWalk and floorHearth and math.abs((floorWalk - 10) - 300) < 0.05
+        and math.abs(floorHearth - 10) < 0.05)
+    local midHop = JustLevelTravel.Seconds(hearthFar, hearthHub, {
+        speed = 7,
+        origin = hearthHub,
+        hearth = bound,
+    })
+    check("a later hop does not spend the hearth again",
+        midHop and hearthWalk and math.abs(midHop - hearthWalk) < 0.05)
+    local hearthRide = JustLevelTravel.SuggestRide(hearthFar, hearthHub, {
+        speed = 7,
+        hearth = bound,
+    })
+    check("the pane ride is the hearth when that trip saves five minutes",
+        hearthRide and hearthRide.kind == "hearth" and hearthRide.arrive
+        and hearthRide.arrive.name == "Goldshire")
+    local listedHearth = JustLevelData.WithTravelRide({
+        { map = 1429, x = 0.42, y = 0.61, wx = 20, wy = 10, continent = 0, kind = "turnin", title = "Goldshire turn-in" },
+    }, hearthFar, { speed = 7, hearth = bound })
+    check("the route starts with Hearth to the bind",
+        listedHearth[1] and listedHearth[1].ride and listedHearth[1].kind == "hearth"
+        and listedHearth[1].title == "Hearth to Goldshire")
+    local hubSteps = {
+        { map = 1429, x = 0.41, y = 0.60, wx = 10, wy = 0, continent = 0, kind = "pickup", title = "A" },
+        { map = 1429, x = 0.42, y = 0.61, wx = 20, wy = 10, continent = 0, kind = "turnin", title = "B" },
+        { map = 1429, x = 0.39, y = 0.59, wx = -10, wy = -8, continent = 0, kind = "turnin", title = "C" },
+        { map = 1436, x = 0.50, y = 0.50, wx = 7000, wy = 0, continent = 0, kind = "kill", title = "Far" },
+    }
+    local hub = JustLevelTravel.QuestingHub(hearthHub, hubSteps)
+    check("three nearby pickup and turn-in stops are a questing hub",
+        hub and hub.stops == 3 and hub.map == 1429)
+    check("one kill stop is not a questing hub",
+        JustLevelTravel.QuestingHub(hearthFar, hubSteps) == nil)
+
+    local previousChat = DEFAULT_CHAT_FRAME
+    local previousSpot = JustLevelFilter.LivePlayerSpot
+    local previousBind = GetBindLocation
+    local previousZone = GetMinimapZoneText
+    local previousRest = IsResting
+    local previousGuid = UnitGUID
+    local chat = {}
+    DEFAULT_CHAT_FRAME = { AddMessage = function(_, text) chat[#chat + 1] = text end }
+    JustLevelFilter.LivePlayerSpot = function()
+        return hearthHub
+    end
+    GetBindLocation = function()
+        return "Goldshire"
+    end
+    GetMinimapZoneText = function()
+        return "Goldshire"
+    end
+    IsResting = function()
+        return true
+    end
+    UnitGUID = function()
+        return "Player-1-HEARTH"
+    end
+    JustLevelDB = JustLevelDB or {}
+    JustLevelDB.hearthBind = nil
+    JustLevelHearth.Forget()
+    local placed = JustLevelHearth.NotePlace()
+    check("resting at the bind inn records that pin",
+        placed and placed.map == 1429 and placed.name == "Goldshire")
+    GetBindLocation = function()
+        return "Lion's Pride Inn"
+    end
+    JustLevelHearth.Forget()
+    JustLevelHearth.NoteRoute(hubSteps, { guide = "dynamic" })
+    JustLevelHearth.NoteRoute(hubSteps, { guide = "dynamic" })
+    check("the hub bind suggestion prints once",
+        #chat == 1 and chat[1]:find("Bind your hearthstone at Goldshire", 1, true) ~= nil)
+    JustLevelHearth.NoteRoute({ hubSteps[4] }, { guide = "dynamic" })
+    JustLevelFilter.LivePlayerSpot = previousSpot
+    GetBindLocation = previousBind
+    GetMinimapZoneText = previousZone
+    IsResting = previousRest
+    UnitGUID = previousGuid
+    DEFAULT_CHAT_FRAME = previousChat
+    JustLevelHearth.Forget()
     check("builtin rides cover the Forever boat and zeppelin docks",
         #JustLevelTravel.BuiltinRides() >= 6)
     local function builtinDock(fromName, toName)

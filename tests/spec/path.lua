@@ -453,6 +453,11 @@ check("a trip goes to navigateTrip", JustLevelPath.Navigate("easyfind", {
     { map = 11, x = 0.4, y = 0.5, title = "Kill", kind = "objective", hold = true },
 }) == true)
 check("the trip stays quiet and keeps the hearthstone", gpsCalls[1].name == "navigateTrip" and gpsCalls[1].b.quiet == true and gpsCalls[1].b.avoid.hearth == true)
+gpsCalls = {}
+check("a planned hearth trip lets EasyFind use the stone", JustLevelPath.Navigate("easyfind", {
+    { map = 10, x = 0.2, y = 0.3, title = "Hearth to Goldshire", kind = "hearth", ride = true },
+    { map = 11, x = 0.4, y = 0.5, title = "Kill", kind = "objective", hold = true },
+}) == true and gpsCalls[1] and gpsCalls[1].b.avoid.hearth == false)
 check("navigateTrip dests skip EasyFind arrival sound", gpsCalls[1].a[1].quietArrival == true and gpsCalls[1].a[2].quietArrival == true)
 check("the plan counts as leading", JustLevelPath.Leading() == true)
 gpsHandlers.routeStarted({ mapID = 11, x = 0.4, y = 0.5, name = "Kill" })

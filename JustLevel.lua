@@ -1852,6 +1852,9 @@ runPublish = function()
         if considerHeldStarter then
             considerHeldStarter()
         end
+        if JustLevelHearth and JustLevelHearth.NoteRoute then
+            JustLevelHearth.NoteRoute(steps, meta)
+        end
         if JustLevel.SyncLockboxTracking then
             -- A lockbox tooltip or pin error must not drop the guide list.
             pcall(JustLevel.SyncLockboxTracking, steps, meta)
@@ -6279,6 +6282,9 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
         appliedGuide = JustLevelDB and JustLevelDB.guide or nil
         if event == "PLAYER_LOGIN" then
             JustLevel.PreferOwnQuestAutomation()
+            if JustLevelHearth and JustLevelHearth.Watch then
+                JustLevelHearth.Watch()
+            end
             -- Character bind can land after ADDON_LOADED; restore again then.
             -- Prune from the taxi-open character cache before warm load / first
             -- Build so a known flight path is not painted as "get the flight path".
