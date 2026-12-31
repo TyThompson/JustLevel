@@ -5,7 +5,7 @@ checkRouteStops()
 check("questie and pathing addons are optional", toc:find("## OptionalDeps: Questie, EasyFind, EasyFind_GPS, ShortestPathForever, PathLab, ZugZugGo, WaypointUI", 1, true) ~= nil)
 check("questiedb is required; trace companion is not", (toc:match("## Dependencies: ([^\r\n]+)") or "") == "QuestieDB")
 check("main toc does not list JustLevelTrace as a dependency", not toc:find("JustLevelTrace", 1, true))
-check("the toc carries a dotted development version", toc:find("## Version: 2.0.92", 1, true) ~= nil)
+check("the toc carries a dotted development version", toc:find("## Version: 2.0.93", 1, true) ~= nil)
 check("the addon list groups JustLevel under Quests", toc:find("## Category: Quests\n", 1, true) ~= nil)
 check("Quests category headers translate with Questie's locale lines", (function()
     local locales = {
@@ -38,7 +38,7 @@ check("trace companion depends on JustLevel and owns JustLevelTraceDB", (functio
     companion:close()
     return text:find("## Dependencies: JustLevel\n", 1, true) ~= nil
         and text:find("## SavedVariables: JustLevelTraceDB", 1, true) ~= nil
-        and text:find("## Version: 2.0.92", 1, true) ~= nil
+        and text:find("## Version: 2.0.93", 1, true) ~= nil
         and text:find("## Category:", 1, true) == nil
         and text:find("## Category-", 1, true) == nil
 end)())
@@ -57,6 +57,11 @@ check("easyfind discovery loads after the UI", (function()
     local easyAt = toc:find("\nJustLevelEasyFind.lua\n", 1, true)
     local mainAt = toc:find("\nJustLevel.lua\n", 1, true)
     return uiAt and easyAt and mainAt and uiAt < easyAt and easyAt < mainAt
+end)())
+check("party quest share loads after the main file", (function()
+    local mainAt = toc:find("\nJustLevel.lua\n", 1, true)
+    local shareAt = toc:find("\nJustLevelPartyShare.lua\n", 1, true)
+    return mainAt and shareAt and mainAt < shareAt
 end)())
 check("the toc carries the packager update timestamp", toc:find("## X-JustLevel-Updated: @project-timestamp@", 1, true) ~= nil)
 check("display ids load with the addon", toc:find("\nJustLevelDisplays.lua\n", 1, true) ~= nil)

@@ -1066,6 +1066,60 @@ function JustLevelFilter.CanShareQuest(pushable, inGroup)
     return true
 end
 
+-- Forever still says a member is too far away to accept a shared quest, and
+-- the client does not publish that yard count. Nearby is this short check.
+JustLevelFilter.PARTY_SHARE_YARDS = 10
+
+-- UnitDistanceSquared is yards squared, and only when the client checked it.
+function JustLevelFilter.PartyShareNearby(distanceSquared, checked)
+    if checked ~= true then
+        return false
+    end
+    distanceSquared = tonumber(distanceSquared)
+    if not distanceSquared or distanceSquared < 0 then
+        return false
+    end
+    local yards = JustLevelFilter.PARTY_SHARE_YARDS
+    return distanceSquared <= yards * yards
+end
+
+-- A grouped member stays the same person when the unit token moves.
+function JustLevelFilter.PartyShareMemberKey(guid, name)
+    if type(guid) == "string" and guid ~= "" then
+        return guid
+    end
+    return JustLevelFilter.DungeonShareNameKey(name)
+end
+
+-- The same quest is pushed to the same member only once.
+function JustLevelFilter.PartyShareAlreadyTried(tried, questId, memberKey)
+    questId = tonumber(questId)
+    if type(tried) ~= "table" or not questId or type(memberKey) ~= "string" or memberKey == "" then
+        return false
+    end
+    local row = tried[questId]
+    return type(row) == "table" and row[memberKey] == true
+end
+
+function JustLevelFilter.PartyShareMarkTried(tried, questId, memberKey)
+    questId = tonumber(questId)
+    if type(tried) ~= "table" or not questId or type(memberKey) ~= "string" or memberKey == "" then
+        return false
+    end
+    local row = tried[questId]
+    if type(row) ~= "table" then
+        row = {}
+        tried[questId] = row
+    end
+    row[memberKey] = true
+    return true
+end
+
+-- Auto share runs in a party or a raid, out of combat, and outside an instance.
+function JustLevelFilter.PartyShareCanRun(inGroup, inCombat, inInstance)
+    return inGroup == true and inCombat ~= true and inInstance ~= true
+end
+
 -- Share only when the quest can be pushed. Abandon is every quest in the log.
 -- Navigate points the arrow at this card. The same card already aimed says
 -- Stop Navigating. Skip is any step that can be set aside. A step already set
