@@ -938,6 +938,8 @@ local routeDump = JustLevelFilter.RouteDebugReport({
     hideElite = true,
     autoGrab = true,
     autoComplete = false,
+    questAcceptDelayMs = 0,
+    questTurnInDelayMs = 100,
     instancePickups = { sm = true },
     attunePickups = {},
     addons = {
@@ -971,6 +973,8 @@ check("a route debug dump names the quest filters",
     and string.find(routeDump, "Avoid: repeatable, pvp, elite", 1, true) ~= nil
     and string.find(routeDump, "Auto-grab: yes", 1, true) ~= nil
     and string.find(routeDump, "Auto-complete: no", 1, true) ~= nil
+    and string.find(routeDump, "Accept delay: 0 ms", 1, true) ~= nil
+    and string.find(routeDump, "Turn-in delay: 100 ms", 1, true) ~= nil
     and string.find(routeDump, "Instances: sm", 1, true) ~= nil
     and string.find(routeDump, "Attunes: none", 1, true) ~= nil)
 check("a route debug dump lists enabled addons",
@@ -990,9 +994,12 @@ local filterLines = JustLevelFilter.RouteDebugFilterLines({
 check("route debug filters compute a ±2 window",
     filterLines[1] == "Level filter: -2 / +2 (window 15–19)")
 check("route debug filters list every instance when all are on",
-    filterLines[5] == "Instances: all")
+    filterLines[7] == "Instances: all")
 check("route debug filters list checked attunes",
-    filterLines[6] == "Attunes: onyxia")
+    filterLines[8] == "Attunes: onyxia")
+check("route debug filters name the quest delays",
+    filterLines[5] == "Accept delay: 0 ms"
+    and filterLines[6] == "Turn-in delay: 100 ms")
 check("an addon dump line names version and loaded",
     JustLevelFilter.RouteDebugAddonLine({
         name = "JustLevel",
@@ -1117,6 +1124,20 @@ check("DialogueUI OnShow auto-grab requires a quest id",
 check("party share confirm uses the same auto-grab window",
     mainRouteText:find('event == "QUEST_ACCEPT_CONFIRM"', 1, true) ~= nil
     and mainRouteText:find("ConfirmAcceptQuest", 1, true) ~= nil)
+check("turn-in waits the saved delay and rechecks the same quest",
+    mainRouteText:find("function auto.turnInDelay()", 1, true) ~= nil
+    and mainRouteText:find('event == "QUEST_PROGRESS" or event == "QUEST_COMPLETE"', 1, true) ~= nil
+    and mainRouteText:find("questAuto.turnInDelay()", 1, true) ~= nil
+    and mainRouteText:find("questAuto.sameTurnInQuest(turnInExpect, questId, title)", 1, true) ~= nil
+    and mainRouteText:find("questTurnInDelayMs = 100", 1, true) ~= nil
+    and mainRouteText:find("considerAutomation(event, expect)", 1, true) ~= nil)
+check("accept delay stays on QUEST_DETAIL and reads the saved setting",
+    mainRouteText:find("function auto.acceptDelayMs()", 1, true) ~= nil
+    and mainRouteText:find("return dialogueUiLoaded() and 50 or 0", 1, true) ~= nil
+    and mainRouteText:find("C_Timer.After(auto.detailDelay() or 0, run)", 1, true) ~= nil
+    and mainRouteText:find('if event == "QUEST_DETAIL" and questAuto.detailDelay then', 1, true) ~= nil
+    and mainRouteText:find("questAcceptDelayMs = 50", 1, true) == nil
+    and mainRouteText:find("questAcceptDelayMs = 0", 1, true) == nil)
 check("auto accept/complete use SecureCall so tracker MarkDirty stays untainted",
     mainRouteText:find("local function secureGame(fn, ...)", 1, true) ~= nil
     and mainRouteText:find("secureGame(AcceptQuest)", 1, true) ~= nil

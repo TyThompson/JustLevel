@@ -49,6 +49,12 @@ do
     check("blank progress is not auto-completed", not JustLevelFilter.AllowAutoComplete(nil, nil)
         and not JustLevelFilter.AllowAutoComplete(0, "")
         and not JustLevelFilter.AllowAutoComplete(nil, ""))
+    check("a blank turn-in delay uses the 100 ms default", JustLevelFilter.ClampQuestDelayMs(nil, 100) == 100)
+    check("a typed quest delay is clamped to 0 through 5000 ms",
+        JustLevelFilter.ClampQuestDelayMs("80", 100) == 80
+        and JustLevelFilter.ClampQuestDelayMs(-4, 100) == 0
+        and JustLevelFilter.ClampQuestDelayMs(9000, 100) == 5000
+        and JustLevelFilter.ClampQuestDelayMs("nope", 50) == 50)
     local active = {
         { index = 1, questId = 84, title = "The Escort", isComplete = true },
         { index = 2, questId = 99, title = "Not On Route", isComplete = true },

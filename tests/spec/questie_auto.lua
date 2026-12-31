@@ -127,6 +127,22 @@ check("JustLevel automation still reads its own grab and complete prefs",
     and mainText:find("local completeOn = JustLevelDB.autoComplete and true or false", 1, true) ~= nil
     and mainText:find("if not grabOn and not completeOn then", 1, true) ~= nil)
 do
+    local previousDb = JustLevelDB
+    local previousDui = DUIQuestFrame
+    DUIQuestFrame = nil
+    JustLevelDB = {}
+    check("unset accept delay stays at the current 0 ms timing", JustLevel.QuestAcceptDelayMs() == 0)
+    check("unset turn-in delay is 100 ms", JustLevel.QuestTurnInDelayMs() == 100)
+    DUIQuestFrame = {}
+    check("unset accept delay stays 50 ms when DialogueUI is loaded", JustLevel.QuestAcceptDelayMs() == 50)
+    JustLevelDB.questAcceptDelayMs = 80
+    JustLevelDB.questTurnInDelayMs = 250
+    check("a saved accept delay drives accept timing", JustLevel.QuestAcceptDelayMs() == 80)
+    check("a saved turn-in delay drives turn-in timing", JustLevel.QuestTurnInDelayMs() == 250)
+    JustLevelDB = previousDb
+    DUIQuestFrame = previousDui
+end
+do
     local skillAt = mainText:find('if event == "SKILL_LINES_CHANGED" then', 1, true)
     local skillBody = skillAt and mainText:sub(skillAt, skillAt + 1400)
     local refreshAt = skillBody and skillBody:find("JustLevel.Refresh(true)", 1, true)

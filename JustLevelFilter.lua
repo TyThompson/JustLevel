@@ -600,6 +600,24 @@ JustLevelFilter.RUN_YARDS_PER_SECOND = 7
 JustLevelFilter.CONTEXT_SWITCH_MAX = 3000
 JustLevelFilter.CONTEXT_SWITCH_STEP = 50
 
+-- Quest accept and turn-in delays, in milliseconds. Options, SavedVariables,
+-- and the automation timers share this range.
+JustLevelFilter.QUEST_DELAY_MAX_MS = 5000
+
+function JustLevelFilter.ClampQuestDelayMs(value, fallback)
+    value = tonumber(value)
+    if not value then
+        value = tonumber(fallback) or 0
+    end
+    value = math.floor(value + 0.5)
+    if value < 0 then
+        value = 0
+    elseif value > JustLevelFilter.QUEST_DELAY_MAX_MS then
+        value = JustLevelFilter.QUEST_DELAY_MAX_MS
+    end
+    return value
+end
+
 function JustLevelFilter.ClampContextSwitch(value)
     local step = JustLevelFilter.CONTEXT_SWITCH_STEP
     local maxYards = JustLevelFilter.CONTEXT_SWITCH_MAX
@@ -5625,6 +5643,8 @@ function JustLevelFilter.RouteDebugFilterLines(info)
         "Avoid: " .. (#avoid > 0 and table.concat(avoid, ", ") or "none"),
         "Auto-grab: " .. yesNo(info.autoGrab),
         "Auto-complete: " .. yesNo(info.autoComplete),
+        "Accept delay: " .. tostring(info.questAcceptDelayMs or 0) .. " ms",
+        "Turn-in delay: " .. tostring(info.questTurnInDelayMs or 100) .. " ms",
         "Instances: " .. idList(info.instancePickups),
         "Attunes: " .. idList(info.attunePickups),
     }

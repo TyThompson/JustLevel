@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.96] - 2026-12-31
+
+headline: Turn-in waits 100 ms
+
+### Changed
+
+- Complete waits 100 ms before turning a quest in, including DialogueUI. Options has Accept delay next to Grab recommended quests and Turn-in delay next to Complete recommended quests. Accept delay starts at the current accept timing.
+
 ## [2.0.95] - 2026-12-31
 
 headline: Party quest share prints Sharing in chat

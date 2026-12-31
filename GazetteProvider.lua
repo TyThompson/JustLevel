@@ -42,11 +42,15 @@ local releases = {
                 ["text"] = "In a party or raid, JustLevel shares a pushable quest with a nearby grouped member who does not have it, and your chat frame prints Sharing and that quest's clickable link. Sharing waits until you are out of combat and outside an instance, and each quest is offered once to each nearby member.",
                 ["type"] = "added",
             },
+            {
+                ["text"] = "Complete waits 100 ms before a turn-in, including DialogueUI. Options can change Accept delay and Turn-in delay beside Grab and Complete.",
+                ["type"] = "changed",
+            },
         },
         ["date"] = "2026-12-31",
-        ["headline"] = "Party quests share once with a nearby member",
-        ["id"] = 2000095,
-        ["version"] = "2.0.95",
+        ["headline"] = "Turn-in waits 100 ms",
+        ["id"] = 2000096,
+        ["version"] = "2.0.96",
     },
     {
         ["changes"] = {

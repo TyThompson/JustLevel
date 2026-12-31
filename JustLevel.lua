@@ -13,6 +13,10 @@ local DEFAULTS = {
     hideElite = true,
     autoGrab = false,
     autoComplete = false,
+    -- Turn-in waits this many milliseconds so DialogueUI can show the page.
+    -- Accept delay stays unset until Options saves one, so the current
+    -- DialogueUI 50 ms / otherwise 0 ms accept timing stays the default.
+    questTurnInDelayMs = 100,
     -- Party chat line after a quest turn-in. Off until Options turns it on.
     announceQuestComplete = false,
     announceQuestCompleteFormat = "completed -questlink- (JustLevel)",
@@ -135,6 +139,13 @@ local function copyDefaults()
     JustLevelDB.contextSwitchYards = JustLevelFilter.ClampContextSwitch(
         JustLevelDB.contextSwitchYards or DEFAULTS.contextSwitchYards
     )
+    JustLevelDB.questTurnInDelayMs = JustLevelFilter.ClampQuestDelayMs(
+        JustLevelDB.questTurnInDelayMs,
+        DEFAULTS.questTurnInDelayMs
+    )
+    if JustLevelDB.questAcceptDelayMs ~= nil then
+        JustLevelDB.questAcceptDelayMs = JustLevelFilter.ClampQuestDelayMs(JustLevelDB.questAcceptDelayMs, 0)
+    end
     local formatSeeded = JustLevelDB.announceQuestCompleteFormatSeed == 2
     JustLevelDB.announceQuestCompleteFormat = JustLevelFilter.QuestCompleteAnnounceFormat(
         JustLevelDB.announceQuestCompleteFormat,
@@ -2878,6 +2889,8 @@ function JustLevel.OpenRouteDebugDump(clicked)
         hideElite = JustLevelDB and JustLevelDB.hideElite and true or false,
         autoGrab = JustLevelDB and JustLevelDB.autoGrab and true or false,
         autoComplete = JustLevelDB and JustLevelDB.autoComplete and true or false,
+        questAcceptDelayMs = JustLevel.QuestAcceptDelayMs and JustLevel.QuestAcceptDelayMs() or nil,
+        questTurnInDelayMs = JustLevel.QuestTurnInDelayMs and JustLevel.QuestTurnInDelayMs() or nil,
         instancePickups = JustLevelDB and JustLevelDB.instancePickups,
         attunePickups = JustLevelDB and JustLevelDB.attunePickups,
         addons = JustLevelFilter.CollectRouteDebugAddons(),
@@ -4839,6 +4852,8 @@ local questAuto = {
     grabRetryCount = {},
     retryMax = 20,
     retryDelay = 0.1,
+    progressSerial = 0,
+    rewardSerial = 0,
 }
 local function installQuestAuto(auto)
     local function dialogueUiLoaded()
@@ -4862,8 +4877,54 @@ local function installQuestAuto(auto)
 
     -- DialogueUI replaces QuestFrame and finishes ShowUI after QUEST_DETAIL.
     -- A zero-delay accept often runs before GetQuestID is ready (Verog 851).
+    -- An unset Accept delay keeps that 50 ms DialogueUI wait and 0 otherwise.
+    function auto.acceptDelayMs()
+        local saved = JustLevelDB and JustLevelDB.questAcceptDelayMs
+        if saved ~= nil then
+            return JustLevelFilter.ClampQuestDelayMs(saved, 0)
+        end
+        return dialogueUiLoaded() and 50 or 0
+    end
+
     function auto.detailDelay()
-        return dialogueUiLoaded() and 0.05 or 0
+        return (auto.acceptDelayMs() or 0) / 1000
+    end
+
+    function auto.turnInDelayMs()
+        local saved = JustLevelDB and JustLevelDB.questTurnInDelayMs
+        return JustLevelFilter.ClampQuestDelayMs(saved, 100)
+    end
+
+    function auto.turnInDelay()
+        return (auto.turnInDelayMs() or 0) / 1000
+    end
+
+    function auto.cancelTurnIn()
+        auto.progressSerial = (auto.progressSerial or 0) + 1
+        auto.rewardSerial = (auto.rewardSerial or 0) + 1
+    end
+
+    -- After the turn-in delay, the open window must still be the same quest.
+    -- A blank snapshot may fill in during the wait; a different id or title
+    -- is a different turn-in and is left alone.
+    function auto.sameTurnInQuest(expect, questId, title)
+        if type(expect) ~= "table" then
+            return true
+        end
+        local expectId = tonumber(expect.questId)
+        local nowId = tonumber(questId)
+        if expectId and expectId > 0 then
+            return nowId == expectId
+        end
+        local expectTitle = JustLevelFilter.QuestTitleKey(expect.title)
+        local nowTitle = JustLevelFilter.QuestTitleKey(title)
+        if expectTitle then
+            if nowTitle then
+                return nowTitle == expectTitle
+            end
+            return nowId ~= nil and nowId > 0
+        end
+        return JustLevelFilter.AllowAutoComplete(questId, title)
     end
 
     function auto.dialogueUiLoaded()
@@ -4952,7 +5013,7 @@ local function installQuestAuto(auto)
                 end
             end
             if C_Timer and C_Timer.After then
-                C_Timer.After(0.05, run)
+                C_Timer.After(auto.detailDelay() or 0, run)
             else
                 run()
             end
@@ -5069,7 +5130,21 @@ local function installQuestAuto(auto)
 end
 installQuestAuto(questAuto)
 
-local function considerAutomation(event)
+function JustLevel.QuestAcceptDelayMs()
+    if questAuto.acceptDelayMs then
+        return questAuto.acceptDelayMs()
+    end
+    return 0
+end
+
+function JustLevel.QuestTurnInDelayMs()
+    if questAuto.turnInDelayMs then
+        return questAuto.turnInDelayMs()
+    end
+    return 100
+end
+
+local function considerAutomation(event, turnInExpect)
     if automating or not JustLevelDB then
         return
     end
@@ -5080,6 +5155,9 @@ local function considerAutomation(event)
         autoTried = {}
         actionTried = {}
         questAuto.grabRetryCount = {}
+        if questAuto.cancelTurnIn then
+            questAuto.cancelTurnIn()
+        end
         return
     end
     local grabOn = JustLevelDB.autoGrab and true or false
@@ -5270,6 +5348,10 @@ local function considerAutomation(event)
         end
     elseif event == "QUEST_PROGRESS" and completeOn and not handsOff then
         local questId, title = openQuestIdentity()
+        if questAuto.sameTurnInQuest and not questAuto.sameTurnInQuest(turnInExpect, questId, title) then
+            automating = false
+            return
+        end
         local key = offerKey({ questId = questId, title = title })
         key = key and ("progress:" .. key)
         local ready = true
@@ -5285,6 +5367,10 @@ local function considerAutomation(event)
         end
     elseif event == "QUEST_COMPLETE" and completeOn and not handsOff then
         local questId, title = openQuestIdentity()
+        if questAuto.sameTurnInQuest and not questAuto.sameTurnInQuest(turnInExpect, questId, title) then
+            automating = false
+            return
+        end
         local key = offerKey({ questId = questId, title = title })
         key = key and ("reward:" .. key)
         if key and not actionTried[key] and JustLevelFilter.AllowAutoComplete(questId, title)
@@ -5431,7 +5517,8 @@ end
 local function considerAutomationSoon(event)
     -- Defer gossip and detail so GetQuestID / difficulty / QuestieDB are
     -- populated. DialogueUI replaces QuestFrame and needs a short extra delay
-    -- after QUEST_DETAIL before AcceptQuest sticks (Verog 851).
+    -- after QUEST_DETAIL before AcceptQuest sticks (Verog 851). Turn-in waits
+    -- the saved turn-in delay so the progress and reward pages can show.
     if event == "GOSSIP_SHOW" or event == "QUEST_GREETING" or event == "QUEST_DETAIL" then
         if C_Timer and C_Timer.After then
             local delay = 0
@@ -5443,6 +5530,28 @@ local function considerAutomationSoon(event)
             end)
             return
         end
+    end
+    if event == "QUEST_PROGRESS" or event == "QUEST_COMPLETE" then
+        local questId, title = openQuestIdentity()
+        local expect = { questId = questId, title = title }
+        local serialKey = event == "QUEST_PROGRESS" and "progressSerial" or "rewardSerial"
+        questAuto[serialKey] = (questAuto[serialKey] or 0) + 1
+        local serial = questAuto[serialKey]
+        local delay = 0
+        if questAuto.turnInDelay then
+            delay = questAuto.turnInDelay() or 0
+        end
+        if C_Timer and C_Timer.After then
+            C_Timer.After(delay, function()
+                if serial ~= questAuto[serialKey] then
+                    return
+                end
+                considerAutomation(event, expect)
+            end)
+            return
+        end
+        considerAutomation(event, expect)
+        return
     end
     considerAutomation(event)
 end
