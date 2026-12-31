@@ -15,6 +15,7 @@
 JustLevelGuides = JustLevelGuides or {}
 
 JustLevelGuides.DYNAMIC = "dynamic"
+JustLevelGuides.TURNIN = "turnin"
 JustLevelGuides.SLEEPING_BAG = "sleepingbag"
 JustLevelGuides.KNAPSACK = "knapsack"
 JustLevelGuides.DISCS = "discs"
@@ -34,6 +35,13 @@ JustLevelGuides.LIST = {
         name = "Leveling",
         blurb = "Shortest route that still finishes every objective",
         group = "Leveling",
+    },
+    {
+        id = "turnin",
+        name = "Quest Turn In",
+        blurb = "Quests ready to hand in, nearest turn-in first",
+        group = "Leveling",
+        aliases = { "turnin", "turn in", "quest turn in" },
     },
 }
 
@@ -121,14 +129,14 @@ function JustLevelGuides.Canonical(id)
     return id
 end
 
--- Step bar sits on every open guide except Leveling and the profession guides.
--- Lockpicking is a rogue class guide, so it keeps the bar.
+-- Step bar sits on every open guide except Leveling, Quest Turn In, and the
+-- profession guides. Lockpicking is a rogue class guide, so it keeps the bar.
 function JustLevelGuides.ShowsStepBar(id)
-    if type(id) ~= "string" or id == "" or id == JustLevelGuides.DYNAMIC then
+    if type(id) ~= "string" or id == "" or id == JustLevelGuides.DYNAMIC or id == JustLevelGuides.TURNIN then
         return false
     end
     id = JustLevelGuides.Canonical(id)
-    if id == JustLevelGuides.DYNAMIC then
+    if id == JustLevelGuides.DYNAMIC or id == JustLevelGuides.TURNIN then
         return false
     end
     local guide = JustLevelGuides.ById(id)
@@ -144,11 +152,11 @@ end
 -- Turn-in XP shade sits on the Blizzard experience bar for class, dungeon,
 -- and Extra guides. Leveling, professions, and the other folders stay off.
 function JustLevelGuides.ShowsTurnInShade(id)
-    if type(id) ~= "string" or id == "" or id == JustLevelGuides.DYNAMIC then
+    if type(id) ~= "string" or id == "" or id == JustLevelGuides.DYNAMIC or id == JustLevelGuides.TURNIN then
         return false
     end
     id = JustLevelGuides.Canonical(id)
-    if id == JustLevelGuides.DYNAMIC then
+    if id == JustLevelGuides.DYNAMIC or id == JustLevelGuides.TURNIN then
         return false
     end
     local guide = JustLevelGuides.ById(id)

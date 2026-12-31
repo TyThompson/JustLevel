@@ -14,6 +14,7 @@ do
 end
 check("a short tab stays at the floor", JustLevelUI.TabWidth("Leveling") == 84)
 check("the leveling guide keeps its tab name", JustLevelGuides.ById("dynamic").name == "Leveling")
+check("the quest turn-in guide keeps its tab name", JustLevelGuides.ById("turnin").name == "Quest Turn In")
 check("a profession tab keeps room beside its icon", JustLevelUI.TabWidth("Leatherworking", "Interface\\Icons\\Trade_LeatherWorking") == JustLevelUI.TabWidth("Leatherworking") + 18)
 check("an empty icon does not widen the tab", JustLevelUI.TabWidth("Alchemy", "") == JustLevelUI.TabWidth("Alchemy"))
 check("an empty reward icon does not widen the tab", JustLevelUI.TabWidth("Alchemy", "icon", "") == JustLevelUI.TabWidth("Alchemy", "icon"))

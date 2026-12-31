@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.92] - 2026-12-31
+
+headline: Quest Turn In lists ready quests nearest first
+
+### Added
+
+- Leveling lists Quest Turn In. The guide shows quests ready to hand in, ordered by the nearest turn-in from where you stand, and points you at that turn-in. Unfinished objectives and new pickups stay off the list. A quest log change rebuilds it.
+
 ## [2.0.91] - 2026-12-31
 
 headline: Guide tabs paint the saved list immediately

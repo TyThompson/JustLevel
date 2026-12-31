@@ -9984,3 +9984,238 @@ do
     JustLevelGuides.ForgetQuestCache()
     JustLevelData.Invalidate()
 end
+
+local function checkQuestTurnInGuide()
+    local previous = {
+        log = C_QuestLog,
+        map = C_Map,
+        vector = CreateVector2D,
+        level = UnitLevel,
+        faction = UnitFactionGroup,
+        flagged = IsQuestFlaggedCompleted,
+        complete = IsQuestComplete,
+        title = GetQuestLogTitle,
+        loader = QuestieLoader,
+        lib = ns.LibQuestieDB,
+        find = EasyFind,
+    }
+    local turnedIn = {}
+    local log = {
+        { questID = 9002, title = "Far Turn-in", isHeader = false, isComplete = 1, level = 50 },
+        { questID = 9001, title = "Near Turn-in", isHeader = false, isComplete = 1, level = 12 },
+        { questID = 9003, title = "Still Hunting", isHeader = false, isComplete = 0, level = 12 },
+        { questID = 9005, title = "Later Chain", isHeader = false, isComplete = 1, level = 12 },
+        { questID = 9006, title = "Filtered Ready", isHeader = false, isComplete = 1, level = 50, questTag = "Elite" },
+    }
+    local quests = {
+        [9001] = { name = "Near Turn-in", level = 12, finishedBy = { { 9101 }, {} } },
+        [9002] = { name = "Far Turn-in", level = 50, finishedBy = { { 9102 }, {} } },
+        [9003] = { name = "Still Hunting", level = 12, finishedBy = { { 9103 }, {} } },
+        [9004] = { name = "New Pickup", level = 12, startedBy = { { 9104 }, {} } },
+        [9005] = { name = "Later Chain", level = 12, finishedBy = { { 9105 }, {} }, preSingle = { 9001 } },
+        [9006] = { name = "Filtered Ready", level = 50, finishedBy = { { 9106 }, {} } },
+    }
+    local npcs = {
+        [9101] = { name = "Near Guard", area = 12, x = 42, y = 50 },
+        [9102] = { name = "Far Guard", area = 12, x = 85, y = 50 },
+        [9103] = { name = "Hunt Guard", area = 12, x = 44, y = 50 },
+        [9104] = { name = "Pickup Guard", area = 12, x = 41, y = 50 },
+        [9105] = { name = "Chain Guard", area = 12, x = 43, y = 50 },
+        [9106] = { name = "Filter Guard", area = 12, x = 46, y = 50 },
+    }
+    C_QuestLog = {
+        GetNumQuestLogEntries = function()
+            return #log
+        end,
+        GetInfo = function(i)
+            return log[i]
+        end,
+        IsQuestFlaggedCompleted = function(id)
+            return turnedIn[id] and true or false
+        end,
+        GetQuestObjectives = function()
+            return {}
+        end,
+    }
+    IsQuestFlaggedCompleted = function(id)
+        return turnedIn[id] and true or false
+    end
+    IsQuestComplete = function()
+        return false
+    end
+    GetQuestLogTitle = nil
+    UnitLevel = function()
+        return 20
+    end
+    UnitFactionGroup = function()
+        return "Alliance"
+    end
+    C_Map = {
+        GetBestMapForUnit = function()
+            return 1429
+        end,
+        GetPlayerMapPosition = function()
+            return { x = 0.40, y = 0.50, GetXY = function(self) return self.x, self.y end }
+        end,
+    }
+    CreateVector2D = function(x, y)
+        return { x = x, y = y }
+    end
+    QuestieLoader = {
+        ImportModule = function(_, name)
+            if name ~= "ZoneDB" then
+                return nil
+            end
+            return {
+                GetUiMapIdByAreaId = function(_, id)
+                    return id == 12 and 1429 or nil
+                end,
+            }
+        end,
+    }
+    ns.LibQuestieDB = {
+        Quest = {
+            GetAllIds = function()
+                return { 9001, 9002, 9003, 9004, 9005, 9006 }
+            end,
+            name = function(id)
+                return quests[id] and quests[id].name
+            end,
+            questLevel = function(id)
+                return quests[id] and quests[id].level
+            end,
+            finishedBy = function(id)
+                return quests[id] and quests[id].finishedBy
+            end,
+            startedBy = function(id)
+                return quests[id] and quests[id].startedBy
+            end,
+            preQuestSingle = function(id)
+                return quests[id] and quests[id].preSingle
+            end,
+        },
+        Npc = {
+            name = function(id)
+                return npcs[id] and npcs[id].name
+            end,
+            spawns = function(id)
+                local npc = npcs[id]
+                return npc and { [npc.area] = { { npc.x, npc.y } } } or nil
+            end,
+        },
+        Object = {},
+        Item = { GetAllIds = function() return {} end },
+    }
+    if JustLevelFilter.ResetPlayerSpot then
+        JustLevelFilter.ResetPlayerSpot()
+    end
+    JustLevelGuides.ForgetQuestCache()
+    JustLevelData.Invalidate()
+
+    local settings = {
+        guide = "turnin",
+        levelsBelow = 0,
+        levelsAbove = 0,
+        hideElite = true,
+        hidePvp = true,
+        hideEscorts = true,
+        hideRepeatable = true,
+    }
+    local steps, meta = JustLevelData.Build(settings)
+    local function ids(list)
+        local out = {}
+        for i = 1, #list do
+            if list[i].questId and not list[i].skipped and not list[i].ride then
+                out[#out + 1] = list[i].questId
+            end
+        end
+        return table.concat(out, ",")
+    end
+    local function onlyTurnIns(list)
+        for i = 1, #list do
+            local step = list[i]
+            if step.questId and not step.skipped and step.kind ~= "turnin" then
+                return false
+            end
+            if step.kind == "pickup" or step.kind == "kill" or step.kind == "item" then
+                return false
+            end
+        end
+        return true
+    end
+    check("Quest Turn In lists only ready hand-ins",
+        meta.guide == "turnin" and onlyTurnIns(steps)
+        and findStep(steps, 9001, "turnin") and findStep(steps, 9002, "turnin")
+        and findStep(steps, 9006, "turnin"))
+    check("an unfinished quest stays off Quest Turn In", findStep(steps, 9003) == nil)
+    check("a new pickup stays off Quest Turn In", findStep(steps, 9004) == nil)
+    check("a later chain quest waits until the previous quest is turned in", findStep(steps, 9005) == nil)
+    check("quest filters do not hide a ready turn-in", findStep(steps, 9006, "turnin") ~= nil)
+    check("Quest Turn In orders the nearest turn-in first",
+        steps[1] and (steps[1].questId == 9001 or (steps[1].ride and steps[2] and steps[2].questId == 9001))
+        and ids(steps):find("9001", 1, true) and ids(steps):find("9002", 1, true)
+        and (function()
+            local nearAt, farAt
+            for i = 1, #steps do
+                if steps[i].questId == 9001 and not nearAt then nearAt = i end
+                if steps[i].questId == 9002 and not farAt then farAt = i end
+            end
+            return nearAt and farAt and nearAt < farAt
+        end)())
+
+    turnedIn[9001] = true
+    log[2].isComplete = 1
+    for i = #log, 1, -1 do
+        if log[i].questID == 9001 then
+            table.remove(log, i)
+        end
+    end
+    JustLevelGuides.ForgetQuestCache()
+    JustLevelData.Invalidate()
+    local afterChain = JustLevelData.Build(settings)
+    check("turning in the previous quest offers the later chain turn-in",
+        findStep(afterChain, 9005, "turnin") ~= nil and findStep(afterChain, 9001) == nil)
+
+    for i = 1, #log do
+        if log[i].questID == 9003 then
+            log[i].isComplete = 1
+        end
+    end
+    JustLevelGuides.ForgetQuestCache()
+    JustLevelData.Invalidate()
+    local afterReady = JustLevelData.Build(settings)
+    check("a quest log change rebuilds Quest Turn In with the newly ready hand-in",
+        findStep(afterReady, 9003, "turnin") ~= nil)
+
+    C_QuestLog = {
+        GetNumQuestLogEntries = function()
+            return 0
+        end,
+        GetInfo = function()
+            return nil
+        end,
+    }
+    JustLevelGuides.ForgetQuestCache()
+    JustLevelData.Invalidate()
+    local empty, emptyMeta = JustLevelData.Build(settings)
+    check("an empty turn-in list says nothing is ready",
+        #empty == 0 and emptyMeta.note == "No quests are ready to turn in.")
+
+    C_QuestLog = previous.log
+    C_Map = previous.map
+    CreateVector2D = previous.vector
+    UnitLevel = previous.level
+    UnitFactionGroup = previous.faction
+    IsQuestFlaggedCompleted = previous.flagged
+    IsQuestComplete = previous.complete
+    GetQuestLogTitle = previous.title
+    QuestieLoader = previous.loader
+    ns.LibQuestieDB = previous.lib
+    EasyFind = previous.find
+    if JustLevelFilter.ResetPlayerSpot then
+        JustLevelFilter.ResetPlayerSpot()
+    end
+    JustLevelGuides.ForgetQuestCache()
+    JustLevelData.Invalidate()
+end
+checkQuestTurnInGuide()

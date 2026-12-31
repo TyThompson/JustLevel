@@ -40,6 +40,7 @@ The leveling pane opens on a **dynamic** path: every quest in your log, ordered 
 - Lists every quest you have, on the best path, then a few pickups.
 - A flight path this character has not learned is added when it is a short walk off that path.
 - Opening a flight master remembers every path that map shows as known, and those stay off the route after that.
+- **Quest Turn In** lists quests ready to hand in, nearest turn-in first from where you stand, and navigates to that turn-in. Unfinished objectives and new pickups stay off this guide. A quest log change rebuilds the list.
 
 ### Dungeons
 

@@ -4054,6 +4054,7 @@ end
 
 local GUIDE_ALIAS = {
     dynamic = JustLevelGuides.DYNAMIC,
+    turnin = JustLevelGuides.TURNIN,
 }
 
 -- Last guide setGuide actually applied. closeTab may assign db.guide before
@@ -4532,7 +4533,7 @@ function JustLevel.Slash(text)
         return
     end
     say("/jl toggles the pane. /jl options opens the filters.")
-    say("/jl dynamic and /jl class switch guides. /jl rfc opens that dungeon.")
+    say("/jl dynamic, /jl turnin, and /jl class switch guides. /jl rfc opens that dungeon.")
     say("/jl dungeon selects every instance, or none. /jl attune toggles attunement chains.")
     say("/jl prof opens the profession list. /jl <profession> opens that profession.")
     say("/jl onyxia, /jl mc, and /jl naxx open the attunement chains.")
@@ -6617,7 +6618,13 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
         if signature then
             logSignature = signature
         end
-        if patchQuestPane() and not JustLevel.dungeonSwapped and not JustLevel.HubPaused() and not JustLevel.RoutingPaused() then
+        -- Quest Turn In is a live list of ready hand-ins. A log change that
+        -- does not drop a finished row still has to rebuild that list.
+        if JustLevelDB and JustLevelDB.guide == JustLevelGuides.TURNIN and not JustLevel.dungeonSwapped then
+            patchQuestPane()
+            scoreFarPending = true
+            enqueueScore()
+        elseif patchQuestPane() and not JustLevel.dungeonSwapped and not JustLevel.HubPaused() and not JustLevel.RoutingPaused() then
             scoreFarPending = true
             enqueueScore()
         end
