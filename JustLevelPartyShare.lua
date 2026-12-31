@@ -215,6 +215,21 @@ function JustLevel.PartyShareLogPushable(questId)
     return false
 end
 
+-- Local chat line for the party quest that just went out. Same wording as
+-- dungeon Share. The player's own chat frame shows it. Party, raid, and
+-- instance chat stay unused.
+local function partySharePrint(questId)
+    local link = JustLevel.QuestCompleteLink and JustLevel.QuestCompleteLink(questId)
+    if type(link) ~= "string" or link == "" then
+        return false
+    end
+    if not (DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.AddMessage) then
+        return false
+    end
+    DEFAULT_CHAT_FRAME:AddMessage("Sharing " .. link)
+    return true
+end
+
 -- QuestLogPushQuest is the client share call. Forever's own Share button
 -- looks up the log index and calls it. SecureCall keeps that call off
 -- Blizzard quest-frame Lua.
@@ -241,9 +256,10 @@ local function partySharePush(questId)
 end
 
 -- Share one pushable quest to nearby grouped members who lack it. Each
--- quest is offered once to each of those members. A later scan may share a
--- different quest, or the same quest to a member who was not nearby yet.
--- The scan does not push the same quest to the same member again.
+-- quest is offered once to each of those members. After a share goes out,
+-- a local chat line names that quest, the same way dungeon Share does.
+-- A later scan may share a different quest, or the same quest to a member
+-- who was not nearby yet. The scan does not push the same quest to the same member again.
 function JustLevel.AutoSharePartyQuests()
     if not JustLevelFilter.PartyShareCanRun(partyShareGrouped(), partyShareInCombat(), partyShareInInstance()) then
         return 0
@@ -285,6 +301,7 @@ function JustLevel.AutoSharePartyQuests()
                     JustLevelFilter.PartyShareMarkTried(state.tried, questId, waiting[w])
                 end
                 if pushed then
+                    partySharePrint(questId)
                     if now > 0 then
                         state.nextAt = now + 2
                     end

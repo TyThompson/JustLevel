@@ -39,14 +39,14 @@ local releases = {
                 ["type"] = "added",
             },
             {
-                ["text"] = "In a party or raid, JustLevel shares a pushable quest with a nearby grouped member who does not have it. Sharing waits until you are out of combat and outside an instance, and each quest is offered once to each nearby member.",
+                ["text"] = "In a party or raid, JustLevel shares a pushable quest with a nearby grouped member who does not have it, and your chat frame prints Sharing and that quest's clickable link. Sharing waits until you are out of combat and outside an instance, and each quest is offered once to each nearby member.",
                 ["type"] = "added",
             },
         },
         ["date"] = "2026-12-31",
         ["headline"] = "Party quests share once with a nearby member",
-        ["id"] = 2000094,
-        ["version"] = "2.0.94",
+        ["id"] = 2000095,
+        ["version"] = "2.0.95",
     },
     {
         ["changes"] = {
