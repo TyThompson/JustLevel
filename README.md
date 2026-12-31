@@ -29,6 +29,7 @@ The leveling pane opens on a **dynamic** path: every quest in your log, ordered 
 ## Guides and tabs
 
 - Open guides sit in tabs along the top of the pane for this character, and you switch them the way you switch browser tabs.
+- When you return to a guide, its saved steps appear while the route refreshes. The updated list replaces them when it's ready.
 - Dungeon, class, Lockpicking, and other guides that are not Leveling or a profession show a step bar under the tabs. The bar fills as steps finish, including steps already done and prerequisite chains the Quest Pane is no longer listing. Hover it for the percent. The right side reads Step Progress with the completed count and the total.
 - Class, dungeon, and Extra guides shade the Blizzard experience bar with the known turn-in XP of quests you already have from that guide. The shade starts after your current XP. If those turn-ins would level you, the shade runs to the end of the bar and a label to the right of the bar shows the landing level and how far into it those turn-ins go, such as +50% of level 22. Quests whose XP is unknown stay out of the shade.
 - Drag a tab to reorder those guides. The order is kept for this character.
@@ -269,8 +270,15 @@ Options live under Options → AddOns → JustLevel, or `/jl options`. Scroll th
 | `/jl theme horde` | Sets one. |
 | `/jl fade N` | Sets both window transparencies (0–100). |
 | `/jl recalc` | Scores the route now. |
+| `/jl trace on`, `/jl trace copy`, `/jl trace off` | Record timing, open the report, or stop recording. `/jl trace clear` resets the session. |
 
 Key bindings, under Key Bindings → JustLevel:
 
 - **Recalculate route** does the same thing as `/jl recalc`.
 - **Cycle targets** steps through the Targets window. The same name again takes the next mob.
+
+### Measuring tab switches
+
+Run `/jl trace on`, then `/jl trace clear`. Switch between the same open guides several times and run `/jl trace copy`. **Tab switch fitness** is the 95th percentile time in milliseconds from selecting a guide to its first complete list, including any wait between frames. Lower is better. The last 96 completed switches count; clicking the active tab, leaving before the list finishes, and empty scan previews do not. This is separate from the background route's frame budget.
+
+From the repository root, `lua5.1 tests/tab_switch.lua` makes 96 switches among Leveling, Quest Turn In, Deadmines, and Alchemy. Add `long` for a 24-row Leveling list. The offline benchmark uses Lua CPU time, simulated 60 Hz frames, and fixed route results, not in-game rendering time. Compare runs on the same machine.

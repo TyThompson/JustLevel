@@ -3,12 +3,15 @@
 local tocFile = io.open("JustLevel.toc", "r")
 toc = tocFile:read("*a")
 tocFile:close()
+local beforeDungeons = JustLevelGuides.LinkInstanceNames("Deadmines")
 local listed = {}
 for name in toc:gmatch("Dungeons/(%d+%-%d+/[%w_]+%.lua)") do
     listed[#listed + 1] = name
     dofile("Dungeons/" .. name)
 end
 check("toc loads a guide for each dungeon file", #listed == #JustLevelGuides.DUNGEON_LIST and #listed >= 28)
+check("registering dungeons refreshes links after an early guide paint",
+    beforeDungeons == "Deadmines" and JustLevelGuides.LinkInstanceNames("Deadmines"):find("|Hjlguide:deadmines|h", 1, true))
 
 local seenId = {}
 local levelOrder = true

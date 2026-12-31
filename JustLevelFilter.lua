@@ -5051,6 +5051,26 @@ do
         return score, parts
     end
 
+    -- Click to first complete destination list, including waits between frames.
+    -- Keep this separate from frame CPU time. The score is nearest-rank p95 in ms.
+    function Fitness.TabSwitch(session)
+        local samples = session and session.tabSwitches
+        if not samples or #samples == 0 then
+            return nil
+        end
+        local times = {}
+        for i = 1, #samples do
+            times[i] = samples[i]
+        end
+        table.sort(times)
+        local middle = (#times + 1) / 2
+        return times[math.ceil(#times * 0.95)], {
+            samples = #times,
+            medianMs = (times[math.floor(middle)] + times[math.ceil(middle)]) / 2,
+            worstMs = times[#times],
+        }
+    end
+
     -- Negative delta means `after` is better (fewer hitches).
     function Fitness.Delta(before, after)
         local a = type(before) == "number" and before or select(1, Fitness.Score(before))
@@ -5081,7 +5101,7 @@ do
 
     function Fitness.DumpLines(session)
         local score, parts = Fitness.Score(session)
-        return {
+        local lines = {
             "Frame fitness: " .. Fitness.Format(score, parts),
             string.format(
                 "Fitness weights: rate=%.2f peak=%.2f mean=%.2f hot=%.2f",
@@ -5091,7 +5111,15 @@ do
                 Fitness.WEIGHTS.topHotspot or 2
             ),
             string.format("Frame budget: %.1f ms", tonumber(parts.budgetMs) or budgetMs()),
-        }, score, parts
+        }
+        local p95, tabs = Fitness.TabSwitch(session)
+        if p95 then
+            lines[#lines + 1] = string.format(
+                "Tab switch fitness: p95 %.3f ms | median %.3f ms | worst %.3f ms | samples %d",
+                p95, tabs.medianMs, tabs.worstMs, tabs.samples
+            )
+        end
+        return lines, score, parts
     end
 
     -- True when every Trace phase peak is strictly under the frame budget
@@ -5158,6 +5186,7 @@ function JustLevelFilter.TraceSessionNew(meta)
         samples = {},
         overruns = {},
         hotspots = {},
+        tabSwitches = {},
     }
 end
 
@@ -5204,6 +5233,17 @@ local function tracePushRing(list, item, keep)
     list[#list + 1] = item
     while #list > keep do
         table.remove(list, 1)
+    end
+end
+
+function JustLevelFilter.TraceTabPaint(session, steps, meta, now)
+    local tab = session.pendingTab
+    if not tab or meta.guide ~= tab.guide or meta.waiting or (meta.routing and not steps[1]) then
+        return
+    end
+    session.pendingTab = nil
+    if now >= tab.started then
+        tracePushRing(session.tabSwitches, now - tab.started, JustLevelFilter.TRACE_SAMPLE_KEEP)
     end
 end
 

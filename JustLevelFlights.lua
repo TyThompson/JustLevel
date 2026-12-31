@@ -275,6 +275,9 @@ function JustLevelFlights.Known(cache, id, name)
     if id and type(cache.ids) == "table" and cache.ids[id] then
         return true
     end
+    if name == nil and BY_ID[id] then
+        name = BY_ID[id].name
+    end
     name = JustLevelFlights.NormalizeName(name)
     if name ~= "" and type(cache.names) == "table" and cache.names[name] then
         return true

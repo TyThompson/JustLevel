@@ -9,6 +9,18 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.97] - 2026-12-31
+
+headline: Faster guide tab switches
+
+### Fixed
+
+- Switching guides no longer lets the saved list and the fresh route restart each other's row updates. Switching between visible tabs leaves the tab strip in place.
+
+### Added
+
+- `/jl trace copy` reports median, 95th percentile, and worst time to show the selected guide's list.
+
 ## [2.0.96] - 2026-12-31
 
 headline: Turn-in waits 100 ms

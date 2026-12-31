@@ -2943,7 +2943,7 @@ local function placeGuidePair(iconHit, rewardHit, guide, left, size)
     else
         placeGuideIcon(rewardHit, nil, textLeft, size, nil)
     end
-    return textLeft
+    return textLeft, rewardPath
 end
 
 local function rewardIcon(guide)
@@ -3362,11 +3362,43 @@ end
 
 local tabsRefreshing = false
 
-refreshTabs = function()
+-- Only repaint the old and new selections when the strip still fits.
+-- Reward textures can arrive after the initial layout.
+function tabButtons.selectVisible(tabs, paneWidth)
+    if not revealedGuide or overflowSide or tabButtons.drag.active
+        or tabClip.paneWidth ~= paneWidth or tabClip.tabCount ~= #tabs then
+        return false
+    end
+    local previous, selected
+    for i = 1, #tabs do
+        local tab = tabButtons[i]
+        if tab.guideId ~= tabs[i] or tab.rewardPath ~= rewardIcon(tab.guide) then
+            return false
+        end
+        if tabs[i] == revealedGuide then previous = tab end
+        if tabs[i] == db.guide then selected = tab end
+    end
+    if not selected or (selected ~= previous and selected.clipped) then
+        return false
+    end
+    if selected ~= previous then
+        revealedGuide = db.guide
+        paintTabButton(previous)
+        paintTabButton(selected)
+    end
+    return true
+end
+
+refreshTabs = function(selectionOnly)
     if tabsRefreshing or not tabClip or not db then
         return
     end
     tabsRefreshing = true
+    local paneWidth = pane and pane:GetWidth() or 0
+    if selectionOnly and db.tabs and tabButtons.selectVisible(db.tabs, paneWidth) then
+        tabsRefreshing = false
+        return
+    end
     -- A saved tab for a class card that was folded into a longer chain opens that chain.
     if JustLevelGuides.Canonical and type(db.tabs) == "table" then
         local seen, kept = {}, {}
@@ -3392,7 +3424,6 @@ refreshTabs = function()
         end
     end
     local tabs = db.tabs or {}
-    local paneWidth = pane and pane:GetWidth() or 0
     if paneWidth < 40 then
         paneWidth = 320
     end
@@ -3437,6 +3468,8 @@ refreshTabs = function()
     end
     tabScroll = layout.scroll
     tabClip.maxScroll = layout.maxScroll
+    tabClip.paneWidth = paneWidth
+    tabClip.tabCount = #tabs
 
     local clipLeft = LAYOUT.TAB_LEFT
     local clipRight = LAYOUT.TAB_RIGHT
@@ -3477,7 +3510,10 @@ refreshTabs = function()
         local id = tabs[i]
         local guide = JustLevelGuides.ById(id)
         tab.guideId = id
-        local textLeft = placeGuidePair(tab.icon, tab.reward, guide, 8, LAYOUT.GUIDE_ICON_TAB)
+        tab.guide = guide
+        tab.clipped = x < 0 or x + widths[i] > layout.available
+        local textLeft, path = placeGuidePair(tab.icon, tab.reward, guide, 8, LAYOUT.GUIDE_ICON_TAB)
+        tab.rewardPath = path
         tab.label:ClearAllPoints()
         tab.label:SetPoint("LEFT", textLeft, 0)
         tab.label:SetPoint("RIGHT", tab.close, "LEFT", -2, 0)
@@ -6519,7 +6555,7 @@ function JustLevelUI.MeasureFontWidth(fontString)
         if fontString.GetText then
             previous = fontString:GetText()
         end
-        if fontString.SetText then
+        if previous ~= piece and fontString.SetText then
             fontString:SetText(piece)
         end
         local width = 0
@@ -6528,7 +6564,7 @@ function JustLevelUI.MeasureFontWidth(fontString)
         elseif fontString.GetStringWidth then
             width = tonumber(fontString:GetStringWidth()) or 0
         end
-        if fontString.SetText then
+        if previous ~= piece and fontString.SetText then
             fontString:SetText(previous or "")
         end
         return width
@@ -8043,7 +8079,7 @@ refreshPicker = function()
 end
 
 function JustLevelUI.RefreshChrome()
-    refreshTabs()
+    refreshTabs(true)
     if paintPickerSelection then
         paintPickerSelection()
     end
@@ -11118,23 +11154,24 @@ function JustLevelUI.Show(steps, meta, paintFrom, stop)
         if JustLevelUI.SyncGuideStepProgress then
             JustLevelUI.SyncGuideStepProgress(shown, shownMeta)
         end
+        local playerMap = skip.playerMap()
         local panel, hidden = JustLevelFilter.SplitSkipped(
             shown,
-            skip.playerMap(),
+            playerMap,
             skip.mapParent,
             skip.mapKind,
             JustLevelFilter.SkipPanelAnyZone(shownMeta.guide)
         )
         skip.list = panel or {}
         skip.hide = hidden or {}
-        card.listed = JustLevelUI.ListedGuideRows(shown, skip.playerMap(), skip.hide)
-        card.holdArrivedZone(skip.playerMap())
+        card.listed = JustLevelUI.ListedGuideRows(shown, playerMap, skip.hide)
+        card.holdArrivedZone(playerMap)
         card.noteAnnouncedZone()
         for stepIndex = 1, #card.rowForStep do
             card.rowForStep[stepIndex] = nil
         end
         applyPaneVisibility()
-        refreshTabs()
+        refreshTabs(true)
         if picker and picker:IsShown() then
             if pickerSourceNow and pickerSource == pickerSourceNow() then
                 paintPickerSelection()
@@ -11227,8 +11264,10 @@ function JustLevelUI.Show(steps, meta, paintFrom, stop)
                 row.tipTitle = entry.title
                 row.tip = nil
             elseif not step or skip.hide[step] then
-                card.stop(row)
-                row:Hide()
+                if row:IsShown() then
+                    card.stop(row)
+                    row:Hide()
+                end
             else
                 number = number + 1
                 row:Show()
@@ -11304,10 +11343,6 @@ function JustLevelUI.Show(steps, meta, paintFrom, stop)
             endPass()
             return #rows + 1
         end
-        for i = #card.listed + 1, #rows do
-            card.stop(rows[i])
-            rows[i]:Hide()
-        end
     end
     skip.fill()
     if JustLevelFlights and JustLevelFlights.ShowHop and questContent then
@@ -11321,10 +11356,8 @@ function JustLevelUI.Show(steps, meta, paintFrom, stop)
         local cache = JustLevelFlights.Saved and JustLevelFlights.Saved()
         JustLevelFlights.ShowHop(questContent, shown, origin, faction, class, cache)
     end
+    -- applySecure lays out the pane, including dungeon Share, even in combat.
     applySecure()
-    if JustLevelUI.SyncDungeonShare then
-        JustLevelUI.SyncDungeonShare()
-    end
     if JustLevelGamepad and JustLevelGamepad.Refresh then
         JustLevelGamepad.Refresh(pane)
     end
@@ -11332,6 +11365,14 @@ function JustLevelUI.Show(steps, meta, paintFrom, stop)
         JustLevelUI.RefreshTurnInShade()
     end
     endPass()
+    local trace = JustLevelFilter.traceLive
+    if trace and trace.pendingTab then
+        if db.trace and type(debugprofilestop) == "function" then
+            JustLevelFilter.TraceTabPaint(trace, shown, shownMeta, debugprofilestop())
+        else
+            trace.pendingTab = nil
+        end
+    end
 end
 
 function JustLevelUI.Toggle()
@@ -12816,7 +12857,7 @@ do
         local timing = placeCheck(speedText, "Recalculation timing", "debug", -8, CHECK_NUDGE, true)
         local timingHint = hintUnder(timing, "Each score prints its name and the worst time for each section (checking pickups, routing, and so on). Click [copy] for the route and the timing. /jl debug copy opens the latest report after that line scrolls away. With this on, right-click a route suggestion and choose Debug for a quest-log and route dump. Off until you turn it on here. /jl debug toggles the same switch.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
         local tracing = placeCheck(timingHint, "Trace session", "trace", -8, CHECK_NUDGE, true)
-        local tracingHint = hintUnder(tracing, "Quiet performance Trace while you play: frame overruns, phases, and hot helper counters. No chat spam. /jl trace copy opens the dump; with the optional JustLevel Trace companion, /reload writes JustLevelTrace.lua for the local watcher (not your settings file) — safe to delete anytime. /jl trace clear empties it. /jl trace toggles the same switch.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
+        local tracingHint = hintUnder(tracing, "Quiet performance Trace while you play: guide tab switch times, frame overruns, phases, and hot helper counters. No chat spam. /jl trace copy opens the dump; with the optional JustLevel Trace companion, /reload writes JustLevelTrace.lua for the local watcher (not your settings file) — safe to delete anytime. /jl trace clear empties it. /jl trace toggles the same switch.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
         local paneVersion = placeCheck(tracingHint, "Show version on Quest Pane", "showPaneVersion", -8, CHECK_NUDGE, true)
         hintUnder(paneVersion, "Draws the TOC version, such as 1.1.83, in the bottom left of the Quest Pane so a screenshot can include it. Off until you turn it on here.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
     end

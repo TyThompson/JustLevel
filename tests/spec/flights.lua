@@ -73,6 +73,8 @@ local byName, byNameChanged = JustLevelFlights.Remember(emptyFlights, {
 check("a flight path learned by name is known",
     byNameChanged and JustLevelFlights.Known(byName, 4, "Sentinel Hill, Westfall")
     and flightById(JustLevelFlights.Unknown("Alliance", "WARRIOR", byName), 4) == nil)
+local withoutSentinel = JustLevelData.PruneKnownFlights({ sentinel }, byName)
+check("saved guides prune a node learned by name using its catalog id", #withoutSentinel == 0)
 local keptIds = JustLevelFlights.Remember({ ids = { ["4"] = true }, names = {} }, {})
 check("a saved flight path id is still a number", keptIds.ids[4] and JustLevelFlights.Stamp(keptIds) ~= "")
 check("no known flight paths leave a blank stamp", JustLevelFlights.Stamp(emptyFlights) == "")

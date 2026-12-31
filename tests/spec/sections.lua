@@ -642,9 +642,9 @@ do
     )
     check("selecting the open guide returns before a rebuild",
         appliedAt and earlyAt and rebuildAt and clearAt and earlyAt < clearAt and earlyAt < rebuildAt)
-    local rememberAt = setGuideBody and setGuideBody:find("rememberGuide(JustLevel.steps, JustLevel.meta)", 1, true)
+    local rememberAt = setGuideBody and setGuideBody:find("rememberGuide(JustLevel.steps, JustLevel.meta, logged)", 1, true)
     local appliedAtSet = setGuideBody and setGuideBody:find("appliedGuide = id", 1, true)
-    local paintAt = setGuideBody and setGuideBody:find("JustLevel.PaintSavedGuide(id, true)", 1, true)
+    local paintAt = setGuideBody and setGuideBody:find("JustLevel.PaintSavedGuide(id, true, logged)", 1, true)
     check("guide switch saves the outgoing list before changing guides",
         rememberAt and appliedAtSet and rememberAt < appliedAtSet)
     check("guide switch paints the saved destination list before rebuild",
@@ -658,7 +658,7 @@ do
         "function JustLevel%.WarmLoadGuide%(%)\n(.-)restoringSession = false\n        return painted\n    end\nend%)%(%)\n\n%-%- The pane tick"
     )
     local paintBody = skipMainText:match(
-        "function JustLevel%.PaintSavedGuide%(id, sliceRows%)\n(.-)return true\n    end\n\n    function JustLevel%.WarmLoadGuide"
+        "function JustLevel%.PaintSavedGuide%(id, sliceRows, logged%)\n(.-)return true\n    end\n\n    function JustLevel%.WarmLoadGuide"
     )
     check("saved guide switch paint does not hand off the route",
         paintBody and paintBody:find("submitRoute", 1, true) == nil)

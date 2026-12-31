@@ -727,6 +727,14 @@ local function eachLog(fn)
     end
 end
 
+function JustLevelData.LoggedQuestIds()
+    local logged = {}
+    eachLog(function(questId)
+        logged[questId] = true
+    end)
+    return logged
+end
+
 -- Level, party size, and the WotLK quest tag for quests already in the log.
 -- Filled once per refresh. Invalidate drops it when the log changes.
 local function logFacts(questId)
@@ -9216,18 +9224,14 @@ function JustLevelData.DropLockedChainSteps(steps, logged)
 end
 
 -- Drop chain steps the quest log no longer allows before painting a saved view.
-function JustLevelData.PruneLockedChainSteps(steps)
+function JustLevelData.PruneLockedChainSteps(steps, logged)
     if type(steps) ~= "table" then
         return steps, false
     end
-    if JustLevelData.QuestLogReady and not JustLevelData.QuestLogReady() then
+    if not logged and JustLevelData.QuestLogReady and not JustLevelData.QuestLogReady() then
         return steps, false
     end
-    local logged = {}
-    eachLog(function(questId)
-        logged[questId] = true
-    end)
-    local pruned = JustLevelData.DropLockedChainSteps(steps, logged)
+    local pruned = JustLevelData.DropLockedChainSteps(steps, logged or JustLevelData.LoggedQuestIds())
     if #pruned == #steps then
         local same = true
         for i = 1, #steps do
@@ -10403,19 +10407,6 @@ function JustLevelData.PruneKnownFlights(steps, cache)
     if not (JustLevelFlights and JustLevelFlights.Known) then
         return steps, false, nil
     end
-    if type(cache) ~= "table" then
-        cache = JustLevelFlights.Saved and JustLevelFlights.Saved() or {}
-    end
-    local namesById = {}
-    if JustLevelFlights.Nodes then
-        local nodes = JustLevelFlights.Nodes()
-        for i = 1, #nodes do
-            local node = nodes[i]
-            if type(node) == "table" and node.id then
-                namesById[node.id] = node.name
-            end
-        end
-    end
     local leaving = {}
     local seen = {}
     for i = 1, #steps do
@@ -10425,10 +10416,15 @@ function JustLevelData.PruneKnownFlights(steps, cache)
             if not id and type(step.key) == "string" then
                 id = tonumber(step.key:match("^flight:(%d+)$"))
             end
-            if id and id > 0 and not seen[id]
-                and JustLevelFlights.Known(cache, id, namesById[id]) then
+            if id and id > 0 and not seen[id] then
+                -- Most guide views have no flight unlocks to check.
+                if type(cache) ~= "table" then
+                    cache = JustLevelFlights.Saved and JustLevelFlights.Saved() or {}
+                end
                 seen[id] = true
-                leaving[#leaving + 1] = id
+                if JustLevelFlights.Known(cache, id) then
+                    leaving[#leaving + 1] = id
+                end
             end
         end
     end
@@ -10473,14 +10469,11 @@ end
 -- Drop turned-in quests and in-log rows that left the quest log. Works for
 -- every guide so a dungeon or class pane does not wait on a full Build.
 -- Returns the kept steps, whether anything left, and the quest ids removed.
-function JustLevelData.PruneFinishedQuests(steps)
+function JustLevelData.PruneFinishedQuests(steps, inLog)
     if type(steps) ~= "table" then
         return steps, false, nil
     end
-    local inLog = {}
-    eachLog(function(questId)
-        inLog[questId] = true
-    end)
+    inLog = inLog or JustLevelData.LoggedQuestIds()
     local leaving = {}
     local leaveMode = {}
     local seenLeave = {}
