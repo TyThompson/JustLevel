@@ -12242,7 +12242,86 @@ do
         local autoLabel = sectionUnder(avoidHint, "Automation")
         local grab = placeCheck(autoLabel, "Grab recommended quests", "autoGrab", -4, CHECK_NUDGE)
         local complete = placeCheck(grab, "Complete recommended quests", "autoComplete", -2)
-        local autoHint = hintUnder(complete, "Grab accepts a recommended pickup when its window opens. Complete turns a recommended quest in once it is ready. A reward with several choices waits for you. Ctrl, Shift, or Alt leaves that accept or complete for you.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
+        -- Delay boxes sit on the same row as the matching auto option.
+        local function shownAcceptDelay()
+            if JustLevel and JustLevel.QuestAcceptDelayMs then
+                return JustLevel.QuestAcceptDelayMs()
+            end
+            if db.questAcceptDelayMs ~= nil then
+                return JustLevelFilter.ClampQuestDelayMs(db.questAcceptDelayMs, 0)
+            end
+            return 0
+        end
+        local function shownTurnInDelay()
+            if JustLevel and JustLevel.QuestTurnInDelayMs then
+                return JustLevel.QuestTurnInDelayMs()
+            end
+            return JustLevelFilter.ClampQuestDelayMs(db.questTurnInDelayMs, 100)
+        end
+        local function placeDelayMs(check, caption, frameName, shown, save)
+            local text = check.GetName and _G[check:GetName() .. "Text"]
+            local label = page:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+            label:SetPoint("LEFT", text or check, "RIGHT", 16, 0)
+            label:SetText(caption)
+            local box = CreateFrame("EditBox", frameName, page, "InputBoxTemplate")
+            box:SetSize(48, 20)
+            box:SetPoint("LEFT", label, "RIGHT", 8, 0)
+            box:SetAutoFocus(false)
+            box:SetMaxLetters(4)
+            if box.SetNumeric then
+                box:SetNumeric(true)
+            end
+            local unit = page:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+            unit:SetPoint("LEFT", box, "RIGHT", 4, 0)
+            unit:SetText("ms")
+            local typed = false
+            local ready = false
+            local function sync()
+                local value = shown()
+                local textValue = tostring(value)
+                if box:GetText() ~= textValue then
+                    box:SetText(textValue)
+                end
+                typed = false
+            end
+            local function saveBox()
+                if not ready or not typed then
+                    sync()
+                    return
+                end
+                local value = JustLevelFilter.ClampQuestDelayMs(box:GetText(), shown())
+                save(value)
+                typed = false
+                sync()
+            end
+            box:SetScript("OnTextChanged", function(_, userInput)
+                if ready and userInput then
+                    typed = true
+                end
+            end)
+            box:SetScript("OnEnterPressed", function(self)
+                saveBox()
+                self:ClearFocus()
+            end)
+            box:SetScript("OnEditFocusLost", function()
+                saveBox()
+            end)
+            box:SetScript("OnEscapePressed", function(self)
+                typed = false
+                sync()
+                self:ClearFocus()
+            end)
+            sync()
+            ready = true
+            return sync
+        end
+        JustLevelUI.syncQuestAcceptDelay = placeDelayMs(grab, "Accept delay", "JustLevelAcceptDelay", shownAcceptDelay, function(value)
+            db.questAcceptDelayMs = value
+        end)
+        JustLevelUI.syncQuestTurnInDelay = placeDelayMs(complete, "Turn-in delay", "JustLevelTurnInDelay", shownTurnInDelay, function(value)
+            db.questTurnInDelayMs = value
+        end)
+        local autoHint = hintUnder(complete, "Grab accepts a recommended pickup when its window opens. Complete turns a recommended quest in once it is ready. Accept delay is how long Grab waits; it starts at the current accept timing. Turn-in delay is how long Complete waits, and it starts at 100 ms. A reward with several choices waits for you. Ctrl, Shift, or Alt leaves that accept or complete for you.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
         local announce = placeCheck(autoHint, "Quest Complete announcements", "announceQuestComplete", -8, CHECK_NUDGE, true)
         local channelRow = addChoice(announce, "JustLevelQuestCompleteChannel", "Quest Complete announcements in", 160, function()
             return {
@@ -12850,6 +12929,12 @@ function JustLevelUI.SyncOptions()
     end
     if JustLevelUI.syncQuestCompleteChannel then
         JustLevelUI.syncQuestCompleteChannel()
+    end
+    if JustLevelUI.syncQuestAcceptDelay then
+        JustLevelUI.syncQuestAcceptDelay()
+    end
+    if JustLevelUI.syncQuestTurnInDelay then
+        JustLevelUI.syncQuestTurnInDelay()
     end
 end
 

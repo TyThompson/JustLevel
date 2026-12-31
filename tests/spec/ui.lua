@@ -1247,3 +1247,22 @@ check("joining or leaving a party refreshes the dungeon Share button", (function
     return main:find('RegisterEvent("GROUP_ROSTER_UPDATE")', 1, true) ~= nil
         and main:find("JustLevelUI.SyncDungeonShare()", 1, true) ~= nil
 end)())
+check("Accept delay sits next to Grab and Turn-in delay sits next to Complete", (function()
+    local uiFile = io.open("JustLevelUI.lua", "r")
+    local ui = uiFile:read("*a")
+    uiFile:close()
+    local grabAt = ui:find('placeCheck(autoLabel, "Grab recommended quests", "autoGrab"', 1, true)
+    local completeAt = ui:find('placeCheck(grab, "Complete recommended quests", "autoComplete"', 1, true)
+    local acceptAt = ui:find('placeDelayMs(grab, "Accept delay", "JustLevelAcceptDelay"', 1, true)
+    local turnAt = ui:find('placeDelayMs(complete, "Turn-in delay", "JustLevelTurnInDelay"', 1, true)
+    local hintAt = ui:find("local autoHint = hintUnder(complete,", 1, true)
+    return grabAt and completeAt and acceptAt and turnAt and hintAt
+        and grabAt < completeAt
+        and completeAt < acceptAt
+        and acceptAt < turnAt
+        and turnAt < hintAt
+        and ui:find("JustLevelUI.syncQuestAcceptDelay", 1, true) ~= nil
+        and ui:find("JustLevelUI.syncQuestTurnInDelay", 1, true) ~= nil
+        and ui:find("db.questAcceptDelayMs = value", 1, true) ~= nil
+        and ui:find("db.questTurnInDelayMs = value", 1, true) ~= nil
+end)())
