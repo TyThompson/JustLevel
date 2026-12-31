@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.98] - 2026-12-31
+
+headline: Flight path at the master stays recommended
+
+### Fixed
+
+- Standing at an unlearned flight master recommends that flight path, even when a nearby collect camp is inside 150 yards. Shadowprey Village no longer keeps Catch of the Day in front of Thalon.
+
 ## [2.0.97] - 2026-12-31
 
 headline: Faster guide tab switches
