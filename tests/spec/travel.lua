@@ -1194,7 +1194,7 @@ local function checkPublishYield()
                 and mainText:find("PLAYER_LOGOUT", 1, true) ~= nil
                 and mainText:find("persistGuideViews()", 1, true) ~= nil
                 and mainText:find("forgetGuideViews()", 1, true) ~= nil
-                and mainText:find("warmLoadGuide()", 1, true) ~= nil
+                and mainText:find("JustLevel.WarmLoadGuide()", 1, true) ~= nil
                 and mainText:find("JustLevel.RoutingPaused() and not dungeonOpen", 1, true) ~= nil
                 and mainText:find("QuestLogReady()", 1, true) ~= nil
         end)())

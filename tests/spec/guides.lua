@@ -184,7 +184,7 @@ local mainWarmText = mainWarm:read("*a")
 mainWarm:close()
 check("login restores character session views before warm paint",
     mainWarmText:find("restoreGuideViews()", 1, true) ~= nil
-    and mainWarmText:find("warmLoadGuide()", 1, true) ~= nil
+    and mainWarmText:find("JustLevel.WarmLoadGuide()", 1, true) ~= nil
     and mainWarmText:find("JustLevelGuides.RestoreSessionViews", 1, true) ~= nil
     and mainWarmText:find("JustLevelGuides.StoreSessionViews", 1, true) ~= nil
     and mainWarmText:find("restoringSession", 1, true) ~= nil)
@@ -195,7 +195,7 @@ check("session restore prunes completed quests before warm paint",
 check("saved guide paint prunes locked chain steps",
     mainWarmText:find("pruneSavedGuideSteps", 1, true) ~= nil
     and mainWarmText:find("PruneLockedChainSteps", 1, true) ~= nil
-    and mainWarmText:find("paintSavedGuide", 1, true) ~= nil)
+    and mainWarmText:find("JustLevel.PaintSavedGuide", 1, true) ~= nil)
 check("switch paint relevels a saved prebuilt guide in place",
     mainWarmText:find("relevelSavedGuide", 1, true) ~= nil
     and mainWarmText:find("JustLevelData.RelevelGuide", 1, true) ~= nil)
