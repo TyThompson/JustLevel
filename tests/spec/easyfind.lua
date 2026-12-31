@@ -173,6 +173,14 @@ check("Linken's Sword of Mastery indexes Zelda chain search terms",
     and hasKeyword(linkenGuide, "dangerous to go alone")
     and hasKeyword(linkenGuide, "linken's boomerang"))
 
+local magramBladeGuide = firstNamed("Blade of the Magram Clan")
+check("Blade of the Magram Clan indexes blade chain search terms",
+    magramBladeGuide and hasKeyword(magramBladeGuide, "blade of the magram clan")
+    and hasKeyword(magramBladeGuide, "magram blade")
+    and hasKeyword(magramBladeGuide, "magram sword")
+    and hasKeyword(magramBladeGuide, "valley of bones")
+    and hasKeyword(magramBladeGuide, "proof of concept"))
+
 local jlOptions = firstNamed("/jl options")
 check("/jl options path says open filters", jlOptions and jlOptions.path:find("filters", 1, true) ~= nil)
 slashCalls = {}

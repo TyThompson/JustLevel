@@ -9,6 +9,18 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.88] - 2026-12-31
+
+headline: Blade of the Magram Clan is its own Extra guide
+
+### Added
+
+- Extra lists Blade of the Magram Clan. The guide walks the Honored Valley of Bones chain from Valley of Bones through Proof of Concept. Choose Blade of the Magram Clan, Staff of Revelations, or Desperate Barrier.
+
+### Changed
+
+- The Magram Clan reputation guide points to Blade of the Magram Clan after A Conqueror's Crown. Later Honored quests stay on the reputation guide and wait for Proof of Concept.
+
 ## [2.0.87] - 2026-12-30
 
 headline: Windows resize as soon as the mouse moves

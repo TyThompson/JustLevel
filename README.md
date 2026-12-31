@@ -55,7 +55,7 @@ The leveling pane opens on a **dynamic** path: every quest in your log, ordered 
 
 ### Extra
 
-Holds toys, quest chains for bags of 14 slots or more, the Eluvi'tor Dawn Waker sword chain, the Mage melee swords Coldflame Saber and Wit's Edge, and Linken's Sword of Mastery. A far turn-in on these guides still starts with the flight or boat that makes the trip. A zone card names the destination when that trip leaves the zone you are in.
+Holds toys, quest chains for bags of 14 slots or more, the Eluvi'tor Dawn Waker sword chain, the Mage melee swords Coldflame Saber and Wit's Edge, Linken's Sword of Mastery, and Blade of the Magram Clan. A far turn-in on these guides still starts with the flight or boat that makes the trip. A zone card names the destination when that trip leaves the zone you are in.
 
 | Guide | Slots | Chain |
 | --- | --- | --- |
@@ -69,6 +69,7 @@ Holds toys, quest chains for bags of 14 slots or more, the Eluvi'tor Dawn Waker 
 | **Coldflame Saber** | sword | Level 21 Mage sword from Blade of Silverlaine and Scroll of the Saber. |
 | **Wit's Edge** | sword | Level 57 Mage sword from Witchblade and Scroll of Wit. |
 | **Linken's Sword of Mastery** | sword | Level 47 chain from It's a Secret to Everybody through It's Dangerous to Go Alone. Choose the sword or Spirit of Aquementas. |
+| **Blade of the Magram Clan** | sword | Level 35 Honored Magram chain from Valley of Bones through Proof of Concept. Choose the blade, Staff of Revelations, or Desperate Barrier. |
 
 ### Class
 
@@ -101,6 +102,7 @@ Holds toys, quest chains for bags of 14 slots or more, the Eluvi'tor Dawn Waker 
 - Each guide lists the steps you can do now, nearest first: a pickup, the objective of a quest already in the log, or a ready turn-in. A step that still waits on an earlier one follows. Repeatable hand-ins wait until the unique quests that are open now are done. The Argent Dawn Commission stays first so Scourgestones can drop.
 - Opening a reputation guide sets Show as Experience Bar to that faction. You can still change the bar afterward. Other guides leave the bar as it is. A faction this character cannot show stays off the bar.
 - Brotherhood of the Horse is Alliance only. Magram and Gelkis spend the other clan's standing.
+- The Magram Clan guide points to Blade of the Magram Clan after A Conqueror's Crown. Later Honored quests stay on the reputation guide and wait for Proof of Concept.
 - Hydraxian Waterlords keeps the Silithus kills going until they stop paying standing. A turn-in waits until that quest is ready, then it is ordered with the other steps you can do now. The early turn-ins pay no Waterlords standing, and the Silithus kills stop one point short of Honored.
 - `/jl timbermaw`, `/jl nightclaw`, `/jl hydraxian`, and `/jl argent` open those chains.
 

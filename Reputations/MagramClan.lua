@@ -1,6 +1,7 @@
 -- Magram Clan. Buying Friendship comes before the Friendly quests. Unique
 -- quests come before the repeatable totem turn-in. Siding with the Magram
--- spends Gelkis reputation.
+-- spends Gelkis reputation. Honored Valley of Bones work for the blade is
+-- the Extra guide Blade of the Magram Clan.
 
 local pin = JustLevelReps.Pin
 local step = JustLevelReps.Step
@@ -20,7 +21,7 @@ local HAGIAK = pin(S, 0.593, 0.539, "Hagiak", 253851)
 publish({
     id = "magram-clan",
     name = "Magram Clan",
-    blurb = "Level 30 · Desolace and Shen'dralas",
+    blurb = "Level 30 · Desolace. The blade chain is Extra.",
     search = "Magram Clan Centaur reputation Desolace Gorhak Warug Buying Friendship",
     aliases = { "magram", "magram clan" },
     level = 30,
@@ -61,22 +62,10 @@ publish({
         }, { profession = "Blacksmithing", after = { 1369 } }),
         quest(92743, "A Conqueror's Crown", 40, WARUG, WARUG, {
             step("object", B, 0.571, 0.401, "Conqueror's Helm", "Take the Conqueror's Helm in the Badlands back to Warug."),
-        }, { after = { 1369 } }),
-        quest(92841, "Valley of Bones", 40, WARUG, ORGRUL, {
-            step("talk", S, 0.357, 0.127, "Orgrul", "Find Orgrul near the Valley of Bones in Shen'dralas. Honored unlocks this.", 253136),
-        }, { after = { 92743 }, optional = true }),
-        quest(92844, "Mountain of Bones", 42, ORGRUL, ORGRUL, {
-            step("object", S, 0.359, 0.175, "Valley bones", "Collect Gently Cursed Bones in the Valley of Bones."),
-        }, { after = { 92841 }, optional = true }),
-        quest(92846, "Outcast Necromancers", 40, ORGRUL, ORGRUL, {
-            step("kill", S, 0.226, 0.262, "Outcast Necromancer", "Slay Outcast Necromancers in the Valley of Bones."),
-        }, { after = { 92841 }, optional = true }),
-        quest(92847, "Corrupting Tears", 42, ORGRUL, ORGRUL, {
-            step("object", S, 0.452, 0.378, "Petrified Tree", "Bring Petrified Bark and Imbued Tears to Orgrul. Warug sells the tears."),
-        }, { after = { 92844, 92846 }, optional = true }),
-        quest(92873, "Proof of Concept", 41, ORGRUL, ORGRUL, {
-            step("kill", S, 0.400, 0.250, "Nascent Undead Ravager", "Use the staff on the bones and collect Well Cursed Bones."),
-        }, { after = { 92847 }, optional = true }),
+        }, {
+            after = { 1369 },
+            turninNote = "Turn it in to Warug. Honored unlocks Blade of the Magram Clan. Open that Extra guide next.",
+        }),
         quest(92893, "No Mercy for the Weak", 42, ORGRUL, ORGRUL, {
             step("kill", S, 0.454, 0.302, "Gelkis Captive", "Slay 5 Gelkis Captives in the Valley of Bones."),
         }, { after = { 92873 }, optional = true }),

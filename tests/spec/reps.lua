@@ -126,6 +126,26 @@ local magramFriendly = {
 local magramFarm = JustLevelGuides.ClassChain("magram-clan", alliancePlayer, magramFriendly, {}, {})
 check("magram offers Economic Warfare after the Friendly quests",
     findStep(magramFarm, 92811, "pickup") ~= nil or findStep(magramFarm, 92811, "turnin") ~= nil)
+check("magram starter chain leaves the Honored blade quests to the Extra guide",
+    findStep(magram, 92841) == nil and findStep(magram, 92844) == nil
+    and findStep(magram, 92846) == nil and findStep(magram, 92847) == nil
+    and findStep(magram, 92873) == nil)
+local magramCrown = JustLevelGuides.ClassChain("magram-clan", alliancePlayer, {
+    [93224] = true, [93226] = true, [1385] = true, [1386] = true, [1369] = true,
+}, { [92743] = true }, { [92743] = true })
+local magramCrownTurnin = findStep(magramCrown, 92743, "turnin")
+check("magram points to Blade of the Magram Clan after A Conqueror's Crown",
+    magramCrownTurnin and magramCrownTurnin.detail
+    and magramCrownTurnin.detail:find("Blade of the Magram Clan", 1, true) ~= nil)
+check("magram holds later Honored quests until Proof of Concept",
+    findStep(magramFarm, 92893, "pickup") == nil and findStep(magramFarm, 92894, "pickup") == nil)
+local magramAfterBlade = {
+    [93224] = true, [93226] = true, [1385] = true, [1386] = true, [1369] = true,
+    [1371] = true, [92754] = true, [92818] = true, [92743] = true, [92873] = true,
+}
+local magramLater = JustLevelGuides.ClassChain("magram-clan", alliancePlayer, magramAfterBlade, {}, {})
+check("magram offers No Mercy for the Weak and Bone Raising after Proof of Concept",
+    findStep(magramLater, 92893, "pickup") ~= nil and findStep(magramLater, 92894, "pickup") ~= nil)
 
 local horse = JustLevelGuides.ClassChain("brotherhood-of-the-horse", alliancePlayer, {}, {}, {})
 local horsePickup, horseWork, horseTurnin = false, false, false
@@ -277,6 +297,7 @@ check("the lights hope Commission finishes the Commission card",
     findStep(JustLevelGuides.ClassChain("argent-dawn", alliancePlayer, { [5503] = true }, {}, {}), 5401, "pickup") == nil)
 
 check("slash finds timbermaw", JustLevelGuides.Find("timbermaw").id == "timbermaw-hold")
+check("slash finds magram", JustLevelGuides.Find("magram").id == "magram-clan")
 check("slash finds nightclaw", JustLevelGuides.Find("nightclaw").id == "nightclaw-druids")
 check("slash finds hydraxian", JustLevelGuides.Find("hydraxian").id == "hydraxian-waterlords")
 check("slash finds argent dawn", JustLevelGuides.Find("argent dawn").id == "argent-dawn")
