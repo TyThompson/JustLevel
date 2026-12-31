@@ -628,7 +628,7 @@ do
         1,
         true
     )
-    local rebuildAt = setGuideBody and setGuideBody:find("JustLevel.Refresh(true)", 1, true)
+    local rebuildAt = setGuideBody and setGuideBody:find("JustLevel.Refresh(true, true)", 1, true)
     local clearAt = setGuideBody and setGuideBody:find("routeKey = nil", 1, true)
     local appliedAt = skipMainText:find("local appliedGuide", 1, true)
     local soundAt = setGuideBody and setGuideBody:find("playGuideSelect()", 1, true)
@@ -640,14 +640,32 @@ do
     )
     check("selecting the open guide returns before a rebuild",
         appliedAt and earlyAt and rebuildAt and clearAt and earlyAt < clearAt and earlyAt < rebuildAt)
+    local rememberAt = setGuideBody and setGuideBody:find("rememberGuide(JustLevel.steps, JustLevel.meta)", 1, true)
+    local appliedAtSet = setGuideBody and setGuideBody:find("appliedGuide = id", 1, true)
+    local paintAt = setGuideBody and setGuideBody:find("JustLevel.PaintSavedGuide(id, true)", 1, true)
+    check("guide switch saves the outgoing list before changing guides",
+        rememberAt and appliedAtSet and rememberAt < appliedAtSet)
+    check("guide switch paints the saved destination list before rebuild",
+        paintAt and rebuildAt and appliedAtSet and appliedAtSet < paintAt and paintAt < rebuildAt)
     check("guide select plays a sound after the same-guide early-out",
         earlyAt and soundAt and earlyAt < soundAt and soundAt < clearAt)
     check("guide select sounds are registered as addon Sound paths",
         soundTableAt and soundPathAt)
     local quietAt = setGuideBody and setGuideBody:find("not quiet and not restoringSession", 1, true)
     local warmBody = skipMainText:match(
-        "local function warmLoadGuide%(%)\n(.-)\nend\n\n%-%- The pane tick"
+        "function JustLevel%.WarmLoadGuide%(%)\n(.-)restoringSession = false\n        return painted\n    end\nend%)%(%)\n\n%-%- The pane tick"
     )
+    local paintBody = skipMainText:match(
+        "function JustLevel%.PaintSavedGuide%(id, sliceRows%)\n(.-)return true\n    end\n\n    function JustLevel%.WarmLoadGuide"
+    )
+    check("saved guide switch paint does not hand off the route",
+        paintBody and paintBody:find("submitRoute", 1, true) == nil)
+    local refreshBody = skipMainText:match(
+        "function JustLevel%.Refresh%(force, guideSwitch%)\n(.-)\nend\n\ninvalidateGuideData"
+    )
+    check("guide switch rebuild skips the refresh debounce",
+        refreshBody and refreshBody:find("if guideSwitch then", 1, true) ~= nil
+        and refreshBody:find("delay = 0", 1, true) ~= nil)
     check("warm restore skips the guide-select sound",
         quietAt and soundAt and quietAt < soundAt
         and warmBody

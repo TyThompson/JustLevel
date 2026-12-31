@@ -392,7 +392,7 @@ do
         true
     )
     local barAt = setGuideBody and setGuideBody:find("JustLevelReps.ShowGuideBar(JustLevelGuides.ById(id))", 1, true)
-    local refreshAt = setGuideBody and setGuideBody:find("JustLevel.Refresh(true)", 1, true)
+    local refreshAt = setGuideBody and setGuideBody:find("JustLevel.Refresh(true, true)", 1, true)
     check("guide open sets the reputation experience bar after the route refresh",
         earlyAt and barAt and refreshAt and earlyAt < refreshAt and refreshAt < barAt)
     check("reselecting the open guide returns before the bar changes",
