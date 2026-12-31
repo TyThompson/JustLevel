@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.95] - 2026-12-31
+
+headline: Party quest share prints Sharing in chat
+
+### Added
+
+- When JustLevel shares a quest with a nearby party member, your chat frame prints Sharing and that quest's clickable link, the same way dungeon Share does. The line stays on your chat frame and is not sent to party chat. The same share is still offered only once to each nearby member.
+
 ## [2.0.94] - 2026-12-31
 
 headline: Hearth bind suggestion waits for a nearby innkeeper

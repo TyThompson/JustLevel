@@ -68,9 +68,14 @@ do
         time = GetTime,
         abandon = AbandonQuest,
         accept = AcceptQuest,
+        link = GetQuestLink,
+        chat = DEFAULT_CHAT_FRAME,
+        send = C_ChatInfo,
     }
 
     local shared = {}
+    local printed = {}
+    local sent = {}
     local abandoned = 0
     local accepted = 0
     local selected = 1
@@ -137,59 +142,94 @@ do
     GetTime = function() return now end
     AbandonQuest = function() abandoned = abandoned + 1 end
     AcceptQuest = function() accepted = accepted + 1 end
+    GetQuestLink = function(questId)
+        if questId == 153 then
+            return "|cff40c040|Hquest:153:15|h[Red Silk Bandanas]|h|r"
+        end
+        if questId == 42 then
+            return "|cff40c040|Hquest:42:5|h[Boars]|h|r"
+        end
+    end
+    DEFAULT_CHAT_FRAME = {
+        AddMessage = function(_, message)
+            printed[#printed + 1] = message
+        end,
+    }
+    C_ChatInfo = {
+        SendChatMessage = function(message, chatType)
+            sent[#sent + 1] = { message = message, chatType = chatType }
+        end,
+    }
 
     check("a nearby member without the quest gets one share",
         JustLevel.AutoSharePartyQuests() == 1 and #shared == 1 and shared[1] == 1)
+    check("that share prints the dungeon Sharing line once",
+        #printed == 1
+        and printed[1] == "Sharing |cff40c040|Hquest:153:15|h[Red Silk Bandanas]|h|r"
+        and #sent == 0)
     check("the far member is not marked by that share",
         JustLevelFilter.PartyShareAlreadyTried(JustLevel.PartyShareState().tried, 153, "Player-1") == true
         and JustLevelFilter.PartyShareAlreadyTried(JustLevel.PartyShareState().tried, 153, "Player-2") == false)
     now = 20
     check("the same quest is not pushed again to that member",
-        JustLevel.AutoSharePartyQuests() == 0 and #shared == 1)
+        JustLevel.AutoSharePartyQuests() == 0 and #shared == 1 and #printed == 1 and #sent == 0)
     check("a quest the log will not share stays unshared",
         shared[1] == 1 and pushable[42] == false)
 
     yards.party2 = 64
     now = 30
     check("the same quest can share later to a member who was not nearby",
-        JustLevel.AutoSharePartyQuests() == 1 and #shared == 2 and shared[2] == 1)
+        JustLevel.AutoSharePartyQuests() == 1 and #shared == 2 and shared[2] == 1
+        and #printed == 2
+        and printed[2] == "Sharing |cff40c040|Hquest:153:15|h[Red Silk Bandanas]|h|r"
+        and #sent == 0)
     now = 40
     check("that later member is not pushed the same quest again",
-        JustLevel.AutoSharePartyQuests() == 0 and #shared == 2)
+        JustLevel.AutoSharePartyQuests() == 0 and #shared == 2 and #printed == 2)
 
     JustLevel._partyShare = nil
     shared = {}
+    printed = {}
+    sent = {}
     yards.party1 = 25
     yards.party2 = 400
     onQuest["party1:153"] = true
     now = 50
     check("a nearby member who already has the quest is not shared",
-        JustLevel.AutoSharePartyQuests() == 0 and #shared == 0)
+        JustLevel.AutoSharePartyQuests() == 0 and #shared == 0 and #printed == 0)
     onQuest["party1:153"] = nil
 
     JustLevel._partyShare = nil
     shared = {}
+    printed = {}
+    sent = {}
     InCombatLockdown = function() return true end
     now = 60
-    check("combat does not share", JustLevel.AutoSharePartyQuests() == 0 and #shared == 0)
+    check("combat does not share", JustLevel.AutoSharePartyQuests() == 0 and #shared == 0 and #printed == 0)
     InCombatLockdown = function() return false end
 
     JustLevel._partyShare = nil
     shared = {}
+    printed = {}
+    sent = {}
     IsInInstance = function() return true, "party" end
     now = 70
-    check("an instance does not share", JustLevel.AutoSharePartyQuests() == 0 and #shared == 0)
+    check("an instance does not share", JustLevel.AutoSharePartyQuests() == 0 and #shared == 0 and #printed == 0)
     IsInInstance = function() return false end
 
     JustLevel._partyShare = nil
     shared = {}
+    printed = {}
+    sent = {}
     IsInGroup = function() return false end
     now = 80
-    check("solo play does not share", JustLevel.AutoSharePartyQuests() == 0 and #shared == 0)
+    check("solo play does not share", JustLevel.AutoSharePartyQuests() == 0 and #shared == 0 and #printed == 0)
     IsInGroup = function() return true end
 
     JustLevel._partyShare = nil
     shared = {}
+    printed = {}
+    sent = {}
     IsInRaid = function() return true end
     GetNumGroupMembers = function() return 2 end
     UnitExists = function(unit) return unit == "raid1" or unit == "raid2" end
@@ -205,7 +245,10 @@ do
     C_QuestLog.IsUnitOnQuest = function() return false end
     now = 90
     check("a raid shares with a nearby member who lacks the quest",
-        JustLevel.AutoSharePartyQuests() == 1 and #shared == 1)
+        JustLevel.AutoSharePartyQuests() == 1 and #shared == 1
+        and #printed == 1
+        and printed[1] == "Sharing |cff40c040|Hquest:153:15|h[Red Silk Bandanas]|h|r"
+        and #sent == 0)
 
     check("auto share does not abandon or accept", abandoned == 0 and accepted == 0)
     check("auto share leaves quest filters on auto-grab only", (function()
@@ -219,6 +262,19 @@ do
             and share:find("DropBuiltGuides", 1, true) == nil
             and share:find("QuestFilter", 1, true) == nil
             and share:find("QuestUtil.ShareQuest", 1, true) == nil
+    end)())
+    check("party share prints Sharing on the local chat frame and does not post party chat", (function()
+        local shareFile = io.open("JustLevelPartyShare.lua", "r")
+        local share = shareFile:read("*a")
+        shareFile:close()
+        return share:find('"Sharing " .. link', 1, true) ~= nil
+            and share:find("DEFAULT_CHAT_FRAME:AddMessage", 1, true) ~= nil
+            and share:find("partySharePrint(questId)", 1, true) ~= nil
+            and share:find("SendChatMessage", 1, true) == nil
+            and share:find("C_ChatInfo", 1, true) == nil
+            and share:find('"PARTY"', 1, true) == nil
+            and share:find('"RAID"', 1, true) == nil
+            and share:find('"INSTANCE_CHAT"', 1, true) == nil
     end)())
     check("the share scan does not retry a marked member", (function()
         local shareFile = io.open("JustLevelPartyShare.lua", "r")
@@ -251,5 +307,8 @@ do
     GetTime = previous.time
     AbandonQuest = previous.abandon
     AcceptQuest = previous.accept
+    GetQuestLink = previous.link
+    DEFAULT_CHAT_FRAME = previous.chat
+    C_ChatInfo = previous.send
     JustLevel._partyShare = nil
 end
