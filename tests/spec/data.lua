@@ -6938,6 +6938,71 @@ do
     end
     check("known turn-in XP comes from the client reward", JustLevelData.KnownQuestTurnInXP(84135) == 180)
     check("a zero client reward stays unknown", JustLevelData.KnownQuestTurnInXP(84137) == nil)
+    local previousLib = ns.LibQuestieDB
+    local previousLevel = UnitLevel
+    local previousHave = HaveQuestRewardData
+    local previousLoader = QuestieLoader
+    UnitLevel = function()
+        return 20
+    end
+    HaveQuestRewardData = function()
+        return false
+    end
+    GetQuestLogRewardXP = function()
+        return 0
+    end
+    ns.LibQuestieDB = {
+        Support = {
+            Get = function(name)
+                if name ~= "QuestXP" then
+                    return nil
+                end
+                return {
+                    db = {
+                        [84150] = { 20, 1000 },
+                        [84151] = { 13, 1000 },
+                    },
+                }
+            end,
+        },
+    }
+    check("an unaccepted quest still has Questie's XP before pickup",
+        JustLevelData.KnownQuestTurnInXP(84150) == 1000)
+    check("that unaccepted XP is scaled for the player's level",
+        JustLevelData.KnownQuestTurnInXP(84151) == 600)
+    QuestieLoader = {
+        ImportModule = function(_, name)
+            if name ~= "QuestXP" then
+                return nil
+            end
+            return {
+                GetQuestLogRewardXP = function(_, id)
+                    if id == 84152 then
+                        return 750
+                    end
+                    return 0
+                end,
+            }
+        end,
+    }
+    check("Questie's own XP module answers before the quest is accepted",
+        JustLevelData.KnownQuestTurnInXP(84152) == 750)
+    QuestieLoader = previousLoader
+    ns.LibQuestieDB = previousLib
+    UnitLevel = previousLevel
+    HaveQuestRewardData = previousHave
+    GetQuestLogRewardXP = function(id)
+        if id == 84135 then
+            return 180
+        end
+        if id == 3100 then
+            return 40
+        end
+        if id == 153 then
+            return 975
+        end
+        return 0
+    end
     local logged = { [84135] = true, [84137] = true, [3100] = true, [153] = true, [99901] = true }
     local function onQuest(id)
         return logged[id] and true or false
@@ -8270,6 +8335,9 @@ function checkCapitalQuests()
             not (JustLevelData.spawnRawMemo and JustLevelData.spawnRawMemo.npc[7202]))
         check("skipped quest XP falls back to QuestieDB's XP table", info.xp == 1000)
         check("that XP is scaled for the player's level", JustLevelData.QuestFacts(881003).xp == 600)
+        check("the leveling route can read that same XP before the quest is accepted",
+            JustLevelData.KnownQuestTurnInXP(881002) == 1000
+            and JustLevelData.KnownQuestTurnInXP(881003) == 600)
         check("money waits for the client to load the quest", info.money == nil and info.loading and asked[1] == 881002)
         JustLevelData.QuestFacts(881002)
         check("each quest's rewards are asked for once", #asked == 2)

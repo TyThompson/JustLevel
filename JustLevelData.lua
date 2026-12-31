@@ -353,21 +353,17 @@ local function uiMapForArea(areaId)
     return uiMap
 end
 
-local questXP
 local function QuestXP()
-    if questXP ~= nil then
-        return questXP or nil
+    if not (QuestieLoader and QuestieLoader.ImportModule) then
+        return nil
     end
-    questXP = false
-    if QuestieLoader and QuestieLoader.ImportModule then
-        local ok, mod = pcall(function()
-            return QuestieLoader:ImportModule("QuestXP")
-        end)
-        if ok and mod then
-            questXP = mod
-        end
+    local ok, mod = pcall(function()
+        return QuestieLoader:ImportModule("QuestXP")
+    end)
+    if ok and mod then
+        return mod
     end
-    return questXP or nil
+    return nil
 end
 
 function JustLevelData.Ready()
@@ -3420,25 +3416,49 @@ local function fallbackXp(questLevel, playerLevel)
 end
 
 local function questXp(questId, questLevel, playerLevel)
-    local known = JustLevelData.KnownQuestTurnInXP(questId)
+    local known = JustLevelData.KnownQuestTurnInXP(questId, playerLevel)
     if known then
         return known
     end
     return fallbackXp(questLevel, playerLevel)
 end
 
--- Turn-in XP the client or Questie already knows. A missing or zero reward
--- stays unknown. The route score may still estimate with fallbackXp; the
--- experience-bar shade does not.
-function JustLevelData.KnownQuestTurnInXP(questId)
+-- Turn-in XP the client or Questie already knows, including a quest that is
+-- not in the log yet. A missing or zero reward stays unknown. The route score
+-- may still estimate with fallbackXp; the experience-bar shade does not.
+function JustLevelData.KnownQuestTurnInXP(questId, playerLevel)
+    local function plain(value)
+        if type(issecretvalue) == "function" then
+            local ok, secret = pcall(issecretvalue, value)
+            if not ok or secret then
+                return nil
+            end
+        end
+        return value
+    end
     questId = tonumber(questId)
     if not questId or questId <= 0 then
         return nil
     end
+    -- Client reward only after the quest is in the log or its rewards have loaded.
+    -- An unloaded quest can report 0, which is not the turn-in XP.
     if type(GetQuestLogRewardXP) == "function" then
-        local ok, xp = pcall(GetQuestLogRewardXP, questId)
-        if ok and type(xp) == "number" and xp > 0 then
-            return xp
+        local loaded = false
+        if JustLevelData.PlayerOnQuest and JustLevelData.PlayerOnQuest(questId) then
+            loaded = true
+        elseif type(HaveQuestRewardData) == "function" or type(HaveQuestData) == "function" then
+            local has = type(HaveQuestRewardData) == "function" and HaveQuestRewardData or HaveQuestData
+            local ok, ready = pcall(has, questId)
+            loaded = ok and ready and true or false
+        else
+            loaded = true
+        end
+        if loaded then
+            local ok, xp = pcall(GetQuestLogRewardXP, questId)
+            xp = ok and tonumber(plain(xp)) or nil
+            if xp and xp > 0 then
+                return xp
+            end
         end
     end
     local xpMod = QuestXP()
@@ -3446,11 +3466,48 @@ function JustLevelData.KnownQuestTurnInXP(questId)
         local ok, xp = pcall(function()
             return xpMod:GetQuestLogRewardXP(questId)
         end)
-        if ok and type(xp) == "number" and xp > 0 then
+        xp = ok and tonumber(plain(xp)) or nil
+        if xp and xp > 0 then
             return xp
         end
     end
-    return nil
+    -- QuestieDB's QuestXP table knows the reward before the quest is accepted.
+    local lib = ns.LibQuestieDB
+    local support = lib and lib.Support and call(lib.Support.Get, "QuestXP")
+    local entry = type(support) == "table" and type(support.db) == "table" and support.db[questId]
+    local questLevel = type(entry) == "table" and tonumber(entry[1])
+    local base = type(entry) == "table" and tonumber(entry[2])
+    playerLevel = tonumber(playerLevel)
+    if not playerLevel or playerLevel <= 0 then
+        if type(UnitLevel) == "function" then
+            local ok, level = pcall(UnitLevel, "player")
+            playerLevel = ok and tonumber(plain(level)) or nil
+        end
+    end
+    if not questLevel or not base or not playerLevel or questLevel <= 0 or base <= 0 or playerLevel <= 0 then
+        return nil
+    end
+    local maxLevel = 60
+    if type(GetMaxPlayerLevel) == "function" then
+        local ok, value = pcall(GetMaxPlayerLevel)
+        value = ok and tonumber(plain(value)) or nil
+        if value and value > 0 then
+            maxLevel = value
+        end
+    end
+    if playerLevel >= maxLevel then
+        return nil
+    end
+    local share = math.max(5, math.min(10, 2 * (questLevel - playerLevel) + 20))
+    local xp = base * share / 10
+    if xp <= 100 then
+        return 5 * math.floor((xp + 2) / 5)
+    elseif xp <= 500 then
+        return 10 * math.floor((xp + 5) / 10)
+    elseif xp <= 1000 then
+        return 25 * math.floor((xp + 12) / 25)
+    end
+    return 50 * math.floor((xp + 25) / 50)
 end
 
 function JustLevelData.PlayerOnQuest(questId)
@@ -5299,27 +5356,18 @@ function JustLevelData.questFacts.xp(questId)
     if type(known) == "number" and known > 0 then
         return known
     end
+    -- Max level pays no quest XP. Keep that 0 so details do not look unknown.
     local lib = ns.LibQuestieDB
     local support = lib and lib.Support and call(lib.Support.Get, "QuestXP")
     local entry = type(support) == "table" and type(support.db) == "table" and support.db[questId]
-    local level, base = type(entry) == "table" and tonumber(entry[1]), type(entry) == "table" and tonumber(entry[2])
+    local questLevel = type(entry) == "table" and tonumber(entry[1])
+    local base = type(entry) == "table" and tonumber(entry[2])
     local player = facts.read(UnitLevel, "player")
-    if level and base and level > 0 and base > 0 and type(player) == "number" and player > 0 then
+    if questLevel and base and questLevel > 0 and base > 0 and type(player) == "number" and player > 0 then
         local maxLevel = type(GetMaxPlayerLevel) == "function" and facts.plain(GetMaxPlayerLevel()) or 60
         if type(maxLevel) == "number" and player >= maxLevel then
             return 0
         end
-        -- Questie's Forever scaling, for when Questie itself is not loaded.
-        local share = math.max(5, math.min(10, 2 * (level - player) + 20))
-        local xp = base * share / 10
-        if xp <= 100 then
-            return 5 * math.floor((xp + 2) / 5)
-        elseif xp <= 500 then
-            return 10 * math.floor((xp + 5) / 10)
-        elseif xp <= 1000 then
-            return 25 * math.floor((xp + 12) / 25)
-        end
-        return 50 * math.floor((xp + 25) / 50)
     end
     if type(GetQuestLogRewardXP) == "function" and facts.rewardsLoaded(questId) then
         local xp = facts.read(GetQuestLogRewardXP, questId)
