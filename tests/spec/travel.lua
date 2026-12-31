@@ -1943,9 +1943,94 @@ local function checkGuideRides()
     GetBindLocation = function()
         return "Lion's Pride Inn"
     end
+    local previousQuestie = JustLevelData.QuestieLib
+    local previousUiMap = JustLevelData.UiMapForArea
+    local previousUnitExists = UnitExists
+    local previousInteract = CheckInteractDistance
+    local previousGossip = C_GossipInfo
+    local previousPlates = C_NamePlate
+    local previousTip = C_TooltipInfo
+    local innLib = {
+        Enum = { npcFlags = { INNKEEPER = 128 } },
+        Npc = {
+            GetAllIds = function()
+                return { 295, 6806 }
+            end,
+            npcFlags = function(id)
+                if id == 295 or id == 6806 then
+                    return 128
+                end
+                return 0
+            end,
+            subName = function(id)
+                if id == 6806 then
+                    return "Innkeeper Assistant"
+                end
+                if id == 295 then
+                    return "Innkeeper"
+                end
+                return nil
+            end,
+            spawns = function(id)
+                if id == 295 then
+                    return { [12] = { { 40, 60 } } }
+                end
+                if id == 6806 then
+                    return { [12] = { { 40.1, 60.1 } } }
+                end
+                return nil
+            end,
+        },
+    }
+    local farInnLib = {
+        Enum = { npcFlags = { INNKEEPER = 128 } },
+        Npc = {
+            GetAllIds = function()
+                return { 295 }
+            end,
+            npcFlags = function()
+                return 128
+            end,
+            subName = function()
+                return "Innkeeper"
+            end,
+            spawns = function()
+                return { [12] = { { 10, 10 } } }
+            end,
+        },
+    }
+    JustLevelData.UiMapForArea = function(areaId)
+        if areaId == 12 then
+            return 1429
+        end
+        return nil
+    end
+    JustLevelData.QuestieLib = function()
+        return nil
+    end
+    UnitExists = function()
+        return false
+    end
+    C_GossipInfo = nil
+    C_NamePlate = nil
+    C_TooltipInfo = nil
+    JustLevelHearth.Forget()
+    JustLevelHearth.NoteRoute(hubSteps, { guide = "dynamic" })
+    check("a hub with no nearby inn does not suggest a bind", #chat == 0)
+    JustLevelData.QuestieLib = function()
+        return farInnLib
+    end
+    JustLevelHearth.Forget()
+    JustLevelHearth.NoteRoute(hubSteps, { guide = "dynamic" })
+    check("an innkeeper across the zone does not suggest a bind", #chat == 0)
+    JustLevelData.QuestieLib = function()
+        return innLib
+    end
     JustLevelHearth.Forget()
     JustLevelHearth.NoteRoute(hubSteps, { guide = "dynamic" })
     JustLevelHearth.NoteRoute(hubSteps, { guide = "dynamic" })
+    check("a hub with an inn suggests a bind",
+        #chat == 1 and chat[1]:find("Bind your hearthstone at Goldshire", 1, true) ~= nil)
     check("the hub bind suggestion prints once",
         #chat == 1 and chat[1]:find("Bind your hearthstone at Goldshire", 1, true) ~= nil)
     JustLevelHearth.NoteRoute({ hubSteps[4] }, { guide = "dynamic" })
@@ -1954,6 +2039,13 @@ local function checkGuideRides()
     GetMinimapZoneText = previousZone
     IsResting = previousRest
     UnitGUID = previousGuid
+    UnitExists = previousUnitExists
+    CheckInteractDistance = previousInteract
+    C_GossipInfo = previousGossip
+    C_NamePlate = previousPlates
+    C_TooltipInfo = previousTip
+    JustLevelData.QuestieLib = previousQuestie
+    JustLevelData.UiMapForArea = previousUiMap
     DEFAULT_CHAT_FRAME = previousChat
     JustLevelHearth.Forget()
     check("builtin rides cover the Forever boat and zeppelin docks",

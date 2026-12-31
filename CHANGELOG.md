@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.94] - 2026-12-31
+
+headline: Hearth bind suggestion waits for a nearby innkeeper
+
+### Fixed
+
+- The questing-hub hearth suggestion prints only when an innkeeper who can set the hearth is nearby. A hub with no innkeeper in talk range does not get that line.
+
 ## [2.0.93] - 2026-12-31
 
 headline: Party quests share once with a nearby member
