@@ -1255,9 +1255,42 @@ local function stepInCamp(step)
     return campInArea[step] and true or false
 end
 
+-- Standing on Thalon, Catch of the Day is still inside the 150-yard camp.
+-- True when this row is the unlearned master underfoot, not a taxi ride.
+local function flightMasterAtFeet(step)
+    if type(step) ~= "table" or step.skipped or step.ride or step.kind ~= "flight" then
+        return false
+    end
+    local limit = (JustLevelFlights and JustLevelFlights.AT_MASTER_YARDS) or 20
+    local yards = JustLevel.StepYards and JustLevel.StepYards(step)
+    if type(yards) == "number" then
+        return yards <= limit
+    end
+    local origin
+    if JustLevelFilter and JustLevelFilter.LivePlayerSpot then
+        origin = JustLevelFilter.LivePlayerSpot()
+    end
+    if not origin and playerWorldSpot then
+        origin = playerWorldSpot()
+    end
+    if JustLevelFlights and JustLevelFlights.MapSeconds then
+        local seconds = JustLevelFlights.MapSeconds(origin, step)
+        local speed = (JustLevelTravel and JustLevelTravel.RUN_YARDS_PER_SECOND) or 7
+        if type(seconds) == "number" and speed > 0 then
+            return (seconds * speed) <= limit
+        end
+    end
+    return false
+end
+
 local function settleFront(steps)
     if JustLevelFilter.PreferKillArea then
         JustLevelFilter.PreferKillArea(steps, stepInCamp)
+    end
+    -- Put the unlearned flight path back in front so the pane tick does
+    -- not wait for a 100-yard relocation to recommend it.
+    if JustLevelFilter.PreferAtFeetFlight then
+        JustLevelFilter.PreferAtFeetFlight(steps, flightMasterAtFeet)
     end
     if JustLevel.MergeCamp then
         JustLevel.PublishCamp(JustLevel.MergeCamp(steps), steps)

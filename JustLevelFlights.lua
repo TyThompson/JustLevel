@@ -31,6 +31,10 @@ JustLevelFlights.ALONG_YARDS = 900
 -- at the flight master. Catalog Era world yards disagree with Forever's
 -- client pins; Travel must not use those for "standing on Karos".
 JustLevelFlights.AT_FEET_SECONDS = 45
+-- Yards that mean you are at the flight master. Wider than a talk, tighter
+-- than the 150-yard kill camp: Shadowprey's Bloodbelly Fish sit about 40
+-- yards from Thalon, so a camp pull must not keep that collect in front.
+JustLevelFlights.AT_MASTER_YARDS = 20
 -- Forever zones where a nearby unknown roost must not pull a low-level
 -- character off the path. Omitted maps (Era hubs) still unlock when near.
 -- Min is the earliest the zone is worth visiting; playerLevel + levelsAbove

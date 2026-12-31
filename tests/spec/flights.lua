@@ -343,6 +343,80 @@ check("leveling splices at-feet flight paths before the detour cap",
     and dataText:find("math.huge", 1, true) ~= nil
     and JustLevelFlights.AT_FEET_SECONDS == 45)
 
+-- Shadowprey: Thalon is the Horde master. Bloodbelly Fish for Catch of the
+-- Day sit about 40 yards away, inside the 150-yard camp, so PreferKillArea
+-- pulled that collect in front of a flight row that already read 0 yd.
+local shadowprey = flightById(hordeFlights, 38)
+local atThalon = { map = 1443, x = 0.2156, y = 0.7404, continent = 1 }
+local atBloodbelly = { map = 1443, x = 0.224, y = 0.731, continent = 1 }
+check("Shadowprey Village is Thalon's Horde flight path",
+    shadowprey and shadowprey.kind == "flight" and shadowprey.map == 1443
+    and shadowprey.targets and shadowprey.targets[1].name == "Thalon")
+check("standing on Thalon is at the Shadowprey master",
+    JustLevelFlights.MapSeconds(atThalon, shadowprey) ~= nil
+    and JustLevelFlights.MapSeconds(atThalon, shadowprey) <= 1
+    and JustLevelFlights.AT_MASTER_YARDS == 20)
+check("Bloodbelly Fish stay outside the master stand radius",
+    JustLevelFlights.MapSeconds(atBloodbelly, shadowprey) ~= nil
+    and (JustLevelFlights.MapSeconds(atBloodbelly, shadowprey)
+        * (JustLevelTravel.RUN_YARDS_PER_SECOND or 7)) > JustLevelFlights.AT_MASTER_YARDS)
+local catchOfTheDay = {
+    key = "quest:5386", questId = 5386, kind = "item", title = "Catch of the Day",
+    map = 1443, x = 0.224, y = 0.731,
+}
+local scoredAtThalon = JustLevelFilter.SpliceDetours(
+    { catchOfTheDay }, { shadowprey }, atThalon, function(from, to)
+        if from.map == to.map and from.x and to.x then
+            local dx = from.x - to.x
+            local dy = (from.y or 0) - (to.y or 0)
+            return math.sqrt(dx * dx + dy * dy) * 600
+        end
+        return 2400
+    end, math.huge
+)
+check("scoring at Thalon puts the Shadowprey flight path first",
+    scoredAtThalon[1] == shadowprey and scoredAtThalon[2] == catchOfTheDay)
+JustLevelFilter.PreferKillArea(scoredAtThalon, function(step)
+    return step == catchOfTheDay
+end)
+check("a collect camp 40 yards away still leads after the camp pull",
+    scoredAtThalon[1] == catchOfTheDay and scoredAtThalon[2] == shadowprey)
+JustLevelFilter.PreferAtFeetFlight(scoredAtThalon, function(step)
+    return step == shadowprey
+end)
+check("standing at Thalon recommends the unlearned Shadowprey flight path",
+    scoredAtThalon[1] == shadowprey and scoredAtThalon[2] == catchOfTheDay)
+local rideOnly = {
+    catchOfTheDay,
+    { key = "ride:1", kind = "flight", ride = true, title = "Fly to Crossroads" },
+}
+JustLevelFilter.PreferAtFeetFlight(rideOnly, function(step)
+    return step.ride and true or false
+end)
+check("a taxi ride is not treated as an unlearned flight unlock",
+    rideOnly[1] == catchOfTheDay and rideOnly[2].ride)
+local awayFromMaster = { catchOfTheDay, shadowprey }
+JustLevelFilter.PreferAtFeetFlight(awayFromMaster, function()
+    return false
+end)
+check("leaving the master does not keep the flight path in front",
+    awayFromMaster[1] == catchOfTheDay and awayFromMaster[2] == shadowprey)
+local starterFirst = {
+    { key = "use", kind = "pickup", activateItem = true, title = "Use item" },
+    shadowprey,
+}
+JustLevelFilter.PreferAtFeetFlight(starterFirst, function(step)
+    return step == shadowprey
+end)
+check("a bag starter stays in front of an at-feet flight path",
+    starterFirst[1].activateItem and starterFirst[2] == shadowprey)
+local mainFrontFile = io.open("JustLevel.lua", "r")
+local mainFrontText = mainFrontFile:read("*a")
+mainFrontFile:close()
+check("the leveling pane puts an at-feet flight path back in front",
+    mainFrontText:find("JustLevelFilter.PreferAtFeetFlight", 1, true) ~= nil
+    and mainFrontText:find("JustLevelFlights.AT_MASTER_YARDS", 1, true) ~= nil)
+
 local sepulcherPane = {
     { key = "quest", questId = 7, kind = "kill", title = "Other" },
     sepulcher,

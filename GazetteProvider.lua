@@ -1,4 +1,4 @@
--- Addon Gazette generated provider v1.1 / SHA256 21d46c359113a6772d4c2ed9f60addf975e945fa990c820a3724a962c66ced0d
+-- Addon Gazette generated provider v1.1 / SHA256 19cb33aa67e899eda9371f6b881c35af2c6cb99708cc6f5894eb44b1abbde0cd
 local profile = {
     ["title"] = "JustLevel",
     ["category"] = "quests",
@@ -8,6 +8,18 @@ local profile = {
     ["locale"] = "enUS",
 }
 local releases = {
+    {
+        ["changes"] = {
+            {
+                ["text"] = "Standing at an unlearned flight master recommends that flight path. A nearby collect inside the 150-yard camp no longer stays in front of it.",
+                ["type"] = "fixed",
+            },
+        },
+        ["date"] = "2026-12-31",
+        ["headline"] = "Flight path at the master stays recommended",
+        ["id"] = 2000098,
+        ["version"] = "2.0.98",
+    },
     {
         ["changes"] = {
             {

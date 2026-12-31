@@ -239,6 +239,33 @@ function JustLevelFilter.PreferKillArea(steps, inArea)
     return steps
 end
 
+-- An unlearned flight master you are already standing on is the current step.
+-- PreferKillArea can pull a collect that sits inside the 150-yard camp: at
+-- Shadowprey, Catch of the Day is about 40 yards from Thalon, so the fish
+-- lead even while the flight row already reads 0 yd. Relocation also waits
+-- 100 yards, so the pane tick has to put that flight back in front.
+function JustLevelFilter.PreferAtFeetFlight(steps, atFeet)
+    if type(steps) ~= "table" or type(atFeet) ~= "function" then
+        return steps or {}
+    end
+    local first = steps[1]
+    if first and not first.skipped and first.activateItem then
+        return steps
+    end
+    if first and not first.skipped and first.kind == "flight" and not first.ride and atFeet(first) then
+        return steps
+    end
+    for i = 2, #steps do
+        local step = steps[i]
+        if step and not step.skipped and step.kind == "flight" and not step.ride and atFeet(step) then
+            table.remove(steps, i)
+            table.insert(steps, 1, step)
+            return steps
+        end
+    end
+    return steps
+end
+
 function JustLevelFilter.FormatRange(yards)
     yards = tonumber(yards)
     if not yards or yards < 0 then
