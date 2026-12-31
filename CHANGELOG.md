@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.93] - 2026-12-31
+
+headline: Party quests share once with a nearby member
+
+### Added
+
+- In a party or raid, JustLevel shares a quest the log says is pushable when a nearby grouped member does not have it. Sharing waits until you are out of combat and outside an instance. Each quest is offered once to each nearby member, and the same share is not pushed again on a timer. Nearby is 10 yards, because the client does not publish its quest-share distance.
+
 ## [2.0.92] - 2026-12-31
 
 headline: Quest Turn In lists ready quests nearest first

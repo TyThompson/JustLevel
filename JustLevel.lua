@@ -6305,6 +6305,9 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
         if JustLevelUI and JustLevelUI.SyncDungeonShare then
             JustLevelUI.SyncDungeonShare()
         end
+        if JustLevel.AutoSharePartyQuests then
+            JustLevel.AutoSharePartyQuests()
+        end
         return
     end
     if event == "BAG_UPDATE" then
@@ -6426,6 +6429,9 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
             if JustLevelHearth and JustLevelHearth.Watch then
                 JustLevelHearth.Watch()
             end
+            if JustLevel.WatchPartyQuestShare then
+                JustLevel.WatchPartyQuestShare()
+            end
             -- Character bind can land after ADDON_LOADED; restore again then.
             -- Prune from the taxi-open character cache before warm load / first
             -- Build so a known flight path is not painted as "get the flight path".
@@ -6490,6 +6496,9 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
         if JustLevelUI and JustLevelUI.RefreshTurnInShade then
             JustLevelUI.RefreshTurnInShade()
         end
+        if JustLevel.AutoSharePartyQuests then
+            JustLevel.AutoSharePartyQuests()
+        end
         if event == "PLAYER_ENTERING_WORLD" and C_Timer and C_Timer.After then
             -- Shortest Path resumes a kept journey two seconds after the
             -- loading screen. Send again after that, unless the arrow is
@@ -6548,6 +6557,9 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
         if JustLevelUI.RefreshKillWindow then
             JustLevelUI.RefreshKillWindow()
         end
+        if JustLevel.AutoSharePartyQuests then
+            JustLevel.AutoSharePartyQuests()
+        end
         return
     end
     if event == "NAME_PLATE_UNIT_ADDED" then
@@ -6598,6 +6610,9 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
         end
         JustLevel.SyncQuestProgress()
         JustLevel.WatchQuestObjectiveAnnounce()
+        if JustLevel.AutoSharePartyQuests then
+            JustLevel.AutoSharePartyQuests()
+        end
         -- Forever can fire criteria / unit quest-log ticks a frame before
         -- GetQuestObjectives publishes the new counts. A follow-up Sync is
         -- cheap when nothing changed.
@@ -6655,6 +6670,9 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
             JustLevel.ForgetQuestObjectiveAnnounce(arg1)
         elseif event == "QUEST_ACCEPTED" then
             JustLevel.WatchQuestObjectiveAnnounce()
+            if JustLevel.AutoSharePartyQuests then
+                JustLevel.AutoSharePartyQuests()
+            end
         end
         if inside or JustLevel.dungeonSwapped then
             return

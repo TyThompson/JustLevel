@@ -32,6 +32,7 @@ local specs = {
     "tooltips",
     "flights",
     "quest_pane",
+    "party_share",
     "travel",
 }
 

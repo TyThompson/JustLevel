@@ -38,11 +38,15 @@ local releases = {
                 ["text"] = "Leveling lists Quest Turn In. The guide shows quests ready to hand in, nearest turn-in first, and leaves unfinished objectives and new pickups off the list.",
                 ["type"] = "added",
             },
+            {
+                ["text"] = "In a party or raid, JustLevel shares a pushable quest with a nearby grouped member who does not have it. Sharing waits until you are out of combat and outside an instance, and each quest is offered once to each nearby member.",
+                ["type"] = "added",
+            },
         },
         ["date"] = "2026-12-31",
-        ["headline"] = "Quest Turn In lists ready quests nearest first",
-        ["id"] = 2000092,
-        ["version"] = "2.0.92",
+        ["headline"] = "Party quests share once with a nearby member",
+        ["id"] = 2000093,
+        ["version"] = "2.0.93",
     },
     {
         ["changes"] = {
