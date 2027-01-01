@@ -2166,8 +2166,7 @@ end
 
 -- Quest items for the Targets pane Items section. Only usable special/source
 -- tools (Empty Sampling Tube, Crate of Ghost Magnets, Bloodstone Choker,
--- Digging Claw) belong here — the same signal as the floating Quest Pane use
--- button. Collect objectives (Cliffspring River Sample, Ghost-o-plasm,
+-- Digging Claw) belong here from a live step.item. Collect objectives (Cliffspring River Sample, Ghost-o-plasm,
 -- Silithid Eggs, kodo hides) already show under Targets and stay off Items.
 -- Empty means the Items header should stay hidden. Collect-object tools still
 -- open the pane when Targets has no creature rows (Egg Hunt / Silithid Mounds).
@@ -2200,7 +2199,7 @@ function JustLevelData.TargetPaneItems(questIds, steps)
         return items
     end
     -- `heldFloor` covers quest-log special / use items whose bag count stays 0
-    -- on Forever while the Quest Pane use button is still live (Binding choker,
+    -- on Forever while the card still has a live use item (Binding choker,
     -- Digging Claw, Ghost Magnets crate, Empty Sampling Tube).
     local function pushUsable(itemId, name, heldFloor)
         itemId = tonumber(itemId)
@@ -2226,9 +2225,9 @@ function JustLevelData.TargetPaneItems(questIds, steps)
         }
     end
     -- Special / use item on the card (GetQuestLogSpecialItemInfo / attachItem /
-    -- Questie spell stamp). Same signal as the floating Quest Pane use button:
-    -- a live step.item always belongs under Items, even when Forever leaves
-    -- Unique tools at bag count 0 and the special-item API is quiet.
+    -- Questie spell stamp). A live step.item always belongs under Items, even
+    -- when Forever leaves Unique tools at bag count 0 and the special-item API
+    -- is quiet.
     if type(steps) == "table" then
         for i = 1, #steps do
             local step = steps[i]
@@ -3955,8 +3954,8 @@ local function attachItem(step, logIndex, questId)
         -- Questie spell / guide stamps can put the accept tool on the card
         -- while Forever reports Unique bag count 0 and leaves the special-item
         -- API quiet (Ghost Magnets crate). Digging Claw #359 only marked held
-        -- when that API returned a texture — promote a matching stamp so the
-        -- floating use button and Target Pane Items stay aligned.
+        -- when that API returned a texture — promote a matching stamp so
+        -- Target Pane Items stay aligned.
         if not item and type(step) == "table" and type(step.item) == "table" then
             local stamped = tonumber(step.item.id)
             if stamped and stamped > 0

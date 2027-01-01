@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.101] - 2026-12-31
+
+headline: Quest item use stays on Targets Items
+
+### Removed
+
+- The leftover quest item button beside the leveling pane is gone. Click an Items row in the Targets window to use that quest item. Targets stays up while a live quest-use item exists, including a starter item with no pin. Closing the pane hides those rows so they cannot be used.
+
 ## [2.0.100] - 2026-12-31
 
 headline: Quest counts update without a full pane redraw

@@ -11,6 +11,10 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "The leftover quest item button beside the leveling pane is gone. Click an Items row in the Targets window to use that quest item; Targets stays up while a live quest-use item exists, including a starter item with no pin.",
+                ["type"] = "removed",
+            },
+            {
                 ["text"] = "Quest objective ticks redraw only the cards whose counts changed. Watch, criteria, and unit quest-log events do not rebuild the pane; a kill still updates on the next quest-log update or the next-frame catch-up.",
                 ["type"] = "fixed",
             },
@@ -24,9 +28,9 @@ local releases = {
             },
         },
         ["date"] = "2026-12-31",
-        ["headline"] = "Quest counts update without a full pane redraw",
-        ["id"] = 2000100,
-        ["version"] = "2.0.100",
+        ["headline"] = "Quest item use stays on Targets Items",
+        ["id"] = 2000101,
+        ["version"] = "2.0.101",
     },
     {
         ["changes"] = {

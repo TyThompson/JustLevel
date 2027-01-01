@@ -307,26 +307,6 @@ check("a quiet height change resizes", JustLevelUI.TargetHeightAction(36, 32, fa
 check("a quiet matching height stays put", JustLevelUI.TargetHeightAction(32, 32, false) == "keep")
 check("a missing height resizes out of combat", JustLevelUI.TargetHeightAction(nil, 36, false) == "resize")
 check("a missing wanted height stays put", JustLevelUI.TargetHeightAction(32, nil, true) == "keep")
-check("a quest item already on the log stays put in combat", JustLevelUI.ItemButtonAnchorAction({
-    count = 1, sameParent = true, point = "TOPLEFT", relativePoint = "TOPRIGHT", x = 8, y = -50,
-}, true) == "keep")
-check("a fractional quest item anchor stays put in combat", JustLevelUI.ItemButtonAnchorAction({
-    count = 1, sameParent = true, point = "TOPLEFT", relativePoint = "TOPRIGHT", x = 8.2, y = -49.8,
-}, true) == "keep")
-check("a quest item already on the log stays put out of combat", JustLevelUI.ItemButtonAnchorAction({
-    count = 1, sameParent = true, point = "TOPLEFT", relativePoint = "TOPRIGHT", x = 8, y = -50,
-}, false) == "keep")
-check("an unanchored quest item waits in combat", JustLevelUI.ItemButtonAnchorAction(nil, true) == "defer")
-check("a quest item on the wrong parent waits in combat", JustLevelUI.ItemButtonAnchorAction({
-    count = 1, sameParent = false, point = "TOPLEFT", relativePoint = "TOPRIGHT", x = 8, y = -50,
-}, true) == "defer")
-check("a quest item with an extra point waits in combat", JustLevelUI.ItemButtonAnchorAction({
-    count = 2, sameParent = true, point = "TOPLEFT", relativePoint = "TOPRIGHT", x = 8, y = -50,
-}, true) == "defer")
-check("an unanchored quest item is placed out of combat", JustLevelUI.ItemButtonAnchorAction(nil, false) == "place")
-check("a quest item on the wrong parent is placed out of combat", JustLevelUI.ItemButtonAnchorAction({
-    count = 1, sameParent = false, point = "TOPLEFT", relativePoint = "TOPRIGHT", x = 8, y = -50,
-}, false) == "place")
 check("the quest log drag is idle at load", JustLevelUI.PaneDragPending() == false)
 check("the target drag is idle at load", JustLevelUI.TargetDragPending() == false)
 
@@ -440,8 +420,17 @@ check("no usable row hides the targets window", JustLevelUI.TargetPaneShouldShow
 check("Items alone can show a targets window", JustLevelUI.TargetPaneShouldShow({
     hasUsableRow = false, hasItemRows = true, dbEnabled = true, questPaneShown = true, nearTarget = true,
 }) == true)
-check("Items alone still hide when far", JustLevelUI.TargetPaneShouldShow({
+check("Items alone stay up when far", JustLevelUI.TargetPaneShouldShow({
     hasUsableRow = false, hasItemRows = true, dbEnabled = true, questPaneShown = true, nearTarget = false,
+}) == true)
+check("a live item keeps Targets up when yards are unknown", JustLevelUI.TargetPaneShouldShow({
+    hasUsableRow = false, hasItemRows = true, dbEnabled = true, questPaneShown = true,
+}) == true)
+check("a far creature row still hides when there is no live item", JustLevelUI.TargetPaneShouldShow({
+    hasUsableRow = true, hasItemRows = false, dbEnabled = true, questPaneShown = true, nearTarget = false,
+}) == false)
+check("a live item stays down when the quest log is closed", JustLevelUI.TargetPaneShouldShow({
+    hasUsableRow = false, hasItemRows = true, dbEnabled = true, questPaneShown = false, nearTarget = false,
 }) == false)
 check("empty Items with no usable row still hides", JustLevelUI.TargetPaneShouldShow({
     hasUsableRow = false, hasItemRows = false, dbEnabled = true, questPaneShown = true, nearTarget = true,
@@ -478,17 +467,23 @@ do
         and ui:find("syncTargetItems", 1, true) ~= nil
         and ui:find("hideTargetItemRows", 1, true) ~= nil
         and ui:find("ITEM_ROWS = 6", 1, true) ~= nil)
-    check("Items rows use the quest item the same way as the item button",
+    check("Items rows use the quest item from a secure click",
         ui:find('CreateFrame("Button", "JustLevelTargetItem" .. i, targetPane, "SecureActionButtonTemplate,BackdropTemplate")', 1, true) ~= nil
         and ui:find("card.armTargetItem(row, useName)", 1, true) ~= nil
         and ui:find('row:SetAttribute("type", "item")', 1, true) ~= nil
-        and ui:find('row:SetAttribute("item", name)', 1, true) ~= nil
-        and ui:find('itemButton:SetAttribute("type", "item")', 1, true) ~= nil
-        and ui:find('itemButton:SetAttribute("item", step.item.name)', 1, true) ~= nil
-        and ui:find("JustLevelItemButton", 1, true) ~= nil)
+        and ui:find('row:SetAttribute("item", name)', 1, true) ~= nil)
+    check("the leftover quest item button is gone",
+        ui:find("JustLevelItemButton", 1, true) == nil
+        and ui:find("buildItemButton", 1, true) == nil
+        and ui:find("ItemButtonAnchorAction", 1, true) == nil
+        and ui:find("itemButton", 1, true) == nil)
     check("empty Items list hides the Items header",
         ui:find("hideTargetItemRows()", 1, true) ~= nil
         and ui:find("itemsTitle:Hide()", 1, true) ~= nil)
+    check("closing the quest log hides the Items rows",
+        ui:find("hideTargetItemRows()", 1, true) ~= nil
+        and ui:find("if hideTargetItemRows then", 1, true) ~= nil
+        and ui:find("hideTargetItemRows()\n            targetPane:Hide()", 1, true) ~= nil)
     check("a kill row without a macro stays hidden",
         ui:find("local macro = name and JustLevelFilter.HostileTargetMacro(name) or nil", 1, true) ~= nil
         and ui:find("if name and macro then", 1, true) ~= nil)
@@ -523,85 +518,13 @@ do
         and main:find("mergedBoard.npcIdByName[name] = npcId", 1, true) ~= nil)
 end
 
-check("an item cooldown is shown", JustLevelUI.ItemCooldownAction(10, 30, true) == "show")
-check("an item cooldown enable of 1 is shown", JustLevelUI.ItemCooldownAction(10, 30, 1) == "show")
-check("spell cooldown info on cooldown is shown", JustLevelUI.ItemCooldownAction({
-    startTime = 50, duration = 30, isEnabled = true, isActive = true,
-}) == "show")
-check("a quiet item does not start a cooldown", JustLevelUI.ItemCooldownAction(0, 0, true) == "clear")
-check("a missing item cooldown does not start", JustLevelUI.ItemCooldownAction(nil, nil, nil) == "clear")
-check("a zero duration does not start a cooldown", JustLevelUI.ItemCooldownAction(10, 0, 1) == "clear")
-check("a zero start does not start a cooldown", JustLevelUI.ItemCooldownAction(0, 30, 1) == "clear")
-check("a held item cooldown does not start", JustLevelUI.ItemCooldownAction(5, 30, false) == "clear")
-check("a held item cooldown number does not start", JustLevelUI.ItemCooldownAction(5, 30, 0) == "clear")
-check("an inactive spell cooldown does not start", JustLevelUI.ItemCooldownAction({
-    startTime = 50, duration = 30, isEnabled = true, isActive = false,
-}) == "clear")
-
-do
-    local started, cleared = 0, 0
-    local cooldown = {
-        SetCooldown = function()
-            started = started + 1
-        end,
-        Clear = function()
-            cleared = cleared + 1
-        end,
-    }
-    check("a live item cooldown starts the sweep", JustLevelUI.ApplyItemCooldown(cooldown, 20, 8, 1) == "show" and started == 1 and cleared == 0)
-    check("no item cooldown clears and does not start one", JustLevelUI.ApplyItemCooldown(cooldown, 0, 0, 1) == "clear" and started == 1 and cleared == 1)
-    check("a missing cooldown clears and does not start one", JustLevelUI.ApplyItemCooldown(cooldown, nil, nil, nil) == "clear" and started == 1 and cleared == 2)
-end
-
-do
-    local setCalls, clearCalls = 0, 0
-    function CooldownFrame_Set()
-        setCalls = setCalls + 1
-    end
-    function CooldownFrame_Clear()
-        clearCalls = clearCalls + 1
-    end
-    check("CooldownFrame shows a real item cooldown", JustLevelUI.ApplyItemCooldown({}, 10, 30, true) == "show" and setCalls == 1 and clearCalls == 0)
-    check("CooldownFrame stays clear when the item has no cooldown", JustLevelUI.ApplyItemCooldown({}, 0, 0, true) == "clear" and setCalls == 1 and clearCalls == 1)
-    CooldownFrame_Set = nil
-    CooldownFrame_Clear = nil
-end
-
-do
-    local savedItem, savedGet = C_Item, GetItemCooldown
-    C_Item = {
-        GetItemCooldown = function(id)
-            if id == 286176 then
-                return 100, 30, true
-            end
-            return 0, 0, true
-        end,
-    }
-    GetItemCooldown = nil
-    local start, duration, enable = JustLevelUI.ReadItemCooldown(286176)
-    check("the button reads the item cooldown API", start == 100 and duration == 30 and enable == true)
-    start, duration, enable = JustLevelUI.ReadItemCooldown(1)
-    check("a quiet item reads as no cooldown", start == 0 and duration == 0 and enable == true)
-    check("a missing item id reads as no cooldown", JustLevelUI.ReadItemCooldown(nil) == nil)
-    C_Item = nil
-    GetItemCooldown = function(id)
-        if id == "Executor's Motivator" then
-            return 40, 15, 1
-        end
-        return 0, 0, 1
-    end
-    start, duration, enable = JustLevelUI.ReadItemCooldown("Executor's Motivator")
-    check("the legacy item cooldown API still feeds the button", start == 40 and duration == 15 and enable == 1)
-    C_Item = savedItem
-    GetItemCooldown = savedGet
-end
-
 do
     local uiFile = io.open("JustLevelUI.lua", "r")
     local ui = uiFile:read("*a")
     uiFile:close()
-    check("the quest item button has a cooldown frame", ui:find('CreateFrame("Cooldown", "JustLevelItemButtonCooldown"', 1, true) ~= nil)
-    check("the quest item cooldown watches item cooldown events", ui:find('"BAG_UPDATE_COOLDOWN"', 1, true) ~= nil)
+    check("the leftover quest item cooldown frame is gone",
+        ui:find("JustLevelItemButtonCooldown", 1, true) == nil
+        and ui:find("RefreshItemCooldown", 1, true) == nil)
     check("the quest menu paints a mark on the pane", ui:find('CreateFrame("Frame", name, pane, "BackdropTemplate")', 1, true) ~= nil
         and ui:find('"JustLevelQuestMenuMark"', 1, true) ~= nil)
     check("the quest menu paints a right mark on the pane", ui:find('"JustLevelQuestMenuMarkRight"', 1, true) ~= nil)

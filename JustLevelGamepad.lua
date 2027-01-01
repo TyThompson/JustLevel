@@ -173,9 +173,14 @@ function JustLevelGamepad.CycleTargets()
 end
 
 function JustLevelGamepad.UseQuestItem()
-    local button = _G.JustLevelItemButton
-    if not (button and button.IsShown and button:IsShown()) then
-        return false
+    for i = 1, 8 do
+        local button = _G["JustLevelTargetItem" .. i]
+        if not button then
+            return false
+        end
+        if button.IsVisible and button:IsVisible() then
+            return fireSecureAction(button)
+        end
     end
-    return fireSecureAction(button)
+    return false
 end

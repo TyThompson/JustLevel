@@ -1,11 +1,12 @@
 -- Leveling pane, guide tabs, guide window, movable resizable kill/collect
--- target window, quest item, and options.
+-- target window, and options.
 
 JustLevelUI = JustLevelUI or {}
 
 local db
 local onGuide, onSkip, onChanged
-local pane, picker, itemButton, targetPane
+local pane, picker, targetPane
+local hideTargetItemRows
 local rows = {}
 local targetButtons = {}
 -- One table. This file is at Lua's limit of 200 locals in the main chunk.
@@ -179,7 +180,7 @@ local targetPaint = {}
 local function partOfQuestLog(frame)
     local current = frame
     while current do
-        if current == pane or current == itemButton or current == overflowMenu then
+        if current == pane or current == overflowMenu then
             return true
         end
         if not current.GetParent then
@@ -3798,8 +3799,8 @@ local function applyPaneVisibility()
         pane:Show()
     else
         pane:Hide()
-        if itemButton then
-            itemButton:Hide()
+        if hideTargetItemRows then
+            hideTargetItemRows()
         end
         if targetPane then
             targetPane:Hide()
@@ -4320,9 +4321,11 @@ function JustLevelUI.TargetNearEnough(info)
 end
 
 -- Hide the Targets window when every row is a dead shell (disabled or
--- unwired), there are no Items rows either, or no quest target on the
--- current route is nearby. Collect-object tools (Digging Claw / Egg Hunt)
--- list under Items with no creature rows — those still need the pane.
+-- unwired) and there are no Items rows either. Creature rows still wait
+-- until a quest target on the current route is nearby. A live quest-use
+-- item keeps the pane up, including a starter item with no pin.
+-- Collect-object tools (Digging Claw / Egg Hunt) list under Items with no
+-- creature rows — those still need the pane.
 -- Forever's limited-input API is for gamepad simulated mouse edges, not
 -- normal click-targeting, so it must not gate this pane.
 function JustLevelUI.TargetPaneShouldShow(info)
@@ -4335,6 +4338,9 @@ function JustLevelUI.TargetPaneShouldShow(info)
     end
     if not info.questPaneShown then
         return false
+    end
+    if info.hasItemRows then
+        return true
     end
     if info.nearTarget == true then
         return true
@@ -4443,7 +4449,7 @@ function card.armTargetItem(row, name)
     return true
 end
 
-local function hideTargetItemRows()
+hideTargetItemRows = function()
     local itemsTitle = targetButtons.itemsTitle
     if itemsTitle then
         itemsTitle:Hide()
@@ -4516,7 +4522,7 @@ local function syncTargetItems(board)
             end
             row.itemId = id
             row.itemName = info.name
-            -- Same secure item click as the floating Quest Pane use button.
+            -- Secure item click uses the quest item from the Items row.
             local useName = info.name
             if type(useName) ~= "string" or useName == "" then
                 useName = "item:" .. tostring(id)
@@ -4629,6 +4635,7 @@ local function layoutTargets()
         if wantShown then
             targetPane:Show()
         else
+            hideTargetItemRows()
             targetPane:Hide()
         end
     else
@@ -4754,133 +4761,6 @@ function skip.layout()
     return height
 end
 
--- The quest item is a secure button stuck to the right of the quest log.
--- ClearAllPoints and SetPoint on it are protected in combat and raise
--- ADDON_ACTION_BLOCKED. A finished quest slides the log every frame, including
--- in combat. The anchor never changes, so a button already sitting there
--- needs no call. One that still needs that spot waits until combat ends.
--- IsProtected is not consulted: that button is secure because it was created
--- that way, and the return can be a secret the addon is not allowed to test.
-function JustLevelUI.ItemButtonAnchorAction(anchor, inCombat)
-    anchor = type(anchor) == "table" and anchor or {}
-    local count = tonumber(anchor.count) or 0
-    local x = tonumber(anchor.x) or 0
-    local y = tonumber(anchor.y) or 0
-    if count == 1 and anchor.sameParent and anchor.point == "TOPLEFT"
-        and anchor.relativePoint == "TOPRIGHT"
-        and math.abs(x - 8) < 0.5 and math.abs(y + 50) < 0.5 then
-        return "keep"
-    end
-    if inCombat then
-        return "defer"
-    end
-    return "place"
-end
-
--- The quest item button shows that item's cooldown the way an action button
--- does: a radial sweep, and a countdown once the cooldown is long enough.
--- CooldownFrame_Set starts the sweep only when the item cooldown API reports
--- a start and a duration. Zero is not a cooldown. SetCooldown(0, 0) would
--- play the finished-cooldown flash, so that case only clears the sweep.
-function JustLevelUI.ItemCooldownAction(start, duration, enable)
-    if type(start) == "table" then
-        local info = start
-        if info.isActive == false or info.isEnabled == false or info.isEnabled == 0 then
-            return "clear"
-        end
-        return JustLevelUI.ItemCooldownAction(info.startTime, info.duration, info.isEnabled)
-    end
-    if not enable or enable == 0 then
-        return "clear"
-    end
-    start = tonumber(start)
-    duration = tonumber(duration)
-    if not start or not duration or start <= 0 or duration <= 0 then
-        return "clear"
-    end
-    return "show"
-end
-
-function JustLevelUI.ReadItemCooldown(item)
-    if item == nil or item == "" then
-        return nil
-    end
-    if C_Item and type(C_Item.GetItemCooldown) == "function" then
-        local ok, start, duration, enable = pcall(C_Item.GetItemCooldown, item)
-        if ok and start ~= nil then
-            return start, duration, enable
-        end
-    end
-    if type(GetItemCooldown) == "function" then
-        local ok, start, duration, enable = pcall(GetItemCooldown, item)
-        if ok and start ~= nil then
-            return start, duration, enable
-        end
-    end
-    if C_Container and type(C_Container.GetItemCooldown) == "function" then
-        local ok, start, duration, enable = pcall(C_Container.GetItemCooldown, item)
-        if ok and start ~= nil then
-            return start, duration, enable
-        end
-    end
-    if C_Spell and type(C_Spell.GetItemCooldown) == "function" then
-        local ok, info = pcall(C_Spell.GetItemCooldown, item)
-        if ok and type(info) == "table" then
-            if info.isActive == false then
-                return 0, 0, false
-            end
-            return info.startTime, info.duration, info.isEnabled, info.modRate
-        end
-    end
-    return nil
-end
-
-function JustLevelUI.ApplyItemCooldown(cooldown, start, duration, enable, modRate)
-    local action = "clear"
-    local ok, decided = pcall(JustLevelUI.ItemCooldownAction, start, duration, enable)
-    if ok and decided == "show" then
-        action = "show"
-    end
-    if not cooldown then
-        return action
-    end
-    if action == "show" then
-        if type(CooldownFrame_Set) == "function" then
-            if type(modRate) == "number" then
-                CooldownFrame_Set(cooldown, start, duration, enable, false, modRate)
-            else
-                CooldownFrame_Set(cooldown, start, duration, enable, false)
-            end
-        elseif type(cooldown.SetCooldown) == "function" then
-            if type(modRate) == "number" then
-                cooldown:SetCooldown(start, duration, modRate)
-            else
-                cooldown:SetCooldown(start, duration)
-            end
-        end
-    elseif type(CooldownFrame_Clear) == "function" then
-        CooldownFrame_Clear(cooldown)
-    elseif type(cooldown.Clear) == "function" then
-        cooldown:Clear()
-    elseif type(cooldown.Hide) == "function" then
-        cooldown:Hide()
-    end
-    return action
-end
-
-function JustLevelUI.RefreshItemCooldown()
-    if not itemButton or not itemButton.cooldown then
-        return
-    end
-    local item = itemButton.itemId
-    if item == nil or item == "" then
-        JustLevelUI.ApplyItemCooldown(itemButton.cooldown, 0, 0, false)
-        return
-    end
-    local start, duration, enable, modRate = JustLevelUI.ReadItemCooldown(item)
-    JustLevelUI.ApplyItemCooldown(itemButton.cooldown, start, duration, enable, modRate)
-end
-
 local function layout()
     if not pane then
         return
@@ -4965,36 +4845,6 @@ local function layout()
         questContent:SetWidth(width)
         questContent:SetHeight(math.max(1, -(endY or -2)))
         updateQuestScroll()
-    end
-    if itemButton then
-        local point, relativeTo, relativePoint, x, y
-        local count = 0
-        if itemButton.GetPoint then
-            point, relativeTo, relativePoint, x, y = itemButton:GetPoint(1)
-        end
-        if itemButton.GetNumPoints then
-            count = itemButton:GetNumPoints() or 0
-        elseif point then
-            count = 1
-        end
-        local sameParent = relativeTo == pane
-        if not sameParent and type(relativeTo) == "string" and pane and pane.GetName then
-            sameParent = relativeTo == pane:GetName()
-        end
-        local action = JustLevelUI.ItemButtonAnchorAction({
-            count = count,
-            sameParent = sameParent,
-            point = point,
-            relativePoint = relativePoint,
-            x = x,
-            y = y,
-        }, combatLocked())
-        if action == "place" then
-            itemButton:ClearAllPoints()
-            itemButton:SetPoint("TOPLEFT", pane, "TOPRIGHT", 8, -50)
-        elseif action == "defer" then
-            secureDirty = true
-        end
     end
     layoutTargets()
 end
@@ -5667,11 +5517,6 @@ local function applySecure()
             targetButtons[i]:Hide()
         end
         hideTargetItemRows()
-        if itemButton then
-            itemButton.itemId = nil
-            JustLevelUI.RefreshItemCooldown()
-            itemButton:Hide()
-        end
         if targetPane then
             targetPane:Hide()
         end
@@ -5836,21 +5681,6 @@ local function applySecure()
     refreshTargetPortraits(board)
     card.rememberBoard(board)
     syncTargetItems(board)
-    if itemButton then
-        if step and step.item and step.item.name then
-            itemButton:SetAttribute("type", "item")
-            itemButton:SetAttribute("item", step.item.name)
-            itemButton.itemId = step.item.id or step.item.name
-            local icon = JustLevelFilter.ItemIcon and JustLevelFilter.ItemIcon(step.item.id)
-            itemButton.icon:SetTexture(icon or "Interface\\Icons\\INV_Misc_QuestionMark")
-            itemButton:Show()
-            JustLevelUI.RefreshItemCooldown()
-        else
-            itemButton.itemId = nil
-            JustLevelUI.RefreshItemCooldown()
-            itemButton:Hide()
-        end
-    end
     layout()
 end
 
@@ -8572,9 +8402,9 @@ syncCycleTarget = function(rows)
     end
 end
 
--- The target rows are secure buttons, and the quest item is a secure
--- button anchored to the quest log. StartMoving and StopMovingOrSizing
--- on either window are protected in combat and raise ADDON_ACTION_BLOCKED,
+-- The target rows and Items rows are secure buttons. StartMoving and
+-- StopMovingOrSizing on either window are protected in combat and raise
+-- ADDON_ACTION_BLOCKED,
 -- so a drag leaves those calls alone. Out of combat the window follows
 -- the cursor. In combat an outline follows instead, and the window moves
 -- to that outline once combat ends.
@@ -9013,62 +8843,6 @@ function JustLevelUI.ApplyPaneDrag()
     if refreshTabs then
         refreshTabs()
     end
-end
-
-local function buildItemButton()
-    itemButton = CreateFrame("Button", "JustLevelItemButton", UIParent, "SecureActionButtonTemplate,BackdropTemplate")
-    itemButton:SetSize(52, 52)
-    do
-        local pr, pg, pb = JustLevelUI.ThemePaneWash(themeKey())
-        paint(itemButton, pr, pg, pb, 1)
-    end
-    itemButton.icon = itemButton:CreateTexture(nil, "ARTWORK")
-    itemButton.icon:SetPoint("TOPLEFT", 6, -6)
-    itemButton.icon:SetPoint("BOTTOMRIGHT", -6, 6)
-    -- The sweep covers the icon, same as an action button. Events stay on a
-    -- plain frame so the secure item button is not registered for them.
-    itemButton.cooldown = CreateFrame("Cooldown", "JustLevelItemButtonCooldown", itemButton, "CooldownFrameTemplate")
-    itemButton.cooldown:SetAllPoints(itemButton.icon)
-    if itemButton.cooldown.EnableMouse then
-        itemButton.cooldown:EnableMouse(false)
-    end
-    if itemButton.cooldown.SetMouseClickEnabled then
-        itemButton.cooldown:SetMouseClickEnabled(false)
-    end
-    if itemButton.cooldown.SetMouseMotionEnabled then
-        itemButton.cooldown:SetMouseMotionEnabled(false)
-    end
-    if itemButton.cooldown.SetDrawSwipe then
-        itemButton.cooldown:SetDrawSwipe(true)
-    end
-    itemButton.cooldownWatch = CreateFrame("Frame")
-    itemButton.cooldownWatch:SetScript("OnEvent", function(_, event)
-        if event == "BAG_UPDATE_COOLDOWN" or event == "SPELL_UPDATE_COOLDOWN" or event == "ACTIONBAR_UPDATE_COOLDOWN" then
-            JustLevelUI.RefreshItemCooldown()
-        end
-    end)
-    pcall(itemButton.cooldownWatch.RegisterEvent, itemButton.cooldownWatch, "BAG_UPDATE_COOLDOWN")
-    pcall(itemButton.cooldownWatch.RegisterEvent, itemButton.cooldownWatch, "SPELL_UPDATE_COOLDOWN")
-    pcall(itemButton.cooldownWatch.RegisterEvent, itemButton.cooldownWatch, "ACTIONBAR_UPDATE_COOLDOWN")
-    wireSecureClick(itemButton)
-    itemButton:SetScript("OnEnter", function(self)
-        local step = shown[1]
-        if not step or not step.item then
-            return
-        end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        if step.item.link then
-            GameTooltip:SetHyperlink(step.item.link)
-        else
-            GameTooltip:SetText(step.item.name or "Quest item", 1, 1, 1)
-        end
-        GameTooltip:AddLine("Use this quest item", 0.8, 0.8, 0.8)
-        GameTooltip:Show()
-    end)
-    itemButton:SetScript("OnLeave", function()
-        GameTooltip:Hide()
-    end)
-    itemButton:Hide()
 end
 
 local function buildTargets()
@@ -10953,7 +10727,6 @@ function JustLevelUI.Init(saved, callbacks)
     skip.build()
     buildPicker()
     buildTargets()
-    buildItemButton()
     if JustLevelGamepad and JustLevelGamepad.Wire then
         -- Wire only; no FrameControlsManager announce (see JustLevelGamepad header).
         JustLevelGamepad.Wire(pane, {

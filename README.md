@@ -213,7 +213,7 @@ Options live under Options → AddOns → JustLevel, or `/jl options`. Scroll th
 - **Transparency.** Quest log transparency and target window transparency fade each window from solid to clear. The text stays. Type a number next to **Both windows** to set both at once.
 - **Gamepad.** With Forever's gamepad UI on, LT/RT can focus the quest log, Targets window, and guide picker.
   - The quest log and Targets stay out of the way until you focus them, so equip confirm popups keep their face buttons.
-  - A selects the highlighted row or button, B backs out of focus, X cycles targets, and Y uses the quest item when that button is up.
+  - A selects the highlighted row or button, B backs out of focus, X cycles targets, and Y uses the first visible Items row.
   - Key Bindings → JustLevel still takes gamepad buttons for Recalculate route and Cycle targets.
 
 ## The quest window
@@ -222,7 +222,7 @@ Options live under Options → AddOns → JustLevel, or `/jl options`. Scroll th
 - Drag the triangle in the bottom right to resize it, and scroll the list when it is longer than the window. The guide window uses that same scrollbar and corner grip.
 - **Show version on Quest Pane** in Options → Debug starts off. When it is on, the TOC version sits in the bottom left of the Quest Pane so a screenshot can include it.
 - The first row is the current step. The distance to the objective or the item sits on the right of the row.
-- A quest item you have to use shows beside the leveling pane.
+- A quest item you have to use shows under Items in the Targets window. Click that row to use it.
 
 ### Row menu
 
@@ -237,13 +237,13 @@ Options live under Options → AddOns → JustLevel, or `/jl options`. Scroll th
 
 - Targets live in their own window, separate from the quest list: drag it to move, right-click to reset.
 - When every Targets row is disabled or unwired and there are no Items rows either, the window hides instead of sitting as a dead shell.
-- The window also stays hidden until you are within 132 yards of a quest target on the current route — the GPS pin, any stored spawn, or a patrol point for that step (same yard math as step ranges) — or among those mobs by nameplate. The arrow and map pin stay on the spawn.
+- Creature rows stay hidden until you are within 132 yards of a quest target on the current route — the GPS pin, any stored spawn, or a patrol point for that step (same yard math as step ranges) — or among those mobs by nameplate. A live Items row keeps the window up even when that target is far or the starter item has no pin. The arrow and map pin stay on the spawn.
 - A talk step shows a target button. A turn-in shows one for the NPC you hand the quest to. Click it to target them and mark a friendly with a star.
 - On a kill or collect-from-mob step, once you are in the objective area, that goal moves to the front and a target row shows the mob and how far the quest is (2/10).
 - While you are outside an instance, Targets does not list creatures that can only be killed inside it. Outdoor targets for the current step still show. Those instance targets appear once you are inside.
 - A rescue or locked-object quest that still needs a dropped key lists the mobs that drop that key. The Rescue shows Jailor Eston and Jailor Marlgen until Dull Iron Key and Burnished Gold Key are in bags or that rescue is done.
 - Overlapping camps list every mob from every in-area quest you already have; a camp still waiting on its pickup stays off the Targets window.
-- An Items section under those rows lists usable special/source tools for the active front step or in-area camps (icon, tooltip) — Empty Sampling Tube, Digging Claw, Crate of Ghost Magnets — matching the Quest Pane use button. Click an Items row to use that quest item, the same way as the item button beside the leveling pane. Collect objectives stay under Targets only. Collect-object / place tools still open the window when there are no creature rows, and still list when Forever reports bag count 0 while the use button is live. No tools means no Items header.
+- An Items section under those rows lists usable special/source tools for the active front step or in-area camps (icon, tooltip) — Empty Sampling Tube, Digging Claw, Crate of Ghost Magnets. Click an Items row to use that quest item. Collect objectives stay under Targets only. Collect-object / place tools still open the window when there are no creature rows, and still list when Forever reports bag count 0 while the card still has a live use item. No tools means no Items header.
 - Click a row to target the nearest untapped one and mark it with a skull. Click again to take the next.
 - Key Bindings → JustLevel → Cycle targets steps through those rows. The same name again takes the next mob.
 

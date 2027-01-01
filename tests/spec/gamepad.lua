@@ -7,7 +7,7 @@ function checkGamepad()
     check("gamepad hide is a no-op without APIs", JustLevelGamepad.Hide({}) == nil)
     check("gamepad refresh is a no-op without APIs", JustLevelGamepad.Refresh({}) == nil)
     check("cycle targets needs the secure button", JustLevelGamepad.CycleTargets() == false)
-    check("use quest item needs the item button", JustLevelGamepad.UseQuestItem() == false)
+    check("use quest item needs a visible Items row", JustLevelGamepad.UseQuestItem() == false)
     local gamepadFile = io.open("JustLevelGamepad.lua", "r")
     local gamepadSource = gamepadFile:read("*a")
     gamepadFile:close()
@@ -94,9 +94,26 @@ function checkGamepad()
 
         local itemClicks = 0
         usedClick = false
-        _G.JustLevelItemButton = {
+        _G.JustLevelTargetItem1 = {
+            IsShown = function()
+                return false
+            end,
+            IsVisible = function()
+                return false
+            end,
+            GetScript = function()
+                return nil
+            end,
+            Click = function()
+                usedClick = true
+            end,
+        }
+        _G.JustLevelTargetItem2 = {
             IsShown = function()
                 return true
+            end,
+            IsVisible = function()
+                return false
             end,
             GetScript = function()
                 return nil
@@ -108,9 +125,19 @@ function checkGamepad()
         function SecureActionButton_OnClick()
             itemClicks = itemClicks + 1
         end
+        check("a shown Items row under a hidden Targets pane does not use", JustLevelGamepad.UseQuestItem() == false and itemClicks == 0)
+        _G.JustLevelTargetItem2.IsVisible = function()
+            return true
+        end
+        function SecureActionButton_OnClick(button)
+            if button == _G.JustLevelTargetItem2 then
+                itemClicks = itemClicks + 1
+            end
+        end
         check("use quest item drives SecureActionButton_OnClick", JustLevelGamepad.UseQuestItem() == true and itemClicks == 1)
         check("use quest item does not Button:Click", usedClick == false)
-        _G.JustLevelItemButton = nil
+        _G.JustLevelTargetItem1 = nil
+        _G.JustLevelTargetItem2 = nil
         SecureActionButton_OnClick = nil
     end
 

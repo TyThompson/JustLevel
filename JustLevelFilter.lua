@@ -217,7 +217,7 @@ function JustLevelFilter.PreferKillArea(steps, inArea)
     end
     local first = steps[1]
     -- A quest item in the bags starts its quest where you stand. Leave it in
-    -- front of a camp so the item button stays up until the quest is accepted.
+    -- front of a camp so the Items row stays up until the quest is accepted.
     if first and not first.skipped and first.activateItem then
         return steps
     end
