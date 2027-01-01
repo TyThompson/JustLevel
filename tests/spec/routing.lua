@@ -470,6 +470,89 @@ do
     check("an off-route shared pickup injects before the kill camp",
         injected[1] == pickup and injected[2] == campKill)
 
+    local lashtailItem = {
+        questId = 300,
+        kind = "item",
+        inLog = true,
+        targets = { { name = "Lashtail Raptor", npcId = lashtailId } },
+    }
+    local dualCamp = JustLevelFilter.InjectSharedMobPickups({ campKill, lashtailItem }, { offer }, function()
+        return false
+    end)
+    local injectPickups = 0
+    for di = 1, #dualCamp do
+        if dualCamp[di] == pickup then
+            injectPickups = injectPickups + 1
+        end
+    end
+    check("two unfolded camps on the same mob inject the pickup once",
+        injectPickups == 1 and dualCamp[1] == pickup and dualCamp[2] == campKill and dualCamp[3] == lashtailItem)
+
+    local offLogCamp = {
+        questId = 900,
+        kind = "kill",
+        inLog = false,
+        map = 1,
+        x = 0.8,
+        y = 0.8,
+        targets = { { name = "Lashtail Raptor", npcId = lashtailId } },
+    }
+    local inLogPlusOff = JustLevelFilter.InjectSharedMobPickups({ campKill, offLogCamp }, { offer }, function()
+        return false
+    end)
+    injectPickups = 0
+    for di = 1, #inLogPlusOff do
+        if inLogPlusOff[di] == pickup then
+            injectPickups = injectPickups + 1
+        end
+    end
+    check("in-log and off-log overlapping camps inject the shared pickup once",
+        injectPickups == 1 and inLogPlusOff[1] == pickup and inLogPlusOff[2] == campKill and inLogPlusOff[3] == offLogCamp)
+
+    local masteryReady = {
+        questId = 195,
+        inLog = true,
+        ready = true,
+        turnin = spot(195, "turnin", 5),
+    }
+    local defenseShort = {
+        questId = 568,
+        inLog = true,
+        objectives = { {
+            questId = 568,
+            kind = "kill",
+            key = "568:kill",
+            map = 1,
+            x = 0.1,
+            y = 0.1,
+            progress = { cur = 10, max = 15 },
+            targets = { { name = "Lashtail Raptor", npcId = lashtailId } },
+        } },
+        turnin = spot(568, "turnin", 0),
+    }
+    local lashtailPath, _ = JustLevelFilter.PlanRoute({ masteryReady, defenseShort }, here, alongX, "xpTravel")
+    local kill568At = indexOf(lashtailPath, 568, "kill")
+    local turn195At = indexOf(lashtailPath, 195, "turnin")
+    check("xpTravel finishes the short shared kill before a ready quest turn-in",
+        kill568At and turn195At and kill568At < turn195At)
+    local travelPath, _ = JustLevelFilter.PlanRoute({ masteryReady, defenseShort }, here, alongX)
+    local kill568Travel = indexOf(travelPath, 568, "kill")
+    local turn195Travel = indexOf(travelPath, 195, "turnin")
+    check("travel time finishes the short shared kill before a ready quest turn-in",
+        kill568Travel and turn195Travel and kill568Travel < turn195Travel)
+
+    local defenseDone = {
+        questId = 568,
+        inLog = true,
+        ready = true,
+        turnin = spot(568, "turnin", 0),
+    }
+    local farmDonePath, _ = JustLevelFilter.PlanRoute({ masteryReady, defenseDone }, here, alongX, "xpTravel")
+    check("a ready turn-in is not held after the shared farm is finished",
+        indexOf(farmDonePath, 568, "kill") == nil
+        and indexOf(farmDonePath, 195, "turnin") ~= nil
+        and indexOf(farmDonePath, 568, "turnin") ~= nil)
+
     local path, _ = JustLevelFilter.PlanRoute({
         { questId = 568, inLog = true, objectives = { raptorKill(568, 15) }, turnin = spot(568, "turnin", 0) },
         { questId = 195, inLog = true, objectives = { raptorKill(195, 10) }, turnin = spot(195, "turnin", 0) },

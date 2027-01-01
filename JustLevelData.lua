@@ -10387,10 +10387,22 @@ local function continueBest(job, sliceStarted)
     end
     local routeNpcs = JustLevelFilter.RouteSharedMobNpcSet(ordered, job.far)
     if next(routeNpcs) and type(job.fleshInjectPlan) == "function" then
+        local fleshed = job.injectFleshedPlans
+        if type(fleshed) ~= "table" then
+            fleshed = {}
+            job.injectFleshedPlans = fleshed
+        end
         for si = 1, #(job.injectStubs or {}) do
             local stub = job.injectStubs[si]
             if stub and JustLevelFilter.NpcSetsOverlap(routeNpcs, JustLevelData.QuestKillNpcIds(stub.questId)) then
-                local plan = job.fleshInjectPlan(stub)
+                local pid = tonumber(stub.questId) or 0
+                local plan = fleshed[pid]
+                if plan == nil then
+                    plan = job.fleshInjectPlan(stub)
+                    fleshed[pid] = plan or false
+                elseif plan == false then
+                    plan = nil
+                end
                 if plan then
                     injectPlans[#injectPlans + 1] = plan
                 end

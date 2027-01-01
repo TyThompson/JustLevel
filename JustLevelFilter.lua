@@ -6716,6 +6716,27 @@ function JustLevelFilter.FoldSharedMobChains(chains)
             end
         end
     end
+    local npcGetter = JustLevelData and JustLevelData.QuestKillNpcIds
+    if type(npcGetter) == "function" then
+        for i = 1, #kills do
+            local entry = kills[i]
+            if not dropStep[entry.step] then
+                local npcs = JustLevelFilter.MobNpcSet(entry.step)
+                if next(npcs) then
+                    for c = 1, #chains do
+                        local quest = chains[c] and chains[c].quest
+                        if type(quest) == "table" and quest.inLog and quest.ready then
+                            local id = tonumber(quest.questId) or 0
+                            if id > 0 and id ~= tonumber(entry.step.questId)
+                                and JustLevelFilter.NpcSetsOverlap(npcs, npcGetter(id)) then
+                                rememberSharedQuest(entry.step, id)
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
     return chains
 end
 
@@ -6839,11 +6860,32 @@ local function findSharedKillForQuest(chains, questId)
 end
 
 local function sharedKillBlocksTurnin(chains, questId)
-    local kill = findSharedKillForQuest(chains, questId)
-    if not kill then
+    questId = tonumber(questId)
+    if not questId then
         return false
     end
-    return not sharedKillSatisfied(chains, kill)
+    local kill = findSharedKillForQuest(chains, questId)
+    if kill then
+        return not sharedKillSatisfied(chains, kill)
+    end
+    -- Ready plans drop kills from the chain; still block turn-in while another
+    -- in-log quest is short on overlapping mob ids.
+    local npcGetter = JustLevelData and JustLevelData.QuestKillNpcIds
+    if type(npcGetter) ~= "function" then
+        return false
+    end
+    local readyNpcs = npcGetter(questId)
+    if not next(readyNpcs) then
+        return false
+    end
+    for c = 1, #chains do
+        local chain = chains[c]
+        local id = tonumber(chain and chain.quest and chain.quest.questId)
+        if id and id ~= questId and chain.quest.inLog and questKillShort(chain, readyNpcs) then
+            return true
+        end
+    end
+    return false
 end
 
 -- Npc ids on mob camps on the beam path or far route steps (`OrderByYards`).
@@ -6893,6 +6935,21 @@ function JustLevelFilter.InjectSharedMobPickups(steps, candidatePlans, planOnRou
     planOnRoute = planOnRoute or function()
         return false
     end
+    local injectedQuest = {}
+    local function pickupListed(questId)
+        questId = tonumber(questId)
+        if not questId or injectedQuest[questId] then
+            return injectedQuest[questId] and true or false
+        end
+        for si = 1, #steps do
+            local step = steps[si]
+            if step and not step.skipped and step.kind == "pickup" and not step.activateItem
+                and tonumber(step.questId) == questId then
+                return true
+            end
+        end
+        return false
+    end
     local i = 1
     while i <= #steps do
         local camp = steps[i]
@@ -6906,6 +6963,7 @@ function JustLevelFilter.InjectSharedMobPickups(steps, candidatePlans, planOnRou
                     local start = plan and plan.start
                     if pid > 0 and start and not start.skipped and not plan.inLog
                         and not planOnRoute(pid) and not JustLevelFilter.IsSkipped({ questId = pid }, skip)
+                        and not pickupListed(pid)
                         and start.kind == "pickup" and not start.activateItem
                         and JustLevelFilter.NpcSetsOverlap(campNpcs, JustLevelFilter.QuestKillNpcSet(plan)) then
                         local planNpcs = JustLevelFilter.QuestKillNpcSet(plan)
@@ -6916,6 +6974,7 @@ function JustLevelFilter.InjectSharedMobPickups(steps, candidatePlans, planOnRou
                             end
                             start.sharedMobNpcIds = stamp
                         end
+                        injectedQuest[pid] = true
                         pullAt[#pullAt + 1] = start
                     end
                 end
