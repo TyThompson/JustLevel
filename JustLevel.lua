@@ -3979,6 +3979,10 @@ function JustLevel.MergeCamp(steps)
     clearKeys(mergedBoard.seenByName)
     clearKeys(mergedBoard.npcIdByName)
     clearArray(mergedBoard.areaSteps)
+    if not mergedBoard.lineCache then
+        mergedBoard.lineCache = {}
+    end
+    clearKeys(mergedBoard.lineCache)
     local count = 0
     for i = 1, #(steps or {}) do
         local step = steps[i]
@@ -3991,19 +3995,33 @@ function JustLevel.MergeCamp(steps)
                 mergeEntries[count] = entry
             end
             entry.names = state.names
-            -- Prefer the Quest Pane line for this camp's drop item. A shared
-            -- or stale step.progress would otherwise paint every creature 4/6.
-            if JustLevelFilter.StepPaneProgress then
-                entry.progress = JustLevelFilter.StepPaneProgress(step) or state.progress
-            else
-                entry.progress = state.progress
+            entry.progress = nil
+            -- Kill and collect counts come from the live quest log. The kept
+            -- stop's shared count is not a fallback when a name does not match.
+            local lines
+            local questId = tonumber(step.questId)
+            if questId and questId > 0 then
+                local cached = mergedBoard.lineCache[questId]
+                if cached == nil and JustLevelData and JustLevelData.QuestLogLines then
+                    cached = JustLevelData.QuestLogLines(questId) or false
+                    mergedBoard.lineCache[questId] = cached
+                end
+                if cached then
+                    lines = cached
+                end
             end
-            -- Nearby kills of one quest share this stop. Each creature keeps
-            -- the count from its own quest-log line.
-            if JustLevelFilter.KillLineProgress then
-                entry.lineProgress = JustLevelFilter.KillLineProgress(step)
+            if not lines then
+                lines = step.questObjectives
+            end
+            if JustLevelFilter.QuestLineProgress then
+                entry.lineProgress = JustLevelFilter.QuestLineProgress(lines)
             else
                 entry.lineProgress = nil
+            end
+            if JustLevelFilter.CampCollectName then
+                entry.collectName = JustLevelFilter.CampCollectName(step)
+            else
+                entry.collectName = nil
             end
             mergedBoard.areaSteps[count] = step
             for name, row in pairs(state.byName) do

@@ -1895,6 +1895,24 @@ local function clientObjectives(questId)
     return nil
 end
 
+-- Live quest-log lines for one quest. Nil when the log cannot answer, so
+-- Targets can use the last synced questObjectives lines. A missing answer
+-- is not a kept-stop count.
+function JustLevelData.QuestLogLines(questId)
+    questId = tonumber(questId)
+    if not questId or questId <= 0 then
+        return nil
+    end
+    local objectives = clientObjectives(questId)
+    if type(objectives) ~= "table" or #objectives == 0 then
+        return nil
+    end
+    if JustLevelFilter and JustLevelFilter.FormatObjectiveLines then
+        return JustLevelFilter.FormatObjectiveLines(objectives)
+    end
+    return nil
+end
+
 -- Which quests are in the log, and whether each one is failed, ready, or
 -- still open. Kill counts stay out, so 3/8 becoming 4/8 is the same log.
 local function noteLogQuest(questId, info)

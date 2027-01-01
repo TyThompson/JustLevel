@@ -2973,8 +2973,10 @@ end
 
 -- Merge every in-area camp's mob names into one target list. Earlier entries
 -- keep their order and their progress when the same name shows up twice
--- (overlapping quests that share a mob).
--- entries: { { names = { "Boar", ... }, progress = { cur, max } }, ... }
+-- (overlapping quests that share a mob). Counts come from lineProgress, which
+-- is indexed from the quest log. A name that does not match stays without a
+-- count.
+-- entries: { { names = { "Boar", ... }, lineProgress = { Boar = { cur, max } }, collectName = "Boar Meat" }, ... }
 -- -> names, progressByName (name -> "2/10"), doneByName (name -> bool)
 local mergeSet = {}
 local mergeNames = {}
@@ -2999,15 +3001,17 @@ function JustLevelFilter.MergeCampNames(entries)
         local entry = entries[i]
         local list = entry and entry.names
         if type(list) == "table" then
-            local shared = entry.progress
             for j = 1, #list do
                 local name = list[j]
                 if type(name) == "string" and name ~= "" and not set[name] then
                     set[name] = true
                     names[#names + 1] = name
-                    local progress = shared
+                    local progress
                     if JustLevelFilter.KillProgressForName then
-                        progress = JustLevelFilter.KillProgressForName(entry.lineProgress, name) or shared
+                        progress = JustLevelFilter.KillProgressForName(entry.lineProgress, name)
+                        if not progress and entry.collectName then
+                            progress = JustLevelFilter.KillProgressForName(entry.lineProgress, entry.collectName)
+                        end
                     end
                     local text = JustLevelFilter.KillProgressText(progress)
                     local cur = progress and tonumber(progress.cur)
@@ -3212,73 +3216,32 @@ function JustLevelFilter.KillProgressText(progress)
     return string.format("%d/%d", math.floor(cur), math.floor(max))
 end
 
--- Quest Pane multi-line cards paint questObjectives. A collect camp keeps
--- the drop item on collectItemName so Targets can read that same line even
--- when step.progress was left on another /N count.
-function JustLevelFilter.StepPaneProgress(step)
-    if type(step) ~= "table" then
-        return nil
-    end
-    local lines = step.questObjectives
-    if type(lines) ~= "table" or #lines < 2 then
-        return step.progress
-    end
-    local itemId = tonumber(step.collectItemId)
-    if itemId and itemId > 0 then
-        for i = 1, #lines do
-            local line = lines[i]
-            if type(line) == "table" and tonumber(line.itemId) == itemId and type(line.progress) == "table" then
-                return line.progress
-            end
-        end
-    end
-    local want = step.collectItemName
-    if type(want) ~= "string" or want == "" then
-        want = JustLevelFilter.KillTargetName(step.detail)
-            or JustLevelFilter.ObjectiveLabel(step.detail)
-    end
-    if type(want) == "string" and want ~= "" then
-        for i = 1, #lines do
-            local line = lines[i]
-            if type(line) == "table" then
-                local have = JustLevelFilter.KillTargetName(line.text or line.detail)
-                    or JustLevelFilter.ObjectiveLabel(line.detail or line.text)
-                if have and have == want and type(line.progress) == "table" then
-                    return line.progress
-                end
-            end
-        end
-        if type(step.collectItemName) == "string" and step.collectItemName ~= "" then
-            return step.progress
-        end
-    end
-    return step.progress
-end
-
--- A clustered kill stop keeps one route count. Each creature still has its
--- own quest-log line, and Targets has to paint that line.
-function JustLevelFilter.KillLineProgress(step)
-    if type(step) ~= "table" or step.kind ~= "kill" then
-        return nil
-    end
-    local lines = step.questObjectives
-    if type(lines) ~= "table" or #lines < 2 then
+-- Index each quest-log line by the creature or item it names. Targets paints
+-- those counts. A single objective line is enough.
+function JustLevelFilter.QuestLineProgress(lines)
+    if type(lines) ~= "table" or #lines < 1 then
         return nil
     end
     local byName, any = {}, false
     for i = 1, #lines do
         local line = lines[i]
         if type(line) == "table" then
-            local name = JustLevelFilter.KillTargetName(line.text)
-                or JustLevelFilter.KillTargetName(line.detail)
-                or JustLevelFilter.ObjectiveLabel(line.detail or line.text)
             local progress = line.progress
             if type(progress) ~= "table" then
                 progress = JustLevelFilter.ObjectiveProgress(line.numFulfilled, line.numRequired, line.text or line.detail)
             end
-            if type(name) == "string" and name ~= "" and type(progress) == "table" and not byName[name] then
-                byName[name] = progress
-                any = true
+            if type(progress) == "table" then
+                local killName = JustLevelFilter.KillTargetName(line.text)
+                    or JustLevelFilter.KillTargetName(line.detail)
+                local label = JustLevelFilter.ObjectiveLabel(line.detail or line.text)
+                if type(killName) == "string" and killName ~= "" and not byName[killName] then
+                    byName[killName] = progress
+                    any = true
+                end
+                if type(label) == "string" and label ~= "" and not byName[label] then
+                    byName[label] = progress
+                    any = true
+                end
             end
         end
     end
@@ -3286,6 +3249,19 @@ function JustLevelFilter.KillLineProgress(step)
         return nil
     end
     return byName
+end
+
+-- Collect camps share one drop-item line. The item name is how Targets
+-- matches that line when the creature name is not on the quest log.
+function JustLevelFilter.CampCollectName(step)
+    if type(step) ~= "table" or step.kind ~= "item" then
+        return nil
+    end
+    local name = step.collectItemName
+    if type(name) == "string" and name ~= "" then
+        return name
+    end
+    return JustLevelFilter.ObjectiveLabel(step.detail)
 end
 
 local function sameKillName(left, right)

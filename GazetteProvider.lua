@@ -11,7 +11,7 @@ local releases = {
     {
         ["changes"] = {
             {
-                ["text"] = "Targets now shows each creature's own quest-log count when nearby kills of one quest share a stop. A sibling kill no longer stays on the kept stop's other count.",
+                ["text"] = "Targets reads kill and collect counts from the quest log. A creature or item that does not match a quest-log line stays without a count.",
                 ["type"] = "fixed",
             },
             {
@@ -36,9 +36,9 @@ local releases = {
             },
         },
         ["date"] = "2026-12-31",
-        ["headline"] = "Targets counts follow each kill",
-        ["id"] = 2000103,
-        ["version"] = "2.0.103",
+        ["headline"] = "Targets counts come from the quest log",
+        ["id"] = 2000104,
+        ["version"] = "2.0.104",
     },
     {
         ["changes"] = {
