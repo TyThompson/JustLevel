@@ -461,13 +461,34 @@ check("still traveling is outside", not JustLevelFilter.InKillArea("kill", true,
 check("a talk step is not a kill area", not JustLevelFilter.InKillArea("talk", true, 0, 150, true))
 
 local mergedNames, mergedProgress, mergedDone = JustLevelFilter.MergeCampNames({
-    { names = { "Boar", "Wolf" }, progress = { cur = 2, max = 10 } },
-    { names = { "Wolf", "Bear" }, progress = { cur = 5, max = 5 } },
+    { names = { "Boar", "Wolf" }, lineProgress = { Boar = { cur = 2, max = 10 }, Wolf = { cur = 2, max = 10 } } },
+    { names = { "Wolf", "Bear" }, lineProgress = { Wolf = { cur = 5, max = 5 }, Bear = { cur = 5, max = 5 } } },
 })
 check("overlapping camps keep every mob", #mergedNames == 3 and mergedNames[1] == "Boar" and mergedNames[2] == "Wolf" and mergedNames[3] == "Bear")
 check("the first camp keeps a shared mob's progress", mergedProgress.Wolf == "2/10" and not mergedDone.Wolf)
 check("a finished camp marks its own mob done", mergedProgress.Bear == "5/5" and mergedDone.Bear)
 check("an empty camp list merges to nothing", select(1, JustLevelFilter.MergeCampNames({}))[1] == nil)
+do
+    local unmatchedNames, unmatchedProgress = JustLevelFilter.MergeCampNames({
+        { names = { "Boar" }, progress = { cur = 4, max = 6 }, lineProgress = { Wolf = { cur = 1, max = 6 } } },
+    })
+    check("an unmatched creature does not take the shared stop count",
+        unmatchedNames[1] == "Boar" and unmatchedProgress.Boar == nil)
+    local collectNames, collectProgress = JustLevelFilter.MergeCampNames({
+        {
+            names = { "Lake Skullker", "Elder Lake Skullker" },
+            collectName = "Lake Skullker Moss",
+            lineProgress = { ["Lake Skullker Moss"] = { cur = 0, max = 6 } },
+        },
+    })
+    check("collect creatures share the matched quest-log item count",
+        collectNames[1] == "Lake Skullker" and collectProgress["Lake Skullker"] == "0/6"
+        and collectProgress["Elder Lake Skullker"] == "0/6")
+    local oneLine = JustLevelFilter.QuestLineProgress({
+        { text = "Boar slain: 5/6", detail = "5/6 Boar", progress = { cur = 5, max = 6 } },
+    })
+    check("one quest-log line still indexes its creature", oneLine and oneLine.Boar and oneLine.Boar.cur == 5)
+end
 
 do
     local byName = JustLevelFilter.CampNpcIds({
@@ -729,6 +750,18 @@ do
         end
     end
 
+    local previousLog = C_QuestLog
+    local live = {
+        { text = "Boar slain: 5/6", type = "monster", numFulfilled = 5, numRequired = 6, finished = false },
+    }
+    C_QuestLog = {
+        GetQuestObjectives = function(id)
+            if id == 42 then
+                return live
+            end
+            return previousLog and previousLog.GetQuestObjectives and previousLog.GetQuestObjectives(id) or {}
+        end,
+    }
     local step = {
         questId = 42,
         kind = "kill",
@@ -738,6 +771,7 @@ do
         x = 0.50,
         y = 0.50,
         targets = { { name = "Boar" } },
+        questObjectives = JustLevelFilter.FormatObjectiveLines(live),
     }
     local steps = { step }
     local board = JustLevel.CampTargetBoard(steps)
@@ -747,8 +781,12 @@ do
         and board.names and board.names[1] == "Boar")
 
     -- Same replacement SyncProgress writes when the Quest Pane reaches 6/6.
+    live = {
+        { text = "Boar slain: 6/6", type = "monster", numFulfilled = 6, numRequired = 6, finished = true },
+    }
     step.progress = { cur = 6, max = 6 }
     step.detail = "6/6 Boar slain"
+    step.questObjectives = JustLevelFilter.FormatObjectiveLines(live)
     step.objectiveDone = true
     local synced = JustLevel.RefreshCampProgress(steps)
     check("targeting pane progress matches the Quest Pane at the required count",
@@ -757,30 +795,52 @@ do
         not JustLevelFilter.StepNeedsTarget(step)
         and (JustLevel.campBoard == nil or not (JustLevel.campBoard.names and JustLevel.campBoard.names[1])))
 
+    live = {
+        { text = "Boar slain: 5/6", type = "monster", numFulfilled = 5, numRequired = 6, finished = false },
+    }
     step.progress = { cur = 5, max = 6 }
     step.detail = "5/6 Boar slain"
+    step.questObjectives = JustLevelFilter.FormatObjectiveLines(live)
     step.objectiveDone = nil
     board = JustLevel.CampTargetBoard(steps)
     JustLevel.PublishCamp(board, steps)
+    live = {
+        { text = "Boar slain: 6/6", type = "monster", numFulfilled = 6, numRequired = 6, finished = true },
+    }
     step.progress = { cur = 6, max = 6 }
     step.detail = "6/6 Boar slain"
+    step.questObjectives = JustLevelFilter.FormatObjectiveLines(live)
     synced = JustLevel.RefreshCampProgress(steps)
     check("a full count without objectiveDone still matches the Quest Pane",
         not JustLevelFilter.StepNeedsTarget(step)
         and (synced == nil or not (synced.names and synced.names[1])))
 
+    live = {
+        { text = "Boar Meat: 4/6", type = "item", numFulfilled = 4, numRequired = 6, finished = false },
+    }
     step.progress = { cur = 4, max = 6 }
     step.detail = "4/6 Boar Meat"
     step.kind = "item"
+    step.collectItemName = "Boar Meat"
+    step.questObjectives = JustLevelFilter.FormatObjectiveLines(live)
     step.objectiveDone = nil
     board = JustLevel.CampTargetBoard(steps)
     JustLevel.PublishCamp(board, steps)
+    live = {
+        { text = "Boar Meat: 5/6", type = "item", numFulfilled = 5, numRequired = 6, finished = false },
+    }
     step.progress = { cur = 5, max = 6 }
     step.detail = "5/6 Boar Meat"
+    step.questObjectives = JustLevelFilter.FormatObjectiveLines(live)
     synced = JustLevel.RefreshCampProgress(steps)
     check("a later collect count on Targets matches the Quest Pane",
         synced and synced.progressByName and synced.progressByName.Boar == "5/6"
         and synced.names and synced.names[1] == "Boar")
+    step.progress = { cur = 1, max = 6 }
+    synced = JustLevel.RefreshCampProgress(steps)
+    check("a stale collect stop count does not replace the quest-log item count",
+        synced and synced.progressByName and synced.progressByName.Boar == "5/6")
+    C_QuestLog = previousLog
 
     -- A Recipe For Death: two moss collects share a /6 goal. Targets used to
     -- paint both creature rows from one stale 4/6 instead of the Quest Pane

@@ -9736,6 +9736,42 @@ function checkHatefuryTargetCounts()
         board and board.progressByName
         and board.progressByName["Hatefury Shadowstalker"] ~= "0/2")
 
+    step.questObjectives = nil
+    step.progress = { cur = 0, max = 2 }
+    step.detail = "0/2 Hatefury Rogue"
+    board = JustLevel.RefreshCampProgress({ step })
+    check("a clustered kill with no questObjectives still reads the live quest log",
+        board and board.progressByName
+        and board.progressByName["Hatefury Shadowstalker"] == "1/2"
+        and board.progressByName["Hatefury Hellcaller"] == "0/2"
+        and board.progressByName["Hatefury Rogue"] == "0/2")
+
+    step.targets = {
+        { name = "Hatefury Hellcaller", npcId = 4675 },
+        { name = "Hatefury Shadowstalker", npcId = 4674 },
+        { name = "Hatefury Felsworn", npcId = 4672 },
+        { name = "Hatefury Rogue", npcId = 4670 },
+        { name = "Unknown Satyr" },
+    }
+    board = JustLevel.RefreshCampProgress({ step })
+    check("a creature with no quest-log line stays without a count",
+        board and board.progressByName
+        and board.progressByName["Unknown Satyr"] == nil
+        and board.progressByName["Hatefury Shadowstalker"] == "1/2")
+
+    objectives[3].numFulfilled = 2
+    objectives[3].text = "Hatefury Shadowstalker slain: 2/2"
+    objectives[3].finished = true
+    objectives[2].numFulfilled = 1
+    objectives[2].text = "Hatefury Hellcaller slain: 1/2"
+    board = JustLevel.RefreshCampProgress({ step })
+    local laterNames = board and table.concat(board.names or {}, ",") or ""
+    check("a later quest-log tick moves each clustered kill count",
+        board and board.progressByName
+        and board.progressByName["Hatefury Hellcaller"] == "1/2"
+        and laterNames:find("Hatefury Shadowstalker", 1, true) == nil
+        and board.progressByName["Hatefury Rogue"] == "0/2")
+
     C_QuestLog = previousLog
     C_Map = previousMap
     CreateVector2D = previousVector
@@ -9746,6 +9782,119 @@ function checkHatefuryTargetCounts()
     end
 end
 checkHatefuryTargetCounts()
+
+-- Collect camps share one drop item. That count still has to come from the
+-- live quest log when the kept stop and questObjectives disagree or are gone.
+function checkCollectQuestLogCounts()
+    local previousFrame = CreateFrame
+    local previousSlash = SlashCmdList
+    local previousMap = C_Map
+    local previousVector = CreateVector2D
+    local previousYards = JustLevelTravel and JustLevelTravel.Yards
+    local previousLog = C_QuestLog
+    SlashCmdList = SlashCmdList or {}
+    CreateFrame = CreateFrame or function()
+        return { RegisterEvent = function() end, SetScript = function() end }
+    end
+    if not JustLevel or not JustLevel.RefreshCampProgress then
+        dofile("JustLevel.lua")
+    end
+    C_Map = {
+        GetBestMapForUnit = function()
+            return 1
+        end,
+        GetPlayerMapPosition = function()
+            return {
+                x = 0.50,
+                y = 0.50,
+                GetXY = function(self)
+                    return self.x, self.y
+                end,
+            }
+        end,
+        GetWorldPosFromMapPos = function(_, vec)
+            local x = vec and vec.x or 0
+            local y = vec and vec.y or 0
+            return 1, { x = x * 10000, y = y * 10000 }
+        end,
+    }
+    CreateVector2D = function(x, y)
+        return { x = x, y = y }
+    end
+    if JustLevelTravel then
+        JustLevelTravel.Yards = function(from, to)
+            if type(from) ~= "table" or type(to) ~= "table" then
+                return nil
+            end
+            local dx = ((from.x or 0) - (to.x or 0)) * 10000
+            local dy = ((from.y or 0) - (to.y or 0)) * 10000
+            return math.sqrt(dx * dx + dy * dy)
+        end
+    end
+    local objectives = {
+        { text = "Lake Skullker Moss: 0/6", type = "item", numFulfilled = 0, numRequired = 6, finished = false },
+        { text = "Lake Creeper Moss: 5/6", type = "item", numFulfilled = 5, numRequired = 6, finished = false },
+    }
+    C_QuestLog = {
+        GetQuestObjectives = function(id)
+            if id == 451 then
+                return objectives
+            end
+            return previousLog and previousLog.GetQuestObjectives and previousLog.GetQuestObjectives(id) or {}
+        end,
+    }
+    local skullker = {
+        questId = 451,
+        kind = "item",
+        detail = "4/6 Lake Skullker Moss",
+        progress = { cur = 4, max = 6 },
+        collectItemName = "Lake Skullker Moss",
+        map = 1,
+        x = 0.50,
+        y = 0.50,
+        targets = { { name = "Lake Skullker" }, { name = "Elder Lake Skullker" } },
+    }
+    local creeper = {
+        questId = 451,
+        kind = "item",
+        detail = "4/6 Lake Creeper Moss",
+        progress = { cur = 4, max = 6 },
+        collectItemName = "Lake Creeper Moss",
+        map = 1,
+        x = 0.50,
+        y = 0.50,
+        targets = { { name = "Lake Creeper" }, { name = "Elder Lake Creeper" } },
+    }
+    local board = JustLevel.RefreshCampProgress({ creeper, skullker })
+    check("collect Targets read each drop item from the live quest log",
+        board and board.progressByName
+        and board.progressByName["Lake Skullker"] == "0/6"
+        and board.progressByName["Elder Lake Skullker"] == "0/6"
+        and board.progressByName["Lake Creeper"] == "5/6"
+        and board.progressByName["Elder Lake Creeper"] == "5/6")
+    check("a collect camp does not keep the shared stop 4/6",
+        board and board.progressByName
+        and board.progressByName["Lake Skullker"] ~= "4/6"
+        and board.progressByName["Lake Creeper"] ~= "4/6")
+    skullker.collectItemName = "Missing Moss"
+    skullker.detail = "4/6 Missing Moss"
+    board = JustLevel.RefreshCampProgress({ skullker })
+    check("an unmatched collect item stays without a count",
+        board and board.names and board.names[1] == "Lake Skullker"
+        and board.progressByName
+        and board.progressByName["Lake Skullker"] == nil
+        and board.progressByName["Elder Lake Skullker"] == nil)
+
+    C_QuestLog = previousLog
+    C_Map = previousMap
+    CreateVector2D = previousVector
+    CreateFrame = previousFrame
+    SlashCmdList = previousSlash
+    if JustLevelTravel then
+        JustLevelTravel.Yards = previousYards
+    end
+end
+checkCollectQuestLogCounts()
 
 -- Hearts of Zeal drops from outdoor Scarlets and from Scarlet Monastery bosses.
 -- Outside the instance, Targets must keep the outdoor droppers and leave the

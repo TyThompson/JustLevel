@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.104] - 2026-12-31
+
+headline: Targets counts come from the quest log
+
+### Fixed
+
+- Targets reads kill and collect counts from the quest log. A creature or item that does not match a quest-log line stays without a count, including a clustered kill whose stop had no quest-log lines yet.
+
 ## [2.0.103] - 2026-12-31
 
 headline: Targets counts follow each kill
