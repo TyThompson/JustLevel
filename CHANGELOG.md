@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.102] - 2026-12-31
+
+headline: Party share waits until you stand at the quest
+
+### Changed
+
+- In a party or raid, JustLevel shares a pushable quest only when you are standing within 50 yards of that quest's current objective or its turn-in. Other quests in the log stay unshared. Nearby members still have to be within 10 yards, out of combat, and outside an instance.
+
 ## [2.0.101] - 2026-12-31
 
 headline: Quest item use stays on Targets Items

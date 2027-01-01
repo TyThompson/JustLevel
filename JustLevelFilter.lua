@@ -1115,6 +1115,10 @@ end
 -- the client does not publish that yard count. Nearby is this short check.
 JustLevelFilter.PARTY_SHARE_YARDS = 10
 
+-- Auto share offers a quest only while you stand this close to its current
+-- objective or its turn-in. World yards are the same pins the route uses.
+JustLevelFilter.PARTY_SHARE_QUEST_YARDS = 50
+
 -- UnitDistanceSquared is yards squared, and only when the client checked it.
 function JustLevelFilter.PartyShareNearby(distanceSquared, checked)
     if checked ~= true then
@@ -1126,6 +1130,15 @@ function JustLevelFilter.PartyShareNearby(distanceSquared, checked)
     end
     local yards = JustLevelFilter.PARTY_SHARE_YARDS
     return distanceSquared <= yards * yards
+end
+
+-- Missing yards stay far. A quest with no measured pin is not offered.
+function JustLevelFilter.PartyShareQuestNear(yards)
+    yards = tonumber(yards)
+    if not yards or yards < 0 then
+        return false
+    end
+    return yards <= JustLevelFilter.PARTY_SHARE_QUEST_YARDS
 end
 
 -- A grouped member stays the same person when the unit token moves.

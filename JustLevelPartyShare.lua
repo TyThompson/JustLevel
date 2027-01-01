@@ -1,7 +1,9 @@
 -- Automatic party and raid quest share. The quest log has to say the quest
--- is pushable. A grouped member counts as nearby inside 10 yards, because
--- Forever still rejects a share that is too far and does not publish that
--- distance. Each quest is offered once to each nearby member who lacks it.
+-- is pushable, and you have to be standing within 50 yards of that quest's
+-- current objective or its turn-in. A grouped member counts as nearby inside
+-- 10 yards, because Forever still rejects a share that is too far and does
+-- not publish that distance. Each quest is offered once to each nearby
+-- member who lacks it.
 
 JustLevel = JustLevel or {}
 
@@ -255,11 +257,54 @@ local function partySharePush(questId)
     return pushed
 end
 
--- Share one pushable quest to nearby grouped members who lack it. Each
--- quest is offered once to each of those members. After a share goes out,
--- a local chat line names that quest, the same way dungeon Share does.
--- A later scan may share a different quest, or the same quest to a member
--- who was not nearby yet. The scan does not push the same quest to the same member again.
+-- Live pin, so walking onto an objective counts before the stable spot
+-- catches up. World yards come from the same map pins as the route.
+local function partySharePlayerSpot()
+    if JustLevelFilter.LivePlayerSpot then
+        local live = JustLevelFilter.LivePlayerSpot()
+        if type(live) == "table" and live.map then
+            return live
+        end
+    end
+    if JustLevelFilter.PlayerSpot then
+        return JustLevelFilter.PlayerSpot()
+    end
+    return nil
+end
+
+-- Nearest world-yard distance from the player to this quest's current
+-- objective or turn-in. Nil when the pin or the player cannot be placed.
+local function partyShareQuestYards(questId)
+    if not (JustLevelData and type(JustLevelData.PartyShareQuestPlaces) == "function") then
+        return nil
+    end
+    if not (JustLevelTravel and type(JustLevelTravel.Yards) == "function") then
+        return nil
+    end
+    local player = partySharePlayerSpot()
+    if type(player) ~= "table" then
+        return nil
+    end
+    local places = JustLevelData.PartyShareQuestPlaces(questId)
+    if type(places) ~= "table" then
+        return nil
+    end
+    local best
+    for i = 1, #places do
+        local yards = JustLevelTravel.Yards(player, places[i])
+        if type(yards) == "number" and yards >= 0 and (not best or yards < best) then
+            best = yards
+        end
+    end
+    return best
+end
+
+-- Share one pushable quest you are standing at to nearby grouped members
+-- who lack it. Other quests in the log stay unshared. Each quest is offered
+-- once to each of those members. After a share goes out, a local chat line
+-- names that quest, the same way dungeon Share does. A later scan may share
+-- a different quest, or the same quest to a member who was not nearby yet.
+-- The scan does not push the same quest to the same member again.
 function JustLevel.AutoSharePartyQuests()
     if not JustLevelFilter.PartyShareCanRun(partyShareGrouped(), partyShareInCombat(), partyShareInInstance()) then
         return 0
@@ -279,7 +324,8 @@ function JustLevel.AutoSharePartyQuests()
     local ids = JustLevel.QuestCompleteLogIds and JustLevel.QuestCompleteLogIds() or {}
     for i = 1, #ids do
         local questId = ids[i]
-        if JustLevel.PartyShareLogPushable(questId) then
+        if JustLevel.PartyShareLogPushable(questId)
+            and JustLevelFilter.PartyShareQuestNear(partyShareQuestYards(questId)) then
             local waiting = {}
             for u = 1, #units do
                 local unit = units[u]
