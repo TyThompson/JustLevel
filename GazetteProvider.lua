@@ -11,7 +11,7 @@ local releases = {
     {
         ["changes"] = {
             {
-                ["text"] = "On Leveling, party share offers a pushable quest only when you are standing within 50 yards of that quest's current objective or its turn-in. An open dungeon guide shares only that guide's own quests.",
+                ["text"] = "On Leveling, party share offers a pushable quest only outside an instance and only when you are standing within 50 yards of that quest's current objective or its turn-in. An open dungeon guide shares only that guide's own quests, including while the party is inside that instance.",
                 ["type"] = "changed",
             },
             {

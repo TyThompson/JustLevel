@@ -1,11 +1,12 @@
 -- Automatic party and raid quest share. The quest log has to say the quest
 -- is pushable. Leveling shares a quest only when you are standing within 50
--- yards of that quest's current objective or its turn-in. An open dungeon
--- guide shares only that guide's own quests, even when they are farther
--- away, and leaves other dungeon guides and the rest of the log unshared.
--- A grouped member counts as nearby inside 10 yards, because Forever still
--- rejects a share that is too far and does not publish that distance. Each
--- quest is offered once to each nearby member who lacks it.
+-- yards of that quest's current objective or its turn-in, and only outside
+-- an instance. An open dungeon guide shares only that guide's own quests,
+-- even when they are farther away, including while the party is inside
+-- that instance, and leaves other dungeon guides and the rest of the log
+-- unshared. A grouped member counts as nearby inside 10 yards, because
+-- Forever still rejects a share that is too far and does not publish that
+-- distance. Each quest is offered once to each nearby member who lacks it.
 
 JustLevel = JustLevel or {}
 
@@ -301,12 +302,19 @@ local function partyShareQuestYards(questId)
     return best
 end
 
+-- An open dungeon guide is the one DungeonById matches. Leveling and the
+-- other non-dungeon guides stay on the 50 yard pin.
+local function partyShareDungeonOpen()
+    local guide = JustLevelDB and JustLevelDB.guide
+    return JustLevelGuides and type(JustLevelGuides.DungeonById) == "function"
+        and JustLevelGuides.DungeonById(guide) and true or false
+end
+
 -- Leveling uses every log id and then the 50 yard pin. An open dungeon
 -- guide uses only that guide's quests and skips the pin check.
 local function partyShareQuestIds()
     local guide = JustLevelDB and JustLevelDB.guide
-    if JustLevelGuides and type(JustLevelGuides.DungeonById) == "function"
-        and JustLevelGuides.DungeonById(guide) then
+    if partyShareDungeonOpen() then
         if JustLevel.DungeonShareLogIds then
             return JustLevel.DungeonShareLogIds(guide) or {}, true
         end
@@ -317,14 +325,15 @@ local function partyShareQuestIds()
 end
 
 -- Share one pushable quest to nearby grouped members who lack it. Leveling
--- offers only a quest you are standing at. A dungeon guide offers only that
--- guide's quests. Each quest is offered once to each of those members.
+-- offers only a quest you are standing at, and only outside an instance.
+-- A dungeon guide offers only that guide's quests, including inside that
+-- instance. Each quest is offered once to each of those members.
 -- After a share goes out, a local chat line names that quest, the same way
 -- dungeon Share does. A later scan may share a different quest, or the same
 -- quest to a member who was not nearby yet.
 -- The scan does not push the same quest to the same member again.
 function JustLevel.AutoSharePartyQuests()
-    if not JustLevelFilter.PartyShareCanRun(partyShareGrouped(), partyShareInCombat(), partyShareInInstance()) then
+    if not JustLevelFilter.PartyShareCanRun(partyShareGrouped(), partyShareInCombat(), partyShareInInstance(), partyShareDungeonOpen()) then
         return 0
     end
     local state = JustLevel.PartyShareState()

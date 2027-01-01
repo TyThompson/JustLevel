@@ -15,7 +15,7 @@ headline: Party share waits until you stand at the quest
 
 ### Changed
 
-- On Leveling, party share offers a pushable quest only when you are standing within 50 yards of that quest's current objective or its turn-in. An open dungeon guide shares only that guide's own quests, and leaves other dungeon guides and the rest of the log unshared. Nearby members still have to be within 10 yards, out of combat, and outside an instance.
+- On Leveling, party share offers a pushable quest only outside an instance and only when you are standing within 50 yards of that quest's current objective or its turn-in. An open dungeon guide shares only that guide's own quests, including while the party is inside that instance, and still waits until you are out of combat with a nearby member within 10 yards.
 
 ## [2.0.101] - 2026-12-31
 

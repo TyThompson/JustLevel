@@ -1179,9 +1179,16 @@ function JustLevelFilter.PartyShareMarkTried(tried, questId, memberKey)
     return true
 end
 
--- Auto share runs in a party or a raid, out of combat, and outside an instance.
-function JustLevelFilter.PartyShareCanRun(inGroup, inCombat, inInstance)
-    return inGroup == true and inCombat ~= true and inInstance ~= true
+-- Auto share runs in a party or a raid, out of combat. Leveling stays outside
+-- an instance. An open dungeon guide can share that guide's quests inside.
+function JustLevelFilter.PartyShareCanRun(inGroup, inCombat, inInstance, dungeonOpen)
+    if inGroup ~= true or inCombat == true then
+        return false
+    end
+    if inInstance == true and dungeonOpen ~= true then
+        return false
+    end
+    return true
 end
 
 -- Share only when the quest can be pushed. Abandon is every quest in the log.

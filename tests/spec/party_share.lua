@@ -17,7 +17,9 @@ check("party share runs in a group out of combat and outside",
     JustLevelFilter.PartyShareCanRun(true, false, false) == true)
 check("party share stays off solo", JustLevelFilter.PartyShareCanRun(false, false, false) == false)
 check("party share stays off in combat", JustLevelFilter.PartyShareCanRun(true, true, false) == false)
-check("party share stays off inside an instance", JustLevelFilter.PartyShareCanRun(true, false, true) == false)
+check("party share stays off inside an instance on leveling", JustLevelFilter.PartyShareCanRun(true, false, true) == false)
+check("an open dungeon guide can share inside an instance", JustLevelFilter.PartyShareCanRun(true, false, true, true) == true)
+check("an open dungeon guide still stays off in combat inside an instance", JustLevelFilter.PartyShareCanRun(true, true, true, true) == false)
 
 do
     local tried = {}
@@ -415,6 +417,30 @@ do
         JustLevel.AutoSharePartyQuests() == 0 and #shared == 0 and #printed == 0)
     pushable[77] = true
 
+    JustLevel._partyShare = nil
+    shared = {}
+    printed = {}
+    sent = {}
+    IsInInstance = function() return true, "party" end
+    GetInstanceInfo = function() return "The Deadmines", "party" end
+    yards.party1 = 25
+    yards.party2 = 400
+    now = 54
+    check("an open dungeon guide inside the instance shares only that guide's quest",
+        JustLevel.AutoSharePartyQuests() == 1 and #shared == 1 and shared[1] == 2
+        and printed[1] == "Sharing |cff40c040|Hquest:77:18|h[The Defias Brotherhood]|h|r")
+
+    JustLevelDB.guide = "dynamic"
+    JustLevel._partyShare = nil
+    shared = {}
+    printed = {}
+    sent = {}
+    now = 55
+    check("leveling does not share inside an instance",
+        JustLevel.AutoSharePartyQuests() == 0 and #shared == 0 and #printed == 0)
+    IsInInstance = function() return false end
+    GetInstanceInfo = function() return "World", "none" end
+
     JustLevelDB.guide = "dynamic"
     C_QuestLog.GetNumQuestLogEntries = function() return 2 end
     C_QuestLog.GetInfo = function(index)
@@ -457,7 +483,7 @@ do
     sent = {}
     IsInInstance = function() return true, "party" end
     now = 70
-    check("an instance does not share", JustLevel.AutoSharePartyQuests() == 0 and #shared == 0 and #printed == 0)
+    check("leveling does not share inside an instance with a nearby quest", JustLevel.AutoSharePartyQuests() == 0 and #shared == 0 and #printed == 0)
     IsInInstance = function() return false end
 
     JustLevel._partyShare = nil
