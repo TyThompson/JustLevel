@@ -11909,7 +11909,7 @@ function JustLevelData.Build(settings, sliceAt)
     local function cachedHop(from, to)
         return travel(from, to, true)
     end
-    job.solver = JustLevelFilter.StartBestPath(frontier, origin, travel, true, tick, routeStrategy, cachedHop)
+    job.solver = JustLevelFilter.StartBestPath(frontier, origin, travel, true, tick, routeStrategy, cachedHop, settings.skip)
     job.held = held
     job.activate = activate
     job.optional = optional

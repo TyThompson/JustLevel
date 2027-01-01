@@ -6683,15 +6683,21 @@ end
 
 -- Greedy and beam scoring fold duplicate shared-mob kills across quests before
 -- they become two hops.
-function JustLevelFilter.FoldSharedMobChains(chains)
+function JustLevelFilter.FoldSharedMobChains(chains, skip)
     if type(chains) ~= "table" then
         return chains
     end
     local camps = {}
     for c = 1, #chains do
-        local step, at = firstMobCampStep(chains[c])
-        if step then
-            camps[#camps + 1] = { chain = chains[c], step = step, at = at }
+        local chain = chains[c]
+        local quest = chain and chain.quest
+        if type(quest) == "table" and (quest.skipped or JustLevelFilter.IsSkipped(quest, skip)) then
+            -- Filtered quests do not fold into another quest's farm.
+        else
+            local step, at = firstMobCampStep(chain)
+            if step and not JustLevelFilter.IsSkipped(step, skip) then
+                camps[#camps + 1] = { chain = chain, step = step, at = at }
+            end
         end
     end
     local dropStep = {}
@@ -6700,7 +6706,7 @@ function JustLevelFilter.FoldSharedMobChains(chains)
         if not dropStep[left.step] then
             for j = i + 1, #camps do
                 local right = camps[j]
-                if not dropStep[right.step] and sharedMobCampsOverlap(left.step, right.step) then
+                if not dropStep[right.step] and sharedMobCampsOverlap(left.step, right.step, skip) then
                     local keeper, folded
                     local li = tonumber(left.step.questId) or 0
                     local ri = tonumber(right.step.questId) or 0
@@ -6731,7 +6737,8 @@ function JustLevelFilter.FoldSharedMobChains(chains)
                 if next(npcs) then
                     for c = 1, #chains do
                         local quest = chains[c] and chains[c].quest
-                        if type(quest) == "table" and quest.inLog and quest.ready then
+                        if type(quest) == "table" and quest.inLog and quest.ready
+                            and not quest.skipped and not JustLevelFilter.IsSkipped(quest, skip) then
                             local id = tonumber(quest.questId) or 0
                             if id > 0 and id ~= tonumber(entry.step.questId)
                                 and JustLevelFilter.NpcSetsOverlap(npcs, npcGetter(id)) then
@@ -6896,8 +6903,13 @@ local function hopToStep(job, state, step)
     end
     if type(job.indexOf) == "table" and type(state) == "table" and type(state.cursorAt) == "number" then
         local at = job.indexOf[step]
-        if type(at) == "number" then
-            return matrixHop(job, state.cursorAt, at)
+        if type(at) == "number" and type(job.matrix) == "table" then
+            local row = job.matrix[state.cursorAt]
+            local hop = row and row[at]
+            if type(hop) == "number" and hop >= 0 then
+                return hop
+            end
+            return 2400
         end
     end
     local from = state and (state.cursor or state.origin) or job.origin
@@ -7865,7 +7877,7 @@ end
 -- Price only possible transitions for the beam. `cachedHop` may supply an
 -- already known cost without starting any cold travel work.
 -- `strategy` is the Leveling Route Strategy (travel / xpTravel / nearest).
-function JustLevelFilter.StartBestPath(quests, origin, travel, skipCap, onStep, strategy, cachedHop)
+function JustLevelFilter.StartBestPath(quests, origin, travel, skipCap, onStep, strategy, cachedHop, skip)
     if type(quests) ~= "table" then
         quests = {}
     end
@@ -7884,10 +7896,11 @@ function JustLevelFilter.StartBestPath(quests, origin, travel, skipCap, onStep, 
     end
     local cluster = strategy ~= JustLevelFilter.ROUTE_STRATEGY_NEAREST
     local root = chainsOf(quests, travel, onStep, cluster)
-    JustLevelFilter.FoldSharedMobChains(root)
+    JustLevelFilter.FoldSharedMobChains(root, skip)
     local job = {
         travel = travel,
         origin = origin,
+        skip = skip,
         strategy = strategy,
         width = JustLevelFilter.BeamWidth(JustLevelFilter.BEAM_WIDTH),
         phase = "done",
