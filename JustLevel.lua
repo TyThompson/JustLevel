@@ -3091,17 +3091,16 @@ end
 
 local function addMeasure(player, point)
     if type(point) ~= "table" then
-        return false
+        return
     end
     local pointMap, pointX, pointY = point.map, point.x, point.y
     if not pointMap or type(pointX) ~= "number" or type(pointY) ~= "number" then
-        return false
+        return
     end
     local distance, limit
     if JustLevelTravel and JustLevelTravel.Yards and type(player.wx) == "number" then
         local yards = JustLevelTravel.Yards(player, point)
-        -- Yards and the test stubs answer with a number or nil.
-        if yards then
+        if type(yards) == "number" then
             distance, limit = yards, KILL_AREA_YARDS
         end
     elseif player.pos then
@@ -3116,7 +3115,7 @@ local function addMeasure(player, point)
         limit = KILL_AREA_MAP
     end
     if not distance then
-        return false
+        return
     end
     measureCount = measureCount + 1
     local row = measureRows[measureCount]
@@ -3127,10 +3126,6 @@ local function addMeasure(player, point)
     row.distance = distance
     row.limit = limit
     scanMeasures[measureCount] = row
-    if limit == KILL_AREA_YARDS and distance <= KILL_AREA_YARDS then
-        return true
-    end
-    return false
 end
 
 -- The route pin plus every spawn stored on the step. A satyr camp is much
@@ -3157,7 +3152,6 @@ local function objectiveRange(step)
     addMeasure(player, step)
     local places = step.places
     if type(places) == "table" then
-        -- addMeasure guards each entry; a junk or missing spawn is skipped.
         for i = 1, #places do
             addMeasure(player, places[i])
         end

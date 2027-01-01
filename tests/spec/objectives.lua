@@ -262,6 +262,15 @@ function checkHatefuryWindow()
         { distance = 80, limit = 150 },
     }, 150)
     check("a yard measurement wins over a map fraction", yardsOnly == 80 and yardsLimit == 150)
+    local valid, validLimit = JustLevelFilter.ClosestCamp({
+        { distance = 80, limit = 150 },
+        {},
+        { distance = "near", limit = 150 },
+        { distance = 0, limit = 150 },
+    }, 150)
+    check("malformed rows do not hide a spawn underfoot", valid == 0 and validLimit == 150)
+    check("a distance without a numeric limit is not a measurement",
+        JustLevelFilter.ClosestCamp({ { distance = 1, limit = "150" } }, 150) == nil)
     check("an empty camp measurement has no distance", JustLevelFilter.ClosestCamp({}, 150) == nil)
 
     local hornStep = JustLevelFilter.TargetStep({

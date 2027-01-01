@@ -429,6 +429,11 @@ function checkTravel()
     check("only a known short walk can prefill the travel matrix",
         probe(elwynnA, elwynnB, true) == pinSeconds and probe(elwynnA, distant, true) == nil)
     check("zone distance is not the score", pinSeconds ~= nil)
+    do
+        local pin = { map = 9001, x = 0.1, y = 0.2 }
+        check("repeated failed conversions return a single nil",
+            JustLevelTravel.World(pin) == nil and select("#", JustLevelTravel.World(pin)) == 1)
+    end
 
     C_Map = {
         GetWorldPosFromMapPos = function(_, vec)
@@ -443,6 +448,23 @@ function checkTravel()
     local customB = { map = 9001, x = 0.4, y = 0.2 }
     local customSeconds = JustLevelTravel.Seconds(customA, customB, { speed = 7 })
     check("a custom map falls back to the client", customSeconds and math.abs(customSeconds - (30 / 7)) < 0.001)
+    do
+        local pin = { map = 9001, x = 0.2, y = 4.296 }
+        JustLevelTravel.World(pin)
+        pin.x, pin.y = 0.201, 0.2
+        check("out-of-range coordinates do not warm a different pin", JustLevelTravel.World(pin, true) == nil)
+        local wx, wy = JustLevelTravel.World(pin)
+        check("a reused pin resolves its new position", wx == 0.201 * 100 and wy == 20)
+        pin.wx, pin.wy, pin.instance = 1, 2, 8
+        local x, y, instance = JustLevelTravel.World(pin)
+        check("explicit world coordinates replace a cached conversion", x == 1 and y == 2 and instance == 8)
+        pin.continent = 9
+        check("a changed continent overrides the cached instance", select(3, JustLevelTravel.World(pin)) == 9)
+        pin.wx, pin.wy = nil, nil
+        check("removing explicit coordinates restores the conversion", JustLevelTravel.World(pin, true) == wx)
+        JustLevelTravel.Reset()
+        check("reset drops the per-pin conversion too", JustLevelTravel.World(pin, true) == nil)
+    end
 
     -- Coldridge is next to the character. HereBeDragons reports that pin as the
     -- long walk and Ironforge as the short one. The row uses the client, so the

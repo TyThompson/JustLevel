@@ -60,17 +60,8 @@ JustLevelTravel.HUB_STOPS = 3
 JustLevelTravel.HUB_YARDS = 800
 
 local worldCache = {}
--- instanceOf memo: MAP_CONTINENT is fixed at load, so the resolved continent
--- is a pure function of (map, reported). The World fast path and route
--- scoring resolve the same pair for every pin of every paint.
-local instanceMemo = {}
-local INSTANCE_NIL = {}
--- World result memo, keyed by the pin table itself. A pin's answer depends
--- only on the fields World reads, and pins outlive a paint, but data tables
--- are mutated in place (PlaceOf's scratch, resolver spots), so each entry
--- stores the inputs beside the result and a hit only counts while every
--- input still matches; a mutated pin recomputes instead of serving a stale
--- world position. Weak keys let collected pins drop their entry.
+-- PlaceOf reuses a scratch pin, so check its inputs before reusing a result.
+-- Weak keys let discarded pins go without waiting for a reset.
 local worldMemo = setmetatable({}, { __mode = "k" })
 
 local BOAT_KINDS = {
@@ -83,10 +74,7 @@ local BOAT_KINDS = {
 
 function JustLevelTravel.Reset()
     worldCache = {}
-    instanceMemo = {}
-    for key in pairs(worldMemo) do
-        worldMemo[key] = nil
-    end
+    worldMemo = setmetatable({}, { __mode = "k" })
 end
 
 -- Matrix scoring sets a should-stop while pricing one directed pair. A hop that
@@ -170,37 +158,24 @@ end
 -- HereBeDragons. A client continent id stays as it is, so two pins on a
 -- custom Forever map still match each other.
 local function instanceOf(map, reported)
-    local mk = map == nil and INSTANCE_NIL or map
-    local rk = reported == nil and INSTANCE_NIL or reported
-    local row = instanceMemo[mk]
-    local entry = row and row[rk]
-    if entry then
-        return entry[1]
-    end
-    local resolved = reported
     if JustLevelFlights and JustLevelFlights.ContinentOf then
         local known = JustLevelFlights.ContinentOf(map, reported)
         if known == 0 or known == 1 then
-            resolved = known
+            return known
         end
     end
-    if not row then
-        row = {}
-        instanceMemo[mk] = row
-    end
-    row[rk] = { resolved }
-    return resolved
+    return reported
 end
 
--- Map pins are normalized coords in [0,1], so the floor-scaled x and y each
--- land in [0,1000]. Pack map, x and y into one number: 12 bits hold each
--- scaled coord and the map id shifts above them. A numeric key skips the
--- three tostring and two concat a string key pays on every World lookup,
--- which runs once per pin per paint and per route-score scan.
+-- Pack 29 map bits and two 12-bit coordinates into an exact Lua number.
+-- Keep other inputs separate so they cannot spill into a neighboring pin.
 local function cacheKey(map, x, y)
-    local xi = math.floor((x or 0) * 1000 + 0.5)
-    local yi = math.floor((y or 0) * 1000 + 0.5)
-    return map * 16777216 + xi * 4096 + yi
+    local xi = math.floor(x * 1000 + 0.5)
+    local yi = math.floor(y * 1000 + 0.5)
+    if map >= 0 and map < 536870912 and map % 1 == 0 and xi >= 0 and xi < 4096 and yi >= 0 and yi < 4096 then
+        return map * 16777216 + xi * 4096 + yi
+    end
+    return map .. ":" .. xi .. ":" .. yi
 end
 
 local function fromDragons(map, x, y)
@@ -233,21 +208,14 @@ end
 -- World yards and the continent they belong to. Nil when the pin cannot be placed.
 function JustLevelTravel.World(place, cachedOnly)
     local memo = worldMemo[place]
-    if memo then
+    if memo and memo.map == place.map then
         if memo.fast then
-            -- The stored wx/wy were numbers; equal current values still are,
-            -- and the validated inputs feed the same instanceOf answer.
             if memo.wx == place.wx and memo.wy == place.wy
-                and memo.map == place.map
-                and memo.continent == place.continent
-                and memo.instance == place.instance then
-                return place.wx, place.wy, memo.si
+                and memo.continent == (place.continent or place.instance) then
+                return memo.wx, memo.wy, memo.instance
             end
-        elseif not place.wx and not place.wy
-            and memo.map == place.map and memo.x == place.x and memo.y == place.y then
-            -- Same map/x/y as the stored slow-path read, so the same world
-            -- cache entry answers; a wx/wy that appeared since falls through.
-            return memo.sx, memo.sy, memo.si
+        elseif not place.wx and not place.wy and memo.x == place.x and memo.y == place.y then
+            return memo.wx, memo.wy, memo.instance
         end
     end
     if type(place) ~= "table" then
@@ -257,7 +225,7 @@ function JustLevelTravel.World(place, cachedOnly)
     if type(place.wx) == "number" and type(place.wy) == "number" then
         local si = instanceOf(map, place.continent or place.instance)
         worldMemo[place] = { fast = true, wx = place.wx, wy = place.wy, map = place.map,
-            continent = place.continent, instance = place.instance, si = si }
+            continent = place.continent or place.instance, instance = si }
         return place.wx, place.wy, si
     end
     local x, y = tonumber(place.x), tonumber(place.y)
@@ -266,13 +234,11 @@ function JustLevelTravel.World(place, cachedOnly)
     end
     local key = cacheKey(map, x, y)
     local cached = worldCache[key]
-    if cached ~= nil then
-        if cached == false then
-            worldMemo[place] = { fast = false, map = place.map, x = place.x, y = place.y }
-            return nil
-        end
-        worldMemo[place] = { fast = false, map = place.map, x = place.x, y = place.y,
-            sx = cached.wx, sy = cached.wy, si = cached.instance }
+    if cached == false then
+        return nil
+    end
+    if cached then
+        worldMemo[place] = cached
         return cached.wx, cached.wy, cached.instance
     end
     if cachedOnly then
@@ -286,13 +252,12 @@ function JustLevelTravel.World(place, cachedOnly)
     end
     if not wx then
         worldCache[key] = false
-        worldMemo[place] = { fast = false, map = place.map, x = place.x, y = place.y }
         return nil
     end
     instance = instanceOf(map, instance)
-    worldCache[key] = { wx = wx, wy = wy, instance = instance }
-    worldMemo[place] = { fast = false, map = place.map, x = place.x, y = place.y,
-        sx = wx, sy = wy, si = instance }
+    cached = { map = place.map, x = place.x, y = place.y, wx = wx, wy = wy, instance = instance }
+    worldCache[key] = cached
+    worldMemo[place] = cached
     return wx, wy, instance
 end
 

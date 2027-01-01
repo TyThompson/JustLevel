@@ -15,7 +15,7 @@ headline: Guide tab switches are faster
 
 ### Changed
 
-- Switching guide tabs redraws faster when a step lists many spawns: world positions, guide link text, and camp measurements are cached across paints instead of re-resolving every pin on every switch.
+- Guide tabs redraw faster on steps with many spawns. JustLevel reuses world positions and guide links, then finds the nearest spawn in one pass.
 
 ## [2.0.106] - 2026-12-31
 

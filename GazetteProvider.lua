@@ -11,7 +11,7 @@ local releases = {
     {
         ["changes"] = {
             {
-                ["text"] = "Switching guide tabs redraws faster when a step lists many spawns: world positions, guide link text, and camp measurements are cached across paints instead of re-resolving every pin on every switch.",
+                ["text"] = "Guide tabs redraw faster on steps with many spawns. JustLevel reuses world positions and guide links, then finds the nearest spawn in one pass.",
                 ["type"] = "changed",
             },
             {
