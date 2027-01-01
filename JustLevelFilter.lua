@@ -1495,6 +1495,13 @@ function JustLevelFilter.QuestAcceptable(facts, ctx)
             return false
         end
     end
+    -- Completing one Desolace centaur alliance skips the other side.
+    -- A quest already in the log stays acceptable so Accept is not blocked
+    -- and the quest is not abandoned.
+    if facts.questId and not active(facts.questId)
+        and JustLevelFilter.CentaurAllianceSkipped(facts.questId, finished) then
+        return false
+    end
     local parent = tonumber(facts.parent) or 0
     if parent > 0 and not active(parent) then
         return false
@@ -1614,6 +1621,74 @@ function JustLevelFilter.DungeonLevelWarning(quests)
         return nil
     end
     return "You need to be level " .. highest .. " to grab these quests:\n" .. table.concat(lines, "\n")
+end
+
+-- Gelkis and Magram alliances are a player choice. QuestieDB does not mark
+-- Strange Alliance, Gelkis Alliance, Brutal Politics, or Magram Alliance
+-- exclusive, and later steps of the other clan stay offerable if reputation
+-- is ground back. Completing one side skips the other side's alliance quests
+-- and the follow-ups that only exist because that alliance was chosen.
+-- Buying Friendship, Carved Centaur Totems, and Economic Warfare stay, because
+-- those quests are not the alliance choice.
+local GELKIS_SIDE = {
+    1382, 1368, -- Strange Alliance, Gelkis Alliance
+    1384, 1370, 1373, -- Raid on the Kolkar, Stealing Supplies, Ongeku
+    92755, 92814, 92817, -- Mysterious Mysticism, I Need a Tailor, Leather Technique
+    1374, 1380, -- Khan Jehn, Khan Hratha
+    93034, 93035, 93037, 93041, 93044, 93045, 93058, 93062, 93125, 93122, 93128,
+}
+local MAGRAM_SIDE = {
+    1385, 1367, -- Brutal Politics, Magram Alliance
+    1386, 1369, -- Assault on the Kolkar, Broken Tears
+    1371, 92754, 92818, 92743, -- Gizmo for Warug, Shadow Protection, Iron Axes, Conqueror's Crown
+    1375, 1381, -- Khan Shaka, Khan Hratha
+    92841, 92846, 92844, 92847, 92873, -- Blade of the Magram Clan
+    92893, 92894, 93066, 93072, 93129, 93188, 93196,
+}
+local gelkisSide, magramSide = {}, {}
+for i = 1, #GELKIS_SIDE do
+    gelkisSide[GELKIS_SIDE[i]] = true
+end
+for i = 1, #MAGRAM_SIDE do
+    magramSide[MAGRAM_SIDE[i]] = true
+end
+
+local function sideChosen(ids, done)
+    for i = 1, #ids do
+        if done(ids[i]) then
+            return true
+        end
+    end
+    return false
+end
+
+function JustLevelFilter.ForEachCentaurAllianceQuest(visit)
+    if type(visit) ~= "function" then
+        return
+    end
+    for i = 1, #GELKIS_SIDE do
+        visit(GELKIS_SIDE[i])
+    end
+    for i = 1, #MAGRAM_SIDE do
+        visit(MAGRAM_SIDE[i])
+    end
+end
+
+-- True when this quest belongs to the centaur alliance the player did not
+-- finish. Completing both sides leaves the remaining steps of each side.
+-- `done(id)` is true when that quest is turned in.
+function JustLevelFilter.CentaurAllianceSkipped(questId, done)
+    questId = tonumber(questId) or 0
+    if questId <= 0 or type(done) ~= "function" then
+        return false
+    end
+    if gelkisSide[questId] then
+        return sideChosen(MAGRAM_SIDE, done) and not sideChosen(GELKIS_SIDE, done)
+    end
+    if magramSide[questId] then
+        return sideChosen(GELKIS_SIDE, done) and not sideChosen(MAGRAM_SIDE, done)
+    end
+    return false
 end
 
 -- Prerequisites the game enforces and QuestieDB does not list.

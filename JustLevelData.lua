@@ -9655,6 +9655,15 @@ function JustLevelData.MarkChainCompleted(guide, done)
             end
         end
     end
+    -- Gelkis and Magram alliances live on different cards. A turn-in on one
+    -- side has to be visible when the other card decides what to skip.
+    if JustLevelFilter and JustLevelFilter.ForEachCentaurAllianceQuest then
+        JustLevelFilter.ForEachCentaurAllianceQuest(function(questId)
+            if isCompleted(questId) then
+                done[questId] = true
+            end
+        end)
+    end
     return done
 end
 

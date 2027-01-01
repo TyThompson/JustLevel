@@ -9985,6 +9985,178 @@ do
     JustLevelData.Invalidate()
 end
 
+do
+    local previous = {
+        lib = ns.LibQuestieDB,
+        questie = Questie,
+        loader = QuestieLoader,
+        log = C_QuestLog,
+        flag = IsQuestFlaggedCompleted,
+        level = UnitLevel,
+        faction = UnitFactionGroup,
+        race = UnitRace,
+        class = UnitClass,
+        map = C_Map,
+        vector = CreateVector2D,
+    }
+    local done = {}
+    local logged = {}
+    local available = { [1382] = true, [1385] = true, [1384] = true, [1370] = true }
+    local quests = {
+        [1382] = { name = "Strange Alliance", level = 35, required = 30, next = 1384, races = 1101, starter = 5396 },
+        [1385] = { name = "Brutal Politics", level = 35, required = 30, next = 1386, races = 1101, starter = 5396 },
+        [1384] = { name = "Raid on the Kolkar", level = 32, required = 30, pre = { 1382 }, next = 1370, races = 1101, starter = 5397 },
+        [1370] = { name = "Stealing Supplies", level = 35, required = 30, pre = { 1384, 1368 }, starter = 5397 },
+        [1386] = { name = "Assault on the Kolkar", level = 32, required = 30, pre = { 1385 }, races = 1101, starter = 5398 },
+    }
+    local spawns = {
+        [5396] = { 405, 66.4, 10.8 },
+        [5397] = { 405, 36.2, 79.2 },
+        [5398] = { 405, 75.0, 68.2 },
+    }
+    ns.LibQuestieDB = {
+        Support = {
+            Get = function(name)
+                if name ~= "ZoneDB" then
+                    return nil
+                end
+                return {
+                    private = {
+                        areaIdToUiMapId = "return { [405] = 1443 }",
+                        areaIdToUiMapIdOverride = "return {}",
+                        subZoneToParentZone = "return {}",
+                        subZoneToParentZoneOverride = "return {}",
+                    },
+                }
+            end,
+        },
+        Quest = {
+            GetAllIds = function()
+                return { 1382, 1385, 1384, 1370, 1386 }
+            end,
+            name = function(id) return quests[id] and quests[id].name end,
+            questLevel = function(id) return quests[id] and quests[id].level end,
+            requiredLevel = function(id) return quests[id] and quests[id].required end,
+            requiredRaces = function(id) return quests[id] and quests[id].races or 0 end,
+            zoneOrSort = function() return 405 end,
+            preQuestSingle = function(id) return quests[id] and quests[id].pre end,
+            nextQuestInChain = function(id) return quests[id] and quests[id].next end,
+            startedBy = function(id)
+                local row = quests[id]
+                return row and { { row.starter } }
+            end,
+            finishedBy = function(id)
+                local row = quests[id]
+                return row and { { row.starter } }
+            end,
+        },
+        Npc = {
+            name = function(id) return "npc" .. id end,
+            spawns = function(id)
+                local s = spawns[id]
+                return s and { [s[1]] = { { s[2], s[3] } } }
+            end,
+            friendlyToFaction = function() return "A" end,
+        },
+    }
+    Questie = { API = { isReady = true } }
+    QuestieLoader = {
+        ImportModule = function(_, name)
+            if name == "AvailableQuests" then
+                return { __availableQuests = available }
+            end
+        end,
+    }
+    IsQuestFlaggedCompleted = function(id) return done[id] and true or false end
+    C_QuestLog = {
+        IsQuestFlaggedCompleted = IsQuestFlaggedCompleted,
+        GetNumQuestLogEntries = function()
+            local n = 0
+            for _ in pairs(logged) do n = n + 1 end
+            return n
+        end,
+        GetInfo = function(index)
+            local n = 0
+            for id in pairs(logged) do
+                n = n + 1
+                if n == index then
+                    return { questID = id, title = quests[id] and quests[id].name or "quest", level = 35, isHeader = false }
+                end
+            end
+        end,
+    }
+    UnitLevel = function() return 35 end
+    UnitFactionGroup = function() return "Alliance" end
+    UnitRace = function() return "Human", "Human" end
+    UnitClass = function() return "WARRIOR", "WARRIOR" end
+    CreateVector2D = function(x, y) return { x = x, y = y } end
+    C_Map = {
+        GetBestMapForUnit = function() return 1443 end,
+        GetPlayerMapPosition = function()
+            return { x = 0.664, y = 0.108, GetXY = function(self) return self.x, self.y end }
+        end,
+    }
+    local function build(guide)
+        JustLevelGuides.ForgetQuestCache()
+        JustLevelData.Invalidate()
+        local steps, meta
+        for _ = 1, 12 do
+            steps, meta = JustLevelData.Build({ guide = guide, levelsBelow = 10, levelsAbove = 10, playerLevel = 35 })
+            if not (meta and (meta.routing or meta.pending)) then
+                break
+            end
+        end
+        return steps or {}
+    end
+    local open = build("dynamic")
+    check("Leveling offers both centaur alliances before either is turned in",
+        findStep(open, 1382, "pickup") ~= nil and findStep(open, 1385, "pickup") ~= nil)
+    done[1382] = true
+    available = { [1385] = true, [1384] = true, [1370] = true }
+    local afterGelkis = build("dynamic")
+    check("Leveling skips Brutal Politics after Strange Alliance",
+        findStep(afterGelkis, 1385, "pickup") == nil and findStep(afterGelkis, 1384, "pickup") ~= nil)
+    check("Leveling still waits for Raid on the Kolkar before Stealing Supplies",
+        findStep(afterGelkis, 1370, "pickup") == nil)
+    check("auto-grab refuses the skipped Magram alliance quest",
+        JustLevelData.AllowAutoGrab({ questId = 1385, kind = "pickup" }, { playerLevel = 35 }) == false)
+    logged[1385] = true
+    local kept = build("dynamic")
+    check("Leveling keeps Brutal Politics when it is already in the log",
+        findStep(kept, 1385) ~= nil)
+    logged[1385] = nil
+    done[1382] = nil
+    done[1385] = true
+    available = { [1382] = true, [1386] = true }
+    local afterMagram = build("dynamic")
+    check("Leveling skips Strange Alliance after Brutal Politics",
+        findStep(afterMagram, 1382, "pickup") == nil)
+    done[1385] = nil
+    done[93224] = true
+    done[93226] = true
+    done[1382] = true
+    local builtMagram = build("magram-clan")
+    check("a built Magram Clan guide hides Brutal Politics after Strange Alliance",
+        findStep(builtMagram, 1385, "pickup") == nil)
+    local builtGelkis = build("gelkis-clan")
+    check("a built Gelkis Clan guide still offers its own follow-up",
+        findStep(builtGelkis, 1384, "pickup") ~= nil)
+
+    ns.LibQuestieDB = previous.lib
+    Questie = previous.questie
+    QuestieLoader = previous.loader
+    C_QuestLog = previous.log
+    IsQuestFlaggedCompleted = previous.flag
+    UnitLevel = previous.level
+    UnitFactionGroup = previous.faction
+    UnitRace = previous.race
+    UnitClass = previous.class
+    C_Map = previous.map
+    CreateVector2D = previous.vector
+    JustLevelGuides.ForgetQuestCache()
+    JustLevelData.Invalidate()
+end
+
 local function checkQuestTurnInGuide()
     local previous = {
         log = C_QuestLog,

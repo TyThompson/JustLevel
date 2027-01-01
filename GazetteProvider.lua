@@ -14,11 +14,15 @@ local releases = {
                 ["text"] = "Standing at an unlearned flight master recommends that flight path. A nearby collect inside the 150-yard camp no longer stays in front of it.",
                 ["type"] = "fixed",
             },
+            {
+                ["text"] = "Completing Strange Alliance or Gelkis Alliance skips Brutal Politics, Magram Alliance, and the later Magram quests. Completing Brutal Politics or Magram Alliance skips the Gelkis alliance quests the same way, and a quest already in the log stays.",
+                ["type"] = "changed",
+            },
         },
         ["date"] = "2026-12-31",
-        ["headline"] = "Flight path at the master stays recommended",
-        ["id"] = 2000098,
-        ["version"] = "2.0.98",
+        ["headline"] = "One centaur alliance skips the other",
+        ["id"] = 2000099,
+        ["version"] = "2.0.99",
     },
     {
         ["changes"] = {

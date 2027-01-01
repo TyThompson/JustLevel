@@ -267,6 +267,55 @@ local function accept(facts, ctx)
 end
 
 check("open quest in range is acceptable", accept({ requiredLevel = 18, races = 1, classes = 1 }))
+do
+    local function turnedIn(ids)
+        return function(id)
+            return ids[id] and true or false
+        end
+    end
+    local gelkisDone = turnedIn({ [1382] = true })
+    local magramDone = turnedIn({ [1367] = true })
+    local bothDone = turnedIn({ [1382] = true, [1385] = true })
+    check("completing Strange Alliance skips Brutal Politics",
+        JustLevelFilter.CentaurAllianceSkipped(1385, gelkisDone)
+        and not JustLevelFilter.QuestAcceptable({ questId = 1385, requiredLevel = 30 }, {
+            playerLevel = 35, done = gelkisDone, active = function() return false end,
+        }))
+    check("completing Gelkis Alliance skips Magram Alliance",
+        JustLevelFilter.CentaurAllianceSkipped(1367, turnedIn({ [1368] = true })))
+    check("completing Brutal Politics skips Strange Alliance",
+        JustLevelFilter.CentaurAllianceSkipped(1382, turnedIn({ [1385] = true })))
+    check("completing Magram Alliance skips Gelkis Alliance",
+        JustLevelFilter.CentaurAllianceSkipped(1368, magramDone))
+    check("a Gelkis follow-up is skipped after the Magram alliance",
+        JustLevelFilter.CentaurAllianceSkipped(1370, magramDone)
+        and JustLevelFilter.CentaurAllianceSkipped(93128, magramDone)
+        and JustLevelFilter.CentaurAllianceSkipped(1374, magramDone))
+    check("a Magram follow-up is skipped after the Gelkis alliance",
+        JustLevelFilter.CentaurAllianceSkipped(1369, gelkisDone)
+        and JustLevelFilter.CentaurAllianceSkipped(92743, gelkisDone)
+        and JustLevelFilter.CentaurAllianceSkipped(92873, gelkisDone)
+        and JustLevelFilter.CentaurAllianceSkipped(1381, gelkisDone))
+    check("Buying Friendship stays available after either alliance",
+        not JustLevelFilter.CentaurAllianceSkipped(93226, gelkisDone)
+        and not JustLevelFilter.CentaurAllianceSkipped(93227, magramDone)
+        and not JustLevelFilter.CentaurAllianceSkipped(92811, gelkisDone))
+    check("accepting the other alliance does not skip it",
+        not JustLevelFilter.CentaurAllianceSkipped(1385, turnedIn({})))
+    check("a skipped alliance quest already in the log stays acceptable",
+        JustLevelFilter.QuestAcceptable({ questId = 1385, requiredLevel = 30 }, {
+            playerLevel = 35, done = gelkisDone, active = function(id) return id == 1385 end,
+        }))
+    check("completing both alliances leaves the remaining steps",
+        not JustLevelFilter.CentaurAllianceSkipped(1369, bothDone)
+        and not JustLevelFilter.CentaurAllianceSkipped(1370, bothDone))
+    check("Stealing Supplies still waits on its previous Gelkis quest",
+        not JustLevelFilter.QuestAcceptable({
+            questId = 1370, requiredLevel = 30, preSingle = { 1384, 1368 },
+        }, {
+            playerLevel = 35, done = turnedIn({ [1382] = true }), active = function() return false end,
+        }))
+end
 check("required level blocks a pickup", not accept({ requiredLevel = 25 }))
 check("a dungeon guide still lists a quest below its required level",
     JustLevelFilter.QuestListedOnDungeon({ requiredLevel = 25, races = 1, classes = 1 }, {
