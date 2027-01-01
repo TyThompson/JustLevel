@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.100] - 2026-12-31
+
+headline: Quest counts update without a full pane redraw
+
+### Fixed
+
+- Objective ticks no longer walk the quest log on every watch, criteria, or unit quest-log event. The quest-log update, or the next-frame catch-up when that update does not follow, syncs once and redraws only the cards whose counts changed. Party and other-unit quest-log ticks do not rebuild a normal guide.
+
 ## [2.0.99] - 2026-12-31
 
 headline: One centaur alliance skips the other
