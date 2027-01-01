@@ -1143,13 +1143,14 @@ check("the step bar stays off leveling and profession guides",
     and JustLevelUI.StepBarPercent(1, 3) == 33
     and JustLevelUI.StepBarRatio(4, 10) == 0.4
     and JustLevelUI.StepBarPercent(0, 0) == 0)
-check("the turn-in XP shade stays on class, dungeon, and Extra guides",
+check("the turn-in XP shade stays on class, dungeon, Extra, and Quest Turn In guides",
     JustLevelGuides.ShowsTurnInShade("deadmines")
     and JustLevelGuides.ShowsTurnInShade("lockpicking")
     and JustLevelGuides.ShowsTurnInShade("redbag")
     and JustLevelGuides.ShowsTurnInShade("sleepingbag")
     and JustLevelGuides.ShowsTurnInShade("eluvitor")
     and JustLevelGuides.ShowsTurnInShade("class-3100-1")
+    and JustLevelGuides.ShowsTurnInShade("turnin")
     and not JustLevelGuides.ShowsTurnInShade("dynamic")
     and not JustLevelGuides.ShowsTurnInShade("prof-alchemy")
     and not JustLevelGuides.ShowsTurnInShade("onyxia-alliance")

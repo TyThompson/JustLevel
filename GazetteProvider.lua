@@ -11,14 +11,18 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "Quest Turn In shades the Blizzard experience bar with the known turn-in XP of quests you already have from that guide, the same way class, dungeon, and Extra guides do. If those turn-ins would level you, the shade runs to the end of the bar and a label to the right shows the landing level and percent, such as +50% of level 22.",
+                ["type"] = "added",
+            },
+            {
                 ["text"] = "The Route Strategy options hint shortens the Nearest objective sentence so it only says it takes the closest stop.",
                 ["type"] = "changed",
             },
         },
         ["date"] = "2026-12-31",
-        ["headline"] = "Route Strategy hint matches nearest behavior",
-        ["id"] = 2000105,
-        ["version"] = "2.0.105",
+        ["headline"] = "Quest Turn In shades turn-in XP",
+        ["id"] = 2000106,
+        ["version"] = "2.0.106",
     },
     {
         ["changes"] = {

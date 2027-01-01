@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.106] - 2026-12-31
+
+headline: Quest Turn In shades turn-in XP
+
+### Added
+
+- Quest Turn In shades the Blizzard experience bar with the known turn-in XP of quests you already have from that guide, the same way class, dungeon, and Extra guides do. The shade starts after your current XP. If those turn-ins would level you, the shade runs to the end of the bar and a label to the right shows the landing level and percent, such as +50% of level 22.
+
 ## [2.0.105] - 2026-12-31
 
 headline: Route Strategy hint matches nearest behavior
