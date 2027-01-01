@@ -12471,7 +12471,7 @@ do
         end)
         strategyRow:ClearAllPoints()
         strategyRow:SetPoint("TOPLEFT", pathConflict, "BOTTOMLEFT", 0, -10)
-        local strategyHint = hintUnder(strategyRow, "Only the Leveling route uses this. Travel Time Saver keeps the beam that scores by travel time. Exp / Travel Time prefers more experience per second of travel. Nearest objective always takes the closest legal stop and skips clustering and the beam.", 0, -2)
+        local strategyHint = hintUnder(strategyRow, "Only the Leveling route uses this. Travel Time Saver keeps the beam that scores by travel time. Exp / Travel Time prefers more experience per second of travel. Nearest objective always takes the closest stop.", 0, -2)
         JustLevelUI.syncRouteStrategy = strategyRow.Refresh
 
         local taxMax = JustLevelFilter.CONTEXT_SWITCH_MAX

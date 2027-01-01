@@ -11,6 +11,18 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "The Route Strategy options hint shortens the Nearest objective sentence so it only says it takes the closest stop.",
+                ["type"] = "changed",
+            },
+        },
+        ["date"] = "2026-12-31",
+        ["headline"] = "Route Strategy hint matches nearest behavior",
+        ["id"] = 2000105,
+        ["version"] = "2.0.105",
+    },
+    {
+        ["changes"] = {
+            {
                 ["text"] = "Targets reads kill and collect counts from the quest log. A creature or item that does not match a quest-log line stays without a count.",
                 ["type"] = "fixed",
             },

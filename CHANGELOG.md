@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.105] - 2026-12-31
+
+headline: Route Strategy hint matches nearest behavior
+
+### Changed
+
+- The Route Strategy options hint shortens the Nearest objective sentence so it only says it takes the closest stop.
+
 ## [2.0.104] - 2026-12-31
 
 headline: Targets counts come from the quest log
