@@ -150,14 +150,18 @@ function JustLevelGuides.ShowsStepBar(id)
 end
 
 -- Turn-in XP shade sits on the Blizzard experience bar for class, dungeon,
--- and Extra guides. Leveling, professions, and the other folders stay off.
+-- Extra, and Quest Turn In guides. Leveling, professions, and the other
+-- folders stay off.
 function JustLevelGuides.ShowsTurnInShade(id)
-    if type(id) ~= "string" or id == "" or id == JustLevelGuides.DYNAMIC or id == JustLevelGuides.TURNIN then
+    if type(id) ~= "string" or id == "" or id == JustLevelGuides.DYNAMIC then
         return false
     end
     id = JustLevelGuides.Canonical(id)
-    if id == JustLevelGuides.DYNAMIC or id == JustLevelGuides.TURNIN then
+    if id == JustLevelGuides.DYNAMIC then
         return false
+    end
+    if id == JustLevelGuides.TURNIN then
+        return true
     end
     local guide = JustLevelGuides.ById(id)
     if type(guide) ~= "table" or guide.id ~= id then
@@ -165,6 +169,10 @@ function JustLevelGuides.ShowsTurnInShade(id)
     end
     if guide.dungeon or guide.group == "Extra" then
         return true
+    end
+    -- Legendary cards list allowed classes for visibility and stay off.
+    if guide.group == "Legendary" then
+        return false
     end
     if guide.class or guide.classes or guide.lockpick then
         return true

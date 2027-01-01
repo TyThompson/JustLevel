@@ -3561,9 +3561,9 @@ function JustLevelData.PlayerOnQuest(questId)
     return found
 end
 
--- Quests the player is already working on for the open class, dungeon, or
--- Extra guide. Pickups that are not in the log stay out. Unknown XP is
--- dropped later, not here.
+-- Quests the player is already working on for the open class, dungeon,
+-- Extra, or Quest Turn In guide. Pickups that are not in the log stay out.
+-- Unknown XP is dropped later, not here.
 function JustLevelData.GuideTurnInQuestIds(guideId, steps, skip, onQuest)
     local out, seen = {}, {}
     if not (JustLevelGuides and JustLevelGuides.ShowsTurnInShade and JustLevelGuides.ShowsTurnInShade(guideId)) then

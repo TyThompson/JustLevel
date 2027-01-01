@@ -7019,6 +7019,13 @@ do
         { questId = 65, kind = "pickup" },
     }, nil, onQuest)
     check("a dungeon guide counts logged quests on its steps", dungeonTotal == 975)
+    local turninTotal, turninKnown, turninMissing = JustLevelData.GuideTurnInXP("turnin", {
+        { questId = 153, kind = "turnin" },
+        { questId = 84137, kind = "turnin" },
+        { questId = 65, kind = "turnin" },
+    }, nil, onQuest)
+    check("Quest Turn In sums known logged turn-in XP from its steps",
+        turninTotal == 975 and turninKnown == 1 and turninMissing == 1)
     check("the leveling guide adds no turn-in XP", JustLevelData.GuideTurnInXP("dynamic", {
         { questId = 153, kind = "turnin" },
     }, nil, onQuest) == 0)
