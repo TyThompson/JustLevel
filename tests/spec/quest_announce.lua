@@ -60,7 +60,7 @@ check("options expose the announce checkbox, channel list, format box, and test 
     local uiFile = io.open("JustLevelUI.lua", "r")
     local ui = uiFile:read("*a")
     uiFile:close()
-    return ui:find('placeCheck(shareHint, "Quest Complete announcements", "announceQuestComplete"', 1, true) ~= nil
+    return ui:find('placeCheck(share, "Quest Complete announcements", "announceQuestComplete"', 1, true) ~= nil
         and ui:find('"Quest Complete announcements in"', 1, true) ~= nil
         and ui:find('label = "Party Chat"', 1, true) ~= nil
         and ui:find('label = "Print Message"', 1, true) ~= nil

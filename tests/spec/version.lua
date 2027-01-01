@@ -62,7 +62,7 @@ do
     check("options header creates the version line", ui:find('versionText:SetText(JustLevelUI.AddonVersionLabel())', 1, true) ~= nil)
     check("the quest pane draws the version in the bottom left",
         ui:find('pane.versionText:SetPoint("BOTTOMLEFT", pane, "BOTTOMLEFT", 8, 4)', 1, true) ~= nil
-        and ui:find('placeCheck(tracingHint, "Show version on Quest Pane", "showPaneVersion"', 1, true) ~= nil)
+        and ui:find('placeCheck(tracing, "Show version on Quest Pane", "showPaneVersion"', 1, true) ~= nil)
     check("the pane version option starts off", (function()
         local mainFile = io.open("JustLevel.lua", "r")
         local main = mainFile:read("*a")

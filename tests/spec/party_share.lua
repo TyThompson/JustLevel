@@ -11,7 +11,9 @@ check("options store and label automatic party share", (function()
     local uiFile = io.open("JustLevelUI.lua", "r")
     local ui = uiFile:read("*a")
     uiFile:close()
-    return ui:find('placeCheck(autoHint, "Share party quests automatically", "autoShare"', 1, true) ~= nil
+    return ui:find('placeCheck(complete, "Share party quests automatically", "autoShare"', 1, true) ~= nil
+        and JustLevelUI.OptionHelp.autoShare == "Shares a pushable quest with a nearby grouped member who lacks it."
+        and ui:find("Starts off. When it is on, JustLevel shares a pushable quest", 1, true) == nil
 end)())
 check("quest menu Share and dungeon Share do not read autoShare", (function()
     local uiFile = io.open("JustLevelUI.lua", "r")
