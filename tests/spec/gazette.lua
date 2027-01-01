@@ -15,6 +15,14 @@ for version in gazette:gmatch('%["version"%]%s*=%s*"([^"]+)"') do
 end
 
 check("Gazette newest version matches the toc", versions[1] == tocVersion)
+check("Gazette still lists the shipped 2.0.110 story", (function()
+    for i = 1, #versions do
+        if versions[i] == "2.0.110" then
+            return true
+        end
+    end
+    return false
+end)())
 check("Gazette lists at least the first published story", versions[#versions] == "1.1.51")
 
 local changelogFile = io.open("CHANGELOG.md", "r")

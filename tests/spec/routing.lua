@@ -421,6 +421,165 @@ do
         keepStarter[1] == starter and keepStarter[2] == tribesPickup and keepStarter[3] == hatredKill)
 end
 
+do
+    local lashtailId = 686
+    local function raptorKill(id, max)
+        return {
+            questId = id,
+            kind = "kill",
+            inLog = true,
+            detail = "0/" .. max .. " Lashtail Raptor",
+            progress = { cur = 0, max = max },
+            map = 1,
+            x = 0.5,
+            y = 0.5,
+            targets = { { name = "Lashtail Raptor", npcId = lashtailId } },
+        }
+    end
+    local merged = JustLevelFilter.MergeSharedMobKills({
+        raptorKill(195, 10),
+        raptorKill(568, 15),
+    })
+    check("two in-log quests on one mob fold to one kill stop", #merged == 1 and merged[1].questId == 195)
+    check("the folded stop remembers the other quest", merged[1].sharedMobQuests and merged[1].sharedMobQuests[1] == 568)
+    local killCamp = raptorKill(568, 15)
+    local collectCamp = {
+        questId = 301,
+        kind = "item",
+        inLog = true,
+        targets = { { name = "Lashtail Raptor", npcId = lashtailId } },
+    }
+    local mergedKinds = JustLevelFilter.MergeSharedMobKills({ killCamp, collectCamp })
+    check("kill and collect camps on one mob fold to one stop", #mergedKinds == 1 and mergedKinds[1].questId == 568)
+    local skippedPair = JustLevelFilter.MergeSharedMobKills({
+        raptorKill(195, 10),
+        raptorKill(568, 15),
+    }, { [195] = true })
+    check("a skipped overlapping quest is not folded into the farm", #skippedPair == 2)
+    local skipFoldJob = JustLevelFilter.StartBestPath({
+        { questId = 195, inLog = true, objectives = { raptorKill(195, 10) }, turnin = spot(195, "turnin", 0) },
+        { questId = 568, inLog = true, objectives = { raptorKill(568, 15) }, turnin = spot(568, "turnin", 0) },
+    }, here, alongX, true, nil, "xpTravel", nil, { [195] = true })
+    local skipPath = JustLevelFilter.StepBestPath(skipFoldJob)
+    local raptorStops = 0
+    for si = 1, #(skipPath or {}) do
+        local st = skipPath[si]
+        if st and st.targets and st.targets[1] and st.targets[1].npcId == lashtailId then
+            raptorStops = raptorStops + 1
+        end
+    end
+    check("beam fold leaves a filtered overlapping quest on its own stop", raptorStops == 2)
+    local lists = {
+        { { text = "Lashtail Raptor slain: 10/10", numFulfilled = 10, numRequired = 10, finished = true } },
+        { { text = "Lashtail Raptor slain: 10/15", numFulfilled = 10, numRequired = 15, finished = false } },
+    }
+    check("a shared kill stays open for the higher count", JustLevelFilter.SharedMobKillStillOpen(merged[1], lists))
+
+    local campKill = raptorKill(568, 15)
+    local pickup = {
+        questId = 195,
+        kind = "pickup",
+        inLog = false,
+        map = 1,
+        x = 0.2,
+        y = 0.2,
+    }
+    local offer = {
+        questId = 195,
+        inLog = false,
+        start = pickup,
+        objectives = { raptorKill(195, 10) },
+        turnin = { questId = 195, kind = "turnin", map = 1, x = 0.2, y = 0.2 },
+    }
+    local injected = JustLevelFilter.InjectSharedMobPickups({ campKill }, { offer }, function()
+        return false
+    end)
+    check("an off-route shared pickup injects before the kill camp",
+        injected[1] == pickup and injected[2] == campKill)
+
+    local lashtailItem = {
+        questId = 300,
+        kind = "item",
+        inLog = true,
+        targets = { { name = "Lashtail Raptor", npcId = lashtailId } },
+    }
+    local dualCamp = JustLevelFilter.InjectSharedMobPickups({ campKill, lashtailItem }, { offer }, function()
+        return false
+    end)
+    local injectPickups = 0
+    for di = 1, #dualCamp do
+        if dualCamp[di] == pickup then
+            injectPickups = injectPickups + 1
+        end
+    end
+    check("two unfolded camps on the same mob inject the pickup once",
+        injectPickups == 1 and dualCamp[1] == pickup and dualCamp[2] == campKill and dualCamp[3] == lashtailItem)
+
+    local offLogCamp = {
+        questId = 900,
+        kind = "kill",
+        inLog = false,
+        map = 1,
+        x = 0.8,
+        y = 0.8,
+        targets = { { name = "Lashtail Raptor", npcId = lashtailId } },
+    }
+    local inLogPlusOff = JustLevelFilter.InjectSharedMobPickups({ campKill, offLogCamp }, { offer }, function()
+        return false
+    end)
+    injectPickups = 0
+    for di = 1, #inLogPlusOff do
+        if inLogPlusOff[di] == pickup then
+            injectPickups = injectPickups + 1
+        end
+    end
+    check("in-log and off-log overlapping camps inject the shared pickup once",
+        injectPickups == 1 and inLogPlusOff[1] == pickup and inLogPlusOff[2] == campKill and inLogPlusOff[3] == offLogCamp)
+
+    local path, _ = JustLevelFilter.PlanRoute({
+        { questId = 568, inLog = true, objectives = { raptorKill(568, 15) }, turnin = spot(568, "turnin", 0) },
+        { questId = 195, inLog = true, objectives = { raptorKill(195, 10) }, turnin = spot(195, "turnin", 0) },
+    }, here, alongX, "xpTravel")
+    local killCount = 0
+    for i = 1, #path do
+        if path[i].kind == "kill" and path[i].targets and path[i].targets[1].npcId == lashtailId then
+            killCount = killCount + 1
+        end
+    end
+    check("exp travel folds shared lashtail kills in the planned path", killCount == 1)
+
+    local hordeOnlyPickup = {
+        questId = 999,
+        kind = "pickup",
+        inLog = false,
+        map = 1,
+        x = 0.1,
+        y = 0.1,
+    }
+    local hordePlan = {
+        questId = 999,
+        inLog = false,
+        start = hordeOnlyPickup,
+        objectives = { {
+            questId = 999,
+            kind = "kill",
+            targets = { { npcId = lashtailId } },
+        } },
+    }
+    local notInjected = JustLevelFilter.InjectSharedMobPickups({ campKill }, { hordePlan }, function()
+        return false
+    end, { [999] = true })
+    check("a skipped pickup plan is not injected before the shared camp", #notInjected == 1 and notInjected[1] == campKill)
+
+    local farKillStep = raptorKill(568, 15)
+    local fromFar = JustLevelFilter.RouteSharedMobNpcSet({}, { farKillStep })
+    check("a far kill step contributes npc ids for inject overlap",
+        fromFar[lashtailId] and true or false)
+    local fromPlan = JustLevelFilter.RouteSharedMobNpcSet({}, { offer })
+    check("a far quest plan still contributes objective npc ids",
+        fromPlan[lashtailId] and true or false)
+end
+
 function checkWeavePauses()
     local pauses = 0
     JustLevelFilter.SpliceQuestChains(mandatory, {

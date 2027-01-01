@@ -11,6 +11,26 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "Exp / Travel Time and Travel Time Saver fold in-log kills on the same creature into one stop. A closer ready turn-in may come before the remaining farm; unready turn-ins and farther ready ones wait until every overlapping count on that mob is done.",
+                ["type"] = "changed",
+            },
+            {
+                ["text"] = "Before a shared kill camp, acceptable pickups that missed the sixteen closest givers or the weave cap can be inserted so both quests are in the log before you farm.",
+                ["type"] = "changed",
+            },
+            {
+                ["text"] = "Targets shows the unfinished line while any camp on that mob is still short.",
+                ["type"] = "changed",
+            },
+        },
+        ["date"] = "2027-01-01",
+        ["headline"] = "Shared mob kills one trip",
+        ["id"] = 2000111,
+        ["version"] = "2.0.111",
+    },
+    {
+        ["changes"] = {
+            {
                 ["text"] = "Options puts an info button beside each setting that used to print a description under the control. Hover the button for a short note on what that option does.",
                 ["type"] = "changed",
             },

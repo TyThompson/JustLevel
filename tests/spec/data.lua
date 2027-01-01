@@ -549,9 +549,177 @@ local function checkSyncProgress()
     C_QuestLog.IsQuestFlaggedCompleted = previousFlagged
     JustLevelGuides.ForgetQuestCache()
 
+    quests[195] = {
+        { text = "Lashtail Raptor slain: 10/10", type = "monster", numFulfilled = 10, numRequired = 10, finished = true },
+    }
+    quests[568] = {
+        { text = "Lashtail Raptor slain: 10/15", type = "monster", numFulfilled = 10, numRequired = 15, finished = false },
+    }
+    complete[195] = true
+    local sharedLashtail = {
+        {
+            questId = 195,
+            kind = "kill",
+            detail = "10/10 Lashtail Raptor",
+            progress = { cur = 10, max = 10 },
+            sharedMobQuests = { 568 },
+            targets = { { name = "Lashtail Raptor", npcId = 686 } },
+        },
+    }
+    changed, finished, completed = sync(sharedLashtail)
+    check("a ready keeper quest keeps a shared kill short for the other quest",
+        not finished and not sharedLashtail[1].objectiveDone and not (completed and completed[1]))
+    complete[195] = nil
+
     C_QuestLog = previous
 end
 checkSyncProgress()
+
+function checkSharedMobRouteProbe()
+    local lashtailId = 686
+    local savedQuestKillNpcIds = JustLevelData.QuestKillNpcIds
+    JustLevelData.QuestKillNpcIds = function(questId)
+        questId = tonumber(questId)
+        if questId == 195 or questId == 568 then
+            return { [lashtailId] = true }
+        end
+        return savedQuestKillNpcIds(questId)
+    end
+    local function spot(id, kind, x)
+        return { questId = id, key = id .. ":" .. kind, kind = kind, map = 1, x = x, y = 0 }
+    end
+    local here = { map = 1, x = 0, y = 0 }
+    local function indexOf(path, id, kind)
+        for i = 1, #(path or {}) do
+            if path[i].questId == id and path[i].kind == kind then
+                return i
+            end
+        end
+        return nil
+    end
+    local masteryReady = {
+        questId = 195,
+        inLog = true,
+        ready = true,
+        turnin = spot(195, "turnin", 5),
+    }
+    local defenseShort = {
+        questId = 568,
+        inLog = true,
+        objectives = { {
+            questId = 568,
+            kind = "kill",
+            map = 1,
+            x = 0.1,
+            y = 0,
+            progress = { cur = 10, max = 15 },
+            targets = { { name = "Lashtail Raptor", npcId = lashtailId } },
+        } },
+        turnin = spot(568, "turnin", 0),
+    }
+    local lashtailPath, _ = JustLevelFilter.PlanRoute({ masteryReady, defenseShort }, here, alongX, "xpTravel")
+    local kill568At = indexOf(lashtailPath, 568, "kill")
+    local turn195At = indexOf(lashtailPath, 195, "turnin")
+    check("with questie ids the finished path still includes the ready turn-in",
+        turn195At ~= nil and indexOf(lashtailPath, 568, "turnin") ~= nil)
+    check("xpTravel farms before a farther ready turn-in while 568 is still short",
+        kill568At and turn195At and kill568At < turn195At)
+    local travelPath, _ = JustLevelFilter.PlanRoute({ masteryReady, defenseShort }, here, alongX)
+    local kill568Travel = indexOf(travelPath, 568, "kill")
+    local turn195Travel = indexOf(travelPath, 195, "turnin")
+    check("travel time farms before a farther ready turn-in while 568 is still short",
+        kill568Travel and turn195Travel and kill568Travel < turn195Travel)
+    local closerReady = {
+        questId = 195,
+        inLog = true,
+        ready = true,
+        turnin = spot(195, "turnin", 0.02),
+    }
+    local fartherFarm = {
+        questId = 568,
+        inLog = true,
+        objectives = { {
+            questId = 568,
+            kind = "kill",
+            map = 1,
+            x = 0.5,
+            y = 0,
+            progress = { cur = 10, max = 15 },
+            targets = { { name = "Lashtail Raptor", npcId = lashtailId } },
+        } },
+        turnin = spot(568, "turnin", 0),
+    }
+    local closerPath, _ = JustLevelFilter.PlanRoute({ closerReady, fartherFarm }, here, alongX, "nearest")
+    local closeTurn = indexOf(closerPath, 195, "turnin")
+    local farKill = indexOf(closerPath, 568, "kill")
+    check("a closer ready turn-in may lead the remaining shared farm",
+        closeTurn and farKill and closeTurn < farKill)
+    local defenseDone = {
+        questId = 568,
+        inLog = true,
+        ready = true,
+        turnin = spot(568, "turnin", 0),
+    }
+    local farmDonePath, _ = JustLevelFilter.PlanRoute({ masteryReady, defenseDone }, here, alongX, "xpTravel")
+    check("a ready turn-in is not held after the shared farm is finished",
+        indexOf(farmDonePath, 568, "kill") == nil
+        and indexOf(farmDonePath, 195, "turnin") ~= nil
+        and indexOf(farmDonePath, 568, "turnin") ~= nil)
+    local function campStep(id, kind, x, cur, max)
+        return {
+            questId = id,
+            kind = kind,
+            inLog = true,
+            map = 1,
+            x = x,
+            y = 0,
+            progress = { cur = cur, max = max },
+            targets = { { name = "Lashtail Raptor", npcId = lashtailId } },
+        }
+    end
+    local unready195 = {
+        questId = 195,
+        inLog = true,
+        objectives = { campStep(195, "kill", 0.5, 5, 10) },
+        turnin = spot(195, "turnin", 0),
+    }
+    local unready568 = {
+        questId = 568,
+        inLog = true,
+        objectives = { campStep(568, "kill", 0.5, 10, 15) },
+        turnin = spot(568, "turnin", 0),
+    }
+    local function farmBeforeUnreadyTurnins(path)
+        local killAt = indexOf(path, 195, "kill")
+        local turn568 = indexOf(path, 568, "turnin")
+        local turn195 = indexOf(path, 195, "turnin")
+        return killAt and turn568 and turn195 and killAt < turn568 and killAt < turn195
+            and indexOf(path, 568, "kill") == nil
+    end
+    local xpBoth, _ = JustLevelFilter.PlanRoute({ unready195, unready568 }, here, alongX, "xpTravel")
+    check("xpTravel farms before unready closer turn-ins when both quests share the mob",
+        farmBeforeUnreadyTurnins(xpBoth))
+    local travelBoth, _ = JustLevelFilter.PlanRoute({ unready195, unready568 }, here, alongX)
+    check("travel time farms before unready closer turn-ins when both quests share the mob",
+        farmBeforeUnreadyTurnins(travelBoth))
+    local nearBoth, _ = JustLevelFilter.PlanRoute({ unready195, unready568 }, here, alongX, "nearest")
+    check("nearest farms before unready closer turn-ins when both quests share the mob",
+        farmBeforeUnreadyTurnins(nearBoth))
+    local item568 = {
+        questId = 568,
+        inLog = true,
+        objectives = { campStep(568, "item", 0.5, 2, 5) },
+        turnin = spot(568, "turnin", 0),
+    }
+    local mixedPath, _ = JustLevelFilter.PlanRoute({ unready195, item568 }, here, alongX)
+    check("kill and collect fold farms before unready turn-ins at the camp",
+        farmBeforeUnreadyTurnins(mixedPath))
+    local ttsPath = JustLevelFilter.PlanRoute({ masteryReady, defenseShort }, here, alongX)
+    check("travel time saver plan route returns for ready and short shared quests",
+        type(ttsPath) == "table" and #ttsPath >= 2)
+    JustLevelData.QuestKillNpcIds = savedQuestKillNpcIds
+end
+checkSharedMobRouteProbe()
 
 function checkBagItemProgress()
     local previousLog = C_QuestLog
