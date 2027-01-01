@@ -196,6 +196,11 @@ function JustLevelFilter.QuestMobNpcSet(steps, questId)
             for npcId in pairs(targets) do
                 set[npcId] = true
             end
+            if step.kind == "pickup" and type(step.sharedMobNpcIds) == "table" then
+                for npcId in pairs(step.sharedMobNpcIds) do
+                    set[npcId] = true
+                end
+            end
         end
     end
     return set
@@ -6841,6 +6846,32 @@ local function sharedKillBlocksTurnin(chains, questId)
     return not sharedKillSatisfied(chains, kill)
 end
 
+-- Npc ids on mob camps already on the beam path or on far plans (for inject overlap).
+function JustLevelFilter.RouteSharedMobNpcSet(orderedSteps, farPlans)
+    local routeNpcs = {}
+    local function addCamp(step)
+        if step and JustLevelFilter.IsMobCamp(step.kind) then
+            local npcs = JustLevelFilter.MobNpcSet(step)
+            for npcId in pairs(npcs) do
+                routeNpcs[npcId] = true
+            end
+        end
+    end
+    for ri = 1, #(orderedSteps or {}) do
+        addCamp(orderedSteps[ri])
+    end
+    for pi = 1, #(farPlans or {}) do
+        local plan = farPlans[pi]
+        local objs = plan and plan.objectives
+        if type(objs) == "table" then
+            for oi = 1, #objs do
+                addCamp(objs[oi])
+            end
+        end
+    end
+    return routeNpcs
+end
+
 -- A pickup for an off-route quest that shares this camp's npc ids gathers before
 -- the kill so both quests are in the log first. `candidatePlans` are acceptable
 -- quest plans (optional, far, or stubs fleshed by the caller). Skipped rows stay
@@ -6867,6 +6898,14 @@ function JustLevelFilter.InjectSharedMobPickups(steps, candidatePlans, planOnRou
                         and not planOnRoute(pid) and not JustLevelFilter.IsSkipped({ questId = pid }, skip)
                         and start.kind == "pickup" and not start.activateItem
                         and JustLevelFilter.NpcSetsOverlap(campNpcs, JustLevelFilter.QuestKillNpcSet(plan)) then
+                        local planNpcs = JustLevelFilter.QuestKillNpcSet(plan)
+                        if next(planNpcs) then
+                            local stamp = {}
+                            for npcId in pairs(planNpcs) do
+                                stamp[npcId] = true
+                            end
+                            start.sharedMobNpcIds = stamp
+                        end
                         pullAt[#pullAt + 1] = start
                     end
                 end

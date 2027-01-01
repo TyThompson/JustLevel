@@ -2486,23 +2486,6 @@ local function noteCompleted(index)
     syncFinished = true
 end
 
-local function sharedMobObjectiveLists(step, objectives)
-    local lists = { objectives }
-    if type(step) == "table" and type(step.sharedMobQuests) == "table" then
-        for si = 1, #step.sharedMobQuests do
-            lists[#lists + 1] = clientObjectives(step.sharedMobQuests[si])
-        end
-    end
-    return lists
-end
-
-local function sharedMobKillStillOpen(step, objectives)
-    if type(step) ~= "table" or type(step.sharedMobQuests) ~= "table" or #step.sharedMobQuests == 0 then
-        return false
-    end
-    return JustLevelFilter.SharedMobKillStillOpen(step, sharedMobObjectiveLists(step, objectives))
-end
-
 local function noteFinished(step, index, animate)
     -- Already marked done on an earlier tick (dedicated stop finished before
     -- Ready for turn-in). When the quest is ready now, still run fade/slide
@@ -2596,6 +2579,21 @@ function JustLevelData.SyncProgress(steps, opts)
     syncAny = false
     syncAnyCompleted = false
     syncFinished = false
+    local function sharedMobObjectiveLists(step, objectives)
+        local lists = { objectives }
+        if type(step) == "table" and type(step.sharedMobQuests) == "table" then
+            for si = 1, #step.sharedMobQuests do
+                lists[#lists + 1] = clientObjectives(step.sharedMobQuests[si])
+            end
+        end
+        return lists
+    end
+    local function sharedMobKillStillOpen(step, objectives)
+        if type(step) ~= "table" or type(step.sharedMobQuests) ~= "table" or #step.sharedMobQuests == 0 then
+            return false
+        end
+        return JustLevelFilter.SharedMobKillStillOpen(step, sharedMobObjectiveLists(step, objectives))
+    end
     for i = 1, #steps do
         local step = steps[i]
         if type(step) == "table" and type(step.questId) == "number" and not step.skipped
@@ -10387,16 +10385,7 @@ local function continueBest(job, sliceStarted)
     for pi = 1, #(job.far or {}) do
         injectPlans[#injectPlans + 1] = job.far[pi]
     end
-    local routeNpcs = {}
-    for ri = 1, #ordered do
-        local st = ordered[ri]
-        if st and JustLevelFilter.IsMobCamp and JustLevelFilter.IsMobCamp(st.kind) then
-            local npcs = JustLevelFilter.MobNpcSet(st)
-            for npcId in pairs(npcs) do
-                routeNpcs[npcId] = true
-            end
-        end
-    end
+    local routeNpcs = JustLevelFilter.RouteSharedMobNpcSet(ordered, job.far)
     if next(routeNpcs) and type(job.fleshInjectPlan) == "function" then
         for si = 1, #(job.injectStubs or {}) do
             local stub = job.injectStubs[si]

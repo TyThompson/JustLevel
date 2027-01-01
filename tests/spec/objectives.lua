@@ -216,6 +216,17 @@ end)
 check("prefer kill area keeps the shared pickup in front",
     blockedCamp[1] == raptorPickup and blockedCamp[2] == defenseKill)
 
+local stampedPickup = { key = "raptor:pickup", kind = "pickup", questId = 195, inLog = false,
+    sharedMobNpcIds = { [sharedNpc] = true } }
+local injectOnlyRoute = { stampedPickup, defenseKill }
+check("a stamped inject pickup overlaps the camp without a kill row on the list",
+    JustLevelFilter.PendingSharedMobPickup(injectOnlyRoute, defenseKill))
+local blockedInject = JustLevelFilter.PreferKillArea(injectOnlyRoute, function(step)
+    return step == defenseKill
+end)
+check("prefer kill area keeps a stamped inject pickup ahead of the camp",
+    blockedInject[1] == stampedPickup and blockedInject[2] == defenseKill)
+
 local nearer = JustLevelFilter.PickKillTarget({
     { unit = "nameplate1", name = "Boar", distance = 30 },
     { unit = "nameplate2", name = "Wolf", distance = 12 },

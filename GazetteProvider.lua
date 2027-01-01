@@ -19,7 +19,7 @@ local releases = {
                 ["type"] = "changed",
             },
             {
-                ["text"] = "Targets keeps the higher unfinished count when two camps list the same mob.",
+                ["text"] = "Targets shows the unfinished line while any camp on that mob is still short.",
                 ["type"] = "changed",
             },
         },
