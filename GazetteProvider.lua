@@ -11,7 +11,7 @@ local releases = {
     {
         ["changes"] = {
             {
-                ["text"] = "In a party or raid, JustLevel shares a pushable quest only when you are standing within 50 yards of that quest's current objective or its turn-in. Other quests in the log stay unshared.",
+                ["text"] = "On Leveling, party share offers a pushable quest only when you are standing within 50 yards of that quest's current objective or its turn-in. An open dungeon guide shares only that guide's own quests.",
                 ["type"] = "changed",
             },
             {

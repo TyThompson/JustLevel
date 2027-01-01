@@ -9,6 +9,8 @@ check("a party share quest uses a 50 yard check", JustLevelFilter.PARTY_SHARE_QU
 check("50 yards is close enough to offer the quest", JustLevelFilter.PartyShareQuestNear(50) == true)
 check("just past 50 yards does not offer the quest", JustLevelFilter.PartyShareQuestNear(50.01) == false)
 check("a missing quest distance does not offer the quest", JustLevelFilter.PartyShareQuestNear(nil) == false)
+check("leveling share uses the 50 yard pin", JustLevelFilter.PartyShareNeedsQuestNear(false) == true)
+check("an open dungeon guide skips the 50 yard pin", JustLevelFilter.PartyShareNeedsQuestNear(true) == false)
 check("a guid keys the member", JustLevelFilter.PartyShareMemberKey("Player-1", "Ann") == "Player-1")
 check("a missing guid falls back to the name", JustLevelFilter.PartyShareMemberKey(nil, "Ann-Realm") == "ann")
 check("party share runs in a group out of combat and outside",
@@ -78,6 +80,8 @@ do
         live = JustLevelFilter.LivePlayerSpot,
         places = JustLevelData and JustLevelData.PartyShareQuestPlaces,
         yardsFn = JustLevelTravel and JustLevelTravel.Yards,
+        owns = JustLevelData and JustLevelData.DungeonOwnsQuest,
+        dungeonById = JustLevelGuides and JustLevelGuides.DungeonById,
     }
 
     local shared = {}
@@ -319,6 +323,125 @@ do
         JustLevel.AutoSharePartyQuests() == 0 and #shared == 0 and #printed == 0)
     onQuest["party1:153"] = nil
 
+    JustLevelData = JustLevelData or {}
+    JustLevelGuides = JustLevelGuides or {}
+    JustLevelGuides.DungeonById = function(id)
+        if id == "deadmines" or id == "wailing" then
+            return { id = id }
+        end
+    end
+    JustLevelData.DungeonOwnsQuest = function(guideId, questId)
+        if guideId == "deadmines" and questId == 77 then
+            return true
+        end
+        if guideId == "wailing" and questId == 88 then
+            return true
+        end
+        return false
+    end
+    C_QuestLog.GetNumQuestLogEntries = function() return 3 end
+    C_QuestLog.GetInfo = function(index)
+        if index == 1 then
+            return { questID = 153, title = "Red Silk Bandanas", isHeader = false }
+        end
+        if index == 2 then
+            return { questID = 77, title = "The Defias Brotherhood", isHeader = false }
+        end
+        return { questID = 88, title = "Leaders of the Fang", isHeader = false }
+    end
+    C_QuestLog.GetLogIndexForQuestID = function(questId)
+        if questId == 153 then return 1 end
+        if questId == 77 then return 2 end
+        if questId == 88 then return 3 end
+    end
+    pushable[153] = true
+    pushable[77] = true
+    pushable[88] = true
+    GetQuestLogPushable = function()
+        local questId = selected == 1 and 153 or (selected == 2 and 77 or 88)
+        return pushable[questId] == true
+    end
+    GetQuestLink = function(questId)
+        if questId == 153 then
+            return "|cff40c040|Hquest:153:15|h[Red Silk Bandanas]|h|r"
+        end
+        if questId == 77 then
+            return "|cff40c040|Hquest:77:18|h[The Defias Brotherhood]|h|r"
+        end
+        if questId == 88 then
+            return "|cff40c040|Hquest:88:18|h[Leaders of the Fang]|h|r"
+        end
+    end
+    questYards[153] = 80
+    questYards[77] = 80
+    questYards[88] = 80
+    JustLevelDB.guide = "dynamic"
+    JustLevel._partyShare = nil
+    shared = {}
+    printed = {}
+    sent = {}
+    now = 51
+    check("leveling does not share a far dungeon quest",
+        JustLevel.AutoSharePartyQuests() == 0 and #shared == 0 and #printed == 0)
+    questYards[88] = 20
+    JustLevel._partyShare = nil
+    shared = {}
+    printed = {}
+    sent = {}
+    now = 51.5
+    check("leveling still shares a dungeon quest whose pin is within 50 yards",
+        JustLevel.AutoSharePartyQuests() == 1 and #shared == 1 and shared[1] == 3
+        and printed[1] == "Sharing |cff40c040|Hquest:88:18|h[Leaders of the Fang]|h|r")
+
+    JustLevelDB.guide = "deadmines"
+    JustLevel._partyShare = nil
+    shared = {}
+    printed = {}
+    sent = {}
+    yards.party1 = 25
+    yards.party2 = 400
+    now = 52
+    check("an open dungeon guide shares its own far quest",
+        JustLevel.AutoSharePartyQuests() == 1 and #shared == 1 and shared[1] == 2
+        and printed[1] == "Sharing |cff40c040|Hquest:77:18|h[The Defias Brotherhood]|h|r")
+
+    JustLevel._partyShare = nil
+    shared = {}
+    printed = {}
+    sent = {}
+    pushable[77] = false
+    now = 53
+    check("an open dungeon guide does not share another dungeon or the rest of the log",
+        JustLevel.AutoSharePartyQuests() == 0 and #shared == 0 and #printed == 0)
+    pushable[77] = true
+
+    JustLevelDB.guide = "dynamic"
+    C_QuestLog.GetNumQuestLogEntries = function() return 2 end
+    C_QuestLog.GetInfo = function(index)
+        if index == 1 then
+            return { questID = 153, title = "Red Silk Bandanas", isHeader = false }
+        end
+        return { questID = 42, title = "Boars", isHeader = false }
+    end
+    C_QuestLog.GetLogIndexForQuestID = function(questId)
+        if questId == 153 then return 1 end
+        if questId == 42 then return 2 end
+    end
+    pushable[42] = false
+    GetQuestLogPushable = function()
+        local questId = selected == 1 and 153 or 42
+        return pushable[questId] == true
+    end
+    GetQuestLink = function(questId)
+        if questId == 153 then
+            return "|cff40c040|Hquest:153:15|h[Red Silk Bandanas]|h|r"
+        end
+        if questId == 42 then
+            return "|cff40c040|Hquest:42:5|h[Boars]|h|r"
+        end
+    end
+    questYards[153] = 40
+
     JustLevel._partyShare = nil
     shared = {}
     printed = {}
@@ -379,6 +502,8 @@ do
             and share:find("JustLevelUI.SecureCall", 1, true) ~= nil
             and share:find("PartyShareQuestNear", 1, true) ~= nil
             and share:find("PartyShareQuestPlaces", 1, true) ~= nil
+            and share:find("DungeonShareLogIds", 1, true) ~= nil
+            and share:find("PartyShareNeedsQuestNear", 1, true) ~= nil
             and share:find("AbandonQuest", 1, true) == nil
             and share:find("AcceptQuest", 1, true) == nil
             and share:find("DropBuiltGuides", 1, true) == nil
@@ -438,6 +563,12 @@ do
     end
     if JustLevelTravel then
         JustLevelTravel.Yards = previous.yardsFn
+    end
+    if JustLevelData then
+        JustLevelData.DungeonOwnsQuest = previous.owns
+    end
+    if JustLevelGuides then
+        JustLevelGuides.DungeonById = previous.dungeonById
     end
     JustLevel._partyShare = nil
 end

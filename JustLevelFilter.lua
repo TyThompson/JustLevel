@@ -1115,8 +1115,9 @@ end
 -- the client does not publish that yard count. Nearby is this short check.
 JustLevelFilter.PARTY_SHARE_YARDS = 10
 
--- Auto share offers a quest only while you stand this close to its current
--- objective or its turn-in. World yards are the same pins the route uses.
+-- Leveling auto share offers a quest only while you stand this close to its
+-- current objective or its turn-in. World yards are the same pins the route
+-- uses. A dungeon guide skips that check and shares only its own quests.
 JustLevelFilter.PARTY_SHARE_QUEST_YARDS = 50
 
 -- UnitDistanceSquared is yards squared, and only when the client checked it.
@@ -1139,6 +1140,11 @@ function JustLevelFilter.PartyShareQuestNear(yards)
         return false
     end
     return yards <= JustLevelFilter.PARTY_SHARE_QUEST_YARDS
+end
+
+-- Leveling uses the 50 yard pin. An open dungeon guide does not.
+function JustLevelFilter.PartyShareNeedsQuestNear(dungeonOpen)
+    return dungeonOpen ~= true
 end
 
 -- A grouped member stays the same person when the unit token moves.
