@@ -11,7 +11,7 @@ local releases = {
     {
         ["changes"] = {
             {
-                ["text"] = "The leftover quest item button beside the leveling pane is gone. Click an Items row in the Targets window to use that quest item.",
+                ["text"] = "The leftover quest item button beside the leveling pane is gone. Click an Items row in the Targets window to use that quest item; Targets stays up while a live quest-use item exists, including a starter item with no pin.",
                 ["type"] = "removed",
             },
             {

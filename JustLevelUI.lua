@@ -6,6 +6,7 @@ JustLevelUI = JustLevelUI or {}
 local db
 local onGuide, onSkip, onChanged
 local pane, picker, targetPane
+local hideTargetItemRows
 local rows = {}
 local targetButtons = {}
 -- One table. This file is at Lua's limit of 200 locals in the main chunk.
@@ -3798,6 +3799,9 @@ local function applyPaneVisibility()
         pane:Show()
     else
         pane:Hide()
+        if hideTargetItemRows then
+            hideTargetItemRows()
+        end
         if targetPane then
             targetPane:Hide()
         end
@@ -4317,9 +4321,11 @@ function JustLevelUI.TargetNearEnough(info)
 end
 
 -- Hide the Targets window when every row is a dead shell (disabled or
--- unwired), there are no Items rows either, or no quest target on the
--- current route is nearby. Collect-object tools (Digging Claw / Egg Hunt)
--- list under Items with no creature rows — those still need the pane.
+-- unwired) and there are no Items rows either. Creature rows still wait
+-- until a quest target on the current route is nearby. A live quest-use
+-- item keeps the pane up, including a starter item with no pin.
+-- Collect-object tools (Digging Claw / Egg Hunt) list under Items with no
+-- creature rows — those still need the pane.
 -- Forever's limited-input API is for gamepad simulated mouse edges, not
 -- normal click-targeting, so it must not gate this pane.
 function JustLevelUI.TargetPaneShouldShow(info)
@@ -4332,6 +4338,9 @@ function JustLevelUI.TargetPaneShouldShow(info)
     end
     if not info.questPaneShown then
         return false
+    end
+    if info.hasItemRows then
+        return true
     end
     if info.nearTarget == true then
         return true
@@ -4440,7 +4449,7 @@ function card.armTargetItem(row, name)
     return true
 end
 
-local function hideTargetItemRows()
+hideTargetItemRows = function()
     local itemsTitle = targetButtons.itemsTitle
     if itemsTitle then
         itemsTitle:Hide()
@@ -4626,6 +4635,7 @@ local function layoutTargets()
         if wantShown then
             targetPane:Show()
         else
+            hideTargetItemRows()
             targetPane:Hide()
         end
     else

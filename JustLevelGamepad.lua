@@ -178,7 +178,7 @@ function JustLevelGamepad.UseQuestItem()
         if not button then
             return false
         end
-        if button.IsShown and button:IsShown() then
+        if button.IsVisible and button:IsVisible() then
             return fireSecureAction(button)
         end
     end

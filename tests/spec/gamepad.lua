@@ -7,7 +7,7 @@ function checkGamepad()
     check("gamepad hide is a no-op without APIs", JustLevelGamepad.Hide({}) == nil)
     check("gamepad refresh is a no-op without APIs", JustLevelGamepad.Refresh({}) == nil)
     check("cycle targets needs the secure button", JustLevelGamepad.CycleTargets() == false)
-    check("use quest item needs a shown Items row", JustLevelGamepad.UseQuestItem() == false)
+    check("use quest item needs a visible Items row", JustLevelGamepad.UseQuestItem() == false)
     local gamepadFile = io.open("JustLevelGamepad.lua", "r")
     local gamepadSource = gamepadFile:read("*a")
     gamepadFile:close()
@@ -98,6 +98,9 @@ function checkGamepad()
             IsShown = function()
                 return false
             end,
+            IsVisible = function()
+                return false
+            end,
             GetScript = function()
                 return nil
             end,
@@ -109,6 +112,9 @@ function checkGamepad()
             IsShown = function()
                 return true
             end,
+            IsVisible = function()
+                return false
+            end,
             GetScript = function()
                 return nil
             end,
@@ -116,6 +122,13 @@ function checkGamepad()
                 usedClick = true
             end,
         }
+        function SecureActionButton_OnClick()
+            itemClicks = itemClicks + 1
+        end
+        check("a shown Items row under a hidden Targets pane does not use", JustLevelGamepad.UseQuestItem() == false and itemClicks == 0)
+        _G.JustLevelTargetItem2.IsVisible = function()
+            return true
+        end
         function SecureActionButton_OnClick(button)
             if button == _G.JustLevelTargetItem2 then
                 itemClicks = itemClicks + 1

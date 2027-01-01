@@ -420,8 +420,17 @@ check("no usable row hides the targets window", JustLevelUI.TargetPaneShouldShow
 check("Items alone can show a targets window", JustLevelUI.TargetPaneShouldShow({
     hasUsableRow = false, hasItemRows = true, dbEnabled = true, questPaneShown = true, nearTarget = true,
 }) == true)
-check("Items alone still hide when far", JustLevelUI.TargetPaneShouldShow({
+check("Items alone stay up when far", JustLevelUI.TargetPaneShouldShow({
     hasUsableRow = false, hasItemRows = true, dbEnabled = true, questPaneShown = true, nearTarget = false,
+}) == true)
+check("a live item keeps Targets up when yards are unknown", JustLevelUI.TargetPaneShouldShow({
+    hasUsableRow = false, hasItemRows = true, dbEnabled = true, questPaneShown = true,
+}) == true)
+check("a far creature row still hides when there is no live item", JustLevelUI.TargetPaneShouldShow({
+    hasUsableRow = true, hasItemRows = false, dbEnabled = true, questPaneShown = true, nearTarget = false,
+}) == false)
+check("a live item stays down when the quest log is closed", JustLevelUI.TargetPaneShouldShow({
+    hasUsableRow = false, hasItemRows = true, dbEnabled = true, questPaneShown = false, nearTarget = false,
 }) == false)
 check("empty Items with no usable row still hides", JustLevelUI.TargetPaneShouldShow({
     hasUsableRow = false, hasItemRows = false, dbEnabled = true, questPaneShown = true, nearTarget = true,
@@ -471,6 +480,10 @@ do
     check("empty Items list hides the Items header",
         ui:find("hideTargetItemRows()", 1, true) ~= nil
         and ui:find("itemsTitle:Hide()", 1, true) ~= nil)
+    check("closing the quest log hides the Items rows",
+        ui:find("hideTargetItemRows()", 1, true) ~= nil
+        and ui:find("if hideTargetItemRows then", 1, true) ~= nil
+        and ui:find("hideTargetItemRows()\n            targetPane:Hide()", 1, true) ~= nil)
     check("a kill row without a macro stays hidden",
         ui:find("local macro = name and JustLevelFilter.HostileTargetMacro(name) or nil", 1, true) ~= nil
         and ui:find("if name and macro then", 1, true) ~= nil)

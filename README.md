@@ -213,7 +213,7 @@ Options live under Options → AddOns → JustLevel, or `/jl options`. Scroll th
 - **Transparency.** Quest log transparency and target window transparency fade each window from solid to clear. The text stays. Type a number next to **Both windows** to set both at once.
 - **Gamepad.** With Forever's gamepad UI on, LT/RT can focus the quest log, Targets window, and guide picker.
   - The quest log and Targets stay out of the way until you focus them, so equip confirm popups keep their face buttons.
-  - A selects the highlighted row or button, B backs out of focus, X cycles targets, and Y uses the first shown Items row.
+  - A selects the highlighted row or button, B backs out of focus, X cycles targets, and Y uses the first visible Items row.
   - Key Bindings → JustLevel still takes gamepad buttons for Recalculate route and Cycle targets.
 
 ## The quest window
@@ -237,7 +237,7 @@ Options live under Options → AddOns → JustLevel, or `/jl options`. Scroll th
 
 - Targets live in their own window, separate from the quest list: drag it to move, right-click to reset.
 - When every Targets row is disabled or unwired and there are no Items rows either, the window hides instead of sitting as a dead shell.
-- The window also stays hidden until you are within 132 yards of a quest target on the current route — the GPS pin, any stored spawn, or a patrol point for that step (same yard math as step ranges) — or among those mobs by nameplate. The arrow and map pin stay on the spawn.
+- Creature rows stay hidden until you are within 132 yards of a quest target on the current route — the GPS pin, any stored spawn, or a patrol point for that step (same yard math as step ranges) — or among those mobs by nameplate. A live Items row keeps the window up even when that target is far or the starter item has no pin. The arrow and map pin stay on the spawn.
 - A talk step shows a target button. A turn-in shows one for the NPC you hand the quest to. Click it to target them and mark a friendly with a star.
 - On a kill or collect-from-mob step, once you are in the objective area, that goal moves to the front and a target row shows the mob and how far the quest is (2/10).
 - While you are outside an instance, Targets does not list creatures that can only be killed inside it. Outdoor targets for the current step still show. Those instance targets appear once you are inside.
