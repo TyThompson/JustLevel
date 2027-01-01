@@ -12140,7 +12140,9 @@ do
             db.questTurnInDelayMs = value
         end)
         local autoHint = hintUnder(complete, "Grab accepts a recommended pickup when its window opens. Complete turns a recommended quest in once it is ready. Accept delay is how long Grab waits; it starts at the current accept timing. Turn-in delay is how long Complete waits, and it starts at 100 ms. A reward with several choices waits for you. Ctrl, Shift, or Alt leaves that accept or complete for you.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
-        local announce = placeCheck(autoHint, "Quest Complete announcements", "announceQuestComplete", -8, CHECK_NUDGE, true)
+        local share = placeCheck(autoHint, "Share party quests automatically", "autoShare", -8, CHECK_NUDGE, true)
+        local shareHint = hintUnder(share, "Starts off. When it is on, JustLevel shares a pushable quest with a nearby grouped member who lacks it. Leveling waits until you stand within 50 yards of that quest's current objective or its turn-in, outside an instance, and a grouped member who lacks the quest is within 10 yards. An open dungeon guide shares only that guide's own quests, including inside that instance. A missing pin does not share. Quest menu Share and the dungeon Share button still share when you click them.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
+        local announce = placeCheck(shareHint, "Quest Complete announcements", "announceQuestComplete", -8, CHECK_NUDGE, true)
         local channelRow = addChoice(announce, "JustLevelQuestCompleteChannel", "Quest Complete announcements in", 160, function()
             return {
                 { value = "party", label = "Party Chat" },

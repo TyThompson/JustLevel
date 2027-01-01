@@ -1179,11 +1179,13 @@ check("Accept delay sits next to Grab and Turn-in delay sits next to Complete", 
     local acceptAt = ui:find('placeDelayMs(grab, "Accept delay", "JustLevelAcceptDelay"', 1, true)
     local turnAt = ui:find('placeDelayMs(complete, "Turn-in delay", "JustLevelTurnInDelay"', 1, true)
     local hintAt = ui:find("local autoHint = hintUnder(complete,", 1, true)
-    return grabAt and completeAt and acceptAt and turnAt and hintAt
+    local shareAt = ui:find('placeCheck(autoHint, "Share party quests automatically", "autoShare"', 1, true)
+    return grabAt and completeAt and acceptAt and turnAt and hintAt and shareAt
         and grabAt < completeAt
         and completeAt < acceptAt
         and acceptAt < turnAt
         and turnAt < hintAt
+        and hintAt < shareAt
         and ui:find("JustLevelUI.syncQuestAcceptDelay", 1, true) ~= nil
         and ui:find("JustLevelUI.syncQuestTurnInDelay", 1, true) ~= nil
         and ui:find("db.questAcceptDelayMs = value", 1, true) ~= nil

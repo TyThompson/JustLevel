@@ -1,12 +1,16 @@
--- Automatic party and raid quest share. The quest log has to say the quest
--- is pushable. Leveling shares a quest only when you are standing within 50
--- yards of that quest's current objective or its turn-in, and only outside
--- an instance. An open dungeon guide shares only that guide's own quests,
--- even when they are farther away, including while the party is inside
--- that instance, and leaves other dungeon guides and the rest of the log
--- unshared. A grouped member counts as nearby inside 10 yards, because
--- Forever still rejects a share that is too far and does not publish that
--- distance. Each quest is offered once to each nearby member who lacks it.
+-- Automatic party and raid quest share. Options stores autoShare, and it
+-- starts off. When it is off this scan shares nothing. Quest menu Share and
+-- the dungeon Share button stay a separate click. When it is on, the quest
+-- log has to say the quest is pushable. Leveling shares a quest only when
+-- you are standing within 50 yards of that quest's current objective or its
+-- turn-in, and only outside an instance. An open dungeon guide shares only
+-- that guide's own quests, even when they are farther away, including while
+-- the party is inside that instance, and leaves other dungeon guides and
+-- the rest of the log unshared. A grouped member counts as nearby inside 10
+-- yards, because Forever still rejects a share that is too far and does not
+-- publish that distance. Each quest is offered once to each nearby member
+-- who lacks it. A missing pin does not share. Quest filters do not gate
+-- this scan.
 
 JustLevel = JustLevel or {}
 
@@ -333,6 +337,9 @@ end
 -- quest to a member who was not nearby yet.
 -- The scan does not push the same quest to the same member again.
 function JustLevel.AutoSharePartyQuests()
+    if not (JustLevelDB and JustLevelDB.autoShare == true) then
+        return 0
+    end
     if not JustLevelFilter.PartyShareCanRun(partyShareGrouped(), partyShareInCombat(), partyShareInInstance(), partyShareDungeonOpen()) then
         return 0
     end

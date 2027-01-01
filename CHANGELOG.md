@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.108] - 2027-01-01
+
+headline: Party quest share starts off
+
+### Changed
+
+- Options adds Share party quests automatically, stored as autoShare, and it starts off for new and existing settings. When it is on, the current nearby share rules still apply. Quest menu Share and the dungeon Share button still share when you click them.
+
 ## [2.0.107] - 2027-01-01
 
 headline: Guide tab switches are faster

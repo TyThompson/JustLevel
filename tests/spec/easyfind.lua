@@ -10,6 +10,7 @@ JustLevelDB = {
     hideElite = false,
     autoGrab = true,
     autoComplete = false,
+    autoShare = false,
     clearEasyFindWaypoint = false,
     showQuestLevel = true,
     debug = false,
@@ -93,6 +94,10 @@ check("/jl trace path mentions Trace", jlTrace and jlTrace.path:find("Trace", 1,
 local paneVersion = firstNamed("Show version on Quest Pane")
 check("Show version on Quest Pane is indexed for EasyFind", paneVersion ~= nil and paneVersion.control and paneVersion.control.kind == "check")
 check("Show version on Quest Pane starts off", paneVersion and paneVersion.control.get() == false)
+
+local autoShare = firstNamed("Share party quests automatically")
+check("Share party quests automatically is indexed for EasyFind", autoShare ~= nil and autoShare.control and autoShare.control.kind == "check")
+check("Share party quests automatically starts off", autoShare and autoShare.control.get() == false)
 
 local pvp = namedWith("PvP Quests", "PvP")
 check("PvP Quests path says what selecting does", pvp and pvp.control and pvp.control.kind == "check")

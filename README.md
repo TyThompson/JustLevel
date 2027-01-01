@@ -169,10 +169,10 @@ Options live under Options → AddOns → JustLevel, or `/jl options`. Scroll th
 
 ### Automation
 
-- **Grab recommended quests** and **Complete recommended quests** start off.
+- **Grab recommended quests**, **Complete recommended quests**, and **Share party quests automatically** start off.
 - When JustLevel loads it turns off Questie **Auto Accept Quests** and **Auto Complete Quests**. JustLevel's Grab and Complete settings stay in charge. Other Questie settings, including **Protect breadcrumb and missable quests**, stay as you left them.
 - Grab accepts a recommended pickup when its window opens. Level and avoid filters only skip that auto-accept — they do not disable Accept or drop a quest you take by hand. A dungeon or attune pickup that stays on the leveling route outside the level window still waits for Accept. A dungeon guide accepts the pickups it lists, including a lead-in outside the leveling window, even when the instance is unchecked. Gossip, QUEST_DETAIL, DialogueUI auto-accept, party share, and a quest item in your bags use that same rule.
-- In a party or raid, Leveling shares a pushable quest only when you are standing within 50 yards of that quest's current objective or its turn-in, and only outside an instance. An open dungeon guide shares only that guide's own quests, including while the party is inside that instance. Nearby grouped members still have to be within 10 yards. Sharing waits until you are out of combat.
+- **Share party quests automatically** starts off. When it is on, in a party or raid, Leveling shares a pushable quest only when you are standing within 50 yards of that quest's current objective or its turn-in, and only outside an instance. An open dungeon guide shares only that guide's own quests, including while the party is inside that instance. Nearby grouped members still have to be within 10 yards. Sharing waits until you are out of combat. A missing pin does not share. Quest menu Share and the dungeon Share button still share when you click them.
 - A quest item in your bags that starts a quest in the level window is used first, and that quest is accepted.
 - When a giver offers more than one quest, remaining recommended pickups are accepted first, then ready quests turn in. Complete waits the Turn-in delay, which starts at 100 ms, then turns a ready quest in. A reward with more than one choice waits for you.
 - **Accept delay** sits next to **Grab recommended quests** and starts at the current accept timing. **Turn-in delay** sits next to **Complete recommended quests** and starts at 100 ms.
