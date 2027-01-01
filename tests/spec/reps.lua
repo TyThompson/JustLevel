@@ -147,6 +147,55 @@ local magramLater = JustLevelGuides.ClassChain("magram-clan", alliancePlayer, ma
 check("magram offers No Mercy for the Weak and Bone Raising after Proof of Concept",
     findStep(magramLater, 92893, "pickup") ~= nil and findStep(magramLater, 92894, "pickup") ~= nil)
 
+local gelkisOpen = JustLevelGuides.ClassChain("gelkis-clan", alliancePlayer, {
+    [93224] = true, [93227] = true,
+}, {}, {})
+check("gelkis offers Strange Alliance after Buying Friendship",
+    findStep(gelkisOpen, 1382, "pickup") ~= nil)
+check("gelkis holds Stealing Supplies until Raid on the Kolkar",
+    findStep(JustLevelGuides.ClassChain("gelkis-clan", alliancePlayer, {
+        [93224] = true, [93227] = true, [1382] = true,
+    }, {}, {}), 1370, "pickup") == nil
+    and findStep(JustLevelGuides.ClassChain("gelkis-clan", alliancePlayer, {
+        [93224] = true, [93227] = true, [1382] = true,
+    }, {}, {}), 1384, "pickup") ~= nil)
+local magramAfterGelkis = JustLevelGuides.ClassChain("magram-clan", alliancePlayer, {
+    [93224] = true, [93226] = true, [1382] = true,
+}, {}, {})
+check("completing Strange Alliance hides Brutal Politics on the Magram guide",
+    findStep(magramAfterGelkis, 1385, "pickup") == nil
+    and findStep(magramAfterGelkis, 1369, "pickup") == nil
+    and findStep(magramAfterGelkis, 92811, "pickup") ~= nil)
+check("a Magram quest already in the log stays after the Gelkis alliance",
+    findStep(JustLevelGuides.ClassChain("magram-clan", alliancePlayer, {
+        [93224] = true, [93226] = true, [1382] = true,
+    }, { [1385] = true }, {}), 1385, "pickup") ~= nil
+    or findStep(JustLevelGuides.ClassChain("magram-clan", alliancePlayer, {
+        [93224] = true, [93226] = true, [1382] = true,
+    }, { [1385] = true }, {}), 1385) ~= nil)
+local gelkisAfterMagram = JustLevelGuides.ClassChain("gelkis-clan", alliancePlayer, {
+    [93224] = true, [93227] = true, [1385] = true,
+}, {}, {})
+check("completing Brutal Politics hides Strange Alliance on the Gelkis guide",
+    findStep(gelkisAfterMagram, 1382, "pickup") == nil
+    and findStep(gelkisAfterMagram, 1370, "pickup") == nil
+    and findStep(gelkisAfterMagram, 92812, "pickup") ~= nil)
+check("the Gelkis guide finishes its skipped Magram work without the other clan's quests",
+    JustLevelGuides.IsFinished(JustLevelGuides.ById("magram-clan"), alliancePlayer, {
+        [93224] = true, [93226] = true, [1382] = true,
+    }))
+local hordeGelkis = JustLevelGuides.ClassChain("gelkis-clan", hordePlayer, {
+    [93225] = true, [94873] = true, [1367] = true,
+}, {}, {})
+check("completing Magram Alliance hides Gelkis Alliance on the Horde Gelkis guide",
+    findStep(hordeGelkis, 1368, "pickup") == nil)
+local _, magramTotal = JustLevelGuides.CountChainProgress("magram-clan", alliancePlayer, {
+    [1382] = true,
+}, {}, {})
+local _, magramOpenTotal = JustLevelGuides.CountChainProgress("magram-clan", alliancePlayer, {}, {}, {})
+check("the Magram progress total drops the skipped alliance quests",
+    magramTotal < magramOpenTotal)
+
 local horse = JustLevelGuides.ClassChain("brotherhood-of-the-horse", alliancePlayer, {}, {}, {})
 local horsePickup, horseWork, horseTurnin = false, false, false
 local sawWork, sawTurnin = false, false

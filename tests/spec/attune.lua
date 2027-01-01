@@ -456,6 +456,10 @@ do
     local chain = JustLevelGuides.ClassChain("magram-blade", warrior, { [92743] = true }, {}, {})
     check("Blade of the Magram Clan starts at Valley of Bones",
         chain[1] and chain[1].questId == 92841 and chain[1].kind == "pickup")
+    check("Blade of the Magram Clan stays open after A Conqueror's Crown",
+        findStep(JustLevelGuides.ClassChain("magram-blade", warrior, { [92743] = true, [1382] = true }, {}, {}), 92841, "pickup") ~= nil)
+    check("Blade of the Magram Clan stays when Valley of Bones is already in the log",
+        findStep(JustLevelGuides.ClassChain("magram-blade", warrior, { [1382] = true }, { [92841] = true }, {}), 92841) ~= nil)
     check("Blade of the Magram Clan waits for A Conqueror's Crown",
         #JustLevelGuides.ClassChain("magram-blade", warrior, {}, {}, {}) == 0)
     local afterCrown = { [92743] = true, [92841] = true }

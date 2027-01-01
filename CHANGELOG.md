@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.99] - 2026-12-31
+
+headline: One centaur alliance skips the other
+
+### Changed
+
+- Completing the Gelkis alliance skips the Magram alliance quests, and completing the Magram alliance skips the Gelkis alliance quests, on Leveling and on the clan guides. A quest already in the log stays.
+
 ## [2.0.98] - 2026-12-31
 
 headline: Flight path at the master stays recommended

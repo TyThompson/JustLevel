@@ -3021,6 +3021,25 @@ end
 -- still waits on an earlier one. When the player spot is known, those current
 -- steps are nearest first. Without a spot, the card keeps pickups, then
 -- objectives, then turn-ins.
+-- A guide's completed set only lists that card. The other centaur clan's
+-- turn-in still counts, so ask the quest log when the set does not have it.
+local function centaurTurnedIn(done, questId)
+    if type(done) == "table" and done[questId] then
+        return true
+    end
+    if type(done) == "function" and done(questId) then
+        return true
+    end
+    return JustLevelGuides.QuestCompleted(questId)
+end
+
+local function centaurSkipped(questId, done)
+    return JustLevelFilter and JustLevelFilter.CentaurAllianceSkipped
+        and JustLevelFilter.CentaurAllianceSkipped(questId, function(id)
+            return centaurTurnedIn(done, id)
+        end)
+end
+
 function JustLevelGuides.ClassChain(id, player, done, logged, ready)
     id = JustLevelGuides.Canonical(id)
     local guide = JustLevelGuides.ById(id)
@@ -3044,6 +3063,11 @@ function JustLevelGuides.ClassChain(id, player, done, logged, ready)
                     break
                 end
             end
+        end
+        -- The other centaur alliance stays off this card once that side is
+        -- turned in. A quest already in the log stays listed.
+        if not closed and not flagged(logged, ids) and centaurSkipped(quest.id, done) then
+            closed = true
         end
         -- Seeking the Kor Gem is only offered while A Moon-Kissed Blade is in
         -- the log. Level and avoid filters do not hide the step; they only
@@ -3538,6 +3562,10 @@ function JustLevelGuides.CountChainProgress(guideId, player, done, logged, ready
                     end
                 end
             end
+            if not closed and not flagged(done, ids) and not flagged(logged, ids)
+                and centaurSkipped(quest.id, done) then
+                closed = true
+            end
             if not closed then
                 local steps = {}
                 appendQuestSteps(steps, guide, quest, player, {}, {}, {})
@@ -3639,6 +3667,8 @@ function JustLevelGuides.IsFinished(guide, player, done)
                 -- Another class or a missing profession does not block finish.
             elseif JustLevelGuides.QuestItemDone(quest) then
                 any = true
+            elseif centaurSkipped(quest.id, done) then
+                -- The other centaur alliance does not block finish.
             else
                 local group = chainIds(quest)
                 local positive = {}
