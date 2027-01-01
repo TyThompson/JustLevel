@@ -11,6 +11,10 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "Targets now shows each creature's own quest-log count when nearby kills of one quest share a stop. A sibling kill no longer stays on the kept stop's other count.",
+                ["type"] = "fixed",
+            },
+            {
                 ["text"] = "On Leveling, party share offers a pushable quest only outside an instance and only when you are standing within 50 yards of that quest's current objective or its turn-in. An open dungeon guide shares only that guide's own quests, including while the party is inside that instance.",
                 ["type"] = "changed",
             },
@@ -32,9 +36,9 @@ local releases = {
             },
         },
         ["date"] = "2026-12-31",
-        ["headline"] = "Party share waits until you stand at the quest",
-        ["id"] = 2000102,
-        ["version"] = "2.0.102",
+        ["headline"] = "Targets counts follow each kill",
+        ["id"] = 2000103,
+        ["version"] = "2.0.103",
     },
     {
         ["changes"] = {

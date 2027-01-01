@@ -2999,15 +2999,20 @@ function JustLevelFilter.MergeCampNames(entries)
         local entry = entries[i]
         local list = entry and entry.names
         if type(list) == "table" then
-            local text = JustLevelFilter.KillProgressText(entry.progress)
-            local cur = entry.progress and tonumber(entry.progress.cur)
-            local max = entry.progress and tonumber(entry.progress.max)
-            local done = cur and max and max > 0 and cur >= max or false
+            local shared = entry.progress
             for j = 1, #list do
                 local name = list[j]
                 if type(name) == "string" and name ~= "" and not set[name] then
                     set[name] = true
                     names[#names + 1] = name
+                    local progress = shared
+                    if JustLevelFilter.KillProgressForName then
+                        progress = JustLevelFilter.KillProgressForName(entry.lineProgress, name) or shared
+                    end
+                    local text = JustLevelFilter.KillProgressText(progress)
+                    local cur = progress and tonumber(progress.cur)
+                    local max = progress and tonumber(progress.max)
+                    local done = cur and max and max > 0 and cur >= max or false
                     if text then
                         progressByName[name] = text
                     end
@@ -3248,6 +3253,64 @@ function JustLevelFilter.StepPaneProgress(step)
         end
     end
     return step.progress
+end
+
+-- A clustered kill stop keeps one route count. Each creature still has its
+-- own quest-log line, and Targets has to paint that line.
+function JustLevelFilter.KillLineProgress(step)
+    if type(step) ~= "table" or step.kind ~= "kill" then
+        return nil
+    end
+    local lines = step.questObjectives
+    if type(lines) ~= "table" or #lines < 2 then
+        return nil
+    end
+    local byName, any = {}, false
+    for i = 1, #lines do
+        local line = lines[i]
+        if type(line) == "table" then
+            local name = JustLevelFilter.KillTargetName(line.text)
+                or JustLevelFilter.KillTargetName(line.detail)
+                or JustLevelFilter.ObjectiveLabel(line.detail or line.text)
+            local progress = line.progress
+            if type(progress) ~= "table" then
+                progress = JustLevelFilter.ObjectiveProgress(line.numFulfilled, line.numRequired, line.text or line.detail)
+            end
+            if type(name) == "string" and name ~= "" and type(progress) == "table" and not byName[name] then
+                byName[name] = progress
+                any = true
+            end
+        end
+    end
+    if not any then
+        return nil
+    end
+    return byName
+end
+
+local function sameKillName(left, right)
+    if type(left) ~= "string" or type(right) ~= "string" or left == "" or right == "" then
+        return false
+    end
+    if left == right then
+        return true
+    end
+    return left .. "s" == right or right .. "s" == left
+end
+
+function JustLevelFilter.KillProgressForName(byName, name)
+    if type(byName) ~= "table" or type(name) ~= "string" or name == "" then
+        return nil
+    end
+    if byName[name] then
+        return byName[name]
+    end
+    for lineName, progress in pairs(byName) do
+        if sameKillName(name, lineName) then
+            return progress
+        end
+    end
+    return nil
 end
 
 -- Strip the "2/10" and trailing "slain" so the pane can show "2/10 Lean Wolf Flank".

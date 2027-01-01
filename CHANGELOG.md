@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.103] - 2026-12-31
+
+headline: Targets counts follow each kill
+
+### Fixed
+
+- Nearby kills of one quest that share a stop now keep each creature's own quest-log count on Targets. A sibling kill such as Hatefury Shadowstalker at 1/2 no longer stays on the kept stop's other count.
+
 ## [2.0.102] - 2026-12-31
 
 headline: Party share waits until you stand at the quest
