@@ -1154,10 +1154,7 @@ check("the turn-in XP shade stays on class, dungeon, Extra, and Quest Turn In gu
     and not JustLevelGuides.ShowsTurnInShade("dynamic")
     and not JustLevelGuides.ShowsTurnInShade("prof-alchemy")
     and not JustLevelGuides.ShowsTurnInShade("onyxia-alliance")
-    and not JustLevelGuides.ShowsTurnInShade("workshop-key")
-    and not JustLevelGuides.ShowsTurnInShade("magram-clan")
-    and not JustLevelGuides.ShowsTurnInShade("quel-shalla")
-    and not JustLevelGuides.ShowsTurnInShade("taldramir"))
+    and not JustLevelGuides.ShowsTurnInShade("workshop-key"))
 check("turn-in XP that stays on this level shades after the current fill", (function()
     local layout = JustLevelUI.TurnInShadeLayout(1000, 2800, 400, 5)
     return layout and not layout.overflow and layout.levelsGained == 0

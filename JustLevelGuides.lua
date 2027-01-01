@@ -170,10 +170,6 @@ function JustLevelGuides.ShowsTurnInShade(id)
     if guide.dungeon or guide.group == "Extra" then
         return true
     end
-    -- Legendary cards list allowed classes for visibility and stay off.
-    if guide.group == "Legendary" then
-        return false
-    end
     if guide.class or guide.classes or guide.lockpick then
         return true
     end
