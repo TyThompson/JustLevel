@@ -421,6 +421,68 @@ do
         keepStarter[1] == starter and keepStarter[2] == tribesPickup and keepStarter[3] == hatredKill)
 end
 
+do
+    local lashtailId = 686
+    local function raptorKill(id, max)
+        return {
+            questId = id,
+            kind = "kill",
+            inLog = true,
+            detail = "0/" .. max .. " Lashtail Raptor",
+            progress = { cur = 0, max = max },
+            map = 1,
+            x = 0.5,
+            y = 0.5,
+            targets = { { name = "Lashtail Raptor", npcId = lashtailId } },
+        }
+    end
+    local merged = JustLevelFilter.MergeSharedMobKills({
+        raptorKill(195, 10),
+        raptorKill(568, 15),
+    })
+    check("two in-log quests on one mob fold to one kill stop", #merged == 1 and merged[1].questId == 195)
+    check("the folded stop remembers the other quest", merged[1].sharedMobQuests and merged[1].sharedMobQuests[1] == 568)
+    local lists = {
+        { { text = "Lashtail Raptor slain: 10/10", numFulfilled = 10, numRequired = 10, finished = true } },
+        { { text = "Lashtail Raptor slain: 10/15", numFulfilled = 10, numRequired = 15, finished = false } },
+    }
+    check("a shared kill stays open for the higher count", JustLevelFilter.SharedMobKillStillOpen(merged[1], lists))
+
+    local campKill = raptorKill(568, 15)
+    local pickup = {
+        questId = 195,
+        kind = "pickup",
+        inLog = false,
+        map = 1,
+        x = 0.2,
+        y = 0.2,
+    }
+    local offer = {
+        questId = 195,
+        inLog = false,
+        start = pickup,
+        objectives = { raptorKill(195, 10) },
+        turnin = { questId = 195, kind = "turnin", map = 1, x = 0.2, y = 0.2 },
+    }
+    local injected = JustLevelFilter.InjectSharedMobPickups({ campKill }, { offer }, function()
+        return false
+    end)
+    check("an off-route shared pickup injects before the kill camp",
+        injected[1] == pickup and injected[2] == campKill)
+
+    local path, _ = JustLevelFilter.PlanRoute({
+        { questId = 568, inLog = true, objectives = { raptorKill(568, 15) }, turnin = spot(568, "turnin", 0) },
+        { questId = 195, inLog = true, objectives = { raptorKill(195, 10) }, turnin = spot(195, "turnin", 0) },
+    }, here, alongX, "xpTravel")
+    local killCount = 0
+    for i = 1, #path do
+        if path[i].kind == "kill" and path[i].targets and path[i].targets[1].npcId == lashtailId then
+            killCount = killCount + 1
+        end
+    end
+    check("exp travel folds shared lashtail kills in the planned path", killCount == 1)
+end
+
 function checkWeavePauses()
     local pauses = 0
     JustLevelFilter.SpliceQuestChains(mandatory, {

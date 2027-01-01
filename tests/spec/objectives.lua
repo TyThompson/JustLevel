@@ -469,7 +469,7 @@ local mergedNames, mergedProgress, mergedDone = JustLevelFilter.MergeCampNames({
     { names = { "Wolf", "Bear" }, lineProgress = { Wolf = { cur = 5, max = 5 }, Bear = { cur = 5, max = 5 } } },
 })
 check("overlapping camps keep every mob", #mergedNames == 3 and mergedNames[1] == "Boar" and mergedNames[2] == "Wolf" and mergedNames[3] == "Bear")
-check("the first camp keeps a shared mob's progress", mergedProgress.Wolf == "2/10" and not mergedDone.Wolf)
+check("overlapping camps use the higher shared mob count", mergedProgress.Wolf == "5/10" and not mergedDone.Wolf)
 check("a finished camp marks its own mob done", mergedProgress.Bear == "5/5" and mergedDone.Bear)
 check("an empty camp list merges to nothing", select(1, JustLevelFilter.MergeCampNames({}))[1] == nil)
 do

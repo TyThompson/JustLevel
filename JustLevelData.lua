@@ -2745,6 +2745,17 @@ function JustLevelData.SyncProgress(steps, opts)
                                 -- up. Keep the shared stop and both targets.
                                 reuse.syncChanged[index] = true
                                 syncAny = true
+                            elseif JustLevelFilter.SharedMobKillStillOpen(step, (function()
+                                local lists = { objectives }
+                                if type(step.sharedMobQuests) == "table" then
+                                    for si = 1, #step.sharedMobQuests do
+                                        lists[#lists + 1] = clientObjectives(step.sharedMobQuests[si])
+                                    end
+                                end
+                                return lists
+                            end)()) then
+                                reuse.syncChanged[index] = true
+                                syncAny = true
                             elseif #list == 1 and #objectives >= 2 then
                                 -- Multi-objective card: one line done, siblings
                                 -- still open. Blink only; keep the card working.
@@ -7902,6 +7913,7 @@ function JustLevelData.dungeonGuide.stages.copy(step)
     out.readySequence = nil
     out.skipped = nil
     out.clusterNames = nil
+    out.sharedMobQuests = nil
     return out
 end
 
@@ -10313,9 +10325,34 @@ local function continueBest(job, sliceStarted)
     for i = 1, #far do
         steps[#steps + 1] = far[i]
     end
-    -- Shared-mob pickups (Consumed by Hatred / Tribes at War) gather before
-    -- the kill camp they overlap, including a related pickup that landed in
-    -- the far yard list. Held/skipped rows stay parked below.
+    -- Shared-mob kills fold into one stop; off-route pickups inject before
+    -- the camp; reorder keeps gathered pickups ahead of the field.
+    steps = JustLevelFilter.MergeSharedMobKills(steps, job.skip)
+    local function planOnRoute(id)
+        for si = 1, #ordered do
+            if tonumber(ordered[si] and ordered[si].questId) == id then
+                return true
+            end
+        end
+        for si = 1, #(job.far or {}) do
+            local far = job.far[si]
+            if tonumber(far and far.questId) == id then
+                return true
+            end
+        end
+        return false
+    end
+    local injectPlans = {}
+    for pi = 1, #(job.optional or {}) do
+        injectPlans[#injectPlans + 1] = job.optional[pi]
+    end
+    for pi = 1, #(job.far or {}) do
+        injectPlans[#injectPlans + 1] = job.far[pi]
+    end
+    for pi = 1, #(job.injectPlansExtra or {}) do
+        injectPlans[#injectPlans + 1] = job.injectPlansExtra[pi]
+    end
+    steps = JustLevelFilter.InjectSharedMobPickups(steps, injectPlans, planOnRoute, job.skip)
     steps = JustLevelFilter.PreferSharedMobPickups(steps)
     local held = job.held or {}
     for i = 1, #held do
@@ -11597,12 +11634,22 @@ function JustLevelData.Build(settings, sliceAt)
         end
         tick()
     end
+    job.injectPlansExtra = {}
     for i = 1, math.min(16, #worldStubs) do
         local stub = worldStubs[i]
         tick()
         local plan = holdSkipped(fleshPickup(stub, origin, questXp(stub.questId, stub.level, playerLevel), tick))
         if plan then
             optional[#optional + 1] = attachChainMeta(plan, stub.questId)
+        end
+        tick()
+    end
+    for i = 17, #worldStubs do
+        local stub = worldStubs[i]
+        tick()
+        local plan = holdSkipped(fleshPickup(stub, origin, questXp(stub.questId, stub.level, playerLevel), tick))
+        if plan then
+            job.injectPlansExtra[#job.injectPlansExtra + 1] = attachChainMeta(plan, stub.questId)
         end
         tick()
     end

@@ -9,6 +9,16 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.111] - 2027-01-01
+
+headline: Shared mob kills one trip
+
+### Changed
+
+- Exp / Travel Time and Travel Time Saver fold in-log kill stops that share the same creature into one route stop, and hold turn-ins until every folded quest is done on that mob.
+- Before a shared kill camp, acceptable pickups that missed the sixteen closest givers or the weave cap can be inserted so both quests are in the log before farming.
+- Targets keeps the higher unfinished count when two camps share a mob name.
+
 ## [2.0.110] - 2027-01-01
 
 headline: Options rows share a left edge
