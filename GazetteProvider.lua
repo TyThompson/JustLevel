@@ -11,6 +11,10 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "Quest objective ticks redraw only the cards whose counts changed. Watch, criteria, and unit quest-log events do not rebuild the pane; a kill still updates on the next quest-log update or the next-frame catch-up.",
+                ["type"] = "fixed",
+            },
+            {
                 ["text"] = "Standing at an unlearned flight master recommends that flight path. A nearby collect inside the 150-yard camp no longer stays in front of it.",
                 ["type"] = "fixed",
             },
@@ -20,9 +24,9 @@ local releases = {
             },
         },
         ["date"] = "2026-12-31",
-        ["headline"] = "One centaur alliance skips the other",
-        ["id"] = 2000099,
-        ["version"] = "2.0.99",
+        ["headline"] = "Quest counts update without a full pane redraw",
+        ["id"] = 2000100,
+        ["version"] = "2.0.100",
     },
     {
         ["changes"] = {

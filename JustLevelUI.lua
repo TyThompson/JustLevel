@@ -7462,52 +7462,60 @@ function JustLevelUI.RefreshProgress(changedIndexes, completedIndexes)
     end
     local flash = type(changedIndexes) == "table" and changedIndexes or nil
     local done = type(completedIndexes) == "table" and completedIndexes or nil
+    -- A quest-log tick passes the changed rows. Paint only those cards, plus
+    -- any card whose wording changed without a count flash. A call with no
+    -- indexes (dungeon fill) still walks every shown row.
+    local selective = flash ~= nil or done ~= nil
     for i = 1, #shown do
         local step = shown[i]
         local row = card.rowForStep[i] or rows[i]
         if step and row and row:IsShown() and not step.skipped then
+            local marked = (flash and flash[i]) or (done and done[i])
             local lines = JustLevelUI.StepObjectiveLines(step, row.showAllObjectives)
             local detail = table.concat(lines, "\n")
             if detail == "" then
                 detail = stepDetailText(step)
             end
-            local count = #lines
-            if count < 1 then
-                count = 1
-            end
-            local previousLines = row.objectiveLines or 1
-            row.objectiveLines = count
             local painted = JustLevelUI.LinkedGuideText(detail)
-            if row.detail:GetText() ~= painted then
-                row.detail:SetText(painted)
-            end
-            JustLevelUI.SyncObjectiveItemIcons(row, step)
-            placeRowText(row, false, rangeLabel(step), true)
-            row.tip = stepTipText(step, detail)
-            if (row.objectiveLines or 1) ~= previousLines then
-                layout()
-            end
-            if done and done[i] then
-                row.progressFlash = (row.progressFlash or 0) + 1
-                card.paintDone(row)
-                card.begin(row)
-            elseif flash and flash[i] then
-                paint(row, 0.22, 0.42, 0.24, 0.96)
-                local serial = (row.progressFlash or 0) + 1
-                row.progressFlash = serial
-                if C_Timer and C_Timer.After then
-                    C_Timer.After(JustLevelUI.PROGRESS_HOLD, function()
-                        if row.progressFlash ~= serial then
-                            return
-                        end
-                        local stepNow = shown[i]
-                        if stepNow and stepNow.kind == "boat" then
-                            JustLevelUI.PaintBoatCard(row)
-                        else
-                            local r, g, b, a = rowBasePaint(row.guideNumber or i)
-                            paint(row, r, g, b, a)
-                        end
-                    end)
+            local textChanged = row.detail:GetText() ~= painted
+            if not selective or marked or textChanged then
+                local count = #lines
+                if count < 1 then
+                    count = 1
+                end
+                local previousLines = row.objectiveLines or 1
+                row.objectiveLines = count
+                if textChanged then
+                    row.detail:SetText(painted)
+                end
+                JustLevelUI.SyncObjectiveItemIcons(row, step)
+                placeRowText(row, false, rangeLabel(step), true)
+                row.tip = stepTipText(step, detail)
+                if (row.objectiveLines or 1) ~= previousLines then
+                    layout()
+                end
+                if done and done[i] then
+                    row.progressFlash = (row.progressFlash or 0) + 1
+                    card.paintDone(row)
+                    card.begin(row)
+                elseif flash and flash[i] then
+                    paint(row, 0.22, 0.42, 0.24, 0.96)
+                    local serial = (row.progressFlash or 0) + 1
+                    row.progressFlash = serial
+                    if C_Timer and C_Timer.After then
+                        C_Timer.After(JustLevelUI.PROGRESS_HOLD, function()
+                            if row.progressFlash ~= serial then
+                                return
+                            end
+                            local stepNow = shown[i]
+                            if stepNow and stepNow.kind == "boat" then
+                                JustLevelUI.PaintBoatCard(row)
+                            else
+                                local r, g, b, a = rowBasePaint(row.guideNumber or i)
+                                paint(row, r, g, b, a)
+                            end
+                        end)
+                    end
                 end
             end
         end

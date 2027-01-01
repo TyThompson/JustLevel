@@ -98,6 +98,9 @@ local logSignature
 local logGenN, logGenSum, logGenProg
 local platesDirty = false
 local bagFlushArmed = false
+-- Marker events only stamp this. QUEST_LOG_UPDATE (or one coalesced follow-up)
+-- walks the log. Packed on a table so the file stays under Lua 5.1's local cap.
+local questLogTick = { catchUpArmed = false }
 
 local RETRY_LIMIT = 6
 local SUBMIT_BURST = 4
@@ -6394,6 +6397,86 @@ local function hydrateKnownFlights()
     return true
 end
 
+-- Player unit, watch, and criteria ticks only mark that the log may have
+-- changed. They do not walk the quest log or repaint the pane. The next
+-- QUEST_LOG_UPDATE does that work. QUEST_LOG_UPDATE alone can miss a kill,
+-- so a marker still queues one next-frame catch-up.
+function questLogTick.isMarker(event, unit)
+    if event == "QUEST_WATCH_UPDATE" or event == "QUEST_LOG_CRITERIA_UPDATE" then
+        return true
+    end
+    return event == "UNIT_QUEST_LOG_CHANGED" and unit == "player"
+end
+
+-- Forever can fire criteria / unit quest-log ticks a frame before
+-- GetQuestObjectives publishes the new counts. Several events share one
+-- follow-up. The follow-up only syncs counts; the score still waits on
+-- QUEST_LOG_UPDATE.
+function questLogTick.catchUp()
+    questLogTick.catchUpArmed = false
+    if JustLevel.SyncQuestProgress then
+        JustLevel.SyncQuestProgress()
+    end
+    JustLevel.WatchQuestObjectiveAnnounce()
+end
+
+function questLogTick.scheduleCatchUp()
+    if questLogTick.catchUpArmed then
+        return
+    end
+    if not (C_Timer and C_Timer.After) then
+        return
+    end
+    questLogTick.catchUpArmed = true
+    C_Timer.After(0, questLogTick.catchUp)
+end
+
+-- One quest-log scan: paint changed counts, then score only when the log set
+-- actually changed. Standing-still ticks with the same quests do not rescore.
+function questLogTick.apply()
+    -- Entering still drops the live path. Objective counts still update.
+    -- A quest whose objectives were not published yet is filled in here,
+    -- without waiting for the next full score.
+    -- Paint the pane before quiet/signature gates. Finishing one objective
+    -- (Wolves at Our Heels 11/12 → 12/12) changes LogSignature; Questie or
+    -- a prior tick can mark the generation quiet and used to skip Sync,
+    -- leaving the card stuck until a full score finished.
+    -- The client also fires this while you stand still, and a score that
+    -- reads the log can fire it again. The same quests do not start
+    -- another score.
+    noteInstancePause()
+    if JustLevelTooltips and JustLevelTooltips.Invalidate then
+        JustLevelTooltips.Invalidate()
+    end
+    JustLevel.SyncQuestProgress()
+    JustLevel.WatchQuestObjectiveAnnounce()
+    if JustLevel.AutoSharePartyQuests then
+        JustLevel.AutoSharePartyQuests()
+    end
+    questLogTick.scheduleCatchUp()
+    if logQuiet() then
+        return
+    end
+    local signature = JustLevelData.LogSignature and JustLevelData.LogSignature()
+    -- The same quests do not start another score.
+    if signature and signature == logSignature then
+        return
+    end
+    if signature then
+        logSignature = signature
+    end
+    -- Quest Turn In is a live list of ready hand-ins. A log change that
+    -- does not drop a finished row still has to rebuild that list.
+    if JustLevelDB and JustLevelDB.guide == JustLevelGuides.TURNIN and not JustLevel.dungeonSwapped then
+        patchQuestPane()
+        scoreFarPending = true
+        enqueueScore()
+    elseif patchQuestPane() and not JustLevel.dungeonSwapped and not JustLevel.HubPaused() and not JustLevel.RoutingPaused() then
+        scoreFarPending = true
+        enqueueScore()
+    end
+end
+
 frame:SetScript("OnEvent", function(_, event, arg1, arg2)
     if event == "UI_ERROR_MESSAGE" or event == "UI_INFO_MESSAGE" then
         if JustLevel.NoteDungeonShareCannotTake then
@@ -6744,58 +6827,17 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
         end
         return
     end
-    if event == "QUEST_LOG_UPDATE" or event == "QUEST_WATCH_UPDATE"
-        or event == "QUEST_LOG_CRITERIA_UPDATE"
-        or (event == "UNIT_QUEST_LOG_CHANGED" and arg1 == "player") then
-        -- Entering still drops the live path. Objective counts still update.
-        -- A quest whose objectives were not published yet is filled in here,
-        -- without waiting for the next full score.
-        -- Paint the pane before quiet/signature gates. Finishing one objective
-        -- (Wolves at Our Heels 11/12 → 12/12) changes LogSignature; Questie or
-        -- a prior tick can mark the generation quiet and used to skip Sync,
-        -- leaving the card stuck until a full score finished.
-        -- The client also fires this while you stand still, and a score that
-        -- reads the log can fire it again. The same quests do not start
-        -- another score.
-        noteInstancePause()
-        if JustLevelTooltips and JustLevelTooltips.Invalidate then
-            JustLevelTooltips.Invalidate()
-        end
-        JustLevel.SyncQuestProgress()
-        JustLevel.WatchQuestObjectiveAnnounce()
-        if JustLevel.AutoSharePartyQuests then
-            JustLevel.AutoSharePartyQuests()
-        end
-        -- Forever can fire criteria / unit quest-log ticks a frame before
-        -- GetQuestObjectives publishes the new counts. A follow-up Sync is
-        -- cheap when nothing changed.
-        if C_Timer and C_Timer.After then
-            C_Timer.After(0, function()
-                JustLevel.SyncQuestProgress()
-                JustLevel.WatchQuestObjectiveAnnounce()
-            end)
-        end
-        if logQuiet() then
-            return
-        end
-        local signature = JustLevelData.LogSignature and JustLevelData.LogSignature()
-        -- The same quests do not start another score.
-        if signature and signature == logSignature then
-            return
-        end
-        if signature then
-            logSignature = signature
-        end
-        -- Quest Turn In is a live list of ready hand-ins. A log change that
-        -- does not drop a finished row still has to rebuild that list.
-        if JustLevelDB and JustLevelDB.guide == JustLevelGuides.TURNIN and not JustLevel.dungeonSwapped then
-            patchQuestPane()
-            scoreFarPending = true
-            enqueueScore()
-        elseif patchQuestPane() and not JustLevel.dungeonSwapped and not JustLevel.HubPaused() and not JustLevel.RoutingPaused() then
-            scoreFarPending = true
-            enqueueScore()
-        end
+    if questLogTick.isMarker(event, arg1) then
+        questLogTick.scheduleCatchUp()
+        return
+    end
+    if event == "QUEST_LOG_UPDATE" then
+        questLogTick.apply()
+        return
+    end
+    -- Party, raid, and target ticks are not this character's quest log.
+    -- A normal guide must not rebuild from them.
+    if event == "UNIT_QUEST_LOG_CHANGED" then
         return
     end
     if event == "QUEST_REMOVED" then
@@ -6956,9 +6998,6 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
         return
     end
     if noteInstancePause() then
-        return
-    end
-    if event == "UNIT_QUEST_LOG_CHANGED" and JustLevel.DungeonGuideOpen() then
         return
     end
     if JustLevel.RecalcBlocked() then

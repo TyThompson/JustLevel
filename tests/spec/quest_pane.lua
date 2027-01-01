@@ -199,11 +199,33 @@ function checkQuestPane()
             and flushBody:find("JustLevel.SyncQuestProgress", 1, true) ~= nil
             and flushBody:find("unloggedOnly", 1, true) ~= nil)
     end
-    check("forever quest-log unit and criteria events refresh the pane",
+    check("forever quest-log unit and criteria events stay registered as markers",
         quietText:find('RegisterEvent("UNIT_QUEST_LOG_CHANGED")', 1, true) ~= nil
         and quietText:find('RegisterEvent("QUEST_LOG_CRITERIA_UPDATE")', 1, true) ~= nil
-        and quietText:find('event == "UNIT_QUEST_LOG_CHANGED" and arg1 == "player"', 1, true) ~= nil
-        and quietText:find('event == "QUEST_LOG_CRITERIA_UPDATE"', 1, true) ~= nil)
+        and quietText:find('RegisterEvent("QUEST_WATCH_UPDATE")', 1, true) ~= nil
+        and quietText:find('return event == "UNIT_QUEST_LOG_CHANGED" and unit == "player"', 1, true) ~= nil
+        and quietText:find('event == "QUEST_LOG_CRITERIA_UPDATE"', 1, true) ~= nil
+        and quietText:find("if questLogTick.isMarker(event, arg1) then", 1, true) ~= nil
+        and quietText:find("questLogTick.scheduleCatchUp()", 1, true) ~= nil)
+    check("a marker event does not walk the quest log on the tick itself",
+        quietText:find("They do not walk the quest log or repaint the pane", 1, true) ~= nil
+        and quietText:find('if event == "QUEST_LOG_UPDATE" then', 1, true) ~= nil
+        and quietText:find("questLogTick.apply()", 1, true) ~= nil)
+    check("several quest-log ticks queue one next-frame catch-up",
+        quietText:find("if questLogTick.catchUpArmed then", 1, true) ~= nil
+        and quietText:find("C_Timer.After(0, questLogTick.catchUp)", 1, true) ~= nil)
+    check("a non-player quest-log tick does not rebuild a normal guide",
+        quietText:find('if event == "UNIT_QUEST_LOG_CHANGED" then', 1, true) ~= nil
+        and quietText:find("A normal guide must not rebuild from them", 1, true) ~= nil)
+    do
+        local uiFile = io.open("JustLevelUI.lua", "r")
+        local uiText = uiFile:read("*a")
+        uiFile:close()
+        check("a quest-log tick paints only the cards whose counts changed",
+            uiText:find("Paint only those cards", 1, true) ~= nil
+            and uiText:find("local selective = flash ~= nil or done ~= nil", 1, true) ~= nil
+            and uiText:find("if not selective or marked or textChanged then", 1, true) ~= nil)
+    end
     check("questie quest updates sync objective counts before scoring",
         quietText:find("finishing one line of a multi-", 1, true) ~= nil
         and quietText:find("paint objective counts first", 1, true) ~= nil)
@@ -1515,3 +1537,202 @@ function checkDungeonPaneAccept()
     JustLevelData.Invalidate()
 end
 checkDungeonPaneAccept()
+
+-- Marker events stay cheap; QUEST_LOG_UPDATE syncs once; a party tick
+-- must not rebuild the Leveling pane.
+local function checkCheapQuestLogTick()
+    local queue, onEvent = {}, nil
+    local logged = { 42, 43 }
+    local objectives = {
+        [42] = {
+            { text = "Boar slain: 0/8", type = "monster", numFulfilled = 0, numRequired = 8, finished = false },
+        },
+        [43] = {
+            { text = "Wolf slain: 0/6", type = "monster", numFulfilled = 0, numRequired = 6, finished = false },
+        },
+    }
+    local objectiveReads = 0
+    local env = setmetatable({
+        JustLevel = {}, JustLevelData = {}, JustLevelFilter = {}, JustLevelGuides = {},
+        JustLevelDB = { guide = "dynamic", enabled = true, levelsBelow = 4, levelsAbove = 2 },
+        JustLevelTraceDB = {},
+        JustLevelFlights = false, JustLevelTravel = false, JustLevelLockboxes = false, JustLevelTooltips = false,
+        JustLevelArrow = { Refresh = function() end },
+        JustLevelProfessions = { Audit = function() end, Invalidate = function() end },
+        JustLevelPath = {
+            Normalize = function() return "builtin" end, OnCleared = function() end,
+            Ready = function() return true end, MissingText = function() return "" end,
+            SyncArrow = function() end,
+        },
+        JustLevelUI = {
+            Show = function() end,
+            RefreshProgress = function() return true end,
+            CompleteSequenceDuration = function() return 1.71 end,
+            NormalizeTheme = function(theme) return theme end,
+            RefreshTurnInShade = function() end,
+        },
+        SlashCmdList = {},
+        CreateFrame = function()
+            return { RegisterEvent = function() end, SetScript = function(_, _, f) onEvent = f end }
+        end,
+        C_Timer = { After = function(_, f) queue[#queue + 1] = f end },
+        GetTime = function() return 100 end,
+        UnitLevel = function() return 10 end,
+        UnitClass = function() return "WARRIOR", "WARRIOR" end,
+        UnitFactionGroup = function() return "Horde" end,
+        UnitRace = function() return "Orc", "Orc" end,
+        IsInInstance = function() return false end,
+        GetInstanceInfo = function() return "Durotar" end,
+        C_QuestLog = {
+            GetNumQuestLogEntries = function()
+                return #logged
+            end,
+            GetInfo = function(index)
+                local id = logged[index]
+                return id and { questID = id, title = "Quest " .. id, isHeader = false, level = 5, isComplete = 0 }
+            end,
+            GetQuestObjectives = function(id)
+                objectiveReads = objectiveReads + 1
+                return objectives[id]
+            end,
+            IsQuestFlaggedCompleted = function()
+                return false
+            end,
+        },
+        IsQuestFlaggedCompleted = function()
+            return false
+        end,
+        Questie = false, GetLibQuestieDB = false,
+    }, { __index = _G })
+    env._G = env
+    local ns = {}
+    for _, file in ipairs({ "JustLevelFilter.lua", "JustLevelGuides.lua", "JustLevelData.lua", "JustLevel.lua" }) do
+        local chunk = assert(loadfile(file, "t", env))
+        if setfenv then setfenv(chunk, env) end
+        chunk("JustLevel", ns)
+    end
+    ns.LibQuestieDB = {
+        Quest = {
+            name = function(id)
+                return "Quest " .. tostring(id)
+            end,
+            questLevel = function()
+                return 5
+            end,
+            requiredLevel = function()
+                return 1
+            end,
+            objectives = function()
+                return {}
+            end,
+            startedBy = function()
+                return nil
+            end,
+            finishedBy = function()
+                return nil
+            end,
+        },
+        Npc = {
+            name = function()
+                return nil
+            end,
+            spawns = function()
+                return nil
+            end,
+        },
+        Item = {},
+        Object = {},
+    }
+    env.JustLevel.steps = {
+        { questId = 42, kind = "kill", title = "Boars", detail = "0/8 Boar slain", progress = { cur = 0, max = 8 }, map = 1, x = 0.2, y = 0.2 },
+        { questId = 43, kind = "kill", title = "Wolves", detail = "0/6 Wolf slain", progress = { cur = 0, max = 6 }, map = 1, x = 0.4, y = 0.4 },
+    }
+    env.JustLevel.meta = { guide = "dynamic", playerLevel = 10 }
+    local syncs, refreshes, paints = 0, 0, 0
+    local paintedChanged
+    local sync = env.JustLevel.SyncQuestProgress
+    env.JustLevel.SyncQuestProgress = function(...)
+        syncs = syncs + 1
+        return sync(...)
+    end
+    local refresh = env.JustLevel.Refresh
+    env.JustLevel.Refresh = function(...)
+        refreshes = refreshes + 1
+        return refresh(...)
+    end
+    env.JustLevelUI.RefreshProgress = function(changed)
+        paints = paints + 1
+        paintedChanged = changed
+        return true
+    end
+    local function drain()
+        local n = 0
+        while queue[1] and n < 50 do
+            n = n + 1
+            table.remove(queue, 1)()
+        end
+    end
+    local function resetCounts()
+        syncs, refreshes, paints, objectiveReads = 0, 0, 0, 0
+        paintedChanged = nil
+        for i = #queue, 1, -1 do
+            queue[i] = nil
+        end
+    end
+
+    resetCounts()
+    onEvent(nil, "QUEST_WATCH_UPDATE")
+    onEvent(nil, "QUEST_LOG_CRITERIA_UPDATE", 42)
+    onEvent(nil, "UNIT_QUEST_LOG_CHANGED", "player")
+    check("marker events do not sync or walk the quest log on the tick",
+        syncs == 0 and paints == 0 and objectiveReads == 0 and refreshes == 0)
+    check("several marker events queue one catch-up", #queue == 1)
+    objectives[42][1].numFulfilled = 1
+    objectives[42][1].text = "Boar slain: 1/8"
+    drain()
+    check("the marker catch-up still updates a finished count a frame later",
+        syncs == 1 and env.JustLevel.steps[1].progress.cur == 1)
+    check("the catch-up paints the card whose count changed",
+        paints == 1 and paintedChanged and paintedChanged[1] and not paintedChanged[2])
+
+    resetCounts()
+    objectives[42][1].numFulfilled = 2
+    objectives[42][1].text = "Boar slain: 2/8"
+    onEvent(nil, "UNIT_QUEST_LOG_CHANGED", "player")
+    onEvent(nil, "QUEST_WATCH_UPDATE")
+    onEvent(nil, "QUEST_LOG_UPDATE")
+    check("the following quest-log update syncs once before the catch-up",
+        syncs == 1 and paints >= 1 and env.JustLevel.steps[1].progress.cur == 2)
+    local queuedAfterUpdate = 0
+    for i = 1, #queue do
+        if queue[i] then
+            queuedAfterUpdate = queuedAfterUpdate + 1
+        end
+    end
+    check("marker events plus the log update still queue one catch-up", queuedAfterUpdate >= 1)
+    drain()
+    check("the coalesced catch-up syncs once more after the log update", syncs == 2)
+
+    resetCounts()
+    objectives[42][1].numFulfilled = 8
+    objectives[42][1].text = "Boar slain: 8/8"
+    objectives[42][1].finished = true
+    onEvent(nil, "QUEST_LOG_UPDATE")
+    local finished
+    for i = 1, #(env.JustLevel.steps or {}) do
+        local step = env.JustLevel.steps[i]
+        if step and step.questId == 42 and step.kind == "kill" then
+            finished = step
+        end
+    end
+    check("finishing an objective updates the pane from the quest-log update",
+        finished and finished.progress and finished.progress.cur == 8 and finished.objectiveDone)
+    drain()
+
+    resetCounts()
+    onEvent(nil, "UNIT_QUEST_LOG_CHANGED", "party1")
+    onEvent(nil, "UNIT_QUEST_LOG_CHANGED", "target")
+    check("a non-player quest-log tick does not refresh a normal guide",
+        syncs == 0 and refreshes == 0 and paints == 0 and #queue == 0)
+end
+checkCheapQuestLogTick()
