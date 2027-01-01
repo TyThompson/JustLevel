@@ -17,7 +17,7 @@ headline: Shared mob kills one trip
 
 - Exp / Travel Time and Travel Time Saver fold in-log kill stops that share the same creature into one route stop, and hold turn-ins until every folded quest is done on that mob.
 - Before a shared kill camp, acceptable pickups that missed the sixteen closest givers or the weave cap can be inserted so both quests are in the log before farming.
-- Targets keeps the higher unfinished count when two camps share a mob name.
+- Targets shows the unfinished line while any camp on that mob is still short.
 
 ## [2.0.110] - 2027-01-01
 

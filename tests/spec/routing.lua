@@ -504,6 +504,14 @@ do
         return false
     end, { [999] = true })
     check("a skipped pickup plan is not injected before the shared camp", #notInjected == 1 and notInjected[1] == campKill)
+
+    local farKillStep = raptorKill(568, 15)
+    local fromFar = JustLevelFilter.RouteSharedMobNpcSet({}, { farKillStep })
+    check("a far kill step contributes npc ids for inject overlap",
+        fromFar[lashtailId] and true or false)
+    local fromPlan = JustLevelFilter.RouteSharedMobNpcSet({}, { offer })
+    check("a far quest plan still contributes objective npc ids",
+        fromPlan[lashtailId] and true or false)
 end
 
 function checkWeavePauses()

@@ -6846,8 +6846,9 @@ local function sharedKillBlocksTurnin(chains, questId)
     return not sharedKillSatisfied(chains, kill)
 end
 
--- Npc ids on mob camps already on the beam path or on far plans (for inject overlap).
-function JustLevelFilter.RouteSharedMobNpcSet(orderedSteps, farPlans)
+-- Npc ids on mob camps on the beam path or far route steps (`OrderByYards`).
+-- Far list entries are usually steps; quest plans with objectives still work.
+function JustLevelFilter.RouteSharedMobNpcSet(orderedSteps, farEntries)
     local routeNpcs = {}
     local function addCamp(step)
         if step and JustLevelFilter.IsMobCamp(step.kind) then
@@ -6857,17 +6858,26 @@ function JustLevelFilter.RouteSharedMobNpcSet(orderedSteps, farPlans)
             end
         end
     end
-    for ri = 1, #(orderedSteps or {}) do
-        addCamp(orderedSteps[ri])
-    end
-    for pi = 1, #(farPlans or {}) do
-        local plan = farPlans[pi]
-        local objs = plan and plan.objectives
+    local function addFar(entry)
+        if not entry then
+            return
+        end
+        if JustLevelFilter.IsMobCamp(entry.kind) then
+            addCamp(entry)
+            return
+        end
+        local objs = entry.objectives
         if type(objs) == "table" then
             for oi = 1, #objs do
                 addCamp(objs[oi])
             end
         end
+    end
+    for ri = 1, #(orderedSteps or {}) do
+        addCamp(orderedSteps[ri])
+    end
+    for pi = 1, #(farEntries or {}) do
+        addFar(farEntries[pi])
     end
     return routeNpcs
 end
