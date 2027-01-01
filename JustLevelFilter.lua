@@ -111,6 +111,35 @@ function JustLevelFilter.PendingPickup(steps, questId)
     return false
 end
 
+-- A pickup for another quest that shares this camp's npc ids still has to be
+-- accepted before kills count on both quests.
+function JustLevelFilter.PendingSharedMobPickup(steps, camp)
+    if type(steps) ~= "table" or type(camp) ~= "table" then
+        return false
+    end
+    local campNpcs = JustLevelFilter.MobNpcSet(camp)
+    if not next(campNpcs) then
+        return false
+    end
+    for i = 1, #steps do
+        local step = steps[i]
+        if step and not step.skipped and step.kind == "pickup" and not step.activateItem
+            and not step.inLog then
+            local id = tonumber(step.questId) or 0
+            if id > 0 and id ~= tonumber(camp.questId)
+                and JustLevelFilter.NpcSetsOverlap(campNpcs, JustLevelFilter.QuestMobNpcSet(steps, id)) then
+                return true
+            end
+        end
+    end
+    return false
+end
+
+local function campPullBlocked(steps, camp)
+    return JustLevelFilter.PendingPickup(steps, camp and camp.questId)
+        or JustLevelFilter.PendingSharedMobPickup(steps, camp)
+end
+
 -- Npc ids on a kill or collect-from-mob step. Empty when the step is not a
 -- camp or has no Questie targets yet.
 function JustLevelFilter.MobNpcSet(step)
@@ -243,13 +272,13 @@ function JustLevelFilter.PreferKillArea(steps, inArea)
         return steps
     end
     if first and not first.skipped and JustLevelFilter.IsMobCamp(first.kind) and inArea(first)
-        and not JustLevelFilter.PendingPickup(steps, first.questId) then
+        and not campPullBlocked(steps, first) then
         return steps
     end
     for i = 1, #steps do
         local step = steps[i]
         if step and not step.skipped and JustLevelFilter.IsMobCamp(step.kind) and inArea(step)
-            and not JustLevelFilter.PendingPickup(steps, step.questId) then
+            and not campPullBlocked(steps, step) then
             if i ~= 1 then
                 table.remove(steps, i)
                 table.insert(steps, 1, step)
@@ -3005,6 +3034,46 @@ local function clearMerge(t)
     end
 end
 
+local function lineProgressFor(entry, name)
+    if not JustLevelFilter.KillProgressForName then
+        return nil
+    end
+    local progress = JustLevelFilter.KillProgressForName(entry.lineProgress, name)
+    if not progress and entry.collectName then
+        progress = JustLevelFilter.KillProgressForName(entry.lineProgress, entry.collectName)
+    end
+    return progress
+end
+
+local function progressDone(progress)
+    if type(progress) ~= "table" then
+        return false
+    end
+    local cur, max = tonumber(progress.cur), tonumber(progress.max)
+    return max and max > 0 and cur and cur >= max
+end
+
+local function mergeMobProgress(left, right)
+    if not left then
+        return right
+    end
+    if not right then
+        return left
+    end
+    local leftDone = progressDone(left)
+    local rightDone = progressDone(right)
+    if leftDone and rightDone then
+        return (tonumber(left.max) or 0) >= (tonumber(right.max) or 0) and left or right
+    end
+    if leftDone then
+        return right
+    end
+    if rightDone then
+        return left
+    end
+  return (tonumber(left.max) or 0) >= (tonumber(right.max) or 0) and left or right
+end
+
 function JustLevelFilter.MergeCampNames(entries)
     clearMerge(mergeSet)
     for i = #mergeNames, 1, -1 do
@@ -3019,45 +3088,29 @@ function JustLevelFilter.MergeCampNames(entries)
         if type(list) == "table" then
             for j = 1, #list do
                 local name = list[j]
-                if type(name) == "string" and name ~= "" and not set[name] then
-                    set[name] = true
-                    names[#names + 1] = name
-                    local progress
-                    if JustLevelFilter.KillProgressForName then
-                        progress = JustLevelFilter.KillProgressForName(entry.lineProgress, name)
-                        if not progress and entry.collectName then
-                            progress = JustLevelFilter.KillProgressForName(entry.lineProgress, entry.collectName)
+                if type(name) == "string" and name ~= "" then
+                    local progress = lineProgressFor(entry, name)
+                    if not set[name] then
+                        set[name] = true
+                        names[#names + 1] = name
+                        local text = JustLevelFilter.KillProgressText(progress)
+                        if text then
+                            progressByName[name] = text
                         end
-                    end
-                    local text = JustLevelFilter.KillProgressText(progress)
-                    local cur = progress and tonumber(progress.cur)
-                    local max = progress and tonumber(progress.max)
-                    local done = cur and max and max > 0 and cur >= max or false
-                    if text then
-                        progressByName[name] = text
-                    end
-                    doneByName[name] = done
-                elseif set[name] then
-                    local progress2
-                    if JustLevelFilter.KillProgressForName then
-                        progress2 = JustLevelFilter.KillProgressForName(entry.lineProgress, name)
-                        if not progress2 and entry.collectName then
-                            progress2 = JustLevelFilter.KillProgressForName(entry.lineProgress, entry.collectName)
+                        doneByName[name] = progressDone(progress)
+                    elseif progress then
+                        local priorText = progressByName[name]
+                        local prior
+                        if priorText then
+                            local a, b = priorText:match("^(%d+)%s*/%s*(%d+)$")
+                            prior = { cur = tonumber(a), max = tonumber(b) }
                         end
-                    end
-                    local cur2 = progress2 and tonumber(progress2.cur)
-                    local max2 = progress2 and tonumber(progress2.max)
-                    if cur2 and max2 and max2 > 0 then
-                        local prior = progressByName[name]
-                        local pcur, pmax
-                        if prior then
-                            local a, b = prior:match("^(%d+)%s*/%s*(%d+)$")
-                            pcur, pmax = tonumber(a), tonumber(b)
+                        local merged = mergeMobProgress(prior, progress)
+                        local text = JustLevelFilter.KillProgressText(merged)
+                        if text then
+                            progressByName[name] = text
                         end
-                        local useMax = math.max(pmax or 0, max2)
-                        local useCur = math.max(pcur or 0, cur2)
-                        progressByName[name] = string.format("%d/%d", useCur, useMax)
-                        doneByName[name] = useCur >= useMax
+                        doneByName[name] = progressDone(merged)
                     end
                 end
             end

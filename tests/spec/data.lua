@@ -549,6 +549,28 @@ local function checkSyncProgress()
     C_QuestLog.IsQuestFlaggedCompleted = previousFlagged
     JustLevelGuides.ForgetQuestCache()
 
+    quests[195] = {
+        { text = "Lashtail Raptor slain: 10/10", type = "monster", numFulfilled = 10, numRequired = 10, finished = true },
+    }
+    quests[568] = {
+        { text = "Lashtail Raptor slain: 10/15", type = "monster", numFulfilled = 10, numRequired = 15, finished = false },
+    }
+    complete[195] = true
+    local sharedLashtail = {
+        {
+            questId = 195,
+            kind = "kill",
+            detail = "10/10 Lashtail Raptor",
+            progress = { cur = 10, max = 10 },
+            sharedMobQuests = { 568 },
+            targets = { { name = "Lashtail Raptor", npcId = 686 } },
+        },
+    }
+    changed, finished, completed = sync(sharedLashtail)
+    check("a ready keeper quest keeps a shared kill short for the other quest",
+        not finished and not sharedLashtail[1].objectiveDone and not (completed and completed[1]))
+    complete[195] = nil
+
     C_QuestLog = previous
 end
 checkSyncProgress()

@@ -481,6 +481,29 @@ do
         end
     end
     check("exp travel folds shared lashtail kills in the planned path", killCount == 1)
+
+    local hordeOnlyPickup = {
+        questId = 999,
+        kind = "pickup",
+        inLog = false,
+        map = 1,
+        x = 0.1,
+        y = 0.1,
+    }
+    local hordePlan = {
+        questId = 999,
+        inLog = false,
+        start = hordeOnlyPickup,
+        objectives = { {
+            questId = 999,
+            kind = "kill",
+            targets = { { npcId = lashtailId } },
+        } },
+    }
+    local notInjected = JustLevelFilter.InjectSharedMobPickups({ campKill }, { hordePlan }, function()
+        return false
+    end, { [999] = true })
+    check("a skipped pickup plan is not injected before the shared camp", #notInjected == 1 and notInjected[1] == campKill)
 end
 
 function checkWeavePauses()

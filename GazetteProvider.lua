@@ -22,6 +22,14 @@ local releases = {
                 ["text"] = "Targets keeps the higher unfinished count when two camps list the same mob.",
                 ["type"] = "changed",
             },
+        },
+        ["date"] = "2027-01-01",
+        ["headline"] = "Shared mob kills one trip",
+        ["id"] = 2000111,
+        ["version"] = "2.0.111",
+    },
+    {
+        ["changes"] = {
             {
                 ["text"] = "Options puts an info button beside each setting that used to print a description under the control. Hover the button for a short note on what that option does.",
                 ["type"] = "changed",
@@ -32,9 +40,9 @@ local releases = {
             },
         },
         ["date"] = "2027-01-01",
-        ["headline"] = "Shared mob kills one trip",
-        ["id"] = 2000111,
-        ["version"] = "2.0.111",
+        ["headline"] = "Options line up settings and hover notes",
+        ["id"] = 2000110,
+        ["version"] = "2.0.110",
     },
     {
         ["changes"] = {

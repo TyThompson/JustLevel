@@ -192,6 +192,30 @@ end)
 check("another quest's camp can still lead when this pickup is pending",
     pulledOther[1] == otherCamp and pulledOther[2] == sameQuestPickup and pulledOther[3] == sameQuestCollect)
 
+local sharedNpc = 686
+local defenseKill = {
+    key = "defense:kill",
+    kind = "kill",
+    questId = 568,
+    inLog = true,
+    targets = { { name = "Lashtail Raptor", npcId = sharedNpc } },
+}
+local raptorPickup = { key = "raptor:pickup", kind = "pickup", questId = 195, inLog = false }
+local raptorKillOnList = {
+    key = "raptor:kill",
+    kind = "kill",
+    questId = 195,
+    targets = { { name = "Lashtail Raptor", npcId = sharedNpc } },
+}
+local sharedRoute = { raptorPickup, defenseKill, raptorKillOnList }
+check("a shared-mob pickup blocks pulling the camp ahead of it",
+    JustLevelFilter.PendingSharedMobPickup(sharedRoute, defenseKill))
+local blockedCamp = JustLevelFilter.PreferKillArea(sharedRoute, function(step)
+    return step == defenseKill
+end)
+check("prefer kill area keeps the shared pickup in front",
+    blockedCamp[1] == raptorPickup and blockedCamp[2] == defenseKill)
+
 local nearer = JustLevelFilter.PickKillTarget({
     { unit = "nameplate1", name = "Boar", distance = 30 },
     { unit = "nameplate2", name = "Wolf", distance = 12 },
@@ -469,7 +493,7 @@ local mergedNames, mergedProgress, mergedDone = JustLevelFilter.MergeCampNames({
     { names = { "Wolf", "Bear" }, lineProgress = { Wolf = { cur = 5, max = 5 }, Bear = { cur = 5, max = 5 } } },
 })
 check("overlapping camps keep every mob", #mergedNames == 3 and mergedNames[1] == "Boar" and mergedNames[2] == "Wolf" and mergedNames[3] == "Bear")
-check("overlapping camps use the higher shared mob count", mergedProgress.Wolf == "5/10" and not mergedDone.Wolf)
+check("overlapping camps keep a short shared mob line visible", mergedProgress.Wolf == "2/10" and not mergedDone.Wolf)
 check("a finished camp marks its own mob done", mergedProgress.Bear == "5/5" and mergedDone.Bear)
 check("an empty camp list merges to nothing", select(1, JustLevelFilter.MergeCampNames({}))[1] == nil)
 do
@@ -492,6 +516,12 @@ do
         { text = "Boar slain: 5/6", detail = "5/6 Boar", progress = { cur = 5, max = 6 } },
     })
     check("one quest-log line still indexes its creature", oneLine and oneLine.Boar and oneLine.Boar.cur == 5)
+    local doneFirst, doneFirstProgress, doneFirstDone = JustLevelFilter.MergeCampNames({
+        { names = { "Lashtail Raptor" }, lineProgress = { ["Lashtail Raptor"] = { cur = 15, max = 15 } } },
+        { names = { "Lashtail Raptor" }, lineProgress = { ["Lashtail Raptor"] = { cur = 0, max = 10 } } },
+    })
+    check("a finished camp does not hide a later short shared mob",
+        doneFirstProgress["Lashtail Raptor"] == "0/10" and not doneFirstDone["Lashtail Raptor"])
 end
 
 do

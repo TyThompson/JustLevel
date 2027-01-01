@@ -1730,6 +1730,28 @@ local function bucketsFor(questId)
     }
 end
 
+-- Questie monster ids for a quest with no spawn expansion (inject overlap checks).
+function JustLevelData.QuestKillNpcIds(questId)
+    local set = {}
+    questId = tonumber(questId)
+    if not questId or questId <= 0 then
+        return set
+    end
+    local buckets = bucketsFor(questId)
+    for i = 1, #(buckets.monster or {}) do
+        local ids = buckets.monster[i].ids
+        if type(ids) == "table" then
+            for j = 1, #ids do
+                local npcId = tonumber(ids[j])
+                if npcId and npcId > 0 then
+                    set[npcId] = true
+                end
+            end
+        end
+    end
+    return set
+end
+
 local function take(bucket, cursors, key)
     local rows = bucket[key]
     if not rows then
@@ -2464,6 +2486,23 @@ local function noteCompleted(index)
     syncFinished = true
 end
 
+local function sharedMobObjectiveLists(step, objectives)
+    local lists = { objectives }
+    if type(step) == "table" and type(step.sharedMobQuests) == "table" then
+        for si = 1, #step.sharedMobQuests do
+            lists[#lists + 1] = clientObjectives(step.sharedMobQuests[si])
+        end
+    end
+    return lists
+end
+
+local function sharedMobKillStillOpen(step, objectives)
+    if type(step) ~= "table" or type(step.sharedMobQuests) ~= "table" or #step.sharedMobQuests == 0 then
+        return false
+    end
+    return JustLevelFilter.SharedMobKillStillOpen(step, sharedMobObjectiveLists(step, objectives))
+end
+
 local function noteFinished(step, index, animate)
     -- Already marked done on an earlier tick (dedicated stop finished before
     -- Ready for turn-in). When the quest is ready now, still run fade/slide
@@ -2738,22 +2777,14 @@ function JustLevelData.SyncProgress(steps, opts)
                             end
                         end
                         if not wasSatisfied and (ready or allDone or obj.finished or stepSatisfied(step)) then
-                            if ready or allDone then
+                            if sharedMobKillStillOpen(step, objectives) then
+                                reuse.syncChanged[index] = true
+                                syncAny = true
+                            elseif ready or allDone then
                                 noteFinished(step, index, true)
                             elseif JustLevelFilter.ClusterStillOpen(step, objectives) then
                                 -- Cathedral pair: one boss down, the other still
                                 -- up. Keep the shared stop and both targets.
-                                reuse.syncChanged[index] = true
-                                syncAny = true
-                            elseif JustLevelFilter.SharedMobKillStillOpen(step, (function()
-                                local lists = { objectives }
-                                if type(step.sharedMobQuests) == "table" then
-                                    for si = 1, #step.sharedMobQuests do
-                                        lists[#lists + 1] = clientObjectives(step.sharedMobQuests[si])
-                                    end
-                                end
-                                return lists
-                            end)()) then
                                 reuse.syncChanged[index] = true
                                 syncAny = true
                             elseif #list == 1 and #objectives >= 2 then
@@ -2772,10 +2803,17 @@ function JustLevelData.SyncProgress(steps, opts)
             end
             if not wasComplete and ready then
                 for i = 1, #list do
-                    -- Finished on an earlier partial tick; still slide now.
-                    -- noteFinished animates already-done steps that never ran
-                    -- the ready sequence (readySequence gate inside).
-                    noteFinished(list[i].step, list[i].index, true)
+                    local row = list[i]
+                    local st = row.step
+                    if sharedMobKillStillOpen(st, objectives) then
+                        reuse.syncChanged[row.index] = true
+                        syncAny = true
+                    else
+                        -- Finished on an earlier partial tick; still slide now.
+                        -- noteFinished animates already-done steps that never ran
+                        -- the ready sequence (readySequence gate inside).
+                        noteFinished(st, row.index, true)
+                    end
                 end
             end
             -- The route walks one stop. The card still lists every objective.
@@ -10349,8 +10387,26 @@ local function continueBest(job, sliceStarted)
     for pi = 1, #(job.far or {}) do
         injectPlans[#injectPlans + 1] = job.far[pi]
     end
-    for pi = 1, #(job.injectPlansExtra or {}) do
-        injectPlans[#injectPlans + 1] = job.injectPlansExtra[pi]
+    local routeNpcs = {}
+    for ri = 1, #ordered do
+        local st = ordered[ri]
+        if st and JustLevelFilter.IsMobCamp and JustLevelFilter.IsMobCamp(st.kind) then
+            local npcs = JustLevelFilter.MobNpcSet(st)
+            for npcId in pairs(npcs) do
+                routeNpcs[npcId] = true
+            end
+        end
+    end
+    if next(routeNpcs) and type(job.fleshInjectPlan) == "function" then
+        for si = 1, #(job.injectStubs or {}) do
+            local stub = job.injectStubs[si]
+            if stub and JustLevelFilter.NpcSetsOverlap(routeNpcs, JustLevelData.QuestKillNpcIds(stub.questId)) then
+                local plan = job.fleshInjectPlan(stub)
+                if plan then
+                    injectPlans[#injectPlans + 1] = plan
+                end
+            end
+        end
     end
     steps = JustLevelFilter.InjectSharedMobPickups(steps, injectPlans, planOnRoute, job.skip)
     steps = JustLevelFilter.PreferSharedMobPickups(steps)
@@ -11634,7 +11690,7 @@ function JustLevelData.Build(settings, sliceAt)
         end
         tick()
     end
-    job.injectPlansExtra = {}
+    job.injectStubs = {}
     for i = 1, math.min(16, #worldStubs) do
         local stub = worldStubs[i]
         tick()
@@ -11645,13 +11701,15 @@ function JustLevelData.Build(settings, sliceAt)
         tick()
     end
     for i = 17, #worldStubs do
-        local stub = worldStubs[i]
+        job.injectStubs[#job.injectStubs + 1] = worldStubs[i]
+    end
+    job.fleshInjectPlan = function(stub)
         tick()
         local plan = holdSkipped(fleshPickup(stub, origin, questXp(stub.questId, stub.level, playerLevel), tick))
-        if plan then
-            job.injectPlansExtra[#job.injectPlansExtra + 1] = attachChainMeta(plan, stub.questId)
-        end
         tick()
+        if plan then
+            return attachChainMeta(plan, stub.questId)
+        end
     end
 
     -- Unroll nextQuestInChain up to three turn-ins ahead so the route can
