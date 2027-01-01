@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.110] - 2027-01-01
+
+headline: Options rows share a left edge
+
+### Fixed
+
+- Options line up section headers, labels, checkboxes, info buttons, and fields so matching rows share the same left edges. Hover notes stay on the info buttons.
+
 ## [2.0.109] - 2027-01-01
 
 headline: Options describe settings on hover

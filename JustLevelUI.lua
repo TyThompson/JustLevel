@@ -2631,7 +2631,7 @@ end
 -- How tall the AddOns options page is. The Settings canvas is shorter than this
 -- page, so BuildOptions puts the controls in a scroll child of this height.
 function JustLevelUI.OptionsContentHeight()
-    return 1780
+    return 1860
 end
 
 -- Same Speed line the debug dumps use. Settings shows it even when
@@ -2847,6 +2847,54 @@ local function optionTipColor(kind)
         return color.r, color.g, color.b
     end
     return 1, 1, 1
+end
+
+-- Shared Options columns. Matching rows use the same left edge for the
+-- label or checkbox, the info button, and any field that follows.
+function JustLevelUI.OptionStringWidth(label)
+    if label and label.GetStringWidth then
+        return tonumber(label:GetStringWidth()) or 0
+    end
+    return 0
+end
+
+function JustLevelUI.OptionInfoColumn(labelRight, gap)
+    labelRight = tonumber(labelRight) or 0
+    gap = tonumber(gap) or 6
+    if labelRight < 0 then
+        labelRight = 0
+    end
+    if gap < 0 then
+        gap = 0
+    end
+    return labelRight + gap
+end
+
+function JustLevelUI.OptionFieldLeft(columnX, buttonWidth, gap)
+    columnX = tonumber(columnX) or 0
+    buttonWidth = tonumber(buttonWidth) or 18
+    gap = tonumber(gap) or 12
+    if columnX < 0 then
+        columnX = 0
+    end
+    if buttonWidth < 0 then
+        buttonWidth = 0
+    end
+    if gap < 0 then
+        gap = 0
+    end
+    return columnX + buttonWidth + gap
+end
+
+function JustLevelUI.PlaceOptionInfoColumn(btn, host, columnX)
+    if not btn or not host or not btn.SetPoint then
+        return
+    end
+    if btn.ClearAllPoints then
+        btn:ClearAllPoints()
+    end
+    columnX = tonumber(columnX) or 0
+    btn:SetPoint("LEFT", host, "LEFT", columnX, 0)
 end
 
 -- Sit the button just after the drawn label. A stretched or centered
@@ -11380,6 +11428,9 @@ local function addSlider(parent, label, key, y, opts)
         return value
     end
     local function caption(value)
+        if opts.valueOnly then
+            return tostring(value) .. suffix
+        end
         return label .. ": " .. tostring(value) .. suffix
     end
     local slider = CreateFrame("Slider", "JustLevelSlider" .. key, parent, "OptionsSliderTemplate")
@@ -11418,21 +11469,39 @@ do
 
     -- Layout helpers every section shares.
     function Section.kit(page)
+        -- Content starts at the same left edge as the Options title.
+        local leftRail = page
+        if type(CreateFrame) == "function" then
+            leftRail = CreateFrame("Frame", nil, page)
+            leftRail:SetSize(1, 1)
+            leftRail:SetPoint("TOPLEFT", page, "TOPLEFT", 16, 0)
+        end
+
+        local function pinRow(region, anchor, y, x)
+            if not region then
+                return
+            end
+            if region.ClearAllPoints then
+                region:ClearAllPoints()
+            end
+            region:SetPoint("TOP", anchor, "BOTTOM", 0, y or 0)
+            region:SetPoint("LEFT", leftRail, "LEFT", x or 0, 0)
+        end
+
         local function sectionUnder(anchor, text, x)
             local label = page:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-            label:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", x or 0, -18)
+            pinRow(label, anchor, -18, x or 0)
             label:SetText(text)
             return label
         end
 
-        -- First box under a heading. Later boxes in the same list pass 0, or each
-        -- row steps another 4 pixels left.
+        -- Checkbox frames sit 4px left of the heading so the drawn box meets it.
+        -- Every checkbox uses that same nudge, so later rows do not walk left.
         local CHECK_NUDGE = -4
 
         local function placeCheck(anchor, label, key, y, x, quiet)
             local check = addCheck(page, label, key, 0, quiet)
-            check:ClearAllPoints()
-            check:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", x or 0, y or -2)
+            pinRow(check, anchor, y or -2, CHECK_NUDGE)
             local help = JustLevelUI.OptionHelp and JustLevelUI.OptionHelp[key]
             if help then
                 JustLevelUI.AttachOptionInfo(page, check, JustLevelUI.OptionCheckLabel(check), label, help)
@@ -11443,6 +11512,14 @@ do
             local help = JustLevelUI.OptionHelp and JustLevelUI.OptionHelp[key]
             if help then
                 JustLevelUI.AttachOptionInfo(page, host, label, title, help)
+                if host and host.infoButton then
+                    local list = JustLevelUI.optionLabelInfo
+                    if type(list) ~= "table" then
+                        list = {}
+                        JustLevelUI.optionLabelInfo = list
+                    end
+                    list[#list + 1] = { host = host, label = label, btn = host.infoButton }
+                end
             end
         end
         local TRACK_W = 480
@@ -11475,21 +11552,44 @@ do
             colorTexture(tex, (r1 + r2) / 2, (g1 + g2) / 2, (b1 + b2) / 2, 1)
         end
 
+        local function placeSliderRow(anchor, label, key, opts)
+            opts = opts or {}
+            opts.valueOnly = true
+            local row = CreateFrame("Frame", nil, page)
+            row:SetSize(TRACK_W, 44)
+            pinRow(row, anchor, -16, 0)
+            local caption = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+            caption:SetPoint("LEFT", 0, 6)
+            caption:SetJustifyH("LEFT")
+            caption:SetText(label)
+            row.label = caption
+            local slider = addSlider(row, label, key, 0, opts)
+            slider:ClearAllPoints()
+            slider:SetPoint("RIGHT", row, "RIGHT", -2, -2)
+            slider:SetWidth(280)
+            row.slider = slider
+            slider.optionRow = row
+            return row
+        end
+
         return {
             page = page,
+            leftRail = leftRail,
+            pinRow = pinRow,
             sectionUnder = sectionUnder,
             CHECK_NUDGE = CHECK_NUDGE,
             placeCheck = placeCheck,
             attachHelp = attachHelp,
+            placeSliderRow = placeSliderRow,
             TRACK_W = TRACK_W,
             colorTexture = colorTexture,
             paintGradient = paintGradient,
-            addChoice = Section.choiceAdder(page, TRACK_W),
+            addChoice = Section.choiceAdder(page, TRACK_W, pinRow),
         }
     end
 
     -- Dropdown rows for the pathing and theme choices.
-    function Section.choiceAdder(page, TRACK_W)
+    function Section.choiceAdder(page, TRACK_W, pinRow)
         local MUTED_R, MUTED_G, MUTED_B = 0.55, 0.55, 0.55
         local LIVE_R, LIVE_G, LIVE_B = 1, 1, 1
 
@@ -11542,7 +11642,11 @@ do
         local function addChoice(anchor, frameName, labelText, width, entriesFn, getValue, setValue)
             local row = CreateFrame("Frame", nil, page)
             row:SetSize(TRACK_W, 36)
-            row:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -6)
+            if pinRow then
+                pinRow(row, anchor, -6, 0)
+            else
+                row:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -6)
+            end
             local label = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
             label:SetPoint("LEFT", 0, 0)
             label:SetJustifyH("LEFT")
@@ -11944,7 +12048,7 @@ do
         local instanceLabel = sectionUnder(widget, "Instances")
         local buttonRow = CreateFrame("Frame", nil, page)
         buttonRow:SetSize(TRACK_W, 24)
-        buttonRow:SetPoint("TOPLEFT", instanceLabel, "BOTTOMLEFT", 0, -6)
+        kit.pinRow(buttonRow, instanceLabel, -6, 0)
         local function makeSelectButton(text, x, onClick)
             local button = CreateFrame("Button", nil, buttonRow, "UIPanelButtonTemplate")
             button:SetSize(100, 22)
@@ -12015,9 +12119,8 @@ do
             instanceEnd:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -4)
             page:SetHeight(JustLevelUI.OptionsContentHeight() + extra)
             local avoidLabel = kit.avoidLabel
-            if avoidLabel then
-                avoidLabel:ClearAllPoints()
-                avoidLabel:SetPoint("TOPLEFT", instanceEnd, "BOTTOMLEFT", 0, -18)
+            if avoidLabel and kit.pinRow then
+                kit.pinRow(avoidLabel, instanceEnd, -18, 0)
             end
         end
 
@@ -12193,10 +12296,10 @@ do
     end
 
     function Section.avoid(kit, instanceEnd)
-        local page, CHECK_NUDGE, placeCheck = kit.page, kit.CHECK_NUDGE, kit.placeCheck
+        local page, CHECK_NUDGE, placeCheck, pinRow = kit.page, kit.CHECK_NUDGE, kit.placeCheck, kit.pinRow
         local avoidLabel = page:CreateFontString(nil, "ARTWORK", "GameFontNormal")
         kit.avoidLabel = avoidLabel
-        avoidLabel:SetPoint("TOPLEFT", instanceEnd, "BOTTOMLEFT", 0, -18)
+        pinRow(avoidLabel, instanceEnd, -18, 0)
         avoidLabel:SetText("Avoid")
         local escort = placeCheck(avoidLabel, "Escort Quests", "hideEscorts", -4, CHECK_NUDGE)
         local repeatable = placeCheck(escort, "Repeatable Quests", "hideRepeatable", -2)
@@ -12206,7 +12309,7 @@ do
     end
 
     function Section.automation(kit, avoidEnd)
-        local page, sectionUnder, CHECK_NUDGE, placeCheck, addChoice = kit.page, kit.sectionUnder, kit.CHECK_NUDGE, kit.placeCheck, kit.addChoice
+        local page, sectionUnder, CHECK_NUDGE, placeCheck, addChoice, pinRow = kit.page, kit.sectionUnder, kit.CHECK_NUDGE, kit.placeCheck, kit.addChoice, kit.pinRow
         local autoLabel = sectionUnder(avoidEnd, "Automation")
         local grab = placeCheck(autoLabel, "Grab recommended quests", "autoGrab", -4, CHECK_NUDGE)
         local complete = placeCheck(grab, "Complete recommended quests", "autoComplete", -2)
@@ -12227,11 +12330,10 @@ do
             return JustLevelFilter.ClampQuestDelayMs(db.questTurnInDelayMs, 100)
         end
         local function placeDelayMs(check, caption, frameName, shown, save)
-            local text = check.GetName and _G[check:GetName() .. "Text"]
-            local beside = check.infoButton or text or check
             local label = page:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-            label:SetPoint("LEFT", beside, "RIGHT", 12, 0)
+            label:SetPoint("LEFT", check, "RIGHT", 12, 0)
             label:SetText(caption)
+            check.delayCaption = label
             local box = CreateFrame("EditBox", frameName, page, "InputBoxTemplate")
             box:SetSize(48, 20)
             box:SetPoint("LEFT", label, "RIGHT", 8, 0)
@@ -12282,6 +12384,7 @@ do
             end)
             sync()
             ready = true
+            check.delayBox = box
             return sync
         end
         JustLevelUI.syncQuestAcceptDelay = placeDelayMs(grab, "Accept delay", "JustLevelAcceptDelay", shownAcceptDelay, function(value)
@@ -12304,11 +12407,13 @@ do
         end)
         JustLevelUI.syncQuestCompleteChannel = channelRow.Refresh
         local formatLabel = page:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-        formatLabel:SetPoint("TOPLEFT", channelRow, "BOTTOMLEFT", 4, -8)
+        pinRow(formatLabel, channelRow, -8, 0)
         formatLabel:SetText("Format")
         local formatBox = CreateFrame("EditBox", "JustLevelQuestCompleteFormat", page, "InputBoxTemplate")
         formatBox:SetSize(360, 20)
         formatBox:SetPoint("LEFT", formatLabel, "RIGHT", 12, 0)
+        JustLevelUI.optionFormatLabel = formatLabel
+        JustLevelUI.optionFormatBox = formatBox
         formatBox:SetAutoFocus(false)
         formatBox:SetMaxLetters(255)
         if formatBox.SetFontObject then
@@ -12397,11 +12502,13 @@ do
         syncFormatBox()
         formatReady = true
         local objectiveLabel = page:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-        objectiveLabel:SetPoint("TOPLEFT", formatLabel, "BOTTOMLEFT", 0, -12)
+        pinRow(objectiveLabel, formatLabel, -12, 0)
         objectiveLabel:SetText("Objective format")
         local objectiveBox = CreateFrame("EditBox", "JustLevelQuestObjectiveFormat", page, "InputBoxTemplate")
         objectiveBox:SetSize(360, 20)
         objectiveBox:SetPoint("LEFT", objectiveLabel, "RIGHT", 12, 0)
+        JustLevelUI.optionObjectiveLabel = objectiveLabel
+        JustLevelUI.optionObjectiveBox = objectiveBox
         objectiveBox:SetAutoFocus(false)
         objectiveBox:SetMaxLetters(255)
         if objectiveBox.SetFontObject then
@@ -12488,7 +12595,7 @@ do
         objectiveReady = true
         local testButton = CreateFrame("Button", "JustLevelQuestCompleteTest", page, "UIPanelButtonTemplate")
         testButton:SetSize(80, 22)
-        testButton:SetPoint("TOPLEFT", objectiveLabel, "BOTTOMLEFT", 0, -10)
+        pinRow(testButton, objectiveLabel, -10, 0)
         testButton:SetText("Test")
         testButton:SetScript("OnClick", function()
             saveFormatBox()
@@ -12501,8 +12608,8 @@ do
     end
 
     function Section.pathing(kit, autoEnd)
-        local page, sectionUnder, addChoice, attachHelp = kit.page, kit.sectionUnder, kit.addChoice, kit.attachHelp
-        local placeCheck, CHECK_NUDGE = kit.placeCheck, kit.CHECK_NUDGE
+        local page, sectionUnder, addChoice, attachHelp, pinRow = kit.page, kit.sectionUnder, kit.addChoice, kit.attachHelp, kit.pinRow
+        local placeCheck, CHECK_NUDGE, placeSliderRow = kit.placeCheck, kit.CHECK_NUDGE, kit.placeSliderRow
         local pathLabel = sectionUnder(autoEnd, "Pathing")
         local pathRow = addChoice(pathLabel, "JustLevelPathDropdown", "Route", 250, function()
             local options = JustLevelPath.Choices()
@@ -12554,7 +12661,7 @@ do
         end
 
         local pathConflict = page:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-        pathConflict:SetPoint("TOPLEFT", clearCheck, "BOTTOMLEFT", 0, -6)
+        pinRow(pathConflict, clearCheck, -6, 0)
         pathConflict:SetWidth(480)
         pathConflict:SetJustifyH("LEFT")
         pathConflict:SetTextColor(1, 0.45, 0.4)
@@ -12565,15 +12672,13 @@ do
                 if clearCheck.infoButton then
                     clearCheck.infoButton:Show()
                 end
-                pathConflict:ClearAllPoints()
-                pathConflict:SetPoint("TOPLEFT", clearCheck, "BOTTOMLEFT", 0, -6)
+                pinRow(pathConflict, clearCheck, -6, 0)
             else
                 clearCheck:Hide()
                 if clearCheck.infoButton then
                     clearCheck.infoButton:Hide()
                 end
-                pathConflict:ClearAllPoints()
-                pathConflict:SetPoint("TOPLEFT", pathRow, "BOTTOMLEFT", 0, -6)
+                pinRow(pathConflict, pathRow, -6, 0)
             end
         end
         local function refreshPathConflict()
@@ -12618,13 +12723,12 @@ do
             end
             onChanged()
         end)
-        strategyRow:ClearAllPoints()
-        strategyRow:SetPoint("TOPLEFT", pathConflict, "BOTTOMLEFT", 0, -10)
+        pinRow(strategyRow, pathConflict, -10, 0)
         attachHelp(strategyRow, strategyRow.label, "routeStrategy", "Route Strategy")
         JustLevelUI.syncRouteStrategy = strategyRow.Refresh
 
         local taxMax = JustLevelFilter.CONTEXT_SWITCH_MAX
-        local tax = addSlider(page, "Context switch", "contextSwitchYards", 0, {
+        local taxRow = placeSliderRow(strategyRow, "Context switch", "contextSwitchYards", {
             min = 0,
             max = taxMax,
             step = JustLevelFilter.CONTEXT_SWITCH_STEP,
@@ -12632,19 +12736,15 @@ do
             high = tostring(taxMax),
             suffix = " yd",
         })
-        tax:ClearAllPoints()
-        -- The slider frame sits 4px right of the section so its low label, drawn
-        -- left of the frame, meets that edge.
-        tax:SetPoint("TOPLEFT", strategyRow, "BOTTOMLEFT", 4, -18)
-        local taxText = tax.GetName and _G[tax:GetName() .. "Text"]
-        attachHelp(tax, taxText or tax, "contextSwitchYards", "Context switch")
+        local tax = taxRow.slider
+        attachHelp(taxRow, taxRow.label, "contextSwitchYards", "Context switch")
         taxRefresh = function()
             tax:SetValue(JustLevelFilter.ClampContextSwitch(db.contextSwitchYards))
-            if tax.infoButton then
-                JustLevelUI.PlaceOptionInfo(tax.infoButton, taxText or tax)
+            if JustLevelUI.AlignOptionsLayout then
+                JustLevelUI.AlignOptionsLayout()
             end
         end
-        return tax
+        return taxRow
     end
 
     function Section.theme(kit, pathEnd)
@@ -12672,7 +12772,7 @@ do
     end
 
     function Section.transparency(kit, levelEnd)
-        local page, attachHelp = kit.page, kit.attachHelp
+        local page, attachHelp, pinRow, placeSliderRow = kit.page, kit.attachHelp, kit.pinRow, kit.placeSliderRow
         local fadeBox
         local function syncFadeBox()
             if not fadeBox or (fadeBox.HasFocus and fadeBox:HasFocus()) then
@@ -12693,7 +12793,7 @@ do
         end
         fadeRefresh = syncFadeBox
 
-        local fade = addSlider(page, "Quest log transparency", "transparency", 0, {
+        local fadeRow = placeSliderRow(levelEnd, "Quest log transparency", "transparency", {
             min = 0,
             max = 100,
             low = "Solid",
@@ -12704,9 +12804,8 @@ do
                 syncFadeBox()
             end,
         })
-        fade:ClearAllPoints()
-        fade:SetPoint("TOPLEFT", levelEnd, "BOTTOMLEFT", 4, -16)
-        local targetFade = addSlider(page, "Target window transparency", "targetTransparency", 0, {
+        local fade = fadeRow.slider
+        local targetRow = placeSliderRow(fadeRow, "Target window transparency", "targetTransparency", {
             min = 0,
             max = 100,
             low = "Solid",
@@ -12717,18 +12816,17 @@ do
                 syncFadeBox()
             end,
         })
-        targetFade:ClearAllPoints()
-        targetFade:SetPoint("TOPLEFT", fade, "BOTTOMLEFT", 0, -36)
+        local targetFade = targetRow.slider
 
         local matchLabel = page:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-        -- The slider frame sits 4px right of the section so its low label, drawn
-        -- 4px left of the frame, meets that edge. This label uses the same inset.
-        matchLabel:SetPoint("TOPLEFT", targetFade, "BOTTOMLEFT", -4, -16)
+        pinRow(matchLabel, targetRow, -16, 0)
         matchLabel:SetText("Both windows")
         attachHelp(matchLabel, matchLabel, "fadeBoth", "Both windows")
         fadeBox = CreateFrame("EditBox", "JustLevelFadeBoth", page, "InputBoxTemplate")
         fadeBox:SetSize(48, 20)
         fadeBox:SetPoint("LEFT", matchLabel.infoButton or matchLabel, "RIGHT", 12, 0)
+        JustLevelUI.optionFadeBox = fadeBox
+        JustLevelUI.optionMatchLabel = matchLabel
         fadeBox:SetAutoFocus(false)
         fadeBox:SetMaxLetters(3)
         fadeBox:SetNumeric(false)
@@ -12776,11 +12874,11 @@ do
     end
 
     function Section.debug(kit, fadeEnd)
-        local page, sectionUnder, CHECK_NUDGE, placeCheck = kit.page, kit.sectionUnder, kit.CHECK_NUDGE, kit.placeCheck
+        local page, sectionUnder, CHECK_NUDGE, placeCheck, pinRow = kit.page, kit.sectionUnder, kit.CHECK_NUDGE, kit.placeCheck, kit.pinRow
         local debugLabel = sectionUnder(fadeEnd, "Debug")
         -- Visible with Recalculation timing off. Opening Options refreshes it.
         local speedText = page:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-        speedText:SetPoint("TOPLEFT", debugLabel, "BOTTOMLEFT", 0, -6)
+        pinRow(speedText, debugLabel, -6, 0)
         speedText:SetWidth(480)
         speedText:SetJustifyH("LEFT")
         JustLevelUI.syncSpeed = function()
@@ -12792,6 +12890,77 @@ do
         placeCheck(tracing, "Show version on Quest Pane", "showPaneVersion", -8, CHECK_NUDGE, true)
     end
 
+    function JustLevelUI.AlignOptionsLayout()
+        local checkRight = 28
+        for _, check in pairs(optionChecks) do
+            local text = JustLevelUI.OptionCheckLabel(check)
+            local width = 26
+            if check.GetWidth then
+                width = tonumber(check:GetWidth()) or width
+            end
+            local right = width + 2 + JustLevelUI.OptionStringWidth(text)
+            if right > checkRight then
+                checkRight = right
+            end
+        end
+        local checkCol = JustLevelUI.OptionInfoColumn(checkRight, 6)
+        local delayLeft = JustLevelUI.OptionFieldLeft(checkCol, 18, 12)
+        for _, check in pairs(optionChecks) do
+            if check.infoButton then
+                JustLevelUI.PlaceOptionInfoColumn(check.infoButton, check, checkCol)
+            end
+            if check.delayCaption then
+                check.delayCaption:ClearAllPoints()
+                check.delayCaption:SetPoint("LEFT", check, "LEFT", delayLeft, 0)
+            end
+        end
+
+        local labelRight = 0
+        local labelInfo = JustLevelUI.optionLabelInfo
+        if type(labelInfo) == "table" then
+            for i = 1, #labelInfo do
+                local row = labelInfo[i]
+                local width = JustLevelUI.OptionStringWidth(row.label)
+                if width > labelRight then
+                    labelRight = width
+                end
+            end
+        end
+        local labelCol = JustLevelUI.OptionInfoColumn(labelRight, 6)
+        if type(labelInfo) == "table" then
+            for i = 1, #labelInfo do
+                local row = labelInfo[i]
+                JustLevelUI.PlaceOptionInfoColumn(row.btn, row.host, labelCol)
+            end
+        end
+
+        local formatLabel = JustLevelUI.optionFormatLabel
+        local objectiveLabel = JustLevelUI.optionObjectiveLabel
+        local formatBox = JustLevelUI.optionFormatBox
+        local objectiveBox = JustLevelUI.optionObjectiveBox
+        if formatLabel and objectiveLabel and formatBox and objectiveBox then
+            local fieldLeft = JustLevelUI.OptionFieldLeft(
+                math.max(
+                    JustLevelUI.OptionStringWidth(formatLabel),
+                    JustLevelUI.OptionStringWidth(objectiveLabel)
+                ),
+                0,
+                12
+            )
+            formatBox:ClearAllPoints()
+            formatBox:SetPoint("LEFT", formatLabel, "LEFT", fieldLeft, 0)
+            objectiveBox:ClearAllPoints()
+            objectiveBox:SetPoint("LEFT", objectiveLabel, "LEFT", fieldLeft, 0)
+        end
+
+        local matchLabel = JustLevelUI.optionMatchLabel
+        local fadeBox = JustLevelUI.optionFadeBox
+        if matchLabel and fadeBox then
+            fadeBox:ClearAllPoints()
+            fadeBox:SetPoint("LEFT", matchLabel, "LEFT", JustLevelUI.OptionFieldLeft(labelCol, 18, 12), 0)
+        end
+    end
+
     function JustLevelUI.BuildOptions()
         if JustLevelUI.optionsReady or not db then
             return
@@ -12800,6 +12969,7 @@ do
             return
         end
         JustLevelUI.optionsReady = true
+        JustLevelUI.optionLabelInfo = {}
 
         local panel = CreateFrame("Frame", "JustLevelOptions")
         panel.name = "JustLevel"
@@ -12841,11 +13011,13 @@ do
         local themeEnd = Section.theme(kit, pathEnd)
         local fadeEnd = Section.transparency(kit, themeEnd)
         Section.debug(kit, fadeEnd)
+        JustLevelUI.AlignOptionsLayout()
 
         JustLevelUI.BuildOptionsTabs(panel, scroll)
 
         panel:SetScript("OnShow", function()
             JustLevelUI.SyncOptions()
+            JustLevelUI.AlignOptionsLayout()
             JustLevelUI.RefreshSkippedQuests()
         end)
 
@@ -12906,6 +13078,9 @@ function JustLevelUI.SyncOptions()
     end
     if JustLevelUI.syncQuestTurnInDelay then
         JustLevelUI.syncQuestTurnInDelay()
+    end
+    if JustLevelUI.AlignOptionsLayout then
+        JustLevelUI.AlignOptionsLayout()
     end
 end
 
