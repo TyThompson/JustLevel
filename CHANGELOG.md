@@ -9,7 +9,7 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
-## [2.0.107] - 2026-12-31
+## [2.0.107] - 2027-01-01
 
 headline: Guide tab switches are faster
 

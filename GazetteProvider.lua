@@ -23,7 +23,7 @@ local releases = {
                 ["type"] = "changed",
             },
         },
-        ["date"] = "2026-12-31",
+        ["date"] = "2027-01-01",
         ["headline"] = "Guide tab switches are faster",
         ["id"] = 2000107,
         ["version"] = "2.0.107",
