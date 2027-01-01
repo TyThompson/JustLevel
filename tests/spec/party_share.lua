@@ -1,5 +1,36 @@
 -- Automatic party quest share: nearby, pushable, once per member.
 
+check("automatic party share starts off", (function()
+    local mainFile = io.open("JustLevel.lua", "r")
+    local main = mainFile:read("*a")
+    mainFile:close()
+    return main:find("autoShare = false", 1, true) ~= nil
+        and main:find("if JustLevelDB[key] == nil then", 1, true) ~= nil
+end)())
+check("options store and label automatic party share", (function()
+    local uiFile = io.open("JustLevelUI.lua", "r")
+    local ui = uiFile:read("*a")
+    uiFile:close()
+    return ui:find('placeCheck(autoHint, "Share party quests automatically", "autoShare"', 1, true) ~= nil
+end)())
+check("quest menu Share and dungeon Share do not read autoShare", (function()
+    local uiFile = io.open("JustLevelUI.lua", "r")
+    local ui = uiFile:read("*a")
+    uiFile:close()
+    local mainFile = io.open("JustLevel.lua", "r")
+    local main = mainFile:read("*a")
+    mainFile:close()
+    local shareQuest = ui:match("local function shareQuest%(questId%)\n(.-)\nend")
+    local dungeonAt = main:find("function JustLevel.ShareDungeonQuests(guideId)", 1, true)
+    local dungeonEnd = dungeonAt and main:find("\nlocal frame = CreateFrame", dungeonAt, true)
+    local dungeonShare = dungeonAt and dungeonEnd and main:sub(dungeonAt, dungeonEnd)
+    return type(shareQuest) == "string"
+        and shareQuest:find("autoShare", 1, true) == nil
+        and shareQuest:find("QuestLogPushQuest", 1, true) ~= nil
+        and type(dungeonShare) == "string"
+        and dungeonShare:find("autoShare", 1, true) == nil
+        and dungeonShare:find("QuestUtil.ShareQuest", 1, true) ~= nil
+end)())
 check("nearby share uses a 10 yard check", JustLevelFilter.PARTY_SHARE_YARDS == 10)
 check("10 yards is close enough to share", JustLevelFilter.PartyShareNearby(100, true) == true)
 check("just past 10 yards is not nearby", JustLevelFilter.PartyShareNearby(100.01, true) == false)
@@ -112,7 +143,7 @@ do
         return place and place.yards
     end
 
-    JustLevelDB = { guide = "dynamic", autoGrab = true }
+    JustLevelDB = { guide = "dynamic", autoGrab = true, autoShare = true }
     JustLevel._partyShare = nil
     IsInGroup = function() return true end
     IsInRaid = function() return false end
@@ -189,6 +220,13 @@ do
         end,
     }
 
+    JustLevelDB.autoShare = nil
+    check("a missing auto share setting does not share",
+        JustLevel.AutoSharePartyQuests() == 0 and #shared == 0 and #printed == 0)
+    JustLevelDB.autoShare = false
+    check("auto share off does not share a nearby quest",
+        JustLevel.AutoSharePartyQuests() == 0 and #shared == 0 and #printed == 0)
+    JustLevelDB.autoShare = true
     check("a nearby member without the quest gets one share",
         JustLevel.AutoSharePartyQuests() == 1 and #shared == 1 and shared[1] == 1)
 
@@ -519,6 +557,46 @@ do
         and printed[1] == "Sharing |cff40c040|Hquest:153:15|h[Red Silk Bandanas]|h|r"
         and #sent == 0)
 
+    JustLevelDB.autoShare = false
+    JustLevel._partyShare = nil
+    shared = {}
+    printed = {}
+    sent = {}
+    yards.party1 = 25
+    yards.party2 = 400
+    now = 100
+    IsInRaid = function() return false end
+    GetNumSubgroupMembers = function() return 2 end
+    UnitExists = function(unit) return unit == "party1" or unit == "party2" end
+    UnitGUID = function(unit)
+        if unit == "party1" then return "Player-1" end
+        if unit == "party2" then return "Player-2" end
+    end
+    UnitDistanceSquared = function(unit)
+        local dist = yards[unit]
+        if not dist then
+            return 0, false
+        end
+        return dist, true
+    end
+    C_QuestLog.IsUnitOnQuest = function(unit, questId)
+        return onQuest[unit .. ":" .. questId] == true
+    end
+    check("auto share off still leaves a nearby quest unshared",
+        JustLevel.AutoSharePartyQuests() == 0 and #shared == 0 and #printed == 0)
+    JustLevelDB.autoShare = true
+    JustLevelDB.hideEscorts = true
+    JustLevelDB.hideRepeatable = true
+    JustLevelDB.hidePvp = true
+    JustLevelDB.hideElite = true
+    JustLevel._partyShare = nil
+    shared = {}
+    printed = {}
+    sent = {}
+    now = 110
+    check("auto share on still shares a nearby quest when quest filters are on",
+        JustLevel.AutoSharePartyQuests() == 1 and #shared == 1 and shared[1] == 1)
+
     check("auto share does not abandon or accept", abandoned == 0 and accepted == 0)
     check("auto share leaves quest filters on auto-grab only", (function()
         local shareFile = io.open("JustLevelPartyShare.lua", "r")
@@ -534,6 +612,11 @@ do
             and share:find("AcceptQuest", 1, true) == nil
             and share:find("DropBuiltGuides", 1, true) == nil
             and share:find("QuestFilter", 1, true) == nil
+            and share:find("hideEscorts", 1, true) == nil
+            and share:find("hideRepeatable", 1, true) == nil
+            and share:find("hidePvp", 1, true) == nil
+            and share:find("hideElite", 1, true) == nil
+            and share:find("JustLevelDB.autoShare == true", 1, true) ~= nil
             and share:find("QuestUtil.ShareQuest", 1, true) == nil
     end)())
     check("party share prints Sharing on the local chat frame and does not post party chat", (function()

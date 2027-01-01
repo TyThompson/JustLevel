@@ -13,6 +13,8 @@ local DEFAULTS = {
     hideElite = true,
     autoGrab = false,
     autoComplete = false,
+    -- Automatic party quest share. Off until Options turns it on.
+    autoShare = false,
     -- Turn-in waits this many milliseconds so DialogueUI can show the page.
     -- Accept delay stays unset until Options saves one, so the current
     -- DialogueUI 50 ms / otherwise 0 ms accept timing stays the default.

@@ -11,6 +11,18 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "Options adds Share party quests automatically, and it starts off. Quest menu Share and the dungeon Share button still share when you click them.",
+                ["type"] = "changed",
+            },
+            {
+                ["text"] = "When that option is on, Leveling shares a pushable quest only outside an instance, only when you are within 50 yards of its current objective or turn-in, and only if a grouped member who lacks the quest is within 10 yards. A missing pin does not share.",
+                ["type"] = "changed",
+            },
+            {
+                ["text"] = "When that option is on, an open dungeon guide still shares only that guide's own quests, including inside that instance.",
+                ["type"] = "changed",
+            },
+            {
                 ["text"] = "Guide tabs redraw faster on steps with many spawns. JustLevel reuses world positions and guide links, then finds the nearest spawn in one pass.",
                 ["type"] = "changed",
             },
@@ -24,9 +36,9 @@ local releases = {
             },
         },
         ["date"] = "2027-01-01",
-        ["headline"] = "Guide tab switches are faster",
-        ["id"] = 2000107,
-        ["version"] = "2.0.107",
+        ["headline"] = "Party quest share starts off",
+        ["id"] = 2000108,
+        ["version"] = "2.0.108",
     },
     {
         ["changes"] = {
