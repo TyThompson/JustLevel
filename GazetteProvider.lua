@@ -11,6 +11,10 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "Guide tabs redraw faster on steps with many spawns. JustLevel reuses world positions and guide links, then finds the nearest spawn in one pass.",
+                ["type"] = "changed",
+            },
+            {
                 ["text"] = "Quest Turn In shades the Blizzard experience bar with the known turn-in XP of quests you already have from that guide, the same way class, dungeon, and Extra guides do. If those turn-ins would level you, the shade runs to the end of the bar and a label to the right shows the landing level and percent, such as +50% of level 22.",
                 ["type"] = "added",
             },
@@ -19,10 +23,10 @@ local releases = {
                 ["type"] = "changed",
             },
         },
-        ["date"] = "2026-12-31",
-        ["headline"] = "Quest Turn In shades turn-in XP",
-        ["id"] = 2000106,
-        ["version"] = "2.0.106",
+        ["date"] = "2027-01-01",
+        ["headline"] = "Guide tab switches are faster",
+        ["id"] = 2000107,
+        ["version"] = "2.0.107",
     },
     {
         ["changes"] = {

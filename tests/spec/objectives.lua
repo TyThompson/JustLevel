@@ -260,8 +260,18 @@ function checkHatefuryWindow()
     local yardsOnly, yardsLimit = JustLevelFilter.ClosestCamp({
         { distance = 0.01, limit = 0.05 },
         { distance = 80, limit = 150 },
+        { distance = 0, limit = 0.05 },
     }, 150)
     check("a yard measurement wins over a map fraction", yardsOnly == 80 and yardsLimit == 150)
+    local valid, validLimit = JustLevelFilter.ClosestCamp({
+        { distance = 80, limit = 150 },
+        {},
+        { distance = "near", limit = 150 },
+        { distance = 0, limit = 150 },
+    }, 150)
+    check("malformed rows do not hide a spawn underfoot", valid == 0 and validLimit == 150)
+    check("a distance without a numeric limit is not a measurement",
+        JustLevelFilter.ClosestCamp({ { distance = 1, limit = "150" } }, 150) == nil)
     check("an empty camp measurement has no distance", JustLevelFilter.ClosestCamp({}, 150) == nil)
 
     local hornStep = JustLevelFilter.TargetStep({
@@ -278,19 +288,9 @@ end
 checkHatefuryWindow()
 
 function checkSpawnProximity()
-    local mainFile = io.open("JustLevel.lua", "r")
-    local main = mainFile:read("*a")
-    mainFile:close()
     local dataFile = io.open("JustLevelData.lua", "r")
     local data = dataFile:read("*a")
     dataFile:close()
-    -- Early return on the first in-range pin used to hide nearer spawns.
-    local rangeBody = main:match("local function objectiveRange%(step%)(.-)\nend\n\nfunction JustLevel%.StepYards")
-    check("objective range always uses ClosestCamp",
-        rangeBody
-        and rangeBody:find("ClosestCamp(scanMeasures", 1, true) ~= nil
-        and rangeBody:find("return true, row.distance, row.limit", 1, true) == nil
-        and rangeBody:find("addMeasure(player, step)", 1, true) ~= nil)
     check("Questie text objectives keep every spawn",
         data:find("keepPlaces(step, places)", 1, true) ~= nil
         and data:find("GPS uses ClosestPlace; Targets / StepWithin need every spawn", 1, true) ~= nil)
@@ -400,6 +400,12 @@ function checkSpawnProximity()
     local pinYards = JustLevel.StepYards({ kind = "kill", map = 1440, x = 0.786, y = 0.50 })
     local spawnYards = JustLevel.StepYards(nearSpawn)
     local spawnNear = JustLevel.StepWithin(nearSpawn, 132)
+    check("a closer patrol wins even after an in-range spawn and a malformed point",
+        JustLevel.StepYards({
+            map = 1440, x = 0.79, y = 0.50,
+            places = { { map = 1440, x = 0.795, y = 0.50 }, false },
+            pathPlaces = { { map = 1440, x = 0.80, y = 0.50 } },
+        }) == 0)
     -- Player is at 0.80. The spawn pin is at 0.20, and a patrol point sits
     -- under the player. Targets should count the patrol point, while the
     -- route pin on the step stays at the spawn.
@@ -448,8 +454,6 @@ function checkSpawnProximity()
     check("a spawn-only patrol stays far from the path", spawnFar == false)
     check("patrol yards follow the path point, not the spawn pin", type(patrolYards) == "number" and patrolYards <= 132)
     check("the patrol step pin stays on the spawn", patrol.x == 0.20 and patrol.y == 0.50)
-    check("camp range measures stored patrol points",
-        rangeBody and rangeBody:find("step.pathPlaces", 1, true) ~= nil)
 end
 checkSpawnProximity()
 

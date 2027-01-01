@@ -2777,7 +2777,7 @@ function JustLevelUI.AddonVersionLabel()
     if type(getMetadata) == "function" then
         updated = getMetadata("JustLevel", "X-JustLevel-Updated")
     end
-    return JustLevelUI.VersionHeader(JustLevelUI.AddonVersion(), updated, date, "2026-12-31") -- justlevel-source-updated
+    return JustLevelUI.VersionHeader(JustLevelUI.AddonVersion(), updated, date, "2027-01-01") -- justlevel-source-updated
 end
 
 -- The checkbox frame sits a few pixels left of its section header so the
@@ -5729,6 +5729,16 @@ local function rangeLabel(step)
     return JustLevelFilter.FormatRange(JustLevel.StepYards(step))
 end
 
+function card.setRangeText(row, yards)
+    if yards and yards ~= "" then
+        row.range:SetText(yards)
+        row.range:Show()
+    else
+        row.range:SetText("")
+        row.range:Hide()
+    end
+end
+
 -- Distance sits in the right-hand corner. Kind sits to its left, and XP sits under the kind.
 -- A card with several objectives pins that column to the top so the lines can stack.
 local function placeRange(row, yards)
@@ -5736,32 +5746,23 @@ local function placeRange(row, yards)
     row.kind:ClearAllPoints()
     row.xp:ClearAllPoints()
     local multi = (row.objectiveLines or 1) > 1
-    if yards and yards ~= "" then
-        row.range:SetText(yards)
-        row.range:Show()
-        if multi then
-            row.range:SetPoint("TOPRIGHT", -6, -6)
-        else
-            row.range:SetPoint("RIGHT", -6, 6)
-        end
-        row.kind:SetPoint("RIGHT", row.range, "LEFT", -8, 0)
+    local corner = yards and yards ~= "" and row.range or row.kind
+    if multi then
+        corner:SetPoint("TOPRIGHT", -6, -6)
     else
-        row.range:SetText("")
-        row.range:Hide()
-        if multi then
-            row.kind:SetPoint("TOPRIGHT", -6, -6)
-        else
-            row.kind:SetPoint("RIGHT", -6, 6)
-        end
+        corner:SetPoint("RIGHT", -6, 6)
+    end
+    if corner == row.range then
+        row.kind:SetPoint("RIGHT", row.range, "LEFT", -8, 0)
     end
     row.xp:SetPoint("TOPRIGHT", row.kind, "BOTTOMRIGHT", 0, multi and -1 or -2)
-    if multi and row.detail and row.textLeft and JustLevelUI.ObjectiveInset then
-        row.detail:ClearAllPoints()
-        row.detail:SetPoint("TOPLEFT", row, "TOPLEFT", row.textLeft, -20)
-        row.detail:SetPoint("TOPRIGHT", row, "TOPRIGHT", JustLevelUI.ObjectiveInset(row), -20)
-        row.detail:SetJustifyV("TOP")
-        row.detail:SetWordWrap(true)
-    end
+end
+
+function card.placeDetail(row, inset)
+    row.detail:SetPoint("TOPLEFT", row, "TOPLEFT", row.textLeft, -20)
+    row.detail:SetPoint("TOPRIGHT", row, "TOPRIGHT", inset, -20)
+    row.detail:SetJustifyV("TOP")
+    row.detail:SetWordWrap(true)
 end
 
 -- Ride steps announce the landing zone. Other steps use the pin map.
@@ -5926,7 +5927,12 @@ function JustLevelUI.RefreshRanges()
             local yards = rangeLabel(step)
             local want = yards or ""
             if row.range:GetText() ~= want or row.range:IsShown() ~= (want ~= "") then
+                card.setRangeText(row, yards)
                 placeRange(row, yards)
+                if (row.objectiveLines or 1) > 1 and row.detail and row.textLeft then
+                    row.detail:ClearAllPoints()
+                    card.placeDetail(row, JustLevelUI.ObjectiveInset(row))
+                end
             end
         end
     end
@@ -6032,7 +6038,7 @@ function JustLevelUI.LinkedGuideText(text)
 end
 
 function JustLevelUI.VisibleGuideText(text)
-    if type(text) ~= "string" or text == "" then
+    if type(text) ~= "string" or not text:find("|", 1, true) then
         return text or ""
     end
     text = string.gsub(text, "|c%x%x%x%x%x%x%x%x", "")
@@ -7563,13 +7569,7 @@ placeRowText = function(row, skipped, yards, withIcon)
     local detailLeft = left + iconInset
     row.textLeft = detailLeft
     -- Range text must be set before ObjectiveInset so wrap width is honest.
-    if yards and yards ~= "" then
-        row.range:SetText(yards)
-        row.range:Show()
-    else
-        row.range:SetText("")
-        row.range:Hide()
-    end
+    card.setRangeText(row, yards)
     local inset = JustLevelUI.ObjectiveInset(row)
     local rowWidth = 0
     if row.GetWidth then
@@ -7621,11 +7621,7 @@ placeRowText = function(row, skipped, yards, withIcon)
             row.detail:Hide()
         end
     else
-        row.detail:ClearAllPoints()
-        row.detail:SetPoint("TOPLEFT", row, "TOPLEFT", detailLeft, -20)
-        row.detail:SetPoint("TOPRIGHT", row, "TOPRIGHT", inset, -20)
-        row.detail:SetJustifyV("TOP")
-        row.detail:SetWordWrap(true)
+        card.placeDetail(row, inset)
         row.detail:Show()
     end
     if row.icon and withIcon then

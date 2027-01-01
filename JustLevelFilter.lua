@@ -2905,33 +2905,28 @@ function JustLevelFilter.PickKillTarget(candidates)
     return best
 end
 
+-- Compare like units only. The first yard measurement replaces any map fraction.
+function JustLevelFilter.PickCamp(best, bestLimit, distance, limit, yardLimit)
+    if limit == yardLimit then
+        if bestLimit ~= yardLimit or distance < best then
+            return distance, limit
+        end
+    elseif not best or (bestLimit ~= yardLimit and distance < best) then
+        return distance, limit
+    end
+    return best, bestLimit
+end
+
 -- measures: { { distance = number, limit = number }, ... }
--- The closest point wins. A yard measurement is used when any point could be
--- measured that way, so a far pin does not hide a nearer spawn in the same camp.
--- `yardLimit` is that yard unit (150). Map-fraction rows use a different limit.
 function JustLevelFilter.ClosestCamp(measures, yardLimit)
     if type(measures) ~= "table" then
         return nil, nil
-    end
-    local anyYards = false
-    if type(yardLimit) == "number" then
-        for i = 1, #measures do
-            local row = measures[i]
-            if type(row) == "table" and row.limit == yardLimit and type(row.distance) == "number" then
-                anyYards = true
-                break
-            end
-        end
     end
     local best, bestLimit
     for i = 1, #measures do
         local row = measures[i]
         if type(row) == "table" and type(row.distance) == "number" and type(row.limit) == "number" then
-            if not anyYards or row.limit == yardLimit then
-                if not best or row.distance < best then
-                    best, bestLimit = row.distance, row.limit
-                end
-            end
+            best, bestLimit = JustLevelFilter.PickCamp(best, bestLimit, row.distance, row.limit, yardLimit)
         end
     end
     return best, bestLimit

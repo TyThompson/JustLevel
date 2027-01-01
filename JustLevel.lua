@@ -3033,9 +3033,6 @@ local function worldYards(playerMap, playerPos, stepMap, x, y)
     return math.sqrt(dx * dx + dy * dy)
 end
 
-local scanMeasures = {}
-local measureRows = {}
-local measureCount = 0
 -- One player read for a whole list. A finished route of about fifty steps
 -- was asking the map again for every row and every spawn on it. An object
 -- step can carry dozens of spawns, so that second walk was the whole frame.
@@ -3054,6 +3051,7 @@ local function readRangePlayer()
             spot.wx = wx
             spot.wy = wy
             spot.continent = instance
+            spot.yards = JustLevelTravel.Yards
         end
     end
     return spot
@@ -3089,54 +3087,34 @@ local function rangePlayer()
     return readRangePlayer()
 end
 
-local function addMeasure(player, point)
+local function addMeasure(player, point, best, bestLimit)
     if type(point) ~= "table" then
-        return false
+        return best, bestLimit
     end
     local pointMap, pointX, pointY = point.map, point.x, point.y
     if not pointMap or type(pointX) ~= "number" or type(pointY) ~= "number" then
-        return false
+        return best, bestLimit
     end
-    local distance, limit
-    if JustLevelTravel and JustLevelTravel.Yards and type(player.wx) == "number" then
-        local yards = JustLevelTravel.Yards(player, point)
-        if type(yards) == "number" then
-            distance, limit = yards, KILL_AREA_YARDS
-        end
+    local yards
+    if player.yards then
+        yards = player:yards(point)
     elseif player.pos then
-        local yards = worldYards(player.map, player.pos, pointMap, pointX, pointY)
-        if yards then
-            distance, limit = yards, KILL_AREA_YARDS
-        end
+        yards = worldYards(player.map, player.pos, pointMap, pointX, pointY)
     end
-    if not distance and player.map == pointMap then
-        local dx, dy = player.x - pointX, player.y - pointY
-        distance = math.sqrt(dx * dx + dy * dy)
-        limit = KILL_AREA_MAP
+    if type(yards) == "number" then
+        return JustLevelFilter.PickCamp(best, bestLimit, yards, KILL_AREA_YARDS, KILL_AREA_YARDS)
     end
-    if not distance then
-        return false
+    if bestLimit == KILL_AREA_YARDS or player.map ~= pointMap then
+        return best, bestLimit
     end
-    measureCount = measureCount + 1
-    local row = measureRows[measureCount]
-    if not row then
-        row = {}
-        measureRows[measureCount] = row
-    end
-    row.distance = distance
-    row.limit = limit
-    scanMeasures[measureCount] = row
-    if limit == KILL_AREA_YARDS and distance <= KILL_AREA_YARDS then
-        return true
-    end
-    return false
+    local dx, dy = player.x - pointX, player.y - pointY
+    local distance = math.sqrt(dx * dx + dy * dy)
+    return JustLevelFilter.PickCamp(best, bestLimit, distance, KILL_AREA_MAP, KILL_AREA_YARDS)
 end
 
 -- The route pin plus every spawn stored on the step. A satyr camp is much
 -- wider than 150 yards around one pin, so the nearest spawn is the camp.
--- Always measure every point, then ClosestCamp: returning the first in-range
--- pin hid a nearer spawn and made Targets / StepWithin follow only the GPS
--- waypoint when other spawns were away from that pin.
+-- Keep the nearest as we go. The first in-range pin can hide a nearer spawn.
 local function objectiveRange(step)
     if not step then
         return false, nil, nil
@@ -3149,18 +3127,11 @@ local function objectiveRange(step)
     if rangePass.distances[step] then
         return true, rangePass.distances[step], rangePass.limits[step]
     end
-    for i = #scanMeasures, 1, -1 do
-        scanMeasures[i] = nil
-    end
-    measureCount = 0
-    addMeasure(player, step)
+    local best, bestLimit = addMeasure(player, step)
     local places = step.places
     if type(places) == "table" then
         for i = 1, #places do
-            local place = places[i]
-            if type(place) == "table" then
-                addMeasure(player, place)
-            end
+            best, bestLimit = addMeasure(player, places[i], best, bestLimit)
         end
     end
     -- Patrol points count for the 150 yard camp and the 132 yard Targets
@@ -3169,13 +3140,9 @@ local function objectiveRange(step)
     local pathPlaces = step.pathPlaces
     if type(pathPlaces) == "table" then
         for i = 1, #pathPlaces do
-            local place = pathPlaces[i]
-            if type(place) == "table" then
-                addMeasure(player, place)
-            end
+            best, bestLimit = addMeasure(player, pathPlaces[i], best, bestLimit)
         end
     end
-    local best, bestLimit = JustLevelFilter.ClosestCamp(scanMeasures, KILL_AREA_YARDS)
     if not best then
         return false, nil, nil
     end

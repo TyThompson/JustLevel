@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.107] - 2027-01-01
+
+headline: Guide tab switches are faster
+
+### Changed
+
+- Guide tabs redraw faster on steps with many spawns. JustLevel reuses world positions and guide links, then finds the nearest spawn in one pass.
+
 ## [2.0.106] - 2026-12-31
 
 headline: Quest Turn In shades turn-in XP
