@@ -2909,30 +2909,28 @@ end
 -- The closest point wins. A yard measurement is used when any point could be
 -- measured that way, so a far pin does not hide a nearer spawn in the same camp.
 -- `yardLimit` is that yard unit (150). Map-fraction rows use a different limit.
+-- Rows come from addMeasure, which only appends well-formed pairs; the scan
+-- keeps one pass and tracks the yard best beside the overall best.
 function JustLevelFilter.ClosestCamp(measures, yardLimit)
     if type(measures) ~= "table" then
         return nil, nil
     end
-    local anyYards = false
-    if type(yardLimit) == "number" then
-        for i = 1, #measures do
-            local row = measures[i]
-            if type(row) == "table" and row.limit == yardLimit and type(row.distance) == "number" then
-                anyYards = true
-                break
+    local hasYards = type(yardLimit) == "number"
+    local best, bestLimit, yardBest, yardBestLimit
+    for i = 1, #measures do
+        local row = measures[i]
+        if type(row) == "table" then
+            local dist, lim = row.distance, row.limit
+            if not best or dist < best then
+                best, bestLimit = dist, lim
+            end
+            if hasYards and lim == yardLimit and (not yardBest or dist < yardBest) then
+                yardBest, yardBestLimit = dist, lim
             end
         end
     end
-    local best, bestLimit
-    for i = 1, #measures do
-        local row = measures[i]
-        if type(row) == "table" and type(row.distance) == "number" and type(row.limit) == "number" then
-            if not anyYards or row.limit == yardLimit then
-                if not best or row.distance < best then
-                    best, bestLimit = row.distance, row.limit
-                end
-            end
-        end
+    if yardBest then
+        return yardBest, yardBestLimit
     end
     return best, bestLimit
 end

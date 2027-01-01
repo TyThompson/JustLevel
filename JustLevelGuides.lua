@@ -1593,11 +1593,7 @@ function JustLevelGuides.InstanceLinkToken(link)
     return string.match(link, "jlguide:([%w%-]+)")
 end
 
--- Turn known instance names into guide links. Unknown names stay plain text.
-function JustLevelGuides.LinkInstanceNames(text)
-    if type(text) ~= "string" or text == "" then
-        return text or ""
-    end
+local function linkInstanceNames(text)
     local hits = JustLevelGuides.InstanceHits(text)
     if #hits == 0 then
         return text
@@ -1627,6 +1623,34 @@ function JustLevelGuides.LinkInstanceNames(text)
         parts[#parts + 1] = string.sub(text, cursor)
     end
     return table.concat(parts)
+end
+
+-- Linking is deterministic for a given text and the instance needle list is
+-- built once, so a repaint of the same guide detail skips the whole scan.
+-- The scan is one find per needle per line, and every row detail passes
+-- through here on each paint. Bounded so progress-varying lines cannot grow
+-- the cache without limit; a reset only costs one rescan pass.
+local linkedTextCache = {}
+local linkedTextCount = 0
+local LINKED_TEXT_KEEP = 1024
+
+-- Turn known instance names into guide links. Unknown names stay plain text.
+function JustLevelGuides.LinkInstanceNames(text)
+    if type(text) ~= "string" or text == "" then
+        return text or ""
+    end
+    local cached = linkedTextCache[text]
+    if cached then
+        return cached
+    end
+    local linked = linkInstanceNames(text)
+    linkedTextCount = linkedTextCount + 1
+    if linkedTextCount > LINKED_TEXT_KEEP then
+        linkedTextCache = {}
+        linkedTextCount = 1
+    end
+    linkedTextCache[text] = linked
+    return linked
 end
 
 -- Keep every open tab and add this guide when it is not already open.
@@ -2023,6 +2047,10 @@ function JustLevelGuides.DefineDungeon(def)
         dungeon = true,
     }
     cachedInstanceNeedles = nil
+    -- The linked-text memo keys on the needle list, so a new dungeon
+    -- invalidates it the same way it invalidates the needles.
+    linkedTextCache = {}
+    linkedTextCount = 0
     return record
 end
 

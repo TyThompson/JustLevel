@@ -3100,7 +3100,8 @@ local function addMeasure(player, point)
     local distance, limit
     if JustLevelTravel and JustLevelTravel.Yards and type(player.wx) == "number" then
         local yards = JustLevelTravel.Yards(player, point)
-        if type(yards) == "number" then
+        -- Yards and the test stubs answer with a number or nil.
+        if yards then
             distance, limit = yards, KILL_AREA_YARDS
         end
     elseif player.pos then
@@ -3156,11 +3157,9 @@ local function objectiveRange(step)
     addMeasure(player, step)
     local places = step.places
     if type(places) == "table" then
+        -- addMeasure guards each entry; a junk or missing spawn is skipped.
         for i = 1, #places do
-            local place = places[i]
-            if type(place) == "table" then
-                addMeasure(player, place)
-            end
+            addMeasure(player, places[i])
         end
     end
     -- Patrol points count for the 150 yard camp and the 132 yard Targets
@@ -3169,10 +3168,7 @@ local function objectiveRange(step)
     local pathPlaces = step.pathPlaces
     if type(pathPlaces) == "table" then
         for i = 1, #pathPlaces do
-            local place = pathPlaces[i]
-            if type(place) == "table" then
-                addMeasure(player, place)
-            end
+            addMeasure(player, pathPlaces[i])
         end
     end
     local best, bestLimit = JustLevelFilter.ClosestCamp(scanMeasures, KILL_AREA_YARDS)

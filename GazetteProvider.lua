@@ -11,6 +11,10 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "Switching guide tabs redraws faster when a step lists many spawns: world positions, guide link text, and camp measurements are cached across paints instead of re-resolving every pin on every switch.",
+                ["type"] = "changed",
+            },
+            {
                 ["text"] = "Quest Turn In shades the Blizzard experience bar with the known turn-in XP of quests you already have from that guide, the same way class, dungeon, and Extra guides do. If those turn-ins would level you, the shade runs to the end of the bar and a label to the right shows the landing level and percent, such as +50% of level 22.",
                 ["type"] = "added",
             },
@@ -20,9 +24,9 @@ local releases = {
             },
         },
         ["date"] = "2026-12-31",
-        ["headline"] = "Quest Turn In shades turn-in XP",
-        ["id"] = 2000106,
-        ["version"] = "2.0.106",
+        ["headline"] = "Guide tab switches are faster",
+        ["id"] = 2000107,
+        ["version"] = "2.0.107",
     },
     {
         ["changes"] = {

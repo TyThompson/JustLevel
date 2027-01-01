@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.107] - 2026-12-31
+
+headline: Guide tab switches are faster
+
+### Changed
+
+- Switching guide tabs redraws faster when a step lists many spawns: world positions, guide link text, and camp measurements are cached across paints instead of re-resolving every pin on every switch.
+
 ## [2.0.106] - 2026-12-31
 
 headline: Quest Turn In shades turn-in XP
