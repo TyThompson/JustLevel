@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.109] - 2027-01-01
+
+headline: Options describe settings on hover
+
+### Changed
+
+- Options puts a small info button to the right of each setting that used to print a description under the control. Hover shows a short note on what that option does.
+
 ## [2.0.108] - 2027-01-01
 
 headline: Party quest share starts off

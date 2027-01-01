@@ -1178,16 +1178,53 @@ check("Accept delay sits next to Grab and Turn-in delay sits next to Complete", 
     local completeAt = ui:find('placeCheck(grab, "Complete recommended quests", "autoComplete"', 1, true)
     local acceptAt = ui:find('placeDelayMs(grab, "Accept delay", "JustLevelAcceptDelay"', 1, true)
     local turnAt = ui:find('placeDelayMs(complete, "Turn-in delay", "JustLevelTurnInDelay"', 1, true)
-    local hintAt = ui:find("local autoHint = hintUnder(complete,", 1, true)
-    local shareAt = ui:find('placeCheck(autoHint, "Share party quests automatically", "autoShare"', 1, true)
-    return grabAt and completeAt and acceptAt and turnAt and hintAt and shareAt
+    local shareAt = ui:find('placeCheck(complete, "Share party quests automatically", "autoShare"', 1, true)
+    return grabAt and completeAt and acceptAt and turnAt and shareAt
         and grabAt < completeAt
         and completeAt < acceptAt
         and acceptAt < turnAt
-        and turnAt < hintAt
-        and hintAt < shareAt
+        and turnAt < shareAt
         and ui:find("JustLevelUI.syncQuestAcceptDelay", 1, true) ~= nil
         and ui:find("JustLevelUI.syncQuestTurnInDelay", 1, true) ~= nil
         and ui:find("db.questAcceptDelayMs = value", 1, true) ~= nil
         and ui:find("db.questTurnInDelayMs = value", 1, true) ~= nil
+end)())
+check("options info buttons keep notes on hover", (function()
+    local uiFile = io.open("JustLevelUI.lua", "r")
+    local ui = uiFile:read("*a")
+    uiFile:close()
+    local help = JustLevelUI.OptionHelp
+    if type(help) ~= "table" then
+        return false
+    end
+    local keys = {
+        "instances", "hideEscorts", "hideRepeatable", "hidePvp", "hideElite",
+        "autoGrab", "autoComplete", "autoShare", "announceQuestComplete",
+        "pathing", "clearEasyFindWaypoint", "routeStrategy", "contextSwitchYards",
+        "theme", "showQuestLevel", "fadeBoth", "debug", "trace", "showPaneVersion",
+    }
+    for i = 1, #keys do
+        local text = help[keys[i]]
+        if type(text) ~= "string" or text == "" then
+            return false
+        end
+        if text:find("Starts off", 1, true) or text:find("When it is on", 1, true)
+            or text:find("Off until", 1, true) or text:find("starts at", 1, true) then
+            return false
+        end
+    end
+    return ui:find("hintUnder(", 1, true) == nil
+        and ui:find("function JustLevelUI.AttachOptionInfo", 1, true) ~= nil
+        and ui:find('GameTooltip:SetOwner(self, "ANCHOR_RIGHT")', 1, true) ~= nil
+        and ui:find('mark:SetText("i")', 1, true) ~= nil
+        and ui:find('JustLevelUI.PlaceOptionInfo(btn, label or host)', 1, true) ~= nil
+        and help.autoShare == "Shares a pushable quest with a nearby grouped member who lacks it."
+        and ui:find("Starts off. When it is on, JustLevel shares a pushable quest", 1, true) == nil
+end)())
+check("delay boxes sit after the Grab and Complete info buttons", (function()
+    local uiFile = io.open("JustLevelUI.lua", "r")
+    local ui = uiFile:read("*a")
+    uiFile:close()
+    return ui:find("local beside = check.infoButton or text or check", 1, true) ~= nil
+        and ui:find('label:SetPoint("LEFT", beside, "RIGHT", 12, 0)', 1, true) ~= nil
 end)())

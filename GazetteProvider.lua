@@ -11,6 +11,18 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "Options puts an info button beside each setting that used to print a description under the control. Hover the button for a short note on what that option does.",
+                ["type"] = "changed",
+            },
+        },
+        ["date"] = "2027-01-01",
+        ["headline"] = "Options describe settings on hover",
+        ["id"] = 2000109,
+        ["version"] = "2.0.109",
+    },
+    {
+        ["changes"] = {
+            {
                 ["text"] = "Options adds Share party quests automatically, and it starts off. Quest menu Share and the dungeon Share button still share when you click them.",
                 ["type"] = "changed",
             },

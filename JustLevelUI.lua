@@ -2796,6 +2796,157 @@ function JustLevelUI.CheckBackset(anchorIndent, checkNudge)
     return checkNudge - anchorIndent
 end
 
+-- Hover notes for Options. Each line says what the option does.
+-- Defaults and "when it is on" stay out of the hover.
+JustLevelUI.OptionHelp = {
+    instances = "Chooses which dungeon and attunement quests join the leveling route.",
+    hideEscorts = "Leaves escort quests off the route.",
+    hideRepeatable = "Leaves repeatable, daily, and weekly quests off the route.",
+    hidePvp = "Leaves PvP quests off the route.",
+    hideElite = "Leaves world elite and group quests off the route.",
+    autoGrab = "Accepts a recommended quest pickup.",
+    autoComplete = "Turns in a recommended quest that is ready.",
+    autoShare = "Shares a pushable quest with a nearby grouped member who lacks it.",
+    announceQuestComplete = "Posts a line when a quest turn-in or objective completes.",
+    pathing = "Chooses which addon draws the route to the current step.",
+    clearEasyFindWaypoint = "Clears Blizzard's map waypoint after EasyFind places its pin.",
+    routeStrategy = "Chooses how the Leveling route orders its stops.",
+    contextSwitchYards = "Adds extra travel yards when the route changes zones.",
+    theme = "Colors the quest log tabs, buttons, and Targets window.",
+    showQuestLevel = "Adds the quest level after each task name.",
+    fadeBoth = "Sets the quest log and target window transparency together.",
+    debug = "Prints route scoring times in chat.",
+    trace = "Records guide and frame timing for a later dump.",
+    showPaneVersion = "Draws the TOC version on the Quest Pane.",
+}
+
+function JustLevelUI.OptionCheckLabel(check)
+    if type(check) ~= "table" or type(check.GetName) ~= "function" then
+        return check
+    end
+    local name = check:GetName()
+    if type(name) == "string" then
+        local text = _G[name .. "Text"]
+        if text then
+            return text
+        end
+    end
+    return check
+end
+
+local function optionTipColor(kind)
+    if kind == "title" then
+        local color = NORMAL_FONT_COLOR
+        if type(color) == "table" and color.r then
+            return color.r, color.g, color.b
+        end
+        return 1, 0.82, 0
+    end
+    local color = HIGHLIGHT_FONT_COLOR
+    if type(color) == "table" and color.r then
+        return color.r, color.g, color.b
+    end
+    return 1, 1, 1
+end
+
+-- Sit the button just after the drawn label. A stretched or centered
+-- FontString still uses the string width, not the region width.
+function JustLevelUI.PlaceOptionInfo(btn, label)
+    if not btn or not label or not btn.SetPoint then
+        return
+    end
+    if btn.ClearAllPoints then
+        btn:ClearAllPoints()
+    end
+    local width = 0
+    if label.GetStringWidth then
+        width = tonumber(label:GetStringWidth()) or 0
+    end
+    local isText = label.GetObjectType and label:GetObjectType() == "FontString"
+    if isText and width > 0 then
+        local offset = width + 6
+        local justify = label.GetJustifyH and label:GetJustifyH() or "LEFT"
+        if justify == "CENTER" then
+            local region = label.GetWidth and (tonumber(label:GetWidth()) or 0) or 0
+            if region > width then
+                offset = ((region - width) / 2) + width + 6
+            end
+        elseif justify == "RIGHT" then
+            local region = label.GetWidth and (tonumber(label:GetWidth()) or 0) or 0
+            if region > 0 then
+                offset = region + 6
+            end
+        end
+        btn:SetPoint("LEFT", label, "LEFT", offset, 0)
+        return
+    end
+    btn:SetPoint("LEFT", label, "RIGHT", 6, 0)
+end
+
+-- Compact "i" button, same hover shape as TyGear. The note lives on
+-- GameTooltip so the Options row stays one line. This only touches our
+-- button and GameTooltip; it does not hook Blizzard frames.
+function JustLevelUI.AttachOptionInfo(parent, host, label, title, description)
+    if not parent or type(CreateFrame) ~= "function" then
+        return nil
+    end
+    if type(description) ~= "string" or description == "" then
+        return nil
+    end
+    local btn = CreateFrame("Button", nil, parent, "BackdropTemplate")
+    btn:SetSize(18, 18)
+    if btn.EnableMouse then
+        btn:EnableMouse(true)
+    end
+    if btn.SetBackdrop then
+        btn:SetBackdrop({
+            bgFile = "Interface\\ChatFrame\\ChatFrameBackground",
+            edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+            tile = true,
+            tileSize = 8,
+            edgeSize = 8,
+            insets = { left = 2, right = 2, top = 2, bottom = 2 },
+        })
+        btn:SetBackdropColor(0.12, 0.12, 0.14, 0.95)
+        btn:SetBackdropBorderColor(0.55, 0.55, 0.55, 0.95)
+    end
+    local mark = btn:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    mark:SetPoint("CENTER", 0, 0)
+    mark:SetText("i")
+    btn.mark = mark
+    btn.tipTitle = title
+    btn.tipText = description
+    JustLevelUI.PlaceOptionInfo(btn, label or host)
+    btn:SetScript("OnEnter", function(self)
+        if self.SetBackdropBorderColor then
+            self:SetBackdropBorderColor(0.85, 0.75, 0.35, 1)
+        end
+        if not GameTooltip then
+            return
+        end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        local tr, tg, tb = optionTipColor("title")
+        GameTooltip:AddLine(self.tipTitle or "", tr, tg, tb, true)
+        if self.tipText and self.tipText ~= "" then
+            local r, g, b = optionTipColor("body")
+            GameTooltip:AddLine(self.tipText, r, g, b, true)
+        end
+        GameTooltip:Show()
+    end)
+    btn:SetScript("OnLeave", function(self)
+        if self.SetBackdropBorderColor then
+            self:SetBackdropBorderColor(0.55, 0.55, 0.55, 0.95)
+        end
+        if GameTooltip then
+            GameTooltip:Hide()
+        end
+    end)
+    if host then
+        host.infoButton = btn
+    end
+    return btn
+end
+
 -- How far the options page can scroll. content is the page height; view is the
 -- visible Settings canvas. A page that fits returns 0.
 function JustLevelUI.OptionsScrollRange(content, view)
@@ -11267,15 +11418,6 @@ do
 
     -- Layout helpers every section shares.
     function Section.kit(page)
-        local function hintUnder(anchor, text, x, y)
-            local hint = page:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-            hint:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", x or 0, y or -4)
-            hint:SetWidth(480)
-            hint:SetJustifyH("LEFT")
-            hint:SetText(text)
-            return hint
-        end
-
         local function sectionUnder(anchor, text, x)
             local label = page:CreateFontString(nil, "ARTWORK", "GameFontNormal")
             label:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", x or 0, -18)
@@ -11291,7 +11433,17 @@ do
             local check = addCheck(page, label, key, 0, quiet)
             check:ClearAllPoints()
             check:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", x or 0, y or -2)
+            local help = JustLevelUI.OptionHelp and JustLevelUI.OptionHelp[key]
+            if help then
+                JustLevelUI.AttachOptionInfo(page, check, JustLevelUI.OptionCheckLabel(check), label, help)
+            end
             return check
+        end
+        local function attachHelp(host, label, key, title)
+            local help = JustLevelUI.OptionHelp and JustLevelUI.OptionHelp[key]
+            if help then
+                JustLevelUI.AttachOptionInfo(page, host, label, title, help)
+            end
         end
         local TRACK_W = 480
 
@@ -11325,10 +11477,10 @@ do
 
         return {
             page = page,
-            hintUnder = hintUnder,
             sectionUnder = sectionUnder,
             CHECK_NUDGE = CHECK_NUDGE,
             placeCheck = placeCheck,
+            attachHelp = attachHelp,
             TRACK_W = TRACK_W,
             colorTexture = colorTexture,
             paintGradient = paintGradient,
@@ -11395,6 +11547,7 @@ do
             label:SetPoint("LEFT", 0, 0)
             label:SetJustifyH("LEFT")
             label:SetText(labelText)
+            row.label = label
             local useModern = (MenuUtil ~= nil) and (WowStyle1DropdownMixin ~= nil)
             local dropdown
             if useModern then
@@ -11785,7 +11938,7 @@ do
 
     -- Instance and attunement pickups, in folders that open and close.
     function Section.instances(kit, widget)
-        local page, hintUnder, sectionUnder, TRACK_W = kit.page, kit.hintUnder, kit.sectionUnder, kit.TRACK_W
+        local page, sectionUnder, TRACK_W, attachHelp = kit.page, kit.sectionUnder, kit.TRACK_W, kit.attachHelp
         local COL_W = 240
         local ROW_H = 28
         local instanceLabel = sectionUnder(widget, "Instances")
@@ -11806,8 +11959,6 @@ do
         local folderOpen = {}
         local instanceEnd = CreateFrame("Frame", nil, page)
         instanceEnd:SetSize(1, 1)
-        local instanceHint
-
         local function selectedInstances()
             if type(db.instancePickups) ~= "table" then
                 db.instancePickups = {}
@@ -11832,7 +11983,7 @@ do
         end
 
         local function layoutInstanceFolders()
-            local anchor = instanceHint
+            local anchor = buttonRow
             local extra = 0
             for i = 1, #folderBlocks do
                 local block = folderBlocks[i]
@@ -11888,7 +12039,7 @@ do
                 onChanged()
             end
         end)
-        instanceHint = hintUnder(buttonRow, "Expand a bracket to unselect specific instances. A dungeon quest is picked up when you are already next to its giver, and the level window does not hide it. Checked attunements add their pickup. A dungeon guide gathers that instance's chain and quests, then walks you to the entrance.", 0, -4)
+        attachHelp(instanceLabel, instanceLabel, "instances", "Instances")
 
         local function makeFolder(key, title)
             local header = CreateFrame("Button", nil, page)
@@ -12042,7 +12193,7 @@ do
     end
 
     function Section.avoid(kit, instanceEnd)
-        local page, hintUnder, CHECK_NUDGE, placeCheck = kit.page, kit.hintUnder, kit.CHECK_NUDGE, kit.placeCheck
+        local page, CHECK_NUDGE, placeCheck = kit.page, kit.CHECK_NUDGE, kit.placeCheck
         local avoidLabel = page:CreateFontString(nil, "ARTWORK", "GameFontNormal")
         kit.avoidLabel = avoidLabel
         avoidLabel:SetPoint("TOPLEFT", instanceEnd, "BOTTOMLEFT", 0, -18)
@@ -12051,13 +12202,12 @@ do
         local repeatable = placeCheck(escort, "Repeatable Quests", "hideRepeatable", -2)
         local pvp = placeCheck(repeatable, "PvP Quests", "hidePvp", -2)
         local elite = placeCheck(pvp, "Elite and Group Quests", "hideElite", -2)
-        local avoidHint = hintUnder(elite, "Checked quests stay off the route, including ones already in your log. Elite and group quests are the ones out in the world. Dungeon and raid quests stay with the instance list. Repeatable quests include dailies and weeklies.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
-        return avoidHint
+        return elite
     end
 
-    function Section.automation(kit, avoidHint)
-        local page, hintUnder, sectionUnder, CHECK_NUDGE, placeCheck, addChoice = kit.page, kit.hintUnder, kit.sectionUnder, kit.CHECK_NUDGE, kit.placeCheck, kit.addChoice
-        local autoLabel = sectionUnder(avoidHint, "Automation")
+    function Section.automation(kit, avoidEnd)
+        local page, sectionUnder, CHECK_NUDGE, placeCheck, addChoice = kit.page, kit.sectionUnder, kit.CHECK_NUDGE, kit.placeCheck, kit.addChoice
+        local autoLabel = sectionUnder(avoidEnd, "Automation")
         local grab = placeCheck(autoLabel, "Grab recommended quests", "autoGrab", -4, CHECK_NUDGE)
         local complete = placeCheck(grab, "Complete recommended quests", "autoComplete", -2)
         -- Delay boxes sit on the same row as the matching auto option.
@@ -12078,8 +12228,9 @@ do
         end
         local function placeDelayMs(check, caption, frameName, shown, save)
             local text = check.GetName and _G[check:GetName() .. "Text"]
+            local beside = check.infoButton or text or check
             local label = page:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-            label:SetPoint("LEFT", text or check, "RIGHT", 16, 0)
+            label:SetPoint("LEFT", beside, "RIGHT", 12, 0)
             label:SetText(caption)
             local box = CreateFrame("EditBox", frameName, page, "InputBoxTemplate")
             box:SetSize(48, 20)
@@ -12139,10 +12290,8 @@ do
         JustLevelUI.syncQuestTurnInDelay = placeDelayMs(complete, "Turn-in delay", "JustLevelTurnInDelay", shownTurnInDelay, function(value)
             db.questTurnInDelayMs = value
         end)
-        local autoHint = hintUnder(complete, "Grab accepts a recommended pickup when its window opens. Complete turns a recommended quest in once it is ready. Accept delay is how long Grab waits; it starts at the current accept timing. Turn-in delay is how long Complete waits, and it starts at 100 ms. A reward with several choices waits for you. Ctrl, Shift, or Alt leaves that accept or complete for you.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
-        local share = placeCheck(autoHint, "Share party quests automatically", "autoShare", -8, CHECK_NUDGE, true)
-        local shareHint = hintUnder(share, "Starts off. When it is on, JustLevel shares a pushable quest with a nearby grouped member who lacks it. Leveling waits until you stand within 50 yards of that quest's current objective or its turn-in, outside an instance, and a grouped member who lacks the quest is within 10 yards. An open dungeon guide shares only that guide's own quests, including inside that instance. A missing pin does not share. Quest menu Share and the dungeon Share button still share when you click them.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
-        local announce = placeCheck(shareHint, "Quest Complete announcements", "announceQuestComplete", -8, CHECK_NUDGE, true)
+        local share = placeCheck(complete, "Share party quests automatically", "autoShare", -8, CHECK_NUDGE, true)
+        local announce = placeCheck(share, "Quest Complete announcements", "announceQuestComplete", -8, CHECK_NUDGE, true)
         local channelRow = addChoice(announce, "JustLevelQuestCompleteChannel", "Quest Complete announcements in", 160, function()
             return {
                 { value = "party", label = "Party Chat" },
@@ -12348,14 +12497,13 @@ do
                 JustLevel.TestQuestCompleteAnnounce()
             end
         end)
-        local announceHint = hintUnder(testButton, "When this is on, turning a quest in uses the format. When an objective completes, Objective format is used. The default is the objective text, then of, then the quest link, then is complete (JustLevel). Party Chat sends it only while you are in a party. Print Message writes it in your chat frame, including solo. Test prints both lines with a random quest from your quest log. -questlink- becomes the quest link, and -objective- becomes the objective text. A blank format sends nothing. Off until you turn it on.", JustLevelUI.NoteOffset(CHECK_NUDGE), -8)
-        return announceHint
+        return testButton
     end
 
-    function Section.pathing(kit, autoHint)
-        local page, hintUnder, sectionUnder, addChoice = kit.page, kit.hintUnder, kit.sectionUnder, kit.addChoice
+    function Section.pathing(kit, autoEnd)
+        local page, sectionUnder, addChoice, attachHelp = kit.page, kit.sectionUnder, kit.addChoice, kit.attachHelp
         local placeCheck, CHECK_NUDGE = kit.placeCheck, kit.CHECK_NUDGE
-        local pathLabel = sectionUnder(autoHint, "Pathing")
+        local pathLabel = sectionUnder(autoEnd, "Pathing")
         local pathRow = addChoice(pathLabel, "JustLevelPathDropdown", "Route", 250, function()
             local options = JustLevelPath.Choices()
             local entries = {}
@@ -12390,11 +12538,10 @@ do
             end
             onChanged()
         end)
-        local pathHint = hintUnder(pathRow, "Built-in is JustLevel's arrow under your character. EasyFind walks the closest step. Shortest Path Forever, PathLab, and ZugZugGo draw the route when you pick them. Picking EasyFind, Shortest Path Forever, PathLab, or ZugZugGo turns the Built-in arrow off. WaypointUI, when loaded, styles the map pin for whichever Route is active. A disabled or missing pathing addon stays in the list greyed as (not loaded).", 0, -2)
+        attachHelp(pathRow, pathRow.label, "pathing", "Route")
 
         -- Only when EasyFind is loaded: auto-clear Blizzard's map pin after EasyFind places it.
-        local clearCheck = placeCheck(pathHint, "Clear Blizzard waypoint after EasyFind", "clearEasyFindWaypoint", -6, CHECK_NUDGE, true)
-        local clearHint = hintUnder(clearCheck, "After EasyFind places its navigation pin, clear Blizzard's map waypoint so the objective under that pin stays visible. EasyFind's route and GPS beacon stay. Off until you turn it on here.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
+        local clearCheck = placeCheck(pathRow, "Clear Blizzard waypoint after EasyFind", "clearEasyFindWaypoint", -6, CHECK_NUDGE, true)
         if clearCheck.HookScript then
             clearCheck:HookScript("OnClick", function(self)
                 if not self:GetChecked() then
@@ -12407,7 +12554,7 @@ do
         end
 
         local pathConflict = page:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-        pathConflict:SetPoint("TOPLEFT", clearHint, "BOTTOMLEFT", 0, -6)
+        pathConflict:SetPoint("TOPLEFT", clearCheck, "BOTTOMLEFT", 0, -6)
         pathConflict:SetWidth(480)
         pathConflict:SetJustifyH("LEFT")
         pathConflict:SetTextColor(1, 0.45, 0.4)
@@ -12415,14 +12562,18 @@ do
             local show = JustLevelPath.Loaded and JustLevelPath.Loaded("easyfind")
             if show then
                 clearCheck:Show()
-                clearHint:Show()
+                if clearCheck.infoButton then
+                    clearCheck.infoButton:Show()
+                end
                 pathConflict:ClearAllPoints()
-                pathConflict:SetPoint("TOPLEFT", clearHint, "BOTTOMLEFT", 0, -6)
+                pathConflict:SetPoint("TOPLEFT", clearCheck, "BOTTOMLEFT", 0, -6)
             else
                 clearCheck:Hide()
-                clearHint:Hide()
+                if clearCheck.infoButton then
+                    clearCheck.infoButton:Hide()
+                end
                 pathConflict:ClearAllPoints()
-                pathConflict:SetPoint("TOPLEFT", pathHint, "BOTTOMLEFT", 0, -6)
+                pathConflict:SetPoint("TOPLEFT", pathRow, "BOTTOMLEFT", 0, -6)
             end
         end
         local function refreshPathConflict()
@@ -12469,7 +12620,7 @@ do
         end)
         strategyRow:ClearAllPoints()
         strategyRow:SetPoint("TOPLEFT", pathConflict, "BOTTOMLEFT", 0, -10)
-        local strategyHint = hintUnder(strategyRow, "Only the Leveling route uses this. Travel Time Saver keeps the beam that scores by travel time. Exp / Travel Time prefers more experience per second of travel. Nearest objective always takes the closest stop.", 0, -2)
+        attachHelp(strategyRow, strategyRow.label, "routeStrategy", "Route Strategy")
         JustLevelUI.syncRouteStrategy = strategyRow.Refresh
 
         local taxMax = JustLevelFilter.CONTEXT_SWITCH_MAX
@@ -12484,17 +12635,21 @@ do
         tax:ClearAllPoints()
         -- The slider frame sits 4px right of the section so its low label, drawn
         -- left of the frame, meets that edge.
-        tax:SetPoint("TOPLEFT", strategyHint, "BOTTOMLEFT", 4, -18)
-        local taxHint = hintUnder(tax, "Each time the route leaves one zone for another, that step costs this many extra yards. A cave counts as the zone around it. 0 adds nothing. /jl tax N sets the same number. With Built-in selected, the arrow follows the quest log's current step.", -4, -20)
+        tax:SetPoint("TOPLEFT", strategyRow, "BOTTOMLEFT", 4, -18)
+        local taxText = tax.GetName and _G[tax:GetName() .. "Text"]
+        attachHelp(tax, taxText or tax, "contextSwitchYards", "Context switch")
         taxRefresh = function()
             tax:SetValue(JustLevelFilter.ClampContextSwitch(db.contextSwitchYards))
+            if tax.infoButton then
+                JustLevelUI.PlaceOptionInfo(tax.infoButton, taxText or tax)
+            end
         end
-        return taxHint
+        return tax
     end
 
-    function Section.theme(kit, pathHint)
-        local hintUnder, sectionUnder, CHECK_NUDGE, placeCheck, addChoice = kit.hintUnder, kit.sectionUnder, kit.CHECK_NUDGE, kit.placeCheck, kit.addChoice
-        local uiLabel = sectionUnder(pathHint, "UI")
+    function Section.theme(kit, pathEnd)
+        local sectionUnder, CHECK_NUDGE, placeCheck, addChoice, attachHelp = kit.sectionUnder, kit.CHECK_NUDGE, kit.placeCheck, kit.addChoice, kit.attachHelp
+        local uiLabel = sectionUnder(pathEnd, "UI")
         local themeRow = addChoice(uiLabel, "JustLevelThemeDropdown", "Theme", 160, function()
             return JustLevelUI.ThemeEntries()
         end, function()
@@ -12510,15 +12665,14 @@ do
             JustLevelUI.ApplyTheme()
         end)
         themeChoiceRefresh = themeRow.Refresh
-        local themeHint = hintUnder(themeRow, "Colors the open tab, its close mark, and the + , gear, and close buttons at the top of the quest log. The Targets window uses it for the title and the names. Class colors are free picks; you are not locked to your own class. Xmas sends Santa looping slowly under the tabs with hanging lights below, plus a small tree and presents; Snowy Xmas keeps those and adds snowfall; Snowy is snowfall only.", 0, -2)
+        attachHelp(themeRow, themeRow.label, "theme", "Theme")
 
-        local levelCheck = placeCheck(themeHint, "Show quest level on tasks", "showQuestLevel", -8, CHECK_NUDGE)
-        local levelHint = hintUnder(levelCheck, "Appends the quest level in parentheses after each task name, like Gather Boar Meat (5). An elite quest adds a plus, like The Legend of Stalvan (19)+.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
-        return levelHint
+        local levelCheck = placeCheck(themeRow, "Show quest level on tasks", "showQuestLevel", -8, CHECK_NUDGE)
+        return levelCheck
     end
 
-    function Section.transparency(kit, levelHint)
-        local page, hintUnder = kit.page, kit.hintUnder
+    function Section.transparency(kit, levelEnd)
+        local page, attachHelp = kit.page, kit.attachHelp
         local fadeBox
         local function syncFadeBox()
             if not fadeBox or (fadeBox.HasFocus and fadeBox:HasFocus()) then
@@ -12551,7 +12705,7 @@ do
             end,
         })
         fade:ClearAllPoints()
-        fade:SetPoint("TOPLEFT", levelHint, "BOTTOMLEFT", 4, -16)
+        fade:SetPoint("TOPLEFT", levelEnd, "BOTTOMLEFT", 4, -16)
         local targetFade = addSlider(page, "Target window transparency", "targetTransparency", 0, {
             min = 0,
             max = 100,
@@ -12571,9 +12725,10 @@ do
         -- 4px left of the frame, meets that edge. This label uses the same inset.
         matchLabel:SetPoint("TOPLEFT", targetFade, "BOTTOMLEFT", -4, -16)
         matchLabel:SetText("Both windows")
+        attachHelp(matchLabel, matchLabel, "fadeBoth", "Both windows")
         fadeBox = CreateFrame("EditBox", "JustLevelFadeBoth", page, "InputBoxTemplate")
         fadeBox:SetSize(48, 20)
-        fadeBox:SetPoint("LEFT", matchLabel, "RIGHT", 12, 0)
+        fadeBox:SetPoint("LEFT", matchLabel.infoButton or matchLabel, "RIGHT", 12, 0)
         fadeBox:SetAutoFocus(false)
         fadeBox:SetMaxLetters(3)
         fadeBox:SetNumeric(false)
@@ -12616,14 +12771,13 @@ do
             skipFadeApply = false
             syncFadeBox()
         end)
-        local fadeHint = hintUnder(matchLabel, "Type a number from 0 to 100 and press Enter. The quest log and the target window both use it.", 0, -8)
         syncFadeBox()
-        return fadeHint
+        return fadeBox
     end
 
-    function Section.debug(kit, fadeHint)
-        local page, hintUnder, sectionUnder, CHECK_NUDGE, placeCheck = kit.page, kit.hintUnder, kit.sectionUnder, kit.CHECK_NUDGE, kit.placeCheck
-        local debugLabel = sectionUnder(fadeHint, "Debug")
+    function Section.debug(kit, fadeEnd)
+        local page, sectionUnder, CHECK_NUDGE, placeCheck = kit.page, kit.sectionUnder, kit.CHECK_NUDGE, kit.placeCheck
+        local debugLabel = sectionUnder(fadeEnd, "Debug")
         -- Visible with Recalculation timing off. Opening Options refreshes it.
         local speedText = page:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
         speedText:SetPoint("TOPLEFT", debugLabel, "BOTTOMLEFT", 0, -6)
@@ -12634,11 +12788,8 @@ do
         end
         JustLevelUI.syncSpeed()
         local timing = placeCheck(speedText, "Recalculation timing", "debug", -8, CHECK_NUDGE, true)
-        local timingHint = hintUnder(timing, "Each score prints its name and the worst time for each section (checking pickups, routing, and so on). Click [copy] for the route and the timing. /jl debug copy opens the latest report after that line scrolls away. With this on, right-click a route suggestion and choose Debug for a quest-log and route dump. Off until you turn it on here. /jl debug toggles the same switch.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
-        local tracing = placeCheck(timingHint, "Trace session", "trace", -8, CHECK_NUDGE, true)
-        local tracingHint = hintUnder(tracing, "Quiet performance Trace while you play: guide tab switch times, frame overruns, phases, and hot helper counters. No chat spam. /jl trace copy opens the dump; with the optional JustLevel Trace companion, /reload writes JustLevelTrace.lua for the local watcher (not your settings file) — safe to delete anytime. /jl trace clear empties it. /jl trace toggles the same switch.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
-        local paneVersion = placeCheck(tracingHint, "Show version on Quest Pane", "showPaneVersion", -8, CHECK_NUDGE, true)
-        hintUnder(paneVersion, "Draws the TOC version, such as 1.1.83, in the bottom left of the Quest Pane so a screenshot can include it. Off until you turn it on here.", JustLevelUI.NoteOffset(CHECK_NUDGE), -2)
+        local tracing = placeCheck(timing, "Trace session", "trace", -8, CHECK_NUDGE, true)
+        placeCheck(tracing, "Show version on Quest Pane", "showPaneVersion", -8, CHECK_NUDGE, true)
     end
 
     function JustLevelUI.BuildOptions()
@@ -12684,12 +12835,12 @@ do
         local range = Section.rangeArt(kit, intro)
         Section.rangeDrag(kit, range)
         local instanceEnd = Section.instances(kit, range.widget)
-        local avoidHint = Section.avoid(kit, instanceEnd)
-        local autoHint = Section.automation(kit, avoidHint)
-        local taxHint = Section.pathing(kit, autoHint)
-        local levelHint = Section.theme(kit, taxHint)
-        local fadeHint = Section.transparency(kit, levelHint)
-        Section.debug(kit, fadeHint)
+        local avoidEnd = Section.avoid(kit, instanceEnd)
+        local autoEnd = Section.automation(kit, avoidEnd)
+        local pathEnd = Section.pathing(kit, autoEnd)
+        local themeEnd = Section.theme(kit, pathEnd)
+        local fadeEnd = Section.transparency(kit, themeEnd)
+        Section.debug(kit, fadeEnd)
 
         JustLevelUI.BuildOptionsTabs(panel, scroll)
 
