@@ -6845,26 +6845,19 @@ local function chainMobFarmShort(chain, npcs, skip)
 end
 
 local function sharedKillSatisfied(chains, anchor, skip)
-    if type(anchor) ~= "table" or type(anchor.sharedMobQuests) ~= "table" then
+    if type(anchor) ~= "table" then
         return true
+    end
+    if mobCampStepShort(anchor) then
+        return false
     end
     local npcs = JustLevelFilter.MobNpcSet(anchor)
     if not next(npcs) then
         return true
     end
     for i = 1, #chains do
-        local chain = chains[i]
-        local id = tonumber(chain and chain.quest and chain.quest.questId) or 0
-        if id == tonumber(anchor.questId) then
-            if chainMobFarmShort(chain, npcs, skip) then
-                return false
-            end
-        else
-            for s = 1, #anchor.sharedMobQuests do
-                if anchor.sharedMobQuests[s] == id and chainMobFarmShort(chain, npcs, skip) then
-                    return false
-                end
-            end
+        if chainMobFarmShort(chains[i], npcs, skip) then
+            return false
         end
     end
     return true
@@ -6989,7 +6982,18 @@ local function sharedKillBlocksTurnin(chains, questId, job, state, turninStep)
     end
     local turninHop = hopToStep(job, state, turninStep)
     if turninHop <= farmHop + 1e-6 then
-        return false
+        local turninQuest = nil
+        for c = 1, #chains do
+            local chain = chains[c]
+            local step = chain and chain.stops and chain.stops[chain.at or 1]
+            if step == turninStep then
+                turninQuest = chain.quest
+                break
+            end
+        end
+        if type(turninQuest) == "table" and turninQuest.ready then
+            return false
+        end
     end
     return true
 end

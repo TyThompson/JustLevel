@@ -11,7 +11,7 @@ local releases = {
     {
         ["changes"] = {
             {
-                ["text"] = "Exp / Travel Time and Travel Time Saver fold in-log kills that share the same creature into one stop. Turn-ins wait until every folded quest is done on that mob.",
+                ["text"] = "Exp / Travel Time and Travel Time Saver fold in-log kills on the same creature into one stop. A closer ready turn-in may come before the remaining farm; unready turn-ins and farther ready ones wait until every overlapping count on that mob is done.",
                 ["type"] = "changed",
             },
             {

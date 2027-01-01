@@ -15,7 +15,7 @@ headline: Shared mob kills one trip
 
 ### Changed
 
-- Exp / Travel Time and Travel Time Saver fold in-log kill stops that share the same creature into one route stop, and hold turn-ins until every folded quest is done on that mob.
+- Exp / Travel Time and Travel Time Saver fold in-log kill stops on the same creature into one route stop. A closer ready turn-in may come before the remaining farm; unready turn-ins and farther ready ones wait until every overlapping count on that mob is done.
 - Before a shared kill camp, acceptable pickups that missed the sixteen closest givers or the weave cap can be inserted so both quests are in the log before farming.
 - Targets shows the unfinished line while any camp on that mob is still short.
 

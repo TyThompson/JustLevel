@@ -665,6 +665,58 @@ function checkSharedMobRouteProbe()
         indexOf(farmDonePath, 568, "kill") == nil
         and indexOf(farmDonePath, 195, "turnin") ~= nil
         and indexOf(farmDonePath, 568, "turnin") ~= nil)
+    local function campStep(id, kind, x, cur, max)
+        return {
+            questId = id,
+            kind = kind,
+            inLog = true,
+            map = 1,
+            x = x,
+            y = 0,
+            progress = { cur = cur, max = max },
+            targets = { { name = "Lashtail Raptor", npcId = lashtailId } },
+        }
+    end
+    local unready195 = {
+        questId = 195,
+        inLog = true,
+        objectives = { campStep(195, "kill", 0.5, 5, 10) },
+        turnin = spot(195, "turnin", 0),
+    }
+    local unready568 = {
+        questId = 568,
+        inLog = true,
+        objectives = { campStep(568, "kill", 0.5, 10, 15) },
+        turnin = spot(568, "turnin", 0),
+    }
+    local function farmBeforeUnreadyTurnins(path)
+        local killAt = indexOf(path, 195, "kill")
+        local turn568 = indexOf(path, 568, "turnin")
+        local turn195 = indexOf(path, 195, "turnin")
+        return killAt and turn568 and turn195 and killAt < turn568 and killAt < turn195
+            and indexOf(path, 568, "kill") == nil
+    end
+    local xpBoth, _ = JustLevelFilter.PlanRoute({ unready195, unready568 }, here, alongX, "xpTravel")
+    check("xpTravel farms before unready closer turn-ins when both quests share the mob",
+        farmBeforeUnreadyTurnins(xpBoth))
+    local travelBoth, _ = JustLevelFilter.PlanRoute({ unready195, unready568 }, here, alongX)
+    check("travel time farms before unready closer turn-ins when both quests share the mob",
+        farmBeforeUnreadyTurnins(travelBoth))
+    local nearBoth, _ = JustLevelFilter.PlanRoute({ unready195, unready568 }, here, alongX, "nearest")
+    check("nearest farms before unready closer turn-ins when both quests share the mob",
+        farmBeforeUnreadyTurnins(nearBoth))
+    local item568 = {
+        questId = 568,
+        inLog = true,
+        objectives = { campStep(568, "item", 0.5, 2, 5) },
+        turnin = spot(568, "turnin", 0),
+    }
+    local mixedPath, _ = JustLevelFilter.PlanRoute({ unready195, item568 }, here, alongX)
+    check("kill and collect fold farms before unready turn-ins at the camp",
+        farmBeforeUnreadyTurnins(mixedPath))
+    local ttsPath = JustLevelFilter.PlanRoute({ masteryReady, defenseShort }, here, alongX)
+    check("travel time saver plan route returns for ready and short shared quests",
+        type(ttsPath) == "table" and #ttsPath >= 2)
     JustLevelData.QuestKillNpcIds = savedQuestKillNpcIds
 end
 checkSharedMobRouteProbe()
