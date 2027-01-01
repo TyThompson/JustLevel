@@ -1115,6 +1115,11 @@ end
 -- the client does not publish that yard count. Nearby is this short check.
 JustLevelFilter.PARTY_SHARE_YARDS = 10
 
+-- Leveling auto share offers a quest only while you stand this close to its
+-- current objective or its turn-in. World yards are the same pins the route
+-- uses. A dungeon guide skips that check and shares only its own quests.
+JustLevelFilter.PARTY_SHARE_QUEST_YARDS = 50
+
 -- UnitDistanceSquared is yards squared, and only when the client checked it.
 function JustLevelFilter.PartyShareNearby(distanceSquared, checked)
     if checked ~= true then
@@ -1126,6 +1131,20 @@ function JustLevelFilter.PartyShareNearby(distanceSquared, checked)
     end
     local yards = JustLevelFilter.PARTY_SHARE_YARDS
     return distanceSquared <= yards * yards
+end
+
+-- Missing yards stay far. A quest with no measured pin is not offered.
+function JustLevelFilter.PartyShareQuestNear(yards)
+    yards = tonumber(yards)
+    if not yards or yards < 0 then
+        return false
+    end
+    return yards <= JustLevelFilter.PARTY_SHARE_QUEST_YARDS
+end
+
+-- Leveling uses the 50 yard pin. An open dungeon guide does not.
+function JustLevelFilter.PartyShareNeedsQuestNear(dungeonOpen)
+    return dungeonOpen ~= true
 end
 
 -- A grouped member stays the same person when the unit token moves.
@@ -1160,9 +1179,16 @@ function JustLevelFilter.PartyShareMarkTried(tried, questId, memberKey)
     return true
 end
 
--- Auto share runs in a party or a raid, out of combat, and outside an instance.
-function JustLevelFilter.PartyShareCanRun(inGroup, inCombat, inInstance)
-    return inGroup == true and inCombat ~= true and inInstance ~= true
+-- Auto share runs in a party or a raid, out of combat. Leveling stays outside
+-- an instance. An open dungeon guide can share that guide's quests inside.
+function JustLevelFilter.PartyShareCanRun(inGroup, inCombat, inInstance, dungeonOpen)
+    if inGroup ~= true or inCombat == true then
+        return false
+    end
+    if inInstance == true and dungeonOpen ~= true then
+        return false
+    end
+    return true
 end
 
 -- Share only when the quest can be pushed. Abandon is every quest in the log.

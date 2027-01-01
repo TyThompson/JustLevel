@@ -11,6 +11,10 @@ local releases = {
     {
         ["changes"] = {
             {
+                ["text"] = "On Leveling, party share offers a pushable quest only outside an instance and only when you are standing within 50 yards of that quest's current objective or its turn-in. An open dungeon guide shares only that guide's own quests, including while the party is inside that instance.",
+                ["type"] = "changed",
+            },
+            {
                 ["text"] = "The leftover quest item button beside the leveling pane is gone. Click an Items row in the Targets window to use that quest item; Targets stays up while a live quest-use item exists, including a starter item with no pin.",
                 ["type"] = "removed",
             },
@@ -28,9 +32,9 @@ local releases = {
             },
         },
         ["date"] = "2026-12-31",
-        ["headline"] = "Quest item use stays on Targets Items",
-        ["id"] = 2000101,
-        ["version"] = "2.0.101",
+        ["headline"] = "Party share waits until you stand at the quest",
+        ["id"] = 2000102,
+        ["version"] = "2.0.102",
     },
     {
         ["changes"] = {

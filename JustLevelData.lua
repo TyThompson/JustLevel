@@ -4407,6 +4407,98 @@ local function giverStep(questId, name, level, role, origin, onStep)
     return finishStep(step, 1)
 end
 
+-- Pins that count as standing at this logged quest: unfinished current
+-- objectives, and the turn-in. Hung on JustLevelData so this file stays
+-- under Lua 5.1's 200 locals.
+function JustLevelData.PartyShareQuestPlaces(questId)
+    questId = tonumber(questId)
+    local places = {}
+    if not questId or questId <= 0 then
+        return places
+    end
+    local origin = playerOrigin()
+    local function addPlace(place)
+        if type(place) == "table" and place.map
+            and type(place.x) == "number" and type(place.y) == "number" then
+            places[#places + 1] = place
+        end
+    end
+    local function addAll(list)
+        if type(list) ~= "table" then
+            return
+        end
+        for i = 1, #list do
+            addPlace(list[i])
+        end
+    end
+    local function warm(kind, id)
+        id = tonumber(id)
+        if id and id > 0 then
+            JustLevelData.RawSpawns(kind, id, nil, true)
+        end
+    end
+    local quest = dbQuest()
+    local turnin = quest and call(quest.finishedBy, questId)
+    local turninNpcs = idsOf(turnin, 1)
+    local turninObjects = idsOf(turnin, 2)
+    for i = 1, #turninNpcs do
+        warm("npc", turninNpcs[i])
+    end
+    for i = 1, #turninObjects do
+        warm("object", turninObjects[i])
+    end
+    local ready = clientQuestReady(questId) or objectivesDone(questId)
+    if not ready then
+        local buckets = bucketsFor(questId)
+        for i = 1, #buckets.monster do
+            local ids = buckets.monster[i] and buckets.monster[i].ids or {}
+            for j = 1, #ids do
+                warm("npc", ids[j])
+            end
+        end
+        for i = 1, #buckets.object do
+            local ids = buckets.object[i] and buckets.object[i].ids or {}
+            for j = 1, #ids do
+                warm("object", ids[j])
+            end
+        end
+        local item = dbItem()
+        for i = 1, #buckets.item do
+            local itemId = buckets.item[i] and buckets.item[i].ids and buckets.item[i].ids[1]
+            if item and itemId then
+                local drops = collectDropNpcIds(call(item.npcDrops, itemId), 0)
+                for j = 1, #drops do
+                    warm("npc", drops[j])
+                end
+                local objects = collectDropNpcIds(call(item.objectDrops, itemId), 0)
+                for j = 1, #objects do
+                    warm("object", objects[j])
+                end
+            end
+        end
+        local steps = objectiveSteps(questId, "Quest", 0, origin, nil, nil)
+        for i = 1, #steps do
+            local step = steps[i]
+            if type(step) == "table" then
+                addAll(step.places)
+                addAll(step.pathPlaces)
+                addPlace(step)
+                local itemId = tonumber(step.collectItemId)
+                if item and itemId and itemId > 0 then
+                    local drops = collectDropNpcIds(call(item.npcDrops, itemId), 0)
+                    addAll(npcPlaces(drops, nil, origin))
+                    local objects = collectDropNpcIds(call(item.objectDrops, itemId), 0)
+                    for j = 1, #objects do
+                        addAll(JustLevelData.SpawnsFor("object", objects[j], nil, origin))
+                    end
+                end
+            end
+        end
+    end
+    addAll(giverPlaces(questId, "turnin", nil, origin))
+    return places
+end
+
 local function stampXp(plan, xp)
     local reward = plan.turnin
     if not reward then
