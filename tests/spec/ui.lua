@@ -1221,10 +1221,38 @@ check("options info buttons keep notes on hover", (function()
         and help.autoShare == "Shares a pushable quest with a nearby grouped member who lacks it."
         and ui:find("Starts off. When it is on, JustLevel shares a pushable quest", 1, true) == nil
 end)())
-check("delay boxes sit after the Grab and Complete info buttons", (function()
+check("options info buttons share a column on matching rows", (function()
     local uiFile = io.open("JustLevelUI.lua", "r")
     local ui = uiFile:read("*a")
     uiFile:close()
-    return ui:find("local beside = check.infoButton or text or check", 1, true) ~= nil
-        and ui:find('label:SetPoint("LEFT", beside, "RIGHT", 12, 0)', 1, true) ~= nil
+    return ui:find("function JustLevelUI.AlignOptionsLayout()", 1, true) ~= nil
+        and ui:find("JustLevelUI.PlaceOptionInfoColumn(check.infoButton, check, checkCol)", 1, true) ~= nil
+        and ui:find("JustLevelUI.PlaceOptionInfoColumn(row.btn, row.host, labelCol)", 1, true) ~= nil
+        and JustLevelUI.OptionInfoColumn(120, 6) == 126
+        and JustLevelUI.OptionFieldLeft(126, 18, 12) == 156
+end)())
+check("delay boxes share one left edge after the checkbox info column", (function()
+    local uiFile = io.open("JustLevelUI.lua", "r")
+    local ui = uiFile:read("*a")
+    uiFile:close()
+    return ui:find('check.delayCaption:SetPoint("LEFT", check, "LEFT", delayLeft, 0)', 1, true) ~= nil
+        and ui:find("local delayLeft = JustLevelUI.OptionFieldLeft(checkCol, 18, 12)", 1, true) ~= nil
+end)())
+check("format boxes share one left edge", (function()
+    local uiFile = io.open("JustLevelUI.lua", "r")
+    local ui = uiFile:read("*a")
+    uiFile:close()
+    return ui:find('formatBox:SetPoint("LEFT", formatLabel, "LEFT", fieldLeft, 0)', 1, true) ~= nil
+        and ui:find('objectiveBox:SetPoint("LEFT", objectiveLabel, "LEFT", fieldLeft, 0)', 1, true) ~= nil
+        and ui:find('pinRow(formatLabel, channelRow, -8, 0)', 1, true) ~= nil
+        and ui:find('pinRow(objectiveLabel, formatLabel, -12, 0)', 1, true) ~= nil
+end)())
+check("options rows pin to the shared left rail", (function()
+    local uiFile = io.open("JustLevelUI.lua", "r")
+    local ui = uiFile:read("*a")
+    uiFile:close()
+    return ui:find('leftRail:SetPoint("TOPLEFT", page, "TOPLEFT", 16, 0)', 1, true) ~= nil
+        and ui:find('region:SetPoint("LEFT", leftRail, "LEFT", x or 0, 0)', 1, true) ~= nil
+        and ui:find('pinRow(check, anchor, y or -2, CHECK_NUDGE)', 1, true) ~= nil
+        and ui:find('placeSliderRow(strategyRow, "Context switch", "contextSwitchYards"', 1, true) ~= nil
 end)())

@@ -14,11 +14,15 @@ local releases = {
                 ["text"] = "Options puts an info button beside each setting that used to print a description under the control. Hover the button for a short note on what that option does.",
                 ["type"] = "changed",
             },
+            {
+                ["text"] = "Options line up section headers, labels, checkboxes, info buttons, and fields so matching rows share the same left edges.",
+                ["type"] = "fixed",
+            },
         },
         ["date"] = "2027-01-01",
-        ["headline"] = "Options describe settings on hover",
-        ["id"] = 2000109,
-        ["version"] = "2.0.109",
+        ["headline"] = "Options line up settings and hover notes",
+        ["id"] = 2000110,
+        ["version"] = "2.0.110",
     },
     {
         ["changes"] = {
