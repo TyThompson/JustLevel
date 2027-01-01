@@ -9635,6 +9635,118 @@ function checkRemainingKillTargets()
 end
 checkRemainingKillTargets()
 
+-- Hate the Hatefury folds nearby satyr kills onto one stop. After a
+-- Shadowstalker tick the kept stop can still read Rogue 0/2, while the
+-- quest pane lists Shadowstalker 1/2. Targets has to follow that line.
+function checkHatefuryTargetCounts()
+    local previousFrame = CreateFrame
+    local previousSlash = SlashCmdList
+    local previousMap = C_Map
+    local previousVector = CreateVector2D
+    local previousYards = JustLevelTravel and JustLevelTravel.Yards
+    local previousLog = C_QuestLog
+    SlashCmdList = SlashCmdList or {}
+    CreateFrame = CreateFrame or function()
+        return { RegisterEvent = function() end, SetScript = function() end }
+    end
+    if not JustLevel or not JustLevel.RefreshCampProgress then
+        dofile("JustLevel.lua")
+    end
+    C_Map = {
+        GetBestMapForUnit = function()
+            return 1
+        end,
+        GetPlayerMapPosition = function()
+            return {
+                x = 0.50,
+                y = 0.50,
+                GetXY = function(self)
+                    return self.x, self.y
+                end,
+            }
+        end,
+        GetWorldPosFromMapPos = function(_, vec)
+            local x = vec and vec.x or 0
+            local y = vec and vec.y or 0
+            return 1, { x = x * 10000, y = y * 10000 }
+        end,
+    }
+    CreateVector2D = function(x, y)
+        return { x = x, y = y }
+    end
+    if JustLevelTravel then
+        JustLevelTravel.Yards = function(from, to)
+            if type(from) ~= "table" or type(to) ~= "table" then
+                return nil
+            end
+            local dx = ((from.x or 0) - (to.x or 0)) * 10000
+            local dy = ((from.y or 0) - (to.y or 0)) * 10000
+            return math.sqrt(dx * dx + dy * dy)
+        end
+    end
+    local objectives = {
+        { text = "Hatefury Trickster slain: 2/2", type = "monster", numFulfilled = 2, numRequired = 2, finished = true },
+        { text = "Hatefury Hellcaller slain: 0/2", type = "monster", numFulfilled = 0, numRequired = 2, finished = false },
+        { text = "Hatefury Shadowstalker slain: 1/2", type = "monster", numFulfilled = 1, numRequired = 2, finished = false },
+        { text = "Hatefury Felsworn slain: 0/2", type = "monster", numFulfilled = 0, numRequired = 2, finished = false },
+        { text = "Hatefury Rogue slain: 0/2", type = "monster", numFulfilled = 0, numRequired = 2, finished = false },
+    }
+    C_QuestLog = {
+        GetQuestObjectives = function(id)
+            if id == 97265 then
+                return objectives
+            end
+            return previousLog and previousLog.GetQuestObjectives and previousLog.GetQuestObjectives(id) or {}
+        end,
+    }
+    local step = {
+        questId = 97265,
+        kind = "kill",
+        title = "Hate the Hatefury",
+        detail = "0/2 Hatefury Rogue",
+        progress = { cur = 0, max = 2 },
+        map = 1,
+        x = 0.50,
+        y = 0.50,
+        places = { { map = 1, x = 0.50, y = 0.50 } },
+        clusterNames = {
+            "Hatefury Trickster", "Hatefury Hellcaller", "Hatefury Shadowstalker",
+            "Hatefury Felsworn", "Hatefury Rogue",
+        },
+        targets = {
+            { name = "Hatefury Trickster", npcId = 4671 },
+            { name = "Hatefury Hellcaller", npcId = 4675 },
+            { name = "Hatefury Shadowstalker", npcId = 4674 },
+            { name = "Hatefury Felsworn", npcId = 4672 },
+            { name = "Hatefury Rogue", npcId = 4670 },
+        },
+        questObjectives = JustLevelFilter.FormatObjectiveLines(objectives),
+    }
+    local board = JustLevel.RefreshCampProgress({ step })
+    local names = board and table.concat(board.names or {}, ",") or ""
+    check("Hate the Hatefury Targets drop the finished Trickster",
+        names == "Hatefury Hellcaller,Hatefury Shadowstalker,Hatefury Felsworn,Hatefury Rogue")
+    check("Hate the Hatefury Targets keep Shadowstalker on the quest pane 1/2",
+        board and board.progressByName
+        and board.progressByName["Hatefury Shadowstalker"] == "1/2"
+        and board.progressByName["Hatefury Hellcaller"] == "0/2"
+        and board.progressByName["Hatefury Felsworn"] == "0/2"
+        and board.progressByName["Hatefury Rogue"] == "0/2")
+    check("the clustered Rogue stop does not paint every satyr 0/2",
+        board and board.progressByName
+        and board.progressByName["Hatefury Shadowstalker"] ~= "0/2")
+
+    C_QuestLog = previousLog
+    C_Map = previousMap
+    CreateVector2D = previousVector
+    CreateFrame = previousFrame
+    SlashCmdList = previousSlash
+    if JustLevelTravel then
+        JustLevelTravel.Yards = previousYards
+    end
+end
+checkHatefuryTargetCounts()
+
 -- Hearts of Zeal drops from outdoor Scarlets and from Scarlet Monastery bosses.
 -- Outside the instance, Targets must keep the outdoor droppers and leave the
 -- bosses off. Inside, those bosses can show. The same filter applies on every

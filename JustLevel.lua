@@ -3998,6 +3998,13 @@ function JustLevel.MergeCamp(steps)
             else
                 entry.progress = state.progress
             end
+            -- Nearby kills of one quest share this stop. Each creature keeps
+            -- the count from its own quest-log line.
+            if JustLevelFilter.KillLineProgress then
+                entry.lineProgress = JustLevelFilter.KillLineProgress(step)
+            else
+                entry.lineProgress = nil
+            end
             mergedBoard.areaSteps[count] = step
             for name, row in pairs(state.byName) do
                 if not mergedBoard.byName[name] then
