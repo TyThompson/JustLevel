@@ -6617,11 +6617,17 @@ local function absorbSharedMobKill(anchor, step)
     rememberSharedQuest(anchor, step.questId)
 end
 
-local function sharedMobKillsOverlap(a, b)
-    if not a or not b or a.kind ~= "kill" or b.kind ~= "kill" then
+local function sharedMobCampsOverlap(a, b, skip)
+    if not a or not b then
+        return false
+    end
+    if not JustLevelFilter.IsMobCamp(a.kind) or not JustLevelFilter.IsMobCamp(b.kind) then
         return false
     end
     if a.inLog ~= true or b.inLog ~= true then
+        return false
+    end
+    if JustLevelFilter.IsSkipped(a, skip) or JustLevelFilter.IsSkipped(b, skip) then
         return false
     end
     local left, right = tonumber(a.questId) or 0, tonumber(b.questId) or 0
@@ -6639,13 +6645,13 @@ function JustLevelFilter.MergeSharedMobKills(steps, skip)
     local drop = {}
     for i = 1, #steps do
         local step = steps[i]
-        if type(step) == "table" and not drop[step] and step.kind == "kill"
+        if type(step) == "table" and not drop[step] and JustLevelFilter.IsMobCamp(step.kind)
             and step.inLog and not JustLevelFilter.IsSkipped(step, skip) then
             for j = i + 1, #steps do
                 local other = steps[j]
-                if type(other) == "table" and not drop[other] and other.kind == "kill"
+                if type(other) == "table" and not drop[other] and JustLevelFilter.IsMobCamp(other.kind)
                     and not JustLevelFilter.IsSkipped(other, skip)
-                    and sharedMobKillsOverlap(step, other) then
+                    and sharedMobCampsOverlap(step, other, skip) then
                     absorbSharedMobKill(step, other)
                     drop[other] = true
                 end
@@ -6661,14 +6667,14 @@ function JustLevelFilter.MergeSharedMobKills(steps, skip)
     return kept
 end
 
-local function firstKillStep(chain)
+local function firstMobCampStep(chain)
     local stops = chain and chain.stops
     if type(stops) ~= "table" then
         return nil, nil
     end
     for s = chain.at or 1, #stops do
         local step = stops[s]
-        if step and not step.skipped and step.kind == "kill" and step.inLog then
+        if step and not step.skipped and JustLevelFilter.IsMobCamp(step.kind) and step.inLog then
             return step, s
         end
     end
@@ -6681,20 +6687,20 @@ function JustLevelFilter.FoldSharedMobChains(chains)
     if type(chains) ~= "table" then
         return chains
     end
-    local kills = {}
+    local camps = {}
     for c = 1, #chains do
-        local step, at = firstKillStep(chains[c])
+        local step, at = firstMobCampStep(chains[c])
         if step then
-            kills[#kills + 1] = { chain = chains[c], step = step, at = at }
+            camps[#camps + 1] = { chain = chains[c], step = step, at = at }
         end
     end
     local dropStep = {}
-    for i = 1, #kills do
-        local left = kills[i]
+    for i = 1, #camps do
+        local left = camps[i]
         if not dropStep[left.step] then
-            for j = i + 1, #kills do
-                local right = kills[j]
-                if not dropStep[right.step] and sharedMobKillsOverlap(left.step, right.step) then
+            for j = i + 1, #camps do
+                local right = camps[j]
+                if not dropStep[right.step] and sharedMobCampsOverlap(left.step, right.step) then
                     local keeper, folded
                     local li = tonumber(left.step.questId) or 0
                     local ri = tonumber(right.step.questId) or 0
@@ -6718,8 +6724,8 @@ function JustLevelFilter.FoldSharedMobChains(chains)
     end
     local npcGetter = JustLevelData and JustLevelData.QuestKillNpcIds
     if type(npcGetter) == "function" then
-        for i = 1, #kills do
-            local entry = kills[i]
+        for i = 1, #camps do
+            local entry = camps[i]
             if not dropStep[entry.step] then
                 local npcs = JustLevelFilter.MobNpcSet(entry.step)
                 if next(npcs) then
@@ -6789,51 +6795,66 @@ function JustLevelFilter.SharedMobKillStillOpen(step, objectiveLists)
     return false
 end
 
-local function questKillShort(chain, npcs)
-    local objectives = chain and chain.quest and chain.quest.objectives
-    if type(objectives) ~= "table" then
-        objectives = chain and chain.stops
-    end
-    if type(objectives) ~= "table" then
+local function mobCampStepShort(step)
+    if type(step) ~= "table" or step.skipped then
         return false
     end
-    for i = 1, #objectives do
-        local step = objectives[i]
-        if type(step) == "table" and step.kind == "kill" and not step.skipped
-            and JustLevelFilter.NpcSetsOverlap(npcs, JustLevelFilter.MobNpcSet(step)) then
-            if step.objectiveDone then
-                -- Count satisfied on this line.
-            else
-                local progress = step.progress
-                local cur = progress and tonumber(progress.cur)
-                local max = progress and tonumber(progress.max)
-                if not max or max <= 0 or not cur or cur < max then
-                    return true
-                end
-            end
+    if step.objectiveDone then
+        return false
+    end
+    local progress = step.progress
+    local cur = progress and tonumber(progress.cur)
+    local max = progress and tonumber(progress.max)
+    if max and max > 0 and cur and cur >= max then
+        return false
+    end
+    return true
+end
+
+-- Unfinished kill/collect camps still ahead on this chain (beam cursor), not
+-- stale counts on the quest plan from before the farm stop was taken.
+local function chainMobFarmShort(chain, npcs, skip)
+    if type(chain) ~= "table" or type(npcs) ~= "table" then
+        return false
+    end
+    local quest = chain.quest
+    if type(quest) == "table" and (quest.skipped or JustLevelFilter.IsSkipped(quest, skip)) then
+        return false
+    end
+    local stops = chain.stops
+    if type(stops) ~= "table" then
+        return false
+    end
+    for s = chain.at or 1, #stops do
+        local step = stops[s]
+        if step and not step.skipped and JustLevelFilter.IsMobCamp(step.kind)
+            and not JustLevelFilter.IsSkipped(step, skip)
+            and JustLevelFilter.NpcSetsOverlap(npcs, JustLevelFilter.MobNpcSet(step))
+            and mobCampStepShort(step) then
+            return true
         end
     end
     return false
 end
 
-local function sharedKillSatisfied(chains, kill)
-    if type(kill) ~= "table" or type(kill.sharedMobQuests) ~= "table" then
+local function sharedKillSatisfied(chains, anchor, skip)
+    if type(anchor) ~= "table" or type(anchor.sharedMobQuests) ~= "table" then
         return true
     end
-    local npcs = JustLevelFilter.MobNpcSet(kill)
+    local npcs = JustLevelFilter.MobNpcSet(anchor)
     if not next(npcs) then
         return true
     end
     for i = 1, #chains do
         local chain = chains[i]
         local id = tonumber(chain and chain.quest and chain.quest.questId) or 0
-        if id == tonumber(kill.questId) then
-            if questKillShort(chain, npcs) then
+        if id == tonumber(anchor.questId) then
+            if chainMobFarmShort(chain, npcs, skip) then
                 return false
             end
         else
-            for s = 1, #kill.sharedMobQuests do
-                if kill.sharedMobQuests[s] == id and questKillShort(chain, npcs) then
+            for s = 1, #anchor.sharedMobQuests do
+                if anchor.sharedMobQuests[s] == id and chainMobFarmShort(chain, npcs, skip) then
                     return false
                 end
             end
@@ -6842,16 +6863,26 @@ local function sharedKillSatisfied(chains, kill)
     return true
 end
 
-local function findSharedKillForQuest(chains, questId)
+local function findSharedMobAnchor(chains, questId)
+    questId = tonumber(questId)
+    if not questId then
+        return nil
+    end
     for c = 1, #chains do
-        local kill = firstKillStep(chains[c])
-        if kill and type(kill.sharedMobQuests) == "table" and #kill.sharedMobQuests > 0 then
-            if tonumber(kill.questId) == questId then
-                return kill
-            end
-            for i = 1, #kill.sharedMobQuests do
-                if kill.sharedMobQuests[i] == questId then
-                    return kill
+        local stops = chains[c].stops
+        if type(stops) == "table" then
+            for s = 1, #stops do
+                local step = stops[s]
+                if step and JustLevelFilter.IsMobCamp(step.kind)
+                    and type(step.sharedMobQuests) == "table" and #step.sharedMobQuests > 0 then
+                    if tonumber(step.questId) == questId then
+                        return step
+                    end
+                    for i = 1, #step.sharedMobQuests do
+                        if step.sharedMobQuests[i] == questId then
+                            return step
+                        end
+                    end
                 end
             end
         end
@@ -6859,33 +6890,96 @@ local function findSharedKillForQuest(chains, questId)
     return nil
 end
 
-local function sharedKillBlocksTurnin(chains, questId)
-    questId = tonumber(questId)
-    if not questId then
-        return false
+local function hopToStep(job, state, step)
+    if type(job) ~= "table" or type(step) ~= "table" then
+        return math.huge
     end
-    local kill = findSharedKillForQuest(chains, questId)
-    if kill then
-        return not sharedKillSatisfied(chains, kill)
-    end
-    -- Ready plans drop kills from the chain; still block turn-in while another
-    -- in-log quest is short on overlapping mob ids.
-    local npcGetter = JustLevelData and JustLevelData.QuestKillNpcIds
-    if type(npcGetter) ~= "function" then
-        return false
-    end
-    local readyNpcs = npcGetter(questId)
-    if not next(readyNpcs) then
-        return false
-    end
-    for c = 1, #chains do
-        local chain = chains[c]
-        local id = tonumber(chain and chain.quest and chain.quest.questId)
-        if id and id ~= questId and chain.quest.inLog and questKillShort(chain, readyNpcs) then
-            return true
+    if type(job.indexOf) == "table" and type(state) == "table" and type(state.cursorAt) == "number" then
+        local at = job.indexOf[step]
+        if type(at) == "number" then
+            return matrixHop(job, state.cursorAt, at)
         end
     end
-    return false
+    local from = state and (state.cursor or state.origin) or job.origin
+    return hopSeconds(job.travel, from, step)
+end
+
+local function nearestFarmHop(chains, npcs, job, state, skip)
+    local nearest = math.huge
+    for c = 1, #chains do
+        local chain = chains[c]
+        local quest = chain and chain.quest
+        if type(quest) == "table" and quest.inLog and not quest.skipped
+            and not JustLevelFilter.IsSkipped(quest, skip) then
+            local stops = chain.stops
+            if type(stops) == "table" then
+                for s = chain.at or 1, #stops do
+                    local step = stops[s]
+                    if step and mobCampStepShort(step) and JustLevelFilter.IsMobCamp(step.kind)
+                        and not JustLevelFilter.IsSkipped(step, skip)
+                        and JustLevelFilter.NpcSetsOverlap(npcs, JustLevelFilter.MobNpcSet(step)) then
+                        local hop = hopToStep(job, state, step)
+                        if hop < nearest then
+                            nearest = hop
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return nearest
+end
+
+local function sharedKillBlocksTurnin(chains, questId, job, state, turninStep)
+    questId = tonumber(questId)
+    if not questId or type(chains) ~= "table" then
+        return false
+    end
+    local skip = job and job.skip
+    local anchor = findSharedMobAnchor(chains, questId)
+    local npcs
+    if anchor then
+        if sharedKillSatisfied(chains, anchor, skip) then
+            return false
+        end
+        npcs = JustLevelFilter.MobNpcSet(anchor)
+    else
+        local npcGetter = JustLevelData and JustLevelData.QuestKillNpcIds
+        if type(npcGetter) ~= "function" then
+            return false
+        end
+        npcs = npcGetter(questId)
+        if not next(npcs) then
+            return false
+        end
+        local anyShort = false
+        for c = 1, #chains do
+            local chain = chains[c]
+            local id = tonumber(chain and chain.quest and chain.quest.questId)
+            if id and id ~= questId and chainMobFarmShort(chain, npcs, skip) then
+                anyShort = true
+                break
+            end
+        end
+        if not anyShort then
+            return false
+        end
+    end
+    if not next(npcs) then
+        return false
+    end
+    if type(job) ~= "table" or type(state) ~= "table" or type(turninStep) ~= "table" then
+        return true
+    end
+    local farmHop = nearestFarmHop(chains, npcs, job, state, skip)
+    if farmHop >= math.huge then
+        return false
+    end
+    local turninHop = hopToStep(job, state, turninStep)
+    if turninHop <= farmHop + 1e-6 then
+        return false
+    end
+    return true
 end
 
 -- Npc ids on mob camps on the beam path or far route steps (`OrderByYards`).
@@ -7570,7 +7664,7 @@ local function expandBeam(job, stop)
             local chain = state.chains[i]
             local step = chain.stops[chain.at]
             if step and not chainBlocked(state.chains, chain)
-                and not (isTurnin(step) and sharedKillBlocksTurnin(state.chains, step.questId)) then
+                and not (isTurnin(step) and sharedKillBlocksTurnin(state.chains, step.questId, job, state, step)) then
                 options = options + 1
                 local at = job.indexOf[step]
                 local hop = matrixHop(job, state.cursorAt, at)
@@ -7661,7 +7755,7 @@ local function expandGreedy(job)
         local chain = state.chains[i]
         local step = chain.stops[chain.at]
         if step and not chainBlocked(state.chains, chain)
-            and not (isTurnin(step) and sharedKillBlocksTurnin(state.chains, step.questId)) then
+            and not (isTurnin(step) and sharedKillBlocksTurnin(state.chains, step.questId, job, state, step)) then
             local from = state.cursor or job.origin
             local hop = hopSeconds(job.travel, from, step)
             local id = questIdOf(chain)

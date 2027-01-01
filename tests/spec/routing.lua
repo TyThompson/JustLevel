@@ -423,6 +423,14 @@ end
 
 do
     local lashtailId = 686
+    local savedQuestKillNpcIds = JustLevelData.QuestKillNpcIds
+    JustLevelData.QuestKillNpcIds = function(questId)
+        questId = tonumber(questId)
+        if questId == 195 or questId == 568 then
+            return { [lashtailId] = true }
+        end
+        return savedQuestKillNpcIds(questId)
+    end
     local function raptorKill(id, max)
         return {
             questId = id,
@@ -442,6 +450,20 @@ do
     })
     check("two in-log quests on one mob fold to one kill stop", #merged == 1 and merged[1].questId == 195)
     check("the folded stop remembers the other quest", merged[1].sharedMobQuests and merged[1].sharedMobQuests[1] == 568)
+    local killCamp = raptorKill(568, 15)
+    local collectCamp = {
+        questId = 301,
+        kind = "item",
+        inLog = true,
+        targets = { { name = "Lashtail Raptor", npcId = lashtailId } },
+    }
+    local mergedKinds = JustLevelFilter.MergeSharedMobKills({ killCamp, collectCamp })
+    check("kill and collect camps on one mob fold to one stop", #mergedKinds == 1 and mergedKinds[1].questId == 301)
+    local skippedPair = JustLevelFilter.MergeSharedMobKills({
+        raptorKill(195, 10),
+        raptorKill(568, 15),
+    }, { [195] = true })
+    check("a skipped overlapping quest is not folded into the farm", #skippedPair == 2)
     local lists = {
         { { text = "Lashtail Raptor slain: 10/10", numFulfilled = 10, numRequired = 10, finished = true } },
         { { text = "Lashtail Raptor slain: 10/15", numFulfilled = 10, numRequired = 15, finished = false } },
@@ -530,16 +552,46 @@ do
         } },
         turnin = spot(568, "turnin", 0),
     }
+    masteryReady.turnin = spot(195, "turnin", 5)
+    defenseShort.objectives[1].x = 0.1
     local lashtailPath, _ = JustLevelFilter.PlanRoute({ masteryReady, defenseShort }, here, alongX, "xpTravel")
     local kill568At = indexOf(lashtailPath, 568, "kill")
     local turn195At = indexOf(lashtailPath, 195, "turnin")
-    check("xpTravel finishes the short shared kill before a ready quest turn-in",
+    check("with questie ids the finished path still includes the ready turn-in",
+        turn195At ~= nil and indexOf(lashtailPath, 568, "turnin") ~= nil)
+    check("xpTravel farms before a farther ready turn-in while 568 is still short",
         kill568At and turn195At and kill568At < turn195At)
     local travelPath, _ = JustLevelFilter.PlanRoute({ masteryReady, defenseShort }, here, alongX)
     local kill568Travel = indexOf(travelPath, 568, "kill")
     local turn195Travel = indexOf(travelPath, 195, "turnin")
-    check("travel time finishes the short shared kill before a ready quest turn-in",
+    check("travel time farms before a farther ready turn-in while 568 is still short",
         kill568Travel and turn195Travel and kill568Travel < turn195Travel)
+
+    local closerReady = {
+        questId = 195,
+        inLog = true,
+        ready = true,
+        turnin = spot(195, "turnin", 0.02),
+    }
+    local fartherFarm = {
+        questId = 568,
+        inLog = true,
+        objectives = { {
+            questId = 568,
+            kind = "kill",
+            map = 1,
+            x = 0.5,
+            y = 0,
+            progress = { cur = 10, max = 15 },
+            targets = { { name = "Lashtail Raptor", npcId = lashtailId } },
+        } },
+        turnin = spot(568, "turnin", 0),
+    }
+    local closerPath, _ = JustLevelFilter.PlanRoute({ closerReady, fartherFarm }, here, alongX)
+    local closeTurn = indexOf(closerPath, 195, "turnin")
+    local farKill = indexOf(closerPath, 568, "kill")
+    check("a closer ready turn-in may lead the remaining shared farm",
+        closeTurn and farKill and closeTurn < farKill)
 
     local defenseDone = {
         questId = 568,
