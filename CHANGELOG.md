@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.115] - 2027-01-02
+
+headline: EasyFind conflict warning waits for Shortest Path
+
+### Fixed
+
+- Options warns that EasyFind and Shortest Path Forever conflict only when both addons are loaded and both guides are on. A missing or unloaded Shortest Path Forever no longer shows that warning.
+
 ## [2.0.114] - 2027-01-01
 
 headline: TomTom pin stays on the current step
