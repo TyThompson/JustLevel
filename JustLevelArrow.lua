@@ -4,6 +4,7 @@
 -- to the stop at the end. The current step is the aim when those addons stay quiet.
 -- PathLab and ZugZugGo draw their own route when selected; the Built-in arrow stays off.
 -- WaypointUI, when loaded, styles the active pathing pin rather than replacing Route.
+-- TomTom, when loaded, can hold a waypoint on the current step rather than replacing Route.
 -- Navigate on a quest card replaces that step until the card is finished or
 -- the player changes the waypoint. It is the same arrow.
 

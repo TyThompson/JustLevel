@@ -30,6 +30,8 @@ local DEFAULTS = {
     -- After EasyFind places Blizzard's map waypoint, clear it so objectives under
     -- the pin stay visible. Off by default; only applies when EasyFind is loaded.
     clearEasyFindWaypoint = false,
+    -- TomTom waypoint on the current step. On by default; only applies when TomTom is loaded.
+    tomtomWaypoint = true,
     showQuestLevel = true,
     transparency = 0,
     targetTransparency = 0,
@@ -579,6 +581,9 @@ local function cancelRoute(api)
     if JustLevelPath.ClearPin then
         JustLevelPath.ClearPin()
     end
+    if JustLevelPath.ClearTomTom then
+        JustLevelPath.ClearTomTom()
+    end
 end
 
 local submitRoute
@@ -747,6 +752,9 @@ local function clearPathProvider(id)
     id = JustLevelPath.Normalize(id)
     if id == "easyfind" or id == "pathlab" or id == "zugzuggo" then
         JustLevelPath.Clear(id)
+        if JustLevelPath.ClearTomTom then
+            JustLevelPath.ClearTomTom()
+        end
         return
     end
     if id == "spf" then
@@ -759,11 +767,17 @@ local function clearPathProvider(id)
         if JustLevelPath.ClearPin then
             JustLevelPath.ClearPin()
         end
+        if JustLevelPath.ClearTomTom then
+            JustLevelPath.ClearTomTom()
+        end
         return
     end
     if id == "builtin" then
         if JustLevelPath.ClearPin then
             JustLevelPath.ClearPin()
+        end
+        if JustLevelPath.ClearTomTom then
+            JustLevelPath.ClearTomTom()
         end
         if JustLevelArrow then
             if JustLevelArrow.ReleaseManual then
@@ -1174,6 +1188,9 @@ local function noteInstancePause()
     sentPath = nil
     routeKey = nil
     JustLevel.routePending = true
+    if JustLevelPath.ClearTomTom then
+        JustLevelPath.ClearTomTom()
+    end
     return true
 end
 
@@ -1191,6 +1208,9 @@ submitRoute = function(steps, resetBurst, limit)
     end
     local id = selectedPath()
     adoptPath(id)
+    if JustLevelPath.SyncTomTom then
+        JustLevelPath.SyncTomTom(steps, namedStops)
+    end
     if id == "builtin" then
         JustLevel.routePending = false
         if JustLevelDB.enabled and JustLevelPath.PinOverlayReady and JustLevelPath.PinOverlayReady() then
@@ -6616,7 +6636,7 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
             end
         elseif arg1 == "Questie" or arg1 == "QuestieDB" or arg1 == "EasyFind" or arg1 == "EasyFind_GPS"
             or arg1 == "PathLab" or arg1 == "ShortestPathForever" or arg1 == "ZugZugGo"
-            or arg1 == "WaypointUI" then
+            or arg1 == "WaypointUI" or arg1 == "TomTom" then
             if arg1 == "Questie" then
                 JustLevel.PreferOwnQuestAutomation()
                 if JustLevelTooltips and JustLevelTooltips.Invalidate then
@@ -6627,7 +6647,7 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
             if JustLevelEasyFind and JustLevelEasyFind.Register then
                 JustLevelEasyFind.Register()
             end
-            -- EasyFind load can reveal the clear-waypoint option while Options is open.
+            -- EasyFind or TomTom load can reveal a Pathing option while Options is open.
             if JustLevelUI and JustLevelUI.SyncOptions then
                 JustLevelUI.SyncOptions()
             end

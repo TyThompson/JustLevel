@@ -71,6 +71,14 @@
       "watch": "none",
       "reason": "No stable public GitHub pin wired yet; TOC OptionalDeps only.",
       "toc_role": "OptionalDeps"
+    },
+    {
+      "id": "tomtom",
+      "name": "TomTom",
+      "required": false,
+      "watch": "none",
+      "reason": "No stable public GitHub pin wired yet; TOC OptionalDeps only.",
+      "toc_role": "OptionalDeps"
     }
   ]
 }

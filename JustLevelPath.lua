@@ -2,13 +2,16 @@
 -- EasyFind walks the closest step. Shortest Path Forever, PathLab, and
 -- ZugZugGo draw the route when that is the one selected. WaypointUI is not
 -- a Route choice: when loaded it styles the active provider's map pin.
--- Neither external addon is asked for the score. World yards do that.
+-- TomTom is not a Route choice either: when loaded it can hold a waypoint
+-- on the current step. Neither external addon is asked for the score.
+-- World yards do that.
 
 JustLevelPath = JustLevelPath or {}
 
 local SAME = 0.0005
 local WAYPOINT_FLAG = "JustLevel"
 local WAYPOINTUI_FOLDER = "WaypointUI"
+local TOMTOM_FOLDER = "TomTom"
 
 local CHOICES = {
     {
@@ -309,6 +312,22 @@ local function waypointClear(api)
     return pcall(api.ClearDestination)
 end
 
+-- TomTom publishes AddWaypoint(map, x, y, opts) with 0–1 coords, plus
+-- RemoveWaypoint(uid). Older builds also have AddMFWaypoint.
+local function tomtomApi()
+    local api = TomTom
+    if type(api) ~= "table" then
+        return nil
+    end
+    if type(api.RemoveWaypoint) ~= "function" then
+        return nil
+    end
+    if type(api.AddWaypoint) ~= "function" and type(api.AddMFWaypoint) ~= "function" then
+        return nil
+    end
+    return api
+end
+
 local function hasAction(api, name)
     local ok, value = pcall(api.HasAction, "gps", name)
     return ok and value and true or false
@@ -385,6 +404,10 @@ local zugzugPendingAt = 0
 
 -- WaypointUI pin overlay for the active Route provider (not a provider itself).
 local pinOverlayActive = false
+
+-- TomTom waypoint JustLevel placed for the current step.
+local tomtomUid
+local tomtomSpot
 
 local function sameSpot(a, b)
     if type(a) ~= "table" or type(b) ~= "table" or a.mapID ~= b.mapID then
@@ -908,6 +931,128 @@ function JustLevelPath.ClearPin()
     pinOverlayActive = false
 end
 
+function JustLevelPath.TomTomLoaded()
+    return addonLoaded(TOMTOM_FOLDER)
+end
+
+function JustLevelPath.TomTomReady()
+    return JustLevelPath.TomTomLoaded() and tomtomApi() ~= nil
+end
+
+local function tomtomWanted()
+    if not JustLevelPath.TomTomReady() then
+        return false
+    end
+    -- Missing saved flag stays on, matching the Options default.
+    if JustLevelDB and JustLevelDB.tomtomWaypoint == false then
+        return false
+    end
+    return true
+end
+
+local function forgetTomTom()
+    tomtomUid = nil
+    tomtomSpot = nil
+end
+
+-- Drop only the waypoint JustLevel added. A pin the player placed stays.
+function JustLevelPath.ClearTomTom()
+    local uid = tomtomUid
+    forgetTomTom()
+    if not uid then
+        return
+    end
+    local api = tomtomApi()
+    if not api then
+        return
+    end
+    pcall(api.RemoveWaypoint, api, uid)
+end
+
+local function sameTomTom(dest, title)
+    if type(tomtomSpot) ~= "table" or type(dest) ~= "table" then
+        return false
+    end
+    if tomtomSpot.mapID ~= dest.mapID or tomtomSpot.title ~= title then
+        return false
+    end
+    local dx = (tomtomSpot.x or 0) - (dest.x or 0)
+    local dy = (tomtomSpot.y or 0) - (dest.y or 0)
+    if dx < 0 then dx = -dx end
+    if dy < 0 then dy = -dy end
+    return dx < SAME and dy < SAME
+end
+
+local function addTomTomWaypoint(api, dest, title)
+    local opts = {
+        title = title,
+        from = "JustLevel",
+        persistent = false,
+        silent = true,
+    }
+    if type(api.AddWaypoint) == "function" then
+        local ok, uid = pcall(api.AddWaypoint, api, dest.mapID, dest.x, dest.y, opts)
+        if ok and uid then
+            return uid
+        end
+    end
+    if type(api.AddMFWaypoint) == "function" then
+        local ok, uid = pcall(api.AddMFWaypoint, api, dest.mapID, 0, dest.x, dest.y, opts)
+        if ok and uid then
+            return uid
+        end
+    end
+    return nil
+end
+
+-- Place or move TomTom's waypoint to the current step. No-op with no error
+-- when TomTom is missing, the option is off, or the step has no map place.
+function JustLevelPath.StyleTomTom(stops)
+    if not tomtomWanted() then
+        JustLevelPath.ClearTomTom()
+        return nil
+    end
+    local list = JustLevelPath.Destinations(stops)
+    if #list == 0 then
+        JustLevelPath.ClearTomTom()
+        return false
+    end
+    local dest = list[1]
+    local title = dest.name
+    if type(title) ~= "string" or title == "" then
+        title = "Step"
+    end
+    if sameTomTom(dest, title) and tomtomUid then
+        return true
+    end
+    JustLevelPath.ClearTomTom()
+    local api = tomtomApi()
+    if not api then
+        return nil
+    end
+    local uid = addTomTomWaypoint(api, dest, title)
+    if not uid then
+        return false
+    end
+    tomtomUid = uid
+    tomtomSpot = { mapID = dest.mapID, x = dest.x, y = dest.y, title = title }
+    return true
+end
+
+-- Keep TomTom on the named current step. Called from route submit so every
+-- Route choice updates the same pin.
+function JustLevelPath.SyncTomTom(steps, named)
+    if type(named) ~= "function" then
+        JustLevelPath.ClearTomTom()
+        return
+    end
+    if not (JustLevelDB and JustLevelDB.enabled) then
+        JustLevelPath.ClearTomTom()
+        return
+    end
+    JustLevelPath.StyleTomTom(named(steps, 1))
+end
+
 function JustLevelPath.Leading()
     if zugzugSpot or zugzugPending then
         return leadingZugZug()
@@ -995,11 +1140,13 @@ function JustLevelPath.Release(id)
     if kind == "pathlab" then
         releasePathLab()
         JustLevelPath.ClearPin()
+        JustLevelPath.ClearTomTom()
         return
     end
     if kind == "zugzuggo" then
         releaseZugZug()
         JustLevelPath.ClearPin()
+        JustLevelPath.ClearTomTom()
         return
     end
     if kind and kind ~= "easyfind" then
@@ -1007,12 +1154,14 @@ function JustLevelPath.Release(id)
     end
     if not gpsSpot and not gpsPending then
         JustLevelPath.ClearPin()
+        JustLevelPath.ClearTomTom()
         return
     end
     local api = easyApi()
     if not api then
         forgetGps()
         JustLevelPath.ClearPin()
+        JustLevelPath.ClearTomTom()
         return
     end
     local ok, dest = callAction(api, "destination")
@@ -1022,6 +1171,7 @@ function JustLevelPath.Release(id)
         dropping = false
         forgetGps()
         JustLevelPath.ClearPin()
+        JustLevelPath.ClearTomTom()
         return
     end
     if gpsPending then
@@ -1030,6 +1180,7 @@ function JustLevelPath.Release(id)
     end
     forgetGps()
     JustLevelPath.ClearPin()
+    JustLevelPath.ClearTomTom()
 end
 
 -- Drop this provider's live waypoint when leaving it for another Route
@@ -1045,6 +1196,7 @@ function JustLevelPath.Clear(id)
         end
         forgetPathlab()
         JustLevelPath.ClearPin()
+        JustLevelPath.ClearTomTom()
         return
     end
     if kind == "zugzuggo" then
@@ -1054,9 +1206,11 @@ function JustLevelPath.Clear(id)
         end
         forgetZugZug()
         JustLevelPath.ClearPin()
+        JustLevelPath.ClearTomTom()
         return
     end
     if kind ~= "easyfind" then
+        JustLevelPath.ClearTomTom()
         return
     end
     local api = easyApi()
@@ -1067,4 +1221,5 @@ function JustLevelPath.Clear(id)
     end
     forgetGps()
     JustLevelPath.ClearPin()
+    JustLevelPath.ClearTomTom()
 end

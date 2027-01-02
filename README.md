@@ -189,6 +189,7 @@ Options live under Options → AddOns → JustLevel, or `/jl options`. Scroll th
   - `/jl path` cycles them. `/jl path builtin` sets one.
   - A disabled or missing pathing addon stays in the list greyed as `(not loaded)`.
   - **WaypointUI** is optional pin styling, not a Route choice: when loaded it names the active pathing pin (`PinLabel` / `Fly to <roost>`) with quiet arrival.
+  - **TomTom** is optional, not a Route choice. When TomTom is loaded, JustLevel places a TomTom waypoint on the current route step and moves or clears it when that step changes. **TomTom waypoint on the current step** appears in Options → Pathing and starts on. Without TomTom, JustLevel keeps working and places no TomTom pin.
   - Options warns when EasyFind and Shortest Path Forever are both loaded at once.
   - **Clear Blizzard waypoint after EasyFind** (off by default) appears only when EasyFind is loaded. After EasyFind places its navigation pin, JustLevel clears Blizzard's map waypoint so the objective under that pin stays visible. EasyFind's route and GPS beacon stay.
 - Each map pin is named for the work at that step, such as Kill 8 Boars or Turn in to Marshal McBride. The quest task sits on the pin tooltip, with its level when **Show quest level on tasks** is on.

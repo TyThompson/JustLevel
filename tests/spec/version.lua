@@ -75,6 +75,12 @@ do
         mainFile:close()
         return main:find("autoShare = false", 1, true) ~= nil
     end)())
+    check("TomTom waypoint starts on", (function()
+        local mainFile = io.open("JustLevel.lua", "r")
+        local main = mainFile:read("*a")
+        mainFile:close()
+        return main:find("tomtomWaypoint = true", 1, true) ~= nil
+    end)())
     check("options title leaves room for the version line", ui:find('title:SetPoint("RIGHT", versionText, "LEFT", -12, 0)', 1, true) ~= nil)
     local tocFile = io.open("JustLevel.toc", "r")
     local toc = tocFile:read("*a")
