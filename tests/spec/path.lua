@@ -1142,13 +1142,21 @@ do
         end
         return false
     end
+    local tomtomLiveUid
     TomTom = {
         AddWaypoint = function(_, mapID, x, y, opts)
             tomtomCalls[#tomtomCalls + 1] = { set = { mapID = mapID, x = x, y = y, opts = opts } }
-            return { uid = #tomtomCalls, mapID = mapID, x = x, y = y }
+            tomtomLiveUid = { mapID, x, y, title = opts and opts.title, uid = #tomtomCalls }
+            return tomtomLiveUid
         end,
         RemoveWaypoint = function(_, uid)
             tomtomCalls[#tomtomCalls + 1] = { clear = uid }
+            if tomtomLiveUid == uid then
+                tomtomLiveUid = nil
+            end
+        end,
+        IsValidWaypoint = function(_, uid)
+            return tomtomLiveUid ~= nil and uid == tomtomLiveUid
         end,
     }
     JustLevelDB = { enabled = true, tomtomWaypoint = true }
@@ -1176,7 +1184,8 @@ do
             and tomtomCalls[1].set.opts.title == "Kill 8 Boars"
             and tomtomCalls[1].set.opts.from == "JustLevel"
             and tomtomCalls[1].set.opts.persistent == false
-            and tomtomCalls[1].set.opts.silent == true)
+            and tomtomCalls[1].set.opts.silent == true
+            and tomtomCalls[1].set.opts.cleardistance == 0)
     check("the same TomTom step is not placed twice", JustLevelPath.StyleTomTom({
         { map = 14, x = 0.3, y = 0.4, title = "Kill 8 Boars" },
     }) == true and #tomtomCalls == 1)
@@ -1188,6 +1197,22 @@ do
             and tomtomCalls[3] and tomtomCalls[3].set
             and tomtomCalls[3].set.mapID == 15
             and tomtomCalls[3].set.opts.title == "Turn in to Marshal McBride")
+    -- TomTom can drop the live pin while the same step is still current.
+    JustLevelPath.StyleTomTom({
+        { map = 14, x = 0.3, y = 0.4, title = "Kill 8 Boars" },
+    })
+    tomtomLiveUid = nil
+    local beforeRestore = #tomtomCalls
+    check("a TomTom pin dropped mid-step is placed again", JustLevelPath.StyleTomTom({
+        { map = 14, x = 0.3, y = 0.4, title = "Kill 8 Boars" },
+    }) == true
+        and #tomtomCalls > beforeRestore
+        and tomtomCalls[#tomtomCalls]
+        and tomtomCalls[#tomtomCalls].set
+        and tomtomCalls[#tomtomCalls].set.mapID == 14
+        and tomtomCalls[#tomtomCalls].set.opts.title == "Kill 8 Boars"
+        and tomtomCalls[#tomtomCalls].set.opts.cleardistance == 0
+        and tomtomLiveUid ~= nil)
     check("a step with no map place clears the TomTom waypoint",
         JustLevelPath.StyleTomTom({}) == false
             and tomtomCalls[#tomtomCalls].clear ~= nil)

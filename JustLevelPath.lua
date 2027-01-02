@@ -983,13 +983,46 @@ local function sameTomTom(dest, title)
     return dx < SAME and dy < SAME
 end
 
+-- True when TomTom still holds the waypoint JustLevel placed. After TomTom
+-- drops a pin, same coords must not skip a fresh AddWaypoint.
+local function tomtomLive(api, uid, dest, title)
+    if not uid or type(api) ~= "table" then
+        return false
+    end
+    if type(api.IsValidWaypoint) == "function" then
+        local ok, valid = pcall(api.IsValidWaypoint, api, uid)
+        if ok then
+            return valid and true or false
+        end
+    end
+    if type(api.WaypointExists) == "function" and type(dest) == "table" then
+        local ok, exists = pcall(api.WaypointExists, api, dest.mapID, dest.x, dest.y, title)
+        if ok then
+            return exists and true or false
+        end
+    end
+    return true
+end
+
 local function addTomTomWaypoint(api, dest, title)
     local opts = {
         title = title,
         from = "JustLevel",
         persistent = false,
         silent = true,
+        -- TomTom's default 10-yard clear would drop a kill or collect pin
+        -- while that step is still current. 0 leaves the pin until we remove it.
+        cleardistance = 0,
     }
+    -- TomTom's DefaultCallbacks treats 0 as unset and keeps the profile clear
+    -- distance. Supply the default pin callbacks with no distance clear.
+    if type(api.DefaultCallbacks) == "function" then
+        local ok, callbacks = pcall(api.DefaultCallbacks, api, opts)
+        if ok and type(callbacks) == "table" then
+            callbacks.distance = {}
+            opts.callbacks = callbacks
+        end
+    end
     if type(api.AddWaypoint) == "function" then
         local ok, uid = pcall(api.AddWaypoint, api, dest.mapID, dest.x, dest.y, opts)
         if ok and uid then
@@ -1022,14 +1055,14 @@ function JustLevelPath.StyleTomTom(stops)
     if type(title) ~= "string" or title == "" then
         title = "Step"
     end
-    if sameTomTom(dest, title) and tomtomUid then
-        return true
-    end
-    JustLevelPath.ClearTomTom()
     local api = tomtomApi()
     if not api then
         return nil
     end
+    if sameTomTom(dest, title) and tomtomLive(api, tomtomUid, dest, title) then
+        return true
+    end
+    JustLevelPath.ClearTomTom()
     local uid = addTomTomWaypoint(api, dest, title)
     if not uid then
         return false

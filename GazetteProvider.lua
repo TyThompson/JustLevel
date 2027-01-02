@@ -27,14 +27,14 @@ local releases = {
                 ["type"] = "fixed",
             },
             {
-                ["text"] = "When TomTom is loaded, JustLevel places a TomTom waypoint on the current route step and moves or clears it when that step changes. Options → Pathing can turn that waypoint off.",
+                ["text"] = "When TomTom is loaded, JustLevel places a TomTom waypoint on the current route step and keeps it there until that step changes. Options → Pathing can turn that waypoint off.",
                 ["type"] = "added",
             },
         },
         ["date"] = "2027-01-01",
         ["headline"] = "Shared mob kills one trip",
-        ["id"] = 2000113,
-        ["version"] = "2.0.113",
+        ["id"] = 2000114,
+        ["version"] = "2.0.114",
     },
     {
         ["changes"] = {
