@@ -1033,6 +1033,11 @@ local function checkPublishYield()
         dataText:find('job.scanNote = "placing pickups"', 1, true) ~= nil
         and dataText:find("fleshPickup(stub, origin, questXp(stub.questId, stub.level, playerLevel), tick)", 1, true) ~= nil
         and dataText:find("fleshPickup(stub, origin, questXp(row.id, level, playerLevel), tick)", 1, true) ~= nil)
+    check("leftover shared-mob inject flesh yields inside its own coroutine",
+        dataText:find("job.injectCo = coroutine.create", 1, true) ~= nil
+        and dataText:find("job.fleshInjectPlan(stub)", 1, true) ~= nil
+        and dataText:find("plan = job.fleshInjectPlan(stub)", 1, true) == nil
+        and dataText:find("local onStep = job.injectTick", 1, true) ~= nil)
     check("placing pickups memoizes NPC spawn expansion",
         dataText:find("spawnPlaceMemo", 1, true) ~= nil
         and dataText:find("function JustLevelData.SpawnsFor", 1, true) ~= nil

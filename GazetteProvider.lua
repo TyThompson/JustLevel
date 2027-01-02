@@ -22,11 +22,15 @@ local releases = {
                 ["text"] = "Targets shows the unfinished line while any camp on that mob is still short.",
                 ["type"] = "changed",
             },
+            {
+                ["text"] = "Scoring the leveling route no longer errors when leftover shared-mob pickups are gathered so both quests are in the log before you farm.",
+                ["type"] = "fixed",
+            },
         },
         ["date"] = "2027-01-01",
         ["headline"] = "Shared mob kills one trip",
-        ["id"] = 2000111,
-        ["version"] = "2.0.111",
+        ["id"] = 2000112,
+        ["version"] = "2.0.112",
     },
     {
         ["changes"] = {

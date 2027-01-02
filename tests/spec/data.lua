@@ -10827,3 +10827,259 @@ local function checkQuestTurnInGuide()
     JustLevelData.Invalidate()
 end
 checkQuestTurnInGuide()
+
+function checkClockedSharedMobInject()
+    local sharedNpc = 686
+    local logQuest = 195
+    local sharedPickup = 568
+    local ids = { logQuest, sharedPickup }
+    local quests = {}
+    local spawns = {}
+    for i = 1, 16 do
+        local questId = 90000 + i
+        local npcId = 80000 + i
+        ids[#ids + 1] = questId
+        quests[questId] = {
+            name = "Closer " .. i,
+            level = 21,
+            startedBy = { { npcId } },
+            finishedBy = { { npcId } },
+            objectives = { { { npcId } } },
+        }
+        spawns[npcId] = { [40] = { { 50 + i * 0.1, 50 } } }
+    end
+    quests[logQuest] = {
+        name = "Raptor Mastery",
+        level = 21,
+        startedBy = { { 9001 } },
+        finishedBy = { { 9001 } },
+        objectives = { { { sharedNpc } } },
+        text = { "Lashtail Raptor slain" },
+    }
+    quests[sharedPickup] = {
+        name = "The Defense of Grom'gol",
+        level = 21,
+        startedBy = { { 9002 } },
+        finishedBy = { { 9002 } },
+        objectives = { { { sharedNpc } } },
+        text = { "Lashtail Raptor slain" },
+    }
+    spawns[9001] = { [40] = { { 50, 50 } } }
+    spawns[9002] = { [40] = { { 90, 90 } } }
+    spawns[sharedNpc] = { [40] = { { 55, 55 } } }
+
+    local previous = {
+        level = UnitLevel,
+        faction = UnitFactionGroup,
+        class = UnitClass,
+        race = UnitRace,
+        flagged = IsQuestFlaggedCompleted,
+        log = C_QuestLog,
+        map = C_Map,
+        vector = CreateVector2D,
+        loader = QuestieLoader,
+        timer = C_Timer,
+        clock = debugprofilestop,
+        lib = ns.LibQuestieDB,
+        over = JustLevelFilter.SliceLoadOver,
+    }
+    UnitLevel = function()
+        return 21
+    end
+    UnitFactionGroup = function()
+        return "Alliance"
+    end
+    UnitClass = function()
+        return "WARRIOR", "WARRIOR"
+    end
+    UnitRace = function()
+        return "Human", "Human"
+    end
+    IsQuestFlaggedCompleted = function()
+        return false
+    end
+    C_QuestLog = {
+        GetNumQuestLogEntries = function()
+            return 1
+        end,
+        GetInfo = function()
+            return { questID = logQuest, title = "Raptor Mastery", isHeader = false, level = 21, isComplete = 0 }
+        end,
+        GetQuestObjectives = function()
+            return { { text = "Lashtail Raptor slain: 2/10", type = "monster", finished = false, numFulfilled = 2, numRequired = 10 } }
+        end,
+        IsQuestFlaggedCompleted = function()
+            return false
+        end,
+    }
+    C_Map = {
+        GetBestMapForUnit = function()
+            return 1434
+        end,
+        GetPlayerMapPosition = function()
+            return { x = 0.50, y = 0.50 }
+        end,
+        GetWorldPosFromMapPos = function(_, vec)
+            return 0, { x = (vec.x or 0) * 10000, y = (vec.y or 0) * 10000 }
+        end,
+        GetMapInfo = function()
+            return { mapType = 3 }
+        end,
+    }
+    CreateVector2D = function(x, y)
+        return { x = x, y = y }
+    end
+    QuestieLoader = {
+        ImportModule = function(_, name)
+            if name ~= "ZoneDB" then
+                return nil
+            end
+            return {
+                IsDungeonZone = function()
+                    return false
+                end,
+                GetUiMapIdByAreaId = function(_, id)
+                    if id == 40 then
+                        return 1434
+                    end
+                    return nil
+                end,
+            }
+        end,
+    }
+    ns.LibQuestieDB = {
+        Support = {
+            Get = function(name)
+                if name ~= "ZoneDB" then
+                    return nil
+                end
+                return {
+                    private = {
+                        areaIdToUiMapId = "return { [40] = 1434 }",
+                        areaIdToUiMapIdOverride = "return {}",
+                        subZoneToParentZone = "return {}",
+                        subZoneToParentZoneOverride = "return {}",
+                    },
+                }
+            end,
+        },
+        Quest = {
+            GetAllIds = function()
+                return ids
+            end,
+            name = function(id)
+                return quests[id] and quests[id].name
+            end,
+            questLevel = function(id)
+                return quests[id] and quests[id].level
+            end,
+            requiredLevel = function()
+                return 1
+            end,
+            zoneOrSort = function()
+                return 40
+            end,
+            startedBy = function(id)
+                return quests[id] and quests[id].startedBy
+            end,
+            finishedBy = function(id)
+                return quests[id] and quests[id].finishedBy
+            end,
+            objectives = function(id)
+                return quests[id] and quests[id].objectives
+            end,
+            objectivesText = function(id)
+                return quests[id] and (quests[id].text or {})
+            end,
+        },
+        Npc = {
+            name = function(id)
+                if id == sharedNpc then
+                    return "Lashtail Raptor"
+                end
+                return "NPC " .. tostring(id)
+            end,
+            spawns = function(id)
+                return spawns[id]
+            end,
+        },
+        Object = {},
+        Item = { GetAllIds = function() return {} end },
+    }
+
+    local ms = 0
+    debugprofilestop = function()
+        ms = ms + 0.01
+        return ms
+    end
+    C_Timer = { After = function() end }
+    JustLevelFilter.SliceLoadOver = function()
+        return true
+    end
+    JustLevelGuides.ForgetQuestCache()
+    JustLevelData.Invalidate()
+    if JustLevelFilter.ResetPlayerSpot then
+        JustLevelFilter.ResetPlayerSpot()
+    end
+    for id in pairs(spawns) do
+        JustLevelData.RawSpawns("npc", id, nil, true)
+    end
+    local settings = {
+        guide = "dynamic",
+        levelsBelow = 4,
+        levelsAbove = 2,
+        playerLevel = 21,
+        routeStrategy = "xpTravel",
+    }
+    local steps, meta, err
+    local finished = false
+    for _ = 1, 2000 do
+        local ok, built, builtMeta = pcall(JustLevelData.Build, settings)
+        if not ok then
+            err = built
+            break
+        end
+        steps, meta = built, builtMeta
+        if not (meta and meta.routing) then
+            finished = true
+            break
+        end
+    end
+    local pickupAt, killAt, closerPickups = nil, nil, 0
+    for i = 1, #(steps or {}) do
+        if steps[i].questId == sharedPickup and steps[i].kind == "pickup" then
+            pickupAt = i
+        end
+        if steps[i].questId == logQuest and steps[i].kind == "kill" then
+            killAt = i
+        end
+        local closerId = tonumber(steps[i].questId) or 0
+        if steps[i].kind == "pickup" and closerId >= 90001 and closerId <= 90016 then
+            closerPickups = closerPickups + 1
+        end
+    end
+    check("a clocked score slice can gather a leftover shared-mob pickup",
+        err == nil and finished and pickupAt ~= nil and killAt ~= nil and pickupAt < killAt)
+    check("a clocked multi-slice Build keeps woven closer pickups",
+        err == nil and finished and closerPickups > 0 and #(steps or {}) > 3)
+
+    UnitLevel = previous.level
+    UnitFactionGroup = previous.faction
+    UnitClass = previous.class
+    UnitRace = previous.race
+    IsQuestFlaggedCompleted = previous.flagged
+    C_QuestLog = previous.log
+    C_Map = previous.map
+    CreateVector2D = previous.vector
+    QuestieLoader = previous.loader
+    C_Timer = previous.timer
+    debugprofilestop = previous.clock
+    ns.LibQuestieDB = previous.lib
+    JustLevelFilter.SliceLoadOver = previous.over
+    if JustLevelFilter.ResetPlayerSpot then
+        JustLevelFilter.ResetPlayerSpot()
+    end
+    JustLevelGuides.ForgetQuestCache()
+    JustLevelData.Invalidate()
+end
+checkClockedSharedMobInject()

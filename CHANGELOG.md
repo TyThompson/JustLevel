@@ -9,6 +9,14 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.112] - 2027-01-01
+
+headline: Shared mob pickup scoring stays stable
+
+### Fixed
+
+- Scoring the leveling route no longer errors when leftover shared-mob pickups are gathered for a camp. A farther shared quest is still picked up before farming that creature.
+
 ## [2.0.111] - 2027-01-01
 
 headline: Shared mob kills one trip
