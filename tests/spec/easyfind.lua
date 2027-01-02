@@ -12,6 +12,7 @@ JustLevelDB = {
     autoComplete = false,
     autoShare = false,
     clearEasyFindWaypoint = false,
+    tomtomWaypoint = true,
     showQuestLevel = true,
     debug = false,
     pathing = "builtin",
@@ -223,6 +224,34 @@ do
     found.control.set(true)
     check("clear Blizzard waypoint writes the saved flag", JustLevelDB.clearEasyFindWaypoint == true)
     found.control.set(false)
+    IsAddOnLoaded = previousLoaded
+    C_AddOns = previousCAddOns
+end
+
+local tomtomPin = firstNamed("TomTom waypoint on the current step")
+check("TomTom waypoint is hidden without TomTom loaded", tomtomPin == nil)
+do
+    local previousLoaded = IsAddOnLoaded
+    local previousCAddOns = C_AddOns
+    IsAddOnLoaded = function(name)
+        return name == "TomTom"
+    end
+    C_AddOns = {
+        IsAddOnLoaded = IsAddOnLoaded,
+    }
+    local withTomTom = JustLevelEasyFind.SettingsRows()
+    local found
+    for i = 1, #withTomTom do
+        if withTomTom[i].name == "TomTom waypoint on the current step" then
+            found = withTomTom[i]
+            break
+        end
+    end
+    check("TomTom waypoint is indexed when TomTom is loaded", found ~= nil and found.control and found.control.kind == "check")
+    check("TomTom waypoint reads on by default", found and found.control.get() == true)
+    found.control.set(false)
+    check("TomTom waypoint writes the saved flag", JustLevelDB.tomtomWaypoint == false)
+    found.control.set(true)
     IsAddOnLoaded = previousLoaded
     C_AddOns = previousCAddOns
 end

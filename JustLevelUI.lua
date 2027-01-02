@@ -2810,6 +2810,7 @@ JustLevelUI.OptionHelp = {
     announceQuestComplete = "Posts a line when a quest turn-in or objective completes.",
     pathing = "Chooses which addon draws the route to the current step.",
     clearEasyFindWaypoint = "Clears Blizzard's map waypoint after EasyFind places its pin.",
+    tomtomWaypoint = "Places a TomTom waypoint on the current route step.",
     routeStrategy = "Chooses how the Leveling route orders its stops.",
     contextSwitchYards = "Adds extra travel yards when the route changes zones.",
     theme = "Colors the quest log tabs, buttons, and Targets window.",
@@ -12660,26 +12661,61 @@ do
             end)
         end
 
+        -- Only when TomTom is loaded: waypoint the current step.
+        local tomtomCheck = placeCheck(pathRow, "TomTom waypoint on the current step", "tomtomWaypoint", -6, CHECK_NUDGE, true)
+        if tomtomCheck.HookScript then
+            tomtomCheck:HookScript("OnClick", function(self)
+                if not self:GetChecked() then
+                    if JustLevelPath and JustLevelPath.ClearTomTom then
+                        JustLevelPath.ClearTomTom()
+                    end
+                    return
+                end
+                if JustLevel and JustLevel.Refresh then
+                    JustLevel.Refresh(true)
+                end
+            end)
+        end
+
         local pathConflict = page:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-        pinRow(pathConflict, clearCheck, -6, 0)
+        pinRow(pathConflict, tomtomCheck, -6, 0)
         pathConflict:SetWidth(480)
         pathConflict:SetJustifyH("LEFT")
         pathConflict:SetTextColor(1, 0.45, 0.4)
         local function refreshClearWaypoint()
-            local show = JustLevelPath.Loaded and JustLevelPath.Loaded("easyfind")
-            if show then
+            local showEasy = JustLevelPath.Loaded and JustLevelPath.Loaded("easyfind")
+            local showTomTom = JustLevelPath.TomTomLoaded and JustLevelPath.TomTomLoaded()
+            local under = pathRow
+            if showEasy then
                 clearCheck:Show()
                 if clearCheck.infoButton then
                     clearCheck.infoButton:Show()
                 end
-                pinRow(pathConflict, clearCheck, -6, 0)
+                pinRow(clearCheck, under, -6, CHECK_NUDGE)
+                under = clearCheck
             else
                 clearCheck:Hide()
                 if clearCheck.infoButton then
                     clearCheck.infoButton:Hide()
                 end
-                pinRow(pathConflict, pathRow, -6, 0)
             end
+            if showTomTom then
+                tomtomCheck:Show()
+                if tomtomCheck.infoButton then
+                    tomtomCheck.infoButton:Show()
+                end
+                if tomtomCheck.SetChecked then
+                    tomtomCheck:SetChecked(db.tomtomWaypoint ~= false)
+                end
+                pinRow(tomtomCheck, under, -6, CHECK_NUDGE)
+                under = tomtomCheck
+            else
+                tomtomCheck:Hide()
+                if tomtomCheck.infoButton then
+                    tomtomCheck.infoButton:Hide()
+                end
+            end
+            pinRow(pathConflict, under, -6, 0)
         end
         local function refreshPathConflict()
             local text = JustLevelPath.ConflictText and JustLevelPath.ConflictText()

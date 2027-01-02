@@ -9,6 +9,22 @@ Addon Gazette shows one combined note per CurseForge release. Per-version sectio
 
 ## [Unreleased]
 
+## [2.0.114] - 2027-01-01
+
+headline: TomTom pin stays on the current step
+
+### Fixed
+
+- A TomTom waypoint on the current route step stays until JustLevel moves or clears it. TomTom no longer removes that pin on arrival while a kill or collect step is still current, and JustLevel places the pin again if TomTom drops it mid-step.
+
+## [2.0.113] - 2027-01-01
+
+headline: TomTom waypoint on the current step
+
+### Added
+
+- When TomTom is loaded, JustLevel places a TomTom waypoint on the current route step and moves or clears it when that step changes. Options → Pathing shows **TomTom waypoint on the current step**, on by default. Without TomTom the addon keeps working and places no TomTom pin.
+
 ## [2.0.112] - 2027-01-01
 
 headline: Shared mob pickup scoring stays stable

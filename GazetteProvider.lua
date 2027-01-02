@@ -26,11 +26,15 @@ local releases = {
                 ["text"] = "Scoring the leveling route no longer errors when leftover shared-mob pickups are gathered so both quests are in the log before you farm.",
                 ["type"] = "fixed",
             },
+            {
+                ["text"] = "When TomTom is loaded, JustLevel places a TomTom waypoint on the current route step and keeps it there until that step changes. Options → Pathing can turn that waypoint off.",
+                ["type"] = "added",
+            },
         },
         ["date"] = "2027-01-01",
         ["headline"] = "Shared mob kills one trip",
-        ["id"] = 2000112,
-        ["version"] = "2.0.112",
+        ["id"] = 2000114,
+        ["version"] = "2.0.114",
     },
     {
         ["changes"] = {

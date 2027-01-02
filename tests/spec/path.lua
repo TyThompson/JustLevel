@@ -115,6 +115,10 @@ do
         ui:find("Clear Blizzard waypoint after EasyFind", 1, true) ~= nil
             and ui:find('"clearEasyFindWaypoint"', 1, true) ~= nil
             and ui:find('JustLevelPath.Loaded("easyfind")', 1, true) ~= nil)
+    check("pathing options include TomTom waypoint on the current step",
+        ui:find("TomTom waypoint on the current step", 1, true) ~= nil
+            and ui:find('"tomtomWaypoint"', 1, true) ~= nil
+            and ui:find("JustLevelPath.TomTomLoaded()", 1, true) ~= nil)
     local mainFile = io.open("JustLevel.lua", "r")
     local main = mainFile:read("*a")
     mainFile:close()
@@ -122,6 +126,8 @@ do
         main:find("function JustLevel.SetPathing", 1, true) ~= nil
             and main:find("clearPathProvider(guiding)", 1, true) ~= nil
             and main:find("JustLevelPath.Clear(id)", 1, true) ~= nil)
+    check("route submit syncs the TomTom waypoint",
+        main:find("JustLevelPath.SyncTomTom(steps, namedStops)", 1, true) ~= nil)
     check("slash pathing uses SetPathing",
         main:find('addSlash({ "path", "pathing" }', 1, true) ~= nil
             and main:find("JustLevel.SetPathing(pick)", 1, true) ~= nil)
@@ -1119,6 +1125,134 @@ do
     UIParent = previousParent
     JustLevel = previousLevel
     JustLevelDB = previousDB
+end
+
+do
+    local previousTomTom, previousLoaded, previousCAddOns = TomTom, IsAddOnLoaded, C_AddOns
+    local previousDB = JustLevelDB
+    local tomtomCalls = {}
+    local tomtomLoaded = false
+    C_AddOns = nil
+    IsAddOnLoaded = function(name)
+        if name == "TomTom" then
+            return tomtomLoaded
+        end
+        if type(previousLoaded) == "function" then
+            return previousLoaded(name)
+        end
+        return false
+    end
+    local tomtomLiveUid
+    TomTom = {
+        AddWaypoint = function(_, mapID, x, y, opts)
+            tomtomCalls[#tomtomCalls + 1] = { set = { mapID = mapID, x = x, y = y, opts = opts } }
+            tomtomLiveUid = { mapID, x, y, title = opts and opts.title, uid = #tomtomCalls }
+            return tomtomLiveUid
+        end,
+        RemoveWaypoint = function(_, uid)
+            tomtomCalls[#tomtomCalls + 1] = { clear = uid }
+            if tomtomLiveUid == uid then
+                tomtomLiveUid = nil
+            end
+        end,
+        IsValidWaypoint = function(_, uid)
+            return tomtomLiveUid ~= nil and uid == tomtomLiveUid
+        end,
+    }
+    JustLevelDB = { enabled = true, tomtomWaypoint = true }
+    check("TomTom overlay is not ready until TomTom is loaded", JustLevelPath.TomTomReady() == false)
+    check("TomTom StyleTomTom no-ops when TomTom is not loaded",
+        JustLevelPath.StyleTomTom({
+            { map = 14, x = 0.3, y = 0.4, title = "Kill 8 Boars" },
+        }) == nil and #tomtomCalls == 0)
+    local missingOk = pcall(JustLevelPath.StyleTomTom, {
+        { map = 14, x = 0.3, y = 0.4, title = "Kill 8 Boars" },
+    })
+    check("missing TomTom does not error", missingOk == true)
+    tomtomLoaded = true
+    check("TomTom overlay is ready when TomTom is loaded and API is present", JustLevelPath.TomTomReady() == true)
+    check("TomTom styles the current step", JustLevelPath.StyleTomTom({
+        { map = 14, x = 0.3, y = 0.4, title = "Kill 8 Boars" },
+        { map = 15, x = 0.1, y = 0.2, title = "Later Stop" },
+    }) == true)
+    check("TomTom AddWaypoint got the current step in 0-1 coords",
+        tomtomCalls[1]
+            and tomtomCalls[1].set
+            and tomtomCalls[1].set.mapID == 14
+            and tomtomCalls[1].set.x == 0.3
+            and tomtomCalls[1].set.y == 0.4
+            and tomtomCalls[1].set.opts.title == "Kill 8 Boars"
+            and tomtomCalls[1].set.opts.from == "JustLevel"
+            and tomtomCalls[1].set.opts.persistent == false
+            and tomtomCalls[1].set.opts.silent == true
+            and tomtomCalls[1].set.opts.cleardistance == 0)
+    check("the same TomTom step is not placed twice", JustLevelPath.StyleTomTom({
+        { map = 14, x = 0.3, y = 0.4, title = "Kill 8 Boars" },
+    }) == true and #tomtomCalls == 1)
+    check("a new TomTom step replaces the previous waypoint", JustLevelPath.StyleTomTom({
+        { map = 15, x = 0.5, y = 0.6, title = "Turn in to Marshal McBride" },
+    }) == true)
+    check("replacing a TomTom step removes the old waypoint first",
+        tomtomCalls[2] and tomtomCalls[2].clear ~= nil
+            and tomtomCalls[3] and tomtomCalls[3].set
+            and tomtomCalls[3].set.mapID == 15
+            and tomtomCalls[3].set.opts.title == "Turn in to Marshal McBride")
+    -- TomTom can drop the live pin while the same step is still current.
+    JustLevelPath.StyleTomTom({
+        { map = 14, x = 0.3, y = 0.4, title = "Kill 8 Boars" },
+    })
+    tomtomLiveUid = nil
+    local beforeRestore = #tomtomCalls
+    check("a TomTom pin dropped mid-step is placed again", JustLevelPath.StyleTomTom({
+        { map = 14, x = 0.3, y = 0.4, title = "Kill 8 Boars" },
+    }) == true
+        and #tomtomCalls > beforeRestore
+        and tomtomCalls[#tomtomCalls]
+        and tomtomCalls[#tomtomCalls].set
+        and tomtomCalls[#tomtomCalls].set.mapID == 14
+        and tomtomCalls[#tomtomCalls].set.opts.title == "Kill 8 Boars"
+        and tomtomCalls[#tomtomCalls].set.opts.cleardistance == 0
+        and tomtomLiveUid ~= nil)
+    check("a step with no map place clears the TomTom waypoint",
+        JustLevelPath.StyleTomTom({}) == false
+            and tomtomCalls[#tomtomCalls].clear ~= nil)
+    tomtomCalls = {}
+    JustLevelPath.StyleTomTom({
+        { map = 14, x = 0.3, y = 0.4, title = "Kill 8 Boars" },
+    })
+    JustLevelDB.tomtomWaypoint = false
+    check("turning the TomTom option off clears JustLevel's waypoint",
+        JustLevelPath.StyleTomTom({
+            { map = 14, x = 0.3, y = 0.4, title = "Kill 8 Boars" },
+        }) == nil and tomtomCalls[#tomtomCalls].clear ~= nil)
+    JustLevelDB.tomtomWaypoint = true
+    JustLevelDB.enabled = false
+    tomtomCalls = {}
+    JustLevelPath.StyleTomTom({
+        { map = 14, x = 0.3, y = 0.4, title = "Kill 8 Boars" },
+    })
+    JustLevelPath.SyncTomTom({}, function()
+        return { { map = 14, x = 0.3, y = 0.4, title = "Kill 8 Boars" } }
+    end)
+    check("a disabled addon clears the TomTom waypoint", tomtomCalls[#tomtomCalls] and tomtomCalls[#tomtomCalls].clear ~= nil)
+    TomTom = {
+        AddWaypoint = function()
+            error("TomTom blew up")
+        end,
+        RemoveWaypoint = function()
+            error("TomTom clear blew up")
+        end,
+    }
+    JustLevelDB.enabled = true
+    local boomOk = pcall(JustLevelPath.StyleTomTom, {
+        { map = 14, x = 0.3, y = 0.4, title = "Kill 8 Boars" },
+    })
+    check("a TomTom API error does not escape StyleTomTom", boomOk == true)
+    TomTom = previousTomTom
+    IsAddOnLoaded = previousLoaded
+    C_AddOns = previousCAddOns
+    JustLevelDB = previousDB
+    JustLevelPath.ClearTomTom()
 end
 end
 checkPathing()

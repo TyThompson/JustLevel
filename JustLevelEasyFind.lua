@@ -67,6 +67,10 @@ local function boolToggle(key, _section, name, tip, keywords)
             tooltip = tip,
             get = function()
                 local db = saved()
+                -- TomTom waypoint starts on when the saved flag is missing.
+                if key == "tomtomWaypoint" then
+                    return not db or db.tomtomWaypoint ~= false
+                end
                 return db and db[key] and true or false
             end,
             set = function(on)
@@ -460,6 +464,19 @@ local function pathingRows(out, pause)
             "Clear Blizzard waypoint after EasyFind",
             "After EasyFind places its navigation pin, clear Blizzard's map waypoint so the objective under that pin stays visible. EasyFind's route and GPS beacon stay.",
             { "pathing", "easyfind", "waypoint", "pin", "map", "clear" }
+        ))
+    end
+    -- Only when TomTom is loaded — same gate as the Options checkbox.
+    if JustLevelPath.TomTomLoaded and JustLevelPath.TomTomLoaded() then
+        if pause then
+            pause()
+        end
+        push(out, boolToggle(
+            "tomtomWaypoint",
+            "Pathing",
+            "TomTom waypoint on the current step",
+            "When TomTom is loaded, place a TomTom waypoint on the current route step and move it when that step changes.",
+            { "pathing", "tomtom", "waypoint", "pin", "map" }
         ))
     end
 end

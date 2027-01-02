@@ -1200,7 +1200,7 @@ check("options info buttons keep notes on hover", (function()
     local keys = {
         "instances", "hideEscorts", "hideRepeatable", "hidePvp", "hideElite",
         "autoGrab", "autoComplete", "autoShare", "announceQuestComplete",
-        "pathing", "clearEasyFindWaypoint", "routeStrategy", "contextSwitchYards",
+        "pathing", "clearEasyFindWaypoint", "tomtomWaypoint", "routeStrategy", "contextSwitchYards",
         "theme", "showQuestLevel", "fadeBoth", "debug", "trace", "showPaneVersion",
     }
     for i = 1, #keys do
