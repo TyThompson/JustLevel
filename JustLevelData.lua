@@ -10346,6 +10346,10 @@ local function continueBest(job, sliceStarted)
             end
         end
     end
+    -- Later inject slices rerun the beam, so keep the woven path.
+    if job.spliced and type(job.splicePath) == "table" then
+        ordered = job.splicePath
+    end
     -- Leftover shared-mob stubs are fleshed after the scan coroutine has
     -- died. That work yields on its own coroutine so a clocked score slice
     -- cannot yield on the Rebuild / C_Timer stack.

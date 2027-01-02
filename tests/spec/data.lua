@@ -11045,7 +11045,7 @@ function checkClockedSharedMobInject()
             break
         end
     end
-    local pickupAt, killAt
+    local pickupAt, killAt, closerPickups = nil, nil, 0
     for i = 1, #(steps or {}) do
         if steps[i].questId == sharedPickup and steps[i].kind == "pickup" then
             pickupAt = i
@@ -11053,9 +11053,15 @@ function checkClockedSharedMobInject()
         if steps[i].questId == logQuest and steps[i].kind == "kill" then
             killAt = i
         end
+        local closerId = tonumber(steps[i].questId) or 0
+        if steps[i].kind == "pickup" and closerId >= 90001 and closerId <= 90016 then
+            closerPickups = closerPickups + 1
+        end
     end
     check("a clocked score slice can gather a leftover shared-mob pickup",
         err == nil and finished and pickupAt ~= nil and killAt ~= nil and pickupAt < killAt)
+    check("a clocked multi-slice Build keeps woven closer pickups",
+        err == nil and finished and closerPickups > 0 and #(steps or {}) > 3)
 
     UnitLevel = previous.level
     UnitFactionGroup = previous.faction
