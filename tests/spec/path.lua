@@ -411,18 +411,51 @@ check("easyfind without navigate is not ready", JustLevelPath.Ready("easyfind") 
 gpsActions.navigate = true
 check("easyfind gps is ready", JustLevelPath.Ready("easyfind") == true)
 check("one pathing addon is not a conflict", JustLevelPath.Conflict() == false and JustLevelPath.ConflictText() == nil)
-ShortestPathForever = {
-    API = {
-        version = 2,
-    },
-}
-check("both pathing addons are a conflict", JustLevelPath.Conflict() == true)
 do
-    local warn = JustLevelPath.ConflictText() or ""
-    check("the conflict warning names both addons", warn:find("EasyFind", 1, true) ~= nil and warn:find("Shortest Path Forever", 1, true) ~= nil)
+    local previousLoaded, previousCAddOns = IsAddOnLoaded, C_AddOns
+    local loaded = { EasyFind = true, EasyFind_GPS = true }
+    C_AddOns = nil
+    IsAddOnLoaded = function(name)
+        return loaded[name] and true or false
+    end
+    ShortestPathForever = {
+        API = {
+            version = 2,
+        },
+    }
+    check("easyfind loaded with shortest path absent is not a conflict",
+        JustLevelPath.Loaded("easyfind") == true
+            and JustLevelPath.Loaded("spf") == false
+            and JustLevelPath.Ready("spf") == true
+            and JustLevelPath.Conflict() == false
+            and JustLevelPath.ConflictText() == nil)
+    loaded.ShortestPathForever = true
+    check("both pathing addons are a conflict", JustLevelPath.Conflict() == true)
+    do
+        local warn = JustLevelPath.ConflictText() or ""
+        check("the conflict warning names both addons", warn:find("EasyFind", 1, true) ~= nil and warn:find("Shortest Path Forever", 1, true) ~= nil)
+    end
+    ShortestPathForever.API.Guidance = function()
+        return nil, "disabled"
+    end
+    check("shortest path with journeys off is not a conflict", JustLevelPath.Conflict() == false and JustLevelPath.ConflictText() == nil)
+    ShortestPathForever.API.Guidance = function()
+        return nil, "none"
+    end
+    check("shortest path with journeys on stays a conflict", JustLevelPath.Conflict() == true)
+    gpsActions.navigate = false
+    check("easyfind without its guide is not a conflict", JustLevelPath.Conflict() == false and JustLevelPath.ConflictText() == nil)
+    gpsActions.navigate = true
+    loaded.EasyFind = false
+    loaded.EasyFind_GPS = false
+    check("unloaded easyfind is not a conflict", JustLevelPath.Conflict() == false and JustLevelPath.ConflictText() == nil)
+    loaded.EasyFind = true
+    loaded.EasyFind_GPS = true
+    ShortestPathForever = nil
+    check("clearing shortest path clears the conflict", JustLevelPath.Conflict() == false and JustLevelPath.ConflictText() == nil)
+    IsAddOnLoaded = previousLoaded
+    C_AddOns = previousCAddOns
 end
-ShortestPathForever = nil
-check("clearing shortest path clears the conflict", JustLevelPath.Conflict() == false and JustLevelPath.ConflictText() == nil)
 
 local trip = JustLevelPath.Destinations({
     { map = 10, x = 0.2, y = 0.3, title = "Pick up", kind = "pickup", questID = 5, npcName = "Innkeeper" },

@@ -358,9 +358,34 @@ function JustLevelPath.Ready(id)
     return shortestApi() ~= nil
 end
 
--- Both pathing addons fight over the route when they are loaded together.
+-- The route list greys an addon from IsAddOnLoaded. Ready only sees the
+-- public API, and another addon can publish ShortestPathForever.API while
+-- Shortest Path Forever itself is missing. The warning follows the list:
+-- both addons loaded, and both guides able to run.
+local function guideOn(id)
+    if not (JustLevelPath.Loaded(id) and JustLevelPath.Ready(id)) then
+        return false
+    end
+    if JustLevelPath.Normalize(id) ~= "spf" then
+        return true
+    end
+    local api = shortestApi()
+    if not api or type(api.Guidance) ~= "function" then
+        return true
+    end
+    local ok, _, reason = pcall(api.Guidance)
+    -- Guidance answers nil, "disabled" while Journeys is switched off.
+    if not ok then
+        return true
+    end
+    local compared, off = pcall(function()
+        return reason == "disabled"
+    end)
+    return not (compared and off)
+end
+
 function JustLevelPath.Conflict()
-    return JustLevelPath.Ready("spf") and JustLevelPath.Ready("easyfind")
+    return guideOn("easyfind") and guideOn("spf")
 end
 
 function JustLevelPath.ConflictText()

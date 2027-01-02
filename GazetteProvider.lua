@@ -30,11 +30,15 @@ local releases = {
                 ["text"] = "When TomTom is loaded, JustLevel places a TomTom waypoint on the current route step and keeps it there until that step changes. Options → Pathing can turn that waypoint off.",
                 ["type"] = "added",
             },
+            {
+                ["text"] = "Options warns that EasyFind and Shortest Path Forever conflict only when both addons are loaded and both guides are on. A missing or unloaded Shortest Path Forever no longer shows that warning.",
+                ["type"] = "fixed",
+            },
         },
-        ["date"] = "2027-01-01",
+        ["date"] = "2027-01-02",
         ["headline"] = "Shared mob kills one trip",
-        ["id"] = 2000114,
-        ["version"] = "2.0.114",
+        ["id"] = 2000115,
+        ["version"] = "2.0.115",
     },
     {
         ["changes"] = {
