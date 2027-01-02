@@ -10343,10 +10343,77 @@ local function continueBest(job, sliceStarted)
                 ordered = job.splicePath or ordered
                 job.spliced = true
                 job.weaveNote = nil
-                routeJob = nil
             end
         end
-    elseif done then
+    end
+    -- Leftover shared-mob stubs are fleshed after the scan coroutine has
+    -- died. That work yields on its own coroutine so a clocked score slice
+    -- cannot yield on the Rebuild / C_Timer stack.
+    if done and job.spliced and not job.injectsReady then
+        if #(job.injectStubs or {}) == 0 or type(job.fleshInjectPlan) ~= "function" then
+            job.injectsReady = true
+        elseif not job.injectCo and sliceSpent() then
+            done = false
+            job.weaveNote = "placing pickups"
+        else
+            if not job.injectCo then
+                job.injectCo = coroutine.create(function()
+                    local function tick()
+                        if type(job.started) ~= "number" or type(job.clock) ~= "function" then
+                            return
+                        end
+                        if JustLevelFilter.SliceLoadOver and JustLevelFilter.SliceLoadOver() then
+                            coroutine.yield()
+                            if JustLevelFilter.ResetSliceLoad then
+                                JustLevelFilter.ResetSliceLoad()
+                            end
+                        end
+                        local now = job.clock()
+                        if type(now) == "number" and (now - job.started) >= (job.budget or JustLevelFilter.FRAME_BUDGET_MS or 4) then
+                            coroutine.yield()
+                            if JustLevelFilter.ResetSliceLoad then
+                                JustLevelFilter.ResetSliceLoad()
+                            end
+                        end
+                    end
+                    job.injectTick = tick
+                    local fleshed = job.injectFleshedPlans
+                    if type(fleshed) ~= "table" then
+                        fleshed = {}
+                        job.injectFleshedPlans = fleshed
+                    end
+                    local routeNpcs = JustLevelFilter.RouteSharedMobNpcSet(job.splicePath or {}, job.far)
+                    if next(routeNpcs) then
+                        for si = 1, #(job.injectStubs or {}) do
+                            local stub = job.injectStubs[si]
+                            tick()
+                            if stub and JustLevelFilter.NpcSetsOverlap(routeNpcs, JustLevelData.QuestKillNpcIds(stub.questId)) then
+                                local pid = tonumber(stub.questId) or 0
+                                if pid > 0 and fleshed[pid] == nil then
+                                    fleshed[pid] = job.fleshInjectPlan(stub) or false
+                                end
+                            end
+                            tick()
+                        end
+                    end
+                    job.injectTick = nil
+                end)
+            end
+            local ok, err = coroutine.resume(job.injectCo)
+            if not ok then
+                routeJob = nil
+                error(err)
+            end
+            if coroutine.status(job.injectCo) ~= "dead" then
+                done = false
+                job.weaveNote = "placing pickups"
+            else
+                job.injectsReady = true
+                job.weaveNote = nil
+            end
+        end
+    end
+    if done then
         routeJob = nil
     end
     local steps = {}
@@ -10386,25 +10453,17 @@ local function continueBest(job, sliceStarted)
         injectPlans[#injectPlans + 1] = job.far[pi]
     end
     local routeNpcs = JustLevelFilter.RouteSharedMobNpcSet(ordered, job.far)
-    if next(routeNpcs) and type(job.fleshInjectPlan) == "function" then
+    if next(routeNpcs) then
         local fleshed = job.injectFleshedPlans
-        if type(fleshed) ~= "table" then
-            fleshed = {}
-            job.injectFleshedPlans = fleshed
-        end
-        for si = 1, #(job.injectStubs or {}) do
-            local stub = job.injectStubs[si]
-            if stub and JustLevelFilter.NpcSetsOverlap(routeNpcs, JustLevelData.QuestKillNpcIds(stub.questId)) then
-                local pid = tonumber(stub.questId) or 0
-                local plan = fleshed[pid]
-                if plan == nil then
-                    plan = job.fleshInjectPlan(stub)
-                    fleshed[pid] = plan or false
-                elseif plan == false then
-                    plan = nil
-                end
-                if plan then
-                    injectPlans[#injectPlans + 1] = plan
+        if type(fleshed) == "table" then
+            for si = 1, #(job.injectStubs or {}) do
+                local stub = job.injectStubs[si]
+                if stub and JustLevelFilter.NpcSetsOverlap(routeNpcs, JustLevelData.QuestKillNpcIds(stub.questId)) then
+                    local pid = tonumber(stub.questId) or 0
+                    local plan = fleshed[pid]
+                    if plan and plan ~= false then
+                        injectPlans[#injectPlans + 1] = plan
+                    end
                 end
             end
         end
@@ -11281,6 +11340,9 @@ function JustLevelData.Build(settings, sliceAt)
         -- Only yield when this resume has a frame clock. Specs (and clients
         -- without C_Timer) finish the scan in one Build; work-unit caps then
         -- match the time budget and stay off.
+        if coroutine.running() ~= job.co then
+            return
+        end
         if type(job.started) ~= "number" or type(job.clock) ~= "function" then
             return
         end
@@ -11705,9 +11767,16 @@ function JustLevelData.Build(settings, sliceAt)
         job.injectStubs[#job.injectStubs + 1] = worldStubs[i]
     end
     job.fleshInjectPlan = function(stub)
-        tick()
-        local plan = holdSkipped(fleshPickup(stub, origin, questXp(stub.questId, stub.level, playerLevel), tick))
-        tick()
+        -- Score slices call this from the inject coroutine, not the dead scan
+        -- thread. A missing inject tick still fleshes the stub without yielding.
+        local onStep = job.injectTick
+        if type(onStep) == "function" then
+            onStep()
+        end
+        local plan = holdSkipped(fleshPickup(stub, origin, questXp(stub.questId, stub.level, playerLevel), onStep))
+        if type(onStep) == "function" then
+            onStep()
+        end
         if plan then
             return attachChainMeta(plan, stub.questId)
         end
